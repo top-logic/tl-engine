@@ -262,9 +262,9 @@ public class DataListControl extends ReactControl {
 			addDetachListener(() -> _commandModels.forEach(ViewCommandModel::detach));
 		}
 
-		// Row commands. The row reaches them through a channel registered here and visible only
-		// inside this list: a ViewCommandModel reads its input from a channel and takes none from
-		// the caller, so the row is written there just before the menu is composed.
+		// Row commands. The row reaches them through a channel visible only to them: a
+		// ViewCommandModel reads its input from a channel and takes none from the caller, so the row
+		// is written there just before the menu is composed.
 		RowActions rowActions = config.getRowActions() == null ? RowActions.HOVER : config.getRowActions();
 		_menuOpener = context.getContextMenuOpener();
 		boolean wanted = !rowCommands.isEmpty() && rowActions != RowActions.NONE;
@@ -281,14 +281,14 @@ public class DataListControl extends ReactControl {
 		} else {
 			String rowChannelName = blankToDefault(config.getRowChannel(), DEFAULT_ROW_CHANNEL);
 			_rowChannel = new DefaultViewChannel(rowChannelName);
-			context.registerChannel(rowChannelName, _rowChannel);
+			ViewContext rowContext = context.withLocalChannel(rowChannelName, _rowChannel);
 			// A row command names the row channel in its inputs, like a command of a <context-menu>
 			// names its target channel.
-			_rowCommandModels.addAll(ViewCommands.buildCommandModels(context, rowCommands, rowCommandConfigs));
-			// Each command runs in this list's context, which holds the row channel, although the
-			// opener dispatches it with the frame's own context.
+			_rowCommandModels.addAll(ViewCommands.buildCommandModels(rowContext, rowCommands, rowCommandConfigs));
+			// Each command runs in the context holding the row channel, although the opener
+			// dispatches it with the frame's own context.
 			_rowMenu = new ContextMenuContribution(row -> _rowChannel.set(row), _rowCommandModels);
-			addAttachListener(() -> _rowCommandModels.forEach(model -> model.attach(context.getModelScope())));
+			addAttachListener(() -> _rowCommandModels.forEach(model -> model.attach(rowContext.getModelScope())));
 			addDetachListener(() -> _rowCommandModels.forEach(ViewCommandModel::detach));
 		}
 		putState(DataListState.HAS_ROW_MENU__PROP, Boolean.valueOf(_rowMenu != null));

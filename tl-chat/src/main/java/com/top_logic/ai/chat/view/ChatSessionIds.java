@@ -25,10 +25,10 @@ public final class ChatSessionIds {
 
 	/**
 	 * The id the browser names {@code session} by, or
-	 * {@code ""} when there is no session.
+	 * {@code ""} when there is no session, or one that is not stored yet.
 	 */
 	public static String idOf(TLObject session) {
-		if (session == null || session.tHandle() == null) {
+		if (session == null || session.tTransient() || session.tHandle() == null) {
 			return "";
 		}
 		return session.tHandle().getObjectName().toExternalForm();

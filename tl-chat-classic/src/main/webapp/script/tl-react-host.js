@@ -203,7 +203,7 @@
 
 	/**
 	 * Rewrites the selectors of the style rules in the given list and in the group rules (@media,
-	 * @supports, @layer) in it. A rule nested in a style rule is relative to its parent ("&") and
+	 * @supports, @layer, @scope) in it. A rule nested in a style rule is relative to its parent ("&") and
 	 * keeps its selector.
 	 */
 	function rewriteSelectors(rules) {
@@ -238,22 +238,20 @@
 		var parsed = new CSSStyleSheet({ baseURL: baseURL });
 		parsed.replaceSync(text);
 		var hoisted = [];
-		var scoped = [];
 		for (var i = 0; i < parsed.cssRules.length; i++) {
 			var rule = parsed.cssRules[i];
 			if (isHoisted(rule)) {
 				hoisted.push(rule.cssText);
-			} else {
-				if (rule.cssRules || rule instanceof CSSStyleRule) {
-					rewriteSelectors([rule]);
-				}
-				scoped.push(rule.cssText);
 			}
 		}
 		var open = layer ? '@layer tl-react { @layer ' + layer + ' { ' : '@layer tl-react { ';
 		var close = layer ? '\n} } }' : '\n} }';
 		var sheet = new CSSStyleSheet({ baseURL: baseURL });
-		sheet.replaceSync(open + hoisted.join('\n') + '\n' + SCOPE + ' {\n' + scoped.join('\n') + close);
+		// The scope holds the text as it was loaded, and its selectors are rewritten in the parsed
+		// rules. The cssText of a rule is no substitute: for "padding: var(--a) var(--b);
+		// padding-bottom: 0" it has no value for the other three sides.
+		sheet.replaceSync(open + hoisted.join('\n') + '\n' + SCOPE + ' {\n' + text + close);
+		rewriteSelectors(sheet.cssRules);
 		return sheet;
 	}
 

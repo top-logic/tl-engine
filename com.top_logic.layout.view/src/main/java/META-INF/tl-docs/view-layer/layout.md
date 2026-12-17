@@ -192,12 +192,12 @@ the area is narrow, opens as a modal drawer; in a split panel its pane shrinks t
 
 ## Minimizing and maximizing a `<panel>`: `minimizable`, `maximizable`
 
-A `<panel>` offers to be minimized or maximized only where it is switched on, each for itself: `minimizable="true"` shows "Minimize" in its title bar, `maximizable="true"` "Maximize". Both are off by default. Like a window, a double click on the head maximizes and restores, Escape restores a maximized panel, and a click on the head of a minimized panel opens it.
+A `<panel>` with a `<title>` that is the content of a pane of a `<split-panel>`, or of a side of an [`<adaptive-detail>`](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail) displayed as split, shows "Minimize" in its title bar: its place shrinks with it, and the other panes take the room. `minimizable="false"` switches it off, for a panel that must stay open. Elsewhere, and for a panel without a title, `minimizable="true"` switches it on. `maximizable="true"` shows "Maximize"; it is off by default. Like a window, a double click on the head maximizes and restores, Escape restores a maximized panel, and a click on the head of a minimized panel opens it.
 
 ```xml
 <split-panel orientation="horizontal">
   <panes>
-    <pane size="40"><panel minimizable="true" maximizable="true">…list…</panel></pane>
+    <pane size="40"><panel maximizable="true"><title>…</title>…list…</panel></pane>
     <pane size="60"><panel maximizable="true">…preview…</panel></pane>
   </panes>
 </split-panel>

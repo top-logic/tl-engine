@@ -87,9 +87,9 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		 * Optional reference to an existing channel that carries the menu target value.
 		 *
 		 * <p>
-		 * When unset, a new {@link AbstractMenuElement#DEFAULT_TARGET_CHANNEL} channel is
-		 * registered on the current context and used as the target channel of the built
-		 * {@link ContextMenuContribution}.
+		 * When unset, the menu has a target channel of its own, named
+		 * {@link AbstractMenuElement#DEFAULT_TARGET_CHANNEL} and visible only to its commands and its
+		 * content.
 		 * </p>
 		 */
 		@Name(INPUT)
@@ -298,15 +298,26 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 	protected abstract boolean hideWhileEmpty();
 
 	@Override
-	public IReactControl createControl(ViewContext context) {
-		ContextMenuOpener opener = context.getContextMenuOpener();
+	public IReactControl createControl(ViewContext outerContext) {
+		ContextMenuOpener opener = outerContext.getContextMenuOpener();
 		if (opener == null) {
 			throw new IllegalStateException(
 				"No ContextMenuOpener is available in the current context; "
 					+ "a menu element must be nested inside a frame that provides one.");
 		}
 
-		ViewChannel targetChannel = resolveOrRegisterTargetChannel(context);
+		ChannelRef inputRef = _config.getInput();
+		ViewContext context;
+		ViewChannel targetChannel;
+		if (inputRef == null) {
+			// The channel of this menu alone: the menu can be built again in the same context, and
+			// several menus can stand side by side.
+			targetChannel = new DefaultViewChannel(DEFAULT_TARGET_CHANNEL);
+			context = outerContext.withLocalChannel(DEFAULT_TARGET_CHANNEL, targetChannel);
+		} else {
+			context = outerContext;
+			targetChannel = context.resolveChannel(inputRef);
+		}
 
 		List<ViewCommandModel> commandModels = buildCommandModels(context);
 
@@ -356,7 +367,7 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		allModels.addAll(groupModels);
 		registerLifecycle(context, allModels, region);
 
-		if (_config.getInput() == null) {
+		if (inputRef == null) {
 			// The default target channel is the menu's own; a configured input belongs to the view
 			// declaring it.
 			ObservingChannels.observeWhileDisplayed(region, List.of(targetChannel), context);
@@ -437,15 +448,5 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 	 */
 	protected static List<CommandModel> allCommands(List<ViewCommandModel> models) {
 		return new ArrayList<>(models);
-	}
-
-	private ViewChannel resolveOrRegisterTargetChannel(ViewContext context) {
-		ChannelRef inputRef = _config.getInput();
-		if (inputRef != null) {
-			return context.resolveChannel(inputRef);
-		}
-		ViewChannel channel = new DefaultViewChannel(DEFAULT_TARGET_CHANNEL);
-		context.registerChannel(DEFAULT_TARGET_CHANNEL, channel);
-		return channel;
 	}
 }

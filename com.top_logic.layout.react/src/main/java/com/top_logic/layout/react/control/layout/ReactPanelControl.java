@@ -198,7 +198,10 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 * Whether the panel can be {@link ExpansionState#MINIMIZED minimized}, i.e. offers the
 	 * minimize button.
 	 */
-	private final boolean _canMinimize;
+	private boolean _canMinimize;
+
+	/** @see #setMinimizeInContainer(boolean) */
+	private boolean _minimizeInContainer;
 
 	private ExpansionState _expansionState = ExpansionState.NORMALIZED;
 
@@ -464,10 +467,13 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 * open and reports itself {@link CollapseContainer#expanded() expanded} to the container
 	 * instead.
 	 * </p>
+	 *
+	 * @see #setMinimizeInContainer(boolean)
 	 */
 	@Override
 	public void setCollapseContainer(CollapseContainer container) {
 		_container = container;
+		updateMinimizeInContainer();
 		if (container != null && _expansionState == ExpansionState.HIDDEN) {
 			container.hidden(true);
 			return;
@@ -479,6 +485,27 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 			} else {
 				container.expanded();
 			}
+		}
+	}
+
+	/**
+	 * Makes the panel offer the minimize button exactly while it stands in a
+	 * {@link #setCollapseContainer(CollapsibleChild.CollapseContainer) container} that gives the
+	 * room of a minimized panel to its other children, e.g. in a pane of a split panel.
+	 *
+	 * @param minimizeInContainer
+	 *        Whether the container decides about the minimize button; {@code false} leaves the
+	 *        button as given to the constructor.
+	 */
+	public void setMinimizeInContainer(boolean minimizeInContainer) {
+		_minimizeInContainer = minimizeInContainer;
+		updateMinimizeInContainer();
+	}
+
+	private void updateMinimizeInContainer() {
+		if (_minimizeInContainer) {
+			_canMinimize = _container != null;
+			putState(SHOW_MINIMIZE, Boolean.valueOf(_canMinimize));
 		}
 	}
 

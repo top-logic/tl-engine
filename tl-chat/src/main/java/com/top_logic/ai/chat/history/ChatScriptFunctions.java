@@ -10,6 +10,7 @@ import java.util.Date;
 import com.top_logic.ai.chat.layout.ChatStart;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
@@ -92,6 +93,27 @@ public class ChatScriptFunctions extends TLScriptFunctions {
 			}
 		}
 		return news ? NEWS : working ? RUNNING : null;
+	}
+
+	/**
+	 * A new chat of the current user that is not stored yet.
+	 *
+	 * <p>
+	 * Write the result to the {@code input} channel of a {@code <chat-conversation>} to let the user
+	 * begin a chat. The first message stores the chat, and the channel then holds the stored one. A
+	 * chat without a message leaves nothing behind. {@code transient()} tells a chat that is not
+	 * stored yet from a stored one.
+	 * </p>
+	 *
+	 * @param subject
+	 *        What the chat is about. Empty for the object in the {@code subject} channel of the
+	 *        {@code <chat-conversation>} at the time of the first message, if any.
+	 * @return The transient {@code tl.ai.execution:AgentSession}.
+	 */
+	@Name("new")
+	@Label("New chat")
+	public static TLObject newChat(TLObject subject) {
+		return ChatHistoryService.newDraft(TLContext.currentUser(), subject);
 	}
 
 	/**

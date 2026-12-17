@@ -55,7 +55,8 @@ public class TestSessionSelection extends BasicTestCase {
 			user = TestPerson.createPerson("selection-owner");
 		}
 		_channel = new DefaultViewChannel("chatSession");
-		_selection = new SessionSelection(_channel, _state::put, () -> user, session -> {
+		_selection = new SessionSelection(_channel, _state::put, () -> user,
+			() -> ChatHistoryService.newDraft(user, null), session -> {
 			// What the conversation derives from the selection is not under test here.
 		});
 		// The conversation's own listener first, as it is on a page: the element that shows the
@@ -94,6 +95,35 @@ public class TestSessionSelection extends BasicTestCase {
 		assertSame(own, _channel.get());
 		assertEquals(ChatSessionIds.idOf(own), _state.get(SessionSelection.SELECTED));
 		assertEquals(Integer.valueOf(1), _state.get(SessionSelection.CORRECTIONS));
+	}
+
+	/** A browser that left the stored chat of the channel begins a new one. */
+	public void testLeavingAStoredChatBeginsANewOne() {
+		TLObject open = session("open");
+		_channel.set(open);
+		assertEquals(Boolean.FALSE, _state.get(SessionSelection.NONE_CHOSEN));
+
+		_selection.publish("", null);
+
+		TLObject draft = (TLObject) _channel.get();
+		assertTrue(draft.tTransient());
+		assertSame(draft, _selection.selected());
+		assertEquals("", _state.get(SessionSelection.SELECTED));
+		assertEquals(Boolean.FALSE, _state.get(SessionSelection.NONE_CHOSEN));
+	}
+
+	/** A browser without a stored chat follows the channel: it keeps its new chat, or none. */
+	public void testReportingNoStoredChatKeepsTheChannel() {
+		_selection.apply();
+		_selection.publish("", null);
+		assertNull(_channel.get());
+		assertEquals(Boolean.TRUE, _state.get(SessionSelection.NONE_CHOSEN));
+
+		TLObject draft = ChatHistoryService.newDraft(user, null);
+		_channel.set(draft);
+		_selection.publish("", null);
+		assertSame(draft, _channel.get());
+		assertEquals(Boolean.FALSE, _state.get(SessionSelection.NONE_CHOSEN));
 	}
 
 	/** A session the host takes - a first send creates one - is simply the selection. */

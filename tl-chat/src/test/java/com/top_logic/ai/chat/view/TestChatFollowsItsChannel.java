@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.view;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import junit.framework.Test;
@@ -46,6 +47,8 @@ import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
@@ -134,10 +137,10 @@ public class TestChatFollowsItsChannel extends SecurityCheckedTestCase {
 	}
 
 	/**
-	 * An element built while the channel of its view is empty is a fresh conversation, although an
+	 * An element built while the channel of its view is empty shows no conversation, although an
 	 * element shown before left a chat active in the window.
 	 */
-	public void testARebuiltConversationWithAnEmptyChannelIsFresh() throws Exception {
+	public void testARebuiltConversationWithAnEmptyChannelShowsNone() throws Exception {
 		TLObject before = chat(anna, "shown before");
 		TaskProgressTracker window = showAndLeave(before);
 
@@ -151,6 +154,7 @@ public class TestChatFollowsItsChannel extends SecurityCheckedTestCase {
 			assertNull(other.get());
 			assertEquals(0, _writes.get());
 			assertEquals("", rebuilt.state(SessionSelection.SELECTED));
+			assertEquals(Boolean.TRUE, rebuilt.state(SessionSelection.NONE_CHOSEN));
 		} finally {
 			rebuilt.cleanupTree();
 		}
@@ -230,6 +234,9 @@ public class TestChatFollowsItsChannel extends SecurityCheckedTestCase {
 		ViewChannel subjectChannel = new DefaultViewChannel(SUBJECT);
 		subjectChannel.set(subject);
 		_driver.registerChannel(SUBJECT, subjectChannel);
+		TLObject draft = ChatHistoryService.newDraft(anna, null);
+		_channel.set(draft);
+		_writes.set(0);
 		Conversation conversation =
 			_driver.conversation(anna, WITH_INPUT + " subject='" + SUBJECT + "'", "");
 		try {
@@ -239,7 +246,7 @@ public class TestChatFollowsItsChannel extends SecurityCheckedTestCase {
 			assertEquals(reply.toString(), ChatControl.STATUS_PROCESSING, reply.get(ChatSendReply.STATUS__PROP));
 
 			assertNotNull("The send created a chat.", _sending.getActiveSessionId());
-			assertNull(_channel.get());
+			assertSame(draft, _channel.get());
 			assertEquals(0, _writes.get());
 			assertEquals("", conversation.state(SessionSelection.SELECTED));
 		} finally {
@@ -247,8 +254,48 @@ public class TestChatFollowsItsChannel extends SecurityCheckedTestCase {
 		}
 	}
 
-	/** In a window without an open chat, a conversation starts fresh: the channel stays empty. */
-	public void testTheFirstDisplayWithoutActiveChatIsFresh() throws Exception {
+	/** The first message of a new chat with a title and a subject of its own stores a chat with them. */
+	public void testTheDraftIsStoredWithItsTitleAndSubject() throws Exception {
+		TLObject subject = chat(anna, "what the draft is about");
+		ScriptedBackend.install(about -> new AnsweringBackend());
+		TLObject draft = ChatHistoryService.newDraft(anna, subject);
+		draft.tUpdate(TlAiExecutionFactory.getTitleAgentSessionAttr(), "Prepared");
+		_channel.set(draft);
+		Conversation conversation = _driver.conversation(anna, WITH_INPUT, "");
+		try {
+			assertEquals(Boolean.FALSE, conversation.state(SessionSelection.NONE_CHOSEN));
+			_sending = tracker(conversation);
+			Map<String, Object> reply = _driver.command(conversation, ChatControl.CMD_SEND,
+				Map.of(ChatControl.ARG_TEXT, "Hello", ChatControl.ARG_SESSION_ID, ""));
+			assertEquals(reply.toString(), ChatControl.STATUS_PROCESSING, reply.get(ChatSendReply.STATUS__PROP));
+
+			HistoryUtils.updateSessionRevision();
+			Set<? extends TLObject> about =
+				subject.tReferers(TlAiExecutionFactory.getSubjectAgentSessionAttr());
+			assertEquals(1, about.size());
+			AgentSession stored = (AgentSession) about.iterator().next();
+			assertEquals(_sending.getActiveSessionId(), idOf(stored));
+			assertEquals("Prepared", stored.getTitle());
+		} finally {
+			conversation.cleanupTree();
+		}
+	}
+
+	/** Without a chosen chat, not even a new one, nothing can be sent. */
+	public void testNothingIsSentWithoutAChosenChat() throws Exception {
+		Conversation conversation = _driver.conversation(anna, WITH_INPUT, "");
+		try {
+			Map<String, Object> reply = _driver.command(conversation, ChatControl.CMD_SEND,
+				Map.of(ChatControl.ARG_TEXT, "Hello", ChatControl.ARG_SESSION_ID, ""));
+			assertEquals(ChatControl.STATUS_FORBIDDEN, reply.get(ChatSendReply.STATUS__PROP));
+			assertNull(tracker(conversation).getActiveSessionId());
+		} finally {
+			conversation.cleanupTree();
+		}
+	}
+
+	/** In a window without an open chat, the channel stays empty. */
+	public void testTheFirstDisplayWithoutActiveChatWritesNothing() throws Exception {
 		Conversation conversation = _driver.conversation(anna, WITH_INPUT, "");
 		try {
 			assertNull(tracker(conversation).getActiveSessionId());

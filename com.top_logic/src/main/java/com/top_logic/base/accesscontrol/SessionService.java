@@ -58,6 +58,7 @@ import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.mig.html.HTMLUtil;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
@@ -643,7 +644,10 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	 * {@link TLSessionContext#getSubSessions() sub-sessions}, which also take the user's locale. The
 	 * sub-session of the current interaction, if any, gets the session context and the user as
 	 * well. A window that shows content of the previous user rebuilds it for the given user on its
-	 * next reload.
+	 * next reload: windows of the session's {@link TLSessionContext#getHandlersRegistry() handlers
+	 * registry} belonging to another user are
+	 * {@link ContentHandlersRegistry#dropWindowsOfOtherUsers(TLSessionContext, Person) dropped}
+	 * together with their sub-sessions.
 	 * </p>
 	 *
 	 * <p>
@@ -825,6 +829,8 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 		}
 
 		return () -> {
+			sessionContext.getHandlersRegistry().dropWindowsOfOtherUsers(sessionContext, user);
+
 			for (TLSubSessionContext subSession : sessionContext.getSubSessions().values()) {
 				subSession.setPerson(user);
 			}

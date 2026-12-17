@@ -7,7 +7,11 @@ package test.com.top_logic.security.auth.pac4j.servlet;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -27,6 +31,7 @@ import org.pac4j.core.profile.UserProfile;
 import org.pac4j.core.profile.definition.CommonProfileDefinition;
 import org.pac4j.jee.context.JEEContext;
 import org.pac4j.jee.context.session.JEESessionStore;
+import org.pac4j.oidc.exceptions.OidcMissingSessionStateException;
 import org.pac4j.oidc.profile.OidcProfile;
 import org.pac4j.oidc.profile.OidcProfileDefinition;
 
@@ -51,16 +56,19 @@ import com.meterware.servletunit.ServletUnitClient;
 import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.accesscontrol.ExternalAuthenticationServlet;
 import com.top_logic.base.accesscontrol.ExternalIdentity;
+import com.top_logic.base.accesscontrol.ExternalLoginFailure;
 import com.top_logic.base.accesscontrol.ExternalUserMapping;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.accesscontrol.VerifiedIdentity;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.security.auth.pac4j.config.LoginFailureLogic;
 import com.top_logic.security.auth.pac4j.config.Pac4jConfigFactory;
 import com.top_logic.security.auth.pac4j.login.Pac4jLoginMethod;
 import com.top_logic.security.auth.pac4j.servlet.Pac4jAuthenticationServlet;
@@ -259,6 +267,47 @@ public class TestPac4jAuthenticationServlet extends BasicTestCase {
 			assertEquals(link, invocation.getServletResponse().getHeaderField("Location"));
 
 			SessionService.getInstance().terminateSession(invocation.getRequest().getSession(false).getId());
+		} finally {
+			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * The user has logged in otherwise while the identity provider was asking for the identity. Its
+	 * answer, which belongs to the ended session, leads to the application without an error, and no
+	 * message remains. The callback filter processes it without an interaction.
+	 */
+	public void testAnswerAfterOtherLogin() throws Exception {
+		SessionService service = SessionService.getInstance();
+		Person user = createPerson("pac4jOtherwiseLoggedIn");
+		try {
+			InvocationContext invocation = invocation();
+			HttpServletRequest request = invocation.getRequest();
+			HttpSession session = ThreadContext.inSystemContext(TestPac4jAuthenticationServlet.class,
+				() -> service.loginUser(request, invocation.getResponse(), user));
+			String retryUrl = LoginFailureLogic.loginRetryUrl(request.getContextPath());
+			List<HttpAction> actions = new ArrayList<>();
+
+			FutureTask<Void> filter = new FutureTask<>(() -> {
+				assertNull(ThreadContextManager.getInteraction());
+				new LoginFailureLogic.Callback(() -> retryUrl, () -> null) {
+					void fail() {
+						handleException(new OidcMissingSessionStateException("State cannot be determined"),
+							(action, context) -> actions.add(action),
+							new JEEContext(request, invocation.getResponse()));
+					}
+				}.fail();
+				return null;
+			});
+			new Thread(filter).start();
+			filter.get(60, TimeUnit.SECONDS);
+
+			assertEquals(1, actions.size());
+			assertEquals(retryUrl, ((WithLocationAction) actions.get(0)).getLocation());
+			assertFalse("Message must not remain.", ExternalLoginFailure.isReported(session));
+			assertEquals("Login must be kept.", user, service.getUser(session.getId()));
+
+			service.terminateSession(session.getId());
 		} finally {
 			deleteIfValid(user);
 		}

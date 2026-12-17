@@ -6,6 +6,7 @@
 package com.top_logic.layout;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -109,8 +110,37 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 	@Override
 	public boolean deregisterContentHandler(ContentHandler handler) {
 		final boolean result = super.deregisterContentHandler(handler);
-		checkUsed(getID(handler));
+		if (result) {
+			checkUsed(getID(handler));
+		}
 		return result;
+	}
+
+	/**
+	 * Drops all windows that display the application to another user than the given one.
+	 * 
+	 * <p>
+	 * The component tree of a window is built for the user of its {@link TLSubSessionContext}. When
+	 * another user logs in to the session, the window is built again on its next request. Windows
+	 * of the given user are kept, {@link #notifyUnused(String)} is not called.
+	 * </p>
+	 * 
+	 * @param session
+	 *        The session this registry belongs to.
+	 * @param user
+	 *        The user logging in to the session.
+	 */
+	public void dropWindowsOfOtherUsers(TLSessionContext session, Person user) {
+		for (SubsessionHandler window : new ArrayList<>(getWindows())) {
+			String windowName = getID(window);
+			TLSubSessionContext subSession = session.getSubSession(windowName);
+			if (subSession == null || user.equals(subSession.getPerson())) {
+				continue;
+			}
+			if (super.deregisterContentHandler(window)) {
+				session.removeSubSession(windowName);
+			}
+		}
 	}
 
 	private void checkUsed(String windowName) {
@@ -232,7 +262,7 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 			@Override
 			public void run() {
 				Logger.info("Canceled login request after timeout.", ContentHandlersRegistry.class);
-				loginCanceled(handlerId, session);
+				loginCanceled(subsessionId, session);
 			}
 		};
 		ScheduledFuture<?> cancelTimer =
@@ -265,12 +295,18 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 		return result;
 	}
 
-	void loginCanceled(String windowName, TLSessionContext session) {
-		session.removeSubSession(windowName);
-		SubsessionHandler login = internalDeregisterWindow(windowName);
-		if (login != null) {
-			checkUsed(windowName);
+	/**
+	 * Removes a window that was not requested in time, unless another window has been registered
+	 * under its name in the meantime.
+	 */
+	void loginCanceled(WindowId subsessionId, TLSessionContext session) {
+		String windowName = subsessionId.getWindowName();
+		SubsessionHandler login = getContentHandler(windowName);
+		if (login == null || login.getWindowId() != subsessionId) {
+			return;
 		}
+		session.removeSubSession(windowName);
+		deregisterContentHandler(login);
 	}
 
 }

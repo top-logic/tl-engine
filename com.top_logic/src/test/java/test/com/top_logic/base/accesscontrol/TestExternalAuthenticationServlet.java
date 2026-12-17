@@ -5,9 +5,13 @@
  */
 package test.com.top_logic.base.accesscontrol;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
@@ -25,6 +29,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.monitor.UserSessionCleanup;
 
 import com.meterware.httpunit.GetMethodWebRequest;
+import com.meterware.httpunit.PostMethodWebRequest;
 import com.meterware.httpunit.WebRequest;
 import com.meterware.httpunit.WebResponse;
 import com.meterware.servletunit.InvocationContext;
@@ -48,6 +53,8 @@ import com.top_logic.base.accesscontrol.VerificationResult;
 import com.top_logic.base.administration.MaintenanceWindowManager;
 import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.base.services.simpleajax.AJAXServlet;
+import com.top_logic.base.services.simpleajax.RequestLockFactory;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.thread.ThreadContextManager;
@@ -58,7 +65,12 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.db2.UpdateChainView;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.ContentHandlersRegistry;
+import com.top_logic.layout.internal.SubsessionHandler;
+import com.top_logic.layout.internal.WindowRegistryAccess;
+import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.util.AbstractTopLogicServlet;
+import com.top_logic.util.CachePolicy;
 import com.top_logic.util.Resources;
 
 /**
@@ -272,6 +284,8 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 
 	private static final String FAILING_LOGIN_SERVLET = "failingLoginServlet";
 
+	private static final String AJAX_SERVLET = "ajaxServlet";
+
 	private ServletUnitClient _client;
 
 	private UserSessionCleanup _userSessions;
@@ -288,6 +302,7 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 		runner.registerServlet(UNKNOWN_ACCOUNT_SERVLET, UnknownAccountServlet.class.getName());
 		runner.registerServlet(DENIED_SERVLET, DeniedServlet.class.getName());
 		runner.registerServlet(DENIED_WITH_REASON_SERVLET, DeniedWithReasonServlet.class.getName());
+		runner.registerServlet(AJAX_SERVLET, AJAXServlet.class.getName());
 		runner.registerServlet(FAILING_LOGIN_SERVLET, FailingLoginServlet.class.getName());
 		runner.registerServlet(ApplicationPages.getInstance().getLoginRetrySSOPage(),
 			LoginRetryServlet.class.getName());
@@ -730,6 +745,129 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A login of the whole session does not take over windows built for the former user: they are
+	 * dropped, so that the next request builds them for the user logged in. The HTTP session with
+	 * the state of the external authentication is kept, as are windows of the same user and
+	 * sub-sessions without such a window.
+	 */
+	public void testLoginDropsWindowsOfFormerUser() throws Exception {
+		SessionService service = SessionService.getInstance();
+		Person guest = createPerson("externalWindowsGuest");
+		Person user = createPerson("externalWindowsUser");
+		try {
+			FailingLoginServlet._user = user;
+			InvocationContext invocation =
+				_client.newInvocation(new GetMethodWebRequest("http://ignore/" + FAILING_LOGIN_SERVLET));
+			HttpServletRequest request = invocation.getRequest();
+			HttpSession session = ThreadContext.inSystemContext(TestExternalAuthenticationServlet.class,
+				() -> service.loginUser(request, invocation.getResponse(), guest));
+			String oldId = session.getId();
+			session.setAttribute("state", "external");
+			TLSessionContext sessionContext = service.getSession(session);
+			ContentHandlersRegistry windows = sessionContext.getHandlersRegistry();
+			WindowRegistryAccess.registerWindow(windows, "guestWindow");
+			newWindow(sessionContext, "guestWindow", guest);
+			SubsessionHandler userWindow = WindowRegistryAccess.registerWindow(windows, "userWindow");
+			TLSubSessionContext userSubSession = newWindow(sessionContext, "userWindow", user);
+			TLSubSessionContext otherSubSession = newWindow(sessionContext, "other", guest);
+
+			doPost(invocation);
+
+			assertNull("Window of the former user taken over.", windows.getContentHandler("guestWindow"));
+			assertNull("Sub-session of the former user taken over.", sessionContext.getSubSession("guestWindow"));
+			assertSame(userWindow, windows.getContentHandler("userWindow"));
+			assertSame(userSubSession, sessionContext.getSubSession("userWindow"));
+			assertSame(otherSubSession, sessionContext.getSubSession("other"));
+			assertEquals(user, otherSubSession.getPerson());
+
+			assertSame("Session must be kept.", session, request.getSession(false));
+			assertEquals("external", session.getAttribute("state"));
+			assertNotEquals("Session ID not changed.", oldId, session.getId());
+			assertEquals(user, service.getLoggedInUser(session));
+
+			service.terminateSession(session.getId());
+		} finally {
+			FailingLoginServlet.reset();
+			deleteIfValid(user);
+			deleteIfValid(guest);
+		}
+	}
+
+	/**
+	 * The browser tab of a window that does not exist in the session is loaded again with its next
+	 * command, instead of ignoring the user.
+	 */
+	public void testCommandOfDroppedWindowReloads() throws Exception {
+		SessionService service = SessionService.getInstance();
+		Person user = createPerson("externalReloadUser");
+		try {
+			String command = "<env:Envelope xmlns:env='http://www.w3.org/2003/05/soap-envelope'><env:Header>"
+				+ "<sequence xmlns='http://top-logic.com/base/services/cs' env:role='http://top-logic.com/sequence' tx='7'/>"
+				+ "<source xmlns='http://top-logic.com/base/services/cs' window='dropped'>masterFrame</source>"
+				+ "</env:Header><env:Body><execute xmlns='http://top-logic.com/base/services/ajax'>"
+				+ "<component xmlns='http://top-logic.com/base/services/cs' env:role='http://top-logic.com/component'"
+				+ " source='masterFrame' target='masterFrame'/><command>any</command><arguments></arguments>"
+				+ "</execute></env:Body></env:Envelope>";
+			InvocationContext invocation = _client.newInvocation(new PostMethodWebRequest("http://ignore/" + AJAX_SERVLET,
+				new ByteArrayInputStream(command.getBytes(StandardCharsets.UTF_8)), "text/xml"));
+			HttpSession session = ThreadContext.inSystemContext(TestExternalAuthenticationServlet.class,
+				() -> service.loginUser(invocation.getRequest(), invocation.getResponse(), user));
+
+			inThreadWithoutContext(() -> {
+				invocation.getServlet().service(invocation.getRequest(), invocation.getResponse());
+				return null;
+			});
+
+			assertContains("location.reload()", invocation.getServletResponse().getText());
+
+			service.terminateSession(session.getId());
+		} finally {
+			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * A failure reported without an interaction (as by the filters of an external authentication) is
+	 * remembered for an anonymous visitor, but not for a user logged in meanwhile.
+	 */
+	public void testReportFailureWithoutInteraction() throws Exception {
+		Person user = createPerson("externalMeanwhileUser");
+		try {
+			assertEquals(I18NConstants.ERROR_EXTERNAL_LOGIN_FAILED,
+				reportFailure(PersonManager.getManager().getAnonymous()));
+			assertNull("Message must not remain for a later login.", reportFailure(user));
+		} finally {
+			deleteIfValid(user);
+		}
+	}
+
+	private ResKey reportFailure(Person sessionUser) throws Exception {
+		SessionService service = SessionService.getInstance();
+		InvocationContext invocation = _client.newInvocation(new GetMethodWebRequest("http://ignore/lpServlet"));
+		HttpServletRequest request = invocation.getRequest();
+		HttpSession session = ThreadContext.inSystemContext(TestExternalAuthenticationServlet.class,
+			() -> service.loginUser(request, invocation.getResponse(), sessionUser));
+		ResKey result = inThreadWithoutContext(() -> {
+			ExternalLoginFailure.report(request);
+			return ExternalLoginFailure.take(session);
+		});
+		service.terminateSession(session.getId());
+		return result;
+	}
+
+	/**
+	 * Runs the given job in a thread without an interaction, as the servlet container does.
+	 */
+	private static <T> T inThreadWithoutContext(Callable<T> job) throws Exception {
+		FutureTask<T> task = new FutureTask<>(() -> {
+			assertNull(ThreadContextManager.getInteraction());
+			return job.call();
+		});
+		new Thread(task).start();
+		return task.get(60, TimeUnit.SECONDS);
+	}
+
 	private static TLSubSessionContext newWindow(TLSessionContext session, String name, Person person) {
 		TLSubSessionContext result =
 			(TLSubSessionContext) ThreadContextManager.getManager().newSubSessionContext();
@@ -783,7 +921,9 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 	 */
 	public static Test suite() {
 		Test test = ServiceTestSetup.createSetup(new TestSuite(TestExternalAuthenticationServlet.class),
-			SessionService.Module.INSTANCE, Login.Module.INSTANCE, MaintenanceWindowManager.Module.INSTANCE);
+			SessionService.Module.INSTANCE, Login.Module.INSTANCE, MaintenanceWindowManager.Module.INSTANCE,
+			RequestLockFactory.Module.INSTANCE, CommandHandlerFactory.Module.INSTANCE,
+			CachePolicy.Module.INSTANCE);
 		return PersonManagerSetup.createPersonManagerSetup(test);
 	}
 

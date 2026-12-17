@@ -330,6 +330,13 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 	}
 
 	/**
+	 * The registered windows.
+	 */
+	protected Collection<W> getWindows() {
+		return Collections.unmodifiableCollection(_windowHandlers.values());
+	}
+
+	/**
 	 * The number of registered windows.
 	 */
 	protected int getWindowCount() {
@@ -358,8 +365,11 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 		return _windowHandlers.putIfAbsent(handlerId, handler);
 	}
 
+	/**
+	 * Unregisters the given window, unless another window is registered under its name.
+	 */
 	private boolean internalDeregisterWindow(W handler) {
-		return internalDeregisterWindow(getID(handler)) != null;
+		return _windowHandlers.remove(getID(handler), handler);
 	}
 
 	/**
@@ -376,7 +386,7 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 
 	@Override
 	public Collection<? extends ContentHandler> inspectSubHandlers() {
-		return Collections.unmodifiableCollection(_windowHandlers.values());
+		return getWindows();
 	}
 
 	@Override

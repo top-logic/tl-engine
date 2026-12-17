@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpSession;
 
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethod;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
@@ -67,6 +68,10 @@ public final class ExternalLoginFailure {
 	 * unrelated one later.
 	 * </p>
 	 *
+	 * <p>
+	 * May be called without an interaction, e.g. from a servlet filter.
+	 * </p>
+	 *
 	 * @param request
 	 *        The request in which the login failed.
 	 * @param windowName
@@ -76,7 +81,7 @@ public final class ExternalLoginFailure {
 	 *        See {@link #report(HttpServletRequest, ResKey)}.
 	 */
 	public static void report(HttpServletRequest request, String windowName, ResKey message) {
-		if (!isLoggedIn(request, windowName)) {
+		if (!ThreadContext.inContextOrSystem(ExternalLoginFailure.class, () -> isLoggedIn(request, windowName))) {
 			request.getSession().setAttribute(SESSION_ATTRIBUTE, message);
 		}
 	}

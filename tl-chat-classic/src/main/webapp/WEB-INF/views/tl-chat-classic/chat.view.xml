@@ -144,6 +144,19 @@
 						}]]></row-css-class>
 						<row-commands>
 							<generic-command
+								image="css:bi bi-pencil"
+								inputs="session"
+							>
+								<label>
+									<en>Rename</en>
+									<de>Umbenennen</de>
+								</label>
+								<open-dialog close-on-backdrop="false"
+									bind-input-to="model"
+									dialog-view="tl-chat/rename-chat.view.xml"
+								/>
+							</generic-command>
+							<generic-command
 								clique="delete"
 								image="css:bi bi-trash"
 								inputs="session"

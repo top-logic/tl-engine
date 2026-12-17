@@ -25,6 +25,9 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 	/** @see #getSessionId() */
 	public static final String SESSION_ID__PROP = "sessionId";
 
+	/** @see #getTitle() */
+	public static final String TITLE__PROP = "title";
+
 	/** @see #getFeatures() */
 	public static final String FEATURES__PROP = "features";
 
@@ -39,6 +42,8 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 	private String _reason = null;
 
 	private String _sessionId = null;
+
+	private String _title = null;
 
 	private com.top_logic.ai.chat.api.messages.ConversationFeaturesDto _features = null;
 
@@ -129,6 +134,33 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 	 */
 	public final boolean hasSessionId() {
 		return _sessionId != null;
+	}
+
+	/**
+	 * The title of the chat the send created; absent for a message that went to an existing chat or nowhere.
+	 */
+	public final String getTitle() {
+		return _title;
+	}
+
+	/**
+	 * @see #getTitle()
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSendReply setTitle(String value) {
+		internalSetTitle(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getTitle()} without chain call utility. */
+	protected final void internalSetTitle(String value) {
+		_title = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getTitle()} has a value.
+	 */
+	public final boolean hasTitle() {
+		return _title != null;
 	}
 
 	/**
@@ -223,6 +255,7 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 			STATUS__PROP, 
 			REASON__PROP, 
 			SESSION_ID__PROP, 
+			TITLE__PROP, 
 			FEATURES__PROP, 
 			REMOVED_TURNS__PROP, 
 			TEXT__PROP);
@@ -253,6 +286,7 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case STATUS__PROP: return getStatus();
 			case REASON__PROP: return getReason();
 			case SESSION_ID__PROP: return getSessionId();
+			case TITLE__PROP: return getTitle();
 			case FEATURES__PROP: return getFeatures();
 			case REMOVED_TURNS__PROP: return getRemovedTurns();
 			case TEXT__PROP: return getText();
@@ -266,6 +300,7 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case STATUS__PROP: internalSetStatus((String) value); break;
 			case REASON__PROP: internalSetReason((String) value); break;
 			case SESSION_ID__PROP: internalSetSessionId((String) value); break;
+			case TITLE__PROP: internalSetTitle((String) value); break;
 			case FEATURES__PROP: internalSetFeatures((com.top_logic.ai.chat.api.messages.ConversationFeaturesDto) value); break;
 			case REMOVED_TURNS__PROP: internalSetRemovedTurns((Integer) value); break;
 			case TEXT__PROP: internalSetText((String) value); break;
@@ -297,6 +332,10 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 			out.name(SESSION_ID__PROP);
 			out.value(getSessionId());
 		}
+		if (hasTitle()) {
+			out.name(TITLE__PROP);
+			out.value(getTitle());
+		}
 		if (hasFeatures()) {
 			out.name(FEATURES__PROP);
 			getFeatures().writeTo(out);
@@ -317,6 +356,7 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case STATUS__PROP: setStatus(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case REASON__PROP: setReason(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case SESSION_ID__PROP: setSessionId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case TITLE__PROP: setTitle(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case FEATURES__PROP: setFeatures(com.top_logic.ai.chat.api.messages.ConversationFeaturesDto.readConversationFeaturesDto(in)); break;
 			case REMOVED_TURNS__PROP: setRemovedTurns(in.nextInt()); break;
 			case TEXT__PROP: setText(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;

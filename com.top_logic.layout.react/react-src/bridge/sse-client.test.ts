@@ -392,3 +392,43 @@ describe('the wait for the events of an answer', () => {
     await eventsDelivered(1);
   });
 });
+
+describe('a message carrying the events the server had waiting', () => {
+  it('dispatches each of them, in their order', async () => {
+    const { connect, subscribe } = await load();
+    connect('/ctx/react-api/events?windowName=v1a2b');
+    heartbeat(sources[0]);
+    const received: unknown[] = [];
+    subscribe('a', (patch) => received.push(['a', patch]));
+    subscribe('b', (patch) => received.push(['b', patch]));
+
+    sources[0].onmessage?.(new MessageEvent('message', {
+      data: JSON.stringify([
+        ['PatchEvent', { controlId: 'a', patch: '{"value":1}' }],
+        ['PatchEvent', { controlId: 'b', patch: '{"value":2}' }],
+      ]),
+      lastEventId: '3',
+    }));
+
+    expect(received).toEqual([['a', { value: 1 }], ['b', { value: 2 }]]);
+  });
+
+  it('dispatches the events after one that fails', async () => {
+    const { connect, subscribe } = await load();
+    connect('/ctx/react-api/events?windowName=v1a2b');
+    heartbeat(sources[0]);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const received: unknown[] = [];
+    subscribe('b', (patch) => received.push(patch));
+
+    sources[0].onmessage?.(new MessageEvent('message', {
+      data: JSON.stringify([
+        ['PatchEvent', { controlId: 'a', patch: 'not json' }],
+        ['PatchEvent', { controlId: 'b', patch: '{"value":2}' }],
+      ]),
+      lastEventId: '3',
+    }));
+
+    expect(received).toEqual([{ value: 2 }]);
+  });
+});

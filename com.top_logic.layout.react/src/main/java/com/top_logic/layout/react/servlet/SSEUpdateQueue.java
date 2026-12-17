@@ -1370,6 +1370,12 @@ public class SSEUpdateQueue {
 	 * </p>
 	 *
 	 * <p>
+	 * All waiting events are written as one message: an array of the events, numbered with the
+	 * number of the last one, see {@link #toDataMessage(List)}. The client dispatches them in one
+	 * task, so that it renders what they change once, not after each of them.
+	 * </p>
+	 *
+	 * <p>
 	 * Synchronized so that concurrent callers (enqueue, heartbeat, (re)connect) cannot interleave
 	 * writes to the same connection or poll the same event twice.
 	 * </p>
@@ -1383,10 +1389,10 @@ public class SSEUpdateQueue {
 			// The connection is sending its full state and replay; the events follow them.
 			return;
 		}
-		SSEEvent event;
-		while ((event = _pendingEvents.peek()) != null) {
-			String json;
-			synchronized (_mergeLock) {
+		List<SSEEvent> events = new ArrayList<>();
+		List<String> jsons = new ArrayList<>();
+		synchronized (_mergeLock) {
+			for (SSEEvent event : _pendingEvents) {
 				if (event instanceof PatchEvent patch) {
 					// Written as it is now: a later patch of the control is delivered after it.
 					MergedPatch waiting = _mergedPatches.get(patch.getControlId());
@@ -1394,24 +1400,44 @@ public class SSEUpdateQueue {
 						_mergedPatches.remove(patch.getControlId());
 					}
 				}
-				json = toJson(event);
+				String json = toJson(event);
+				if (json == null) {
+					// Unserializable event: discard it, keeping it would block the queue forever.
+					removePending(event);
+					continue;
+				}
+				events.add(event);
+				jsons.add(json);
 			}
-			if (json == null) {
-				// Unserializable event: discard it, keeping it would block the queue forever.
-				_pendingEvents.poll();
-				continue;
-			}
-			long seq = _lastSeq + 1;
-			if (conn != null && !writeOrDisconnect(conn, ID_FIELD + seq + "\n" + toDataMessage(json))) {
-				// Keep the event queued for retry on the next (re)connection.
+		}
+		if (!events.isEmpty()) {
+			long last = _lastSeq + events.size();
+			if (conn != null && !writeOrDisconnect(conn, ID_FIELD + last + "\n" + toDataMessage(jsons))) {
+				// Keep the events queued for retry on the next (re)connection.
 				return;
 			}
-			// Written successfully - or, while the client polls, ready to be read: now remove it.
-			_pendingEvents.poll();
-			_lastSeq = seq;
-			remember(new Written(seq, event, json));
+			// Written successfully - or, while the client polls, ready to be read: now remove them.
+			for (int n = 0, cnt = events.size(); n < cnt; n++) {
+				SSEEvent event = events.get(n);
+				removePending(event);
+				long seq = _lastSeq + 1;
+				_lastSeq = seq;
+				remember(new Written(seq, event, jsons.get(n)));
+			}
 		}
 		answerWaitingPoll();
+	}
+
+	/**
+	 * Removes the given event from the {@link #_pendingEvents}: the first one, unless a page
+	 * starting meanwhile dropped it.
+	 */
+	private void removePending(SSEEvent event) {
+		if (_pendingEvents.peek() == event) {
+			_pendingEvents.poll();
+		} else {
+			_pendingEvents.remove(event);
+		}
 	}
 
 	/**
@@ -2175,6 +2201,17 @@ public class SSEUpdateQueue {
 			return null;
 		}
 		return "data: " + json + "\n\n";
+	}
+
+	/**
+	 * The data of a message carrying the given events: the event itself if it is one, otherwise the
+	 * array of them, which the client tells from an event by its first element being an array.
+	 */
+	private static String toDataMessage(List<String> jsons) {
+		if (jsons.size() == 1) {
+			return toDataMessage(jsons.get(0));
+		}
+		return toDataMessage("[" + String.join(",", jsons) + "]");
 	}
 
 	private static String toJson(SSEEvent event) {

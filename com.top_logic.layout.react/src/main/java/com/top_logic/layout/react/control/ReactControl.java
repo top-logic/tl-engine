@@ -201,6 +201,12 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	private Map<String, Object> _pendingPatch;
 
 	/**
+	 * Whether {@link #_pendingPatch} holds a value of {@link #sendTransientState(String, Object)},
+	 * so that it must not be merged with other patches of this control.
+	 */
+	private boolean _pendingTransient;
+
+	/**
 	 * Whether the currently executing command was dispatched by the browser client (via
 	 * {@link #executeClientCommand(String, Map)}), as opposed to programmatically (headless interface,
 	 * script replay, server-side code).
@@ -1207,7 +1213,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			if (_pendingPatch != null) {
 				_pendingPatch.put(key, value);
 			} else {
-				sendPatch(Collections.singletonMap(key, value));
+				sendPatch(Collections.singletonMap(key, value), false);
 			}
 		}
 	}
@@ -1249,8 +1255,9 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		}
 		if (_pendingPatch != null) {
 			_pendingPatch.put(key, value);
+			_pendingTransient = true;
 		} else {
-			sendPatch(Collections.singletonMap(key, value));
+			sendPatch(Collections.singletonMap(key, value), true);
 		}
 	}
 
@@ -1310,6 +1317,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			return null;
 		}
 		_pendingPatch = new HashMap<>();
+		_pendingTransient = false;
 		return _pendingPatch;
 	}
 
@@ -1335,18 +1343,30 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		Map<String, Object> patch = _pendingPatch;
 		_pendingPatch = null;
 		if (!patch.isEmpty() && _rendered) {
-			sendPatch(patch);
+			sendPatch(patch, _pendingTransient);
 		}
 	}
 
-	private void sendPatch(Map<String, Object> patch) {
+	/**
+	 * Sends the given values to the client.
+	 *
+	 * @param transientValues
+	 *        Whether the patch holds a value of {@link #sendTransientState(String, Object)}: it is
+	 *        then not merged with other patches of this control, see
+	 *        {@link SSEUpdateQueue#enqueueSeparately(PatchEvent)}.
+	 */
+	private void sendPatch(Map<String, Object> patch, boolean transientValues) {
 		if (!receivesUpdates()) {
 			return;
 		}
 		PatchEvent event = PatchEvent.create()
 			.setControlId(getID())
 			.setPatch(toJsonString(_reactContext, patch));
-		requireSSEQueue().enqueue(event);
+		if (transientValues) {
+			requireSSEQueue().enqueueSeparately(event);
+		} else {
+			requireSSEQueue().enqueue(event);
+		}
 	}
 
 	/**

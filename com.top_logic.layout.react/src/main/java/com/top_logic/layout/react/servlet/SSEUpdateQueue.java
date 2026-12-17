@@ -15,6 +15,7 @@ import java.security.SecureRandom;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -237,6 +238,20 @@ public class SSEUpdateQueue {
 	private volatile String _pollToken;
 
 	private final ConcurrentLinkedQueue<SSEEvent> _pendingEvents = new ConcurrentLinkedQueue<>();
+
+	/**
+	 * The patches in {@link #_pendingEvents} that later patches of their control are merged into, by
+	 * the control's id. A patch leaves this map when it is written, see {@link #enqueue(SSEEvent)}.
+	 * Guarded by {@link #_mergeLock}.
+	 */
+	private final Map<String, MergedPatch> _mergedPatches = new HashMap<>();
+
+	/**
+	 * Guards {@link #_mergedPatches} and the patches it holds: a patch is not merged into while it
+	 * is written. A lock of its own, so that enqueuing does not wait for a connection being written
+	 * to. Taken after {@code this}, never the other way round.
+	 */
+	private final Object _mergeLock = new Object();
 
 	private final Map<String, ReactCommandTarget> _controls = new ConcurrentHashMap<>();
 
@@ -1107,7 +1122,7 @@ public class SSEUpdateQueue {
 	public void beginPage() {
 		SSEConnection previous;
 		synchronized (this) {
-			_pendingEvents.clear();
+			clearPending();
 			// A number of its own that no event carries: the numbers of the new page start above
 			// every number the previous page received.
 			_lastSeq++;
@@ -1138,7 +1153,7 @@ public class SSEUpdateQueue {
 	 * </p>
 	 */
 	public void discardPendingEvents() {
-		_pendingEvents.clear();
+		clearPending();
 		synchronized (this) {
 			forgetWritten();
 		}
@@ -1152,6 +1167,11 @@ public class SSEUpdateQueue {
 	 * without a {@link #setConnection(AsyncContext) connection} this counts everything the queue has
 	 * been handed. That makes it the seam for observing what a control sends: a count that does not
 	 * move across an interaction is the proof that no event was produced.
+	 * </p>
+	 *
+	 * <p>
+	 * A patch of a control that already has a patch waiting is merged into it and is not counted
+	 * again, see {@link #enqueue(SSEEvent)}.
 	 * </p>
 	 */
 	public int pendingEventCount() {
@@ -1168,6 +1188,15 @@ public class SSEUpdateQueue {
 	 * {@link #settle() settled} once the interaction has completed. This includes the model events
 	 * the heartbeat synthesizes, since it synthesizes them within an interaction.
 	 * </p>
+	 *
+	 * <p>
+	 * A {@link PatchEvent} of a {@link ReactControl} is merged into a patch of the same control that
+	 * is still waiting, so that the client applies and renders what an interaction changes on a
+	 * control at once, however many single changes it was made of. A form switching to edit mode
+	 * changes the state of each of its fields several times. A {@link StateEvent} of the control
+	 * ends the merging: the patches after it are applied after it. A patch whose values describe a
+	 * change rather than a state is enqueued with {@link #enqueueSeparately(PatchEvent)}.
+	 * </p>
 	 */
 	public void enqueue(SSEEvent event) {
 		if (_shutdown) {
@@ -1175,7 +1204,7 @@ public class SSEUpdateQueue {
 				SSEUpdateQueue.class);
 			return;
 		}
-		_pendingEvents.add(event);
+		addPending(event);
 		DeliveryScope scope = DeliveryScope.current();
 		if (scope == null) {
 			flush();
@@ -1183,6 +1212,67 @@ public class SSEUpdateQueue {
 			// The first update of this window within the interaction: the display of the window
 			// changes, and its listeners look at it once it has settled.
 			DeliveryScope.afterInteraction(this::notifyDisplayListeners);
+		}
+	}
+
+	/**
+	 * Enqueues a patch that is neither merged into a waiting patch of its control, nor has later
+	 * patches merged into it.
+	 *
+	 * <p>
+	 * For a patch whose values describe a change rather than a state: two of them must both reach
+	 * the client, where merging would keep the later one only.
+	 * </p>
+	 *
+	 * @see #enqueue(SSEEvent)
+	 */
+	public void enqueueSeparately(PatchEvent event) {
+		String controlId = event.getControlId();
+		synchronized (_mergeLock) {
+			_mergedPatches.remove(controlId);
+		}
+		enqueue(event);
+		synchronized (_mergeLock) {
+			_mergedPatches.remove(controlId);
+		}
+	}
+
+	/**
+	 * Adds the given event to the {@link #_pendingEvents}, merging a patch into a waiting patch of
+	 * its control.
+	 */
+	private void addPending(SSEEvent event) {
+		synchronized (_mergeLock) {
+			if (event instanceof PatchEvent patch) {
+				String controlId = patch.getControlId();
+				MergedPatch waiting = _mergedPatches.get(controlId);
+				if (waiting != null && waiting.merge(patch.getPatch())) {
+					return;
+				}
+				_pendingEvents.add(event);
+				if (_controls.get(controlId) instanceof ReactControl) {
+					// Only the state of a control is patched by name. What else listens to patches - a
+					// chat stream, say - may send changes, which must not be merged.
+					_mergedPatches.put(controlId, new MergedPatch(patch));
+				} else {
+					_mergedPatches.remove(controlId);
+				}
+			} else {
+				if (event instanceof StateEvent state) {
+					_mergedPatches.remove(state.getControlId());
+				}
+				_pendingEvents.add(event);
+			}
+		}
+	}
+
+	/**
+	 * Drops all {@link #_pendingEvents}.
+	 */
+	private void clearPending() {
+		synchronized (_mergeLock) {
+			_pendingEvents.clear();
+			_mergedPatches.clear();
 		}
 	}
 
@@ -1241,7 +1331,10 @@ public class SSEUpdateQueue {
 	 * @see DeliveryScope
 	 */
 	void settle() {
-		_pendingEvents.removeIf(this::addressesRetiredControl);
+		synchronized (_mergeLock) {
+			_pendingEvents.removeIf(this::addressesRetiredControl);
+			_mergedPatches.values().removeIf(waiting -> addressesRetiredControl(waiting.getEvent()));
+		}
 		flush();
 	}
 
@@ -1292,7 +1385,17 @@ public class SSEUpdateQueue {
 		}
 		SSEEvent event;
 		while ((event = _pendingEvents.peek()) != null) {
-			String json = toJson(event);
+			String json;
+			synchronized (_mergeLock) {
+				if (event instanceof PatchEvent patch) {
+					// Written as it is now: a later patch of the control is delivered after it.
+					MergedPatch waiting = _mergedPatches.get(patch.getControlId());
+					if (waiting != null && waiting.getEvent() == patch) {
+						_mergedPatches.remove(patch.getControlId());
+					}
+				}
+				json = toJson(event);
+			}
 			if (json == null) {
 				// Unserializable event: discard it, keeping it would block the queue forever.
 				_pendingEvents.poll();
@@ -1620,7 +1723,7 @@ public class SSEUpdateQueue {
 		if (conn != null) {
 			conn.close();
 		}
-		_pendingEvents.clear();
+		clearPending();
 		_controls.clear();
 		_outsidePageRoots.clear();
 		_rootControl = null;

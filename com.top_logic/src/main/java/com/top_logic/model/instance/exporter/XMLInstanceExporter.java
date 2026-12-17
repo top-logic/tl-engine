@@ -66,6 +66,13 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * Algorithm for exporting objects to configurations for re-importing later on.
+ * 
+ * <p>
+ * An object that is part of the export is written with all its values as {@link ObjectConf} at the
+ * place where it is contained. All other references to it are {@link InstanceRefConf}s, also if they
+ * precede its description. An object that is only referenced is written as {@link GlobalRefConf},
+ * which requires an {@link InstanceResolver} for its type.
+ * </p>
  */
 public class XMLInstanceExporter {
 
@@ -164,7 +171,7 @@ public class XMLInstanceExporter {
 	public ObjectsConf getExportConfig() {
 		processQueue();
 		List<ResKey> errors = _exportIds.entrySet().stream()
-			.filter(e -> !e.getValue().isExported())
+			.filter(e -> !e.getValue().isExported() && !e.getValue().isGlobalRef())
 			.map(e -> new Pair<>(e.getValue().getContainer(), e.getKey().tType()))
 			.distinct()
 			.map(p -> I18NConstants.REFERENCED_OBJECT_NOT_INCLUDED__TYPE_ATTR
@@ -209,6 +216,11 @@ public class XMLInstanceExporter {
 
 	private ObjectConf exportObject(TLObject obj, Ref ref) {
 		ref.markExported();
+		if (ref.isGlobalRef()) {
+			// The object is part of the export: Its values are written here, and the reference that
+			// was found before leads to this description.
+			ref.replaceGlobalRef(refConfig(ref));
+		}
 
 		InstanceResolver resolver = _resolvers.resolver(obj.tType());
 
@@ -371,14 +383,17 @@ public class XMLInstanceExporter {
 
 				InstanceResolver resolver = _resolvers.resolver(target.tType());
 				if (resolver != null) {
+					String globalId = resolver.buildId(target);
 					Ref localRef = newRef(container, target);
-					localRef.markExported();
 
 					GlobalRefConf globalRef = TypedConfiguration.newConfigItem(GlobalRefConf.class);
 					globalRef.setKind(typeName(target.tType()));
-					globalRef.setId(resolver.buildId(target));
+					globalRef.setId(globalId);
 					globalRef.setLocalId(Integer.toString(localRef.getId()));
 					references.add(globalRef);
+
+					// The object may become part of the export later on.
+					localRef.setGlobalRef(references, references.size() - 1);
 				} else {
 					// The object may be exported later on when it occurs in some composition
 					// reference.
@@ -536,6 +551,14 @@ public class XMLInstanceExporter {
 		private TLStructuredTypePart _container;
 
 		/**
+		 * The value that contains the {@link GlobalRefConf} for the object, <code>null</code>, if
+		 * there is none.
+		 */
+		private List<ValueConf> _globalRefValue;
+
+		private int _globalRefIndex;
+
+		/**
 		 * Creates a {@link Ref}.
 		 */
 		public Ref(int id, TLStructuredTypePart container) {
@@ -565,6 +588,35 @@ public class XMLInstanceExporter {
 			assert !_exported : "Must not export twice.";
 
 			_exported = true;
+		}
+
+		/**
+		 * Whether the object is described by a {@link GlobalRefConf}, because it is not (yet) part
+		 * of the export.
+		 */
+		public boolean isGlobalRef() {
+			return _globalRefValue != null;
+		}
+
+		/**
+		 * Remembers the place of the {@link GlobalRefConf} that describes the object.
+		 * 
+		 * @param value
+		 *        The value containing the reference. Elements are only appended to it.
+		 * @param index
+		 *        The index of the reference in the given value.
+		 */
+		public void setGlobalRef(List<ValueConf> value, int index) {
+			_globalRefValue = value;
+			_globalRefIndex = index;
+		}
+
+		/**
+		 * Replaces the {@link GlobalRefConf} with the given reference to the exported object.
+		 */
+		public void replaceGlobalRef(InstanceRefConf ref) {
+			_globalRefValue.set(_globalRefIndex, ref);
+			_globalRefValue = null;
 		}
 	}
 

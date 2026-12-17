@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.provider.bedrock;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLEncoder;
@@ -12,6 +13,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.Map;
 
 import com.top_logic.basic.credential.ClientTLS;
@@ -170,6 +172,8 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 		int cacheWriteTokens = 0;
 		boolean metadataReceived = false;
 		ContentBlockAccumulator accumulator = new ContentBlockAccumulator();
+		// The redacted reasoning of the current block; its deltas are encoded one by one.
+		ByteArrayOutputStream redacted = new ByteArrayOutputStream();
 
 		handler.onEvent(new StreamEvent.StreamStart());
 
@@ -214,9 +218,12 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 					case "contentBlockDelta" -> {
 						String payload = message.payloadString();
 						int wireIndex = parseContentBlockIndex(payload);
-						// Redacted reasoning opens no block, so it takes no content index.
 						Integer open = accumulator.contentIndex(wireIndex);
 						Delta delta = parseDelta(payload);
+						if (delta.redacted() != null) {
+							// Opens no block, so it takes no content index.
+							redacted.writeBytes(delta.redacted());
+						}
 						if (delta.text() != null && !delta.text().isEmpty()) {
 							int index;
 							if (open == null) {
@@ -252,6 +259,10 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 					}
 
 					case "contentBlockStop" -> {
+						if (redacted.size() > 0) {
+							accumulator.addRedacted(Base64.getEncoder().encodeToString(redacted.toByteArray()));
+							redacted.reset();
+						}
 						String payload = message.payloadString();
 						Integer open = accumulator.contentIndex(parseContentBlockIndex(payload));
 						String blockType = open == null ? null : accumulator.getBlockType(open.intValue());
@@ -408,27 +419,26 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 	 * @param signature
 	 *        The {@code delta.reasoningContent.signature} of a reasoning block, <code>null</code>
 	 *        if absent.
+	 * @param redacted
+	 *        The decoded {@code delta.reasoningContent.redactedContent} of a reasoning block,
+	 *        <code>null</code> if absent.
 	 */
-	private record Delta(String text, String toolInput, String reasoningText, String signature) {
+	private record Delta(String text, String toolInput, String reasoningText, String signature, byte[] redacted) {
 		// Values only.
 	}
 
 	/**
 	 * Reads the {@code delta} of a {@code contentBlockDelta} payload.
-	 *
-	 * <p>
-	 * A {@code redactedContent} of a reasoning block is skipped, as the Anthropic provider skips a
-	 * {@code redacted_thinking} block.
-	 * </p>
 	 */
 	private static Delta parseDelta(String payload) {
 		// payload: {"contentBlockIndex":N,"delta":{"text":"..."}}
 		//      or  {"contentBlockIndex":N,"delta":{"toolUse":{"input":"..."}}}
-		//      or  {"contentBlockIndex":N,"delta":{"reasoningContent":{"text":"..."|"signature":"..."}}}
+		//      or  {"contentBlockIndex":N,"delta":{"reasoningContent":{"text":"..."|"signature":"..."|"redactedContent":"..."}}}
 		String text = null;
 		String toolInput = null;
 		String reasoningText = null;
 		String signature = null;
+		byte[] redacted = null;
 		try (JsonReader json = jsonReader(payload)) {
 			json.beginObject();
 			while (json.hasNext()) {
@@ -457,6 +467,8 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 								switch (json.nextName()) {
 									case REASONING_DELTA_TEXT -> reasoningText = json.nextString();
 									case REASONING_DELTA_SIGNATURE -> signature = json.nextString();
+									case BedrockConverseRequestBuilder.REDACTED_CONTENT ->
+										redacted = Base64.getDecoder().decode(json.nextString());
 									default -> json.skipValue();
 								}
 							}
@@ -470,7 +482,7 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 		} catch (Exception e) {
 			// Return whatever was parsed so far.
 		}
-		return new Delta(text, toolInput, reasoningText, signature);
+		return new Delta(text, toolInput, reasoningText, signature, redacted);
 	}
 
 	/**

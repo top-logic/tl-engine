@@ -54,6 +54,7 @@ import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
+import com.top_logic.basic.sql.H2Helper;
 import com.top_logic.basic.sql.MSSQLHelper;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.sql.SQLLoader;
@@ -73,6 +74,12 @@ public class TestCompiledStatement extends BasicTestCase {
 	private static final String KEY_COLUMN_NAME = "key";
 
 	private static final String VALUE_COLUMN_NAME = "value";
+
+	/** Major version of MS SQL Server 2022. */
+	private static final int MSSQL_2022 = 16;
+
+	/** Error code of MS SQL Server for calling a function that does not exist. */
+	private static final int MSSQL_UNKNOWN_FUNCTION = 195;
 
 	private ConnectionPool _pool;
 
@@ -829,6 +836,74 @@ public class TestCompiledStatement extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * The length of a text computed by the database is the one of the Java string.
+	 */
+	public void testStringLength() throws SQLException {
+		String nodeSuffix = "testSQLFunctionStringLength";
+		String columnLabel = "result";
+		List<String> texts = new ArrayList<>(List.of("a", "ab  ", "\u00c4\u20ac"));
+		DBHelper sqlDialect = _pool.getSQLDialect();
+		if (sqlDialect.supportsUnicodeSupplementaryCharacters() || sqlDialect instanceof H2Helper) {
+			texts.add("\uD83D\uDE00x");
+		}
+		for (int n = 0; n < texts.size(); n++) {
+			simpleSetup(nodeSuffix, pair("k" + n, texts.get(n)));
+		}
+
+		SQLSelect select = select(
+			false,
+			Collections.singletonList(
+				columnDef(stringLength(column(NO_TABLE_ALIAS, VALUE_COLUMN_NAME)), columnLabel)),
+			table(TABLE_NAME, NO_TABLE_ALIAS),
+			eq(column(NO_TABLE_ALIAS, NODE_COLUMN_NAME), nodeName(nodeSuffix)),
+			Collections.singletonList(order(false, column(NO_TABLE_ALIAS, KEY_COLUMN_NAME))));
+		CompiledStatement sql = toSql(query(select));
+		PooledConnection connection = _pool.borrowReadConnection();
+		try (ResultSet result = sql.executeQuery(connection)) {
+			for (String text : texts) {
+				assertTrue(result.next());
+				assertEquals("Length of '" + text + "'", text.length(), result.getInt(columnLabel));
+			}
+			assertFalse(result.next());
+		} finally {
+			_pool.releaseReadConnection(connection);
+		}
+	}
+
+	/**
+	 * Texts are compared like Java strings, while columns are compared ignoring the case.
+	 */
+	public void testExactText() throws SQLException {
+		String nodeSuffix = "testSQLFunctionExactText";
+		List<String> texts = List.of("ab", "AB", "ab ", "\u00e4b", "\u20ac".repeat(255));
+		for (int n = 0; n < texts.size(); n++) {
+			simpleSetup(nodeSuffix, pair("k" + n, texts.get(n)));
+		}
+
+		SQLSelect select = select(
+			columns(
+				columnDef(column("l", VALUE_COLUMN_NAME), "leftValue"),
+				columnDef(column("r", VALUE_COLUMN_NAME), "rightValue")),
+			join(false, table(TABLE_NAME, "l"), table(TABLE_NAME, "r"),
+				and(
+					eq(column("r", NODE_COLUMN_NAME), nodeName(nodeSuffix)),
+					eq(exactText(column("l", VALUE_COLUMN_NAME)), exactText(column("r", VALUE_COLUMN_NAME))))),
+			eq(column("l", NODE_COLUMN_NAME), nodeName(nodeSuffix)));
+		CompiledStatement sql = toSql(query(select));
+		PooledConnection connection = _pool.borrowReadConnection();
+		try (ResultSet result = sql.executeQuery(connection)) {
+			int count = 0;
+			while (result.next()) {
+				assertEquals(result.getString(1), result.getString(2));
+				count++;
+			}
+			assertEquals(texts.size(), count);
+		} finally {
+			_pool.releaseReadConnection(connection);
+		}
+	}
+
 	public void testLeast() throws SQLException {
 		String nodeSuffix = "testSQLFunctionLeast";
 		String columnLabel = "result";
@@ -845,19 +920,11 @@ public class TestCompiledStatement extends BasicTestCase {
 		CompiledStatement sql = toSql(query(select));
 		PooledConnection connection = _pool.borrowReadConnection();
 		try {
-			ResultSet result;
-			try {
-				result = sql.executeQuery(connection);
-				if (isMSSQL()) {
-					fail("Has known bug been fixed? Expected failure with MSSQL.");
-				}
-			} catch (SQLException ex) {
-				if (ex.getErrorCode() == 195 && isMSSQL()) {
-					// Known bug: Ticket #21212: Least is build in function.
-					return;
-				}
-				throw ex;
+			if (!supportsLeastAndGreatest(connection)) {
+				assertUnknownFunction(sql, connection);
+				return;
 			}
+			ResultSet result = sql.executeQuery(connection);
 			try {
 				assertTrue(result.next());
 				assertEquals("1", result.getString(columnLabel));
@@ -892,19 +959,11 @@ public class TestCompiledStatement extends BasicTestCase {
 		CompiledStatement sql = toSql(query(select));
 		PooledConnection connection = _pool.borrowReadConnection();
 		try {
-			ResultSet result;
-			try {
-				result = sql.executeQuery(connection);
-				if (isMSSQL()) {
-					fail("Known bug has been fixed? Expected failure with MSSQL.");
-				}
-			} catch (SQLException ex) {
-				if (ex.getErrorCode() == 195 && isMSSQL()) {
-					// Known bug: Ticket #21212: Greatest is build in function."
-					return;
-				}
-				throw ex;
+			if (!supportsLeastAndGreatest(connection)) {
+				assertUnknownFunction(sql, connection);
+				return;
 			}
+			ResultSet result = sql.executeQuery(connection);
 			try {
 				assertTrue(result.next());
 				assertEquals("2", result.getString(columnLabel));
@@ -925,6 +984,26 @@ public class TestCompiledStatement extends BasicTestCase {
 
 	private boolean isMSSQL() throws SQLException {
 		return _pool.getSQLDialect() instanceof MSSQLHelper;
+	}
+
+	/**
+	 * Whether the database has the functions {@link SQLFun#least} and {@link SQLFun#greatest}.
+	 * 
+	 * <p>
+	 * MS SQL Server has them since version 2022, independent of the compatibility level of the
+	 * database.
+	 * </p>
+	 */
+	private boolean supportsLeastAndGreatest(PooledConnection connection) throws SQLException {
+		return !isMSSQL() || connection.getMetaData().getDatabaseMajorVersion() >= MSSQL_2022;
+	}
+
+	private static void assertUnknownFunction(CompiledStatement sql, PooledConnection connection) {
+		try (ResultSet result = sql.executeQuery(connection)) {
+			fail("The database is expected not to know the function.");
+		} catch (SQLException ex) {
+			assertEquals(ex.getMessage(), MSSQL_UNKNOWN_FUNCTION, ex.getErrorCode());
+		}
 	}
 
 	public void testMinimum() throws SQLException {

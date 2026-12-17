@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), a provider that accepts only some tool choices (tool-choice), how a PDF reaches the model (pdf-input file or convert, pdf-max-pages, PdfInput, the page-by-page conversion into text and images for a Chat Completions provider, PDF support of a model in ModelPerception), the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog, model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
+description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), a provider that accepts only some tool choices (tool-choice), how the tools of skills get into the requests (tool-loading deferred, upfront or append, ToolLoading, defer_loading, an Anthropic-compatible server without deferred tools), how a PDF reaches the model (pdf-input file or convert, pdf-max-pages, PdfInput, the page-by-page conversion into text and images for a Chat Completions provider, PDF support of a model in ModelPerception), how the model learns the file names of attached PDFs and images (AttachmentNames, the line `Attachment "<name>":`) and the document names in a request to Amazon Bedrock, the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog, model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
 order: 62
 ---
 
@@ -44,6 +44,8 @@ Which vendor-specific options a model is given is decided by its **API family** 
 
 A provider stamps the thinking blocks it produces with its configured `catalog-provider-id`; `MessageHistorySanitizer` replays a block to a provider of the same ID only, because its signature means nothing elsewhere.
 
+Anthropic also binds the signature to everything the request contained before the block: the system prompt, the tools, all earlier messages and their thinking. `AgentLoop` therefore stamps the thinking of each answer with the `PrefixFingerprint` of its request (`ThinkingContent#prefixFingerprint`, stored in the conversation log), and `MessageHistorySanitizer` gives a model of the family `anthropic` the thinking of an answer only where the fingerprint is the same. Thinking behind a changed tool list, system prompt or message is left out, and the conversation continues without it; the thinking of answers given since is kept. The log names the messages (`THINKING_LEFT_OUT`, see [logging](doc:ai/logging)). Loading a skill changes none of this, see [tool loading](#tool-loading), and neither does a new day, another model or an edited agent prompt, because [the system prompt is fixed for a conversation](doc:ai/environment#the-prompt-is-fixed-for-a-conversation).
+
 ### Restricted tool choice
 
 `LLMProviderConfig#getToolChoices(String)` says which tool choices a provider accepts, all of them by default. A request with another one is restricted before it is sent (`ToolChoice.restrict`): `none` becomes `auto` - the tools stay in the request and the model decides -, `required` fails with `INVALID_REQUEST` without a request. The final turn of a run, which asks for `none`, is therefore sent with `auto` to such a provider. The agent settings (`tool-choice` of an agent override) warn when an agent forces a tool call on a model whose provider does not accept that (`ModelToolChoiceConstraint`). `vertex` takes the accepted tool choices from its attribute `tool-choice`.
@@ -64,7 +66,7 @@ A provider stamps the thinking blocks it produces with its configured `catalog-p
 
 A model whose ID contains `claude` is of the API family `anthropic` (`BedrockConverseProviderConfig#isClaude`) and is asked as the Anthropic API asks it (`BedrockConverseRequestBuilder`): the thinking configuration, the effort and `top_k` travel in `additionalModelRequestFields` in the Messages API's spelling (`thinking`, `output_config.effort`, `top_k`), decided by the same rules as on `anthropic` (`AnthropicRequestBuilder#thinkingParams`) - a Claude model that thinks unasked thinks on Bedrock too -, and `cacheTtl` becomes the `ttl` of every `cachePoint`. Another model gets none of these fields.
 
-Bedrock streams Claude's thinking as `reasoningContent` deltas (text and signature); the response carries it as a thinking block, which is sent back in the next request as a `reasoningContent` block (`reasoningText` with text and signature) in front of the text and tool calls of its message. A `redactedContent` is not kept, like a `redacted_thinking` block of the Anthropic API.
+Bedrock streams Claude's thinking as `reasoningContent` deltas (text and signature); the response carries it as a thinking block, which is sent back in the next request as a `reasoningContent` block (`reasoningText` with text and signature) in front of the text and tool calls of its message. Reasoning the provider keeps to itself (`redactedContent`, a `redacted_thinking` block of the Anthropic API) becomes a thinking block without text (`ThinkingContent#redacted`): it is recorded and sent back unchanged at its position in the answer under the same rules as other thinking, no stream event announces it, and no transcript shows it.
 
 The default `catalog-provider-id` is `amazon-bedrock`, under which models.dev lists the Bedrock model IDs, so `eu.anthropic.claude-opus-5-5` gets its catalog data without further configuration. A gateway that exposes other model names sets the ID whose entries list them, or `catalog-provider-id=""` and describes its models in `<model-overrides>`.
 
@@ -102,6 +104,21 @@ The publisher of a model whose name starts with `claude-` is `anthropic`; anothe
 
 **Name collision with `anthropic`.** The shipped provider `anthropic` exposes the Claude models under the same names - also without its key -, so a `claude-sonnet-5-5` of `vertex` is exposed twice, and `AgentRuntimeService` refuses an abbreviated reference to it at its start. Name the provider in the [model reference](#model-references): `default-model="vertex/claude-sonnet-5-5"` (or `tl_ai_default_model=vertex/claude-sonnet-5-5`), the same on an agent override and on a `<fallback>`; or replace the shipped list with `<providers config:override="true">`.
 
+The Converse API requires a name for every document of a request, allows only letters, digits, whitespace, hyphens, parentheses and square brackets in it, and rejects a request with duplicate names (`Messages can't contain duplicate document names`). `BedrockConverseRequestBuilder` therefore numbers the PDFs of the whole request in the order of the conversation, those of user messages and of tool results alike: `attachment 1`, `attachment 2`, ... A PDF keeps its number when messages are appended, so the cached prefix of the prompt stays valid. The file name is not used here, because it guarantees neither the characters nor the uniqueness; the model gets it as [text in front of the attachment](#file-names-of-attachments).
+
+### File names of attachments
+
+In front of every PDF and every image whose file name is known, the request of every provider contains a line of text with that name, so that the model can tell which file is which when the user writes "compare `offer.pdf` with `invoice.pdf`":
+
+```
+Attachment "offer.pdf":
+```
+
+- **Where the name comes from** - the files attached to a chat message, and the binary data a script passes to `aiChat`, `aiAgentChat` or `aiAgentChatAsync` ([attachments in a script](doc:ai/script-and-scheduled-runs#attachments-in-a-message)). `PdfContent#name()` and `ImageContent#name()` hold it; it is `null` for an empty or blank name and for data without a name, and then there is no line.
+- **How it is written** (`AttachmentNames`) - a line break in the name becomes a space and a double quote a single one, so the line stays one line.
+- **Where it is added** - `AbstractStreamingProvider` adds the line when the request is built. The stored user message holds the name at the attachment and not as text, because its text counts as the user's own words, e.g. for the [consent to a memory](doc:ai/environment#user-memories). With `pdf-input="convert"`, the line stands once in front of the pages of the PDF.
+- **Tool results** - a PDF or image a tool returns has no name of its own and gets no line; the tool names the file in the text of its result (`BinaryPerception`).
+
 ### PDF input
 
 A PDF attached to a chat message or returned by a tool (`PdfContent`) reaches the model in one of two ways, set by the attribute `pdf-input` of the provider entry (`PdfInput`):
@@ -133,6 +150,33 @@ Whether a tool shows a PDF to the model (`ModelPerception#support(Modality)`, us
 	<api-key name="tl_anthropic_gateway_api_key"/>
 </provider>
 ```
+
+### Tool loading
+
+The tools of an agent's skills get into the requests in one of three ways (`ToolLoading`, `LLMProviderConfig#getToolLoading(String)`):
+
+| Value | The request contains | Used for |
+|---|---|---|
+| `deferred` | the tools of all skills, marked with `defer_loading`; the model sees a tool after loading its skill | Claude since version 4.5 on `anthropic` and `vertex` |
+| `upfront` | the tools of all skills, visible from the start | Claude on `bedrock`, whose Converse API has no deferred tools |
+| `append` | the tools of the loaded skills, appended by the load | every other model |
+
+With `deferred` and `upfront` a load does not change the tools, so Claude keeps its thinking. `upfront` pays for it with the tokens of all these tools in every request. See [how a model gets the tools of skills](doc:ai/tools-and-skills#how-a-model-gets-the-tools-of-skills).
+
+The attribute `tool-loading` of an `anthropic` or `vertex` provider entry sets the way for all its models. Without it, the name of the model decides. A self-hosted server or gateway behind `base-url` that offers Claude models but refuses `defer_loading` needs `append`:
+
+```xml
+<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
+	name="anthropic-gateway"
+	base-url="https://gateway.example.com"
+	models="claude-opus-5-5"
+	tool-loading="append"
+>
+	<api-key name="tl_anthropic_gateway_api_key"/>
+</provider>
+```
+
+The shipped provider `anthropic` takes the attribute from the variable `tl_anthropic_tool_loading`. A gateway that offers Claude under names of its own sets `deferred`.
 
 ## Model references
 

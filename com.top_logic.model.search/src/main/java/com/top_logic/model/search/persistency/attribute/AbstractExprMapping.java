@@ -16,6 +16,7 @@ import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -38,9 +39,14 @@ public abstract class AbstractExprMapping extends AbstractConfigurationValueProv
 		return SearchExpression.class;
 	}
 
+	/**
+	 * Besides an {@link AnnotatedSearchExpression}, the source code of an expression is
+	 * compatible: It is compiled, when it is stored.
+	 */
 	@Override
 	public boolean isCompatible(Object businessObject) {
-		return businessObject == null || businessObject instanceof AnnotatedSearchExpression;
+		return businessObject == null || businessObject instanceof AnnotatedSearchExpression
+			|| businessObject instanceof CharSequence;
 	}
 
 	@Override
@@ -51,6 +57,9 @@ public abstract class AbstractExprMapping extends AbstractConfigurationValueProv
 
 	@Override
 	public Object normalizeValue(Object value) {
+		if (value instanceof CharSequence source) {
+			return compileSource(source);
+		}
 		if (value != null && !getApplicationType().isInstance(value)) {
 			throw new IllegalArgumentException("Value '" + value + "' is of type '" + value.getClass().getName()
 				+ "', expected is '" + getApplicationType().getName() + "'.");
@@ -90,6 +99,26 @@ public abstract class AbstractExprMapping extends AbstractConfigurationValueProv
 	}
 
 	/**
+	 * Compiles the given source code, when it is set as value of an attribute.
+	 *
+	 * @param source
+	 *        The source code of the expression.
+	 * @return The compiled expression, <code>null</code> for an empty source.
+	 * @throws TopLogicException
+	 *         If the source cannot be compiled.
+	 */
+	private SearchExpression compileSource(CharSequence source) {
+		if (StringServices.isEmpty(source)) {
+			return null;
+		}
+		try {
+			return compile(source.toString());
+		} catch (ConfigurationException ex) {
+			throw new TopLogicException(I18NConstants.ERROR_INVALID_SOURCE__MSG.fill(ex.getErrorKey()), ex);
+		}
+	}
+
+	/**
 	 * Implementation of {@link #getBusinessObject(Object)} and
 	 * {@link #getValueNonEmpty(String, CharSequence)};
 	 */
@@ -100,13 +129,18 @@ public abstract class AbstractExprMapping extends AbstractConfigurationValueProv
 	 * {@link #getSpecificationNonNull(SearchExpression)}.
 	 */
 	protected String serialize(Object aBusinessObject) {
+		if (aBusinessObject instanceof CharSequence source) {
+			SearchExpression expr = compileSource(source);
+			return expr == null ? null : serialize(expr);
+		}
 		if (aBusinessObject instanceof AnnotatedSearchExpression expr) {
 			return expr.getSource();
 		} else {
 			throw new IllegalArgumentException(
 				"Attemted to store a function to a TL-Script attribute that is not a literal script ("
 					+ aBusinessObject.getClass().getName()
-					+ "). A function value returned from another function cannot be stored in an attribute.");
+					+ "). A function value returned from another function cannot be stored in an attribute."
+					+ " Set the source code of the function as string instead.");
 		}
 	}
 

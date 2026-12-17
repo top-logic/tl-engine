@@ -615,10 +615,9 @@ export function addTokens(a: TokenUsage, b: TokenUsage): TokenUsage {
   }
 }
 
-/** Tokens the model wrote in the turn: the answer plus any thinking. */
+/** Tokens the model wrote in the turn, thinking included: it is a share of the output tokens. */
 export function answerTokens(usage: TokenUsage | undefined): number {
-  if (!usage) return 0
-  return (usage.outputTokens ?? 0) + (usage.thinkingTokens ?? 0)
+  return usage?.outputTokens ?? 0
 }
 
 /**

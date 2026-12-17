@@ -157,12 +157,12 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 		@Override
 		public Modification store(AttributeUpdate update) {
 			Set<TLObject> deleted = ((Composite) update.getField()).getProxy().get(DELETED);
-			super.store(update);
+			Modification result = super.store(update);
 
 			// Note: Deletion must be delayed until all other updates have been processed.
 			// Otherwise, the update may fails because it still accesses deleted objects that have
 			// been implicitly deleted due to deletion policies on references.
-			return () -> KBUtils.deleteAll(deleted);
+			return result.andThen(() -> KBUtils.deleteAll(deleted));
 		}
 	};
 

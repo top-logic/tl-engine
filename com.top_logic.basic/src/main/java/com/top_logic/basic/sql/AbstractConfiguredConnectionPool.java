@@ -256,6 +256,9 @@ public abstract class AbstractConfiguredConnectionPool extends AbstractConfigure
 	
 	@Override
 	public PooledConnection borrowReadConnection() {
+		// Note: Borrowing a write connection also borrows a read connection first.
+		ensureInitialized();
+
 		LocalConnections localConnections = getLocalConnections();
 		if (localConnections != null) {
 			ObservedPooledConnectionImpl alreadBorrowedConnection = localConnections.getLocalReadConnection();
@@ -487,6 +490,17 @@ public abstract class AbstractConfiguredConnectionPool extends AbstractConfigure
 			super(pool, transactionIsolationLevel, autoCommit, readOnly);
 		}
 		
+		/**
+		 * Does not open a connection to a database that is not prepared.
+		 */
+		@Override
+		Connection createConnection() throws SQLException {
+			if (getPool() instanceof AbstractConfiguredConnectionPoolBase) {
+				((AbstractConfiguredConnectionPoolBase) getPool()).checkInitialization();
+			}
+			return super.createConnection();
+		}
+
 		final void initBorrowStackTrace() {
 			this.borrowStackTrace = new Exception("BorrowStackTrace");
 		}
@@ -572,6 +586,11 @@ public abstract class AbstractConfiguredConnectionPool extends AbstractConfigure
 
 		@Override
 		public boolean validateObject(Object obj) {
+			if (_pool instanceof AbstractConfiguredConnectionPoolBase
+				&& !((AbstractConfiguredConnectionPoolBase) _pool).isInitialized()) {
+				// Without an initialized pool, there is no open connection to test.
+				return true;
+			}
 			try {
 				return _pool.getSQLDialect().ping((Connection) obj);
 			} catch (SQLException e) {

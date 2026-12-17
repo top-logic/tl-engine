@@ -45,6 +45,7 @@ import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKeyTemplate;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.changelog.ChangeLogBuilder;
@@ -73,6 +74,7 @@ import com.top_logic.model.TLTypePart;
 import com.top_logic.model.TransientObject;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
+import com.top_logic.model.search.expr.AnnotatedSearchExpression;
 import com.top_logic.model.search.expr.CalendarField;
 import com.top_logic.model.search.expr.CalendarUpdate;
 import com.top_logic.model.search.expr.Fill;
@@ -2383,6 +2385,60 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 			eval("structType('foo', 'bar').newStruct(42.0, 'Hello')"));
 	}
 
+	public void testStructTypeFromKeyList() throws ParseException {
+		assertEquals(
+			new MapBuilder<>().put("foo", 42.0).put("bar", "Hello").toMap(),
+			eval("structType(list('foo', 'bar')).newStruct(42.0, 'Hello')"));
+		assertEquals(
+			new MapBuilder<>().put("foo", 42.0).put("bar", "Hello").toMap(),
+			eval("structType(list('foo', 'bar')).newStruct(list(42.0, 'Hello'))"));
+		assertEquals(
+			List.of("foo", "bar", "baz"),
+			eval("structType(list('foo', list('bar', 'baz')).flatten())"
+				+ ".newStruct(list(1, 2, 3)).keySet().toList()"));
+	}
+
+	public void testStructTypeFromKeyListSingleKey() throws ParseException {
+		assertEquals(
+			new MapBuilder<>().put("foo", 42.0).toMap(),
+			eval("structType(list('foo')).newStruct(list(42.0))"));
+		assertEquals(
+			new MapBuilder<>().put("foo", List.of(42.0)).toMap(),
+			eval("structType(list('foo')).newStruct(list(list(42.0)))"));
+	}
+
+	public void testStructTypeSetIsSingleKey() throws ParseException {
+		assertEquals(
+			new MapBuilder<>().put(Set.of("foo", "bar"), 42.0).toMap(),
+			eval("structType(list('foo', 'bar').toSet()).newStruct(42.0)"));
+	}
+
+	public void testStructTypeWithKeyArgumentsKeepsListValue() throws ParseException {
+		assertEquals(
+			new MapBuilder<>().put("foo", List.of(1.0, 2.0)).toMap(),
+			eval("structType('foo').newStruct(list(1.0, 2.0))"));
+	}
+
+	public void testStructTypeFromKeyListDuplicateKeys() throws ParseException {
+		try {
+			eval("structType(list('foo', 'bar', 'foo'))");
+			fail("Error expected.");
+		} catch (TopLogicException ex) {
+			assertContains("duplicated", ex.getMessage());
+		}
+	}
+
+	public void testStructTypeFromKeyListValueCountMismatch() throws ParseException {
+		try {
+			eval("structType(list('foo', 'bar')).newStruct(list(1, 2, 3))");
+			fail("Error expected.");
+		} catch (TopLogicException ex) {
+			assertEquals(
+				com.top_logic.model.search.expr.config.operations.struct.I18NConstants.ERROR_ARGUMENT_COUNT_MISMATCH__EXPECTED_ACTUAL_EXPR,
+				ex.getErrorKey().plain());
+		}
+	}
+
 	public void testMapLiteral() throws ParseException {
 		assertEquals(
 			new MapBuilder<>().put("foo", 42.0).put("bar", "Hello").toMap(),
@@ -3144,6 +3200,64 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 			assertEquals(21.0, eval("e -> $e.get(`TestSearchExpression:E#multiplier`).apply(7)", e1));
 			assertEquals(35.0, eval("e -> $e.get(`TestSearchExpression:E#multiplier`).apply(7)", e2));
 		});
+	}
+
+	/**
+	 * Test for ticket #29198: An attribute of type tl.model.search:Expr is set from TL-Script with
+	 * the source code of a function.
+	 */
+	public void testSetExprAttributeFromSource() {
+		with("TestSearchExpression-testDerivedClosure.scenario.xml", scenario -> {
+			TLObject e1 = scenario.getObject("e1");
+
+			try (Transaction tx = kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+				eval("e -> $e.set(`TestSearchExpression:E#formula`, 'a -> $a * 10')", e1);
+				tx.commit();
+			}
+
+			Object formula = e1.tValueByName("formula");
+			assertTrue(formula instanceof AnnotatedSearchExpression);
+			assertEquals("a -> $a * 10", ((AnnotatedSearchExpression) formula).getSource());
+			assertEquals(70.0, eval("e -> $e.get(`TestSearchExpression:E#formula`).apply(7)", e1));
+
+			// The empty source clears the attribute.
+			try (Transaction tx = kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+				eval("e -> $e.set(`TestSearchExpression:E#formula`, '')", e1);
+				tx.commit();
+			}
+			assertNull(e1.tValueByName("formula"));
+
+			// Source code that cannot be compiled is rejected.
+			try (Transaction tx = kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+				try {
+					eval("e -> $e.set(`TestSearchExpression:E#formula`, 'a -> $a *')", e1);
+					fail("Invalid source code must not be stored.");
+				} catch (TopLogicException ex) {
+					assertErrorCause(com.top_logic.model.search.persistency.attribute.I18NConstants.ERROR_INVALID_SOURCE__MSG,
+						ex);
+				}
+			}
+		});
+	}
+
+	/**
+	 * Test for ticket #29198: An attribute of type tl.model.search:Expr of a transient object is
+	 * set from TL-Script with the source code of a function.
+	 */
+	public void testSetTransientExprAttributeFromSource() throws ParseException {
+		assertEquals(70.0, execute(search(
+			"{ e = new(`TestSearchExpression:E`, transient: true); "
+				+ "$e.set(`TestSearchExpression:E#formula`, 'a -> $a * 10'); "
+				+ "$e.get(`TestSearchExpression:E#formula`).apply(7); }")));
+	}
+
+	private static void assertErrorCause(ResKeyTemplate expectedKey, Throwable ex) {
+		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+			if (cause instanceof I18NRuntimeException i18n && expectedKey.equals(i18n.getErrorKey().plain())) {
+				return;
+			}
+		}
+		throw new AssertionError("No cause with error key '" + expectedKey + "'.", ex);
 	}
 
 	public void testEnumLiteralAccess() throws ParseException {

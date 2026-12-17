@@ -79,6 +79,75 @@ public class TestModification extends TestCase {
 
 	}
 
+	public void testAndThenKeepsIntermediateResult() {
+		List<String> tmp = new ArrayList<>();
+		Modification m1 = new AddModification<>(tmp, "1");
+		Modification m2 = new AddModification<>(tmp, "2");
+		Modification m3 = new AddModification<>(tmp, "3");
+		Modification m4 = new AddModification<>(tmp, "4");
+
+		Modification pair = m1.andThen(m2);
+		Modification chain = pair.andThen(m3);
+		Modification longerChain = chain.andThen(m4);
+		Modification otherChain = chain.andThen(m1);
+
+		pair.execute();
+		assertEquals(list("1", "2"), tmp);
+		tmp.clear();
+
+		chain.execute();
+		assertEquals(list("1", "2", "3"), tmp);
+		tmp.clear();
+
+		longerChain.execute();
+		assertEquals(list("1", "2", "3", "4"), tmp);
+		tmp.clear();
+
+		otherChain.execute();
+		assertEquals(list("1", "2", "3", "1"), tmp);
+		tmp.clear();
+	}
+
+	public void testAndThenChain() {
+		List<String> tmp = new ArrayList<>();
+		Modification m1 = new AddModification<>(tmp, "1");
+		Modification m2 = new AddModification<>(tmp, "2");
+		Modification m3 = new AddModification<>(tmp, "3");
+
+		Modification chain = m1.andThen(m2).andThen(m3);
+		Modification doubled = chain.andThen(chain);
+
+		doubled.execute();
+		assertEquals(list("1", "2", "3", "1", "2", "3"), tmp);
+		tmp.clear();
+
+		chain.execute();
+		assertEquals(list("1", "2", "3"), tmp);
+		tmp.clear();
+	}
+
+	public void testAndThenNone() {
+		Modification m1 = new AddModification<>(new ArrayList<>(), "1");
+		Modification pair = m1.andThen(m1);
+		Modification chain = pair.andThen(m1);
+
+		assertSame(pair, pair.andThen(Modification.NONE));
+		assertSame(chain, chain.andThen(Modification.NONE));
+	}
+
+	public void testAndThenNull() {
+		Modification m1 = new AddModification<>(new ArrayList<>(), "1");
+		Modification pair = m1.andThen(m1);
+		Modification chain = pair.andThen(m1);
+
+		for (Modification modification : list(m1, pair, chain)) {
+			try {
+				modification.andThen(null);
+				fail("Expected NullPointerException.");
+			} catch (NullPointerException ex) {
+				// Expected.
+			}
+		}
+	}
 
 }
-

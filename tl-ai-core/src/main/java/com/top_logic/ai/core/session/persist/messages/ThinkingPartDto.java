@@ -24,11 +24,21 @@ public class ThinkingPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 	/** @see #getProvider() */
 	public static final String PROVIDER__PROP = "provider";
 
+	/** @see #getPrefixFingerprint() */
+	public static final String PREFIX_FINGERPRINT__PROP = "prefixFingerprint";
+
+	/** @see #isRedacted() */
+	public static final String REDACTED__PROP = "redacted";
+
 	private String _text = "";
 
 	private String _continuityToken = "";
 
 	private String _provider = "";
+
+	private String _prefixFingerprint = "";
+
+	private boolean _redacted = false;
 
 	/**
 	 * Creates a {@link ThinkingPartDto} instance.
@@ -105,6 +115,52 @@ public class ThinkingPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 		_provider = value;
 	}
 
+	/**
+	 * Fingerprint of the request the block answers: its system prompt, tools and messages.
+	 *
+	 * <p>
+	 * Some providers bind the continuity token to everything that precedes the block, so it is given
+	 * back only behind the same prefix. Empty when it was not recorded.
+	 * </p>
+	 */
+	public final String getPrefixFingerprint() {
+		return _prefixFingerprint;
+	}
+
+	/**
+	 * @see #getPrefixFingerprint()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.ThinkingPartDto setPrefixFingerprint(String value) {
+		internalSetPrefixFingerprint(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getPrefixFingerprint()} without chain call utility. */
+	protected final void internalSetPrefixFingerprint(String value) {
+		_prefixFingerprint = value;
+	}
+
+	/**
+	 * Whether the provider keeps the reasoning of the block to itself: the text is empty, and
+	 * {@link #getContinuityToken()} is its whole content. There is nothing to show for such a block.
+	 */
+	public final boolean isRedacted() {
+		return _redacted;
+	}
+
+	/**
+	 * @see #isRedacted()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.ThinkingPartDto setRedacted(boolean value) {
+		internalSetRedacted(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isRedacted()} without chain call utility. */
+	protected final void internalSetRedacted(boolean value) {
+		_redacted = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return THINKING_PART_DTO__TYPE;
@@ -115,7 +171,9 @@ public class ThinkingPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 		java.util.List<String> local = java.util.Arrays.asList(
 			TEXT__PROP, 
 			CONTINUITY_TOKEN__PROP, 
-			PROVIDER__PROP);
+			PROVIDER__PROP, 
+			PREFIX_FINGERPRINT__PROP, 
+			REDACTED__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -143,6 +201,8 @@ public class ThinkingPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 			case TEXT__PROP: return getText();
 			case CONTINUITY_TOKEN__PROP: return getContinuityToken();
 			case PROVIDER__PROP: return getProvider();
+			case PREFIX_FINGERPRINT__PROP: return getPrefixFingerprint();
+			case REDACTED__PROP: return isRedacted();
 			default: return null;
 		}
 	}
@@ -153,6 +213,8 @@ public class ThinkingPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 			case TEXT__PROP: internalSetText((String) value); break;
 			case CONTINUITY_TOKEN__PROP: internalSetContinuityToken((String) value); break;
 			case PROVIDER__PROP: internalSetProvider((String) value); break;
+			case PREFIX_FINGERPRINT__PROP: internalSetPrefixFingerprint((String) value); break;
+			case REDACTED__PROP: internalSetRedacted((boolean) value); break;
 		}
 	}
 
@@ -177,6 +239,10 @@ public class ThinkingPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 		out.value(getContinuityToken());
 		out.name(PROVIDER__PROP);
 		out.value(getProvider());
+		out.name(PREFIX_FINGERPRINT__PROP);
+		out.value(getPrefixFingerprint());
+		out.name(REDACTED__PROP);
+		out.value(isRedacted());
 	}
 
 	@Override
@@ -185,6 +251,8 @@ public class ThinkingPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 			case TEXT__PROP: setText(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case CONTINUITY_TOKEN__PROP: setContinuityToken(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case PROVIDER__PROP: setProvider(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case PREFIX_FINGERPRINT__PROP: setPrefixFingerprint(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case REDACTED__PROP: setRedacted(in.nextBoolean()); break;
 			default: super.readField(in, field);
 		}
 	}

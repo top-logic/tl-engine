@@ -8,7 +8,9 @@ package com.top_logic.basic.sql;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Types;
 import java.text.Format;
 
@@ -16,6 +18,8 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 
 
 /**
@@ -31,8 +35,31 @@ public class MSSQLHelper extends DBHelper {
 	 * Configuration options for {@link MSSQLHelper}.
 	 */
 	public interface Config extends DBHelper.Config {
-		// No additional properties, just to be able to configure different application-wide
-		// defaults.
+
+		/**
+		 * @see #getEnableRowVersioning()
+		 */
+		String ENABLE_ROW_VERSIONING = "enable-row-versioning";
+
+		/**
+		 * Whether to switch on the database option <code>READ_COMMITTED_SNAPSHOT</code> at startup,
+		 * if it is off.
+		 * 
+		 * <p>
+		 * With this option, a reader sees the last committed state of a row that another transaction
+		 * is changing. Without it, the reader waits until that transaction has ended.
+		 * </p>
+		 * 
+		 * <p>
+		 * Switching the option on requires that the database user is member of the role
+		 * <code>db_owner</code> and that no other connection to the database is open. If the option
+		 * is off and is not switched on, the log contains the command an administrator has to execute
+		 * once.
+		 * </p>
+		 */
+		@Name(ENABLE_ROW_VERSIONING)
+		@BooleanDefault(true)
+		boolean getEnableRowVersioning();
 	}
 
 	/**
@@ -47,7 +74,78 @@ public class MSSQLHelper extends DBHelper {
 	public MSSQLHelper(InstantiationContext context, Config config) {
 		super(context, config);
 	}
-	
+
+	/**
+	 * Ensures that readers see the last committed state instead of waiting for writing transactions.
+	 * 
+	 * <p>
+	 * A failure is logged, but does not prevent the application from starting: Without row
+	 * versioning, readers wait, but read nothing wrong.
+	 * </p>
+	 * 
+	 * @see Config#getEnableRowVersioning()
+	 */
+	@Override
+	public void prepareDatabase(PooledConnection connection) throws SQLException {
+		String enableCommand = enableRowVersioningCommand(connection.getCatalog());
+		try {
+			if (isRowVersioningEnabled(connection)) {
+				return;
+			}
+			if (!((Config) getConfig()).getEnableRowVersioning()) {
+				Logger.warn("The database option READ_COMMITTED_SNAPSHOT is off and the configuration option '"
+					+ Config.ENABLE_ROW_VERSIONING + "' prevents switching it on. " + administratorHint(enableCommand),
+					MSSQLHelper.class);
+				return;
+			}
+			enableRowVersioning(connection, enableCommand);
+			Logger.info("Switched on the database option READ_COMMITTED_SNAPSHOT.", MSSQLHelper.class);
+		} catch (SQLException ex) {
+			Logger.error("Failed to switch on the database option READ_COMMITTED_SNAPSHOT. "
+				+ administratorHint(enableCommand) + " Cause: " + ex.getMessage(), ex, MSSQLHelper.class);
+		}
+	}
+
+	private static boolean isRowVersioningEnabled(Connection connection) throws SQLException {
+		try (Statement statement = connection.createStatement();
+				ResultSet result = statement.executeQuery(
+					"SELECT is_read_committed_snapshot_on FROM sys.databases WHERE database_id = DB_ID()")) {
+			return result.next() && result.getBoolean(1);
+		}
+	}
+
+	/**
+	 * Executes the given command outside of a transaction, as MS SQL Server requires it.
+	 * 
+	 * <p>
+	 * MS SQL Server refuses the command while there is another connection to the database, even if
+	 * that connection is idle.
+	 * </p>
+	 */
+	private static void enableRowVersioning(PooledConnection connection, String enableCommand) throws SQLException {
+		// The pooled connection itself does not allow to change its auto-commit state.
+		Connection dbConnection = connection.unwrap(Connection.class);
+		boolean autoCommitBefore = dbConnection.getAutoCommit();
+		dbConnection.setAutoCommit(true);
+		try (Statement statement = dbConnection.createStatement()) {
+			// Fail instead of waiting until all other connections are closed.
+			statement.execute(enableCommand + " WITH NO_WAIT");
+		} finally {
+			dbConnection.setAutoCommit(autoCommitBefore);
+		}
+	}
+
+	private static String enableRowVersioningCommand(String databaseName) {
+		return "ALTER DATABASE [" + databaseName.replace("]", "]]") + "] SET READ_COMMITTED_SNAPSHOT ON";
+	}
+
+	private static String administratorHint(String enableCommand) {
+		return "Until it is on, reading requests wait for writing transactions. "
+			+ "An administrator must execute the following command once, while the application is "
+			+ "stopped and no other connection to the database is open: "
+			+ enableCommand + ";";
+	}
+
     @Override
     protected void appendBooleanType(Appendable result, boolean mandatory) throws IOException {
     	if (mandatory) {
@@ -353,11 +451,6 @@ public class MSSQLHelper extends DBHelper {
 	}
 
 	@Override
-	public String selectNoBlockHint() {
-	    return " WITH(READPAST)";
-	}
-	
-	@Override
 	public int getMaxNameLength() {
 		return 128;
 	}
@@ -369,6 +462,24 @@ public class MSSQLHelper extends DBHelper {
 		b.append(columnName);
 		b.append('"');
 		return b.toString();
+	}
+
+	/**
+	 * @implNote <code>LEN</code> ignores trailing blanks in <i>MS SQL Server</i>. Each Java
+	 *           character occupies two bytes in an <code>NVARCHAR</code> value.
+	 */
+	@Override
+	public String fnStringLength(String expr) {
+		return "(DATALENGTH(CAST(" + expr + " AS NVARCHAR(MAX))) / 2)";
+	}
+
+	/**
+	 * @implNote The comparison of two texts ignores trailing blanks in <i>MS SQL Server</i>, even
+	 *           with a binary collation.
+	 */
+	@Override
+	public String fnExactText(String expr) {
+		return "CAST(" + expr + " AS VARBINARY(MAX))";
 	}
 
 	@Override

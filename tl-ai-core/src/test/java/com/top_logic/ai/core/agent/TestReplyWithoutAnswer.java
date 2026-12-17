@@ -183,7 +183,7 @@ public class TestReplyWithoutAnswer extends TestCase {
 
 		ConversationLog reloaded = ConversationLogSerializer.fromJson(ConversationLogSerializer.toJson(log));
 		Conversation rebuilt = new Conversation();
-		ConversationLogReplay.rebuildMemory(reloaded, rebuilt);
+		ConversationLogReplay.appendHistory(reloaded, rebuilt);
 
 		assertEquals(shape(live), shape(rebuilt));
 		assertEquals(AgentLoop.CONTINUE_NOTICE, text(rebuilt.messages().get(2)));

@@ -14,6 +14,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.MemoryKind;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.UserMemory;
 
 /**
@@ -25,16 +26,14 @@ import com.top_logic.ai.core.execution.model.UserMemory;
  * still stored and still findable with the {@code recall} tool.
  * </p>
  *
- * <h2>Why it is a snapshot</h2>
+ * <h2>Memories of the running conversation</h2>
  *
  * <p>
- * The block sits in front of every request of a conversation and the providers' prompt caches key
- * on it, so it must not change while the conversation runs - see {@link RunEnvironment}. A memory
- * written in turn 3 must therefore not appear in turn 4's block; it appears in the next
- * conversation. The entry point of a conversation binds the list it read at its start through
- * {@link UserMemoryBinding}, and every run of that conversation renders that same list. A run that
- * binds none - a headless one, a scheduled one, each of which is a conversation of its own - reads
- * the store directly.
+ * The block is part of the system prompt, which stays the same for a whole conversation, see
+ * {@link ConversationPrompt}. A memory the agent writes in turn 3 is therefore not in the block of
+ * turn 4, and the turn does not state it either: the agent wrote it itself. It is in the prompt of the
+ * next conversation. Any other change of the list, e.g. a memory the user deleted, is stated in the
+ * {@link TurnContext} of the next turn.
  * </p>
  *
  * @see UserMemorySettings
@@ -45,25 +44,32 @@ public class UserMemories {
 	 * One memory, reduced to what the model is told about it.
 	 *
 	 * <p>
-	 * Not the {@link UserMemory} wrapper: the snapshot outlives the request that read it and is
-	 * rendered on a background thread, where a wrapper would be dereferenced against another
-	 * revision of the database.
+	 * Not the {@link UserMemory} wrapper: the list is read once for a run and independent of the
+	 * revision of the database it was read in.
 	 * </p>
 	 *
 	 * @param kind
 	 *        What kind of thing is kept; may be {@code null} for a row that carries none.
 	 * @param text
 	 *        What is kept; never {@code null}.
+	 * @param own
+	 *        Whether the memory was written in the conversation the entry was read for.
 	 */
-	public record Entry(MemoryKind kind, String text) {
+	public record Entry(MemoryKind kind, String text, boolean own) {
+
+		/** A memory that was not written in the running conversation. */
+		public Entry(MemoryKind kind, String text) {
+			this(kind, text, false);
+		}
 
 		/** An {@link Entry} for the given row, or {@code null} when the row has no text. */
-		public static Entry of(UserMemory memory) {
+		static Entry of(UserMemory memory, AgentSession conversation) {
 			String text = memory == null ? null : memory.getText();
 			if (text == null || text.isBlank()) {
 				return null;
 			}
-			return new Entry(AgentExecutionStore.memoryKindOf(memory), text.strip());
+			return new Entry(AgentExecutionStore.memoryKindOf(memory), text.strip(),
+				conversation != null && conversation.equals(memory.getSession()));
 		}
 	}
 
@@ -72,41 +78,29 @@ public class UserMemories {
 	}
 
 	/**
-	 * The memories this run is to render: the conversation's snapshot when one is bound, otherwise
-	 * what the store holds for the account right now.
-	 *
-	 * @param account
-	 *        The account the run acts for; {@code null} yields an empty list.
-	 */
-	public static List<Entry> forRun(Person account) {
-		if (!UserMemorySettings.enabled()) {
-			return List.of();
-		}
-		List<Entry> bound = UserMemoryBinding.snapshot();
-		return bound != null ? bound : load(account);
-	}
-
-	/**
-	 * The newest memories of the given account, capped by
-	 * {@link UserMemorySettings#maxLoaded()}, newest first.
+	 * The memories of the given account, newest first.
 	 *
 	 * <p>
 	 * Answers with an empty list rather than failing when the store is not running or the model has
 	 * no such type yet: the block is prompt text, and no run should fail because it could not be
 	 * looked up.
 	 * </p>
+	 *
+	 * @param account
+	 *        The account the run acts for; {@code null} yields an empty list.
+	 * @param conversation
+	 *        The conversation the run belongs to, see {@link Entry#own()}; may be <code>null</code>.
 	 */
-	public static List<Entry> load(Person account) {
+	public static List<Entry> load(Person account, AgentSession conversation) {
 		if (account == null || !UserMemorySettings.enabled()
 				|| !AgentExecutionStore.Module.INSTANCE.isActive()) {
 			return List.of();
 		}
 		try {
-			List<UserMemory> rows =
-				AgentExecutionStore.getInstance().memoriesOf(account, UserMemorySettings.maxLoaded());
+			List<UserMemory> rows = AgentExecutionStore.getInstance().memoriesOf(account, 0);
 			List<Entry> entries = new ArrayList<>(rows.size());
 			for (UserMemory row : rows) {
-				Entry entry = Entry.of(row);
+				Entry entry = Entry.of(row, conversation);
 				if (entry != null) {
 					entries.add(entry);
 				}
@@ -117,6 +111,35 @@ public class UserMemories {
 				+ "the environment block carries none.", ex, UserMemories.class);
 			return List.of();
 		}
+	}
+
+	/** The memories the block states: the newest ones, at most {@link UserMemorySettings#maxLoaded()}. */
+	static List<Entry> capped(List<Entry> entries, int limit) {
+		return limit > 0 && entries.size() > limit ? entries.subList(0, limit) : entries;
+	}
+
+	/**
+	 * The memories as a value to compare with those the prompt of the conversation states.
+	 *
+	 * @param entries
+	 *        All memories of the account, newest first.
+	 * @param limit
+	 *        How many of them the block states.
+	 * @param heading
+	 *        The section heading, already in the account's language.
+	 * @param label
+	 *        Resolves a kind to its label in the account's language.
+	 */
+	static SituationValue situation(List<Entry> entries, int limit, String heading,
+			Function<MemoryKind, String> label) {
+		List<SituationValue.Entry> values = entries.stream()
+			.map(entry -> new SituationValue.Entry(
+				(entry.kind() == null ? "" : entry.kind().name()) + ":" + entry.text(),
+				line(entry, label), entry.own()))
+			.filter(entry -> !entry.text().isEmpty())
+			.toList();
+		return new SituationValue(PromptPlaceholders.MEMORIES, PromptPlaceholders.MEMORIES, heading, values, true,
+			limit > 0 ? limit : Integer.MAX_VALUE);
 	}
 
 	/**
@@ -143,17 +166,25 @@ public class UserMemories {
 		}
 		List<String> lines = new ArrayList<>(entries.size());
 		for (Entry entry : entries) {
-			String text = oneLine(entry.text());
-			if (text.isEmpty()) {
-				continue;
+			String line = line(entry, label);
+			if (!line.isEmpty()) {
+				lines.add("- " + line);
 			}
-			String kind = entry.kind() == null ? null : label.apply(entry.kind());
-			lines.add("- " + (kind == null || kind.isBlank() ? "" : "[" + kind + "] ") + text);
 		}
 		if (lines.isEmpty()) {
 			return "";
 		}
 		return heading + "\n" + String.join("\n", lines);
+	}
+
+	/** The memory with its kind, as it is listed; empty for a memory without text. */
+	private static String line(Entry entry, Function<MemoryKind, String> label) {
+		String text = oneLine(entry.text());
+		if (text.isEmpty()) {
+			return "";
+		}
+		String kind = entry.kind() == null ? null : label.apply(entry.kind());
+		return (kind == null || kind.isBlank() ? "" : "[" + kind + "] ") + text;
 	}
 
 	/**

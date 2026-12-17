@@ -233,20 +233,31 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 			0);
 	}
 	/**
-	 * Maximum length of a {@link String} value stored in an
-	 * {@link AbstractFlexDataManager}'s <code>varchar</code> column.
+	 * Maximum length (inclusive, in Java characters) of a {@link String} value stored in an
+	 * {@link AbstractFlexDataManager}'s <code>varchar</code> column {@link #VARCHAR_DATA}. Longer
+	 * values are stored in {@link #CLOB_DATA}.
+	 * 
+	 * <p>
+	 * The limit is the number of characters that every supported database stores in a regular text
+	 * column. The smallest limit is that of Oracle: without extended string sizes, a text column
+	 * holds at most 4000 bytes, and a Java character occupies up to 3 bytes in an UTF-8 encoding (a
+	 * supplementary character consists of two Java characters). The limit is the same for all
+	 * databases, so that a value is stored in the same column in each of them.
+	 * </p>
 	 */
-	public static final int VARCHAR_DATA_ATTR_LEN = 254;
+	public static final int VARCHAR_DATA_ATTR_LEN = 1333;
 	
 	/**
-	 * Attribute that can store short {@link String} data. 
+	 * Attribute that can store {@link String} data of up to {@link #VARCHAR_DATA_ATTR_LEN}
+	 * characters.
 	 */
 	private static MOAttributeImpl createVarcharDataAttr() {
 		return new MOAttributeImpl(VARCHAR_DATA, VARCHAR_DATA_DBNAME, MOPrimitive.STRING, false, false, DBType.STRING,
 			VARCHAR_DATA_ATTR_LEN, 0);
 	}
 	/**
-	 * Attribute that can store long {@link String} data. 
+	 * Attribute that can store {@link String} data longer than {@link #VARCHAR_DATA_ATTR_LEN}
+	 * characters.
 	 */
 	private static MOAttributeImpl createClobDataAttr() {
 		return new MOAttributeImpl(CLOB_DATA, CLOB_DATA_DBNAME, MOPrimitive.STRING, false, false, DBType.CLOB, 0, 0);
@@ -911,7 +922,6 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 				le(column(tableAlias, BasicTypes.REV_MIN_DB_NAME, NOT_NULL), parameter(DBType.LONG, HISTORY_CONTEXT))
 				);
 			SQLSelect select = select(columns, from, where);
-			select.setNoBlockHint(true);
 			List<Parameter> parameters = new ArrayList<>();
 			if (multipleBranches) {
 				parameters.add(parameterDef(DBType.LONG, BRANCH_DBNAME));
@@ -1056,7 +1066,6 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 				);
 				List<SQLOrder> order = orders(order(column(tableAlias, IDENTIFIER_DBNAME)));
 			SQLSelect select = select(columns, from, where, order);
-			select.setNoBlockHint(true);
 			List<Parameter> parameters = new ArrayList<>();
 			if (multipleBranches) {
 				parameters.add(parameterDef(DBType.LONG, BRANCH_DBNAME));
@@ -1745,7 +1754,7 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 
 				args[varcharDataIdx] = null;
 				args[clobDataIdx] = null;
-			} else if (dataLength < VARCHAR_DATA_ATTR_LEN) {
+			} else if (dataLength <= VARCHAR_DATA_ATTR_LEN) {
 				args[dataTypeIdx] = STRING_TYPE;
 
 				args[varcharDataIdx] = s;

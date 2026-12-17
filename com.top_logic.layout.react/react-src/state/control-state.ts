@@ -505,8 +505,9 @@ export interface TypingFieldStateJson extends FieldStateJson {
 	debounceMs: number;
 
 	/**
-	 * Whether a typed value is held back until the field loses focus, instead of being sent while
-	 * the user is still typing. Takes precedence over {@link TypingFieldStateJson.debounceMs}.
+	 * Whether a typed value is held back until the field loses focus or Enter is pressed in a
+	 * single-line input, instead of being sent while the user is still typing. Takes precedence over
+	 * {@link TypingFieldStateJson.debounceMs}.
 	 */
 	sendValueOnBlur: boolean;
 
@@ -658,7 +659,22 @@ export interface SuggestionEntryJson {
  *
  * The {@link FieldStateJson.value} is the password typed, a string.
  */
-export interface PasswordInputStateJson extends ClearableFieldStateJson {}
+export interface PasswordInputStateJson extends ClearableFieldStateJson {
+	/**
+	 * Whether the field holds a password the client does not know. The {@link FieldStateJson.value} is then
+	 * empty: the input shows a mask in place of the password. Focusing the input empties it, so that
+	 * a new password is entered as a whole; leaving it without typing shows the mask again and sends
+	 * nothing, so that the password is kept. While the mask is shown, an input that is not
+	 * {@link FieldStateJson.mandatory} offers the clear button, which removes the password.
+	 *
+	 * A typed password is held back until the field is left, see {@link TypingFieldStateJson.sendValueOnBlur}. The
+	 * input keeps showing what the user has typed until the edit mode ends, also when the state is
+	 * sent anew: the state never holds it.
+	 *
+	 * Absent for a password the client knows, which it edits as text.
+	 */
+	concealed: boolean;
+}
 
 /**
  * State of a number field, the component `TLNumberInput`.
@@ -1764,6 +1780,14 @@ export interface FormFieldStateJson extends ControlStateJson {
 	 * beside the input.
 	 */
 	compact: boolean;
+
+	/**
+	 * Whether the {@link FormFieldStateJson.field} shows an input that was rejected and that Escape discards. The key
+	 * sends the command `discardInput`, upon which the field shows its value again, without the
+	 * {@link FormFieldStateJson.error}; the focus stays in the field. Absent or `false`: Escape is not handled by
+	 * the field.
+	 */
+	discardInput: boolean;
 }
 
 export namespace FormFieldStateJson {

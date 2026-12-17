@@ -72,11 +72,8 @@ import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.limits.RunLimits;
-import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.screenshots.ScreenshotService;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
-import com.top_logic.ai.core.session.ConversationLog;
-import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.util.Resources;
@@ -1016,7 +1013,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		tracker.setEffort(effort);
 		ChatProcessor.SendResult result = ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(),
 			userName(person), message, ChatAttachments.contentOf(attached), options, _binding.facts(),
-			spendReading);
+			spendReading, fromTurn != null);
 		ChatSendReply reply = sendResult(result);
 		if (fromTurn != null) {
 			reply.setRemovedTurns(Integer.valueOf(removedTurns));
@@ -1097,7 +1094,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 		tracker.setEffort(effort);
 		ChatProcessor.SendResult result = ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(),
-			userName(person), removed.text(), List.of(), options, _binding.facts(), spendReading);
+			userName(person), removed.text(), List.of(), options, _binding.facts(), spendReading,
+			removed.edited());
 		return sendResult(result)
 			.setRemovedTurns(Integer.valueOf(removed.turns()))
 			.setText(removed.text());
@@ -1528,8 +1526,17 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		return name == null ? ANONYMOUS_NAME : name;
 	}
 
-	/** What a truncation took away. */
-	private record Removed(int turns, String text) {
+	/**
+	 * What a truncation took away.
+	 *
+	 * @param turns
+	 *        How many turns went.
+	 * @param text
+	 *        The user text of the first of them.
+	 * @param edited
+	 *        Whether that text was an {@link Turn#edited() edited} message.
+	 */
+	private record Removed(int turns, String text, boolean edited) {
 		// Pure data.
 	}
 
@@ -1546,21 +1553,14 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 *
 	 * @param chat
 	 *        The chat to remove the turns from.
-	 * @return how many turns went, and the user text of the first of them
 	 */
 	private Removed removeTurnsFrom(ChatState chat, Person person, int fromTurn) {
-		ConversationLog log = chat.log();
-		List<Turn> turns = log.turns();
+		List<Turn> turns = chat.log().turns();
 		if (fromTurn < 0 || fromTurn >= turns.size()) {
-			return new Removed(0, "");
+			return new Removed(0, "", false);
 		}
-		String text = userTextOf(turns.get(fromTurn));
-		int removed = log.removeFrom(fromTurn);
-
-		ConversationMemory memory = chat.memory();
-		if (memory != null) {
-			ConversationLogReplay.rebuildMemory(log, memory.conversation());
-		}
+		Turn first = turns.get(fromTurn);
+		int removed = chat.removeTurnsFrom(fromTurn);
 		String sessionId = chat.sessionId();
 		if (sessionId != null) {
 			// Guarded again here, not only in the handler: this is the call that deletes, and it must
@@ -1574,7 +1574,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 				chat.setTokenUsage(ChatHistoryService.tokenUsage(session));
 			}
 		}
-		return new Removed(removed, text);
+		return new Removed(removed, userTextOf(first), first.edited());
 	}
 
 	/** The text the user contributed to a turn, joined over its parts. */

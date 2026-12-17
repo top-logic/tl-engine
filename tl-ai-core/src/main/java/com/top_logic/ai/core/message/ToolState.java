@@ -102,8 +102,15 @@ public sealed interface ToolState
 	 *                  claiming that the turn's other writes are now wrong
 	 */
 	record Failed(String error, Instant startTime, Instant endTime, boolean synthetic) implements ToolState {
+
+		/** The {@link #error()} of a failure that gave no reason: a provider refuses an empty one. */
+		public static final String UNKNOWN_ERROR = "Unknown error";
+
 		public Failed {
 			Objects.requireNonNull(error, "Error must not be null.");
+			if (error.isBlank()) {
+				error = UNKNOWN_ERROR;
+			}
 			Objects.requireNonNull(startTime, "Start time must not be null.");
 			Objects.requireNonNull(endTime, "End time must not be null.");
 		}

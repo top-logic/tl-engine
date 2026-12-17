@@ -235,10 +235,11 @@ public class TestVertexProvider extends TestCase {
 	public void testThinkingIsReplayed() throws Exception {
 		VertexProviderConfig provider = provider("");
 		List<ContentPart> content = complete(stream(provider, request(null, Map.of()))).content();
-		AssistantMessage assistant = new AssistantMessage(UUID.randomUUID().toString(), Instant.now(),
-			List.of(content.get(0), content.get(1)), new TokenUsage(1, 1, 0, 0, 0), "end_turn");
-		List<Message> history = MessageHistorySanitizer.forProvider(
-			List.of(user("Hello."), assistant, user("Go on.")), provider.getCatalogProviderId());
+		UserMessage hello = user("Hello.");
+		AssistantMessage assistant = sanitize(provider, List.of(hello))
+			.stamp(new AssistantMessage(UUID.randomUUID().toString(), Instant.now(),
+				List.of(content.get(0), content.get(1)), new TokenUsage(1, 1, 0, 0, 0), "end_turn"));
+		List<Message> history = sanitize(provider, List.of(hello, assistant, user("Go on."))).messages();
 
 		stream(provider, new ProviderRequest(MODEL, null, history, List.of(), 1000));
 
@@ -246,6 +247,28 @@ public class TestVertexProvider extends TestCase {
 		assertEquals("thinking", replayed.get("type"));
 		assertEquals("Let me think.", replayed.get("thinking"));
 		assertEquals("sig-1", replayed.get("signature"));
+	}
+
+	/**
+	 * Claude on Vertex signs its thinking together with what precedes it, so thinking behind a changed
+	 * message is not replayed.
+	 */
+	public void testThinkingBehindChangedMessageIsDropped() throws Exception {
+		VertexProviderConfig provider = provider("");
+		List<ContentPart> content = complete(stream(provider, request(null, Map.of()))).content();
+		AssistantMessage assistant = sanitize(provider, List.of(user("Hello.")))
+			.stamp(new AssistantMessage(UUID.randomUUID().toString(), Instant.now(),
+				List.of(content.get(0), content.get(1)), new TokenUsage(1, 1, 0, 0, 0), "end_turn"));
+
+		List<Message> history =
+			sanitize(provider, List.of(user("Hello, edited."), assistant, user("Go on."))).messages();
+
+		assertEquals(List.of(content.get(1)), ((AssistantMessage) history.get(1)).content());
+	}
+
+	private static MessageHistorySanitizer.Sanitized sanitize(VertexProviderConfig provider, List<Message> messages) {
+		return MessageHistorySanitizer.sanitize(messages, provider.getCatalogProviderId(),
+			provider.getApiFamily(MODEL), null, List.of());
 	}
 
 	/**

@@ -163,12 +163,15 @@ public abstract class AbstractDiffUpdateQuery extends AbstractDiffQuery {
 						dbAttr.getSQLSize(), dbAttr.getSQLPrecision(),
 						dbAttr.isSQLNotNull(), dbAttr.isBinary());
 				if (comparable) {
-					differentColumnData =
-						or(
-							differentColumnData,
-							not(eq(
-								column(sourceAlias, dbAttr.getDBName(), notNull),
-								column(destAlias, dbAttr.getDBName(), notNull))));
+					SQLExpression sourceValue = column(sourceAlias, dbAttr.getDBName(), notNull);
+					SQLExpression destValue = column(destAlias, dbAttr.getDBName(), notNull);
+					if (CollationHintComputation.INSTANCE.getCollationHint(dbAttr) == CollationHint.NATURAL) {
+						// The column is compared ignoring the case, but a change of the case only is a
+						// difference.
+						sourceValue = exactText(sourceValue);
+						destValue = exactText(destValue);
+					}
+					differentColumnData = or(differentColumnData, not(eq(sourceValue, destValue)));
 				} else {
 					// Select all, where both values (new and old) are non-null.
 					// Those might have a difference, which is computed on the

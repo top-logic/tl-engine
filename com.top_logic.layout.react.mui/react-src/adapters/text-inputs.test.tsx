@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, cleanup, fireEvent } from '@testing-library/react';
+import { act, screen, cleanup, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   CMD_COMMIT, CMD_SUBMIT, CMD_VALUE_CHANGED, VALUE_DEBOUNCE_MS, TOOLTIP_ATTR, fieldLabel, replacePart,
@@ -135,6 +135,43 @@ describe('a text field as MUI TextField', () => {
     vi.advanceTimersByTime(1);
     await settle();
     expect(sent.mock.calls).toEqual([changedTo('abc')]);
+  });
+
+  it('holds the typed text back in a typing pause with sendValueOnBlur, until Enter', async () => {
+    fakeDebounceTimers();
+    const sent = mountText({ value: '', sendValueOnBlur: true });
+
+    fireEvent.change(input(), { target: { value: 'abc' } });
+    vi.advanceTimersByTime(10 * VALUE_DEBOUNCE_MS);
+    await settle();
+    expect(sent).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    fireEvent.blur(input());
+    await settle();
+    expect(sent.mock.calls).toEqual([changedTo('abc')]);
+  });
+
+  it('keeps a held back text when the server sends another value, unless it was typed back', async () => {
+    const sent = mountText({ value: 'stored', sendValueOnBlur: true });
+    const box = input();
+    act(() => box.focus());
+
+    fireEvent.change(box, { target: { value: 'abc' } });
+    patchState({ value: 'foreign' });
+    expect(box.value).toBe('abc');
+    expect(document.activeElement).toBe(box);
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await settle();
+    expect(sent.mock.calls).toEqual([changedTo('abc')]);
+
+    fireEvent.change(box, { target: { value: 'abcd' } });
+    patchState({ value: 'other' });
+    fireEvent.change(box, { target: { value: 'abc' } });
+    fireEvent.blur(box);
+    await settle();
+    expect(sent.mock.calls).toEqual([changedTo('abc')]);
+    expect(box.value).toBe('other');
   });
 
   it('waits the debounce the state names', async () => {
@@ -692,6 +729,29 @@ describe('a number field as MUI TextField', () => {
     await settle();
 
     expect(sent.mock.calls).toEqual([changedTo('foo'), changedTo(null)]);
+  });
+
+  it('sends a value held back with Enter, and not again when it is left', async () => {
+    const sent = mountAdapter(TLNumberInput, { value: '61', sendValueOnBlur: true });
+
+    fireEvent.change(inputById(), { target: { value: '62' } });
+    const passedOn = fireEvent.keyDown(inputById(), { key: 'Enter' });
+    await settle();
+    expect(sent.mock.calls).toEqual([changedTo('62')]);
+    expect(passedOn).toBe(true);
+
+    fireEvent.blur(inputById());
+    await settle();
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing on Enter without a change', async () => {
+    const sent = mountAdapter(TLNumberInput, { value: '61', sendValueOnBlur: true });
+
+    fireEvent.keyDown(inputById(), { key: 'Enter' });
+    fireEvent.blur(inputById());
+    await settle();
+    expect(sent).not.toHaveBeenCalled();
   });
 
   it('sends submit with the text on Enter with submitOnEnter', async () => {

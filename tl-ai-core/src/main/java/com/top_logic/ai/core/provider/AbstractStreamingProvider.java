@@ -14,14 +14,20 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
+import java.util.function.Function;
 
+import com.top_logic.ai.core.message.AttachmentNames;
+import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.ContentPartReplacer;
+import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.PdfContent;
+import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.pdf.PdfPages;
 import com.top_logic.ai.core.tools.perception.Modality;
 import com.top_logic.ai.core.tools.perception.ModelPerception;
@@ -218,25 +224,57 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	}
 
 	/**
-	 * The request as it is sent with the {@link #pdfInput() PDF input} of this provider.
+	 * The request as it is sent: attachments with their file name, PDFs in the form of the
+	 * {@link #pdfInput() PDF input} of this provider.
 	 *
 	 * <p>
-	 * With {@link PdfInput#CONVERT}, every PDF of a user message and of a tool result is replaced by
-	 * the {@link PdfPages pages} it has, each as text and image; for a model the model catalog knows
-	 * to read no images, as text only. The conversation of the caller is not changed.
+	 * Every PDF and every image with a known file name is preceded by a
+	 * {@link AttachmentNames#line(String) line} naming it. With {@link PdfInput#CONVERT}, every PDF of
+	 * a user message and of a tool result is replaced by the {@link PdfPages pages} it has, each as
+	 * text and image; for a model the model catalog knows to read no images, as text only. The
+	 * conversation of the caller is not changed.
+	 * </p>
+	 *
+	 * <p>
+	 * What takes the place of an attachment depends on the attachment and the settings of this provider
+	 * only, so an attachment is sent in the same form in every round of a conversation.
 	 * </p>
 	 */
 	private ProviderRequest sentRequest(ProviderRequest request) {
+		// Images first: those of converted PDF pages are no attachments of their own.
+		List<Message> messages = ContentPartReplacer.replace(request.messages(), ImageContent.class,
+			image -> withNameLine(image.name(), List.of(image)));
+		Function<PdfContent, List<? extends ContentPart>> pdfForm = pdfForm(request.model());
+		messages = ContentPartReplacer.replace(messages, PdfContent.class,
+			pdf -> withNameLine(pdf.name(), pdfForm.apply(pdf)));
+		return messages == request.messages() ? request : request.withMessages(messages);
+	}
+
+	/**
+	 * The parts a PDF is sent as to the given model.
+	 */
+	private Function<PdfContent, List<? extends ContentPart>> pdfForm(String model) {
 		if (pdfInput() != PdfInput.CONVERT) {
-			return request;
+			return List::of;
 		}
 		PdfPages pdfPages = _pdfPages;
 		PdfPages.Options options = new PdfPages.Options(_pdfMaxPages, PdfPages.Options.DEFAULT_TEXT_DPI,
 			PdfPages.Options.DEFAULT_SCAN_DPI, PdfPages.Options.DEFAULT_SCAN_TEXT_THRESHOLD,
-			PdfPages.Options.DEFAULT_MAX_IMAGE_EDGE, readsImages(request.model()));
-		List<Message> messages = ContentPartReplacer.replace(request.messages(), PdfContent.class,
-			pdf -> pdfPages.convert(pdf, options));
-		return messages == request.messages() ? request : request.withMessages(messages);
+			PdfPages.Options.DEFAULT_MAX_IMAGE_EDGE, readsImages(model));
+		return pdf -> pdfPages.convert(pdf, options);
+	}
+
+	/**
+	 * The parts an attachment is sent as, preceded by the line with its file name if that is known.
+	 */
+	private static List<? extends ContentPart> withNameLine(String name, List<? extends ContentPart> parts) {
+		if (name == null) {
+			return parts;
+		}
+		List<ContentPart> result = new ArrayList<>(parts.size() + 1);
+		result.add(new TextContent(AttachmentNames.line(name)));
+		result.addAll(parts);
+		return result;
 	}
 
 	/**

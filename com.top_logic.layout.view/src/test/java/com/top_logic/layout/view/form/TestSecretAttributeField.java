@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.Map;
+
 import junit.framework.Test;
 
 import test.com.top_logic.basic.module.ServiceTestSetup;
@@ -12,6 +14,7 @@ import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.layout.view.form.AbstractTicketFormTest;
 import test.com.top_logic.layout.view.form.IdentifiedObject;
 
+import com.top_logic.base.security.util.CryptSupport;
 import com.top_logic.base.security.util.Password;
 import com.top_logic.base.security.util.Secret;
 import com.top_logic.basic.ConcealedValue;
@@ -19,8 +22,11 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.element.meta.kbbased.storage.mappings.PasswordMapping;
 import com.top_logic.element.meta.kbbased.storage.mappings.SecretMapping;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.MappedFieldModel;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.form.ReactConcealedPasswordInputControl;
+import com.top_logic.layout.react.state.PasswordInputState;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLPrimitive.Kind;
@@ -30,7 +36,8 @@ import com.top_logic.util.model.ModelService;
 /**
  * Tests that an attribute holding a {@link Secret} is never edited in a {@link FormControl}, see
  * {@link AttributeModeTracker#isNeverEditable(com.top_logic.model.TLStructuredTypePart)}, while a
- * string and a password attribute are edited as before.
+ * string attribute is edited as before and a password attribute in a password input, see
+ * {@link PasswordValueControlProvider}.
  */
 @SuppressWarnings("javadoc")
 public class TestSecretAttributeField extends AbstractTicketFormTest {
@@ -42,6 +49,9 @@ public class TestSecretAttributeField extends AbstractTicketFormTest {
 	private static final String PASSWORD = "password";
 
 	private static final String SECRET_VALUE = "secret-hash-4711";
+
+	/** The plain text of the password the ticket holds initially. */
+	private static final String PASSWORD_VALUE = "initial-4711";
 
 	@Override
 	protected void addAttributes(TLModule module, TLPrimitive text) {
@@ -57,13 +67,13 @@ public class TestSecretAttributeField extends AbstractTicketFormTest {
 	protected IdentifiedObject newTicket(String title, String status) {
 		IdentifiedObject result = super.newTicket(title, status);
 		result.tUpdateByName(SECRET, new Secret(SECRET_VALUE));
+		result.tUpdateByName(PASSWORD, Password.fromPlainText(PASSWORD_VALUE));
 		return result;
 	}
 
 	/**
 	 * A secret is displayed but not edited while the object is edited, a string is edited. A
-	 * password is editable by its mode; without an input control of its own it is displayed by its
-	 * label, not edited as plain text that is no password.
+	 * password is edited in a password input, also without an input control annotated.
 	 */
 	public void testSecretNotEditable() {
 		AttributeFieldControl secret = field(SECRET);
@@ -75,7 +85,85 @@ public class TestSecretAttributeField extends AbstractTicketFormTest {
 		assertFalse("A secret is never edited.", attributeModel(secret).isEditable());
 		assertTrue("A string is edited.", model(_title).isEditable());
 		assertTrue("A password is edited.", attributeModel(password).isEditable());
-		assertFalse("A password is not edited as plain text.", inputModel(password).isEditable());
+		assertTrue("A password is edited.", inputModel(password).isEditable());
+		assertTrue("A password is edited in a password input.",
+			password.getInnerControl() instanceof ReactConcealedPasswordInputControl);
+	}
+
+	/**
+	 * The client learns only that a password is set, neither its plain text nor its encrypted form.
+	 */
+	public void testPasswordConcealed() {
+		AttributeFieldControl password = field(PASSWORD);
+		assertTrue(_form.enterEditMode());
+
+		assertNull(shown(password));
+		assertEquals(Boolean.TRUE, concealed(password));
+		assertNoPasswordInState(password, PASSWORD_VALUE, storedPassword().getCryptedValue());
+	}
+
+	/**
+	 * A password entered in the input is stored as the {@link Password} it is the plain text of,
+	 * without the state of the input holding it.
+	 */
+	public void testEnterPassword() {
+		AttributeFieldControl password = field(PASSWORD);
+		assertTrue(_form.enterEditMode());
+
+		enter(password, "changed-0815");
+		assertNoPasswordInState(password, "changed-0815");
+		assertEquals(Boolean.TRUE, concealed(password));
+		_form.executeSave();
+
+		assertEquals("changed-0815", storedPassword().decrypt());
+	}
+
+	/**
+	 * A password input left without typing sends nothing, which keeps the password.
+	 */
+	public void testKeepPassword() {
+		Password before = storedPassword();
+		field(PASSWORD);
+		assertTrue(_form.enterEditMode());
+
+		_form.executeSave();
+
+		assertSame(before, storedPassword());
+	}
+
+	/**
+	 * The empty text the clear button of the input sends removes the password, which the client
+	 * learns.
+	 */
+	public void testClearPassword() {
+		AttributeFieldControl password = field(PASSWORD);
+		assertTrue(_form.enterEditMode());
+
+		enter(password, "");
+		assertEquals(Boolean.FALSE, concealed(password));
+		_form.executeSave();
+
+		assertNull(_ticket.tValueByName(PASSWORD));
+	}
+
+	private static void enter(AttributeFieldControl field, String text) {
+		((ReactFormFieldControl) field.getInnerControl()).executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED,
+			Map.of(FieldValueArguments.VALUE, text));
+	}
+
+	private static Object concealed(AttributeFieldControl field) {
+		return field.getInnerControl().scriptingScalarState().get(PasswordInputState.CONCEALED__PROP);
+	}
+
+	private static void assertNoPasswordInState(AttributeFieldControl field, String... secrets) {
+		String state = field.getInnerControl().stateAsJSON();
+		for (String secret : secrets) {
+			assertFalse("The client must not learn the password: " + state, state.contains(secret));
+		}
+	}
+
+	private Password storedPassword() {
+		return (Password) _ticket.tValueByName(PASSWORD);
 	}
 
 	/**
@@ -118,6 +206,7 @@ public class TestSecretAttributeField extends AbstractTicketFormTest {
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(TestSecretAttributeField.class,
 			ServiceTestSetup.createStarterFactoryForModules(
-				TypeIndex.Module.INSTANCE, ModelService.Module.INSTANCE, FieldControlService.Module.INSTANCE));
+				TypeIndex.Module.INSTANCE, ModelService.Module.INSTANCE, FieldControlService.Module.INSTANCE,
+				CryptSupport.Module.INSTANCE));
 	}
 }

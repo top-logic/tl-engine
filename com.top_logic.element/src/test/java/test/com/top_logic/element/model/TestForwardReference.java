@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.element.model;
 
+import java.util.List;
+
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
@@ -27,7 +29,8 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Test of {@link TLModelUtil#addForwardReference(TLClass, String, com.top_logic.model.TLType)}.
+ * Test of {@link TLModelUtil#addForwardReference(TLClass, String, com.top_logic.model.TLType)} and
+ * of deleting a forward reference.
  */
 @SuppressWarnings("javadoc")
 public class TestForwardReference extends BasicTestCase {
@@ -36,16 +39,17 @@ public class TestForwardReference extends BasicTestCase {
 
 	private static final String REFERENCE = "target";
 
+	private static final String BACKWARDS_REFERENCE = "sources";
+
 	private static final String SOURCE = "Source";
 
 	private static final String TARGET = "Target";
 
 	public void testCreate() {
-		TLModule module;
 		TLClass source;
 		TLReference reference;
 		try (Transaction tx = kbTransaction()) {
-			module = TLModelUtil.addModule(ModelService.getApplicationModel(), MODULE);
+			TLModule module = TLModelUtil.addModule(ModelService.getApplicationModel(), MODULE);
 			source = TLModelUtil.addClass(module, SOURCE);
 			TLClass target = TLModelUtil.addClass(module, TARGET);
 			reference = TLModelUtil.addForwardReference(source, REFERENCE, target);
@@ -70,11 +74,89 @@ public class TestForwardReference extends BasicTestCase {
 
 		assertFalse(reference.isMandatory());
 		assertFalse(reference.isMultiple());
+	}
 
+	public void testDeleteForwardReference() {
+		TLReference reference;
 		try (Transaction tx = kbTransaction()) {
-			TLModelUtil.deleteRecursive(module);
+			TLModule module = TLModelUtil.addModule(ModelService.getApplicationModel(), MODULE);
+			TLClass source = TLModelUtil.addClass(module, SOURCE);
+			TLClass target = TLModelUtil.addClass(module, TARGET);
+			reference = TLModelUtil.addForwardReference(source, REFERENCE, target);
 			tx.commit();
 		}
+		TLAssociation association = reference.getEnd().getOwner();
+		List<TLAssociationEnd> ends = TLModelUtil.getEnds(association);
+
+		try (Transaction tx = kbTransaction()) {
+			reference.tDelete();
+			tx.commit();
+		}
+
+		assertFalse(association.tValid());
+		for (TLAssociationEnd end : ends) {
+			assertFalse(end.tValid());
+		}
+	}
+
+	public void testDeleteForwardReferenceWithBackwardsReference() {
+		TLReference reference;
+		TLReference backwardsReference;
+		try (Transaction tx = kbTransaction()) {
+			TLModule module = TLModelUtil.addModule(ModelService.getApplicationModel(), MODULE);
+			TLClass source = TLModelUtil.addClass(module, SOURCE);
+			TLClass target = TLModelUtil.addClass(module, TARGET);
+			reference = TLModelUtil.addForwardReference(source, REFERENCE, target);
+			backwardsReference =
+				TLModelUtil.addReference(target, BACKWARDS_REFERENCE, TLModelUtil.getOtherEnd(reference.getEnd()));
+			tx.commit();
+		}
+		assertTrue(backwardsReference.isBackwards());
+		TLAssociation association = reference.getEnd().getOwner();
+
+		try (Transaction tx = kbTransaction()) {
+			reference.tDelete();
+			tx.commit();
+		}
+
+		assertFalse(backwardsReference.tValid());
+		assertFalse(association.tValid());
+	}
+
+	public void testDeleteRecursiveForwardReferenceWithBackwardsReference() {
+		TLReference reference;
+		TLReference backwardsReference;
+		try (Transaction tx = kbTransaction()) {
+			TLModule module = TLModelUtil.addModule(ModelService.getApplicationModel(), MODULE);
+			TLClass source = TLModelUtil.addClass(module, SOURCE);
+			TLClass target = TLModelUtil.addClass(module, TARGET);
+			reference = TLModelUtil.addForwardReference(source, REFERENCE, target);
+			backwardsReference =
+				TLModelUtil.addReference(target, BACKWARDS_REFERENCE, TLModelUtil.getOtherEnd(reference.getEnd()));
+			tx.commit();
+		}
+		TLAssociation association = reference.getEnd().getOwner();
+
+		try (Transaction tx = kbTransaction()) {
+			TLModelUtil.deleteRecursive(reference);
+			tx.commit();
+		}
+
+		assertFalse(reference.tValid());
+		assertFalse(backwardsReference.tValid());
+		assertFalse(association.tValid());
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		TLModule module = ModelService.getApplicationModel().getModule(MODULE);
+		if (module != null) {
+			try (Transaction tx = kbTransaction()) {
+				TLModelUtil.deleteRecursive(module);
+				tx.commit();
+			}
+		}
+		super.tearDown();
 	}
 
 	private static Transaction kbTransaction() {

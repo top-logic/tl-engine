@@ -8,8 +8,11 @@ order: 22
 `<side-rail>` (`SideRailElement`, control `ReactSideRailControl`, client `TLSideRail`) is a column
 beside another element that collapses to a strip. Its `<section>`s stand one below the other in the
 column, each with a header that expands and collapses it. The strip shows the `icon` of every
-section, with its badge; a click on an icon opens the rail with that section expanded, a second
-click on the shown section closes the rail.
+section, with its badge; a click on an icon opens the rail with that section expanded. A second
+click on the icon of a shown section collapses it, as a click on its header does, and leaves the
+rail open. Only the icon of a section without header (`header="false"`), which cannot be collapsed,
+closes the rail. The rail as a whole is closed by its `open-channel`, e.g. a button of the view
+that toggles it.
 
 A rail with one section is the collapsible column of any element, e.g. a list. A rail with several
 sections is a side panel beside a main view, e.g. the sources, the plan and the memory beside a

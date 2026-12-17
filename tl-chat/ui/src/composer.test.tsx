@@ -700,6 +700,56 @@ describe('a row of the "+" menu', () => {
   })
 })
 
+/** The entry of the "+" menu that uploads a file says which files a message of the conversation may carry. */
+describe('the hint of the upload entry', () => {
+  const MODEL_READABLE = {
+    accept: 'image/png,application/pdf',
+    types: ['image/png', 'application/pdf'],
+    typeNames: ['PNG', 'PDF'],
+    maxFiles: 5,
+    maxFileSize: 0,
+    maxMessageSize: 0,
+  }
+
+  async function hint(language: 'de' | 'en', attachmentPolicy: unknown): Promise<string> {
+    const labels = bundle(language)
+    await mount({ labels, attachmentsEnabled: true, attachmentPolicy })
+    await openMenu(plusTrigger())
+    return description(await entry(labels.uploadFile))
+  }
+
+  it('names the types and the number of files', async () => {
+    expect(await hint('de', MODEL_READABLE)).toBe('PNG, PDF, bis zu 5 Dateien')
+  })
+
+  it('names a single file as one', async () => {
+    expect(await hint('de', { ...MODEL_READABLE, maxFiles: 1 })).toBe('PNG, PDF, 1 Datei')
+  })
+
+  it('names only the number where every type is allowed', async () => {
+    const all = { ...MODEL_READABLE, accept: '', types: ['*/*'], typeNames: [] }
+    expect(await hint('en', all)).toBe('Up to 5 files')
+  })
+
+  it('is absent while the policy is not known', async () => {
+    expect(await hint('en', null)).toBe('')
+    expect(menuEntry(bundle('en').uploadFile)!.hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  it('follows the policy of the conversation shown', async () => {
+    expect(await hint('en', MODEL_READABLE)).toBe('PNG, PDF, up to 5 files')
+
+    const attachmentPolicy = { ...MODEL_READABLE, types: ['text/csv'], typeNames: ['CSV'], maxFiles: 2 }
+    mounted!.root.render(
+      React.createElement(Composer, baseProps({ attachmentsEnabled: true, attachmentPolicy }) as never),
+    )
+
+    await eventually(() =>
+      expect(description(menuEntry(bundle('en').uploadFile)!)).toBe('CSV, up to 2 files'),
+    )
+  })
+})
+
 describe('the chips above the composer', () => {
   /* A subagent that waits for the user's answer is said first, before the working chip (#776). */
   it('says how many subagents wait for the user', async () => {

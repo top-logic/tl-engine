@@ -7,7 +7,7 @@ package com.top_logic.basic.db.sql;
 
 import java.util.List;
 
-import com.top_logic.basic.sql.DBHelper;
+import com.top_logic.basic.sql.ConnectionPool;
 
 /**
  * SQL SELECT statement.
@@ -20,9 +20,6 @@ public class SQLSelect extends AbstractSQLStatement implements SQLSelectionState
 
 	private boolean distinct;
 	
-	/** @see #getNoBlockHint() */
-	private boolean _noBlockHint;
-
 	private SQLTableReference tableReference;
 
 	private List<SQLColumnDefinition> columns;
@@ -137,23 +134,17 @@ public class SQLSelect extends AbstractSQLStatement implements SQLSelectionState
 	}
 
 	/**
-	 * Hint for the database whether the execution of this select shall not block.
+	 * Whether the selected rows are locked until the end of the transaction.
 	 * 
-	 * @see DBHelper#selectNoBlockHint()
-	 */
-	public boolean getNoBlockHint() {
-		return _noBlockHint;
-	}
-
-	/**
-	 * Setter for {@link #getNoBlockHint()}.
-	 */
-	public void setNoBlockHint(boolean hint) {
-		_noBlockHint = hint;
-	}
-
-	/**
-	 * Whether the accessed rows should be locked for future updates.
+	 * <p>
+	 * Another transaction that selects one of these rows for update waits until the lock is released.
+	 * Transactions that only read the rows do not wait.
+	 * </p>
+	 * 
+	 * <p>
+	 * The statement must select from a single table and must be executed on a
+	 * {@link ConnectionPool#borrowWriteConnection() write connection}.
+	 * </p>
 	 */
 	public boolean isForUpdate() {
 		return _forUpdate;

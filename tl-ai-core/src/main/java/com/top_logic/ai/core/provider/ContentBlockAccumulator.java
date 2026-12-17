@@ -25,16 +25,19 @@ import com.top_logic.ai.core.message.ToolCall;
  * stream is complete, {@link #buildContentParts} converts all accumulated blocks to the
  * appropriate {@link ContentPart} subtypes.</p>
  *
- * <p>A provider whose protocol numbers the blocks itself and sends blocks the response does not
- * keep (e.g. redacted reasoning) opens each kept block with {@link #openBlock} under the index of
- * the protocol instead. The accumulator then assigns the content index - consecutive over the
- * kept blocks, as {@link StreamEvent}s require - and {@link #contentIndex(int)} translates the
- * protocol's index of a later delta; a skipped block has none.</p>
+ * <p>A provider whose protocol numbers the blocks itself and sends blocks that are not streamed to
+ * the reader opens each streamed block with {@link #openBlock} under the index of the protocol
+ * instead. The accumulator then assigns the content index - consecutive over the streamed blocks, as
+ * {@link StreamEvent}s require - and {@link #contentIndex(int)} translates the protocol's index of a
+ * later delta; any other block has none. Redacted thinking is such a block: {@link #addRedacted}
+ * gives it its place in the response without a content index.</p>
  *
  * <p>Supports the following block types across providers:</p>
  * <ul>
  *   <li>{@code text} / {@code message} — {@link TextContent} (omitted if empty)</li>
  *   <li>{@code thinking} / {@code reasoning} — {@link ThinkingContent} (omitted if empty)</li>
+ *   <li>{@code redacted_thinking} — {@link ThinkingContent#redacted() redacted}
+ *       {@link ThinkingContent}</li>
  *   <li>{@code tool_use} / {@code function_call} — {@link ToolCall}</li>
  * </ul>
  *
@@ -43,6 +46,11 @@ import com.top_logic.ai.core.message.ToolCall;
  */
 public class ContentBlockAccumulator {
 
+	private static final String REDACTED_THINKING = "redacted_thinking";
+
+	/**
+	 * The blocks in their order, by content index. A block without content index has a negative key.
+	 */
 	private final LinkedHashMap<Integer, Block> _blocks = new LinkedHashMap<>();
 
 	/** The content index of each block opened by {@link #openBlock}, by its index in the protocol. */
@@ -75,10 +83,27 @@ public class ContentBlockAccumulator {
 	 * @param wireIndex
 	 *        The index of the block in the streaming protocol.
 	 * @return The index {@link #openBlock} assigned, <code>null</code> if no block was opened
-	 *         under that index (a block the response does not keep).
+	 *         under that index (a block that is not streamed to the reader).
 	 */
 	public Integer contentIndex(int wireIndex) {
 		return _contentIndices.get(Integer.valueOf(wireIndex));
+	}
+
+	/**
+	 * Adds a complete block of redacted thinking behind the blocks registered so far.
+	 *
+	 * <p>
+	 * The block has no content index, and no {@link StreamEvent} is sent for it: there is nothing in it
+	 * a reader could be shown.
+	 * </p>
+	 *
+	 * @param data
+	 *        The opaque content of the block, to be given back to the provider unchanged.
+	 */
+	public void addRedacted(String data) {
+		int key = -1 - _blocks.size();
+		addBlock(key, REDACTED_THINKING, null, null);
+		setContinuityToken(key, data);
 	}
 
 	/**
@@ -227,6 +252,7 @@ public class ContentBlockAccumulator {
 							providerId));
 					}
 				}
+				case REDACTED_THINKING -> parts.add(ThinkingContent.ofRedacted(block._continuityToken, providerId));
 				case "tool_use", "function_call" -> {
 					parts.add(new ToolCall(block._id, block._name, block._arguments.toString()));
 				}

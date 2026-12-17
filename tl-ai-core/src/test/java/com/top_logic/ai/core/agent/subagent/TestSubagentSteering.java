@@ -113,7 +113,7 @@ public class TestSubagentSteering extends BasicTestCase {
 		assertTrue(recorded.details().contains("Only look at the year 2026."));
 
 		Conversation replayed = new Conversation();
-		ConversationLogReplay.rebuildMemory(log, replayed);
+		ConversationLogReplay.appendHistory(log, replayed);
 		List<Message> messages = replayed.messages();
 		int at = indexOfMessageStartingWith(messages, "[Message from the lead agent]");
 		assertTrue("The replayed transcript holds the message: " + messages, at > 0);
@@ -147,7 +147,7 @@ public class TestSubagentSteering extends BasicTestCase {
 		assertTrue(recorded.details().contains("Nur Anmeldungen aus 2026."));
 
 		Conversation replayed = new Conversation();
-		ConversationLogReplay.rebuildMemory(log, replayed);
+		ConversationLogReplay.appendHistory(log, replayed);
 		List<Message> messages = replayed.messages();
 		int at = indexOfMessageStartingWith(messages, "[Message from the user]");
 		assertTrue("The replayed transcript holds the message: " + messages, at > 0);

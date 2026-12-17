@@ -16,6 +16,7 @@ import com.top_logic.basic.db.model.util.SchemaExtraction;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.knowledge.security.SecurityStorage.SecurityStorageExecutor;
 import com.top_logic.util.db.DBUtil;
+import com.top_logic.util.db.DBUtil.ResultAsBoolean;
 
 /**
  * This is a {@link SecurityStorageExecutor} optimized for <code>Oracle</code> database access.
@@ -70,7 +71,7 @@ public class SecurityStorageOracleExecutor extends SecurityStorageExecutor {
 
     @Override
     public boolean isEmpty() throws SQLException {
-		return !DBUtil.executeQueryAsBoolean(ORACLE_IS_NOT_EMPTY_STATEMENT);
+		return !query(ORACLE_IS_NOT_EMPTY_STATEMENT, null, ResultAsBoolean.INSTANCE).booleanValue();
     }
 
 }

@@ -382,6 +382,16 @@ public class MySQLHelper extends DBHelper {
         internalEscape(out, getUnicodeCharsetName()); 
 	}
         
+	/**
+	 * @implNote <code>CHAR_LENGTH</code> counts a supplementary character as one character in
+	 *           <i>MySQL</i>. In the encoding <code>utf16</code>, each Java character occupies two
+	 *           bytes.
+	 */
+	@Override
+	public String fnStringLength(String expr) {
+		return "(LENGTH(CONVERT(" + expr + " USING utf16)) DIV 2)";
+	}
+
     /** <i>MySQL</i> supports a C/Java like syntax */
 	@Override
     public String fnBitAnd(String expr1, String expr2)

@@ -856,7 +856,7 @@ public class TestedApplication implements Application {
 				url.append("&");
 				url.append(ContentHandlersRegistry.LANG_PARAMETER);
 				url.append("=");
-				url.append(locale.getLanguage());
+				url.append(locale.toLanguageTag());
 			}
 			if (timeZone != null) {
 				url.append("&");

@@ -114,11 +114,14 @@ fills them itself, so it can add further information:
 
 ```
 invitation -> applicationName -> link -> subject -> body -> {
-  mailBody = $body.fill($applicationName, $link).localize();
+  mailBody = $body.fill($applicationName, regex('&').regexReplace($link, '&amp;')).localize();
   mailSubject = $subject.fill($applicationName).localize();
   ...
 }
 ```
+
+The content is HTML, so the `&` between the parameters of the link is written as `&amp;`: some mail
+programs read an unescaped `&lang` as the entity of that name and break the link.
 
 A script declaring only the first three parameters keeps working; it ignores the texts. The shipped
 scripts send the HTML content as `text/html` by wrapping it in
@@ -360,9 +363,14 @@ every account. The check applies to
 
 The link is built by `InvitationLink` from the public address of the application, the alias
 `%HOST%` (variable `tl_host`, e.g. `https://app.example.com`), the context path (`%APP_CONTEXT%`),
-the configured `page` and the token in the request parameter `invitation`
-(`InvitationLink.INVITATION_PARAMETER`):
-`https://app.example.com/app/servlet/LayoutServlet?invitation=0123abcd-...`. Without a configured
+the configured `page`, the token in the request parameter `invitation`
+(`InvitationLink.INVITATION_PARAMETER`) and the language of the invitation in the request parameter
+`lang` (`ContentHandlersRegistry.LANG_PARAMETER`):
+`https://app.example.com/app/servlet/LayoutServlet?invitation=0123abcd-...&lang=de`. An invitation
+without a language names the default language of the application. So the invited person, who has no
+account yet, reads the page in the language of the mail, whatever the browser asks for; the
+message of an expired or accepted link follows as well (see the section "The language of a session" in the
+article `view-layer/app-shell` of `com.top_logic.layout.view`). Without a configured
 public address, the scheme, host and port are taken from the current request
 (`LayoutUtils.appendHostURL(HttpServletRequest, ...)`), so an invitation sent from a classic or React
 command of a development installation leads to the address the administrator works with. Only
@@ -486,7 +494,7 @@ The login hook `CreateLoginHook`, configured at the beginning of `<login-hooks>`
 
 React UI: `tl-layout-view-selfservice` contributes the entry point
 `<entry-point view="accept-invitation.view.xml" anonymous="true"/>` to `ViewConfig`, so the link
-`/view/accept-invitation.view.xml?invitation=<token>` shows the page to a visitor without an account
+`/view/accept-invitation.view.xml?invitation=<token>&lang=<language>` shows the page to a visitor without an account
 even in an application with a `login-view` (see the section on the login view in the article
 `view-layer/app-shell` of `com.top_logic.layout.view`). Its
 `<query-bindings>` put the token on the channel `token`:

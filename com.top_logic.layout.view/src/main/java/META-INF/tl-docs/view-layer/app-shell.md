@@ -1,5 +1,5 @@
 ---
-description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, the account menu with its pages and <command-group>, the About dialog (ApplicationInfo, LibraryTable, version.json), login and anonymous sessions with the login view, answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), the help button and help window of the shell with the help page a view names (<view help>, the lookup of a value anchored at the displayed controls with ReactControl.anchorValue, VisibleTree, SSEUpdateQueue.displayedValue and windowDisplayedValue), the safe areas of a phone screen (viewport-fit=cover, env(safe-area-inset-*)), and the state marks for transitions.
+description: Read before extending app.view.xml - the application shell, sidebar items, badges and the rail chrome, the account menu with its pages and <command-group>, the About dialog (ApplicationInfo, LibraryTable, version.json), login and anonymous sessions with the login view, the language of a session and the URL parameter lang that presets it (ContentHandlersRegistry.LANG_PARAMETER), answering the request of another servlet with an anonymous entry point (ViewServlet.forwardToView), the help button and help window of the shell with the help page a view names (<view help>, the lookup of a value anchored at the displayed controls with ReactControl.anchorValue, VisibleTree, SSEUpdateQueue.displayedValue and windowDisplayedValue), the safe areas of a phone screen (viewport-fit=cover, env(safe-area-inset-*)), and the state marks for transitions.
 order: 80
 ---
 
@@ -281,6 +281,17 @@ An application that has nothing to show a visitor names a login view in its `Vie
 **A page for a visitor without an account.** An entry point marked `<entry-point view="unknown-account.view.xml" anonymous="true"/>` is the one exception to the login view: a URL naming it shows that view to an anonymous session, and because the page is the one the URL addresses, its route is adopted like any other (`ViewServlet.resolveView` decides view and login-view flag together). `tl-layout-view` ships `unknown-account.view.xml` for exactly this and points the `unknownAccountPage` of `ApplicationPages` at it: the external authentication servlet sends a visitor whose identity an SSO provider confirmed but for whom the application has no account there, with the authenticated name in the `login` query parameter, which the view's `<query-bindings>` put on a channel and its message names.
 
 Leaving works the other way round: `<logout-command>` swaps the session back and sends the browser to the root of the view application (`ViewServlet.ROOT_PATH`), because the page the departing user was on is theirs and not the landing page of whoever sits down at the browser next. `com.top_logic.demo.react` configures a login view, `com.top_logic.demo` does not — its React view is browsed anonymously and logged into through the account area.
+
+### The language of a session
+
+A user whose account has a language sees the application in it. Every other session — the anonymous one above all — uses the language the browser asks for (`Accept-Language`), matched against the `supported-locales` of the application (`TLSessionContext.getLocale`).
+
+A link can name the language instead: the query parameter `lang` (`ContentHandlersRegistry.LANG_PARAMETER`), as in `/view/unknown-account.view.xml?lang=de`, takes the place of the language the browser asks for. Use it in a link sent to somebody without an account, so that the page speaks the language of the mail.
+
+- **It applies to the session**: the browser tab the link is opened in switches to the language, also one that shows a page of the session already, and tabs opened later follow. A login keeps the session, so an account without a language continues in it; a logout starts a new session in the language of the browser.
+- **An account's own language takes precedence**; the parameter changes nothing for such a user.
+- **The value is a language tag** (`de`, `de-AT`), matched like the header of the browser: `de-AT` finds the supported locale `de`, but `de` does not find a supported `de_AT`. A value that matches no supported locale is ignored.
+- **Every way to a page honors it**: the redirects that establish the session and the bootstrap page keep the parameter, and a servlet calling `ViewServlet.forwardToView` needs not pass it on, because the parameter is read from the URL the browser requested.
 
 ### Showing a view as the answer of another servlet
 

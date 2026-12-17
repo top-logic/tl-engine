@@ -29,6 +29,7 @@ import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.FixedCredentials;
+import com.top_logic.ai.core.provider.ApiFamilies;
 import com.top_logic.ai.core.provider.MessageHistorySanitizer;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.StreamEvent;
@@ -136,11 +137,12 @@ public class TestBedrockClaudeOptions extends TestCase {
 		assertEquals("sig-1", thinking.continuityToken());
 		assertEquals(BedrockConverseProviderConfig.DEFAULT_CATALOG_PROVIDER_ID, thinking.provider());
 
-		AssistantMessage assistant = new AssistantMessage(UUID.randomUUID().toString(), Instant.now(),
-			content, new TokenUsage(5, 2, 0, 0, 0), "end_turn");
-		List<Message> history = MessageHistorySanitizer.forProvider(
-			List.of(user("Hello."), assistant, user("Go on.")),
-			BedrockConverseProviderConfig.DEFAULT_CATALOG_PROVIDER_ID);
+		UserMessage hello = user("Hello.");
+		AssistantMessage assistant = sanitize(List.of(hello), BedrockConverseProviderConfig.DEFAULT_CATALOG_PROVIDER_ID)
+			.stamp(new AssistantMessage(UUID.randomUUID().toString(), Instant.now(),
+				content, new TokenUsage(5, 2, 0, 0, 0), "end_turn"));
+		List<Message> history = sanitize(List.of(hello, assistant, user("Go on.")),
+			BedrockConverseProviderConfig.DEFAULT_CATALOG_PROVIDER_ID).messages();
 
 		Map<String, Object> root = build(CLAUDE, Map.of(), history);
 		List<Object> replayed = list(map(list(root.get("messages")).get(1)).get("content"));
@@ -175,22 +177,29 @@ public class TestBedrockClaudeOptions extends TestCase {
 		ThinkingContent thinking = (ThinkingContent) complete.content().get(0);
 		assertEquals("my-bedrock", thinking.provider());
 
-		AssistantMessage assistant = new AssistantMessage(UUID.randomUUID().toString(), Instant.now(),
-			complete.content(), new TokenUsage(5, 2, 0, 0, 0), "end_turn");
-		List<Message> history = List.of(user("Hello."), assistant);
-		assertTrue(thinkingOf(MessageHistorySanitizer.forProvider(history, "my-bedrock")));
-		assertFalse(thinkingOf(MessageHistorySanitizer.forProvider(history,
-			BedrockConverseProviderConfig.DEFAULT_CATALOG_PROVIDER_ID)));
+		UserMessage hello = user("Hello.");
+		AssistantMessage assistant = sanitize(List.of(hello), "my-bedrock")
+			.stamp(new AssistantMessage(UUID.randomUUID().toString(), Instant.now(),
+				complete.content(), new TokenUsage(5, 2, 0, 0, 0), "end_turn"));
+		List<Message> history = List.of(hello, assistant);
+		assertTrue(hasThinking(sanitize(history, "my-bedrock").messages()));
+		assertFalse(hasThinking(
+			sanitize(history, BedrockConverseProviderConfig.DEFAULT_CATALOG_PROVIDER_ID).messages()));
+		assertFalse("Thinking behind a changed message.",
+			hasThinking(sanitize(List.of(user("Hello, edited."), assistant), "my-bedrock").messages()));
 	}
 
 	/**
-	 * Redacted reasoning is skipped: it opens no thinking block and leaves no part in the response.
+	 * Redacted reasoning opens no thinking block, and is sent back unchanged at its position. Each delta
+	 * is encoded for itself.
 	 */
-	public void testRedactedReasoningIsSkipped() throws Exception {
+	public void testRedactedReasoning() throws Exception {
 		ByteArrayOutputStream buf = new ByteArrayOutputStream();
 		buf.write(frame("messageStart", "{\"role\":\"assistant\"}"));
 		buf.write(frame("contentBlockDelta",
-			"{\"contentBlockIndex\":0,\"delta\":{\"reasoningContent\":{\"redactedContent\":\"AAEC\"}}}"));
+			"{\"contentBlockIndex\":0,\"delta\":{\"reasoningContent\":{\"redactedContent\":\"AA==\"}}}"));
+		buf.write(frame("contentBlockDelta",
+			"{\"contentBlockIndex\":0,\"delta\":{\"reasoningContent\":{\"redactedContent\":\"AQI=\"}}}"));
 		buf.write(frame("contentBlockStop", "{\"contentBlockIndex\":0}"));
 		buf.write(frame("contentBlockDelta", "{\"contentBlockIndex\":1,\"delta\":{\"text\":\"Hi\"}}"));
 		buf.write(frame("contentBlockStop", "{\"contentBlockIndex\":1}"));
@@ -205,8 +214,17 @@ public class TestBedrockClaudeOptions extends TestCase {
 
 		StreamEvent.MessageComplete complete = (StreamEvent.MessageComplete) events.stream()
 			.filter(StreamEvent.MessageComplete.class::isInstance).findFirst().orElseThrow();
-		assertEquals(1, complete.content().size());
-		assertEquals("Hi", ((TextContent) complete.content().get(0)).text());
+		assertEquals(List.of(
+			ThinkingContent.ofRedacted("AAEC", BedrockConverseProviderConfig.DEFAULT_CATALOG_PROVIDER_ID),
+			new TextContent("Hi")), complete.content());
+
+		AssistantMessage answer = new AssistantMessage(UUID.randomUUID().toString(), Instant.now(),
+			complete.content(), new TokenUsage(5, 2, 0, 0, 0), "end_turn");
+		Map<String, Object> root = build(CLAUDE, Map.of(), List.of(user("Hello."), answer, user("Go on.")));
+		assertEquals(List.of(
+			Map.of(BedrockConverseRequestBuilder.REASONING_CONTENT,
+				Map.of(BedrockConverseRequestBuilder.REDACTED_CONTENT, "AAEC")),
+			Map.of("text", "Hi")), map(list(root.get("messages")).get(1)).get("content"));
 	}
 
 	/**
@@ -235,7 +253,12 @@ public class TestBedrockClaudeOptions extends TestCase {
 		assertEquals("tu_1", map(map(content.get(2)).get("toolUse")).get("toolUseId"));
 	}
 
-	private static boolean thinkingOf(List<Message> history) {
+	/** The history as Claude on Bedrock may receive it. */
+	private static MessageHistorySanitizer.Sanitized sanitize(List<Message> history, String providerId) {
+		return MessageHistorySanitizer.sanitize(history, providerId, ApiFamilies.ANTHROPIC, null, List.of());
+	}
+
+	private static boolean hasThinking(List<Message> history) {
 		return ((AssistantMessage) history.get(1)).content().stream().anyMatch(ThinkingContent.class::isInstance);
 	}
 

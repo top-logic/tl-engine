@@ -251,11 +251,35 @@ function createEventSource(url: string): void {
   };
 }
 
+/**
+ * Dispatches the events of a message of the stream: one event, or the array of the events the
+ * server had waiting when it wrote, which it tells from an event by its first element being an
+ * array. Dispatched in one task, the changes of all events of a message are rendered once.
+ */
 function dispatchMessage(text: string): void {
+  let data: unknown;
   try {
-    dispatch(JSON.parse(text));
+    data = JSON.parse(text);
   } catch (e) {
     console.error('[TLReact] Failed to parse SSE event:', e);
+    return;
+  }
+  if (Array.isArray(data) && Array.isArray(data[0])) {
+    for (const event of data) {
+      if (isPageLeaving()) return;
+      dispatchSafely(event);
+    }
+  } else {
+    dispatchSafely(data);
+  }
+}
+
+/** Dispatches the given event; one that fails does not keep the events after it from being dispatched. */
+function dispatchSafely(event: unknown): void {
+  try {
+    dispatch(event);
+  } catch (e) {
+    console.error('[TLReact] Failed to process SSE event:', e);
   }
 }
 

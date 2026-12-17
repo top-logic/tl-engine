@@ -22,6 +22,7 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
@@ -126,7 +127,7 @@ public class TestConversationLogSerializer extends TestCase {
 
 		Part.ToolCallPart tc = Part.ToolCallPart.started("tc1", Instant.ofEpochMilli(1001),
 			"calculator", "{\"expr\":\"2+2\"}", ToolMode.READ);
-		turn1.addAssistantPart(tc.completed("4", Duration.ofMillis(10)));
+		turn1.addAssistantPart(tc.completed("4", List.of("one", "two"), Duration.ofMillis(10)));
 		turn1.addAssistantPart(new Part.TextPart("p1", Instant.ofEpochMilli(1002), "The answer is 4."));
 		turn1.addUsage(new TokenUsage(100, 50, 0, 80, 20));
 		log.completeTurn();
@@ -172,6 +173,7 @@ public class TestConversationLogSerializer extends TestCase {
 		assertEquals(ToolMode.READ, rtc.mode());
 		assertEquals(Part.ToolCallStatus.COMPLETED, rtc.status());
 		assertEquals("4", rtc.result());
+		assertEquals(List.of("one", "two"), rtc.toolReferences());
 		assertEquals(10L, rtc.durationMs());
 
 		// Verify turn 2
@@ -421,17 +423,18 @@ public class TestConversationLogSerializer extends TestCase {
 			new CompactionMarker("m1", Instant.ofEpochMilli(5000), 12, 9000, "proactive"),
 			new UserMessage("s1", Instant.ofEpochMilli(5001),
 				List.of(new TextContent("Summary of the earlier conversation."),
-					new ImageContent("https://example.org/chart.png", "image/png"),
-					new PdfContent("JVBERi0=", "application/pdf"))),
+					new ImageContent("https://example.org/chart.png", "image/png", "chart.png"),
+					new PdfContent("JVBERi0=", "application/pdf", "offer.pdf"))),
 			new AssistantMessage("a1", Instant.ofEpochMilli(5002),
-				List.of(new ThinkingContent("Considering.", "sig-42"),
+				List.of(new ThinkingContent("Considering.", "sig-42", "anthropic", "v1:abc"),
+					ThinkingContent.ofRedacted("opaque", "anthropic").withPrefixFingerprint("v1:abc"),
 					new TextContent("Calling the tool."),
 					new ToolCall("tc9", "search", "{\"q\":\"x\"}")),
 				new TokenUsage(7, 8, 9, 10, 11), "tool_use"),
 			new ToolResultMessage("r1", Instant.ofEpochMilli(5003), "tc9", "search",
 				new ToolState.Completed("found", Instant.ofEpochMilli(5004),
 					Instant.ofEpochMilli(5005), true, "shortened", 128,
-					List.of(new TextContent("found")))),
+					List.of(new TextContent("found"), new ToolReferenceContent("alphaTool")))),
 			new ToolResultMessage("r2", Instant.ofEpochMilli(5006), "tc8", "write",
 				new ToolState.Failed("denied", Instant.ofEpochMilli(5007),
 					Instant.ofEpochMilli(5008), true)),

@@ -209,7 +209,7 @@ public class TestUserMemoryTool extends BasicTestCase {
 		assertFalse(recalled, recalled.contains("Annas Geheimnis."));
 
 		assertEquals("Nor through the environment block.", List.of(), as(ben, () ->
-			UserMemories.load(TLContext.currentUser())));
+			UserMemories.load(TLContext.currentUser(), null)));
 		assertEquals(List.of(), _store.memoriesOf(ben, 0));
 	}
 
@@ -220,7 +220,7 @@ public class TestUserMemoryTool extends BasicTestCase {
 		_store.createMemory(anna, MemoryKind.FACT, "Das Neuere.", null);
 		advance();
 
-		List<UserMemories.Entry> loaded = as(anna, () -> UserMemories.load(TLContext.currentUser()));
+		List<UserMemories.Entry> loaded = as(anna, () -> UserMemories.load(TLContext.currentUser(), null));
 		assertEquals(2, loaded.size());
 		assertEquals("Das Neuere.", loaded.get(0).text());
 		assertEquals("Das Ältere.", loaded.get(1).text());

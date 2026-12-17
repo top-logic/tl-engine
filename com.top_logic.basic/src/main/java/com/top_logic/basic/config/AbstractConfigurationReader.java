@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 import com.top_logic.basic.ArrayUtil;
 import com.top_logic.basic.config.copy.ConfigCopier;
@@ -72,7 +73,7 @@ public abstract class AbstractConfigurationReader {
 		if (sources == null) {
 			throw new NullPointerException("Config sources are not allowed to be null.");
 		}
-		if (sources.contains(null)) {
+		if (sources.stream().anyMatch(Objects::isNull)) {
 			throw new NullPointerException("Config sources are not allowed to contain null.");
 		}
 	}

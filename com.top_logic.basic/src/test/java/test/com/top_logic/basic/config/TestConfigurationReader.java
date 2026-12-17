@@ -10,6 +10,7 @@ import static java.util.Collections.*;
 import static test.com.top_logic.basic.BasicTestCase.*;
 
 import java.text.ParseException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,7 @@ import com.top_logic.basic.config.XmlDateTimeFormat;
 import com.top_logic.basic.config.annotation.Subtypes;
 import com.top_logic.basic.config.internal.gen.NoImplementationClassGeneration;
 import com.top_logic.basic.io.Content;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
 
 /**
@@ -251,6 +253,34 @@ public class TestConfigurationReader extends AbstractTypedConfigurationTestCase 
 			.setSources(Collections.<Content> emptyList())
 			.readConfigBuilder();
 		assertNotSame("ConfigReader must never return the fallback item as newly read item.", fallback, newItem);
+	}
+
+	/**
+	 * A source list that does not support searching for <code>null</code> is accepted.
+	 */
+	public void testSourcesInNullHostileList() throws ConfigurationException {
+		ConfigurationItem item = new ConfigurationReader(context, emptyMap())
+			.setBaseConfig(create(A.Config.class))
+			.setSources(List.<Content> of())
+			.read();
+		assertInstanceof(item, A.Config.class);
+
+		new ConfigurationReader(context, emptyMap())
+			.setSources(List.of(CharacterContents.newContent("<a/>"), CharacterContents.newContent("<a/>")));
+	}
+
+	/**
+	 * A missing source is reported, when the sources are set.
+	 */
+	public void testNullSource() {
+		ConfigurationReader reader = new ConfigurationReader(context, emptyMap());
+		try {
+			reader.setSources(Arrays.asList(CharacterContents.newContent("<a/>"), null));
+		} catch (NullPointerException ex) {
+			assertEquals("Config sources are not allowed to contain null.", ex.getMessage());
+			return;
+		}
+		fail("Source list containing null must be rejected.");
 	}
 
 	public void testTicket20124() throws ConfigurationException {

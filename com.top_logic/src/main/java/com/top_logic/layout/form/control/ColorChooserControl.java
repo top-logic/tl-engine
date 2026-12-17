@@ -115,7 +115,10 @@ public class ColorChooserControl extends AbstractFormFieldControl {
 		writeControlAttributes(context, out);
 		out.endBeginTag();
 		{
-			ColorRenderer.INSTANCE.write(context, out, getColor());
+			Color color = getColorOrNull();
+			if (color != null) {
+				ColorRenderer.INSTANCE.write(context, out, color);
+			}
 		}
 		out.endTag(SPAN);
 	}

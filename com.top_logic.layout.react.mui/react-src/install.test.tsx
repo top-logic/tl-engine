@@ -76,7 +76,8 @@ function htmlAttributes(): string[] {
 }
 
 /** The parts the MUI module draws. */
-const PART_NAMES = ['Button', 'MenuTrigger', 'DisclosureToggle', 'Checkbox', 'TextInput', 'FieldValue', 'Chip', 'Badge', 'Avatar', 'Divider', 'Skeleton', 'ProgressBar', 'Spinner', 'Listbox', 'CopyButton'];
+const PART_NAMES = ['Button', 'MenuTrigger', 'DisclosureToggle', 'Checkbox', 'TextInput', 'FieldValue', 'Chip', 'Badge', 'Avatar', 'Divider', 'Skeleton', 'ProgressBar', 'Spinner', 'Listbox', 'CopyButton',
+  'Card'];
 
 /** The names the parts or components were replaced under, in the order of the calls. */
 function replacedNames(replace: { mock: { calls: unknown[][] } }): unknown[] {

@@ -202,11 +202,10 @@ public class ReactDashboardControl extends ReactControl {
 		}
 
 		/**
-		 * Sets the name the tile is announced under while it is moved in the edit mode: the title
-		 * it displays.
+		 * Sets the name the tile is announced under while it is moved in the edit mode.
 		 *
 		 * @param label
-		 *        The name of the tile, {@code null} for a tile without a title, which is then
+		 *        The name of the tile, {@code null} for a tile without a name, which is then
 		 *        announced by its position.
 		 * @return This instance for fluent chaining.
 		 */

@@ -84,7 +84,7 @@ Who may do what with a chat session is decided by the model-based security alone
 
 - **Read** opens a chat (`selectSession`, the `input` channel, `publishSession`), delivers its transcript and the transcripts of its subagents over the data route, builds its `run_state`, and puts a window among the stream targets of its runs (`ChatEventHandlerRegistry.findViewers`: a window whose tracker has the chat active, for the account the switch checked).
 - **Write** is asked by every command that changes the chat - `send`, `editSend`, `regenerate`, `rate`, `respond`, `cancel`, `setApprovalMode`, the subagent commands, `improvePrompt`, uploads, `deleteSession` - and by every store of the chat's data: the settings persisted on a switch, the seen mark, the approval mode, the transcript of a run (`ChatProcessor.resolveAgentSession`). A window of an account that may only read stores nothing on the chat and is not registered to answer its subagents.
-- `<chat-conversation writable="...">` is a function of the session and its subject (`Writable.writable(session, subject)`; `ChatControl.isWritable(TLObject, TLObject)`, overridden by `ChatConversationControl`). For an existing chat it narrows Write for reasons that are no question of rights (an archived subject) and gets the chat's `AgentSession#subject`; a command answers `forbidden` for a chat the account may read but not write here, `notFound` for one it may not read (`ChatControl.writeRefusal`). For a new conversation it gets no session and the object the chat offers as its subject (`ChatViewBinding.subject()`, none while a `subject-factory` would create it) and decides whether the account may begin one: the first `send` and the upload of a file are refused before anything is created (`ChatControl.newConversationRefusal`). Without the function, Write alone decides an existing chat and every new conversation may be begun. A one-argument function still works: TL-Script ignores the further argument.
+- `<chat-conversation writable="...">` is a function of the session and its subject (`Writable.writable(session, subject)`; `ChatControl.isWritable(TLObject, TLObject)`, overridden by `ChatConversationControl`). For an existing chat it narrows Write for reasons that are no question of rights (an archived subject) and gets the chat's `AgentSession#subject`; a command answers `forbidden` for a chat the account may read but not write here, `notFound` for one it may not read (`ChatControl.writeRefusal`). For a new conversation it gets the transient session of the `input` channel and its subject, else the object the chat offers as its subject (`ChatViewBinding.subject()`, none while a `subject-factory` would create it) and decides whether the account may begin one: the first `send` and the upload of a file are refused before anything is created (`ChatControl.newConversationRefusal`). While the channel holds no session at all, nothing may be begun (`ChatControl.mayBegin`). Without the function, Write alone decides an existing chat and every new conversation may be begun. A one-argument function still works: TL-Script ignores the further argument.
 - The state `readOnly` (`ChatConversationControl.STATE_READ_ONLY`) tells the browser: `chat-conversation.tsx` shows the transcript with its copy action and, in place of the composer, the note "Read only" / "Nur lesen" - no prompt cards, no approval or question cards, no stop, no editing, regenerating or rating. It is decided for the conversation in the state `selected` - for a new conversation from the element's `subject` channel, again when the channel changes -, and the browser applies it only while it shows that conversation (`readOnlyConversation`).
 - What a run asks (`approval_required`, `approval_resolved`, questions, `interaction_resolved`) reaches only the windows of the run's account, which answers it (`ChatEventHandlerRegistry.findAnswerTargets`); everything else of a run reaches every window showing the chat.
 - The shipped policy `tl-ai-core.chatSecurity.config.xml` gives the owner Read and Write; an application grants further roles (developer article `ai/security/administration`).
@@ -387,7 +387,7 @@ rename through `tl-chat/rename-chat.view.xml`), the conversation with `present="
 `<side-rail id="rail">` with Progress, Sources, Documents (`tl-chat/chat-documents.view.xml`) and Memory, open on the first visit. While `paneObject`
 holds something, the rail's section `presented` (visibility `!isEmpty($paneObject)`, `reveal="true"`,
 `header="false"`: the pane's own title bar is its header) shows it in a `<presentation-pane>`, and the other sections, which carry `isEmpty($paneObject)`, give
-way to it. The button at the head of the transcript is a command of `<chat-conversation><commands>`
+way to it. The pane is `detachable` (#30870): opened in a browser window of its own, it writes `true` to `paneDetached`, which every section's visibility reads as well (`$paneDetached != true` beside `!isEmpty($paneObject)`, `|| $paneDetached == true` beside `isEmpty($paneObject)`), so that the rail shows its other sections meanwhile. The button at the head of the transcript is a command of `<chat-conversation><commands>`
 that toggles the rail's `open-channel` `railOpen` and is pressed while it is open
 (`active-expr="$railOpen"`); its badge is the rail's `badge-channel` `railBadge`. The derived channel `paneItem` (the
 one object in the pane, empty for a table or a chart) is the conversation's `subject`, and the chat
@@ -453,8 +453,9 @@ what an `<executability>` rule therefore sees (as `$session` below), re-evaluate
         <generic-command image="css:bi bi-trash" inputs="session" clique="delete">
             <label><en>Delete</en><de>Löschen</de></label>
             <confirm><expr>…names $session…</expr></confirm>
-            <execute-script function="aiSessionDelete($session)"/>
-            <write-channel name="chatSession" clear="true"/>
+            <execute-script function="session -> { aiSessionDelete($session); chatNew(); }">
+                <with-result><write-channel name="chatSession"/></with-result>
+            </execute-script>
         </generic-command>
     </row-commands>
 </data-list>
@@ -490,14 +491,11 @@ its 20 rem floor (#511) and the rail's strip. Below the
 width they need together (688 px in the demo) the row overflowed into the engine's scrolling
 `.tlSidebar__content`: the composer started off-screen and the chat scrolled in two dimensions.
 
-The list has no collapse of its own: the chat's session lists stand in a `<side-rail>` of one
-section (`header="false"`, the list's own title is the head; `width="264"`, `drawer-below="44"`;
-`dismiss-on="chatSession"`, so that a picked chat closes the drawer).
-The rail collapses the list to its strip, and below 44 rem of the area it stands in it keeps only the
-strip and opens the list as the rail's modal drawer over the conversation - see the side-rail section
-of `view-layer/layout`. Whether the rail is open is remembered per user. In the shipped views the
-rails stand in panes of a `<split-panel>`: a rail that is a strip - closed, or in drawer mode -
-shrinks its pane to the strip, and the conversation's pane takes the room.
+The list has no collapse of its own: the chat's session lists stand in a `<panel>` in the
+`<selector>` of an `<adaptive-detail>`, with "New chat" in its title bar. The panel minimizes to a
+strip, the split panel remembers this per user, and the conversation takes the room. In the display
+class `COMPACT` (a phone) the list and the conversation replace each other, with a link back to the
+list. The page opens with a new chat, so there it opens with the conversation.
 
 - The conversation's floor gives way by `--chat-conversation-floor-reserve` (two strips and two
   gaps, 10 rem) while a side rail beside it is a strip - closed, or in drawer mode - so a 320 px
@@ -903,30 +901,33 @@ conversation and nothing in the product says so.
 
 ```xml
 <chat chat-id="chat">
-    <split-panel id="chatSplit" orientation="horizontal" resizable="true">
-        <panes>
-            <pane id="chatListPane" size="264" unit="px">
-                <side-rail id="chatList" drawer-below="44" width="264">
-                    <section name="chats" header="false" dismiss-on="chatSession" …>
-                        <data-list selection="chatSession" …/>  <!-- joins by channel, not by chat-id -->
-                    </section>
-                </side-rail>
-            </pane>
-            <pane id="conversationPane" size="100" unit="%">
-                <panel fill="true"><chat-conversation input="chatSession"/></panel>
-            </pane>
-            <pane id="railPane" size="300" unit="px">
-                <side-rail id="rail" side="right" open-channel="railOpen" badge-channel="railBadge">…</side-rail>
-            </pane>
-        </panes>
-    </split-panel>
+    <adaptive-detail id="chatMasterDetail" selection="chatSession">
+        <selector size="264" unit="px">
+            <panel id="chatList">
+                <title>…</title>
+                <data-list id="chats" selection="chatSession" …/>  <!-- joins by channel, not by chat-id -->
+            </panel>
+        </selector>
+        <detail size="100">
+            <split-panel id="chatSplit" orientation="horizontal" resizable="true">
+                <panes>
+                    <pane id="conversationPane" size="100" unit="%">
+                        <panel fill="true"><chat-conversation input="chatSession"/></panel>
+                    </pane>
+                    <pane id="railPane" size="300" unit="px">
+                        <side-rail id="rail" side="right" open-channel="railOpen" badge-channel="railBadge">…</side-rail>
+                    </pane>
+                </panes>
+            </split-panel>
+        </detail>
+    </adaptive-detail>
 </chat>
 ```
 
 `<chat>` is a scope and nothing else: it holds **exactly one** element and returns that element's
 control unchanged, created in the scoped context - no control, no DOM node, no layout options. A
 `<chat>` with several children is a configuration error that names a layout element to put them in.
-The layout is the layout element's: the shipped views use a `<split-panel>`, whose widths the user
+The layout is the layout element's: the shipped views use an `<adaptive-detail>` and a `<split-panel>`, whose widths the user
 drags and which remembers them per user; a `<stack>` does where nothing is to be dragged. Because
 the `<chat>` has no element of its own, the fill contract (`useFillHost`) passes through it: a
 `<panel fill="true">` inside fills as if the `<chat>` were not there.
@@ -970,7 +971,7 @@ flags as render guards on the existing `Thread` and `Composer` props.
 
 | Channel | Direction | Value |
 |--|--|--|
-| `input` | two-way, mandatory | The open `tl.ai.execution:AgentSession`, as the object. Empty means a fresh conversation, so "new chat" is the list clearing it. |
+| `input` | two-way, mandatory | The open `tl.ai.execution:AgentSession`, as the object. A transient one (`chatNew()`, `ChatHistoryService.newDraft`) is a new chat, which the first message stores. Empty means that no chat is chosen: no composer (state `noneChosen`). |
 | `subject` | in | The object a conversation *created here* is about, written onto it as `AgentSession#subject` - see below. |
 | `busy` | out | `Boolean`, `true` while the agent works. |
 | `agent` | two-way | The agent's **name** (`String`). |
@@ -1028,7 +1029,7 @@ what writes it:
 | | |
 |--|--|
 | When | Only in the `send` that creates a conversation, and only while `subject` holds no object (an object there wins). The function gets the text and the files of the message as a list of `BinaryData` and returns the subject - the created object as its last expression, since `set` returns nothing. `subject-type` is required with it (`ChatConversationElement.missingSubjectType`). |
-| Before it | The element's `writable` function, with neither session nor subject (`ChatControl.newConversationRefusal`). Everything decidable without a session (`ChatControl.firstSendRefusal`), on the features of `subject-type` (`ConversationBackendService.backendFeaturesFor`): a resolver answers the type - the files are checked against its features; none does - the agent policy (`SendRefusal.forRun`). Then the room for the run. A refusal creates nothing. |
+| Before it | The element's `writable` function, with the transient session and no subject (`ChatControl.newConversationRefusal`). Everything decidable without a session (`ChatControl.firstSendRefusal`), on the features of `subject-type` (`ConversationBackendService.backendFeaturesFor`): a resolver answers the type - the files are checked against its features; none does - the agent policy (`SendRefusal.forRun`). Then the room for the run. A refusal creates nothing. |
 | It | Its own transaction, as the signed-in account (the model-based security decides what it may create). A `TopLogicException` refuses the message with its text (`forbidden`); `null` or an object of another type refuses it with `ERROR_SUBJECT_NOT_OF_TYPE__TYPE`. Rolled back either way; the text stays in the composer. |
 | After it | The session is created about the object, `subject` shows it (`ChatSubjectFactory.show`). Should the session not come into being, the object is deleted again (`discard`). A send that fails afterwards keeps the session: the answer names it (`sessionId` beside a status other than `processing`), the files move to its draft (`ChatAttachments.moveTo`), and `chat-store` opens it with the text in the composer (`openKeptChat`). |
 | Empty chat | `subjectFeatures` are those of `subject-type` while `subject` is empty. |
@@ -1501,10 +1502,10 @@ WARN - the same trade a `<fact>` makes. One card fewer, not a broken page.
 Coupling to know: elements share one conversation only when they agree on a chat id - which is what
 the enclosing `<chat>` is for - and a session list feeds the conversation over a **two-way** channel — `<data-list selection>` ↔
 `<chat-conversation input>`. The list writes the picked session; the conversation follows it and
-writes its own session back (so a chat created on first send gets highlighted). An **empty** selection
-means a fresh, empty conversation, so "new chat" is just the list clearing the channel — a
-`<data-list create-action="clear-selection">`, no separate binding element. (This replaced the former
-`<chat-session-binding>`.)
+writes its own session back (so a chat created on first send gets highlighted). A
+**transient** session on the channel is a new chat (`chatNew()`), an **empty** channel no chosen chat
+at all. A store that left the stored chat of the channel reports no session, and the server then
+writes a new chat (`SessionSelection.publish`).
 
 **The element follows only its channel.** The active session of the window's `TaskProgressTracker`
 is what runs, progress and stop are found by, not a second selection: an element that is built again
@@ -1530,8 +1531,7 @@ first send) and reports them, and until the channel answers, `selected` still na
 chat that was left. **Only the latest choice of chat takes effect**: `selectSession` ignores the chat
 the store already shows or is opening, and an opening that another choice overtook is dropped when
 its transcript arrives. The tab's remembered chat (`sessionStorage`) is never restored where an
-element wires an `input` channel - there the channel is the whole selection, and empty means a fresh
-conversation - and elsewhere only into a store nothing has chosen a chat for yet (#577).
+element wires an `input` channel - there the channel is the whole selection - and elsewhere only into a store nothing has chosen a chat for yet (#577).
 
 The column beside the conversation is the engine's `<side-rail>` (`SideRailElement`, control
 `ReactSideRailControl`, see [the side rail](../com.top_logic.layout.view/src/main/java/META-INF/tl-docs/view-layer/side-rail.md)):
@@ -1542,12 +1542,12 @@ application configured there.
 <side-rail open-channel="railOpen" badge-channel="railBadge" shown="chatShown" drawer-below="70" side="right">
     <section name="presented" header="false" icon="css:bi bi-easel" reveal="true" width="420">
         <label><en>Presented</en><de>Angezeigt</de></label>
-        <visibility inputs="paneObject" expr="!isEmpty($paneObject)"/>
-        <presentation-pane input="paneObject"/>
+        <visibility inputs="paneObject, paneDetached" expr="!isEmpty($paneObject) &amp;&amp; $paneDetached != true"/>
+        <presentation-pane input="paneObject" detachable="true" detached="paneDetached"/>
     </section>
     <section name="progress" icon="css:bi bi-list-check" badge="progressBadge">
         <label><en>Progress</en><de>Fortschritt</de></label>
-        <visibility inputs="paneObject" expr="isEmpty($paneObject)"/>
+        <visibility inputs="paneObject, paneDetached" expr="isEmpty($paneObject) || $paneDetached == true"/>
         <data-list count="progressBadge" observed-types="tl.ai.execution:AgentTask" …/>
     </section>
 </side-rail>
@@ -1577,7 +1577,7 @@ the rail with that section; the other sections carry the opposite condition and 
 
 | On the channel | The pane shows |
 |--|--|
-| one object | its form: every attribute not hidden from display, inherited ones first (so `name` leads), each composition and each computed list of objects (a derived multi-valued reference) as a `<composition-table>` below the fields - the engine's `<field>` prints a composition as text (`PaneLayouts.isTable`). Such a table annotated `<collapsed/>` (`CollapsedDisplay`, tl-ai-core) is in a closed `<group>` of its own |
+| one object | its form: every attribute not hidden from display, inherited ones first (so `name` leads), each composition and each computed list of objects (a derived multi-valued reference to a class; a computed list of classifiers of an enumeration is a field) as a `<composition-table>` below the fields - the engine's `<field>` prints a composition as text (`PaneLayouts.isTable`). Such a table annotated `<collapsed/>` (`CollapsedDisplay`, tl-ai-core) is in a closed `<group>` of its own |
 | a document an agent wrote (`tl.ai.execution:GeneratedDocument`) | the document view (`DocumentViewControl`, `com.top_logic.ai.chat.view.document`) in place of the form: the page of `GeneratedDocuments.view` (tl-ai-core) in a frame that runs no script, a download per format, and for an account that may write `source` an edit mode saved by the form's own save (`SourceWritableRule` offers it for a text only); a `script` document has no edit mode. See the developer article `ai/chat-ui` (documents of a chat) |
 | several objects | a `<table>` typed to their most specific common type: the type's `<main-properties>`, or else up to six single-valued attributes that are not long text; the rest of the type is offered in the column selection. One personalization per type (`chat-pane:<type>`), so the columns a user picked for events are those of the next table of events |
 | a `Presentation` (what `present` writes) | the table, tree table (a `<tree-table>` built from the presentation by `PaneTreeChildren`, its own personalization `chat-pane-tree:<type>`), chart (the engine's React `<chart>`, `tl-layout-react-chartjs`) or form it names, titled with the agent's `title`. Every chart is the one Chart.js configuration `Presentation.chartData()` computes; `PaneCharts` adds the pane's look only where the configuration says nothing itself |

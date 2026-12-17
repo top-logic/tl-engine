@@ -6,6 +6,7 @@
 package com.top_logic.layout.react.control.layout;
 
 import java.util.Map;
+import java.util.function.Consumer;
 
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.layout.react.ReactContext;
@@ -31,6 +32,10 @@ import com.top_logic.layout.react.control.ToolbarControl;
  * <li>{@code explanationHelp} - whether the explanation is offered as help text, which an icon
  * shows and hides (edit mode)</li>
  * <li>{@code titleContent} - child control descriptor rendered in the title area (optional)</li>
+ * <li>{@link #HEADER_CONTENT} - child control descriptor rendered at the end of the header, before the
+ * toolbar (optional)</li>
+ * <li>{@link #APPEARANCE} - the {@link PanelAppearance#getExternalName() external name} of the
+ * {@link PanelAppearance}</li>
  * <li>{@code expansionState} - one of "NORMALIZED", "MINIMIZED", "MAXIMIZED", "HIDDEN"</li>
  * <li>{@code showMinimize} - whether the minimize button is shown</li>
  * <li>{@code showMaximize} - whether the maximize button is shown</li>
@@ -153,11 +158,14 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	/** @see #setTitleContent(ReactControl) */
 	private static final String TITLE_CONTENT = "titleContent";
 
+	/** @see #setHeaderContent(ReactControl) */
+	public static final String HEADER_CONTENT = "headerContent";
+
 	/** @see #setHoverActions(boolean) */
 	private static final String HOVER_ACTIONS = "hoverActions";
 
 	/** @see #setAppearance(PanelAppearance) */
-	private static final String APPEARANCE = "appearance";
+	public static final String APPEARANCE = "appearance";
 
 	/**
 	 * Visual variants of a panel.
@@ -167,8 +175,14 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		/** Flush panel filling its container. */
 		DEFAULT("default"),
 
-		/** Bordered, rounded card with compact content insets, e.g. one entry of an item list. */
-		CARD("card");
+		/** Bordered, rounded card, e.g. one entry of an item list. */
+		CARD("card"),
+
+		/**
+		 * A {@link #CARD} that stands out from the page by a shadow, where the design system draws
+		 * cards with one.
+		 */
+		ELEVATED_CARD("elevated-card");
 
 		private final String _externalName;
 
@@ -189,6 +203,8 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 
 	private ReactControl _titleContent;
 
+	private ReactControl _headerContent;
+
 	private final ReactToolbarControl _toolbar;
 
 	private final ReactToolbarControl _buttonBar;
@@ -197,7 +213,10 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 * Whether the panel can be {@link ExpansionState#MINIMIZED minimized}, i.e. offers the
 	 * minimize button.
 	 */
-	private final boolean _canMinimize;
+	private boolean _canMinimize;
+
+	/** @see #setMinimizeInContainer(boolean) */
+	private boolean _minimizeInContainer;
 
 	private ExpansionState _expansionState = ExpansionState.NORMALIZED;
 
@@ -208,6 +227,8 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	private PopOutHandler _popOutHandler;
 
 	private Runnable _dockHandler;
+
+	private Consumer<String> _titleListener;
 
 	/**
 	 * Publishes the {@link #getToolbar() toolbar} or {@link #getButtonBar() button bar} while it
@@ -353,9 +374,25 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 
 	/**
 	 * Sets the panel title.
+	 *
+	 * @see #setTitleListener(Consumer)
 	 */
 	public void setTitle(String title) {
 		putState(TITLE, title);
+		if (_titleListener != null) {
+			_titleListener.accept(title);
+		}
+	}
+
+	/**
+	 * Sets what learns of a new {@link #setTitle(String) title} of the panel, e.g. the browser
+	 * window the panel is shown in.
+	 *
+	 * @param listener
+	 *        Called with the new title; {@code null} for none.
+	 */
+	public void setTitleListener(Consumer<String> listener) {
+		_titleListener = listener;
 	}
 
 	/**
@@ -386,6 +423,26 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		}
 		_titleContent = titleContent;
 		putState(TITLE_CONTENT, titleContent);
+	}
+
+	/**
+	 * Sets a control rendered at the end of the header, before the {@link #getToolbar() toolbar},
+	 * e.g. the state of the object the panel shows.
+	 *
+	 * <p>
+	 * The content is information: it stays visible with {@link #setHoverActions(boolean)}. A click
+	 * on it is its own and neither minimizes nor maximizes the panel.
+	 * </p>
+	 *
+	 * @param headerContent
+	 *        The header content control, or {@code null} for none.
+	 */
+	public void setHeaderContent(ReactControl headerContent) {
+		if (_headerContent != null) {
+			_headerContent.cleanupTree();
+		}
+		_headerContent = headerContent;
+		putState(HEADER_CONTENT, headerContent);
 	}
 
 	/**
@@ -445,10 +502,13 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 * open and reports itself {@link CollapseContainer#expanded() expanded} to the container
 	 * instead.
 	 * </p>
+	 *
+	 * @see #setMinimizeInContainer(boolean)
 	 */
 	@Override
 	public void setCollapseContainer(CollapseContainer container) {
 		_container = container;
+		updateMinimizeInContainer();
 		if (container != null && _expansionState == ExpansionState.HIDDEN) {
 			container.hidden(true);
 			return;
@@ -460,6 +520,27 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 			} else {
 				container.expanded();
 			}
+		}
+	}
+
+	/**
+	 * Makes the panel offer the minimize button exactly while it stands in a
+	 * {@link #setCollapseContainer(CollapsibleChild.CollapseContainer) container} that gives the
+	 * room of a minimized panel to its other children, e.g. in a pane of a split panel.
+	 *
+	 * @param minimizeInContainer
+	 *        Whether the container decides about the minimize button; {@code false} leaves the
+	 *        button as given to the constructor.
+	 */
+	public void setMinimizeInContainer(boolean minimizeInContainer) {
+		_minimizeInContainer = minimizeInContainer;
+		updateMinimizeInContainer();
+	}
+
+	private void updateMinimizeInContainer() {
+		if (_minimizeInContainer) {
+			_canMinimize = _container != null;
+			putState(SHOW_MINIMIZE, Boolean.valueOf(_canMinimize));
 		}
 	}
 

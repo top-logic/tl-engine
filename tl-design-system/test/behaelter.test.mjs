@@ -43,6 +43,21 @@ test('tl-titlebar: eine überlaufende Toolbar gibt vor dem Titel nach, ohne 1000
   assert.doesNotMatch(ohneKommentar(readGenerated('titlebar', 'titlebar.css')), /100000/);
 });
 
+test('tl-titlebar: freier Inhalt am Ende behält seine Breite', () => {
+  const t = decl('titlebar', '.tl-titlebar__trailing');
+  assert.match(t, /flex:\s*none/);
+  assert.match(t, /margin-inline-start:\s*auto/);
+});
+
+test('tl-titlebar: hinter freiem Inhalt wächst die Toolbar zuerst, höchstens auf ihre natürliche Breite', () => {
+  // Die Selektorliste in :is(…) enthält ein Komma; declarationsOf trennt daran, darum per Regex über die Datei.
+  const regel = /:is\(\.tl-titlebar__content, \.tl-titlebar__trailing\) ~ \.tl-titlebar__actions:has\(> \.tl-toolbar\[data-tl-overflow\]\)\s*\{([^}]*)\}/
+    .exec(ohneKommentar(readGenerated('titlebar', 'titlebar.css')));
+  assert.ok(regel, 'Regel fehlt');
+  assert.match(regel[1], /flex-grow:\s*1000/);
+  assert.match(regel[1], /max-width:\s*max-content/);
+});
+
 test('tl-titlebar: die Aktionen stehen am Ende, wie in der AppBar (#29918)', () => {
   assert.match(decl('titlebar', '.tl-titlebar__actions'), /justify-content:\s*end/);
 });
@@ -89,8 +104,6 @@ test('tl-card: Linie, Radius, beschnitten; die Fläche folgt der Verschachtelung
   assert.match(c, /overflow:\s*clip/);
   assert.match(decl('card', '.tl-card--nested'), /background:\s*var\(--tl-surface-layer-nested\)/);
   assert.match(decl('card', '.tl-card--overlay'), /background:\s*var\(--tl-surface-overlay\)/);
-  assert.match(decl('card', '.tl-card__body--pad-default'), /padding:\s*var\(--tl-space-md\)/);
-  assert.match(decl('card', '.tl-card__body--pad-compact'), /padding:\s*var\(--tl-space-xs\)/);
   assert.doesNotMatch(ohneKommentar(readGenerated('card', 'card.css')), /box-shadow|--elevated/);
 });
 
@@ -119,10 +132,10 @@ test('ohne Modell steht die Meldung des Formulars in seiner Mitte, mit Innenabst
   assert.match(d, /text-align:\s*center/);
 });
 
-test('tl-inset: auf der Seite space-lg, im Panel space-md, in der Karte space-xs space-md — keine eigene Variable', () => {
+test('tl-inset: auf der Seite space-lg, im Panel space-md, kompakt space-xs space-md — keine eigene Variable', () => {
   assert.match(decl('layout', '.tl-inset'), /padding:\s*var\(--tl-space-lg\)/);
   assert.match(decl('layout', '.tl-inset--panel'), /padding:\s*var\(--tl-space-md\)/);
-  assert.match(decl('layout', '.tl-inset--card'), /padding:\s*var\(--tl-space-xs\) var\(--tl-space-md\)/);
+  assert.match(decl('layout', '.tl-inset--compact'), /padding:\s*var\(--tl-space-xs\) var\(--tl-space-md\)/);
   assert.doesNotMatch(ohneKommentar(readGenerated('layout', 'layout.css')), /page-inset|--tl-grid-gap|tlFill/);
 });
 

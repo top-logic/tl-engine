@@ -199,13 +199,13 @@ Who may write a conversation is decided by the model-based security: Read on the
 ```xml
 <chat-conversation input="chatSession" subject="project"
     writable="session -> subject -> $subject.get(`my.module:Project#closed`) != true
-        and ($session != null or $subject.get(`my.module:Project#owner`) == currentUser())"/>
+        and (!$session.transient() or $subject.get(`my.module:Project#owner`) == currentUser())"/>
 ```
 
 - **An existing conversation** gets its session and the session's subject. The account writes it where it has Write and the function answers `true`; otherwise the conversation is shown read-only - the transcript without the input line and without the actions that change it - and the server refuses such commands. Here: a conversation about a closed project.
-- **A new conversation** gets no session and the object it would be created about - what stands in the `subject` channel, nothing while a `subject-factory` would create it. The account may begin it where the function answers `true`; otherwise the empty chat shows no input line, and the server refuses its first message with a reason and the upload of a file, before a session or a run comes into being. Here: a closed project, a project of another account, and no project at all. The decision follows the `subject` channel.
+- **A new conversation** gets a transient session and the object it would be created about - the subject of that session, else what stands in the `subject` channel, nothing while a `subject-factory` would create it. The account may begin it where the function answers `true`; otherwise the empty chat shows no input line, and the server refuses its first message with a reason and the upload of a file, before a session or a run comes into being. Here: a closed project, a project of another account, and no project at all. The decision follows the `subject` channel.
 
-Without `writable`, Write alone decides an existing conversation, and everybody the page shows the chat may begin a new one. A function of one argument (`s -> ...`) is called with both and ignores the subject; for a new conversation its argument is empty.
+Without `writable`, Write alone decides an existing conversation, and everybody the page shows the chat may begin a new one. A function of one argument (`s -> ...`) is called with both and ignores the subject; for a new conversation its argument is a transient session.
 
 ### Attachments
 
@@ -237,7 +237,7 @@ new BackendFeatures(false, false, false, false, false, false,
 </config>
 ```
 
-A type the language model cannot read, allowed there, reaches the model as a placeholder naming the file, not as its content (`ChatProcessor.toContentPart`).
+The model receives a PDF or an image together with its file name ([file names of attachments](doc:ai/providers#file-names-of-attachments)). A type the language model cannot read, allowed there, reaches the model as a placeholder naming the file, not as its content (`ChatProcessor.toContentPart`).
 
 The limits are not configured on the element: they belong to whoever answers the chat. `ConversationBackendService.attachmentPolicy(...)` is the one place that answers which policy applies - the backend's for a conversation a backend answers, the configured one otherwise.
 
@@ -258,13 +258,15 @@ One front end consumes that API: the React chat in `tl-chat/ui/` (TypeScript, Vi
 
 ```xml
 <channels>
-    <channel name="chatSession"/>
+    <channel name="chatSession" init="chatNew()"/>
 </channels>
 ...
 <chat-conversation input="chatSession"/>
 ```
 
-- **An empty channel** is a new conversation. Its first message creates the session, and the element writes the session to the channel. A chat list of the view has the same channel as its `selection`.
+- **A transient session** is a new conversation. `chatNew()` creates it, optionally about an object: `chatNew($project)`. The first message stores the session, and the element writes the stored one to the channel; until then nothing is in the database or in a chat list. When the first message is refused, the channel keeps the transient session and the composer keeps the text. `$session.transient()` tells a new conversation from a stored one.
+- **An empty channel** means that no conversation is chosen. The element says so and shows no input line. Initialize the channel with `chatNew()` where the user is to write at once, and write `chatNew()` to it for a command "New chat".
+- **A chat list** of the view has the same channel as its `selection`. The shipped pages put both into an [`<adaptive-detail>`](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail): the list as `<selector>`, the conversation as `<detail>`. On a phone the link back from the conversation empties the channel and shows the list.
 - **An element that is built again** - the frame of a tile stack, a tab - shows what the channel holds at that time, not the conversation that the window showed last under the same `chat-id`.
 - **A command of a React view that calls `chatStart`** writes the result to the channel, with a `<write-channel>` in the `<with-result>` of its `<execute-script>` ([example](doc:ai/environment#turn-it-on)).
 - **A command of the classic user interface** has no channel of the view. There, the `ReactViewComponent` that embeds the view connects the two with the view binding `<follow-chat>`:
@@ -284,6 +286,16 @@ One front end consumes that API: the React chat in `tl-chat/ui/` (TypeScript, Vi
 ```
 
 `chat-id` is the one of the `<chat>` in the view and the first argument of `chatStart`; `channel` is the `input` of the `<chat-conversation>`. The binding writes each conversation that the server starts to the channel at once, also while the tab is hidden, and the conversation that was started before the first display of the tab when it is displayed. The chat tab of `tl-chat-classic` is configured this way.
+
+#### What is presented, in a window of its own
+
+`<presentation-pane detachable="true" detached="paneDetached">` offers "Open in a window of its own" in the header of the pane, beside the export and the close button: a large table the agent presented can then stand on a second screen next to the chat. It is the mechanism of a detachable `<panel>` ([a panel in a browser window of its own](doc:view-layer/layout)), on both kinds of page; a classic tab has no app bar listing the window, so the window is the way back there.
+
+- Detached, the pane in the main window shows nothing and writes `true` to its `detached` channel. The sections of the `<side-rail>` read it: the section showing the pane is visible while `!isEmpty($paneObject) && $paneDetached != true`, the others while `isEmpty($paneObject) || $paneDetached == true`. The rail therefore shows its other sections meanwhile; a section an application adds to the rail with an overlay carries the same visibility.
+- The pane in the window reads and writes the channel of the main window: what the agent presents next shows in the window, a row opens its form there, and "Back" returns to the table. Its history starts with what the channel held when it moved.
+- The window brings the pane back with "Bring back to the main window"; closing the window does the same, and so do the close button and "Back" from the first step, which empty the channel as before. Back, the pane writes `false` and shows what stands on the channel.
+
+The shipped pages `tl-chat/albert.view.xml` and `tl-chat-classic/chat.view.xml` declare the channel `paneDetached` and set both attributes.
 
 The answer text is model output and is rendered through an allow-list on both sides - [rendering the answer](doc:ai/security/output-guard-and-audit#rendering-the-answer) is a security boundary.
 

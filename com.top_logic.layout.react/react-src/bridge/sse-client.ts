@@ -16,9 +16,11 @@ import {
   handleWindowOpen,
   handleWindowClose,
   handleWindowFocus,
+  handleWindowTitle,
   type WindowOpenEventData,
   type WindowCloseEventData,
   type WindowFocusEventData,
+  type WindowTitleEventData,
 } from './window-manager';
 import {
   handleRouteChangeEvent,
@@ -29,7 +31,9 @@ import {
 import { handlePick, type PickEventData } from './element-picker';
 import { handleDownload, type DownloadEventData } from './download';
 import { handleOpenUrl, type OpenUrlEventData } from './open-url';
-import { afterNavigationGrace, isPageLeaving, mayBeNavigating, onPageLeave, reloadForStaleUi } from './page-leave';
+import {
+  afterNavigationGrace, isPageLeaving, mayBeNavigating, onPageLeave, reloadForStaleUi, unlessClosingWithOpener,
+} from './page-leave';
 import { leavePageWhenAnswered } from './command-channel';
 import {
   MAX_RETRY_BACKOFF_MS,
@@ -231,20 +235,51 @@ function createEventSource(url: string): void {
       }
       // The stream was refused: the session is gone (401 after a server restart), or a proxy does
       // not let an event stream through. Polling tells the two apart - its first request answers
-      // 401 or 410 for a lost session, which reloads the page then.
-      usePolling('the event stream was refused');
+      // 401 or 410 for a lost session, which reloads the page then. A page closed by its opener
+      // finds its stream refused first: the server ended its window.
+      unlessClosingWithOpener(() => {
+        if (!isPageLeaving()) usePolling('the event stream was refused');
+      });
       return;
     }
-    console.warn('[TLReact] SSE connection error, will reconnect automatically.');
-    reportUnreachable();
+    // A page closed by its opener loses its stream first: the server ended its window.
+    unlessClosingWithOpener(() => {
+      if (isPageLeaving()) return;
+      console.warn('[TLReact] SSE connection error, will reconnect automatically.');
+      reportUnreachable();
+    });
   };
 }
 
+/**
+ * Dispatches the events of a message of the stream: one event, or the array of the events the
+ * server had waiting when it wrote, which it tells from an event by its first element being an
+ * array. Dispatched in one task, the changes of all events of a message are rendered once.
+ */
 function dispatchMessage(text: string): void {
+  let data: unknown;
   try {
-    dispatch(JSON.parse(text));
+    data = JSON.parse(text);
   } catch (e) {
     console.error('[TLReact] Failed to parse SSE event:', e);
+    return;
+  }
+  if (Array.isArray(data) && Array.isArray(data[0])) {
+    for (const event of data) {
+      if (isPageLeaving()) return;
+      dispatchSafely(event);
+    }
+  } else {
+    dispatchSafely(data);
+  }
+}
+
+/** Dispatches the given event; one that fails does not keep the events after it from being dispatched. */
+function dispatchSafely(event: unknown): void {
+  try {
+    dispatch(event);
+  } catch (e) {
+    console.error('[TLReact] Failed to process SSE event:', e);
   }
 }
 
@@ -583,6 +618,9 @@ function dispatch(data: unknown): void {
       break;
     case 'WindowFocusEvent':
       handleWindowFocus(payload as unknown as WindowFocusEventData);
+      break;
+    case 'WindowTitleEvent':
+      handleWindowTitle(payload as unknown as WindowTitleEventData);
       break;
     case 'RouteChangeEvent':
       handleRouteChangeEvent(payload as unknown as RouteChangeEventData);

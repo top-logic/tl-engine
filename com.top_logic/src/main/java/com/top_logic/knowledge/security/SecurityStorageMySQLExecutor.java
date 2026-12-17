@@ -19,6 +19,7 @@ import com.top_logic.basic.db.model.util.SchemaExtraction;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.knowledge.security.SecurityStorage.SecurityStorageExecutor;
 import com.top_logic.util.db.DBUtil;
+import com.top_logic.util.db.DBUtil.ResultAsBoolean;
 
 /**
  * This is a {@link SecurityStorageExecutor} optimized for <code>MySQL</code> database access.
@@ -82,7 +83,7 @@ public class SecurityStorageMySQLExecutor extends SecurityStorageExecutor {
 
     @Override
     public boolean isEmpty() throws SQLException {
-        return !DBUtil.executeQueryAsBoolean(MYSQL_IS_NOT_EMPTY_STATEMENT);
+        return !query(MYSQL_IS_NOT_EMPTY_STATEMENT, null, ResultAsBoolean.INSTANCE).booleanValue();
     }
 
     @Override

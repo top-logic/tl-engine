@@ -1,0 +1,263 @@
+<?xml version="1.0"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<!--
+		Publishes the report on the libraries of all engine modules and their licenses with a release, as
+		artifacts of this module:
+
+			com.top-logic:tl-dependency-report:json:production:<version>   SBOM of the libraries delivered
+			com.top-logic:tl-dependency-report:json:build:<version>        SBOM of those only used to build and test
+			com.top-logic:tl-dependency-report:html:<version>              report
+			com.top-logic:tl-dependency-report:csv:<version>               list of libraries
+
+		The report is created in the profile dependency-report only, which the maven-release-plugin activates when
+		it prepares and when it deploys a release (see preparationProfiles and releaseProfiles in tl-parent-all). Without it, this module does nothing. It is
+		a module of every build nevertheless, because the maven-release-plugin sets the version of a release only
+		in the modules of the build.
+	-->
+
+	<parent>
+		<groupId>com.top-logic</groupId>
+		<artifactId>tl-parent-all</artifactId>
+		<version>8.1.0-SNAPSHOT</version>
+		<relativePath>..</relativePath>
+	</parent>
+
+	<artifactId>tl-dependency-report</artifactId>
+
+	<name>${project.artifactId}</name>
+	<description>Report on the libraries the TopLogic modules use and their licenses, with software bills of materials (SBOM).</description>
+	<url>https://github.com/top-logic/tl-engine/</url>
+
+	<organization>
+		<name>Business Operation Systems GmbH</name>
+		<url>https://www.top-logic.com</url>
+	</organization>
+
+	<packaging>pom</packaging>
+
+	<profiles>
+		<profile>
+			<id>dependency-report</id>
+
+			<!--
+				The modules no other module requires in every build. They only ensure that all modules are built before this one, also
+				in a parallel build. TestDependencyReportModule in tl-maven-plugin checks that none is missing.
+			-->
+			<dependencies>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>ext-org-requirejs</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>test-app-7-4-0</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>test-app-7-5-0-M1</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>test-app-7-9-3</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>test-app-rewrite</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>test-tl-importer</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>test-tl-kafka-demo</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>test-tl-maven-plugin</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>test-tl-migrate-tl</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-ai-demo</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-ai-eval</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-archetype-app</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-archetype-deploy</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-basic-logging-logback</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-build-doclet</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-build-processor</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-config-diff</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-config-xdiff</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-credential-azure</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-dob-persist</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-demo-react-mui</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-doc-app</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-migrate-tl-580</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-parent-engine</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-reporting-office</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-storage-azure</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+				<dependency>
+					<groupId>com.top-logic</groupId>
+					<artifactId>tl-storage-s3</artifactId>
+					<version>${project.version}</version>
+					<type>pom</type>
+					<scope>test</scope>
+				</dependency>
+			</dependencies>
+
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>com.top-logic</groupId>
+						<artifactId>tl-maven-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>publish-dependency-report</id>
+								<phase>package</phase>
+								<goals>
+									<goal>dependency-report</goal>
+								</goals>
+								<configuration>
+									<attach>true</attach>
+									<undeliveredModules>${tl.engine.undeliveredModules}</undeliveredModules>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
+</project>

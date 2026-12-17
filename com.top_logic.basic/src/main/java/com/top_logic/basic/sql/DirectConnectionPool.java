@@ -63,6 +63,11 @@ public class DirectConnectionPool extends AbstractConfiguredConnectionPoolBase {
 	}
 
 
+	@Override
+	PooledConnectionImpl createInitConnection(boolean readOnly) {
+		return createConnection();
+	}
+
 	private PooledConnectionImpl createConnection() {
 		PooledConnectionImpl connection = new PooledConnectionImpl(this);
 		connection.activate();

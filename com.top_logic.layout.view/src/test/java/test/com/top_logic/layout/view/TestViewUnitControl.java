@@ -423,9 +423,12 @@ public class TestViewUnitControl extends BasicTestCase {
 			assertFalse(selector.isDisposed());
 			assertTrue("The kept selector stays displayed.", selector.isAttached());
 
+			List<ReactControl> detail = adaptive.visibleChildren();
 			selection.set("other");
 			writtenState();
 			assertTrue(adaptive.displayedChildren().contains(selector));
+			assertEquals("The detail follows the channel and is kept.", detail, adaptive.visibleChildren());
+			assertFalse(detail.get(0).isDisposed());
 
 			selection.set(null);
 			writtenState();

@@ -5,6 +5,10 @@
 		<tile id="project"
 			width="half"
 		>
+			<label>
+				<en>Project tile</en>
+				<de>Project tile</de>
+			</label>
 			<visibility
 				expr="$object.instanceOf(`TestViewModelAccess:Project`)"
 				inputs="object"
@@ -20,6 +24,10 @@
 		<tile id="open"
 			width="half"
 		>
+			<label>
+				<en>Open tile</en>
+				<de>Open tile</de>
+			</label>
 			<panel/>
 		</tile>
 	</dashboard>

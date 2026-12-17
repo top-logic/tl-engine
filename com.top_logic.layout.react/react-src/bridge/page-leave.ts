@@ -118,6 +118,29 @@ export function leavePage(url?: string): void {
 }
 
 /**
+ * How long a page that goes away with its opener ({@link closesWithOpener}) waits before it takes a
+ * lost connection for a fault: the server ends such a page as soon as it is brought back, and the
+ * opener closes it only once it hears of that, a moment later.
+ */
+export const CLOSE_WITH_OPENER_GRACE_MS = 2_000;
+
+/**
+ * Calls the given function, which reports a lost connection, unless the page is about to be closed
+ * by its opener: a page that goes away with its opener ({@link closesWithOpener}) calls it only if
+ * it is still there after {@link CLOSE_WITH_OPENER_GRACE_MS}. Being brought back, its server side
+ * is gone before the page is closed, and what fails meanwhile is no fault to report.
+ */
+export function unlessClosingWithOpener(report: () => void): void {
+  if (!closesWithOpener()) {
+    report();
+    return;
+  }
+  setTimeout(() => {
+    if (!_leaving) report();
+  }, CLOSE_WITH_OPENER_GRACE_MS);
+}
+
+/**
  * Whether the page shows a part of the page that opened it and goes away with it, as the server
  * marks it with `data-close-with-opener` on the body: a panel shown in a browser window of its own.
  *

@@ -15,6 +15,7 @@ import java.util.UUID;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.basic.Logger;
 import com.top_logic.ai.core.message.AssistantMessage;
+import com.top_logic.ai.core.message.AttachmentNames;
 import com.top_logic.ai.core.message.CompactionMarker;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.ImageContent;
@@ -432,13 +433,19 @@ public class SummarizingStrategy implements CompactionStrategy {
 	private UserMessage stripImages(UserMessage msg) {
 		List<ContentPart> stripped = new ArrayList<>();
 		for (ContentPart part : msg.content()) {
-			if (part instanceof ImageContent) {
-				stripped.add(new TextContent("[image]"));
+			if (part instanceof ImageContent image) {
+				stripped.add(imagePlaceholder(image));
 			} else {
 				stripped.add(part);
 			}
 		}
 		return new UserMessage(msg.id(), msg.timestamp(), stripped, msg.origin());
+	}
+
+	/** The text that stands for an image in the summarizer request, with its file name if that is known. */
+	private static TextContent imagePlaceholder(ImageContent image) {
+		return new TextContent(
+			image.name() == null ? "[image]" : "[image " + AttachmentNames.quoted(image.name()) + "]");
 	}
 
 	/**
@@ -465,8 +472,8 @@ public class SummarizingStrategy implements CompactionStrategy {
 		List<ContentPart> flattened = new ArrayList<>();
 		boolean changed = false;
 		for (ContentPart part : msg.content()) {
-			if (part instanceof ImageContent) {
-				flattened.add(new TextContent("[image]"));
+			if (part instanceof ImageContent image) {
+				flattened.add(imagePlaceholder(image));
 				changed = true;
 			} else if (part instanceof ThinkingContent) {
 				// Drop: thinking blocks are internal reasoning, not conversation content.

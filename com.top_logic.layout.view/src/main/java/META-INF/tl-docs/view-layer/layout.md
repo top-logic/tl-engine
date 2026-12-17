@@ -110,9 +110,9 @@ library that replaces the part draws it as well; colour and width come from the 
 </divider>
 
 <stack direction="row">
-	<card>...</card>
+	<panel appearance="card">...</panel>
 	<divider orientation="vertical"/>
-	<card>...</card>
+	<panel appearance="card">...</panel>
 </stack>
 ```
 
@@ -142,7 +142,10 @@ Which of the arrangement elements fits:
 	gap="default"
 >
 	<column weight="2">
-		<card variant="outlined">
+		<panel
+			appearance="card"
+			with-inset="true"
+		>
 			<title>
 				<en>Main</en>
 			</title>
@@ -151,10 +154,13 @@ Which of the arrangement elements fits:
 					<en>The wide column.</en>
 				</label>
 			</text>
-		</card>
+		</panel>
 	</column>
 	<column>
-		<card variant="outlined">
+		<panel
+			appearance="card"
+			with-inset="true"
+		>
 			<title>
 				<en>Side</en>
 			</title>
@@ -163,7 +169,7 @@ Which of the arrangement elements fits:
 					<en>Half as wide as the main column.</en>
 				</label>
 			</text>
-		</card>
+		</panel>
 	</column>
 </columns>
 ```
@@ -192,12 +198,12 @@ the area is narrow, opens as a modal drawer; in a split panel its pane shrinks t
 
 ## Minimizing and maximizing a `<panel>`: `minimizable`, `maximizable`
 
-A `<panel>` offers to be minimized or maximized only where it is switched on, each for itself: `minimizable="true"` shows "Minimize" in its title bar, `maximizable="true"` "Maximize". Both are off by default. Like a window, a double click on the head maximizes and restores, Escape restores a maximized panel, and a click on the head of a minimized panel opens it.
+A `<panel>` with a `<title>` that is the content of a pane of a `<split-panel>`, or of a side of an [`<adaptive-detail>`](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail) displayed as split, shows "Minimize" in its title bar: its place shrinks with it, and the other panes take the room. `minimizable="false"` switches it off, for a panel that must stay open. Elsewhere, and for a panel without a title, `minimizable="true"` switches it on. `maximizable="true"` shows "Maximize"; it is off by default. Like a window, a double click on the head maximizes and restores, Escape restores a maximized panel, and a click on the head of a minimized panel opens it.
 
 ```xml
 <split-panel orientation="horizontal">
   <panes>
-    <pane size="40"><panel minimizable="true" maximizable="true">…list…</panel></pane>
+    <pane size="40"><panel maximizable="true"><title>…</title>…list…</panel></pane>
     <pane size="60"><panel maximizable="true">…preview…</panel></pane>
   </panes>
 </split-panel>
@@ -223,9 +229,13 @@ With `detachable="true"`, a `<panel>` offers "Open in a window of its own" in it
 - **Bringing it back.** The panel in the window has "Bring back to the main window" in its title bar; closing the window does the same. While panels are detached, the app bar shows a button with their number; its menu lists them by title, an entry brings the window of a panel to the front or the panel back to its place. Closing or logging out the main window closes the windows of its panels.
 - **Channels stay coupled.** The window builds the panel anew in a context of its own window that shares the channels of the view it was taken from (`ViewContext#inWindow`): a selection made in the main window shows in the window, a selection made in the window reaches the main window. In the demo application, the document list of the document viewer (`demo/pdf-demo.view.xml`) still selects the document the preview in the main window shows after it was detached.
 - **What survives the move.** The panel is built anew, in the window and again in its place when it comes back. Only one of the two exists at a time. What lives in channels - a selection, an `editMode` bound to a channel - and what is stored for the user - column widths, sort order - stays; what lives only in the content - a scroll position, the expanded rows of a tree, the edit mode of a form not bound to a channel - starts over. A panel holding unsaved changes asks to save or discard them before it moves; closing its window discards them.
-- **Where it is offered.** Only within an `<app-shell>` (which lists the detached panels in its app bar), and not in the compact display class, where a window of its own would cover the application. A panel in a dialog or in a view shown without shell does not offer it. The panel in the window offers neither "Maximize" nor "Open in a window of its own".
+- **Where it is offered.** Within an `<app-shell>`, which lists the detached panels in its app bar, and in a React view shown in a tab of the classic layout (`ReactViewComponent` of `tl-chat-classic`), which has no app bar: there the window itself is the only way back. Not in the compact display class, where a window of its own would cover the application. A panel in a dialog or in a view shown without shell does not offer it. The panel in the window offers neither "Maximize" nor "Open in a window of its own".
 - **Blocked windows.** Where the browser refuses the window (a pop-up blocker), the panel stays in its place and the snackbar says why.
 - **What is remembered.** A detached panel is never stored: a newly built view (new tab, new login) shows all panels in place. Reloading the main window or the panel's window keeps the arrangement.
+
+### Other elements in a window of their own: `ViewDetachment`
+
+The mechanism is not tied to `<panel>`: `ViewDetachment` (package `com.top_logic.layout.view.element`) moves any `UIElement` into a window of its own and back, with everything said above. The element builds its control in the context `ViewDetachment.context(element, context)` returns. There, `ViewDetachment.shownIn(element, context)` answers the detachment whose window the element is built in - the element then offers to go back with `dock()` - and otherwise `ViewDetachment.inPlace(element, context, title, place)` creates the detachment of the element in its place, `null` where it cannot leave. The element's button calls its `detach(width, height)`, and the control disposes it with itself (`dispose()`). The `ViewDetachment.Place` says what leaving means: `leave()` disposes the content and frees the room, `comeBack()` builds the content anew. An element whose title changes while it is in its window - another step, a `setTitle` of the panel - reports the new one with `titleChanged(title)`: the window shows it as its document title (`ReactWindowRegistry.setWindowTitle`, also after a reload), and the menu of the app-bar names it. The presentation pane of the chat (`<presentation-pane detachable="true">`, `tl-chat`) is such an element (developer article `ai/chat-ui` of `tl-ai-core`).
 
 ## Repeating a template over a computed list: `<object-list>`
 
@@ -273,9 +283,12 @@ With `detachable="true"`, a `<panel>` offers "Open in a window of its own" in it
 	observed-types="test.flowchart:FlowNode"
 >
 	<item>
-		<card>
+		<panel
+			appearance="card"
+			with-inset="true"
+		>
 			<text input="element"/>
-		</card>
+		</panel>
 	</item>
 	<empty-text>
 		<en>No flow node matches the search.</en>

@@ -138,17 +138,34 @@ public final class HistoryDigest {
 				field(call.name());
 				field(_sent && call.arguments().isBlank() ? NO_ARGUMENTS : call.arguments());
 			} else if (part instanceof ImageContent image) {
-				field("image");
+				attachment("image", image.name());
 				field(image.mediaType());
 				field(image.url());
 			} else if (part instanceof PdfContent pdf) {
-				field("pdf");
+				attachment("pdf", pdf.name());
 				field(pdf.mediaType());
 				field(pdf.data());
 			} else if (part instanceof ToolReferenceContent reference) {
 				field("tool_reference");
 				field(reference.toolName());
 			}
+		}
+	}
+
+	/**
+	 * Adds the kind of an attachment, and its file name if that is known.
+	 *
+	 * <p>
+	 * An attachment without a name adds nothing about it, so stored digests of such attachments stay
+	 * valid. The kind says whether a name follows, so that the name cannot be taken for another field.
+	 * </p>
+	 */
+	private void attachment(String kind, String name) {
+		if (name == null) {
+			field(kind);
+		} else {
+			field("named_" + kind);
+			field(name);
 		}
 	}
 

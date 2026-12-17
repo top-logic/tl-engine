@@ -146,7 +146,7 @@ const MODIFIERS = {
     'align-end', 'align-stretch', 'justify-start', 'justify-center', 'justify-end', 'justify-space-between',
     'justify-space-around', 'justify-space-evenly', 'wrap', 'grow-first', 'full-line']),
   'tl-grid': new Set(['gap-compact', 'gap-default', 'gap-loose']),
-  'tl-inset': new Set(['panel', 'card']), // Ohne Modifier: die Seite.
+  'tl-inset': new Set(['panel', 'compact']), // Ohne Modifier: die Seite.
   'tl-bounded': new Set([]),
   'tl-item': new Set([]),
   'tl-deck': new Set([]),
@@ -196,7 +196,6 @@ const MODIFIERS = {
 // Punkt 11b: Die Modifier eines Elements (block__element--modifier) sind ebenso entschieden. Ein Element ohne
 // Eintrag hat keinen Modifier.
 const ELEMENT_MODIFIERS = {
-  'tl-card__body': new Set(['pad-default', 'pad-compact']),
   'tl-drawer__scrim': new Set(['viewport']), // Der Scrim einer am Viewport verankerten modalen Schublade.
   'tl-form-field__input': new Set(['explained', 'resettable']),
   'tl-image-field__step': new Set(['previous', 'next']),

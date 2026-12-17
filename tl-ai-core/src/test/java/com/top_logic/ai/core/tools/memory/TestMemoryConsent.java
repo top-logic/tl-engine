@@ -13,6 +13,7 @@ import junit.framework.TestCase;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.ImageContent;
+import com.top_logic.ai.core.message.PdfContent;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.UserMessage;
@@ -133,6 +134,24 @@ public class TestMemoryConsent extends TestCase {
 			new ImageContent("data:image/png;base64,AAAA", "image/png"))));
 
 		assertTrue(MemoryConsent.forNewestTurn(conversation).granted());
+	}
+
+	/**
+	 * The file name of an attachment is not the user's word: a file called "please remember" asks for
+	 * nothing.
+	 */
+	public void testFileNameOfAnAttachmentGrantsNothing() {
+		assertTrue("The name would count as text.", new MemoryConsent("bitte merken.pdf").granted());
+
+		Conversation conversation = new Conversation();
+		conversation.add(new UserMessage("m1", Instant.now(), List.of(
+			new TextContent("Fasse die Dateien zusammen."),
+			new PdfContent("BBBB", "application/pdf", "bitte merken.pdf"),
+			new ImageContent("data:image/png;base64,AAAA", "image/png", "bitte merken.png"))));
+
+		MemoryConsent consent = MemoryConsent.forNewestTurn(conversation);
+		assertEquals("Fasse die Dateien zusammen.", consent.userText());
+		assertFalse(consent.granted());
 	}
 
 	/** A conversation with nothing in it is a turn nobody agreed in. */

@@ -7,6 +7,7 @@ package com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.top_logic.layout.form.values.edit.annotation.Options;
@@ -35,7 +36,6 @@ import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.util.Resources;
 
 /**
@@ -56,8 +56,9 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * With {@link Config#getDetachable()}, the panel opens in a browser window of its own, see
- * {@link PanelDetachment}. Only a panel within an {@code <app-shell>} offers it, whose app bar lists
- * the {@link DetachedPanels detached panels}.
+ * {@link ViewDetachment}. Only a panel within an {@code <app-shell>} offers it, whose app bar lists
+ * the {@link DetachedPanels detached panels}, or within a page that allows it without such a list,
+ * like a React view in a tab of the classic layout.
  * </p>
  *
  * <p>
@@ -68,7 +69,7 @@ import com.top_logic.util.Resources;
  * </p>
  */
 @InApp
-public class PanelElement extends CommandScopeElement implements TitledElement {
+public class PanelElement extends CommandScopeElement {
 
 	/**
 	 * Configuration for {@link PanelElement}.
@@ -85,6 +86,9 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 
 		/** Configuration name for {@link #getTitleContent()}. */
 		String TITLE_CONTENT = "title-content";
+
+		/** Configuration name for {@link #getHeaderContent()}. */
+		String HEADER_CONTENT = "header-content";
 
 		/** Configuration name for {@link #getFill()}. */
 		String FILL = "fill";
@@ -133,6 +137,24 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		List<UIElement.Config> getTitleContent();
 
 		/**
+		 * Elements rendered at the right edge of the header, before the toolbar - the state of the
+		 * displayed object, an icon marking the panel as an entry point, a badge, a button.
+		 *
+		 * <p>
+		 * Multiple elements are laid out in a horizontal row. The content stays visible with
+		 * {@link #getHoverActions()}. A click on it neither minimizes nor maximizes the panel.
+		 * </p>
+		 *
+		 * @implNote Keyed by {@link UIElement.Config#ID} so that a same-path overlay can address
+		 *           an element.
+		 */
+		@Key(UIElement.Config.ID)
+		@Name(HEADER_CONTENT)
+		@Options(fun = AllInAppImplementations.class)
+		@TreeProperty
+		List<UIElement.Config> getHeaderContent();
+
+		/**
 		 * Whether the header's toolbar buttons stay hidden until the pointer hovers over the panel
 		 * or a button receives keyboard focus.
 		 *
@@ -146,8 +168,14 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		boolean getHoverActions();
 
 		/**
-		 * The panel's visual variant: {@code card} renders a bordered, rounded panel with compact
-		 * content insets, e.g. for one entry of an item list.
+		 * The panel's visual variant: {@code card} renders a bordered, rounded panel, e.g. for
+		 * one entry of an item list. {@code elevated-card} is a card that stands out by a shadow,
+		 * where the design system draws cards with one.
+		 *
+		 * <p>
+		 * The content of a card reaches up to its border like that of every panel, unless
+		 * {@link #getInset()} is set.
+		 * </p>
 		 */
 		@Name(APPEARANCE)
 		PanelAppearance getAppearance();
@@ -209,9 +237,15 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		 * there is minimized again when the view is shown the next time. Elsewhere, a panel starts
 		 * open.
 		 * </p>
+		 *
+		 * <p>
+		 * Not set, a panel with a title can be minimized where its place shrinks with it: as the
+		 * content of a pane of a split panel, or of a side of a master-detail displayed as split.
+		 * </p>
 		 */
 		@Name(MINIMIZABLE)
-		boolean getMinimizable();
+		@Nullable
+		Boolean getMinimizable();
 
 		/**
 		 * Whether the panel offers to maximize it over the content area of the application.
@@ -253,7 +287,8 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		 * </p>
 		 *
 		 * <p>
-		 * Only a panel within an {@code <app-shell>} offers it, and not on a small screen. A detached
+		 * Only a panel within an {@code <app-shell>} or in a tab of the classic layout offers it, and
+		 * not on a small screen. A detached
 		 * panel is never stored; a newly built view (new tab, new login) shows all panels in place.
 		 * </p>
 		 */
@@ -277,6 +312,8 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 
 	private final List<UIElement> _titleContent;
 
+	private final List<UIElement> _headerContent;
+
 	private final Boolean _fill;
 
 	private final boolean _hoverActions;
@@ -287,7 +324,8 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 
 	private final InsetOptions _insetOptions;
 
-	private final boolean _minimizable;
+	/** Whether the panel can be minimized, {@code null} if its place decides. */
+	private final Boolean _minimizable;
 
 	private final boolean _maximizable;
 
@@ -303,6 +341,9 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		_titleContent = config.getTitleContent().stream()
 			.map(context::getInstance)
 			.collect(Collectors.toList());
+		_headerContent = config.getHeaderContent().stream()
+			.map(context::getInstance)
+			.collect(Collectors.toList());
 		_fill = config.getFill();
 		_hoverActions = config.getHoverActions();
 		_appearance = config.getAppearance();
@@ -313,7 +354,9 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		_detachable = config.getDetachable();
 	}
 
-	@Override
+	/**
+	 * The title in the header of the panel, {@code null} for none.
+	 */
 	public ResKey getTitle() {
 		return _title;
 	}
@@ -327,6 +370,7 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 	public List<ChildGroup> getChildGroups() {
 		List<ChildGroup> result = new ArrayList<>(super.getChildGroups());
 		result.add(ChildGroup.elements(_titleContent));
+		result.add(ChildGroup.elements(_headerContent));
 		return result;
 	}
 
@@ -340,20 +384,7 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		if (!_detachable) {
 			return super.createControl(context);
 		}
-		PanelDetachment shownIn = context.getScope(PanelDetachment.class);
-		if (shownIn != null && shownIn.getElement() != this) {
-			shownIn = null;
-		}
-		DetachedPanels panels = context.getScope(DetachedPanels.class);
-		if (shownIn == null && panels == null) {
-			// Neither in a window of its own, nor in a place where it could leave for one.
-			return super.createControl(context);
-		}
-		ViewContext panelContext = context
-			.withScope(DetachSite.class, new DetachSite(this, context, panels, shownIn))
-			// A panel of the same element in the content of the panel is not the one in the window.
-			.withScope(PanelDetachment.class, null);
-		panelContext.setDirtyChannel(new DirtyChannel(context.getDirtyChannel()));
+		ViewContext panelContext = ViewDetachment.context(this, context);
 		return super.createControl(panelContext);
 	}
 
@@ -364,39 +395,43 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		ReactControl body = InsetOptions.insetIfRequested(context, _insetOptions, content);
 		ReactMaximizeRootControl maximizeRoot = _maximizable ? context.getScope(ReactMaximizeRootControl.class) : null;
 		ReactPanelControl panel = new ReactPanelControl(context, title, body, toolbar, buttonBar,
-			_minimizable, maximizeRoot != null, false);
+			Boolean.TRUE.equals(_minimizable), maximizeRoot != null, false);
+		// Without a title, the strip of a minimized panel would not tell what it stands for.
+		panel.setMinimizeInContainer(_minimizable == null && _title != null);
 		panel.setMaximizeRoot(maximizeRoot);
 		panel.setFill(_fill);
-		DetachSite site = context.getScope(DetachSite.class);
-		if (site != null && site.element() == this) {
-			if (site.shownIn() != null) {
-				// In a window of its own, the panel fills it and offers to go back.
-				PanelDetachment detachment = site.shownIn();
-				panel.setFill(Boolean.TRUE);
-				panel.setDockHandler(detachment::dock);
-				detachment.windowPanelBuilt(context.getDirtyChannel());
-			} else {
-				new PanelDetachment(this, site.origin(), site.panels(), panel, title,
-					() -> InsetOptions.insetIfRequested(context, _insetOptions, createContent(context)),
-					context.getDirtyChannel());
+		ViewDetachment shownIn = ViewDetachment.shownIn(this, context);
+		if (shownIn != null) {
+			// In a window of its own, the panel fills it and offers to go back.
+			panel.setFill(Boolean.TRUE);
+			panel.setDockHandler(shownIn::dock);
+			panel.setTitleListener(shownIn::titleChanged);
+		} else {
+			ViewDetachment detachment = ViewDetachment.inPlace(this, context, () -> title,
+				new PanelPlace(panel,
+					() -> InsetOptions.insetIfRequested(context, _insetOptions, createContent(context))));
+			if (detachment != null) {
+				panel.setPopOutHandler(detachment::detach);
+				panel.addCleanupAction(detachment::dispose);
 			}
 		}
 		panel.setHoverActions(_hoverActions);
 		panel.setAppearance(_appearance);
 		panel.setWidth(_width);
-		panel.setTitleContent(createTitleContentControl(context));
+		panel.setTitleContent(createHeaderPart(context, _titleContent));
+		panel.setHeaderContent(createHeaderPart(context, _headerContent));
 		return panel;
 	}
 
 	/**
-	 * The control rendered in the header's title area: {@code null} without configured content, a
+	 * The control displaying the given elements in the header: {@code null} without elements, a
 	 * single element's control directly, several elements wrapped in a horizontal row.
 	 */
-	private ReactControl createTitleContentControl(ViewContext context) {
-		if (_titleContent.isEmpty()) {
+	private static ReactControl createHeaderPart(ViewContext context, List<UIElement> elements) {
+		if (elements.isEmpty()) {
 			return null;
 		}
-		List<ReactControl> controls = _titleContent.stream()
+		List<ReactControl> controls = elements.stream()
 			.map(element -> (ReactControl) context.createControl(element))
 			.collect(Collectors.toList());
 		if (controls.size() == 1) {
@@ -407,19 +442,34 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 	}
 
 	/**
-	 * Where a {@link Config#getDetachable() detachable} panel is built.
+	 * The place of a {@link Config#getDetachable() detachable} panel: detached, the panel keeps its
+	 * control, hidden and without its body, so that the layout around it frees its room.
 	 *
-	 * @param element
-	 *        The panel element the site is meant for; a panel in its content ignores it.
-	 * @param origin
-	 *        The context the panel is built in.
-	 * @param panels
-	 *        The detached panels of the application shell, {@code null} in a window of its own.
-	 * @param shownIn
-	 *        The detachment whose window the panel is built in, {@code null} in its place.
+	 * @param panel
+	 *        The panel control in the main window.
+	 * @param body
+	 *        Builds the body of the panel anew.
 	 */
-	private record DetachSite(PanelElement element, ViewContext origin, DetachedPanels panels,
-			PanelDetachment shownIn) {
-		// Pure data.
+	private record PanelPlace(ReactPanelControl panel, Supplier<ReactControl> body) implements ViewDetachment.Place {
+
+		@Override
+		public void leave() {
+			// Hidden first, so that the client never shows the panel without its content.
+			panel.setDetached(true);
+			ReactControl content = panel.getChild();
+			panel.setChild(null);
+			if (content != null) {
+				ContentControls.retire(content);
+			}
+		}
+
+		@Override
+		public void comeBack() {
+			if (!panel.isDetached()) {
+				return;
+			}
+			panel.setChild(body.get());
+			panel.setDetached(false);
+		}
 	}
 }

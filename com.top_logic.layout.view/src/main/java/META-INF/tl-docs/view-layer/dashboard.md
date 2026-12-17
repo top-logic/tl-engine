@@ -17,6 +17,7 @@ The tiles are written directly into the `<dashboard>`. They form its property `e
 ```xml
 <dashboard id="project-cockpit" inputs="project">
 	<tile id="project" width="half" row-span="2">
+		<label><en>Project</en></label>
 		...
 	</tile>
 	<tiles id="milestone"
@@ -34,6 +35,7 @@ The tiles are written directly into the `<dashboard>`. They form its property `e
 		</action>
 	</tiles>
 	<tile id="planning" width="half">
+		<label><en>Planning</en></label>
 		...
 	</tile>
 </dashboard>
@@ -43,10 +45,34 @@ A `<tiles>` entry works like an [`<object-list>`](doc:view-layer/lists):
 
 - `items` computes the objects from the values of its `inputs`. It is evaluated again when an input changes, when a displayed object changes, and when an object of the `observed-types` is created, changed or deleted.
 - The content is instantiated once per object, with the object published on the `element-channel` (default `element`). The tile of an object that stays keeps its controls; a new object gets a new tile, the tile of a vanished object disappears.
-- `width`, `row-span` and `label` are scripts over the inputs and the object, named `element` or as `element-as` says. `width` yields the name of a width (`quarter`, `third`, `half`, `two-thirds`, `full`) as text or as a classifier of that name; an unknown value is logged and the tile is a quarter wide. Without `row-span` a tile spans one row; without `label` it is named after its object.
+- `width`, `row-span` and `label` are scripts over the inputs and the object, named `element` or as `element-as` says. `width` yields the name of a width (`quarter`, `third`, `half`, `two-thirds`, `full`) as text or as a classifier of that name; an unknown value is logged and the tile is a quarter wide. Without `row-span` a tile spans one row; without `label`, or where the script yields nothing, it is named after its object.
 - `<action>` runs with the object as its main argument, named like the object. The tile is activated like a fixed tile, through the shared activation of the item containers (`ItemActivation`, `CommandItemActivation`): the rules of the command decide per object whether the tile is an entry point, refused with a reason, or only a display.
 
 The content of every computed tile is created when its object appears, also while the tile is hidden.
+
+## The content of a tile
+
+A tile is already drawn as a card: it has the border, the rounded corners and the surface. Its content is therefore a plain `<panel with-inset="true">`, whose title is the head of the tile; with `appearance="card"`, the panel would draw a second border inside that of the tile.
+
+```xml
+<tile id="notes" width="third">
+	<label><en>Notes</en></label>
+	<panel with-inset="true">
+		<title><en>Notes</en></title>
+		<header-content>
+			<theme-icon image="css:bi bi-chevron-right"/>
+		</header-content>
+		<text value="$count + ' notes'" inputs="count"/>
+	</panel>
+</tile>
+```
+
+## The name of a tile
+
+Every tile has a name, its `label`. The tile is announced by it while the user moves it, a hidden tile is offered under it in the menu adding it again, and a tile with an `<action>` is announced by it ("Open Notes"), unless the command has a `<label>` of its own.
+
+- The `label` of a `<tile>` is mandatory. It belongs to the tile and is independent of what the content displays: also a tile whose panel has the same `<title>` states it, and one whose panel computes its title says what the tile is for.
+- The tile of a `<tiles>` entry is named by what the `label` script yields, else by the label of its object, else by a general name ("Unnamed tile").
 
 ## Tile ids and order
 

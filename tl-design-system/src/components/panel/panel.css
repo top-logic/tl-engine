@@ -69,9 +69,9 @@
   color: var(--tl-text-helper);
 }
 
-/* Ein Panel ohne Kopf trägt die Erklärung als Info-Icon neben dem Inhalt, oben am Ende; eines mit Kopf ohne Titel trägt
-   es im Kopf (titlebar.css). Die Zeile nimmt den Platz des Körpers ein: sie streckt sich wie er, damit ein füllendes
-   Kind seine Höhe weiter gegen den Körper auflöst. */
+/* Ein Panel ohne Titel mit Erklärung legt seinen Körper in eine Zeile: ohne Kopf steht das Info-Icon darin neben dem
+   Inhalt, oben am Ende, mit Kopf in diesem (titlebar.css), und die Zeile trägt den Körper allein. Sie nimmt den Platz
+   des Körpers ein und streckt sich wie er, damit ein füllendes Kind seine Höhe weiter gegen den Körper auflöst. */
 .tl-panel__explained {
   display: flex;
   flex: 1;

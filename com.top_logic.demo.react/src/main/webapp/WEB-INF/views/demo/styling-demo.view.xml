@@ -21,20 +21,27 @@
 	The third section arranges: a row of chips that spreads across the width and falls into further
 	lines where the screen is too narrow, a row of buttons centered in it, a column of running text
 	bounded to a readable width and therefore centered in the page, and a grid of cards bounded the
-	same way. The buttons write the search term of the last section, which is where a value bounded
+	same way. The buttons write the search term of the sixth section, which is where a value bounded
 	to no object goes.
 	
-	The fourth section separates: a plain line, a line with a text at its start, in its middle
+	The fourth section shows the panel drawn as a card: one with all parts of a head - an avatar and
+	a computed title at the left (<title-content>), the status as a pill at the right
+	(<header-content>), a command in the toolbar -, one that is elevated, and one with less space
+	above and below its content (inset-size="compact"). The command of the first one goes to the next
+	request, which changes its title and its status. An elevated card draws like any other in the
+	TopLogic design; a component library with shadows, like the one of tl-demo-react-mui, lifts it.
+	
+	The fifth section separates: a plain line, a line with a text at its start, in its middle
 	and at its end, inset lines between the entries of a list, and a vertical line between two
 	cards of a row, stretching to their height.
 	
-	The fifth section is a search field: the magnifier ahead of what is typed, the button that
+	The sixth section is a search field: the magnifier ahead of what is typed, the button that
 	empties it, and the delay the typed value is held back for before it reaches the channel the
 	text below reads. Below it, the button that empties an input on every kind of input: a text
 	area, a number and a password ask for it with clearable, a date offers it on its own as long as
 	it is not mandatory.
 	
-	The sixth section shows the display variants of an input: a selection as a cloud of toggle
+	The seventh section shows the display variants of an input: a selection as a cloud of toggle
 	chips, as a bar of segments, as a group of radio buttons stacked or side by side, as a group of
 	checkboxes where more than one value is chosen, or as a dropdown without a filter input that
 	jumps to an option by its first letters; a number as a handle dragged along a track, a truth
@@ -51,6 +58,18 @@
 	<channels>
 		<channel name="q"/>
 		<channel name="status"/>
+		<!-- The number of the request the first card of the cards section shows. -->
+		<channel name="request"
+			init="1"
+		/>
+		<derived-channel name="requester"
+			expr="['Ada Lovelace', 'Grace Hopper', 'Alan Turing'][($request - 1) % 3]"
+			inputs="request"
+		/>
+		<derived-channel name="requestStatus"
+			expr="[`demo.tickets:TicketStatus#open`, `demo.tickets:TicketStatus#inProgress`, `demo.tickets:TicketStatus#closed`][($request - 1) % 3]"
+			inputs="request"
+		/>
 		<channel name="choice"/>
 		<channel name="chosen"/>
 		<channel name="arranged"/>
@@ -332,7 +351,11 @@
 			css-class="tlDemoHero"
 			gap="default"
 		>
-			<card css-class="tlDemoGlass">
+			<panel
+				appearance="card"
+				css-class="tlDemoGlass"
+				with-inset="true"
+			>
 				<stack gap="compact">
 					<text
 						tone="on-color"
@@ -350,7 +373,7 @@
 						</label>
 					</text>
 				</stack>
-			</card>
+			</panel>
 		</stack>
 
 		<text variant="heading-sm">
@@ -491,7 +514,10 @@
 			max-width="48rem"
 			min-column-width="12rem"
 		>
-			<card>
+			<panel
+				appearance="card"
+				with-inset="true"
+			>
 				<title>
 					<en>Tokens</en>
 					<de>Token</de>
@@ -502,8 +528,11 @@
 						<de>Eine Farbe, eine Länge oder ein Schatten, über die das Theme entscheidet.</de>
 					</label>
 				</text>
-			</card>
-			<card>
+			</panel>
+			<panel
+				appearance="card"
+				with-inset="true"
+			>
 				<title>
 					<en>Roles</en>
 					<de>Rollen</de>
@@ -514,8 +543,11 @@
 						<de>Wofür ein Text da ist, gefüllt aus den Token der Rolle.</de>
 					</label>
 				</text>
-			</card>
-			<card>
+			</panel>
+			<panel
+				appearance="card"
+				with-inset="true"
+			>
 				<title>
 					<en>Arrangement</en>
 					<de>Anordnung</de>
@@ -526,8 +558,11 @@
 						<de>Richtung, Abstand, Umbruch und die Breite, auf die ein Container begrenzt ist.</de>
 					</label>
 				</text>
-			</card>
-			<card>
+			</panel>
+			<panel
+				appearance="card"
+				with-inset="true"
+			>
 				<title>
 					<en>Classes</en>
 					<de>Klassen</de>
@@ -538,7 +573,101 @@
 						<de>Das eine Element, das eine Regel der Anwendung erreicht.</de>
 					</label>
 				</text>
-			</card>
+			</panel>
+		</grid>
+
+		<text variant="heading-sm">
+			<label>
+				<en>Cards: the head and the frame of a panel</en>
+				<de>Karten: Kopf und Rahmen eines Panels</de>
+			</label>
+		</text>
+		<text>
+			<label>
+				<en>A card is a panel drawn with a frame. Its head takes free content at the left, free content at the right and the toolbar with the commands, in any combination.</en>
+				<de>Eine Karte ist ein Panel, das mit einem Rahmen gezeichnet wird. Sein Kopf nimmt links und rechts beliebigen Inhalt auf und dazu die Werkzeugleiste mit den Befehlen, in jeder Kombination.</de>
+			</label>
+		</text>
+		<grid
+			gap="default"
+			max-columns="3"
+			min-column-width="18rem"
+		>
+			<panel
+				appearance="card"
+				command-display="icon-only"
+				with-inset="true"
+			>
+				<title-content>
+					<avatar input="requester"/>
+					<text
+						input="request"
+						overflow="ellipsis"
+						value="#('Request {0}'@en, 'Anfrage {0}'@de).fill($request)"
+						variant="heading-sm"
+					/>
+				</title-content>
+				<header-content>
+					<text
+						appearance="pill"
+						input="requestStatus"
+					/>
+				</header-content>
+				<commands>
+					<generic-command
+						image="css:bi bi-arrow-right"
+						inputs="request"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Next request</en>
+							<de>Nächste Anfrage</de>
+						</label>
+						<execute-script function="$request + 1">
+							<with-result>
+								<write-channel name="request"/>
+							</with-result>
+						</execute-script>
+					</generic-command>
+				</commands>
+				<text tone="secondary">
+					<label>
+						<en>Title and status are computed: the button at the right goes to the next request.</en>
+						<de>Titel und Status sind berechnet: Die Schaltfläche rechts führt zur nächsten Anfrage.</de>
+					</label>
+				</text>
+			</panel>
+			<panel
+				appearance="elevated-card"
+				with-inset="true"
+			>
+				<title>
+					<en>Elevated</en>
+					<de>Erhöht</de>
+				</title>
+				<text tone="secondary">
+					<label>
+						<en>An elevated card stands out by a shadow where the component library draws cards with one. In the TopLogic design a card lies in the page and looks like its neighbours.</en>
+						<de>Eine erhöhte Karte hebt sich durch einen Schatten ab, wo die Komponentenbibliothek Karten mit einem Schatten zeichnet. Im TopLogic-Design liegt eine Karte in der Seite und sieht aus wie ihre Nachbarn.</de>
+					</label>
+				</text>
+			</panel>
+			<panel
+				appearance="card"
+				inset-size="compact"
+				with-inset="true"
+			>
+				<title>
+					<en>Compact</en>
+					<de>Kompakt</de>
+				</title>
+				<text tone="secondary">
+					<label>
+						<en>With a compact inset the content stands closer to the head and to the lower border; at the sides it still lines up with the title.</en>
+						<de>Mit der kompakten Einrückung steht der Inhalt näher am Kopf und am unteren Rand; an den Seiten bleibt er bündig mit dem Titel.</de>
+					</label>
+				</text>
+			</panel>
 		</grid>
 
 		<text variant="heading-sm">
@@ -613,7 +742,10 @@
 			</label>
 		</text>
 		<stack direction="row">
-			<card>
+			<panel
+				appearance="card"
+				with-inset="true"
+			>
 				<title>
 					<en>Before</en>
 					<de>Davor</de>
@@ -624,9 +756,12 @@
 						<de>Der Inhalt vor der Linie.</de>
 					</label>
 				</text>
-			</card>
+			</panel>
 			<divider orientation="vertical"/>
-			<card>
+			<panel
+				appearance="card"
+				with-inset="true"
+			>
 				<title>
 					<en>After</en>
 					<de>Danach</de>
@@ -637,7 +772,7 @@
 						<de>Der Inhalt nach der Linie.</de>
 					</label>
 				</text>
-			</card>
+			</panel>
 		</stack>
 
 		<text variant="heading-sm">

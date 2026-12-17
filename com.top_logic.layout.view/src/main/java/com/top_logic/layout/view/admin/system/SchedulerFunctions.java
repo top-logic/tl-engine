@@ -33,6 +33,7 @@ import com.top_logic.util.sched.task.composite.CompositeTask;
 import com.top_logic.util.sched.task.log.TaskLog;
 import com.top_logic.util.sched.task.result.TaskResult;
 import com.top_logic.util.sched.task.result.TaskResultWrapper;
+import com.top_logic.util.sched.task.result.TransientTaskResult;
 import com.top_logic.util.sched.task.schedule.SchedulingAlgorithm;
 
 /**
@@ -438,6 +439,13 @@ public class SchedulerFunctions extends TLScriptFunctions {
 	 * @param task
 	 *        The task.
 	 * @return The results of the runs of the task, the latest first; nothing without a task.
+	 *
+	 * @implNote The results are {@link TransientTaskResult#copyOf(TaskResult) transient copies}
+	 *           of the recorded ones. A result recorded in the database is a persistent object
+	 *           without a model type: it cannot hold roles, so the Discover filter applied to the
+	 *           result of a script would remove it for every user who does not bypass the model
+	 *           security. The runs of a task are technical data that only an administrator reads
+	 *           through these functions, see {@link FunctionOperations#ADMINISTRATION}.
 	 */
 	@Label("Results of a scheduler task")
 	@SideEffectFree
@@ -453,7 +461,7 @@ public class SchedulerFunctions extends TLScriptFunctions {
 			.filter(SchedulerFunctions::valid)
 			.sorted(Comparator.comparing(TaskResult::getStartDate,
 				Comparator.nullsLast(Comparator.<Date> reverseOrder())))
-			.map(TaskResult.class::cast)
+			.<TaskResult> map(TransientTaskResult::copyOf)
 			.toList();
 	}
 

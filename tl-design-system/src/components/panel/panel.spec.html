@@ -13,6 +13,7 @@
 <style>
   .stage { position: relative; height: 14rem; }
   #shrink { max-width: 100%; height: auto; }
+  #stretch .tl-stack { width: 100%; }
   .area { height: 14rem; }
   .area-row { display: flex; }
   .area-rail { flex: none; width: 6rem; }
@@ -54,6 +55,29 @@
       <div class="tl-panel__body"><p class="tl-type-body">Ein Kopf ohne Titel: die Toolbar steht am Ende.</p></div>
     </div>
   </section>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Freier Inhalt am Ende des Kopfes: unmittelbar vor der Toolbar, ohne Titel am Ende (titlebar-height.test.mjs setzt die Breite)</p>
+    <div class="stage" id="trailing">
+      <div class="tl-panel tl-card tl-panel--hover-actions">
+        <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Freigabe der Unterlagen</h2>
+          <div class="tl-titlebar__trailing"><span class="tl-type-label">In Arbeit</span></div>
+          <div class="tl-titlebar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Befehle" data-tl-overflow="trailing"><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Neu anlegen</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Exportieren</span></button></div></div>
+        </div>
+      </div>
+      <div class="tl-panel tl-card" id="trailing-only">
+        <div class="tl-titlebar"><div class="tl-titlebar__trailing"><span class="tl-type-label">In Arbeit</span></div></div>
+      </div>
+    </div>
+  </section>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Freier Inhalt neben dem Titel dehnt sich bis an die Toolbar, die zuerst ihre Breite bekommt (titlebar-height.test.mjs setzt die Breite)</p>
+    <div class="stage" id="stretch">
+      <div class="tl-panel" id="stretch-plain">
+        <div class="tl-titlebar"><div class="tl-titlebar__content"><div class="tl-stack tl-stack--row tl-stack--justify-space-between"><span class="tl-type-label">Unterlagen des Projekts</span><span class="tl-type-label">links</span></div></div><div class="tl-titlebar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Befehle" data-tl-overflow="trailing"><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Neu anlegen</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Exportieren</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Drucken</span></button></div></div></div>
+      </div>
+      <div class="tl-panel" id="stretch-trailing">
+        <div class="tl-titlebar"><div class="tl-titlebar__content"><div class="tl-stack tl-stack--row tl-stack--justify-space-between"><span class="tl-type-label">Unterlagen des Projekts</span><span class="tl-type-label">links</span></div></div><div class="tl-titlebar__trailing"><span class="tl-type-label">In Arbeit</span></div><div class="tl-titlebar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Befehle" data-tl-overflow="trailing"><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Neu anlegen</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Exportieren</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Drucken</span></button></div></div></div>
+      </div>
+    </div>
+  </section>
   <section class="specimen__base"><p class="tl-type-heading-sm">Minimiert: der ganze Kopf öffnet</p>
     <div class="tl-panel" data-tl-state="minimized">
       <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Minimiert</h2>
@@ -66,7 +90,7 @@
       <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Kommentar</h2>
         <div class="tl-titlebar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Befehle"><div class="tl-toolbar__group"><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Bearbeiten" data-tooltip="text:Bearbeiten"><i class="tl-icon-sm bi bi-pencil tl-button__icon" aria-hidden="true"></i></button></div></div></div>
       </div>
-      <div class="tl-panel__body"><div class="tl-inset tl-inset--card"><p class="tl-type-body">Ein Eintrag einer Liste.</p></div></div>
+      <div class="tl-panel__body"><div class="tl-inset tl-inset--compact"><p class="tl-type-body">Ein Eintrag einer Liste.</p></div></div>
     </div>
   </section>
   <section class="specimen__base"><p class="tl-type-heading-sm">Maximiert über dem Behälter</p>
@@ -110,6 +134,17 @@
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  </section>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Ohne Titel mit Erklärung: das Info-Icon steht im Kopf, der Körper allein in seiner Zeile (panel-explained.test.mjs misst)</p>
+    <div class="tl-maximize-root tl-region area" id="explained">
+      <div class="tl-panel">
+        <div class="tl-titlebar">
+          <span class="tl-titlebar__explanation"><i class="tl-icon-sm bi bi-info-circle tl-titlebar__help" role="img" aria-label="Hilfe" data-tooltip="text:Die Mitwirkenden."></i></span>
+          <div class="tl-titlebar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Befehle"><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Neu</span></button></div></div>
+        </div>
+        <div class="tl-panel__explained"><div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Inhalt des Panels.</p></div></div></div>
       </div>
     </div>
   </section>

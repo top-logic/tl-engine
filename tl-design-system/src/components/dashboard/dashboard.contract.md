@@ -8,7 +8,7 @@ garantiert Funktion, Tastatur, Fokus und Ansage, nicht das Aussehen; wer ins Bil
 
 | Schlüssel | Typ | Bedeutung |
 |---|---|---|
-| `children[]` | Liste | je Kachel `id`, `width` (`quarter` … `full`), `rowSpan`, `control`, optional `label` (der Titel der Kachel: ihr Name beim Verschieben, ohne Titel „Kachel n“) und optional `action` (`label`, `disabled`, `tooltip`) |
+| `children[]` | Liste | je Kachel `id`, `width` (`quarter` … `full`), `rowSpan`, `control`, optional `label` (der Name der Kachel beim Verschieben, unabhängig vom Titel ihres Inhalts; ohne ihn „Kachel n“) und optional `action` (`label`, `disabled`, `tooltip`) |
 | `minColWidth` | Länge | Mindestbreite einer Spalte (etwa `16rem`); daraus die Spaltenzahl |
 | `rowHeight` | Länge | Höhe einer Rasterzeile |
 | `editMode` | boolean | Bearbeiten: `data-tl-state~="edit"` an der Wurzel |

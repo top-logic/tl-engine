@@ -9,6 +9,8 @@ import java.util.List;
 
 import junit.framework.TestCase;
 
+import com.top_logic.basic.io.Content;
+
 /**
  * Tests for {@link ImageContent}.
  */
@@ -82,5 +84,18 @@ public class TestImageContent extends TestCase {
 
 		assertEquals("image/bmp", img.mediaType());
 		assertFalse(ImageContent.isAccepted(img.mediaType()));
+	}
+
+	/** The file name is kept as it is. */
+	public void testName() {
+		assertEquals("my file.png", new ImageContent("https://example.com/img.png", "image/png", "my file.png").name());
+	}
+
+	/** A name that names nothing is an unknown one. */
+	public void testUnknownName() {
+		assertNull(new ImageContent("https://example.com/img.png", "image/png").name());
+		for (String unknown : new String[] { null, "", " \t", Content.NO_NAME }) {
+			assertNull(new ImageContent("https://example.com/img.png", "image/png", unknown).name());
+		}
 	}
 }

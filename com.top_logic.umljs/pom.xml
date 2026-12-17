@@ -60,6 +60,24 @@
           </execution>
         </executions>
       </plugin>
+
+      <plugin>
+        <groupId>com.top-logic</groupId>
+        <artifactId>tl-maven-plugin</artifactId>
+
+        <executions>
+          <execution>
+            <id>npm-libraries</id>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>npm-libraries</goal>
+            </goals>
+            <configuration>
+              <workingDirectory>src-js</workingDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
 </project>

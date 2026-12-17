@@ -47,31 +47,31 @@
 		<dependency>
 			<groupId>org.apache.maven</groupId>
 			<artifactId>maven-plugin-api</artifactId>
-			<version>3.10.2</version>
+			<version>3.10.3</version>
 			<scope>provided</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.maven</groupId>
 			<artifactId>maven-core</artifactId>
-			<version>3.10.2</version>
+			<version>3.10.3</version>
 			<scope>provided</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.maven</groupId>
 			<artifactId>maven-artifact</artifactId>
-			<version>3.10.2</version>
+			<version>3.10.3</version>
 			<scope>provided</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.maven</groupId>
 			<artifactId>maven-model</artifactId>
-			<version>3.10.2</version>
+			<version>3.10.3</version>
 			<scope>provided</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.apache.maven</groupId>
 			<artifactId>maven-builder-support</artifactId>
-			<version>3.10.2</version>
+			<version>3.10.3</version>
 			<scope>provided</scope>
 		</dependency>
 		<dependency>
@@ -82,7 +82,7 @@
 		<dependency>
 			<groupId>org.apache.maven</groupId>
 			<artifactId>maven-compat</artifactId>
-			<version>3.10.2</version>
+			<version>3.10.3</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
@@ -124,6 +124,11 @@
 		    <artifactId>maven-invoker</artifactId>
 		    <version>3.3.0</version>
 		</dependency>
+		<dependency>
+			<groupId>org.apache.maven.shared</groupId>
+			<artifactId>maven-dependency-tree</artifactId>
+			<version>3.3.0</version>
+		</dependency>
 		
 		<!-- Note: Newer versions have an issue with excessive memory consumption causing builds to fail when creating larger WAR artifacts. -->
 		<!-- The issue declared to be fixed, but can still be observed: https://issues.apache.org/jira/browse/MSOURCES-94 -->
@@ -152,6 +157,27 @@
 		    <groupId>org.ow2.asm</groupId>
 		    <artifactId>asm</artifactId>
 		    <version>9.11.1</version>
+		</dependency>
+		<dependency>
+			<groupId>org.cyclonedx</groupId>
+			<artifactId>cyclonedx-core-java</artifactId>
+			<version>13.5.0</version>
+		</dependency>
+		<dependency>
+			<!-- The version cyclonedx-core-java is built against, the API of 3.x (managed in tl-bom) is incompatible. See renovate.json. -->
+			<groupId>com.networknt</groupId>
+			<artifactId>json-schema-validator</artifactId>
+			<version>2.0.8</version>
+		</dependency>
+		<dependency>
+			<groupId>com.github.package-url</groupId>
+			<artifactId>packageurl-java</artifactId>
+			<version>1.5.0</version>
+		</dependency>
+		<dependency>
+			<groupId>org.apache.commons</groupId>
+			<artifactId>commons-csv</artifactId>
+			<version>1.14.0</version>
 		</dependency>
 		<dependency>
 		    <groupId>com.top-logic</groupId>

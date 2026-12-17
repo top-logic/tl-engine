@@ -5,6 +5,8 @@
  */
 package com.top_logic.knowledge.service.event;
 
+import java.util.Objects;
+
 import com.top_logic.dob.DataObjectException;
 
 /**
@@ -39,6 +41,10 @@ public class ModificationPair implements Modification {
 
 	@Override
 	public Modification andThen(Modification after) {
+		Objects.requireNonNull(after);
+		if (after == NONE) {
+			return this;
+		}
 		ModificationChain chain = new ModificationChain();
 		chain.addModification(_first);
 		chain.addModification(_second);

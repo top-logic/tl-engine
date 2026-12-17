@@ -52,9 +52,8 @@ public interface DashboardTiles {
 	 * @param rowSpan
 	 *        The number of grid rows the tile occupies.
 	 * @param label
-	 *        The name the tile is announced under while it is moved, {@code null} for none.
-	 * @param title
-	 *        The name a hidden tile is offered to be added under.
+	 *        The name of the tile: it is announced under this name while it is moved, and offered to
+	 *        be added under it while it is hidden.
 	 * @param optional
 	 *        Whether the tile is hidden for a user who has neither hidden nor added it.
 	 * @param hiding
@@ -67,7 +66,7 @@ public interface DashboardTiles {
 	 * @param item
 	 *        The object the activation runs with.
 	 */
-	record Entry(String id, TileWidth width, int rowSpan, String label, ResKey title, boolean optional,
+	record Entry(String id, TileWidth width, int rowSpan, ResKey label, boolean optional,
 			UnitHiding hiding, Supplier<TileContent> content, ItemActivation activation, Object item) {
 		// Pure data.
 	}

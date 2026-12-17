@@ -6,9 +6,12 @@
 
 package test.com.top_logic.model.search.rules;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
 import junit.framework.Test;
@@ -31,11 +34,16 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.element.boundsec.manager.ElementSecurityUpdateManager;
+import com.top_logic.element.boundsec.manager.StorageAccessManager;
 import com.top_logic.element.boundsec.manager.rule.BaseObjects;
 import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.security.SecurityStorage;
+import com.top_logic.knowledge.security.SecurityStorage.StorageEntry;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.StorageException;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
@@ -87,6 +95,8 @@ public class TestScriptPathElement extends BasicTestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
+		updateManager().setChangeLimits(ElementSecurityUpdateManager.MAX_CHANGED_OBJECTS,
+			ElementSecurityUpdateManager.MAX_CHANGED_SHARE);
 		_kb.removeUpdateListener(_creationListener);
 		try (Transaction deleteTX = beginTX()) {
 			KBUtils.deleteAllKI(_toDelete.values().iterator());
@@ -293,6 +303,463 @@ public class TestScriptPathElement extends BasicTestCase {
 		assertFalse(hasRole(owner, viewerRole, plant));
 		assertFalse(hasRole(owner, viewerRole, assignment));
 		assertTrue(hasRole(owner, viewerRole, otherPlant));
+	}
+
+	/**
+	 * A rule that is computed completely passes on only the changed objects: The rules inheriting its
+	 * role over two levels are not computed completely.
+	 */
+	public void testFewChangesArePropagatedByObject() throws StorageException {
+		BoundedRole writerRole = role("Writer");
+
+		Person writer;
+		Plant plant1;
+		Plant plant2;
+		Assignment assignment;
+		List<Assembly> assemblies = new ArrayList<>();
+		try (Transaction tx = beginTX()) {
+			plant1 = createPlant("plant1");
+			plant2 = createPlant("plant2");
+			assignment = createAssignment("assignment", plant1, createZArea("assignmentArea"));
+			for (int n = 0; n < 12; n++) {
+				ZAreaInstance instance = createZAreaInstance(createZArea("area" + n));
+				assemblies.add(createAssembly("assembly" + n, instance, n == 0 ? plant2 : createPlant("other" + n)));
+			}
+			writer = TestPerson.createPerson("writer");
+			assignment.addWriter(writer);
+			tx.commit();
+		}
+
+		for (Plant plant : list(plant2, plant1)) {
+			logHandler().fetchRounds();
+			try (Transaction tx = beginTX()) {
+				assignment.setPlant(plant);
+				tx.commit();
+			}
+			assertEquals(list(set("Assembly_Writer")), logHandler().fetchRounds());
+
+			for (Assembly assembly : assemblies) {
+				boolean expected = assembly.getPlant() == plant;
+				assertEquals(expected, hasRole(writer, writerRole, assembly));
+				assertEquals(expected, hasRole(writer, writerRole, assembly.getArea()));
+				assertEquals(expected, hasRole(writer, writerRole, assembly.getArea().getTemplate()));
+			}
+			assertStoredAsRebuilt();
+		}
+	}
+
+	/**
+	 * If the role changed on more objects than the limit, the dependent rules are computed completely.
+	 */
+	public void testChangesAboveLimit() throws StorageException {
+		updateManager().setChangeLimits(0, 1.0);
+		checkWriterChange();
+
+		updateManager().setChangeLimits(Integer.MAX_VALUE, 0.0);
+		checkWriterChange();
+	}
+
+	private void checkWriterChange() throws StorageException {
+		BoundedRole writerRole = role("Writer");
+
+		Person writer = TestPerson.createPerson("writer" + _toDelete.size());
+		Plant plant1;
+		Plant plant2;
+		Assignment assignment;
+		Assembly assembly;
+		try (Transaction tx = beginTX()) {
+			plant1 = createPlant("plant1");
+			plant2 = createPlant("plant2");
+			ZArea area = createZArea("z1");
+			assignment = createAssignment("assignment", plant1, area);
+			assembly = createAssembly("assembly", createZAreaInstance(area), plant2);
+			assignment.addWriter(writer);
+			tx.commit();
+		}
+
+		for (Plant plant : list(plant2, plant1)) {
+			logHandler().fetchRounds();
+			try (Transaction tx = beginTX()) {
+				assignment.setPlant(plant);
+				tx.commit();
+			}
+			assertEquals(list(set("Assembly_Writer"), set("ZAreaInstance_Writer", "ZArea_Writer")),
+				logHandler().fetchRounds());
+
+			boolean expected = plant == plant2;
+			assertEquals(expected, hasRole(writer, writerRole, assembly));
+			assertEquals(expected, hasRole(writer, writerRole, assembly.getArea()));
+			assertEquals(expected, hasRole(writer, writerRole, assembly.getArea().getTemplate()));
+			assertStoredAsRebuilt();
+		}
+	}
+
+	/**
+	 * A dependent rule that can not determine the objects inheriting from a changed object is computed
+	 * completely in the second round.
+	 */
+	public void testDependentRuleNotNavigableBackwards() throws StorageException {
+		updateManager().setChangeLimits(Integer.MAX_VALUE, 1.0);
+		BoundedRole inspectorRole = role("Inspector");
+
+		Person owner = TestPerson.createPerson("owner");
+		Plant plant;
+		ZArea area;
+		ZArea otherArea;
+		ZAreaInstance instance;
+		Assignment assignment;
+		try (Transaction tx = beginTX()) {
+			plant = createPlant("inspected");
+			area = createZArea("inspected");
+			otherArea = createZArea("other");
+			instance = createZAreaInstance(otherArea);
+			assignment = createAssignment("assignment", createPlant("otherPlant"), area);
+			BoundedRole.assignRole(instance, owner, role("Owner"));
+			tx.commit();
+		}
+		assertFalse(hasRole(owner, inspectorRole, plant));
+
+		for (ZArea template : list(area, otherArea)) {
+			logHandler().fetchRounds();
+			try (Transaction tx = beginTX()) {
+				instance.setTemplate(template);
+				tx.commit();
+			}
+			assertEquals(list(set("Plant_Inspector"), set("ZArea_Inspector")), logHandler().fetchRounds());
+
+			boolean expected = template == area;
+			assertEquals(expected, hasRole(owner, inspectorRole, plant));
+			assertEquals(expected, hasRole(owner, inspectorRole, area));
+			assertEquals(expected, hasRole(owner, inspectorRole, assignment));
+			assertFalse(hasRole(owner, inspectorRole, otherArea));
+			assertStoredAsRebuilt();
+		}
+	}
+
+	/**
+	 * A rule may have to be computed for single objects and for all objects in the same commit.
+	 */
+	public void testRuleAffectedPreciselyAndCompletely() throws StorageException {
+		for (double share : new double[] { 0.0, 1.0 }) {
+			updateManager().setChangeLimits(Integer.MAX_VALUE, share);
+			BoundedRole writerRole = role("Writer");
+			Person writer = TestPerson.createPerson("writer" + _toDelete.size());
+			Plant plant1;
+			Plant plant2;
+			Assignment assignment;
+			Assembly moved;
+			Assembly fixed;
+			try (Transaction tx = beginTX()) {
+				plant1 = createPlant("plant1");
+				plant2 = createPlant("plant2");
+				assignment = createAssignment("assignment", plant1, createZArea("z1"));
+				assignment.addWriter(writer);
+				tx.commit();
+			}
+			try (Transaction tx = beginTX()) {
+				moved = createAssembly("moved", createZAreaInstance(createZArea("z2")), plant1);
+				fixed = createAssembly("fixed", createZAreaInstance(createZArea("z3")), plant1);
+				tx.commit();
+			}
+			assertTrue(hasRole(writer, writerRole, fixed.getArea().getTemplate()));
+
+			try (Transaction tx = beginTX()) {
+				assignment.setPlant(plant2);
+				moved.setPlant(plant2);
+				tx.commit();
+			}
+			assertTrue(hasRole(writer, writerRole, moved));
+			assertTrue(hasRole(writer, writerRole, moved.getArea().getTemplate()));
+			assertFalse(hasRole(writer, writerRole, fixed));
+			assertFalse(hasRole(writer, writerRole, fixed.getArea().getTemplate()));
+			assertStoredAsRebuilt();
+
+			try (Transaction tx = beginTX()) {
+				assignment.removeWriter(writer);
+				assignment.setPlant(plant1);
+				tx.commit();
+			}
+			assertFalse(hasRole(writer, writerRole, fixed));
+			assertFalse(hasRole(writer, writerRole, moved.getArea().getTemplate()));
+			assertStoredAsRebuilt();
+		}
+	}
+
+	/**
+	 * A role appearing and disappearing at the root of a hierarchy, inherited along several levels by a
+	 * rule depending on itself.
+	 */
+	public void testRecursiveRule() throws StorageException {
+		for (double share : new double[] { 0.0, 1.0 }) {
+			updateManager().setChangeLimits(Integer.MAX_VALUE, share);
+			BoundedRole keeperRole = role("Keeper");
+			BoundedRole ownerRole = role("Owner");
+
+			Person owner = TestPerson.createPerson("owner" + _toDelete.size());
+			List<Plants> levels = new ArrayList<>();
+			Plant leaf;
+			ZAreaInstance rootKey;
+			ZAreaInstance middleKey;
+			try (Transaction tx = beginTX()) {
+				// The objects are created bottom up, so that the inheriting object comes first.
+				for (int n = 5; n >= 0; n--) {
+					levels.add(0, createPlants("level" + n));
+				}
+				leaf = createPlant("leaf");
+				for (int n = 0; n < 5; n++) {
+					levels.get(n).addPlant(levels.get(n + 1));
+				}
+				levels.get(5).addPlant(leaf);
+				rootKey = createZAreaInstance("none", createZArea("z1"));
+				middleKey = createZAreaInstance("none", createZArea("z2"));
+				BoundedRole.assignRole(rootKey, owner, ownerRole);
+				BoundedRole.assignRole(middleKey, owner, ownerRole);
+				tx.commit();
+			}
+			checkKeeper(owner, levels, leaf, 6);
+
+			rename(rootKey, "level0");
+			checkKeeper(owner, levels, leaf, 0);
+			rename(rootKey, "none");
+			checkKeeper(owner, levels, leaf, 6);
+
+			// The objects from the middle of the hierarchy on have the role for two reasons.
+			rename(rootKey, "level0");
+			rename(middleKey, "level3");
+			checkKeeper(owner, levels, leaf, 0);
+			rename(rootKey, "none");
+			checkKeeper(owner, levels, leaf, 3);
+			rename(middleKey, "none");
+			checkKeeper(owner, levels, leaf, 6);
+
+			// Direct assignment at the root.
+			try (Transaction tx = beginTX()) {
+				BoundedRole.assignRole(levels.get(0), owner, keeperRole);
+				tx.commit();
+			}
+			checkKeeper(owner, levels, leaf, 0);
+			try (Transaction tx = beginTX()) {
+				BoundedRole.removeRoleAssignments(levels.get(0), keeperRole);
+				tx.commit();
+			}
+			checkKeeper(owner, levels, leaf, 6);
+
+			// The root is deleted.
+			rename(rootKey, "level0");
+			checkKeeper(owner, levels, leaf, 0);
+			try (Transaction tx = beginTX()) {
+				levels.remove(0).tDelete();
+				tx.commit();
+			}
+			checkKeeper(owner, levels, leaf, 6);
+		}
+	}
+
+	private void checkKeeper(Person person, List<Plants> levels, Plant leaf, int firstLevel)
+			throws StorageException {
+		for (int n = 0; n < levels.size(); n++) {
+			assertEquals("Level " + n, n >= firstLevel, hasRole(person, role("Keeper"), levels.get(n)));
+		}
+		assertEquals(firstLevel < 6, hasRole(person, role("Keeper"), leaf));
+		assertStoredAsRebuilt();
+	}
+
+	/**
+	 * Objects inheriting a role from each other must not keep it after the object it came from lost it.
+	 */
+	public void testCyclicInheritance() throws StorageException {
+		for (double share : new double[] { 0.0, 1.0 }) {
+			updateManager().setChangeLimits(Integer.MAX_VALUE, share);
+			Person owner = TestPerson.createPerson("owner" + _toDelete.size());
+			Plants root;
+			Plants a;
+			Plants b;
+			ZAreaInstance key;
+			try (Transaction tx = beginTX()) {
+				root = createPlants("cycleRoot");
+				a = createPlants("cycleA");
+				b = createPlants("cycleB");
+				root.addPlant(a);
+				a.addPlant(b);
+				b.addPlant(a);
+				key = createZAreaInstance("none", createZArea("z1"));
+				BoundedRole.assignRole(key, owner, role("Owner"));
+				tx.commit();
+			}
+			for (String name : list("cycleRoot", "none", "cycleB", "none")) {
+				rename(key, name);
+				boolean expected = !name.equals("none");
+				assertEquals(name.equals("cycleRoot"), hasRole(owner, role("Keeper"), root));
+				assertEquals(expected, hasRole(owner, role("Keeper"), a));
+				assertEquals(expected, hasRole(owner, role("Keeper"), b));
+				assertStoredAsRebuilt();
+			}
+		}
+	}
+
+	/**
+	 * Two rules are computed completely in the same round, and the second one depends on the first one
+	 * through a rule that is only updated in the next round.
+	 *
+	 * <p>
+	 * The rule {@code Plants_Keeper} grants the role to the root, {@code Plant_Keeper} passes it on to the
+	 * leaf, and {@code ZArea_Controller} derives a role from the role on the leaf.
+	 * </p>
+	 */
+	public void testCompleteRuleDependingOnLaterRound() throws StorageException {
+		for (double share : new double[] { 0.0, 1.0 }) {
+			updateManager().setChangeLimits(Integer.MAX_VALUE, share);
+			Person owner = TestPerson.createPerson("owner" + _toDelete.size());
+			Plant leaf;
+			ZArea area;
+			ZAreaInstance key;
+			try (Transaction tx = beginTX()) {
+				leaf = addPlant(createPlants("controlRoot"), "oldLeaf");
+				area = createZArea("oldLeaf");
+				key = createZAreaInstance("none", createZArea("keyArea"));
+				BoundedRole.assignRole(key, owner, role("Owner"));
+				tx.commit();
+			}
+			assertStoredAsRebuilt();
+
+			for (boolean granted : new boolean[] { true, false }) {
+				logHandler().fetchRounds();
+				String leafName = granted ? "newLeaf" : "oldLeaf";
+				try (Transaction tx = beginTX()) {
+					key.setName(granted ? "controlRoot" : "none");
+					leaf.setName(leafName);
+					area.setName(leafName);
+					tx.commit();
+				}
+				Set<String> firstRound = logHandler().fetchRounds().get(0);
+				assertTrue(firstRound.containsAll(set("Plants_Keeper", "ZArea_Controller")));
+				assertFalse(firstRound.contains("Plant_Keeper"));
+
+				assertEquals(granted, hasRole(owner, role("Keeper"), leaf));
+				assertEquals(granted, hasRole(owner, role("Controller"), area));
+				assertStoredAsRebuilt();
+			}
+		}
+	}
+
+	/**
+	 * After any sequence of changes, the stored entries are the same as after a complete rebuild.
+	 */
+	public void testRandomChanges() throws StorageException {
+		for (double share : new double[] { 0.0, ElementSecurityUpdateManager.MAX_CHANGED_SHARE, 1.0 }) {
+			updateManager().setChangeLimits(Integer.MAX_VALUE, share);
+			Random random = new Random(29647);
+			List<String> names = list("n0", "n1", "n2", "n3", "n4");
+
+			Person person = TestPerson.createPerson("person" + _toDelete.size());
+			List<Plants> plants = new ArrayList<>();
+			List<ZArea> areas = new ArrayList<>();
+			List<ZAreaInstance> instances = new ArrayList<>();
+			List<Assembly> assemblies = new ArrayList<>();
+			List<Assignment> assignments = new ArrayList<>();
+			try (Transaction tx = beginTX()) {
+				for (String name : names) {
+					plants.add(createPlants(name));
+					areas.add(createZArea(name));
+				}
+				for (int n = 0; n < names.size(); n++) {
+					instances.add(createZAreaInstance("none", areas.get(n)));
+					assemblies.add(createAssembly("assembly" + n, instances.get(n), plants.get(n)));
+					assignments.add(createAssignment("assignment" + n, plants.get(n), areas.get(n)));
+				}
+				tx.commit();
+			}
+
+			for (int step = 0; step < 60; step++) {
+				try (Transaction tx = beginTX()) {
+					for (int change = random.nextInt(3); change >= 0; change--) {
+						Assignment assignment = any(random, assignments);
+						ZAreaInstance instance = any(random, instances);
+						switch (random.nextInt(9)) {
+							case 0 -> assignment.setPlant(any(random, plants));
+							case 1 -> assignment.setWriters(random.nextBoolean() ? set(person) : set());
+							case 2 -> any(random, assemblies).setPlant(any(random, plants));
+							case 3 -> instance.setTemplate(any(random, areas));
+							case 4 -> instance.setName(random.nextBoolean() ? any(random, names) : "none");
+							case 5 -> any(random, plants).setPlants(set(any(random, plants)));
+							case 6 -> any(random, plants).setPlants(set());
+							case 7 -> BoundedRole.assignRole(instance, person, role("Owner"));
+							default -> BoundedRole.removeRoleAssignments(instance, role("Owner"));
+						}
+					}
+					tx.commit();
+				}
+				assertStoredAsRebuilt();
+			}
+		}
+	}
+
+	/**
+	 * Results kept while a thread updates the storage are neither used nor modified by other threads, which
+	 * do not see the changes of the running transaction.
+	 */
+	public void testCacheModeOfOtherThread() throws InterruptedException {
+		StorageAccessManager accessManager = accessManager();
+		accessManager.beginCacheMode();
+		try {
+			accessManager.putResult("key", "value");
+			inParallel(() -> {
+				assertFalse(accessManager.isInCacheMode());
+				assertNull(accessManager.getResult("key"));
+				accessManager.beginCacheMode();
+				accessManager.putResult("key", "other");
+				accessManager.endCacheMode();
+			}).check();
+			assertTrue(accessManager.isInCacheMode());
+			assertEquals("value", accessManager.getResult("key"));
+
+			// Nothing computed before is reused.
+			accessManager.beginCacheMode();
+			assertNull(accessManager.getResult("key"));
+			accessManager.endCacheMode();
+			assertNull(accessManager.getResult("key"));
+			assertTrue(accessManager.isInCacheMode());
+		} finally {
+			accessManager.endCacheMode();
+		}
+		assertFalse(accessManager.isInCacheMode());
+	}
+
+	private static <T> T any(Random random, List<T> values) {
+		return values.get(random.nextInt(values.size()));
+	}
+
+	private void rename(ZAreaInstance instance, String name) {
+		try (Transaction tx = beginTX()) {
+			instance.setName(name);
+			tx.commit();
+		}
+	}
+
+	private static BoundedRole role(String name) {
+		return BoundedRole.getRoleByName("TestScriptPathElement." + name);
+	}
+
+	private static StorageAccessManager accessManager() {
+		return (StorageAccessManager) AccessManager.getInstance();
+	}
+
+	private static ElementSecurityUpdateManager updateManager() {
+		return accessManager().getSecurityUpdateManager();
+	}
+
+	private static RecordingLogHandler logHandler() {
+		return (RecordingLogHandler) updateManager().getLogHandler();
+	}
+
+	/**
+	 * Checks that the incrementally updated storage has the same content as after a complete rebuild.
+	 */
+	private static void assertStoredAsRebuilt() throws StorageException {
+		SecurityStorage storage = accessManager().getSecurityStorage();
+		Set<StorageEntry> updated = toSet(storage.getEntries(null, null, null));
+		assertTrue("Storage was not rebuilt.", storage.reload());
+		assertEquals(toSet(storage.getEntries(null, null, null)), updated);
 	}
 
 	/**
@@ -1026,6 +1493,12 @@ public class TestScriptPathElement extends BasicTestCase {
 		Plant plant = factory().createPlant();
 		plant.setName(name);
 		return plant;
+	}
+
+	private Plants createPlants(String name) {
+		Plants plants = factory().createPlants();
+		plants.setName(name);
+		return plants;
 	}
 
 	private Plant addPlant(Plants plants, String name) {

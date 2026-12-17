@@ -1,8 +1,11 @@
 <h2>Syntax</h2>
 <pre>	<code>$struct-type.newStruct($value1, $value2, ..., $valueN)</code>
 </pre>
+<pre>	<code>$struct-type.newStruct($values)</code>
+</pre>
 <h2>Beschreibung</h2>
 <p>Erzeugt ein Wörterbuch aus dem gegebenen <a class="tlObject" data-custom="false" href="?page=structType&amp;uuid=3cdef626-9924-40cc-8aba-fc00cfd7ee8e">Wörterbuch-Typ</a>. Es müssen genausoviele <code class="hljs inlineCode">values</code> angegeben werden, wie <code class="hljs inlineCode">keys</code> im <a class="tlObject" data-custom="false" href="?page=structType&amp;uuid=3cdef626-9924-40cc-8aba-fc00cfd7ee8e">Wörterbuch-Typ</a> definiert wurden.</p>
+<p>Wurden die Schlüssel des Wörterbuch-Typs als Liste angegeben, lassen sich die Werte ebenfalls als einzelne Liste angeben, in der Reihenfolge der Schlüssel. Eine Menge wird nicht ausgepackt: Sie ist ein einzelner Wert. Hat ein solcher Typ nur einen Schlüssel, dessen Wert selbst eine Liste ist, muss dieser Wert deshalb eingepackt werden: <code class="hljs inlineCode">newStruct(list($value))</code>. Bei einem Wörterbuch-Typ mit Schlüsseln als einzelnen Argumenten ist eine Liste immer ein einzelner Wert.</p>
 <h2>Parameter</h2>
 <table class="tlDocTable">
  <thead>
@@ -25,7 +28,7 @@
   <tr>
    <td>value</td>
    <td>Zahl/Zeichenkette/Wahrheitswert/Fachobjekt/Menge</td>
-   <td>Ein Wert, der einem Schlüssel aus dem <a class="tlObject" data-custom="false" href="?page=structType&amp;uuid=3cdef626-9924-40cc-8aba-fc00cfd7ee8e">Wörterbuch-Typ</a> zugeordnet werden soll. Welchem Schlüssel hängt von der Position des Wertes und des Schlüssels ab.</td>
+   <td>Ein Wert, der einem Schlüssel aus dem <a class="tlObject" data-custom="false" href="?page=structType&amp;uuid=3cdef626-9924-40cc-8aba-fc00cfd7ee8e">Wörterbuch-Typ</a> zugeordnet werden soll. Welchem Schlüssel hängt von der Position des Wertes und des Schlüssels ab. Bei einem Wörterbuch-Typ mit Schlüsseln aus einer Liste gibt eine Liste als einziger Wert die Werte als ihre Elemente an.</td>
    <td>ja</td>
    <td></td>
   </tr>

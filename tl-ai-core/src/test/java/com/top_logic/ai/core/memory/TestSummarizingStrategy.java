@@ -14,6 +14,7 @@ import junit.framework.TestCase;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.CompactionMarker;
 import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -154,6 +155,32 @@ public class TestSummarizingStrategy extends TestCase {
 		assertEquals("sum-model", req.model());
 		assertNotNull(req.systemPrompt());
 		assertFalse(req.messages().isEmpty());
+	}
+
+	/**
+	 * The summarizer gets no images, but the file names of those that have one, cleaned as in every
+	 * request.
+	 */
+	public void testImagesAreNamedToTheSummarizer() {
+		AtomicReference<ProviderRequest> captured = new AtomicReference<>();
+		LLMProvider capturingProvider = new ScriptedModel((request, turn) -> {
+			captured.set(request);
+			return Reply.text("Summary.").withUsage(USAGE);
+		});
+		String url = "data:image/png;base64,AAAA";
+		List<Message> messages = List.of(
+			new UserMessage("u1", T0, List.of(new TextContent("x".repeat(400)),
+				new ImageContent(url, "image/png", "the \"new\"\nchart.png"), new ImageContent(url, "image/png"))),
+			assistantMsg("a1", "x".repeat(400)),
+			userMsg("u2", "x".repeat(400)),
+			assistantMsg("a2", "x".repeat(400)),
+			userMsg("u3", "recent"),
+			assistantMsg("a3", "recent"));
+
+		new SummarizingStrategy(capturingProvider, "sum-model", 4096).compact(messages, 50, _estimator);
+
+		assertEquals(List.of(new TextContent("x".repeat(400)), new TextContent("[image \"the 'new' chart.png\"]"),
+			new TextContent("[image]")), ((UserMessage) captured.get().messages().get(0)).content());
 	}
 
 	/**

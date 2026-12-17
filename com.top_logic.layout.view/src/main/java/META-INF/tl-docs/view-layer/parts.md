@@ -1,5 +1,5 @@
 ---
-description: Read when a component library is to draw the atomic elements of the React UI - buttons, menu triggers, disclosure toggles, checkboxes, text inputs, read-only values, chips, badges, dividers, skeletons (placeholders of loading content), progress bars, spinners, the list of suggestions under a text field (Listbox), the days of a month (MonthGrid), the scrolling bands of a time of day (TimeBands) - or when a control draws one of them. Covers the part registry of tl-react-bridge (registerPart, replacePart, usePart, PartProps), the list of parts and where they are drawn, a part adapter, and adding a part.
+description: Read when a component library is to draw the atomic elements of the React UI - buttons, menu triggers, disclosure toggles, checkboxes, text inputs, read-only values, chips, badges, dividers, skeletons (placeholders of loading content), progress bars, spinners, the list of suggestions under a text field (Listbox), the copy button, the days of a month (MonthGrid), the scrolling bands of a time of day (TimeBands), the frame of a card (Card) - or when a control draws one of them. Covers the part registry of tl-react-bridge (registerPart, replacePart, usePart, PartProps), the list of parts and where they are drawn, a part adapter, and adding a part.
 order: 38
 ---
 
@@ -65,6 +65,7 @@ All names and props are typed: `replacePart('Checkbox', C)` accepts only a compo
 | `CopyButton` | `CopyButtonPartProps` | a small button copying a text to the clipboard, showing a check mark for a moment after the copy and announcing it (`role="status"`), a warning and the failure label where the text cannot be copied; the copy is `useCopyToClipboard` of `tl-react-bridge`: the clipboard API in a secure context, the copy command of the document otherwise or where the API refuses | the read-only value of a preformatted multi-line text (`TLTextInput`, as `action` of `FieldValue`) |
 | `MonthGrid` | `MonthGridPartProps` | the days of one month as buttons in a grid with one tab stop, named in the given language, each week starting at the given day; today and marked days are drawn apart, a selected day is `aria-pressed`; with `onShowMonth` it has buttons to the previous and the next month and the keyboard leads there too (PageUp, PageDown, an arrow beyond the days shown), with `onSelectMonth` the name of the month is a button | the months of the year view of the calendar (`TLCalendar`), the popover of a date field (`TLDatePicker`) |
 | `TimeBands` | `TimeBandsPartProps` | a time of day chosen without typing: one scrolling band (`listbox`, one tab stop) each for the hours, the minutes and, with `seconds`, the seconds, on a 12-hour clock (`hourCycle` `h12`) also for the halves of the day; the chosen entry stands in the middle between its neighbors; moved by the wheel, by dragging and by the keyboard, it reports the entry it comes to rest on - left or taken away while moving, the one it is moving to -, a click on an entry at once; without a time it stands at `start` | the popover of a field editing a time of day (`TLDatePicker`) |
+| `Card` | `CardPartProps` | the frame of a card around its content (`children`): its surface - which an implementation may take from the `level` the card lies on -, its border or, `elevated`, its shadow, and its corners; the TopLogic drawing has no shadow and draws an elevated card like any other | a panel drawn as a card (`TLPanel`, `<panel appearance="card">` and `"elevated-card"`): title bar, body and button bar are the content |
 
 A part may draw another part through `usePart`: the `FieldValue` of a color role holds a `Chip`, a
 removable `Chip` draws its remove button with the `Button`, an entry of a data list (`TLDataList`)
@@ -227,6 +228,14 @@ margin of a text field to 0, the position of a badge to `relative`, the display 
   width of the dividers of a toolbar), for a look the TopLogic drawing reads (the funnel of a
   column, the drag handle of a list). A look rule on such a class reaches the TopLogic drawing only; a library
   draws the part in its own look.
+
+The part `Card` is the exception: it is the root of the control it frames, not an atom placed by a
+site. Its `className` and `style` are those of the control and do lay out: they make the card a column
+of title bar, body and button bar, let it fill its container, and place it over the area it is
+maximized in. An implementation therefore sets no `display`, `position`, `flex`, `min-height`, size or
+padding on its root, clips its content with `overflow: clip` (a scroll container would be squeezed below
+its content in a column short of room), and draws the `children` as its direct children, in the same
+elements whatever prop changes, so that the content keeps its state (`MuiCardAdapter.tsx`).
 
 ## Adding a part (engine developers)
 

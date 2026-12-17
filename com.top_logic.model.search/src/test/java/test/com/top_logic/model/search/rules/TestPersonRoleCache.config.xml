@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<application>
+	<services>
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance use-person-role-cache="true"/>
+		</config>
+	</services>
+</application>

@@ -1,85 +1,58 @@
-import { React, useTLState, TLChild, FillBarrier, rootClassName } from 'tl-react-bridge';
-import type { TLCellProps, CardStateJson, ChildControlJson } from 'tl-react-bridge';
-import Card from '@mui/material/Card';
-import CardHeader from '@mui/material/CardHeader';
-import CardContent from '@mui/material/CardContent';
-import Stack from '@mui/material/Stack';
+import { React, ACTIVATABLE_CLASS, ACTIVATION_ACTION_CLASS } from 'tl-react-bridge';
+import type { CardPartProps } from 'tl-react-bridge';
+import Card, { cardClasses } from '@mui/material/Card';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 /** The elevation of an elevated card, the one MUI gives a card by default. */
 const ELEVATION = 1;
 
-/**
- * The card keeps the height of its content in a column that is short of room, as TLCard does,
- * instead of being squeezed below it.
- */
-const CARD_SX: SxProps<Theme> = { minHeight: 'min-content' };
+/** The elements around a repeated child: the item of a list, a column. */
+const ITEM_CLASSES = ['tl-item', 'tl-columns__column'];
 
-/** The title of the header: one size below the MUI default, the size of a card in a page. */
-const TITLE_VARIANT = 'subtitle1';
+/** The card as the content of a selected item. */
+const IN_SELECTED_ITEM = ITEM_CLASSES.map(name => `.${name}[aria-selected="true"] > &`).join(', ');
 
-/**
- * The space around the content per padding, in units of the MUI spacing; also below the content,
- * where `CardContent` would otherwise add space of its own.
- */
-const PADDING_SX: Record<CardStateJson.Padding, SxProps<Theme>> = {
-  default: { p: 2, '&:last-child': { pb: 2 } },
-  compact: { p: 1, '&:last-child': { pb: 1 } },
-  none: { p: 0, '&:last-child': { pb: 0 } },
-};
+/** An element a click opens, while the pointer is on it and its action is enabled. */
+const ACTIVATABLE_HOVER =
+  `.${ACTIVATABLE_CLASS}:has(> .${ACTIVATION_ACTION_CLASS}:not(:disabled, [aria-disabled="true"])):hover`;
+
+/** Anything inside a card, drawn by TopLogic or by MUI. */
+const WITHIN_CARD = `:is(.tl-card, .${cardClasses.root}) *`;
 
 /**
- * Renders the state of a TopLogic card (module name `TLCard`) with the MUI `Card`, `CardHeader`
- * and `CardContent`.
+ * What the card of the design system does beyond its look, and the MUI `Card` does not:
  *
- * <p>Mapping from the control state:</p>
- * <ul>
- * <li>variant `outlined` (default) → `variant="outlined"`; `elevated` → the elevation of an MUI
- *     card;</li>
- * <li>title → the title of the `CardHeader`; headerActions → its `action`, each rendered through
- *     {@link TLChild}; the header is shown while there is a title or an action;</li>
- * <li>padding → the padding of the `CardContent`: default → 2, compact → 1, none → 0 units of the
- *     MUI spacing;</li>
- * <li>child → the content, rendered through {@link TLChild} behind a {@link FillBarrier}, as in
- *     TLCard: the card grows with its content and does not take part in the fill contract;</li>
- * <li>hidden → nothing is rendered; the configured CSS class → className of the `Card`.</li>
- * </ul>
+ * - It clips its content without being a scroll container (MUI: `hidden`). A column short of room
+ *   therefore never squeezes the card below its content, unless the card fills (`tl-fill`).
+ * - In a selected item it lets the surface of the item through, which it covers completely.
+ * - The outermost card of an element a click opens shows the border of an interactive element while
+ *   the pointer is on that element.
  */
-const MuiCardAdapter: React.FC<TLCellProps> = ({ controlId }) => {
-  const state = useTLState<Partial<CardStateJson>>();
-
-  if (state.hidden === true) {
-    return null;
-  }
-
-  const title = state.title || undefined;
-  const headerActions: ChildControlJson[] = state.headerActions ?? [];
-  const hasHeader = title !== undefined || headerActions.length > 0;
-  const elevated = state.variant === 'elevated';
-
-  return (
-    <Card id={controlId} className={rootClassName(state)} sx={CARD_SX}
-      variant={elevated ? 'elevation' : 'outlined'} elevation={elevated ? ELEVATION : undefined}>
-      {hasHeader && (
-        <CardHeader
-          title={title}
-          slotProps={{ title: { variant: TITLE_VARIANT } }}
-          action={headerActions.length > 0
-            ? (
-              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                {headerActions.map(action => <TLChild key={action.controlId} control={action} />)}
-              </Stack>
-            )
-            : undefined}
-        />
-      )}
-      <CardContent sx={PADDING_SX[state.padding ?? 'default']}>
-        <FillBarrier>
-          <TLChild control={state.child} />
-        </FillBarrier>
-      </CardContent>
-    </Card>
-  );
+const CARD_SX: SxProps<Theme> = {
+  overflow: 'clip',
+  [IN_SELECTED_ITEM]: { background: 'inherit' },
+  [`${ACTIVATABLE_HOVER} &:not(${WITHIN_CARD})`]: { borderColor: 'var(--tl-border-interactive)' },
 };
+
+/**
+ * Draws the part `Card` ({@link CardPartProps}) with the MUI `Card`.
+ *
+ * <p>Mapping from the props: not elevated → `variant="outlined"`; elevated → `variant="elevation"`
+ * with the elevation of an MUI card; id, className, style, children and the passed-through attributes
+ * → the card. The level is not used: the surface of a MUI card is the paper of the theme wherever it
+ * lies.</p>
+ */
+const MuiCardAdapter: React.FC<CardPartProps> = ({
+  level: _level, elevated, children, ...attributes
+}) => (
+  <Card
+    variant={elevated ? 'elevation' : 'outlined'}
+    elevation={elevated ? ELEVATION : undefined}
+    sx={CARD_SX}
+    {...attributes}
+  >
+    {children}
+  </Card>
+);
 
 export default MuiCardAdapter;

@@ -24,7 +24,7 @@ test('Klassen ohne tl-Präfix oder gegen BEM sind Verstöße', () => {
   assert.equal(lint('.button { }', { known, file: 'x.css' }).length, 1);
   assert.equal(lint('.tlButton { }', { known, file: 'x.css' }).length, 1);
   assert.equal(lint('.tl-button__icon--big__x { }', { known, file: 'x.css' }).length, 1);
-  assert.deepEqual(lint('.tl-card__body--pad-default { }', { known, file: 'x.css' }), []);
+  assert.deepEqual(lint('.tl-overlay__layer--fill { }', { known, file: 'x.css' }), []);
 });
 
 test(':focus ohne -visible und outline: none sind Verstöße', () => {
@@ -198,7 +198,7 @@ test('ein Zustand als Element-Modifier ist ein Verstoß — auch Fehler und Warn
     assert.match(v[0], /Zustand als Element-Modifier/);
   }
   assert.deepEqual(lint('.tl-alert[data-tl-role="error"] { color: var(--tl-text-primary); }', { known, file: 'x.css' }), []);
-  assert.deepEqual(lint('.tl-card__body--pad-default { }', { known, file: 'x.css' }), []);
+  assert.deepEqual(lint('.tl-overlay__layer--fill { }', { known, file: 'x.css' }), []);
 });
 
 test('cursor: not-allowed ist ein Verstoß — Deaktiviert zeigt den gewöhnlichen Zeiger (skalen.md „Disabled“)', () => {
@@ -294,9 +294,9 @@ test('die Grundklassen aus base.css brauchen keinen Eintrag — die Ausnahme hä
 
 test('ein Element-Modifier ohne Eintrag ist ein Verstoß, mit Eintrag nicht (Punkt 11b)', () => {
   const only = (css) => lint(css, { known, file: 'x.css', base }).filter((m) => /Element-Modifier .* nicht entschieden/.test(m));
-  assert.equal(only('.tl-card__body--bogus { }').length, 1);
-  assert.equal(only('.tl-card__body--bogus { }\n.tl-card__body--bogus:hover { }').length, 1, 'einmal je Datei');
+  assert.equal(only('.tl-overlay__layer--bogus { }').length, 1);
+  assert.equal(only('.tl-overlay__layer--bogus { }\n.tl-overlay__layer--bogus:hover { }').length, 1, 'einmal je Datei');
   assert.equal(only('.tl-button__icon--large { }').length, 1, 'tl-button__icon hat keinen Modifier');
-  for (const c of ['tl-card__body--pad-default', 'tl-card__body--pad-compact', 'tl-overlay__layer--top-left', 'tl-table__cell--command'])
+  for (const c of ['tl-image-field__step--next', 'tl-overlay__layer--top-left', 'tl-table__cell--command'])
     assert.deepEqual(only(`.${c} { }`), [], c);
 });

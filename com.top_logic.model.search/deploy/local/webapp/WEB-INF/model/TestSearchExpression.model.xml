@@ -286,6 +286,9 @@
 								</storage-algorithm>
 							</annotations>
 						</property>
+
+						<!-- Stored attribute of type Expr, set from TL-Script with the source code of a function. -->
+						<property name="formula" type="tl.model.search:Expr" />
 					</attributes>
 				</class>
 

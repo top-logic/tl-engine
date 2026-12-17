@@ -9,6 +9,9 @@
 					<role name="TestScriptPathElement.Writer"/>
 					<role name="TestScriptPathElement.Viewer"/>
 					<role name="TestScriptPathElement.Owner"/>
+					<role name="TestScriptPathElement.Inspector"/>
+					<role name="TestScriptPathElement.Keeper"/>
+					<role name="TestScriptPathElement.Controller"/>
 				</roles>
 			</instance>
 		</config>
@@ -22,6 +25,7 @@
 		</config>
 		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
 			<instance>
+				<update-manager log-handler="test.com.top_logic.model.search.rules.RecordingLogHandler"/>
 				<role-rules>
 					<rules>
 						<rule
@@ -126,6 +130,94 @@
 						>
 							<path>
 								<step attribute="TestScriptPathElement:Assignment#plant"/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule
+							id="ZArea_Writer"
+							meta-element="TestScriptPathElement:ZArea"
+							role="TestScriptPathElement.Writer"
+						>
+							<path>
+								<step
+									attribute="TestScriptPathElement:ZAreaInstance#template"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule
+							id="Plant_Inspector"
+							inherit="true"
+							meta-element="TestScriptPathElement:Plant"
+							role="TestScriptPathElement.Inspector"
+							source-role="TestScriptPathElement.Owner"
+						>
+							<path>
+								<script-step>
+									<expr><![CDATA[plant -> all(`TestScriptPathElement:ZAreaInstance`)
+										.filter(instance -> $instance.get(`TestScriptPathElement:ZAreaInstance#template`).get(`TestScriptPathElement:Named#name`)
+											== $plant.get(`TestScriptPathElement:Named#name`))]]></expr>
+								</script-step>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule
+							id="ZArea_Inspector"
+							meta-element="TestScriptPathElement:ZArea"
+							role="TestScriptPathElement.Inspector"
+						>
+							<path>
+								<script-step>
+									<expr><![CDATA[area -> all(`TestScriptPathElement:Plant`)
+										.filter(plant -> $plant.get(`TestScriptPathElement:Named#name`) == $area.get(`TestScriptPathElement:Named#name`))]]></expr>
+								</script-step>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule
+							id="Assignment_Inspector"
+							meta-element="TestScriptPathElement:Assignment"
+							role="TestScriptPathElement.Inspector"
+						>
+							<path>
+								<step attribute="TestScriptPathElement:Assignment#area"/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule
+							id="Plants_Keeper"
+							meta-element="TestScriptPathElement:Plants"
+							role="TestScriptPathElement.Keeper"
+							source-role="TestScriptPathElement.Owner"
+						>
+							<path>
+								<script-step>
+									<expr><![CDATA[plants -> all(`TestScriptPathElement:ZAreaInstance`)
+										.filter(instance -> $instance.get(`TestScriptPathElement:Named#name`) == $plants.get(`TestScriptPathElement:Named#name`))]]></expr>
+								</script-step>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule
+							id="Plant_Keeper"
+							inherit="true"
+							meta-element="TestScriptPathElement:Plant"
+							role="TestScriptPathElement.Keeper"
+						>
+							<path>
+								<step
+									attribute="TestScriptPathElement:Plants#plants"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule
+							id="ZArea_Controller"
+							meta-element="TestScriptPathElement:ZArea"
+							role="TestScriptPathElement.Controller"
+							source-role="TestScriptPathElement.Keeper"
+						>
+							<path>
+								<script-step>
+									<expr><![CDATA[area -> all(`TestScriptPathElement:Plant`)
+										.filter(plant -> $plant.get(`TestScriptPathElement:Named#name`)
+											== $area.get(`TestScriptPathElement:Named#name`))]]></expr>
+								</script-step>
 							</path>
 						</inheritance-rule>
 					</rules>

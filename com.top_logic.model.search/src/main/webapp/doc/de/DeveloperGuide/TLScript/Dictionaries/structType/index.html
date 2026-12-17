@@ -1,6 +1,8 @@
 <h2>Syntax</h2>
 <pre>	<code>structType($key1, $key2, ..., $keyN)</code>
 </pre>
+<pre>	<code>structType($keys)</code>
+</pre>
 <h2>Beschreibung</h2>
 <p>Ein Wörterbuch-Typ erzeugt Wörterbücher mit vordefinierten Schlüsseln. Über einen Wörterbuch-Typ können mehrere Wörterbücher mit denselben Schlüsseln aber unterschiedlichen Werten erzeugt werden (siehe <a class="tlObject" data-custom="false" href="?page=newStruct&amp;uuid=50d6882e-2264-4047-bdf8-1a428e3acc1f">Wörterbuch-Erzeugung</a>).</p>
 <p>Die folgenden Ausdrücke sind äquivalent:</p>
@@ -11,6 +13,7 @@
   "two": 2,
   "three": 3
 }</code></pre>
+<p>Ist das einzige Argument eine Liste, sind ihre Elemente die Schlüssel, in der Reihenfolge der Liste. So kann ein Skript einen Wörterbuch-Typ erzeugen, dessen Schlüssel erst zur Laufzeit bekannt sind. Eine Menge wird nicht ausgepackt, da ihre Reihenfolge nicht festgelegt ist: Sie ist ein einzelner Schlüssel. Die Werte eines Wörterbuchs aus einem solchen Typ lassen sich ebenfalls als Liste angeben (siehe <a class="tlObject" data-custom="false" href="?page=newStruct&amp;uuid=50d6882e-2264-4047-bdf8-1a428e3acc1f">Wörterbuch-Erzeugung</a>).</p>
 <h2>Parameter</h2>
 <table class="tlDocTable">
  <thead>
@@ -26,7 +29,7 @@
   <tr>
    <td>key</td>
    <td>Zahl/Zeichenkette/Wahrheitswert/Fachobjekt/Menge</td>
-   <td>Ein Schlüssel des Wörterbuchs.</td>
+   <td>Ein Schlüssel des Wörterbuchs. Eine Liste als einziges Argument gibt die Schlüssel als ihre Elemente an.</td>
    <td>ja</td>
    <td></td>
   </tr>
@@ -46,3 +49,12 @@
 </pre>
 <p><span style="color:#3498db"><strong>Ausgabe:</strong></span> Hallo</p>
 <p>Erzeugt Wörterbücher für die verschiedenen Übersetzungen.</p>
+<h3>Schlüssel aus einer Liste</h3>
+<pre>	<code>{
+  keys = list("name", "size");
+  type = structType($keys);
+  $type.newStruct(list("Hallo", 5));
+}</code>
+</pre>
+<p><span style="color:#3498db"><strong>Ausgabe:</strong></span> Ein Wörterbuch mit dem Schlüssel <code class="hljs inlineCode">"name"</code> für den Wert <code class="hljs inlineCode">"Hallo"</code> und dem Schlüssel <code class="hljs inlineCode">"size"</code> für den Wert <code class="hljs inlineCode">5</code>.</p>
+<p>Die Schlüssel werden als Liste angegeben, die zur Laufzeit berechnet werden kann.</p>

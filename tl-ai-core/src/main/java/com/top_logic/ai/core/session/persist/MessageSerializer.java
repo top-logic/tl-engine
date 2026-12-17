@@ -200,10 +200,16 @@ public final class MessageSerializer {
 			dto.setType(CONTENT_IMAGE);
 			dto.setUrl(image.url());
 			dto.setMediaType(image.mediaType());
+			if (image.name() != null) {
+				dto.setName(image.name());
+			}
 		} else if (part instanceof PdfContent pdf) {
 			dto.setType(CONTENT_PDF);
 			dto.setData(pdf.data());
 			dto.setMediaType(pdf.mediaType());
+			if (pdf.name() != null) {
+				dto.setName(pdf.name());
+			}
 		} else if (part instanceof ToolReferenceContent reference) {
 			dto.setType(CONTENT_TOOL_REFERENCE);
 			dto.setToolName(reference.toolName());
@@ -229,9 +235,9 @@ public final class MessageSerializer {
 			case CONTENT_TOOL_CALL:
 				return new ToolCall(dto.getToolCallId(), dto.getToolName(), dto.getArguments());
 			case CONTENT_IMAGE:
-				return new ImageContent(dto.getUrl(), dto.getMediaType());
+				return new ImageContent(dto.getUrl(), dto.getMediaType(), dto.getName());
 			case CONTENT_PDF:
-				return new PdfContent(dto.getData(), dto.getMediaType());
+				return new PdfContent(dto.getData(), dto.getMediaType(), dto.getName());
 			case CONTENT_TOOL_REFERENCE:
 				return new ToolReferenceContent(dto.getToolName());
 			default:

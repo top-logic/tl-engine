@@ -67,10 +67,14 @@ public class AttributeRowSetBinding implements RowSetBinding {
 		return _part != null;
 	}
 
+	/**
+	 * The class the bound reference points to, {@code null} for an attribute that is no reference
+	 * and for a reference to the values of an enumeration, which are no objects of a class.
+	 */
 	@Override
 	public TLClass getRowType() {
-		if (_part instanceof TLReference reference) {
-			return (TLClass) reference.getType();
+		if (_part instanceof TLReference reference && reference.getType() instanceof TLClass rowType) {
+			return rowType;
 		}
 		return null;
 	}

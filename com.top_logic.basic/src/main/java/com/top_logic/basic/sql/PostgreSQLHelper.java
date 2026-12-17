@@ -350,6 +350,18 @@ public class PostgreSQLHelper extends DBHelper {
 		stmt.execute("ANALYZE " + tableRef(tableName));
 	}
 
+	/**
+	 * @implNote <code>CHAR_LENGTH</code> counts a supplementary character as one character in
+	 *           <i>PostgreSQL</i>, therefore the number of these characters is added. A regular
+	 *           expression cannot be evaluated with the case-insensitive collation of the string
+	 *           columns.
+	 */
+	@Override
+	public String fnStringLength(String expr) {
+		return "(CHAR_LENGTH(" + expr + ") + CHAR_LENGTH(REGEXP_REPLACE((" + expr
+			+ ") COLLATE \"C\", '[^\\U00010000-\\U0010FFFF]', '', 'g')))";
+	}
+
 	@Override
 	public String columnRef(String columnName) {
 		StringBuilder b = new StringBuilder(columnName.length() + 2);

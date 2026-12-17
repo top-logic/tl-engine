@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.knowledge.service.db2;
 
+import static com.top_logic.basic.db.sql.SQLFactory.*;
+
 import java.sql.SQLException;
 import java.util.Collections;
 import java.util.Map;
@@ -18,6 +20,7 @@ import test.com.top_logic.knowledge.wrap.SimpleWrapperFactoryTestScenario.CObj;
 
 import com.top_logic.basic.col.MapBuilder;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.sql.DBType;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.meta.MOReference.HistoryType;
 import com.top_logic.knowledge.event.ItemChange;
@@ -37,6 +40,7 @@ import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.DBKnowledgeAssociation;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.service.db2.diff.DiffEventReader;
@@ -49,6 +53,9 @@ import com.top_logic.knowledge.service.db2.diff.DiffEventReader;
  */
 @SuppressWarnings("javadoc")
 public class TestDiffEventReader extends AbstractDBKnowledgeBaseClusterTest {
+
+	/** Maximum length of a text in the regular text column. */
+	private static final int LIMIT = AbstractFlexDataManager.VARCHAR_DATA_ATTR_LEN;
 
 	/**
 	 * Tests a special case: In case touched types are determined using XRef-Table it may be that
@@ -146,6 +153,160 @@ public class TestDiffEventReader extends AbstractDBKnowledgeBaseClusterTest {
 			reverseReader.close();
 		}
 
+	}
+
+	/**
+	 * A change is reported, even if the database treats the old and the new text as equal, since
+	 * only the case or the number of trailing blanks differs.
+	 */
+	public void testTextChangeIgnoredByCollation() throws DataObjectException, SQLException {
+		String longText = "long text ".repeat(200);
+		Map<String, Object> r0Values = new MapBuilder<String, Object>()
+			.put(A1_NAME, "row text")
+			.put(A2_NAME, "blank")
+			.put("flexCase", "flex text")
+			.put("flexBlank", "blank")
+			.put("flexMaximum", "x".repeat(LIMIT))
+			.put("flexLong", longText)
+			.toMap();
+		Map<String, Object> r1Values = new MapBuilder<String, Object>()
+			.put(A1_NAME, "Row Text")
+			.put(A2_NAME, "blank ")
+			.put("flexCase", "Flex Text")
+			.put("flexBlank", "blank ")
+			.put("flexMaximum", "x".repeat(LIMIT - 1) + "X")
+			.put("flexLong", longText.toUpperCase())
+			.toMap();
+
+		KnowledgeObject b1;
+		Revision r0;
+		{
+			Transaction tx = begin();
+			b1 = newB("row text");
+			setValues(b1, r0Values);
+			b1.setAttributeValue("flexUnchanged", "Unchanged");
+			tx.commit();
+			r0 = tx.getCommitRevision();
+		}
+		Revision r1;
+		{
+			Transaction tx = begin();
+			setValues(b1, r1Values);
+			tx.commit();
+			r1 = tx.getCommitRevision();
+		}
+
+		assertSingleUpdate(b1, r0, r0Values, r1, r1Values);
+		assertSingleUpdate(b1, r1, r1Values, r0, r0Values);
+	}
+
+	/**
+	 * The change of a text is reported, if the old and the new text are stored in different columns
+	 * due to their length.
+	 */
+	public void testTextMovedToOtherColumn() throws DataObjectException, SQLException {
+		Map<String, Object> r0Values = new MapBuilder<String, Object>()
+			.put("growing", "x".repeat(LIMIT))
+			.put("shrinking", "y".repeat(LIMIT + 1))
+			.toMap();
+		Map<String, Object> r1Values = new MapBuilder<String, Object>()
+			.put("growing", "x".repeat(LIMIT + 1))
+			.put("shrinking", "y".repeat(LIMIT))
+			.toMap();
+
+		KnowledgeObject e1;
+		Revision r0;
+		{
+			Transaction tx = begin();
+			e1 = newE("e1");
+			setValues(e1, r0Values);
+			tx.commit();
+			r0 = tx.getCommitRevision();
+		}
+		Revision r1;
+		{
+			Transaction tx = begin();
+			setValues(e1, r1Values);
+			tx.commit();
+			r1 = tx.getCommitRevision();
+		}
+
+		assertSingleUpdate(e1, r0, r0Values, r1, r1Values);
+		assertSingleUpdate(e1, r1, r1Values, r0, r0Values);
+	}
+
+	/**
+	 * No change is reported for equal texts that are stored in different columns, e.g. because the
+	 * table had a smaller text column when one of them was stored.
+	 */
+	public void testEqualTextInOtherColumn() throws DataObjectException, SQLException {
+		String text = "Text ".repeat(60);
+
+		KnowledgeObject e1;
+		Revision r0;
+		{
+			Transaction tx = begin();
+			e1 = newE("e1");
+			e1.setAttributeValue("flex", text);
+			tx.commit();
+			r0 = tx.getCommitRevision();
+		}
+		{
+			Transaction tx = begin();
+			e1.setAttributeValue("flex", "other");
+			tx.commit();
+		}
+		Revision r1;
+		{
+			Transaction tx = begin();
+			e1.setAttributeValue("flex", text);
+			tx.commit();
+			r1 = tx.getCommitRevision();
+		}
+		int updated = FlexTextTables.execute(kb().getConnectionPool(),
+			update(table(AbstractFlexDataManager.FLEX_DATA_DB_NAME),
+				and(
+					eqSQL(column(AbstractFlexDataManager.IDENTIFIER_DBNAME), literalID(e1.getObjectName())),
+					eqSQL(column(AbstractFlexDataManager.ATTRIBUTE_DBNAME), literalString("flex")),
+					eqSQL(column(com.top_logic.dob.meta.BasicTypes.REV_MIN_DB_NAME), literalLong(r0.getCommitNumber()))),
+				columnNames(AbstractFlexDataManager.CLOB_DATA_DBNAME, AbstractFlexDataManager.VARCHAR_DATA_DBNAME,
+					AbstractFlexDataManager.DATA_TYPE_DBNAME),
+				expressions(column(AbstractFlexDataManager.VARCHAR_DATA_DBNAME), literalNull(DBType.STRING),
+					literal(DBType.INT, AbstractFlexDataManager.CLOB_TYPE))));
+		assertEquals(1, updated);
+
+		assertNoEvent(r0, r1);
+		assertNoEvent(r1, r0);
+	}
+
+	private static void setValues(KnowledgeObject item, Map<String, Object> values) throws DataObjectException {
+		for (Map.Entry<String, Object> entry : values.entrySet()) {
+			item.setAttributeValue(entry.getKey(), entry.getValue());
+		}
+	}
+
+	private void assertSingleUpdate(KnowledgeObject item, Revision sourceRev, Map<String, Object> oldValues,
+			Revision destRev, Map<String, Object> newValues) throws SQLException {
+		DiffEventReader reader = newDiffReader(sourceRev, destRev);
+		try {
+			ItemEvent event = reader.readEvent();
+			assertInstanceof(event, ItemUpdate.class);
+			assertEquals(getObjectID(item), event.getObjectId());
+			assertEquals(newValues, ((ItemUpdate) event).getValues());
+			assertEquals(oldValues, ((ItemUpdate) event).getOldValues());
+			assertNull(reader.readEvent());
+		} finally {
+			reader.close();
+		}
+	}
+
+	private void assertNoEvent(Revision sourceRev, Revision destRev) throws SQLException {
+		DiffEventReader reader = newDiffReader(sourceRev, destRev);
+		try {
+			assertNull(reader.readEvent());
+		} finally {
+			reader.close();
+		}
 	}
 
 	/**

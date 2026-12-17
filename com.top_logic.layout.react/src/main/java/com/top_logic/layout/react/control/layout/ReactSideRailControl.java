@@ -459,8 +459,9 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	}
 
 	/**
-	 * Handles a click on a strip icon: opens the rail with the section expanded, or closes it when the
-	 * section is shown already.
+	 * Handles a click on a strip icon: opens the rail with the section expanded. A click on the icon
+	 * of a section that is shown already collapses it, as a click on its header does; the rail stays
+	 * open. Only a section without header, which cannot be collapsed, closes the rail instead.
 	 */
 	@ReactCommandHandler(value = SHOW_SECTION_COMMAND, params = @ReactParam(name = NAME_ARG, type = "string",
 		required = true, description = "Name of the section whose strip icon was clicked."))
@@ -470,7 +471,11 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 			return;
 		}
 		if (isDisplayed(name)) {
-			setOpen(false);
+			if (_sections.get(name).headless()) {
+				setOpen(false);
+			} else {
+				setExpanded(name, false);
+			}
 			return;
 		}
 		setExpanded(name, true);

@@ -51,6 +51,9 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	/** @see #getMediaType() */
 	public static final String MEDIA_TYPE__PROP = "mediaType";
 
+	/** @see #getName() */
+	public static final String NAME__PROP = "name";
+
 	private String _type = "";
 
 	private String _text = "";
@@ -74,6 +77,8 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	private String _data = "";
 
 	private String _mediaType = "";
+
+	private String _name = "";
 
 	/**
 	 * Creates a {@link PersistedContent} instance.
@@ -336,6 +341,26 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 		_mediaType = value;
 	}
 
+	/**
+	 * The file name, for image and PDF content. Empty when it is not known.
+	 */
+	public final String getName() {
+		return _name;
+	}
+
+	/**
+	 * @see #getName()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.PersistedContent setName(String value) {
+		internalSetName(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getName()} without chain call utility. */
+	protected final void internalSetName(String value) {
+		_name = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return PERSISTED_CONTENT__TYPE;
@@ -355,7 +380,8 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			ARGUMENTS__PROP, 
 			URL__PROP, 
 			DATA__PROP, 
-			MEDIA_TYPE__PROP);
+			MEDIA_TYPE__PROP, 
+			NAME__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -392,6 +418,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case URL__PROP: return getUrl();
 			case DATA__PROP: return getData();
 			case MEDIA_TYPE__PROP: return getMediaType();
+			case NAME__PROP: return getName();
 			default: return null;
 		}
 	}
@@ -411,6 +438,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case URL__PROP: internalSetUrl((String) value); break;
 			case DATA__PROP: internalSetData((String) value); break;
 			case MEDIA_TYPE__PROP: internalSetMediaType((String) value); break;
+			case NAME__PROP: internalSetName((String) value); break;
 		}
 	}
 
@@ -453,6 +481,8 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 		out.value(getData());
 		out.name(MEDIA_TYPE__PROP);
 		out.value(getMediaType());
+		out.name(NAME__PROP);
+		out.value(getName());
 	}
 
 	@Override
@@ -470,6 +500,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case URL__PROP: setUrl(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case DATA__PROP: setData(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case MEDIA_TYPE__PROP: setMediaType(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case NAME__PROP: setName(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

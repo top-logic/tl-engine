@@ -64,6 +64,10 @@ A package whose code ends up in the bundle therefore belongs to the `dependencie
 `workingDirectory` as for the `frontend-maven-plugin`; a second `package.json` needs a second execution
 with its own `listName`.
 
+The `package.json` needs a `version`, because `npm sbom`, which the goal runs, fails without one (`Purl can
+only be generated for "version" types`). The number has no meaning for a package that is never published: use
+`0.0.0` and leave it unchanged. The versions of the libraries listed come from the installed packages.
+
 ### Scripts compiled with GWT
 
 A module compiled with the `gwt-maven-plugin` adds the goal `gwt-libraries` in the same way. It reads the

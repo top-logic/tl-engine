@@ -131,7 +131,7 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 	 *        The user logging in to the session.
 	 */
 	public void dropWindowsOfOtherUsers(TLSessionContext session, Person user) {
-		for (SubsessionHandler window : new ArrayList<>(getWindows())) {
+		for (SubsessionHandler window : new ArrayList<>(getHandlers())) {
 			String windowName = getID(window);
 			TLSubSessionContext subSession = session.getSubSession(windowName);
 			if (subSession == null || user.equals(subSession.getPerson())) {

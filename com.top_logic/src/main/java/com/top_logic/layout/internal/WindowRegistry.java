@@ -330,9 +330,9 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 	}
 
 	/**
-	 * The registered windows.
+	 * The handlers of the registered windows.
 	 */
-	protected Collection<W> getWindows() {
+	protected Collection<W> getHandlers() {
 		return Collections.unmodifiableCollection(_windowHandlers.values());
 	}
 
@@ -386,7 +386,7 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 
 	@Override
 	public Collection<? extends ContentHandler> inspectSubHandlers() {
-		return getWindows();
+		return getHandlers();
 	}
 
 	@Override

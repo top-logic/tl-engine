@@ -308,9 +308,9 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 	 * Ends the current (anonymous) session and sends the browser to the given external login.
 	 * 
 	 * <p>
-	 * A login within the current session would only exchange its user and keep the user interface
-	 * that has been built for the anonymous user. Navigating back from the external login opens the
-	 * {@link #setReturnTo(String) page to return to} in a session of its own.
+	 * The anonymous session has no further use: the browser gets another one for the external login.
+	 * Navigating back from the external login opens the {@link #setReturnTo(String) page to return to}
+	 * in a session of its own.
 	 * </p>
 	 */
 	private HandlerResult startExternalLogin(DisplayContext context, LoginMethod method) {

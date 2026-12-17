@@ -36,10 +36,10 @@ public interface LoginHook {
 	 * Handles a link that is opened in a window whose {@link MainLayout} is already initialized.
 	 * 
 	 * <p>
-	 * The window keeps its state and its user, who may be logged in or anonymous. A hook that displays the target of the link itself sets
-	 * {@link SubsessionHandler#BOOKMARK_HANDLED}. The link is then neither resolved as bookmark, nor
-	 * does it require a login. The link of a window being opened is handled by
-	 * {@link #handleLogin(MainLayout, Runnable)} instead.
+	 * The window keeps its state and its user, who may be logged in or anonymous. A hook that displays
+	 * the target of the link itself sets {@link SubsessionHandler#BOOKMARK_HANDLED}. The link is then
+	 * neither resolved as bookmark, nor does it require a login. The link of a window being opened is
+	 * handled by {@link #handleLogin(MainLayout, Runnable)} instead.
 	 * </p>
 	 * 
 	 * <p>

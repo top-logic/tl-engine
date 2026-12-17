@@ -1,5 +1,6 @@
 {
   "name": "nunjucks-template-build",
+  "version": "8.1.0",
   "private": true,
 
   "scripts": {

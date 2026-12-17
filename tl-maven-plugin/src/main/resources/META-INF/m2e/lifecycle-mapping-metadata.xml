@@ -15,6 +15,7 @@
 					<goal>generate-java</goal>
 					<goal>translate-help</goal>
 					<goal>npm-libraries</goal>
+					<goal>dependency-report</goal>
 				</goals>
 			</pluginExecutionFilter>
 			<action>

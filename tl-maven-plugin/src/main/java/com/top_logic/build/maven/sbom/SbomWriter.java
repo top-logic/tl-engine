@@ -89,8 +89,7 @@ public class SbomWriter {
 	 */
 	private static Component identified(Library library) {
 		Component component = library.getComponent();
-		String purl = component.getPurl();
-		component.setBomRef(Library.isBlank(purl) ? library.getCoordinates() : purl);
+		component.setBomRef(library.getReference());
 		return component;
 	}
 

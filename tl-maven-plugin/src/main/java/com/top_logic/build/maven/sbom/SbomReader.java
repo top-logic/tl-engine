@@ -166,7 +166,14 @@ public class SbomReader {
 		return bom;
 	}
 
-	private static LibraryList createList(Bom bom, String source) throws IOException {
+	/**
+	 * The libraries of the given document with their relations.
+	 *
+	 * @param source
+	 *        Description of the origin of the document for messages.
+	 * @see #readModule(File)
+	 */
+	public static LibraryList createList(Bom bom, String source) throws IOException {
 		List<Component> components = new ArrayList<>();
 		Map<String, Component> byRef = new HashMap<>();
 		Map<Component, List<Component>> dependencies = new IdentityHashMap<>();
@@ -195,7 +202,7 @@ public class SbomReader {
 				}
 			}
 		}
-		return new LibraryList(components, direct, dependencies);
+		return new LibraryList(components, direct, dependencies, NpmPackages.isCreatedByNpm(bom));
 	}
 
 	private static void addComponents(List<Component> result, Map<String, Component> byRef,
@@ -217,6 +224,7 @@ public class SbomReader {
 				// Another occurrence of the same library, e.g. a package installed in several places.
 				continue;
 			}
+			NpmAuthors.adjust(component);
 			List<Component> nested = component.getComponents();
 			component.setComponents(null);
 			result.add(component);

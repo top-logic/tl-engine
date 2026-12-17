@@ -11,19 +11,14 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Objects;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.apache.maven.model.Contributor;
 import org.apache.maven.model.Model;
 import org.apache.maven.model.Organization;
 import org.cyclonedx.model.Component;
-import org.cyclonedx.model.ExternalReference;
 import org.cyclonedx.model.License;
 import org.cyclonedx.model.LicenseChoice;
 import org.cyclonedx.model.LicenseItem;
-import org.cyclonedx.model.OrganizationalContact;
 import org.cyclonedx.model.OrganizationalEntity;
 import org.cyclonedx.model.Property;
 
@@ -103,9 +98,6 @@ public class VersionInfoWriter {
 	/** {@link #VERSION} or name of a license that cannot be determined. */
 	public static final String UNKNOWN = "unknown";
 
-	/** Prefix of the address of a Git repository that is accessed with the protocol following it. */
-	private static final String GIT_PROTOCOL_PREFIX = "git+";
-
 	/**
 	 * Writes the version information to the given file.
 	 *
@@ -175,7 +167,7 @@ public class VersionInfoWriter {
 			writeLibraryName(json, component, purl);
 		}
 		writeString(json, DESCRIPTION, component.getDescription());
-		writeString(json, URL, homepage(component));
+		writeString(json, URL, Library.getWebsite(component));
 		writeManufacturer(json, component);
 		writeLicenses(json, licenses(component));
 	}
@@ -210,62 +202,14 @@ public class VersionInfoWriter {
 		writeString(json, GROUP_ID, group);
 		writeString(json, ARTIFACT_ID, localName);
 		writeString(json, VERSION, version(component));
-		writeString(json, NAME, fullName(component));
-	}
-
-	/**
-	 * The name of the given library with its group, which is part of the name in some lists.
-	 */
-	private static String fullName(Component component) {
-		String group = component.getGroup();
-		String name = component.getName();
-		if (Library.isBlank(group) || name.startsWith(group + "/")) {
-			return name;
-		}
-		return group + "/" + name;
-	}
-
-	private static String homepage(Component component) {
-		String website = reference(component, ExternalReference.Type.WEBSITE);
-		if (website != null) {
-			return website;
-		}
-		String repository = reference(component, ExternalReference.Type.VCS);
-		if (repository != null && repository.startsWith(GIT_PROTOCOL_PREFIX)) {
-			return repository.substring(GIT_PROTOCOL_PREFIX.length());
-		}
-		return repository;
-	}
-
-	private static String reference(Component component, ExternalReference.Type type) {
-		List<ExternalReference> references = component.getExternalReferences();
-		if (references == null) {
-			return null;
-		}
-		return references.stream()
-			.filter(reference -> reference.getType() == type)
-			.map(ExternalReference::getUrl)
-			.filter(url -> !Library.isBlank(url))
-			.findFirst()
-			.orElse(null);
+		writeString(json, NAME, Library.getFullName(component));
 	}
 
 	private void writeManufacturer(JsonWriter json, Component component) throws IOException {
-		for (OrganizationalEntity entity : new OrganizationalEntity[] { component.getManufacturer(),
-			component.getSupplier() }) {
-			if (entity != null && !Library.isBlank(entity.getName())) {
-				List<String> urls = entity.getUrls();
-				writeOrganization(json, entity.getName(), urls == null || urls.isEmpty() ? null : urls.get(0));
-				return;
-			}
-		}
-
-		String name = Stream.of(component.getPublisher(), component.getAuthor(), authors(component))
-			.filter(value -> !Library.isBlank(value))
-			.findFirst()
-			.orElse(null);
-		if (name != null) {
-			writeOrganization(json, name, null);
+		OrganizationalEntity manufacturer = Library.getManufacturer(component);
+		if (manufacturer != null) {
+			List<String> urls = manufacturer.getUrls();
+			writeOrganization(json, manufacturer.getName(), urls == null || urls.isEmpty() ? null : urls.get(0));
 		} else if (Library.isBlank(namespace(component))) {
 			// Without an organization, the group identifier is displayed as such. The type of a
 			// package URL is none.
@@ -276,17 +220,6 @@ public class VersionInfoWriter {
 	private static String namespace(Component component) {
 		PackageURL purl = PackageUrls.parse(component.getPurl());
 		return purl != null ? purl.getNamespace() : component.getGroup();
-	}
-
-	private static String authors(Component component) {
-		List<OrganizationalContact> authors = component.getAuthors();
-		if (authors == null) {
-			return null;
-		}
-		return authors.stream()
-			.map(OrganizationalContact::getName)
-			.filter(Objects::nonNull)
-			.collect(Collectors.joining(", "));
 	}
 
 	private void writeLicenses(JsonWriter json, LicenseChoice licenses) throws IOException {

@@ -30,6 +30,8 @@ public class LibraryList {
 
 	private final Map<Component, List<Component>> _dependencies;
 
+	private final boolean _createdByNpm;
+
 	/**
 	 * Creates a {@link LibraryList}.
 	 *
@@ -39,8 +41,12 @@ public class LibraryList {
 	 *        The libraries the list declares as direct dependencies of the module.
 	 * @param dependencies
 	 *        The dependencies between the libraries, by object identity of the dependent one.
+	 * @param createdByNpm
+	 *        See {@link #isCreatedByNpm()}.
 	 */
-	LibraryList(List<Component> components, List<Component> roots, Map<Component, List<Component>> dependencies) {
+	LibraryList(List<Component> components, List<Component> roots, Map<Component, List<Component>> dependencies,
+			boolean createdByNpm) {
+		_createdByNpm = createdByNpm;
 		_components = components;
 		_dependencies = dependencies;
 		_direct = connect(roots);
@@ -85,6 +91,14 @@ public class LibraryList {
 	 */
 	public List<Component> getComponents() {
 		return _components;
+	}
+
+	/**
+	 * Whether the list contains the packages npm has installed. Otherwise, it is a hand-maintained list
+	 * of third-party code in the sources of the module.
+	 */
+	public boolean isCreatedByNpm() {
+		return _createdByNpm;
 	}
 
 	/**

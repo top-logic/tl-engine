@@ -24,6 +24,7 @@ import org.cyclonedx.model.Bom;
 import org.cyclonedx.model.Component;
 import org.cyclonedx.model.Dependency;
 import org.cyclonedx.model.ExternalReference;
+import org.cyclonedx.model.Metadata;
 import org.cyclonedx.model.Property;
 
 /**
@@ -67,6 +68,9 @@ public class NpmPackages {
 	private static final List<String> SBOM_ARGUMENTS = List.of("sbom", "--sbom-format", "cyclonedx",
 		"--include", "dev", "--include", "optional", "--include", "peer");
 
+	/** Vendor npm notes for itself in the tools that created a document. */
+	private static final String NPM_VENDOR = "npm";
+
 	private static final String LOCAL_FILE_SCHEME = "file";
 
 	private final Bom _bom;
@@ -79,6 +83,17 @@ public class NpmPackages {
 	 */
 	NpmPackages(Bom bom) {
 		_bom = bom;
+		getPackages().forEach(NpmAuthors::adjust);
+	}
+
+	/**
+	 * Whether the given document names npm as the tool that created it.
+	 */
+	@SuppressWarnings("deprecation") // The only form of the version of the specification npm uses.
+	static boolean isCreatedByNpm(Bom bom) {
+		Metadata metadata = bom.getMetadata();
+		return metadata != null && metadata.getTools() != null
+			&& metadata.getTools().stream().anyMatch(tool -> NPM_VENDOR.equals(tool.getVendor()));
 	}
 
 	/**
@@ -170,11 +185,25 @@ public class NpmPackages {
 		_bom.setDependencies(dependencies);
 	}
 
+	/**
+	 * Whether there are packages that are not only installed for the development.
+	 */
+	public boolean hasRuntimePackages() {
+		return getPackages().stream().anyMatch(component -> !isDevelopment(component));
+	}
+
 	private static boolean isDevelopment(Component component) {
 		List<Property> properties = component.getProperties();
 		return properties != null && properties.stream()
 			.anyMatch(property -> DEVELOPMENT_PROPERTY.equals(property.getName())
 				&& Boolean.parseBoolean(property.getValue()));
+	}
+
+	/**
+	 * The packages with the dependencies between them.
+	 */
+	public LibraryList toList() throws IOException {
+		return SbomReader.createList(_bom, NPM_VENDOR);
 	}
 
 	/**

@@ -7,9 +7,14 @@ package com.top_logic.build.maven.sbom;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.apache.maven.artifact.Artifact;
+import org.apache.maven.model.Developer;
 import org.apache.maven.model.License;
 import org.apache.maven.model.Model;
 import org.apache.maven.model.Organization;
@@ -18,6 +23,8 @@ import org.cyclonedx.model.Component;
 import org.cyclonedx.model.ExternalReference;
 import org.cyclonedx.model.Hash;
 import org.cyclonedx.model.LicenseChoice;
+import org.cyclonedx.model.OrganizationalContact;
+import org.cyclonedx.model.OrganizationalEntity;
 import org.cyclonedx.model.Property;
 import org.cyclonedx.util.BomUtils;
 
@@ -48,6 +55,9 @@ public class Library {
 	 */
 	public static final String UNDETERMINED_PROPERTY = "toplogic:undetermined";
 
+	/** Prefix of the address of a Git repository that is accessed with the protocol following it. */
+	private static final String GIT_PROTOCOL_PREFIX = "git+";
+
 	/** Separator between a package URL and the path of a part of the package. */
 	private static final String SUBPATH_SEPARATOR = "#";
 
@@ -72,6 +82,16 @@ public class Library {
 	 */
 	public static Library ofApplication(Model model) {
 		Component component = createComponent(Component.Type.APPLICATION, model.getGroupId(), model.getArtifactId(),
+			model.getVersion(), PackageUrls.maven(model.getGroupId(), model.getArtifactId(), model.getVersion()));
+		describe(component, model);
+		return new Library(component, model);
+	}
+
+	/**
+	 * The module with the given project model that is part of the project described.
+	 */
+	public static Library ofModule(Model model) {
+		Component component = createComponent(Component.Type.LIBRARY, model.getGroupId(), model.getArtifactId(),
 			model.getVersion(), PackageUrls.maven(model.getGroupId(), model.getArtifactId(), model.getVersion()));
 		describe(component, model);
 		return new Library(component, model);
@@ -114,6 +134,9 @@ public class Library {
 		if (organization != null) {
 			component.setPublisher(organization.getName());
 		}
+		if (isBlank(component.getPublisher())) {
+			addAuthors(component, model);
+		}
 		addReference(component, ExternalReference.Type.WEBSITE, model.getUrl());
 		Scm scm = model.getScm();
 		if (scm != null) {
@@ -125,6 +148,24 @@ public class Library {
 				addLicense(licenses, license);
 			}
 			component.setLicenses(licenses);
+		}
+	}
+
+	/**
+	 * Names the developers of a library that names no organization.
+	 */
+	private static void addAuthors(Component component, Model model) {
+		List<OrganizationalContact> authors = new ArrayList<>();
+		for (Developer developer : model.getDevelopers()) {
+			String name = isBlank(developer.getName()) ? developer.getOrganization() : developer.getName();
+			if (!isBlank(name)) {
+				OrganizationalContact author = new OrganizationalContact();
+				author.setName(name.trim());
+				authors.add(author);
+			}
+		}
+		if (!authors.isEmpty()) {
+			component.setAuthors(authors);
 		}
 	}
 
@@ -155,7 +196,10 @@ public class Library {
 		licenses.addLicense(result);
 	}
 
-	static boolean isBlank(String value) {
+	/**
+	 * Whether the given value is <code>null</code> or has no visible characters.
+	 */
+	public static boolean isBlank(String value) {
 		return value == null || value.isBlank();
 	}
 
@@ -192,17 +236,26 @@ public class Library {
 	}
 
 	/**
+	 * The identifier of the library that is unique within a bill of materials: its package URL, or the
+	 * {@link #getCoordinates() coordinates} of a library without package URL.
+	 */
+	public String getReference() {
+		String purl = _component.getPurl();
+		return isBlank(purl) ? getCoordinates() : purl;
+	}
+
+	/**
 	 * What could not be determined about the given component ({@link #UNDETERMINED_PROPERTY}),
 	 * <code>null</code> if nothing is noted.
 	 */
-	static String getUndetermined(Component component) {
+	public static String getUndetermined(Component component) {
 		return property(component.getProperties(), UNDETERMINED_PROPERTY);
 	}
 
 	/**
 	 * Whether at least one license of the given component is known.
 	 */
-	static boolean hasLicense(Component component) {
+	public static boolean hasLicense(Component component) {
 		LicenseChoice licenses = component.getLicenses();
 		return licenses != null && licenses.getItems() != null && !licenses.getItems().isEmpty();
 	}
@@ -210,7 +263,7 @@ public class Library {
 	/**
 	 * The value of the first property with the given name, <code>null</code> if there is none.
 	 */
-	static String property(List<Property> properties, String name) {
+	public static String property(List<Property> properties, String name) {
 		if (properties == null) {
 			return null;
 		}
@@ -219,6 +272,86 @@ public class Library {
 			.map(Property::getValue)
 			.findFirst()
 			.orElse(null);
+	}
+
+	/**
+	 * The name of the given component with its group, which is part of the name in some lists.
+	 */
+	public static String getFullName(Component component) {
+		String group = component.getGroup();
+		String name = component.getName();
+		if (isBlank(group) || name.startsWith(group + "/")) {
+			return name;
+		}
+		return group + "/" + name;
+	}
+
+	/**
+	 * The address of the website of the given component, or of its source code if it names no
+	 * website. <code>null</code>, if there is neither.
+	 */
+	public static String getWebsite(Component component) {
+		String website = reference(component, ExternalReference.Type.WEBSITE);
+		if (website != null) {
+			return website;
+		}
+		String repository = reference(component, ExternalReference.Type.VCS);
+		if (repository != null && repository.startsWith(GIT_PROTOCOL_PREFIX)) {
+			return repository.substring(GIT_PROTOCOL_PREFIX.length());
+		}
+		return repository;
+	}
+
+	private static String reference(Component component, ExternalReference.Type type) {
+		List<ExternalReference> references = component.getExternalReferences();
+		if (references == null) {
+			return null;
+		}
+		return references.stream()
+			.filter(reference -> reference.getType() == type)
+			.map(ExternalReference::getUrl)
+			.filter(url -> !isBlank(url))
+			.findFirst()
+			.orElse(null);
+	}
+
+	/**
+	 * The organization or person that made the given component, with its name and at most one address.
+	 * <code>null</code>, if the component names none.
+	 */
+	public static OrganizationalEntity getManufacturer(Component component) {
+		for (OrganizationalEntity entity : new OrganizationalEntity[] { component.getManufacturer(),
+			component.getSupplier() }) {
+			if (entity != null && !isBlank(entity.getName())) {
+				List<String> urls = entity.getUrls();
+				return manufacturer(entity.getName(), urls == null || urls.isEmpty() ? null : urls.get(0));
+			}
+		}
+		return Stream.of(component.getPublisher(), component.getAuthor(), authors(component))
+			.filter(value -> !isBlank(value))
+			.findFirst()
+			.map(name -> manufacturer(name, null))
+			.orElse(null);
+	}
+
+	static OrganizationalEntity manufacturer(String name, String url) {
+		OrganizationalEntity result = new OrganizationalEntity();
+		result.setName(name);
+		if (url != null) {
+			result.setUrls(List.of(url));
+		}
+		return result;
+	}
+
+	private static String authors(Component component) {
+		List<OrganizationalContact> authors = component.getAuthors();
+		if (authors == null) {
+			return null;
+		}
+		return authors.stream()
+			.map(OrganizationalContact::getName)
+			.filter(Objects::nonNull)
+			.collect(Collectors.joining(", "));
 	}
 
 	private static String nonNull(String value) {

@@ -46,6 +46,7 @@ Das Control ist `TLPanel` (`ReactPanelControl`).
 |---|---|
 | `tl-panel` | immer |
 | `tl-titlebar` | der Kopf, wenn er etwas trägt |
+| `id` an `tl-titlebar__title` (`<id>-title`) und `tl-titlebar__content` (`<id>-title-content`) | immer; der Titel, ohne ihn der freie Inhalt daneben, benennt das Element um das Panel, das keinen eigenen Namen hat (eine Kachel, `dashboard.contract.md`); `tl-titlebar__trailing` gehört nie zum Namen |
 | `tl-titlebar__buttons` | um die Kopfknöpfe; Minimieren trägt `aria-expanded` (zu = minimiert) und, solange offen, `aria-controls` auf den Körper |
 | `tl-panel__body` | der Körper, mit `id` |
 | `tl-panel__explained` | Zeile um den Körper eines Panels ohne Titel mit Erklärung, ohne Kopf auch um das Info-Icon |

@@ -9,6 +9,7 @@ import { getApiBase, setMountContext } from './page-context';
 import { createScope, registerScope, addBinding, pageScope, isCompositionKey, type GestureHandler, type KeyboardScope } from './keyboard-dispatcher';
 import { pushTrap, firstFocusable } from './focus-trap';
 import { FOCUS_STATE, useFocusRequest } from './focus-request';
+import { DisplayedRegion } from './displayed';
 import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, parseResponse, registerPendingFlush, unregisterPendingFlush } from './command-channel';
 import type { CommandArguments, CommandOptions, CommandResponse } from './command-channel';
 import type { ChildControlJson } from '../state/control-state';
@@ -382,7 +383,8 @@ export function mount(
     return React.createElement(
       TLControlContext.Provider,
       { value: { controlId, windowName: resolvedWindowName, store } },
-      React.createElement(Component, { controlId, state })
+      React.createElement(DisplayedRegion, { displayed: state.hidden !== true },
+        React.createElement(Component, { controlId, state }))
     );
   };
 

@@ -5,6 +5,7 @@ import type { ChildControlJson } from '../state/control-state';
 import { adoptChildDescriptor, applyChildDescriptor, createChildContext, unmount, TLControlContext } from './tl-react-bridge';
 import type { TLControlContextValue } from './tl-react-bridge';
 import { FOCUS_STATE, useFocusRequest } from './focus-request';
+import { DisplayedRegion } from './displayed';
 
 /**
  * Descriptor for a server-defined child control, as sent in the parent's state: a
@@ -195,7 +196,9 @@ const TLChild: React.FC<{ control: unknown }> = ({ control }) => {
   return (
     <TLControlContext.Provider value={childCtx}>
       <ChildErrorBoundary controlId={descriptor.controlId} resetKey={liveState}>
-        <Component controlId={descriptor.controlId} state={liveState} />
+        <DisplayedRegion displayed={liveState.hidden !== true}>
+          <Component controlId={descriptor.controlId} state={liveState} />
+        </DisplayedRegion>
       </ChildErrorBoundary>
     </TLControlContext.Provider>
   );

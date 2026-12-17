@@ -382,6 +382,11 @@ export function FillBarrier({ children }: { children?: RealReact.ReactNode }) {
   return RealReact.createElement(RealReact.Fragment, null, children)
 }
 
+/** Tells the content whether it is displayed, which nothing in a test asks for: renders the children as they are. */
+export function DisplayedRegion({ children }: { displayed: boolean; children?: RealReact.ReactNode }) {
+  return RealReact.createElement(RealReact.Fragment, null, children)
+}
+
 /** A child control as a marker element: what it is, not what it would render. */
 export function TLChild({ control }: { control: unknown }) {
   const descriptor = (control ?? {}) as { controlId?: string; module?: string }

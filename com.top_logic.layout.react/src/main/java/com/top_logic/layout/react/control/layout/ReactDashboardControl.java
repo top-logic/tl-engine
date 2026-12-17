@@ -106,9 +106,19 @@ public class ReactDashboardControl extends ReactControl {
 	 * @param label
 	 *        The name the action is offered under - what the tile is announced as - while the
 	 *        {@link CommandModel#getLabel() model's own label} is empty. {@code null} for none.
+	 * @param namedByContent
+	 *        Whether the given label does not name what the tile shows. The tile is then announced by
+	 *        the label together with the title its content displays, see
+	 *        {@link ItemAction#namedByContent()}. Without effect while the model has a label of its own.
 	 */
-	public record TileAction(CommandModel model, String label) {
-		// Pure data.
+	public record TileAction(CommandModel model, String label, boolean namedByContent) {
+
+		/**
+		 * Creates a {@link TileAction} whose label names the tile.
+		 */
+		public TileAction(CommandModel model, String label) {
+			this(model, label, false);
+		}
 	}
 
 	/**
@@ -202,12 +212,11 @@ public class ReactDashboardControl extends ReactControl {
 		}
 
 		/**
-		 * Sets the name the tile is announced under while it is moved in the edit mode: the title
-		 * it displays.
+		 * Sets the name the tile is announced under while it is moved in the edit mode.
 		 *
 		 * @param label
-		 *        The name of the tile, {@code null} for a tile without a title, which is then
-		 *        announced by its position.
+		 *        The name of the tile, {@code null} for none: the tile is then announced by the title
+		 *        its content displays, or by its position where the content displays none.
 		 * @return This instance for fluent chaining.
 		 */
 		public Tile withLabel(String label) {
@@ -347,8 +356,9 @@ public class ReactDashboardControl extends ReactControl {
 			return null;
 		}
 		String label = model.getLabel();
-		return new ItemAction(label == null || label.isEmpty() ? action.label() : label, !model.isExecutable(),
-			model.getTooltip()).toState();
+		boolean unlabeled = label == null || label.isEmpty();
+		return new ItemAction(unlabeled ? action.label() : label, !model.isExecutable(), model.getTooltip(),
+			unlabeled && action.namedByContent()).toState();
 	}
 
 	/**

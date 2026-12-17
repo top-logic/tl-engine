@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, TLChild, rootClassName, TOOLTIP_ATTR, FieldLabelContext, fieldLabel,
   focusFieldInput, ThemeIcon, useFormLayout, usePart, FieldExplanation, explanationTooltip, CompactFieldMessages,
-  useFocusAfterRemove, firstFocusable, useDiscardInput,
+  useFocusAfterRemove, firstFocusable, useDiscardInput, DisplayedRegion,
 } from 'tl-react-bridge';
 import type { TLCellProps, FormFieldStateJson } from 'tl-react-bridge';
 
@@ -182,7 +182,9 @@ const TLFormField: React.FC<TLCellProps> = ({ controlId }) => {
         + (resetLabel !== null ? ' tl-form-field__input--resettable' : '')
         + (showInfo ? ' tl-form-field__input--explained' : '')}>
         <FieldLabelContext.Provider value={association}>
-          <TLChild control={field} />
+          <DisplayedRegion displayed={visible}>
+            <TLChild control={field} />
+          </DisplayedRegion>
         </FieldLabelContext.Provider>
         {resetLabel !== null && (
           <Button label={resetLabel} image={RESET_ICON} display="icon-only" appearance="ghost" small

@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, TLChild, useI18N, rootClassName, usePart, ButtonDefaults } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, TLChild, useI18N, rootClassName, usePart, ButtonDefaults, DisplayedRegion } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
 const { useCallback } = React;
@@ -85,9 +85,11 @@ const TLFormGroup: React.FC<TLCellProps> = ({ controlId }) => {
         </div>
       )}
       <div id={bodyId} className="tl-form-group__body" hidden={collapsed}>
-        {children.map((child, i) => (
-          <TLChild key={i} control={child} />
-        ))}
+        <DisplayedRegion displayed={!collapsed}>
+          {children.map((child, i) => (
+            <TLChild key={i} control={child} />
+          ))}
+        </DisplayedRegion>
       </div>
     </div>
   );

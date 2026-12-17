@@ -1,5 +1,6 @@
 import {
   React, useTLState, TLChild, useFillHost, FillProvider, rootClassName, useKeyedTransition, scrollingAncestor,
+  DisplayedRegion,
 } from 'tl-react-bridge';
 import type { TLCellProps, ChildDescriptor } from 'tl-react-bridge';
 
@@ -27,7 +28,9 @@ const TileFrame: React.FC<{
   return (
     <FillProvider host={fillHost}>
       <div className={className} data-tl-state={covered ? 'covered' : undefined} ref={wrapperRef}>
-        <TLChild control={frame} />
+        <DisplayedRegion displayed={!covered}>
+          <TLChild control={frame} />
+        </DisplayedRegion>
       </div>
     </FillProvider>
   );

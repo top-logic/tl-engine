@@ -246,6 +246,10 @@ export function createMuiRoot(themes: PageThemes) {
   container draw child controls with components of its own instead of rendering them with
   `TLChild`: the first reads their live states (the `ButtonState` of an action: label, icon,
   disabled, hidden), the second sends a command to a child (`click` presses a button).
+- **`<DisplayedRegion displayed={…}>`** (`bridge/displayed.ts`) goes around content that a replacement
+  keeps mounted while it does not display it (a collapsed part, an invisible field), as the replaced
+  component does: content that is not displayed must not act on what is around it, e.g. name a
+  dashboard tile. A replacement mounting only what it shows needs none.
 - **`<ThemeIcon encoded={…}/>`** (`bridge/ThemeIcon.tsx`) renders a theme image from the encoded
   form a control sends in its state (`ButtonState.image`, the icons of menu entries and tabs, …): an
   icon font class, an image file, or nothing for the invisible image. An adapter passes the element

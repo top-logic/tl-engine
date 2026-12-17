@@ -78,23 +78,17 @@ public class CommandItemActivation implements ItemActivation {
 			return null;
 		}
 		String tooltip = state.isExecutable() ? _model.tooltip(item) : reason(state, item);
-		return new ItemAction(label(item), !state.isExecutable(), tooltip);
-	}
-
-	/**
-	 * The name of the action of the given object: the command's label for it, or "Open" followed by
-	 * the label of the object.
-	 */
-	private String label(Object item) {
-		String label = _model.label(item);
-		if (label != null && !label.isEmpty()) {
-			return label;
+		String commandLabel = _model.label(item);
+		if (commandLabel != null && !commandLabel.isEmpty()) {
+			return new ItemAction(commandLabel, !state.isExecutable(), tooltip);
 		}
+		// "Open" followed by the label of the object; an object without one is named by its content.
 		String itemLabel = ValueLabel.labelOrNone(item);
-		ResKey key = itemLabel == null || itemLabel.isEmpty()
+		boolean unnamed = itemLabel == null || itemLabel.isEmpty();
+		ResKey key = unnamed
 			? I18NConstants.TABLE_ACTIVATE_ROW
 			: I18NConstants.TILE_ACTIVATE__TITLE.fill(itemLabel);
-		return Resources.getInstance().getString(key);
+		return new ItemAction(Resources.getInstance().getString(key), !state.isExecutable(), tooltip, unnamed);
 	}
 
 	/**

@@ -3,7 +3,7 @@ import {
   rootClassName, stateAttr,
   ThemeIcon, ButtonDefaults, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, panelSurface,
   isInteractiveWithin, useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps,
-  useDisplayClass,
+  useDisplayClass, useTitleReport, ContentTitleGate,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
 
@@ -77,6 +77,9 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  * - errorMessage: string (validation error displayed below the content, may be absent)
  * - errorIcon: string (encoded theme icon displayed in front of the error message)
  *
+ * The title names the element around the panel that has no name of its own, e.g. a tile of a dashboard (useTitleReport):
+ * the title, or where there is none the titleContent. The titles of the panels inside are not reported then.
+ *
  * The panel is a frame for floating elements (useFloatingFrame): an element floating in its content - a floating
  * action button - is placed against the edges of its body and stays there while the body scrolls.
  *
@@ -121,6 +124,10 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const styledAway = state.hidden === true;
   const bodyId = `${controlId}-body`;
   const helpId = `${controlId}-help`;
+  const hasTitle = !!title && title.trim() !== '';
+  const hasTitleContent = !!state.titleContent;
+  const titleId = `${controlId}-title`;
+  const titleContentId = `${controlId}-title-content`;
 
   // What the panel is for the components inside: drawn as a card it is a surface and raises the level, plain it
   // paints none and passes on the level it lies on.
@@ -178,6 +185,8 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const Button = usePart('Button');
   const Card = usePart('Card');
 
+  useTitleReport(isHidden ? null : hasTitle ? titleId : hasTitleContent ? titleContentId : null);
+
   if (isHidden) {
     return null;
   }
@@ -193,9 +202,8 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
 
   // Render the head only when it carries something: a title, free content, a toolbar, or a button. A chrome-less panel (a fill
   // panel whose tab already labels it) then shows just its content.
-  const hasTitle = !!title && title.trim() !== '';
   const hasButtons = (showMinimize && !isMaximized) || (showMaximize && !isMinimized) || showPopOut || showDock;
-  const hasHeader = hasTitle || !!state.titleContent || !!state.headerContent || !!state.toolbar || hasButtons;
+  const hasHeader = hasTitle || hasTitleContent || !!state.headerContent || !!state.toolbar || hasButtons;
 
   // The explanation stands at the title. Without title, an info icon carries it: in the head beside the toolbar and
   // the buttons, where the panel has a head, otherwise beside the content. The row around the content and the icon
@@ -239,15 +247,17 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const stateWords = stateAttr(isMinimized && 'minimized', isMaximized && 'maximized');
 
   const content = (
-    <>
+    <ContentTitleGate open={!hasTitle && !hasTitleContent}>
       {hasHeader && (
         <div className="tl-titlebar" onDoubleClick={handleHeadDoubleClick} onClick={handleHeadClick}>
-          {hasTitle && <h2 className="tl-titlebar__title tl-type-heading-sm" {...tooltipProps(explanation)}>{title}</h2>}
+          {hasTitle && (
+            <h2 id={titleId} className="tl-titlebar__title tl-type-heading-sm" {...tooltipProps(explanation)}>{title}</h2>
+          )}
           {((hasTitle && explanationHelp) || headInfo) && (
             <span className="tl-titlebar__explanation">{explanationIcon('tl-titlebar__help')}</span>
           )}
-          {!!state.titleContent && (
-            <div className="tl-titlebar__content">
+          {hasTitleContent && (
+            <div id={titleContentId} className="tl-titlebar__content">
               <TLChild control={state.titleContent} />
             </div>
           )}
@@ -335,7 +345,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
           </div>
         </ButtonDefaults>
       )}
-    </>
+    </ContentTitleGate>
   );
 
   // Drawn as a card, the root of the panel is the part Card. The root stays the same component in every state of the

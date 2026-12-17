@@ -50,8 +50,8 @@ import java.util.List;
  *
  * <p>
  * A tile with an {@link Config#getAction() action} is an entry point: the whole tile is the
- * surface the user activates, and the tile is announced by the action's label, or by the title of
- * its content where the action carries no label of its own. The tile is marked as an entry point
+ * surface the user activates, and the tile is announced by the action's label, or by its
+ * {@link Config#getLabel() name} where the action carries no label of its own. The tile is marked as an entry point
  * by how it answers the user - the pointer, the raise under it, the focus ring around it - and by
  * its name.
  * </p>
@@ -157,10 +157,23 @@ public class TileElement implements TileDeclaration {
 		 * The name of the tile.
 		 *
 		 * <p>
-		 * A hidden tile is offered to be added to the dashboard again under this name, and a tile
-		 * with an {@link #getAction() action} is announced by it, where the action carries no label
-		 * of its own. Without a name, the tile is named after the title of its content, or, where
-		 * the content has no title, by its {@link #getId() id}.
+		 * A tile with an {@link #getAction() action} is announced by this name, where the action
+		 * carries no label of its own, and every tile is announced by it while it is moved. A hidden
+		 * tile is offered to be added to the dashboard again under this name.
+		 * </p>
+		 *
+		 * <p>
+		 * Without a name, the tile is named after the panel it displays: the title of the outermost
+		 * panel with a title, the first one of several side by side. The title may be computed, and the
+		 * name follows its changes. A panel on a page that is not displayed does not count. A tile
+		 * displaying no title is announced by a general name ("Open"), while it is moved by its
+		 * position.
+		 * </p>
+		 *
+		 * <p>
+		 * A hidden tile displays nothing, so it is offered under the title fixed in the view, and where
+		 * there is none, under its {@link #getId() id}. Configure a name for a tile whose title is
+		 * computed.
 		 * </p>
 		 */
 		@Name(LABEL)
@@ -326,12 +339,13 @@ public class TileElement implements TileDeclaration {
 	 * What the given model offers as the tile's action, {@code null} for no model.
 	 */
 	public TileAction toAction(ViewCommandModel model) {
-		return model == null ? null : new TileAction(model, actionName());
+		return model == null ? null : new TileAction(model, actionName(), name() == null);
 	}
 
 	/**
 	 * The name the tile's action is offered under where the command has no label of its own: the
-	 * name of the tile, so that the tile is announced by what it shows.
+	 * name of the tile, so that the tile is announced by what it shows. Without a name, the general
+	 * one, which the client completes by the title the content displays.
 	 */
 	private String actionName() {
 		ResKey title = name();

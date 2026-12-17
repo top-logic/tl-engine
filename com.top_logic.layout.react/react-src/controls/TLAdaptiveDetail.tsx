@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, DisplayedRegion } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
 
@@ -22,7 +22,9 @@ function region(control: unknown, isParked: boolean): React.ReactElement {
       className="tl-adaptive-detail__pane tl-region"
       data-tl-state={stateAttr(isParked && 'covered')}
     >
-      <FillGate open={!isParked}><TLChild control={control} /></FillGate>
+      <DisplayedRegion displayed={!isParked}>
+        <FillGate open={!isParked}><TLChild control={control} /></FillGate>
+      </DisplayedRegion>
     </div>
   );
 }

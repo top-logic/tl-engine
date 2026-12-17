@@ -139,6 +139,23 @@ describe('activationProps in the click mode', () => {
     expect(activate).toHaveBeenCalledTimes(1);
   });
 
+  it('is named by its own label and the title its content displays, where the action says so', () => {
+    const byContent: ActivationAction = { label: 'Open', disabled: false, namedByContent: true };
+    const button = (action: ActivationAction, titleId?: string | null) => {
+      act(() => root.render(
+        <div><ActivationButton action={action} activate={activate} titleId={titleId} /><h2 id="title">Issues</h2></div>));
+      return container.querySelector<HTMLButtonElement>(`.${ACTIVATION_ACTION_CLASS}`)!;
+    };
+
+    const titled = button(byContent, 'title');
+    expect(titled.getAttribute('aria-labelledby')).toBe(`${titled.id} title`);
+    expect(document.getElementById(titled.id)).toBe(titled);
+    expect(titled.textContent).toBe('Open');
+
+    expect(button(byContent, null).hasAttribute('aria-labelledby')).toBe(false);
+    expect(button(OPEN, 'title').hasAttribute('aria-labelledby')).toBe(false);
+  });
+
   it('shows a refused action and does nothing when pressed', () => {
     // The stylesheet reads the refusal from the disabled button: no pointer, no highlight.
     const element = render(REFUSED, 'click');

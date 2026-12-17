@@ -48,6 +48,20 @@ A `<tiles>` entry works like an [`<object-list>`](doc:view-layer/lists):
 
 The content of every computed tile is created when its object appears, also while the tile is hidden.
 
+## The name of a tile
+
+A tile with an `<action>` is announced by a name, and every tile is while the user moves it. The name is the first of:
+
+1. the `label` of the `<tile>`; a computed tile is opened under the label of its object and moved under its `label` script, if it has one,
+2. the title of the panel the tile displays, its `<title>` or else its `<title-content>`,
+3. a general name: "Open", while moving the position ("Tile 2").
+
+The `<label>` of the command itself takes precedence over all of them where the tile is activated.
+
+The title is the displayed one: it may be computed, it may come from a panel in a `<view-ref>`, and the name follows it when it changes. Of several panels, the outermost one with a title names the tile; of panels side by side, the first one, and when it goes the next one. A panel that is mounted but not displayed - on a covered page, in a collapsed section - does not count. The `<header-content>` of a panel, e.g. a state shown at the end of its head, is never part of the name.
+
+A hidden tile displays nothing, so the menu adding it again offers it under its `label` or the title fixed in the view, else under its `id`: configure a `label` for a tile whose title is computed and that can be hidden.
+
 ## Tile ids and order
 
 The id of a fixed tile is its `id`, the id of a computed tile is `<id of the tiles entry>:<key of the object>` - the id of a persistent object, the text of any other value. The ids are what a stored arrangement refers to, so the `id` of a `<tiles>` entry is mandatory and must stay stable.

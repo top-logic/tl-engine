@@ -5,6 +5,9 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import java.io.File;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -18,6 +21,8 @@ import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.layout.react.control.CommandFailures;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.DefaultFileManager;
+import com.top_logic.basic.FileManager;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -26,6 +31,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.io.BinaryContent;
+import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
@@ -38,6 +44,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.layout.ActivateTileArguments;
 import com.top_logic.layout.react.control.layout.HideTileArguments;
+import com.top_logic.layout.react.control.layout.ItemAction;
 import com.top_logic.layout.react.control.layout.ReactDashboardControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -45,8 +52,10 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
+import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandCliques;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.ViewCommand;
@@ -114,6 +123,30 @@ public class TestDashboardElement extends BasicTestCase {
 
 	/** Id of the optional tile, hidden until the user adds it. */
 	private static final String OPTIONAL_TILE = "extra";
+
+	/** The dashboard most tests display. */
+	private static final String DASHBOARD_VIEW = "test-dashboard.view.xml";
+
+	/** A dashboard whose tiles are named in the different ways. */
+	private static final String NAMES_VIEW = "test-dashboard-names.view.xml";
+
+	/** A view holding a titled panel, referenced by a tile of the {@link #NAMES_VIEW}. */
+	private static final String PANEL_VIEW = "test-dashboard-panel.view.xml";
+
+	/** Id of the tile showing a panel with a title fixed in the view. */
+	private static final String FIXED_TILE = "fixed";
+
+	/** Id of the tile showing a panel with a title content. */
+	private static final String COMPUTED_TILE = "computed";
+
+	/** Id of the tile showing the {@link #PANEL_VIEW}. */
+	private static final String REFERENCED_TILE = "referenced";
+
+	/** Id of the tile with a label and computed content. */
+	private static final String CONFIGURED_TILE = "configured";
+
+	/** Id of the tile with computed content whose command has a label. */
+	private static final String COMMANDED_TILE = "commanded";
 
 	/** The name the {@link #OPTIONAL_TILE} is configured with. */
 	private static final String OPTIONAL_TILE_LABEL = "Extras";
@@ -283,6 +316,56 @@ public class TestDashboardElement extends BasicTestCase {
 		assertEquals("A tile is named by the title of its content.", resources.getString(ResKey.text("Tickets")),
 			tile(dashboard, OPENING_TILE).get(TILE_LABEL));
 		assertNull("A tile without a title has no name.", tile(dashboard, UNTITLED_TILE).get(TILE_LABEL));
+	}
+
+	/**
+	 * Tests which tiles the client is told to name after the title their content displays: only those
+	 * the server knows no name for, whose action is then offered under the general name.
+	 */
+	public void testNamedByContent() throws Exception {
+		File webapp = Files.createTempDirectory("tl-dashboard").toFile();
+		FileManager before = FileManager.getInstanceOrNull();
+		try {
+			File views = new File(webapp, ViewLoader.VIEW_BASE_PATH.substring(1));
+			views.mkdirs();
+			try (InputStream in = TestDashboardElement.class.getResourceAsStream(PANEL_VIEW)) {
+				Files.copy(in, new File(views, PANEL_VIEW).toPath());
+			}
+			FileManager.setInstance(new DefaultFileManager(webapp));
+
+			ReactDashboardControl dashboard = createDashboard(NAMES_VIEW, _context);
+			dashboard.attach();
+
+			Resources resources = Resources.getInstance();
+			String general = resources.getString(I18NConstants.TABLE_ACTIVATE_ROW);
+
+			assertAction(dashboard, FIXED_TILE,
+				resources.getString(I18NConstants.TILE_ACTIVATE__TITLE.fill(ResKey.text("Tickets"))), false);
+			assertEquals("Tickets", tile(dashboard, FIXED_TILE).get(TILE_LABEL));
+
+			assertAction(dashboard, COMPUTED_TILE, general, true);
+			assertNull(tile(dashboard, COMPUTED_TILE).get(TILE_LABEL));
+
+			assertTrue("Precondition: the referenced view displays its panel.",
+				tile(dashboard, REFERENCED_TILE).toString().contains("Milestones"));
+			assertAction(dashboard, REFERENCED_TILE, general, true);
+			assertNull(tile(dashboard, REFERENCED_TILE).get(TILE_LABEL));
+
+			assertAction(dashboard, CONFIGURED_TILE,
+				resources.getString(I18NConstants.TILE_ACTIVATE__TITLE.fill(ResKey.text("Pending"))), false);
+			assertAction(dashboard, COMMANDED_TILE, "Details", false);
+		} finally {
+			FileManager.setInstance(before);
+			FileUtilities.deleteR(webapp);
+		}
+	}
+
+	private static void assertAction(ReactDashboardControl dashboard, String tileId, String label,
+			boolean namedByContent) {
+		Map<String, Object> action = action(dashboard, tileId);
+		assertEquals("Label of the tile '" + tileId + "'.", label, action.get(ACTION_LABEL));
+		assertEquals("Named by its content: '" + tileId + "'.", namedByContent ? Boolean.TRUE : null,
+			action.get(ItemAction.NAMED_BY_CONTENT));
 	}
 
 	/**
@@ -566,11 +649,16 @@ public class TestDashboardElement extends BasicTestCase {
 
 	/** The dashboard of {@code test-dashboard.view.xml}, built in the given context. */
 	private static ReactDashboardControl createDashboard(ViewContext context) {
+		return createDashboard(DASHBOARD_VIEW, context);
+	}
+
+	/** The dashboard of the given view, built in the given context. */
+	private static ReactDashboardControl createDashboard(String view, ViewContext context) {
 		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestDashboardElement.class);
 
 		Map<String, ConfigurationDescriptor> descriptors = Collections.singletonMap(
 			"view", TypedConfiguration.getConfigurationDescriptor(ViewElement.Config.class));
-		BinaryContent source = new ClassRelativeBinaryContent(TestDashboardElement.class, "test-dashboard.view.xml");
+		BinaryContent source = new ClassRelativeBinaryContent(TestDashboardElement.class, view);
 
 		ViewElement.Config config;
 		try {
@@ -596,7 +684,8 @@ public class TestDashboardElement extends BasicTestCase {
 	 *           needs the {@link com.top_logic.knowledge.service.KnowledgeBase} those objects live
 	 *           in; the icon marking a tile as an entry point is taken from the
 	 *           {@link ThemeFactory}; whether the layout may be edited depends on the account
-	 *           logged in, which the {@link PersonManager} provides.
+	 *           logged in, which the {@link PersonManager} provides; the panels of the tiles arrange
+	 *           their commands by the {@link CommandCliqueService}.
 	 *
 	 * @see com.top_logic.layout.view.element.TileElement.Config#getAction()
 	 */
@@ -604,7 +693,7 @@ public class TestDashboardElement extends BasicTestCase {
 		return KBSetup.getSingleKBTest(TestDashboardElement.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				TypeIndex.Module.INSTANCE, ThemeFactory.Module.INSTANCE, ModelService.Module.INSTANCE,
-				PersonManager.Module.INSTANCE));
+				PersonManager.Module.INSTANCE, CommandCliqueService.Module.INSTANCE));
 	}
 
 }

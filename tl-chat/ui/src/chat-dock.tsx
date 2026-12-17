@@ -1,5 +1,6 @@
 import {
   BACKGROUND_COMMAND,
+  DisplayedRegion,
   EscapeToClose,
   FillBarrier,
   ICON_CLOSE,
@@ -377,7 +378,9 @@ export function TLChatDock({ controlId }: TLCellProps) {
           <EscapeToClose onClose={close} />
           <div className="tl-chat-dock__body">
             <FillBarrier>
-              {content != null && settled ? <TLChild control={content} /> : null}
+              <DisplayedRegion displayed={open}>
+                {content != null && settled ? <TLChild control={content} /> : null}
+              </DisplayedRegion>
             </FillBarrier>
           </div>
         </KeyboardScopeProvider>

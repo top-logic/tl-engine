@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { isInteractiveWithin } from './interactive';
 import { tooltipProps } from './tooltip-host';
 import { usePart } from './parts';
@@ -39,6 +39,12 @@ export interface ActivationAction {
 
   /** The text explaining the action, for a disabled one why it is refused. */
   tooltip?: string | null;
+
+  /**
+   * Whether the {@link label} names only what opening does ("Open"), not what is opened: the name is completed by the
+   * title the element displays, where it displays one (see {@link ActivationButtonProps.titleId}).
+   */
+  namedByContent?: boolean;
 }
 
 /** How an element is opened, see the description of this module. */
@@ -155,6 +161,12 @@ export interface ActivationButtonProps {
    * element.
    */
   enabled?: boolean;
+
+  /**
+   * The id of the element displaying the title of the content, completing the name of an action that is
+   * {@link ActivationAction.namedByContent named by its content}; absent or `null` while the content displays none.
+   */
+  titleId?: string | null;
 }
 
 /**
@@ -162,20 +174,26 @@ export interface ActivationButtonProps {
  * sight but in the tab order, operated by `Enter` and `Space` as any button is. It is a direct
  * child of the element, which shows the focus ring for it.
  */
-export const ActivationButton: React.FC<ActivationButtonProps> = ({ action, activate, enabled = true }) => (
-  enabled
-    ? (
-      <button
-        type="button"
-        className={`${ACTIVATION_ACTION_CLASS} tl-visually-hidden`}
-        disabled={action.disabled}
-        onClick={activate}
-      >
-        {action.label}
-      </button>
-    )
-    : null
-);
+export const ActivationButton: React.FC<ActivationButtonProps> = ({ action, activate, enabled = true, titleId }) => {
+  const ownId = useId();
+  if (!enabled) {
+    return null;
+  }
+  // Named by its own label followed by the title: "Open", "Open issues".
+  const titled = action.namedByContent === true && !!titleId;
+  return (
+    <button
+      type="button"
+      id={titled ? ownId : undefined}
+      aria-labelledby={titled ? `${ownId} ${titleId}` : undefined}
+      className={`${ACTIVATION_ACTION_CLASS} tl-visually-hidden`}
+      disabled={action.disabled}
+      onClick={activate}
+    >
+      {action.label}
+    </button>
+  );
+};
 
 /** Properties of {@link ActivationOpenButton}. */
 export interface ActivationOpenButtonProps {

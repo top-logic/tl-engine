@@ -1,4 +1,4 @@
-import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, usePart, tokenPx, useChildStates } from 'tl-react-bridge';
+import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, usePart, tokenPx, useChildStates, DisplayedRegion } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { MenuSeparator, useRovingMenu } from 'tl-react-bridge';
 
@@ -209,15 +209,17 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
           onKeyDown={onKeyDown}
           {...anchoredOverlayProps}
         >
-          <ButtonDefaults appearance="menu-item" iconOnly={false} small={false}>
-            {visibleItems.map((item, i) => <TLChild key={i} control={item} />)}
-            {sections.map((items, si) => (
-              <React.Fragment key={`sub-${si}`}>
-                {(visibleItems.length > 0 || si > 0) && <MenuSeparator />}
-                {items.map((item, i) => <TLChild key={i} control={item} />)}
-              </React.Fragment>
-            ))}
-          </ButtonDefaults>
+          <DisplayedRegion displayed={open}>
+            <ButtonDefaults appearance="menu-item" iconOnly={false} small={false}>
+              {visibleItems.map((item, i) => <TLChild key={i} control={item} />)}
+              {sections.map((items, si) => (
+                <React.Fragment key={`sub-${si}`}>
+                  {(visibleItems.length > 0 || si > 0) && <MenuSeparator />}
+                  {items.map((item, i) => <TLChild key={i} control={item} />)}
+                </React.Fragment>
+              ))}
+            </ButtonDefaults>
+          </DisplayedRegion>
         </div>,
         document.body
       )}

@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, TLChild, useI18N, useStandaloneKeyboardScope, FillBarrier,
-  rootClassName, useFocusTrap, usePart, ICON_CLOSE, SurfaceProvider,
+  rootClassName, useFocusTrap, usePart, ICON_CLOSE, SurfaceProvider, DisplayedRegion,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
 
@@ -144,7 +144,9 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
         <SurfaceProvider value={OVERLAY_SURFACE}>
           <DrawerPlacementContext.Provider value={null}>
             <FillBarrier>
-              {!!child && <TLChild control={child} />}
+              <DisplayedRegion displayed={open}>
+                {!!child && <TLChild control={child} />}
+              </DisplayedRegion>
             </FillBarrier>
           </DrawerPlacementContext.Provider>
         </SurfaceProvider>

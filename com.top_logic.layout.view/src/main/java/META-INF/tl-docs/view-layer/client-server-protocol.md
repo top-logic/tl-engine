@@ -67,6 +67,10 @@ merges a patch into one of the same control that is still waiting, so a control 
 per interaction, however often it changed; a `StateEvent` of the control ends the merging. A value
 that describes a change rather than a state is sent with `sendTransientState(key, value)`, whose
 patch is never merged.
+`putStateIfChanged(key, value)` sends nothing where the state already holds an equal value: for a
+value only the server sets (whether a control is hidden, the message a field shows), so that a
+control recomputing its whole display does not make the client render it again for nothing - not
+for a value the client changes itself, such as the value of an input.
 `updateStateSilently(...)` records a change without an event, for a value the client sent itself
 (echoing a typed value back would overwrite newer keystrokes); when the same handler runs from a
 script replay, the framework resends the state after the command.

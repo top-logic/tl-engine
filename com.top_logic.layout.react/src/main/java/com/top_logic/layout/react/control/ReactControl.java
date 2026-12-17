@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -1116,7 +1117,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 *        {@code true} to hide, {@code false} to show.
 	 */
 	public void setHidden(boolean hidden) {
-		putState(ControlState.HIDDEN__PROP, Boolean.valueOf(hidden));
+		putStateIfChanged(ControlState.HIDDEN__PROP, Boolean.valueOf(hidden));
 	}
 
 	/**
@@ -1216,6 +1217,35 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 				sendPatch(Collections.singletonMap(key, value), false);
 			}
 		}
+	}
+
+	/**
+	 * Sets a single value in the React state like {@link #putState(String, Object)}, but sends
+	 * nothing if the state already holds an equal value.
+	 *
+	 * <p>
+	 * For a value the server alone decides, e.g. whether the control is hidden or which message a
+	 * field shows: the client holds what the server sent last, so a value equal to it changes
+	 * nothing there. A control that recomputes its whole display on a change - a field switching to
+	 * edit mode - would otherwise make the client render it again for nothing.
+	 * </p>
+	 *
+	 * <p>
+	 * Not for a value the client changes itself, such as the value of an input: the client may hold
+	 * another value than the server's state, and an equal value then is a correction the client
+	 * needs. Nor for a value that changes without being set again, such as a list modified in place.
+	 * </p>
+	 *
+	 * @param key
+	 *        The state key.
+	 * @param value
+	 *        The state value.
+	 */
+	protected final void putStateIfChanged(String key, Object value) {
+		if (_reactState.containsKey(key) && Objects.equals(_reactState.get(key), value)) {
+			return;
+		}
+		putState(key, value);
 	}
 
 	/**

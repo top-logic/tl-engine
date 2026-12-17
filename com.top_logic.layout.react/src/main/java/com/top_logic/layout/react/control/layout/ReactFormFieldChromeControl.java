@@ -400,7 +400,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The new label text.
 	 */
 	public void setLabel(String label) {
-		putState(FormFieldState.LABEL__PROP, label);
+		putStateIfChanged(FormFieldState.LABEL__PROP, label);
 	}
 
 	/**
@@ -410,14 +410,14 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The new {@link LabelPosition}, or {@code null} to inherit from the enclosing layout.
 	 */
 	public void setLabelPosition(LabelPosition labelPosition) {
-		putState(FormFieldState.LABEL_POSITION__PROP, labelPosition == null ? null : labelPosition.getExternalName());
+		putStateIfChanged(FormFieldState.LABEL_POSITION__PROP, labelPosition == null ? null : labelPosition.getExternalName());
 	}
 
 	/**
 	 * Updates whether this field spans the full grid row.
 	 */
 	public void setFullLine(boolean fullLine) {
-		putState(FormFieldState.FULL_LINE__PROP, fullLine);
+		putStateIfChanged(FormFieldState.FULL_LINE__PROP, fullLine);
 	}
 
 	/**
@@ -427,7 +427,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The new help text, or {@code null} to clear.
 	 */
 	public void setHelpText(String helpText) {
-		putState(FormFieldState.HELP_TEXT__PROP, helpText);
+		putStateIfChanged(FormFieldState.HELP_TEXT__PROP, helpText);
 	}
 
 	/**
@@ -437,7 +437,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The error message, or {@code null} to clear.
 	 */
 	public void setError(String error) {
-		putState(FormFieldState.ERROR__PROP, error);
+		putStateIfChanged(FormFieldState.ERROR__PROP, error);
 	}
 
 	/**
@@ -447,7 +447,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The warning messages, or {@code null} to clear.
 	 */
 	public void setWarnings(java.util.List<String> warnings) {
-		putState(FormFieldState.WARNINGS__PROP, warnings);
+		putStateIfChanged(FormFieldState.WARNINGS__PROP, warnings);
 	}
 
 	/**
@@ -465,7 +465,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        Whether the field is displayed compact.
 	 */
 	public void setCompact(boolean compact) {
-		putState(FormFieldState.COMPACT__PROP, compact);
+		putStateIfChanged(FormFieldState.COMPACT__PROP, compact);
 	}
 
 	/**
@@ -475,7 +475,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        Whether the field has been modified.
 	 */
 	public void setDirty(boolean dirty) {
-		putState(FormFieldState.DIRTY__PROP, dirty);
+		putStateIfChanged(FormFieldState.DIRTY__PROP, dirty);
 	}
 
 	/**
@@ -485,7 +485,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        Whether the field is visible.
 	 */
 	public void setVisible(boolean visible) {
-		putState(FormFieldState.VISIBLE__PROP, visible);
+		putStateIfChanged(FormFieldState.VISIBLE__PROP, visible);
 	}
 
 	/**
@@ -537,7 +537,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        Whether the field is required.
 	 */
 	public void setRequired(boolean required) {
-		putState(FormFieldState.REQUIRED__PROP, required);
+		putStateIfChanged(FormFieldState.REQUIRED__PROP, required);
 	}
 
 	/**
@@ -609,7 +609,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The description of the field, or {@code null} to clear.
 	 */
 	public void setTooltipText(String text) {
-		putState(FormFieldState.TOOLTIP_TEXT__PROP, (text == null || text.isEmpty()) ? null : text);
+		putStateIfChanged(FormFieldState.TOOLTIP_TEXT__PROP, (text == null || text.isEmpty()) ? null : text);
 	}
 
 	@Override

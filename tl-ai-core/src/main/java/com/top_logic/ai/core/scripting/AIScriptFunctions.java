@@ -2150,7 +2150,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Only what a provider request builder can actually carry is accepted: text is inlined, an image
-	 * becomes an {@link ImageContent} data URI and a PDF a {@link PdfContent}. Every other content
+	 * becomes an {@link ImageContent} data URI and a PDF a {@link PdfContent}, both with the
+	 * {@link BinaryDataSource#getName() name} of the data. Every other content
 	 * type is refused with an {@link IllegalArgumentException} naming it. It has nowhere to go - the
 	 * four builders (Anthropic, Bedrock, Chat Completions, OpenAI Responses) each render exactly
 	 * {@link TextContent}, {@link ImageContent} and {@link PdfContent} and silently drop anything
@@ -2207,11 +2208,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 					+ "Accepted image types are " + ImageContent.acceptedMediaTypes()
 					+ ". Convert the file before passing it to the model.");
 			}
-			return new ImageContent("data:" + imageType + ";base64," + base64(bytes), imageType);
+			return new ImageContent("data:" + imageType + ";base64," + base64(bytes), imageType, binary.getName());
 		}
 		if (PDF_MEDIA_TYPE.equals(mediaType)) {
 			requireContent(binary, bytes, "PDF document");
-			return new PdfContent(base64(bytes), PDF_MEDIA_TYPE);
+			return new PdfContent(base64(bytes), PDF_MEDIA_TYPE, binary.getName());
 		}
 		throw new IllegalArgumentException("Cannot attach '" + name(binary)
 			+ "' to an AI message: content type " + contentType + " is not supported. A message can "

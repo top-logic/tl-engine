@@ -433,6 +433,23 @@ public class TestAIScriptMessages extends TestCase {
 		PdfContent pdf = (PdfContent) restored.content().get(1);
 		assertEquals(Base64.getEncoder().encodeToString(PDF_BYTES), pdf.data());
 		assertEquals("application/pdf", pdf.mediaType());
+		assertEquals("invoice.pdf", pdf.name());
+	}
+
+	/** The name of the data becomes the file name of the attachment. */
+	public void testBinaryNameBecomesAttachmentName() {
+		assertEquals("invoice.pdf", ((PdfContent) AIScriptFunctions.createBinaryContent(
+			BinaryDataFactory.createBinaryData(PDF_BYTES, "application/pdf", "invoice.pdf"))).name());
+		assertEquals("shot.png", ((ImageContent) AIScriptFunctions.createBinaryContent(
+			BinaryDataFactory.createBinaryData(PNG_BYTES, "image/png", "shot.png"))).name());
+	}
+
+	/** Data without a name becomes an attachment without one, not one with a placeholder name. */
+	public void testBinaryWithoutNameBecomesAttachmentWithoutName() {
+		assertNull(((PdfContent) AIScriptFunctions.createBinaryContent(
+			BinaryDataFactory.createBinaryData(PDF_BYTES, "application/pdf"))).name());
+		assertNull(((ImageContent) AIScriptFunctions.createBinaryContent(
+			BinaryDataFactory.createBinaryData(PNG_BYTES, "image/png"))).name());
 	}
 
 	/**

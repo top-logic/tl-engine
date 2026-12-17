@@ -639,6 +639,9 @@ message PersistedContent {
 
 	/** The media type, for image and PDF content. */
 	string mediaType;
+
+	/** The file name, for image and PDF content. Empty when it is not known. */
+	string name;
 }
 
 /** The lifecycle state of a tool call. */

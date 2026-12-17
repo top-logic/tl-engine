@@ -234,7 +234,6 @@ public class FlexBinaryAccess {
 			keyCondition(
 				eq(column(TABLE_ALIAS, IDENTIFIER_DBNAME, NOT_NULL), parameter(DBType.ID, IDENTIFIER_DBNAME)),
 				false));
-		select.setNoBlockHint(true);
 		return query(keyParameters(parameterDef(DBType.ID, IDENTIFIER_DBNAME), false), select).toSql(_sqlDialect);
 	}
 
@@ -251,7 +250,6 @@ public class FlexBinaryAccess {
 			keyCondition(
 				inSet(column(TABLE_ALIAS, IDENTIFIER_DBNAME, NOT_NULL), setParameter(IDENTIFIER_DBNAME, DBType.ID)),
 				false));
-		select.setNoBlockHint(true);
 		CompiledStatement statement =
 			query(keyParameters(setParameterDef(IDENTIFIER_DBNAME, DBType.ID), false), select).toSql(_sqlDialect);
 		statement.setResultSetConfiguration(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
@@ -273,7 +271,6 @@ public class FlexBinaryAccess {
 			keyCondition(
 				eq(column(TABLE_ALIAS, IDENTIFIER_DBNAME, NOT_NULL), parameter(DBType.ID, IDENTIFIER_DBNAME)),
 				true));
-		select.setNoBlockHint(true);
 		return query(keyParameters(parameterDef(DBType.ID, IDENTIFIER_DBNAME), true), select).toSql(_sqlDialect);
 	}
 

@@ -778,12 +778,9 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 		appendSeparated(sql.getColumns(), buffer, ", ");
 		buffer.append(FROM);
 		sql.getTableReference().visit(this, buffer);
-		if (sql.getNoBlockHint()) {
-			buffer.append(buffer.sqlDialect.selectNoBlockHint());
-		}
 
 		if (sql.isForUpdate()) {
-			buffer.sqlDialect.forUpdate1();
+			buffer.append(buffer.sqlDialect.forUpdate1());
 		}
 		SQLExpression where = sql.getWhere();
 		if (where != SQLBoolean.TRUE) {
@@ -800,7 +797,7 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 		}
 
 		if (sql.isForUpdate()) {
-			buffer.sqlDialect.forUpdate2();
+			buffer.append(buffer.sqlDialect.forUpdate2());
 		}
 
 		return resetContext(oldContext, buffer);

@@ -13,11 +13,13 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 import com.top_logic.base.cluster.ClusterManager;
 import com.top_logic.base.locking.token.Token.Kind;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.IdentifierUtil;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.config.InstantiationContext;
@@ -30,6 +32,7 @@ import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.basic.util.ExponentialBackoff;
 import com.top_logic.dob.identifier.DefaultObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -50,6 +53,15 @@ import com.top_logic.util.error.TopLogicException;
  */
 @ServiceDependencies(ConnectionPoolRegistry.Module.class)
 public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTokenService.Config<?>> {
+
+	/** Upper limit in milliseconds of the pause before the second attempt of a transaction. */
+	private static final double RETRY_PAUSE_START = 100;
+
+	/** Factor by which the pause grows from one attempt to the next. */
+	private static final double RETRY_PAUSE_FACTOR = 4;
+
+	/** Upper limit in milliseconds of the pause before any attempt of a transaction. */
+	private static final double RETRY_PAUSE_MAX = 2000;
 
 	private CompiledStatement _getLock;
 
@@ -268,8 +280,6 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 
 	@Override
 	public void acquire(Date expireDate, Collection<Token> tokens) throws TopLogicException {
-		ConnectionPool pool = pool();
-
 		DisplayContext context = DefaultDisplayContext.getDisplayContext();
 		String operationName = getOperation(context);
 		TLObject owner = context.getSubSessionContext().getPerson();
@@ -277,35 +287,86 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 		long operationId = _idFactory.createId();
 		Long nodeId = fetchNodeId();
 
-		Throwable problem = null;
-		for (int retry = 0; retry < _sqlDialect.retryCount(); retry++) {
-			PooledConnection connection = pool.borrowWriteConnection();
-			try {
+		try {
+			inTransaction(connection -> {
 				for (Token token : tokens) {
 					lockToken(connection, owner, operationId, expireDate, token, nodeId, operationName);
 				}
 				connection.commit();
+				return null;
+			});
+		} catch (SQLException ex) {
+			throw new TopLogicException(I18NConstants.ERROR_DATABASE_ACCESS__PROBLEM.fill(ExceptionUtil.reasonKey(ex)));
+		}
+
+		try {
+			// Make sure that reads after a successful token acquisition get up
+			// to date data. See Ticket #1093.
+			PersistencyLayer.getKnowledgeBase().refetch();
+		} catch (RefetchTimeout ex) {
+			throw new TopLogicException(I18NConstants.ERROR_REFETCH__PROBLEM.fill(ExceptionUtil.reasonKey(ex)));
+		}
+	}
+
+	/**
+	 * Runs the given operation in a transaction of its own and repeats it, if the database reports
+	 * a problem.
+	 * 
+	 * <p>
+	 * Requests running at the same time can fail because of each other: They lock the rows of their
+	 * tokens in opposite order (deadlock, lock timeout), or they create the same lock at the same
+	 * time (duplicate key). Therefore, each {@link SQLException} leads to another attempt, not only
+	 * those {@link DBHelper#canRetry(SQLException)} knows.
+	 * </p>
+	 * 
+	 * <p>
+	 * There is a pause before each further attempt. Without it, the victim of a deadlock would lock
+	 * its first row again before the other transaction waiting for this row gets it, which produces
+	 * the same deadlock again. The length of the pause is random, so that two requests failing at
+	 * the same time do not collide again in their next attempt.
+	 * </p>
+	 * 
+	 * @param operation
+	 *        The operation to run. It must commit its changes itself, everything else is rolled
+	 *        back.
+	 * @return The result of the operation.
+	 * @throws SQLException
+	 *         If the last of {@link DBHelper#retryCount()} attempts fails.
+	 */
+	private <T> T inTransaction(TokenOperation<T> operation) throws SQLException {
+		ConnectionPool pool = pool();
+		ExponentialBackoff pauses = new ExponentialBackoff(RETRY_PAUSE_START, RETRY_PAUSE_FACTOR, RETRY_PAUSE_MAX);
+		int attempts = _sqlDialect.retryCount();
+		while (true) {
+			// Note: Even a check needs a write connection, since it uses a "for update" statement.
+			PooledConnection connection = pool.borrowWriteConnection();
+			try {
+				return operation.run(connection);
 			} catch (SQLException ex) {
-				problem = ex;
-				continue;
+				if (--attempts <= 0) {
+					throw ex;
+				}
+				Logger.info("Token operation failed, " + attempts + " attempts left: " + ex.getMessage(),
+					PersistentTokenService.class);
 			} finally {
 				pool.releaseWriteConnection(connection);
 			}
 
-			try {
-				// Make sure that reads after a successful token acquisition get up
-				// to date data. See Ticket #1093.
-				PersistencyLayer.getKnowledgeBase().refetch();
-			} catch (RefetchTimeout ex) {
-				throw new TopLogicException(I18NConstants.ERROR_REFETCH__PROBLEM.fill(ExceptionUtil.reasonKey(ex)));
-			}
-
-			// Success.
-			return;
+			// The connection is released, its transaction no longer holds any locks.
+			pause(pauses.next());
 		}
+	}
 
-		throw new TopLogicException(
-			I18NConstants.ERROR_DATABASE_ACCESS__PROBLEM.fill(problem != null ? ExceptionUtil.reasonKey(problem) : ""));
+	/**
+	 * Waits for at least half of the given time in milliseconds, at most for the whole time.
+	 */
+	private static void pause(double maxMillis) {
+		try {
+			Thread.sleep(Math.round(ThreadLocalRandom.current().nextDouble(maxMillis / 2, maxMillis)));
+		} catch (InterruptedException ex) {
+			// Make the next attempt immediately and let the caller handle the interruption.
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	private String getOperation(DisplayContext context) {
@@ -409,23 +470,11 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 
 	@Override
 	public boolean allValid(Collection<Token> tokens) {
-		ConnectionPool pool = pool();
-		SQLException problem = null;
-		for (int retry = 0; retry < _sqlDialect.retryCount(); retry++) {
-			// Note: Using a write connection, since the statement used is a "for update" statement.
-			PooledConnection connection = pool.borrowWriteConnection();
-			try {
-				try {
-					return tryCheck(connection, tokens);
-				} catch (SQLException ex) {
-					problem = ex;
-					continue;
-				}
-			} finally {
-				pool.releaseWriteConnection(connection);
-			}
+		try {
+			return inTransaction(connection -> tryCheck(connection, tokens));
+		} catch (SQLException ex) {
+			throw new RuntimeException("Error checking lock validity.", ex);
 		}
-		throw new RuntimeException("Error checking lock validity.", problem);
 	}
 
 	private boolean tryCheck(PooledConnection connection, Collection<Token> tokens) throws SQLException {
@@ -446,26 +495,17 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 
 	@Override
 	public boolean renew(Date expireDate, Collection<Token> tokens) {
-		ConnectionPool pool = pool();
-		SQLException problem = null;
-		for (int retry = 0; retry < _sqlDialect.retryCount(); retry++) {
-			PooledConnection connection = pool.borrowWriteConnection();
-			try {
-				try {
-					boolean result = tryRenew(connection, expireDate, tokens);
-					if (result) {
-						connection.commit();
-					}
-					return result;
-				} catch (SQLException ex) {
-					problem = ex;
-					continue;
+		try {
+			return inTransaction(connection -> {
+				boolean result = tryRenew(connection, expireDate, tokens);
+				if (result) {
+					connection.commit();
 				}
-			} finally {
-				pool.releaseWriteConnection(connection);
-			}
+				return result;
+			});
+		} catch (SQLException ex) {
+			throw new RuntimeException("Error renewing lock.", ex);
 		}
-		throw new RuntimeException("Error renewing lock.", problem);
 	}
 
 	private boolean tryRenew(PooledConnection connection, Date expireDate, Collection<Token> tokens)
@@ -490,24 +530,15 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 
 	@Override
 	public void release(Collection<Token> tokens) {
-		ConnectionPool pool = pool();
-		SQLException problem = null;
-		for (int retry = 0; retry < _sqlDialect.retryCount(); retry++) {
-			PooledConnection connection = pool.borrowWriteConnection();
-			try {
-				try {
-					tryRelease(connection, tokens);
-					connection.commit();
-					return;
-				} catch (SQLException ex) {
-					problem = ex;
-					continue;
-				}
-			} finally {
-				pool.releaseWriteConnection(connection);
-			}
+		try {
+			inTransaction(connection -> {
+				tryRelease(connection, tokens);
+				connection.commit();
+				return null;
+			});
+		} catch (SQLException ex) {
+			throw new RuntimeException("Error releasing lock.", ex);
 		}
-		throw new RuntimeException("Error releasing lock.", problem);
 	}
 
 	private void tryRelease(PooledConnection connection, Collection<Token> tokens) throws SQLException {
@@ -675,6 +706,21 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 			return null;
 		}
 		return resolveObjectKey.getWrapper();
+	}
+
+	/**
+	 * Operation on the token tables that is run in a transaction of its own.
+	 * 
+	 * @see PersistentTokenService#inTransaction(TokenOperation)
+	 */
+	private interface TokenOperation<T> {
+
+		/**
+		 * Runs the operation, possibly several times, each time on a connection without pending
+		 * changes.
+		 */
+		T run(PooledConnection connection) throws SQLException;
+
 	}
 
 }

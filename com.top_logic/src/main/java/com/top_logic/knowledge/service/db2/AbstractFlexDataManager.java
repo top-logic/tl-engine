@@ -922,7 +922,6 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 				le(column(tableAlias, BasicTypes.REV_MIN_DB_NAME, NOT_NULL), parameter(DBType.LONG, HISTORY_CONTEXT))
 				);
 			SQLSelect select = select(columns, from, where);
-			select.setNoBlockHint(true);
 			List<Parameter> parameters = new ArrayList<>();
 			if (multipleBranches) {
 				parameters.add(parameterDef(DBType.LONG, BRANCH_DBNAME));
@@ -1067,7 +1066,6 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 				);
 				List<SQLOrder> order = orders(order(column(tableAlias, IDENTIFIER_DBNAME)));
 			SQLSelect select = select(columns, from, where, order);
-			select.setNoBlockHint(true);
 			List<Parameter> parameters = new ArrayList<>();
 			if (multipleBranches) {
 				parameters.add(parameterDef(DBType.LONG, BRANCH_DBNAME));

@@ -106,6 +106,9 @@ public abstract class AbstractFlexDataManagerTest extends AbstractDBKnowledgeBas
 		((TestingBinaryData) LONG_BINARY_DATA_3).setContentType("example/x.testContentType");
 	}
 
+	/** Time in milliseconds after which a reader is considered to wait for another transaction. */
+	private static final long READ_TIMEOUT = 10000;
+
 	/*package protected*/ FlexDataManager flexData;
 
 	@Override
@@ -469,6 +472,86 @@ public abstract class AbstractFlexDataManagerTest extends AbstractDBKnowledgeBas
 			assertBinaryDataEquals(LONG_BINARY_DATA, getValue(persistentData, "attr4"));
 			assertBinaryDataEquals(LONG_BINARY_DATA_2, getValue(persistentData, "attr4a"));
 			assertBinaryDataEquals(LONG_BINARY_DATA_3, getValue(persistentData, "attr4b"));
+		}
+	}
+
+	/**
+	 * While a transaction has changed the values of an object, another thread neither waits nor
+	 * misses a value, but sees the committed values.
+	 */
+	public void testConcurrentReadDuringUpdate() throws DataObjectException {
+		final KnowledgeObject b1;
+		final FlexData data;
+		{
+			Transaction tx = begin();
+			b1 = newAObject("a1");
+			data = loadData(b1, true);
+			data.setAttributeValue("changed", "value1");
+			data.setAttributeValue("removed", "value2");
+			data.setAttributeValue("unchanged", "value3");
+			if (supportsBinaryData()) {
+				data.setAttributeValue("changedBinary", LONG_BINARY_DATA);
+			}
+			storeData(b1, data);
+			commit(tx);
+		}
+
+		{
+			Transaction tx = begin();
+			try {
+				data.setAttributeValue("changed", "newValue1");
+				data.setAttributeValue("removed", null);
+				data.setAttributeValue("added", "value4");
+				if (supportsBinaryData()) {
+					data.setAttributeValue("changedBinary", LONG_BINARY_DATA_2);
+				}
+				commitHandler().addCommittable(new CommittableAdapter() {
+					@Override
+					public boolean prepare(CommitContext context) {
+						boolean result = flexData.store(b1.tId(), data, context);
+						inOtherThread(() -> assertCommittedValues(b1));
+						return result;
+					}
+				});
+				commit(tx);
+			} finally {
+				// Releases a waiting reader, if the test failed.
+				tx.rollback();
+			}
+		}
+
+		assertEquals("newValue1", loadData(b1, false).getAttributeValue("changed"));
+	}
+
+	private void assertCommittedValues(KnowledgeObject object) throws DataObjectException {
+		FlexData loaded = loadData(object, false);
+		assertEquals("value1", getValue(loaded, "changed"));
+		assertEquals("value2", getValue(loaded, "removed"));
+		assertEquals("value3", getValue(loaded, "unchanged"));
+		assertNull(getValue(loaded, "added"));
+		if (supportsBinaryData()) {
+			assertBinaryDataEquals(LONG_BINARY_DATA, getValue(loaded, "changedBinary"));
+		}
+
+		AttributeLoaderChecker bulk = new AttributeLoaderChecker() {
+			@Override
+			public void loadData(long dataRevision, KnowledgeObject baseObject, FlexData bulkData) {
+				super.loadData(dataRevision, baseObject, bulkData);
+				assertFlexValuesEquals(loaded, bulkData);
+			}
+		};
+		loadData(list(object), bulk);
+		assertEquals(list(object), bulk._loaded);
+	}
+
+	/**
+	 * Executes the given code in another thread and fails, if it does not terminate in time.
+	 */
+	private void inOtherThread(Execution execution) {
+		try {
+			inParallel(execution).check("Reading during a writing transaction failed.", READ_TIMEOUT);
+		} catch (InterruptedException ex) {
+			throw new RuntimeException(ex);
 		}
 	}
 

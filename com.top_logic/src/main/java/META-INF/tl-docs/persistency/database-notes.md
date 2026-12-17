@@ -1,5 +1,5 @@
 ---
-description: Read when a knowledge-base query, a deletion or a commit is slow on a specific DBMS, or before choosing the database of an application - H2 IN lists and the BRANCH index column (branch-last), the referrer queries of object deletion, DBHelper.getMaxSetSize chunking, OR queries on MySQL, the commit order for MySQL, the FLEX_DATA primary key on PostgreSQL, MS SQL Server tuple rewriting, commit-warn-time / refetch-log-time and the LoggingDataSourceFactory.
+description: Read when a knowledge-base query, a deletion or a commit is slow on a specific DBMS, or before choosing the database of an application - H2 IN lists and the BRANCH index column (branch-last), the referrer queries of object deletion, DBHelper.getMaxSetSize chunking, OR queries on MySQL, the commit order for MySQL, the FLEX_DATA primary key on PostgreSQL, MS SQL Server tuple rewriting and row versioning (READ_COMMITTED_SNAPSHOT, enable-row-versioning, mssql_enable_row_versioning, the error "Failed to switch on the database option" in the log), commit-warn-time / refetch-log-time and the LoggingDataSourceFactory.
 order: 30
 ---
 
@@ -155,6 +155,64 @@ equality comparisons, one per value.
 
 A separate setting is the JDBC fetch size of the flex attribute bulk load,
 `AbstractFlexDataManager$Config` `fetch-size`, 10000 in `top-logic.config.xml`.
+
+## MS SQL Server: row versioning
+
+**Symptom.** The application start takes about 20 seconds longer and the log contains the error
+`Failed to switch on the database option READ_COMMITTED_SNAPSHOT`, or requests that only read wait
+for the end of a writing transaction.
+
+**Mechanism.** The engine relies on readers that see the last committed state: they neither wait for
+a transaction that is changing a row nor miss that row. MS SQL Server offers this only with the
+database option `READ_COMMITTED_SNAPSHOT`. `MSSQLHelper.prepareDatabase` therefore checks the option
+at startup, before the connection pool hands out its first connection, and switches it on if it is
+off. The database keeps the setting, so later starts find it on and change nothing.
+
+**DBMS rule.** Switching the option on has two preconditions:
+
+- The database user is a member of the role `db_owner`.
+- No other connection to the database is open, not even an idle one. Such a connection may belong to
+  another cluster node, an administration tool, or another connection pool, e.g. one of the
+  application server that the application uses through JNDI. MS SQL Server gives up after about
+  20 seconds.
+
+If switching fails, the application starts nevertheless, but its readers wait for writers. The
+engine tries again at each start. The logged error contains the command that an administrator has to
+execute once, while the application is stopped and no other connection to the database is open:
+
+```sql
+ALTER DATABASE [<database>] SET READ_COMMITTED_SNAPSHOT ON;
+```
+
+**What an administrator has to know.**
+
+- This query tells whether the option is on (`1`) or off (`0`):
+
+  ```sql
+  SELECT name, is_read_committed_snapshot_on FROM sys.databases;
+  ```
+
+- With the option, MS SQL Server keeps the former versions of changed rows in the version store in
+  `tempdb`, so `tempdb` needs space for the changes of long-running transactions. The space in use by
+  database:
+
+  ```sql
+  SELECT DB_NAME(database_id), reserved_space_kb FROM sys.dm_tran_version_store_space_usage;
+  ```
+
+**Configuration.** The environment variable `mssql_enable_row_versioning=false` keeps the engine from
+changing the option. It sets the alias `%MSSQL_ENABLE_ROW_VERSIONING%`, which `db-mssql.config.xml`
+uses for the property `enable-row-versioning` of the dialect (default `true`). An application that
+configures a pool of its own sets the property there:
+
+```xml
+<sql-dialect class="com.top_logic.basic.sql.MSSQLHelper"
+	enable-row-versioning="false"
+/>
+```
+
+The property does not switch the option off in the database. As long as the option is off there,
+readers wait for writers, and each start logs a warning with the command above.
 
 ## Other dialect notes
 

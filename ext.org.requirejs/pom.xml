@@ -14,7 +14,7 @@
   <url>http://requirejs.org/</url>
   <licenses>
   	<license>
-  		<name>BSD-3-Clause (BSD-3-Clause "New" or "Revised" License), MIT (MIT License)</name>
+  		<name>MIT</name>
   		<url>https://github.com/requirejs/requirejs/blob/master/LICENSE</url>
   	</license>
   </licenses>
@@ -59,6 +59,21 @@
             <configuration>
               <arguments>run build</arguments>
             </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>com.top-logic</groupId>
+        <artifactId>tl-maven-plugin</artifactId>
+
+        <executions>
+          <execution>
+            <id>npm-libraries</id>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>npm-libraries</goal>
+            </goals>
           </execution>
         </executions>
       </plugin>

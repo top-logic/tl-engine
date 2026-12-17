@@ -1,0 +1,262 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/pdfjs-dist@4.9.155",
+      "authors": [
+        {
+          "name": "Mozilla Foundation"
+        }
+      ],
+      "name": "pdfjs-dist",
+      "version": "4.9.155",
+      "description": "Generic build of Mozilla's PDF.js library.",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "copyright": "Copyright 2024 Mozilla Foundation",
+      "purl": "pkg:npm/pdfjs-dist@4.9.155",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://mozilla.github.io/pdf.js/"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/mozilla/pdf.js"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "pkg:npm/%40fluent/bundle@0.18.0",
+          "authors": [
+            {
+              "name": "Mozilla"
+            }
+          ],
+          "group": "@fluent",
+          "name": "bundle",
+          "version": "0.18.0",
+          "description": "Localization library for expressive translations.",
+          "licenses": [
+            {
+              "license": {
+                "id": "Apache-2.0"
+              }
+            }
+          ],
+          "purl": "pkg:npm/%40fluent/bundle@0.18.0",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://projectfluent.org"
+            },
+            {
+              "type": "vcs",
+              "url": "https://github.com/projectfluent/fluent.js"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:npm/%40fluent/dom@0.10.0",
+          "authors": [
+            {
+              "name": "Mozilla"
+            }
+          ],
+          "group": "@fluent",
+          "name": "dom",
+          "version": "0.10.0",
+          "description": "Fluent bindings for DOM",
+          "licenses": [
+            {
+              "license": {
+                "id": "Apache-2.0"
+              }
+            }
+          ],
+          "purl": "pkg:npm/%40fluent/dom@0.10.0",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://projectfluent.org"
+            },
+            {
+              "type": "vcs",
+              "url": "https://github.com/projectfluent/fluent.js"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:npm/cached-iterable@0.3.0",
+          "authors": [
+            {
+              "name": "Mozilla"
+            }
+          ],
+          "name": "cached-iterable",
+          "version": "0.3.0",
+          "description": "Iterables which cache the values they yield",
+          "licenses": [
+            {
+              "license": {
+                "id": "Apache-2.0"
+              }
+            }
+          ],
+          "purl": "pkg:npm/cached-iterable@0.3.0",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://github.com/projectfluent/cached-iterable"
+            },
+            {
+              "type": "vcs",
+              "url": "https://github.com/projectfluent/cached-iterable"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:npm/pdfjs-dist@4.9.155#cmaps",
+          "authors": [
+            {
+              "name": "Adobe Systems Incorporated"
+            }
+          ],
+          "name": "Adobe CMap resources",
+          "version": "4.9.155",
+          "description": "Character maps in the version distributed with PDF.js.",
+          "licenses": [
+            {
+              "license": {
+                "id": "BSD-3-Clause"
+              }
+            }
+          ],
+          "copyright": "Copyright 1990-2009 Adobe Systems Incorporated. All rights reserved.",
+          "purl": "pkg:npm/pdfjs-dist@4.9.155#cmaps",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://github.com/adobe-type-tools/cmap-resources"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:npm/pdfjs-dist@4.9.155#standard_fonts",
+          "authors": [
+            {
+              "name": "The PDFium Authors"
+            }
+          ],
+          "name": "Foxit fonts of PDFium",
+          "version": "4.9.155",
+          "description": "Replacement of the standard PDF fonts in the version distributed with PDF.js.",
+          "licenses": [
+            {
+              "license": {
+                "id": "BSD-3-Clause"
+              }
+            }
+          ],
+          "copyright": "Copyright 2014 PDFium Authors. All rights reserved.",
+          "purl": "pkg:npm/pdfjs-dist@4.9.155#standard_fonts",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://pdfium.googlesource.com/pdfium/"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:generic/liberation-sans@1.07.4",
+          "authors": [
+            {
+              "name": "Red Hat, Inc."
+            }
+          ],
+          "name": "Liberation Sans",
+          "version": "1.07.4",
+          "description": "Replacement of the standard PDF font Helvetica distributed with PDF.js.",
+          "licenses": [
+            {
+              "license": {
+                "id": "OFL-1.1"
+              }
+            }
+          ],
+          "copyright": "Digitized data copyright (c) 2010 Google Corporation. Copyright (c) 2012 Red Hat, Inc.",
+          "purl": "pkg:generic/liberation-sans@1.07.4",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://github.com/liberationfonts"
+            }
+          ],
+          "properties": [
+            {
+              "name": "toplogic:undetermined",
+              "value": "License: the shipped LICENSE_LIBERATION names OFL-1.1, but the metadata of the font files names the \"Liberation Fonts license\"."
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:github/mozilla/pdf.js@v4.9.155#external/openjpeg",
+          "name": "OpenJPEG decoder of PDF.js",
+          "version": "4.9.155",
+          "description": "Decoder for JPEG 2000 images in the version distributed with PDF.js.",
+          "licenses": [
+            {
+              "license": {
+                "id": "BSD-2-Clause"
+              }
+            }
+          ],
+          "purl": "pkg:github/mozilla/pdf.js@v4.9.155#external/openjpeg",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://github.com/mozilla/pdf.js/tree/v4.9.155/external/openjpeg"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:github/mozilla/pdf.js@v4.9.155#external/quickjs",
+          "name": "QuickJS sandbox of PDF.js",
+          "version": "4.9.155",
+          "description": "JavaScript engine for scripts in PDF documents in the version distributed with PDF.js.",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "purl": "pkg:github/mozilla/pdf.js@v4.9.155#external/quickjs",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://github.com/mozilla/pdf.js/tree/v4.9.155/external/quickjs"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

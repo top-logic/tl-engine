@@ -17,6 +17,7 @@ The tiles are written directly into the `<dashboard>`. They form its property `e
 ```xml
 <dashboard id="project-cockpit" inputs="project">
 	<tile id="project" width="half" row-span="2">
+		<label><en>Project</en></label>
 		...
 	</tile>
 	<tiles id="milestone"
@@ -34,6 +35,7 @@ The tiles are written directly into the `<dashboard>`. They form its property `e
 		</action>
 	</tiles>
 	<tile id="planning" width="half">
+		<label><en>Planning</en></label>
 		...
 	</tile>
 </dashboard>
@@ -54,6 +56,7 @@ A tile is already drawn as a card: it has the border, the rounded corners and th
 
 ```xml
 <tile id="notes" width="third">
+	<label><en>Notes</en></label>
 	<panel with-inset="true">
 		<title><en>Notes</en></title>
 		<header-content>
@@ -66,17 +69,10 @@ A tile is already drawn as a card: it has the border, the rounded corners and th
 
 ## The name of a tile
 
-A tile with an `<action>` is announced by a name, and every tile is while the user moves it. The name is the first of:
+Every tile has a name, its `label`. The tile is announced by it while the user moves it, a hidden tile is offered under it in the menu adding it again, and a tile with an `<action>` is announced by it ("Open Notes"), unless the command has a `<label>` of its own.
 
-1. the `label` of the `<tile>`; for a computed tile, what its `label` script yields, else the label of its object,
-2. the title of the panel the tile displays, its `<title>` or else its `<title-content>`,
-3. a general name: "Open", while moving the position ("Tile 2").
-
-The `<label>` of the command itself takes precedence over all of them where the tile is activated.
-
-The title is the displayed one: it may be computed, it may come from a panel in a `<view-ref>`, and the name follows it when it changes. Of several panels, the outermost one with a title names the tile; of panels side by side, the first one, and when it goes the next one. A panel that is mounted but not displayed - on a covered page, in a collapsed section - does not count. The `<header-content>` of a panel, e.g. a state shown at the end of its head, is never part of the name.
-
-A hidden tile displays nothing, so the menu adding it again offers it under its `label` or the title fixed in the view, else under its `id`: configure a `label` for a tile whose title is computed and that can be hidden.
+- The `label` of a `<tile>` is mandatory. It belongs to the tile and is independent of what the content displays: also a tile whose panel has the same `<title>` states it, and one whose panel computes its title says what the tile is for.
+- The tile of a `<tiles>` entry is named by what the `label` script yields, else by the label of its object, else by a general name ("Unnamed tile").
 
 ## Tile ids and order
 

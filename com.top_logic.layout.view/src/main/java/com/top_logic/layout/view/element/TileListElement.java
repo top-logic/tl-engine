@@ -68,6 +68,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.TLModelPartRef;
+import com.top_logic.util.Resources;
 
 /**
  * Tiles of a {@link DashboardElement dashboard} computed from a list of objects (the
@@ -408,12 +409,10 @@ public class TileListElement implements TileDeclaration {
 			InputValues inputs = InputValues.of(_inputNames, AliveValues.alive(ChannelInputs.arguments(_inputs)));
 			for (Object item : _items) {
 				Object alive = AliveValues.aliveOrNull(item);
-				String label = label(item, inputs, alive);
+				ResKey label = label(item, inputs, alive);
 				ReactControl control = _instances.get(item);
-				String id = tileId(item);
-				result.add(new Entry(id, width(inputs, alive), rowSpan(inputs, alive), label,
-					ResKey.text(label == null ? id : label), false, null, () -> new TileContent(control, null),
-					activation(label), item));
+				result.add(new Entry(tileId(item), width(inputs, alive), rowSpan(inputs, alive), label,
+					false, null, () -> new TileContent(control, null), activation(label), item));
 			}
 			return result;
 		}
@@ -456,28 +455,30 @@ public class TileListElement implements TileDeclaration {
 		/**
 		 * What activating a tile of the given name runs, {@code null} without an action.
 		 */
-		private ItemActivation activation(String label) {
-			return _actionModel == null ? null : new CommandItemActivation(_actionModel, item -> label);
+		private ItemActivation activation(ResKey label) {
+			return _actionModel == null ? null
+				: new CommandItemActivation(_actionModel, item -> Resources.getInstance().getString(label));
 		}
 
 		/**
-		 * The name of the tile: what the label script yields, else the label of the object,
-		 * {@code null} if there is neither.
+		 * The name of the tile: what the label script yields, else the label of the object, else
+		 * the general {@link I18NConstants#UNNAMED_TILE}.
 		 *
 		 * <p>
 		 * Where the label script reads a value the user must not read ({@link ReadDenied}), the tile
 		 * is named by the {@link MaskedValues#placeholder()}.
 		 * </p>
 		 */
-		private String label(Object item, InputValues inputs, Object alive) {
+		private ResKey label(Object item, InputValues inputs, Object alive) {
 			if (_labelExecutor != null) {
 				String label = ValueLabel.label(ReadDenied.<Object> orElseGet(
 					() -> _labelExecutor.apply(inputs, alive), MaskedValues::placeholder));
 				if (!StringServices.isEmpty(label)) {
-					return label;
+					return ResKey.text(label);
 				}
 			}
-			return StringServices.nonEmpty(ValueLabel.labelOrNone(item));
+			String itemLabel = ValueLabel.labelOrNone(item);
+			return StringServices.isEmpty(itemLabel) ? I18NConstants.UNNAMED_TILE : ResKey.text(itemLabel);
 		}
 
 		@Override

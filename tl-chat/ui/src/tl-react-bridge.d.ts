@@ -31,12 +31,6 @@ declare module 'tl-react-bridge' {
   export const FillBarrier: ReactTypes.FC<{ children?: ReactTypes.ReactNode }>
 
   /**
-   * Tells the children rendered inside whether they are displayed: for an element that keeps content mounted while it
-   * does not display it.
-   */
-  export const DisplayedRegion: ReactTypes.FC<{ displayed: boolean; children?: ReactTypes.ReactNode }>
-
-  /**
    * Opens a keyboard scope for its children on the dispatcher's stack of scopes: the innermost
    * active scope binding a gesture handles it, the scopes around it only when none inside did.
    */

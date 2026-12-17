@@ -1,8 +1,8 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, FillBarrier, rootClassName, stateAttr, usePart, ICON_CLOSE, useListReorder, reorderState, usePendingValue, moveItem, useTokenPx, activationProps, ActivationButton, ContentTitleProvider, useContentTitle, useElementText } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, FillBarrier, rootClassName, stateAttr, usePart, ICON_CLOSE, useListReorder, reorderState, usePendingValue, moveItem, useTokenPx, activationProps, ActivationButton } from 'tl-react-bridge';
 import type { ActivationAction } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
-const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
+const { useCallback, useLayoutEffect, useMemo, useRef, useState } = React;
 
 const I18N_KEYS = {
   'js.dashboard.hideTile': 'Hide tile',
@@ -32,7 +32,7 @@ interface TileDescriptor {
   width: 'quarter' | 'third' | 'half' | 'two-thirds' | 'full';
   rowSpan: number;
   control: unknown;
-  /** The name of the tile, absent for a tile the server knows none for; it is named after the title it displays. */
+  /** The name of the tile, absent for a tile without a name. */
   label?: string | null;
   /** What the tile runs when activated, absent for a tile that only displays its content. */
   action?: ActivationAction | null;
@@ -176,48 +176,6 @@ function computeLayout(tiles: TileDescriptor[], cols: number): Placement[] {
   return placements;
 }
 
-/** Properties of {@link TileContent}. */
-interface TileContentProps {
-  tileId: string;
-  /** What activating the tile offers, absent for a tile that only displays its content. */
-  action?: ActivationAction | null;
-  activate: () => void;
-  /** Whether the dashboard is rearranged: the action is not offered, and the tile is announced while it is moved. */
-  editMode: boolean;
-  /** Told the title the content displays while the dashboard is rearranged, `null` once there is none. */
-  onTitle: (tileId: string, title: string | null) => void;
-  /** The content. */
-  children: React.ReactNode;
-}
-
-/**
- * The content of a tile with the button of its action, which is named after the title the content displays while the
- * tile has no name of its own (useContentTitle). A title appearing or going renders the button, not the content.
- */
-const TileContent: React.FC<TileContentProps> = ({ tileId, action, activate, editMode, onTitle, children }) => {
-  const contentRef = useRef<HTMLDivElement>(null);
-  const [title, titleHost] = useContentTitle(contentRef);
-
-  // The name of a tile being moved is part of a sentence, so it is needed as text; only then the title is observed.
-  const titleText = useElementText(editMode ? title : null);
-  useEffect(() => {
-    onTitle(tileId, titleText);
-    return () => onTitle(tileId, null);
-  }, [onTitle, tileId, titleText]);
-
-  return (
-    <>
-      {action && (
-        // While the tiles are rearranged there is no button: the dashboard offers no action then.
-        <ActivationButton action={action} activate={activate} enabled={!editMode} titleId={title?.id} />
-      )}
-      <div ref={contentRef} className="tl-overlay__base">
-        <ContentTitleProvider host={titleHost}>{children}</ContentTitleProvider>
-      </div>
-    </>
-  );
-};
-
 const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
   const sendCommand = useTLCommand();
@@ -266,12 +224,6 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
     editTiles(REORDER_COMMAND, moveItem(tiles, from, to, t => t.id), moved => ({ [ORDER_ARG]: moved.map(t => t.id) }));
   }, [tiles, editTiles]);
 
-  // The titles the tiles display, by tile id, while the dashboard is rearranged.
-  const [titles, setTitles] = useState<Record<string, string | null>>({});
-  const noteTitle = useCallback((tileId: string, title: string | null) => {
-    setTitles(known => ((known[tileId] ?? null) === title ? known : { ...known, [tileId]: title }));
-  }, []);
-
   const reorder = useListReorder({
     axis: 'horizontal',
     wraps: true,
@@ -279,8 +231,8 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
     enabled: editMode,
     handle: false,
     count: tiles.length,
-    // A tile is announced under its name, else under the title it displays, a tile without both by its position.
-    labelOf: index => tiles[index]?.label || titles[tiles[index]?.id] || i18n['js.dashboard.tile'].replace('{0}', String(index + 1)),
+    // A tile is announced under its name, a tile without a name by its position.
+    labelOf: index => tiles[index]?.label || i18n['js.dashboard.tile'].replace('{0}', String(index + 1)),
     keyOf: index => tiles[index]?.id ?? String(index),
   });
 
@@ -348,12 +300,15 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
               {...reorder.itemProps(index)}
               {...reorder.handleProps(index)}
             >
-              <TileContent tileId={tile.id} action={action} activate={() => activateTile(tile.id)} editMode={editMode}
-                onTitle={noteTitle}>
+              {action && (
+                // While the tiles are rearranged there is no button: the dashboard offers no action then.
+                <ActivationButton action={action} activate={() => activateTile(tile.id)} enabled={!editMode} />
+              )}
+              <div className="tl-overlay__base">
                 <FillBarrier>
                   <TLChild control={tile.control} />
                 </FillBarrier>
-              </TileContent>
+              </div>
               {editMode && (
                 // Takes the pointer from the content, so that a press moves the tile.
                 <div className="tl-overlay__layer tl-overlay__layer--fill">

@@ -1,7 +1,6 @@
 import {
   React, useTLState, TLChild, ButtonDefaults, usePart, rootClassName, stateAttr, createPortal,
   useChildStates, useFloatingAnchor, useOverlayClearance, useCloseOnOutsidePress, useStandaloneKeyboardScope,
-  DisplayedRegion,
 } from 'tl-react-bridge';
 import type { TLCellProps, FloatingActionStateJson, ChildControlJson, FloatingEdge } from 'tl-react-bridge';
 
@@ -134,13 +133,11 @@ const TLFloatingAction: React.FC<TLCellProps> = ({ controlId }) => {
           <div id={actionsId} ref={actionsRef} className="tl-fab__actions" hidden={!expanded}
             onClick={handleActionsClick}>
             <ButtonDefaults appearance="secondary" iconOnly>
-              <DisplayedRegion displayed={expanded}>
-                {actions.map((action, index) => (
-                  <div key={action.controlId} className="tl-fab__action" hidden={hidden[index]}>
-                    <TLChild control={action} />
-                  </div>
-                ))}
-              </DisplayedRegion>
+              {actions.map((action, index) => (
+                <div key={action.controlId} className="tl-fab__action" hidden={hidden[index]}>
+                  <TLChild control={action} />
+                </div>
+              ))}
             </ButtonDefaults>
           </div>
         </>

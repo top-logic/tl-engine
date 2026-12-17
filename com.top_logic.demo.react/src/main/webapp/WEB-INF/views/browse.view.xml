@@ -63,6 +63,10 @@
 								<tile id="sales"
 									width="quarter"
 								>
+									<label>
+										<en>Sales</en>
+										<de>Verkäufe</de>
+									</label>
 									<panel with-inset="true">
 										<title>
 											<en>Sales</en>
@@ -74,6 +78,10 @@
 								<tile id="sales-total"
 									width="quarter"
 								>
+									<label>
+										<en>Revenue</en>
+										<de>Umsatz</de>
+									</label>
 									<panel with-inset="true">
 										<title>
 											<en>Revenue</en>
@@ -85,6 +93,10 @@
 								<tile id="purchases"
 									width="quarter"
 								>
+									<label>
+										<en>Purchases</en>
+										<de>Einkäufe</de>
+									</label>
 									<panel with-inset="true">
 										<title>
 											<en>Purchases</en>
@@ -96,6 +108,10 @@
 								<tile id="purchase-total"
 									width="quarter"
 								>
+									<label>
+										<en>Costs</en>
+										<de>Kosten</de>
+									</label>
 									<panel with-inset="true">
 										<title>
 											<en>Costs</en>
@@ -109,6 +125,10 @@
 									optional="true"
 									width="quarter"
 								>
+									<label>
+										<en>Result</en>
+										<de>Ergebnis</de>
+									</label>
 									<panel with-inset="true">
 										<title>
 											<en>Result</en>

@@ -70,6 +70,10 @@
 		<tile id="products"
 			width="third"
 		>
+			<label>
+				<en>Products</en>
+				<de>Produkte</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>Products</en>
@@ -164,6 +168,10 @@
 			row-span="2"
 			width="two-thirds"
 		>
+			<label>
+				<en>Construction Plan</en>
+				<de>Bauplan</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>Construction Plan</en>
@@ -382,6 +390,10 @@ if($steps.containsElement($step),
 		<tile id="steps"
 			width="third"
 		>
+			<label>
+				<en>Build steps</en>
+				<de>Bauschritte</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>Build steps</en>
@@ -471,6 +483,10 @@ if($steps.containsElement($step),
 		<tile id="board"
 			width="full"
 		>
+			<label>
+				<en>Layout board</en>
+				<de>Lageplan</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>Layout board</en>
@@ -517,6 +533,10 @@ if($steps.containsElement($step),
 		<tile id="details"
 			width="full"
 		>
+			<label>
+				<en>Details</en>
+				<de>Details</de>
+			</label>
 			<panel>
 				<title>
 					<en>Details</en>

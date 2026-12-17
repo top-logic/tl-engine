@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, TLChild, FillBarrier, rootClassName, ThemeIcon, useSurface, SurfaceProvider,
-  cardSurfaceClass, paintedLevel, DisplayedRegion,
+  cardSurfaceClass, paintedLevel,
 } from 'tl-react-bridge';
 import type { TLCellProps, AccordionStateJson, Surface } from 'tl-react-bridge';
 
@@ -116,15 +116,13 @@ const TLAccordion: React.FC<TLCellProps> = ({ controlId }) => {
               aria-labelledby={triggerId(section.id)}
               hidden={!expanded}
             >
-              <DisplayedRegion displayed={expanded}>
-                {section.content && (
-                  <SurfaceProvider value={inner}>
-                    <FillBarrier>
-                      <TLChild control={section.content} />
-                    </FillBarrier>
-                  </SurfaceProvider>
-                )}
-              </DisplayedRegion>
+              {section.content && (
+                <SurfaceProvider value={inner}>
+                  <FillBarrier>
+                    <TLChild control={section.content} />
+                  </FillBarrier>
+                </SurfaceProvider>
+              )}
             </div>
           </div>
         );

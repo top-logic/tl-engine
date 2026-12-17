@@ -233,9 +233,6 @@ export { useKeyedTransition, TRANSITION_FALLBACK_MS } from './bridge/transition'
 export type { KeyedTransitionOptions } from './bridge/transition';
 export { FILL_CLASS, useFill, useFillHost, FillProvider, FillBarrier, FillGate, FlowRegion, useFlowRegion, useFlowHeight } from './bridge/fill';
 export type { FillHost } from './bridge/fill';
-export { DisplayedRegion, useDisplayed } from './bridge/displayed';
-export { ContentTitleGate, ContentTitleProvider, useContentTitle, useElementText, useTitleReport } from './bridge/content-title';
-export type { ContentTitleHost } from './bridge/content-title';
 export { default as TLChild } from './bridge/TLChild';
 export { ThemeIcon } from './bridge/ThemeIcon';
 export type { ChildDescriptor } from './bridge/TLChild';

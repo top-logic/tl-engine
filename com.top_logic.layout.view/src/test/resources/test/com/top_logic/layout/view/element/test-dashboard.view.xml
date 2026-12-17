@@ -5,6 +5,10 @@
 		<tile id="display"
 			width="half"
 		>
+			<label>
+				<en>Display tile</en>
+				<de>Display tile</de>
+			</label>
 			<panel>
 				<title>
 					<en>Revenue</en>
@@ -15,6 +19,10 @@
 		<tile id="opening"
 			width="half"
 		>
+			<label>
+				<en>Opening tile</en>
+				<de>Opening tile</de>
+			</label>
 			<panel>
 				<title>
 					<en>Tickets</en>
@@ -32,6 +40,10 @@
 		<tile id="labeled"
 			width="half"
 		>
+			<label>
+				<en>Labeled tile</en>
+				<de>Labeled tile</de>
+			</label>
 			<panel>
 				<title>
 					<en>Tickets</en>
@@ -48,6 +60,10 @@
 		<tile id="untitled"
 			width="half"
 		>
+			<label>
+				<en>Untitled tile</en>
+				<de>Untitled tile</de>
+			</label>
 			<panel/>
 			<action class="test.com.top_logic.layout.view.element.TestDashboardElement$OpeningCommand"/>
 		</tile>

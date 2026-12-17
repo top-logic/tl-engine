@@ -72,6 +72,10 @@
 				row-span="2"
 				width="half"
 			>
+				<label>
+					<en>Project</en>
+					<de>Projekt</de>
+				</label>
 				<panel>
 					<title>
 						<en>Project</en>
@@ -93,6 +97,10 @@
 			<tile id="milestones"
 				width="quarter"
 			>
+				<label>
+					<en>Milestones</en>
+					<de>Meilensteine</de>
+				</label>
 				<panel with-inset="true">
 					<title>
 						<en>Milestones</en>
@@ -152,6 +160,10 @@
 			<tile id="notes"
 				width="quarter"
 			>
+				<label>
+					<en>Notes</en>
+					<de>Notizen</de>
+				</label>
 				<panel with-inset="true">
 					<title>
 						<en>Notes</en>
@@ -207,6 +219,10 @@
 			<tile id="deliverables"
 				width="quarter"
 			>
+				<label>
+					<en>Deliverables</en>
+					<de>Liefergegenstände</de>
+				</label>
 				<panel with-inset="true">
 					<title>
 						<en>Deliverables</en>
@@ -258,6 +274,10 @@
 			<tile id="approvals"
 				width="half"
 			>
+				<label>
+					<en>Approvals</en>
+					<de>Freigaben</de>
+				</label>
 				<access-control
 					inputs="project"
 					object="$project"
@@ -287,6 +307,10 @@
 			<tile id="planning"
 				width="half"
 			>
+				<label>
+					<en>Planning</en>
+					<de>Planung</de>
+				</label>
 				<access-control
 					denied="placeholder"
 					inputs="project"

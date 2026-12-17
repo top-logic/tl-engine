@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, TLChild, ThemeIcon, FieldLabelContext, fieldLabel, focusFieldInput, rootClassName,
   useFormLayout, usePart, TOOLTIP_ATTR, FieldExplanation, explanationTooltip, useFocusAfterRemove,
-  firstFocusable, CompactFieldMessages, useDiscardInput, DisplayedRegion,
+  firstFocusable, CompactFieldMessages, useDiscardInput,
 } from 'tl-react-bridge';
 import type { TLCellProps, FormFieldStateJson } from 'tl-react-bridge';
 import FormControl from '@mui/material/FormControl';
@@ -366,9 +366,7 @@ const MuiFormFieldAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         + (resetLabel !== null ? ' tl-form-field__input--resettable' : '')
         + (showInfo ? ' tl-form-field__input--explained' : '')}>
         <FieldLabelContext.Provider value={association}>
-          <DisplayedRegion displayed={visible}>
-            <TLChild control={field} />
-          </DisplayedRegion>
+          <TLChild control={field} />
         </FieldLabelContext.Provider>
         {resetLabel !== null && (
           <Button label={resetLabel} image={RESET_ICON} display="icon-only" appearance="ghost" small

@@ -69,7 +69,7 @@ import com.top_logic.util.Resources;
  * </p>
  */
 @InApp
-public class PanelElement extends CommandScopeElement implements TitledElement {
+public class PanelElement extends CommandScopeElement {
 
 	/**
 	 * Configuration for {@link PanelElement}.
@@ -354,7 +354,9 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		_detachable = config.getDetachable();
 	}
 
-	@Override
+	/**
+	 * The title in the header of the panel, {@code null} for none.
+	 */
 	public ResKey getTitle() {
 		return _title;
 	}

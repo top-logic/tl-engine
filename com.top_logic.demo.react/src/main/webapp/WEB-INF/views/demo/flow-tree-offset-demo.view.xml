@@ -16,6 +16,10 @@
 			row-span="3"
 			width="half"
 		>
+			<label>
+				<en>Without column offset</en>
+				<de>Ohne Spaltenversatz</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>Without column offset</en>
@@ -55,6 +59,10 @@ reactFlowChart(
 			row-span="3"
 			width="half"
 		>
+			<label>
+				<en>Column offset 1 for Assembly A</en>
+				<de>Spaltenversatz 1 für Baugruppe A</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>Column offset 1 for Assembly A</en>

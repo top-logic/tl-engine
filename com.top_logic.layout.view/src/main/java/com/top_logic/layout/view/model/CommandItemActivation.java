@@ -13,6 +13,7 @@ import com.top_logic.layout.react.control.layout.ItemActivation;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ViewCommandModel;
+import com.top_logic.layout.view.element.I18NConstants;
 import com.top_logic.layout.view.element.ValueLabel;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
@@ -25,8 +26,7 @@ import com.top_logic.util.Resources;
  * The command's executability rules decide over each object: an object the rules hide the command
  * for offers no action, so its item cannot be activated; one they disable it for offers a disabled
  * action, explained by the reason the rules give. The name of an item's action is the command's
- * label for the object; where the command has none, it is formed from the name of the item, see
- * {@link ActivationName#of(String)}. An item is named by the label of its object, unless the
+ * label for the object; where the command has none, it is "Open" followed by the name of the item. An item is named by the label of its object, unless the
  * container names its items itself.
  * </p>
  *
@@ -98,12 +98,23 @@ public class CommandItemActivation implements ItemActivation {
 			return null;
 		}
 		String tooltip = state.isExecutable() ? _model.tooltip(item) : reason(state, item);
-		String commandLabel = _model.label(item);
-		if (commandLabel != null && !commandLabel.isEmpty()) {
-			return new ItemAction(commandLabel, !state.isExecutable(), tooltip);
+		return new ItemAction(label(item), !state.isExecutable(), tooltip);
+	}
+
+	/**
+	 * The name of the action of the given object: the command's label for it, or "Open" followed by
+	 * the name of the item, or the general "Open" for an item without a name.
+	 */
+	private String label(Object item) {
+		String label = _model.label(item);
+		if (label != null && !label.isEmpty()) {
+			return label;
 		}
-		ActivationName name = ActivationName.of(_itemNames.apply(item));
-		return new ItemAction(name.label(), !state.isExecutable(), tooltip, name.namedByContent());
+		String itemName = _itemNames.apply(item);
+		ResKey key = itemName == null || itemName.isEmpty()
+			? I18NConstants.TABLE_ACTIVATE_ROW
+			: I18NConstants.TILE_ACTIVATE__TITLE.fill(itemName);
+		return Resources.getInstance().getString(key);
 	}
 
 	/**

@@ -1,6 +1,5 @@
 import {
   React, useTLState, useTLCommand, TLChild, FillBarrier, rootClassName, ThemeIcon, StateBadge, ICON_EXPAND,
-  DisplayedRegion,
 } from 'tl-react-bridge';
 import type { TLCellProps, SideRailSectionsStateJson } from 'tl-react-bridge';
 
@@ -89,13 +88,11 @@ const TLSideRailSections: React.FC<TLCellProps> = ({ controlId }) => {
               aria-labelledby={`${id}-header`}
               hidden={!expanded}
             >
-              <DisplayedRegion displayed={expanded}>
-                {section.content ? (
-                  <FillBarrier>
-                    <TLChild control={section.content} />
-                  </FillBarrier>
-                ) : null}
-              </DisplayedRegion>
+              {section.content ? (
+                <FillBarrier>
+                  <TLChild control={section.content} />
+                </FillBarrier>
+              ) : null}
             </div>
           </section>
         );

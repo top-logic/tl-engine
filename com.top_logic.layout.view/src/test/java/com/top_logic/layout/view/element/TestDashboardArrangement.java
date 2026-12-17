@@ -482,9 +482,9 @@ public class TestDashboardArrangement extends AbstractModelAccessTest {
 			<view>
 				<dashboard id="%s" inputs="%s" %s>
 					%s
-					<tile id="%s" width="half"><stack/></tile>
-					<tile id="%s" width="half"><stack/></tile>
-					<tile id="%s" width="half"><stack/></tile>
+					<tile id="%s" label="class.com.top_logic.layout.view.element.I18NConstants.UNNAMED_TILE" width="half"><stack/></tile>
+					<tile id="%s" label="class.com.top_logic.layout.view.element.I18NConstants.UNNAMED_TILE" width="half"><stack/></tile>
+					<tile id="%s" label="class.com.top_logic.layout.view.element.I18NConstants.UNNAMED_TILE" width="half"><stack/></tile>
 				</dashboard>
 			</view>
 			""".formatted(DASHBOARD, inputs, attributes, content, FIRST, SECOND, LAST);

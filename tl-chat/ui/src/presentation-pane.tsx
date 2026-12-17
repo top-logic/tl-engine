@@ -1,5 +1,4 @@
 import {
-  DisplayedRegion,
   ICON_CLOSE,
   ICON_PREVIOUS,
   React,
@@ -171,9 +170,7 @@ export function TLPresentationPane({ controlId }: TLCellProps) {
               inert={!shown}
               aria-hidden={!shown}
             >
-              <DisplayedRegion displayed={shown}>
-                <TLChild control={step.control} />
-              </DisplayedRegion>
+              <TLChild control={step.control} />
             </div>
           )
         })}

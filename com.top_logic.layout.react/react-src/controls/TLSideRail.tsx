@@ -1,5 +1,5 @@
 import {
-  React, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, usePart, useI18N, DisplayedRegion,
+  React, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, usePart, useI18N,
 } from 'tl-react-bridge';
 import type { TLCellProps, SideRailStateJson } from 'tl-react-bridge';
 import { DrawerPlacementContext } from './TLDrawer';
@@ -281,9 +281,7 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
           hidden={!open}
           style={resizable && columnWidth > 0 ? { width: `${columnWidth}px` } : undefined}
         >
-          <DisplayedRegion displayed={open}>
-            {state.body ? <TLChild control={state.body} /> : null}
-          </DisplayedRegion>
+          {state.body ? <TLChild control={state.body} /> : null}
           {resizable ? (
             <div
               className="tl-side-rail__handle"

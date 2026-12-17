@@ -31,7 +31,6 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
-import com.top_logic.layout.view.model.ActivationName;
 import com.top_logic.layout.view.security.AccessChecks;
 import com.top_logic.layout.view.security.UnitAccess;
 import com.top_logic.layout.view.security.UnitHiding;
@@ -158,27 +157,18 @@ public class TileElement implements TileDeclaration {
 		 * The name of the tile.
 		 *
 		 * <p>
-		 * A tile with an {@link #getAction() action} is announced by this name, where the action
-		 * carries no label of its own, and every tile is announced by it while it is moved. A hidden
-		 * tile is offered to be added to the dashboard again under this name.
+		 * A hidden tile is offered to be added to the dashboard again under this name, every tile is
+		 * announced by it while it is moved, and a tile with an {@link #getAction() action} is
+		 * announced by it where the action carries no label of its own.
 		 * </p>
 		 *
 		 * <p>
-		 * Without a name, the tile is named after the panel it displays: the title of the outermost
-		 * panel with a title, the first one of several side by side. The title may be computed, and the
-		 * name follows its changes. A panel on a page that is not displayed does not count. A tile
-		 * displaying no title is announced by a general name ("Open"), while it is moved by its
-		 * position.
-		 * </p>
-		 *
-		 * <p>
-		 * A hidden tile displays nothing, so it is offered under the title fixed in the view, and where
-		 * there is none, under its {@link #getId() id}. Configure a name for a tile whose title is
-		 * computed.
+		 * The name belongs to the tile and is independent of what its content displays, e.g. of the
+		 * title of a panel.
 		 * </p>
 		 */
 		@Name(LABEL)
-		@Nullable
+		@Mandatory
 		ResKey getLabel();
 
 		/**
@@ -274,34 +264,12 @@ public class TileElement implements TileDeclaration {
 	}
 
 	/**
-	 * The name of this tile: its configured label, else the title of its content, else its id.
+	 * The name of this tile.
 	 *
 	 * @see Config#getLabel()
 	 */
-	public ResKey getTitle() {
-		ResKey name = name();
-		return name == null ? ResKey.text(_id) : name;
-	}
-
-	/**
-	 * The configured label of this tile, else the title of its content, {@code null} if there is
-	 * neither.
-	 *
-	 * @see #getTitle()
-	 */
-	public ResKey getName() {
-		return name();
-	}
-
-	/**
-	 * The configured label of this tile, else the title of its content, {@code null} if there is
-	 * neither.
-	 */
-	private ResKey name() {
-		if (_label != null) {
-			return _label;
-		}
-		return _content instanceof TitledElement titled ? titled.getTitle() : null;
+	public ResKey getLabel() {
+		return _label;
 	}
 
 	/**
@@ -348,16 +316,8 @@ public class TileElement implements TileDeclaration {
 		if (model == null) {
 			return null;
 		}
-		ActivationName name = ActivationName.of(nameText());
-		return new TileAction(model, name.label(), name.namedByContent());
-	}
-
-	/**
-	 * The text of the {@link #getName() name} of this tile, {@code null} for none.
-	 */
-	private String nameText() {
-		ResKey name = name();
-		return name == null ? null : Resources.getInstance().getString(name);
+		return new TileAction(model,
+			Resources.getInstance().getString(I18NConstants.TILE_ACTIVATE__TITLE.fill(_label)));
 	}
 
 	@Override
@@ -371,7 +331,7 @@ public class TileElement implements TileDeclaration {
 	@Override
 	public DashboardTiles createTiles(ViewContext context, DashboardTiles.Host host) {
 		DashboardTiles.Entry entry = new DashboardTiles.Entry(_id, _width, _rowSpan,
-			nameText(), getTitle(), _optional, hiding(context),
+			_label, _optional, hiding(context),
 			() -> createTileContent(context), null, null);
 		return () -> List.of(entry);
 	}

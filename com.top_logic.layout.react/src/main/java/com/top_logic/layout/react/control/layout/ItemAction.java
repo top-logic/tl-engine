@@ -26,12 +26,8 @@ import java.util.Map;
  * @param tooltip
  *        The text explaining the activation - why it is refused, for a disabled one; {@code null}
  *        for none.
- * @param namedByContent
- *        Whether the label names only what the activation does, not what the element shows: the
- *        client completes the name by the title the content of the element displays, where it
- *        displays one.
  */
-public record ItemAction(String label, boolean disabled, String tooltip, boolean namedByContent) {
+public record ItemAction(String label, boolean disabled, String tooltip) {
 
 	/** State key holding the {@link #label()}. */
 	public static final String LABEL = "label";
@@ -42,16 +38,6 @@ public record ItemAction(String label, boolean disabled, String tooltip, boolean
 	/** State key holding the {@link #tooltip()}. */
 	public static final String TOOLTIP = "tooltip";
 
-	/** State key telling that the activation is {@link #namedByContent()}, absent if it is not. */
-	public static final String NAMED_BY_CONTENT = "namedByContent";
-
-	/**
-	 * Creates an {@link ItemAction} whose label names the element.
-	 */
-	public ItemAction(String label, boolean disabled, String tooltip) {
-		this(label, disabled, tooltip, false);
-	}
-
 	/**
 	 * The client state of this action.
 	 */
@@ -60,9 +46,6 @@ public record ItemAction(String label, boolean disabled, String tooltip, boolean
 		result.put(LABEL, label);
 		result.put(DISABLED, Boolean.valueOf(disabled));
 		result.put(TOOLTIP, tooltip);
-		if (namedByContent) {
-			result.put(NAMED_BY_CONTENT, Boolean.TRUE);
-		}
 		return result;
 	}
 

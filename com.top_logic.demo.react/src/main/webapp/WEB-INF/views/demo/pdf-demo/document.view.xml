@@ -24,6 +24,10 @@
 		<tile id="properties"
 			width="half"
 		>
+			<label>
+				<en>Properties</en>
+				<de>Eigenschaften</de>
+			</label>
 			<panel with-inset="true">
 				<title>
 					<en>Properties</en>
@@ -51,6 +55,10 @@
 		<tile id="preview"
 			width="half"
 		>
+			<label>
+				<en>Preview</en>
+				<de>Vorschau</de>
+			</label>
 			<panel with-inset="true">
 				<title>
 					<en>Preview</en>

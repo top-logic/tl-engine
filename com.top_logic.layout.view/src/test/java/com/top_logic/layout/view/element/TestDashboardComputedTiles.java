@@ -283,10 +283,10 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 	}
 
 	/**
-	 * A tile whose label script yields nothing for an object without a label has no name: the client
-	 * names its action by the title the content displays, and a hidden tile is offered under its id.
+	 * A tile whose label script yields nothing for an object without a label is moved, opened and
+	 * offered to be added under a general name, never under its id.
 	 */
-	public void testNamedByContent() throws Exception {
+	public void testUnnamedObject() throws Exception {
 		inUserContext(() -> {
 			_names.set(List.of(""));
 			CommandScope scope = new CommandScope(List.of());
@@ -294,17 +294,9 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 				createDashboard(_context.withScope(CommandScope.class, scope), label("null"), "");
 			dashboard.attach();
 
-			Map<?, ?> tile = tile(dashboard, tileId(""));
-			assertNull(tile.get(TILE_LABEL));
-			Map<?, ?> action = (Map<?, ?>) tile.get(TILE_ACTION);
-			assertEquals(Resources.getInstance().getString(I18NConstants.TABLE_ACTIVATE_ROW),
-				action.get(ItemAction.LABEL));
-			assertEquals(Boolean.TRUE, action.get(ItemAction.NAMED_BY_CONTENT));
-
-			dashboard.enterEditMode();
-			assertNull(CommandFailures.outcome(() -> dashboard.executeClientCommand(
-				ReactDashboardControl.HIDE_COMMAND, Map.of(HideTileArguments.TILE_ID, tileId("")))));
-			assertEquals(tileId(""), tileCommand(scope, tileId("")).getLabel());
+			String unnamed = Resources.getInstance().getString(I18NConstants.UNNAMED_TILE);
+			assertNamed(dashboard, tileId(""), unnamed);
+			assertEquals(unnamed, tileCommand(scope, tileId("")).getLabel());
 		});
 	}
 
@@ -323,34 +315,38 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 		assertEquals(
 			Resources.getInstance().getString(com.top_logic.layout.view.I18NConstants.TABLE_EXPORT_EXCEL),
 			action.get(ItemAction.LABEL));
-		assertNull(action.get(ItemAction.NAMED_BY_CONTENT));
 	}
 
 	/**
-	 * When the object changes, the tile is opened and moved under the name the label script computes
-	 * from the changed object.
+	 * When the object changes, the tile is opened, moved and offered to be added under the name the
+	 * label script computes from the changed object.
 	 */
 	public void testNameFollowsTheObject() throws Exception {
 		GlobalModelEventForwarder modelScope = CommittedModelChanges.modelScope();
 		TLModule module = CommittedModelChanges.createModule(modelScope, "test.tiles.before");
 		try {
-			ViewContext context = new DefaultViewContext(new ScopedReactContext(modelScope));
-			context.registerChannel(NAMES, _names);
-			_names.set(List.of(module));
-			ReactDashboardControl dashboard = createDashboard(context,
-				label("\"Module \" + $%s.get(`tl.model:TLNamedPart#name`)".formatted(ELEMENT_AS)), "");
-			dashboard.attach();
-			String id = OBJECTS + TileListElement.TILE_ID_SEPARATOR + TileListElement.objectKey(module);
-			assertNamed(dashboard, id, "Module test.tiles.before");
+			inUserContext(() -> {
+				ViewContext context = new DefaultViewContext(new ScopedReactContext(modelScope));
+				context.registerChannel(NAMES, _names);
+				CommandScope scope = new CommandScope(List.of());
+				_names.set(List.of(module));
+				ReactDashboardControl dashboard = createDashboard(context.withScope(CommandScope.class, scope),
+					label("\"Module \" + $%s.get(`tl.model:TLNamedPart#name`)".formatted(ELEMENT_AS)), "");
+				dashboard.attach();
+				String id = OBJECTS + TileListElement.TILE_ID_SEPARATOR + TileListElement.objectKey(module);
+				assertNamed(dashboard, id, "Module test.tiles.before");
 
-			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-				module.setName("test.tiles.after");
-				tx.commit();
-			}
-			modelScope.synthesizeModelEvents();
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+					module.setName("test.tiles.after");
+					tx.commit();
+				}
+				modelScope.synthesizeModelEvents();
 
-			assertNamed(dashboard, id, "Module test.tiles.after");
-			dashboard.detach();
+				assertNamed(dashboard, id, "Module test.tiles.after");
+				assertEquals("The tile is offered to be added under its current name.", "Module test.tiles.after",
+					tileCommand(scope, id).getLabel());
+				dashboard.detach();
+			});
 		} finally {
 			CommittedModelChanges.deleteModule(modelScope, module);
 		}
@@ -365,7 +361,6 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 		Map<?, ?> action = (Map<?, ?>) tile.get(TILE_ACTION);
 		assertEquals(Resources.getInstance().getString(I18NConstants.TILE_ACTIVATE__TITLE.fill(name)),
 			action.get(ItemAction.LABEL));
-		assertNull(action.get(ItemAction.NAMED_BY_CONTENT));
 	}
 
 	private static void activate(ReactDashboardControl dashboard, String name) {
@@ -445,7 +440,7 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 		String view = """
 			<view>
 				<dashboard id="%s">
-					<tile id="%s" width="half">
+					<tile id="%s" label="class.com.top_logic.layout.view.element.I18NConstants.UNNAMED_TILE" width="half">
 						<stack/>
 					</tile>
 					<tiles id="%s"
@@ -464,7 +459,7 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 							<action class="%s"/>
 						</action>
 					</tiles>
-					<tile id="%s" width="half">
+					<tile id="%s" label="class.com.top_logic.layout.view.element.I18NConstants.UNNAMED_TILE" width="half">
 						<stack/>
 					</tile>
 				</dashboard>

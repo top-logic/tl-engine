@@ -5,6 +5,10 @@
 		<tile id="guarded"
 			width="half"
 		>
+			<label>
+				<en>Guarded tile</en>
+				<de>Guarded tile</de>
+			</label>
 			<access-control
 				inputs="object"
 				object="$object"
@@ -16,6 +20,10 @@
 		<tile id="open"
 			width="half"
 		>
+			<label>
+				<en>Open tile</en>
+				<de>Open tile</de>
+			</label>
 			<panel/>
 		</tile>
 	</dashboard>

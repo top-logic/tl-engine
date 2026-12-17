@@ -4,7 +4,7 @@ import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { register, replacePart, useDisplayed, useFieldLabelProps, fieldInputId, TOOLTIP_ATTR } from 'tl-react-bridge';
+import { register, replacePart, useFieldLabelProps, fieldInputId, TOOLTIP_ATTR } from 'tl-react-bridge';
 import type { TLCellProps, FormFieldStateJson, ChildControlJson, FormLayout } from 'tl-react-bridge';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Radio from '@mui/material/Radio';
@@ -54,7 +54,7 @@ function TestInput({ controlId }: TLCellProps) {
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
   return (
-    <span id={controlId} data-displayed={String(useDisplayed())}>
+    <span id={controlId}>
       <input id={inputId} {...labelProps} />
     </span>
   );
@@ -229,15 +229,6 @@ describe('TLFormField as MUI FormControl', () => {
 
     expect(root().hidden).toBe(true);
     expect(document.getElementById(INPUT_ID)).not.toBeNull();
-  });
-
-  it('tells the input whether the field is visible', () => {
-    mountField({ visible: false });
-    const displayed = () => document.getElementById(INPUT_CONTROL_ID)!.getAttribute('data-displayed');
-    expect(displayed()).toBe('false');
-
-    patchState({ visible: true });
-    expect(displayed()).toBe('true');
   });
 
   it('shows no required mark, messages or help in a read-only form', () => {

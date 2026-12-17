@@ -1058,7 +1058,8 @@ public class ChatProcessor {
 	 * Converts an {@link AttachmentDto} to a tl-ai-core {@link ContentPart}.
 	 *
 	 * <p>
-	 * Images are converted to {@link ImageContent}, PDFs to {@link PdfContent}. Unsupported types
+	 * Images are converted to {@link ImageContent}, PDFs to {@link PdfContent}, both
+	 * with the {@link AttachmentDto#getFileName() file name} of the attachment. Unsupported types
 	 * produce a placeholder {@link TextContent} - and an image type outside
 	 * {@link ImageContent#ACCEPTED_MEDIA_TYPES} is exactly that: being an image is not enough to be
 	 * sendable.
@@ -1081,9 +1082,9 @@ public class ChatProcessor {
 					+ mimeType + " images are not accepted. Accepted image types are "
 					+ ImageContent.acceptedMediaTypes() + ".]");
 			}
-			return new ImageContent("data:" + mimeType + ";base64," + base64, mimeType);
+			return new ImageContent("data:" + mimeType + ";base64," + base64, mimeType, att.getFileName());
 		} else if ("application/pdf".equals(mimeType)) {
-			return new PdfContent(base64, mimeType);
+			return new PdfContent(base64, mimeType, att.getFileName());
 		}
 		return new TextContent("[Unsupported attachment: " + att.getFileName() + "]");
 	}

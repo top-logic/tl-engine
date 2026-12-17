@@ -117,7 +117,7 @@ class PooledConnectionImpl extends ConnectionProxy implements PooledConnection {
 	 * supports this level, the transaction isolation level is set for the
 	 * returned connection
 	 */
-	private Connection createConnection() throws SQLException {
+	Connection createConnection() throws SQLException {
 		Connection theCon = _pool.getDataSource().getConnection();
 		theCon.setAutoCommit(autoCommit);
 		theCon.setReadOnly(readOnly);
@@ -197,9 +197,11 @@ class PooledConnectionImpl extends ConnectionProxy implements PooledConnection {
 				return;
 			}
 
-			rollback(dbConnection);
-
-			dbConnection.close();
+			try {
+				rollback(dbConnection);
+			} finally {
+				dbConnection.close();
+			}
 		} // WAS may throw one of these ugly WorkRolledbackExceptions :-(
 		catch (Exception allx) {
 			Logger.info("Failed to closeConnection()", allx, PooledConnectionImpl.class);

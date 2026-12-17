@@ -163,6 +163,11 @@ public class TestConnectionPool extends BasicTestCase {
 				}
 
 				@Override
+				public void rollback() throws SQLException {
+					// Nothing to roll back.
+				}
+
+				@Override
 				public void close() throws SQLException {
 					if (!isClosed()) {
 						_openConnections--;
@@ -209,42 +214,42 @@ public class TestConnectionPool extends BasicTestCase {
 	}
 
 	public void testBorrowWrite() throws SQLException {
-		assertEquals("Read connection has been allocated upon setup.", 1, _ds.getOpenConnections());
+		assertEquals("The connections of the initialization are closed.", 0, _ds.getOpenConnections());
 
 		PooledConnection connection = _pool.borrowWriteConnection();
-		assertEquals("Write connection is only allocated upon use.", 1, _ds.getOpenConnections());
+		assertEquals("Write connection is only allocated upon use.", 0, _ds.getOpenConnections());
 
 		Statement createStatement = connection.createStatement();
-		assertEquals("Connection must be opened upon use.", 2, _ds.getOpenConnections());
+		assertEquals("Connection must be opened upon use.", 1, _ds.getOpenConnections());
 
 		createStatement.close();
 
 		_pool.releaseWriteConnection(connection);
-		assertEquals("Connection is not closed upon release.", 2, _ds.getOpenConnections());
+		assertEquals("Connection is not closed upon release.", 1, _ds.getOpenConnections());
 	}
 
 	public void testInvalidateWrite() throws SQLException {
-		assertEquals("Read connection has been allocated upon setup.", 1, _ds.getOpenConnections());
+		assertEquals("The connections of the initialization are closed.", 0, _ds.getOpenConnections());
 
 		PooledConnection connection = _pool.borrowWriteConnection();
-		assertEquals("Write connection is only allocated upon use.", 1, _ds.getOpenConnections());
+		assertEquals("Write connection is only allocated upon use.", 0, _ds.getOpenConnections());
 
 		Statement createStatement = connection.createStatement();
-		assertEquals("Connection must be opened upon use.", 2, _ds.getOpenConnections());
+		assertEquals("Connection must be opened upon use.", 1, _ds.getOpenConnections());
 
 		createStatement.close();
 
 		_pool.invalidateWriteConnection(connection);
-		assertEquals("Connection is closed upon invalidate.", 1, _ds.getOpenConnections());
+		assertEquals("Connection is closed upon invalidate.", 0, _ds.getOpenConnections());
 	}
 
 	public void testInvalidateRead() throws SQLException {
-		assertEquals("Read connection has been allocated upon setup.", 1, _ds.getOpenConnections());
+		assertEquals("The connections of the initialization are closed.", 0, _ds.getOpenConnections());
 		
 		PooledConnection connection = _pool.borrowReadConnection();
 		
 		Statement createStatement = connection.createStatement();
-		assertEquals("Read connection is reused.", 1, _ds.getOpenConnections());
+		assertEquals("Connection must be opened upon use.", 1, _ds.getOpenConnections());
 		
 		createStatement.close();
 		

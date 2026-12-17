@@ -146,6 +146,12 @@
                             <goal>npm-libraries</goal>
                         </goals>
                     </execution>
+                    <execution>
+                        <id>overlay-libraries</id>
+                        <goals>
+                            <goal>overlay-libraries</goal>
+                        </goals>
+                    </execution>
                 </executions>
             </plugin>
         </plugins>

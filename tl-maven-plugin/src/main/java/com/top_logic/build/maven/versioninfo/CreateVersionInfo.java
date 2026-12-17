@@ -21,8 +21,6 @@ import org.apache.maven.archiver.MavenArchiver;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.repository.ArtifactRepository;
 import org.apache.maven.execution.MavenSession;
-import org.apache.maven.model.Model;
-import org.apache.maven.model.building.ModelBuildingRequest;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
@@ -34,9 +32,7 @@ import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.apache.maven.project.DefaultProjectBuildingRequest;
 import org.apache.maven.project.MavenProject;
 import org.apache.maven.project.ProjectBuilder;
-import org.apache.maven.project.ProjectBuildingException;
 import org.apache.maven.project.ProjectBuildingRequest;
-import org.apache.maven.project.ProjectBuildingResult;
 import org.apache.maven.shared.dependency.graph.DependencyCollectorBuilder;
 import org.apache.maven.shared.dependency.graph.DependencyCollectorBuilderException;
 import org.apache.maven.shared.dependency.graph.DependencyCollectorRequest;
@@ -48,6 +44,7 @@ import com.top_logic.build.maven.sbom.LibraryList;
 import com.top_logic.build.maven.sbom.LicenseCorrections;
 import com.top_logic.build.maven.sbom.LicenseNormalizer;
 import com.top_logic.build.maven.sbom.MavenDependencies;
+import com.top_logic.build.maven.sbom.ProjectModels;
 import com.top_logic.build.maven.sbom.SbomReader;
 import com.top_logic.build.maven.sbom.SbomWriter;
 import com.top_logic.build.maven.sbom.VersionInfoWriter;
@@ -154,9 +151,9 @@ public class CreateVersionInfo extends AbstractMojo {
 		LibraryCollection result = new LibraryCollection(Library.ofApplication(project.getModel()));
 		MavenDependencies mavenDependencies = new MavenDependencies(result);
 		Map<Artifact, Library> modules = new LinkedHashMap<>();
-		ProjectBuildingRequest request = createProjectBuildingRequest();
+		ProjectModels models = new ProjectModels(mavenProjectBuilder, session, pomRemoteRepositories, getLog());
 		for (Artifact dependency : dependencies) {
-			Library module = Library.ofArtifact(dependency, resolveModel(dependency, request));
+			Library module = Library.ofArtifact(dependency, models.resolve(dependency));
 			mavenDependencies.addArtifact(dependency, module);
 			modules.put(dependency, module);
 		}
@@ -216,35 +213,6 @@ public class CreateVersionInfo extends AbstractMojo {
 				getLog().warn("License correction for '" + purl + "' in '" + ownCorrections.getSource()
 					+ "' matches no library of the application.");
 			}
-		}
-	}
-
-	private ProjectBuildingRequest createProjectBuildingRequest() {
-		return new DefaultProjectBuildingRequest(session.getProjectBuildingRequest())
-			.setValidationLevel(ModelBuildingRequest.VALIDATION_LEVEL_MINIMAL)
-			// We already have the relevant part of the dependency tree
-			// Re-resolving risks including e.g. excluded artifacts
-			.setResolveDependencies(false)
-			// We don't care about plugin licensing
-			.setProcessPlugins(false)
-			.setRemoteRepositories(pomRemoteRepositories);
-	}
-
-	/**
-	 * The project model of the given dependency, <code>null</code> if it cannot be resolved.
-	 */
-	private Model resolveModel(Artifact dependency, ProjectBuildingRequest request) {
-		try {
-			ProjectBuildingResult result = mavenProjectBuilder.build(dependency, true, request);
-			MavenProject dependencyProject = result.getProject();
-			if (dependencyProject == null) {
-				getLog().error("Cannot resolve POM of dependency '" + dependency + "': " + result.getProblems());
-				return null;
-			}
-			return dependencyProject.getModel();
-		} catch (ProjectBuildingException ex) {
-			getLog().error("Error while resolving POM of dependency '" + dependency + "': " + ex.getMessage());
-			return null;
 		}
 	}
 

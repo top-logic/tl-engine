@@ -16,6 +16,8 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -70,6 +72,21 @@ public class SbomReader {
 	 */
 	public List<LibraryList> readModule(File module) throws IOException {
 		List<LibraryList> result = new ArrayList<>();
+		for (Map.Entry<String, byte[]> list : readFiles(module).entrySet()) {
+			String source = module.getPath() + (module.isDirectory() ? "/" : ENTRY_SEPARATOR) + SBOM_FOLDER + list.getKey();
+			result.add(createList(read(list.getValue(), source), source));
+		}
+		return result;
+	}
+
+	/**
+	 * The contents of the files with the lists of the given module by their names.
+	 *
+	 * @param module
+	 *        See {@link #readModule(File)}.
+	 */
+	SortedMap<String, byte[]> readFiles(File module) throws IOException {
+		SortedMap<String, byte[]> result = new TreeMap<>();
 		if (module.isDirectory()) {
 			readDirectory(result, module.toPath());
 		} else if (module.isFile() && isArchive(module)) {
@@ -85,7 +102,7 @@ public class SbomReader {
 		}
 	}
 
-	private void readDirectory(List<LibraryList> result, Path module) throws IOException {
+	private static void readDirectory(Map<String, byte[]> result, Path module) throws IOException {
 		Path folder = module.resolve(SBOM_FOLDER);
 		if (!Files.isDirectory(folder)) {
 			return;
@@ -94,25 +111,19 @@ public class SbomReader {
 		try (Stream<Path> files = Files.list(folder)) {
 			lists = files
 				.filter(file -> file.getFileName().toString().endsWith(SBOM_SUFFIX))
-				.sorted()
 				.collect(Collectors.toList());
 		}
 		for (Path list : lists) {
-			result.add(createList(read(Files.readAllBytes(list), list.toString()), list.toString()));
+			result.put(list.getFileName().toString(), Files.readAllBytes(list));
 		}
 	}
 
-	private void readArchive(List<LibraryList> result, File module) throws IOException {
+	private static void readArchive(Map<String, byte[]> result, File module) throws IOException {
 		try (ZipFile zip = new ZipFile(module)) {
-			List<String> names = zip.stream()
-				.map(ZipEntry::getName)
-				.filter(SbomReader::isList)
-				.sorted()
-				.collect(Collectors.toList());
-			for (String name : names) {
-				String source = module.getPath() + ENTRY_SEPARATOR + name;
-				try (InputStream in = zip.getInputStream(zip.getEntry(name))) {
-					result.add(createList(read(in.readAllBytes(), source), source));
+			List<ZipEntry> lists = zip.stream().filter(entry -> isList(entry.getName())).collect(Collectors.toList());
+			for (ZipEntry list : lists) {
+				try (InputStream in = zip.getInputStream(list)) {
+					result.put(list.getName().substring(SBOM_FOLDER.length()), in.readAllBytes());
 				}
 			}
 		} catch (ZipException ex) {
@@ -202,7 +213,14 @@ public class SbomReader {
 				}
 			}
 		}
-		return new LibraryList(components, direct, dependencies, NpmPackages.isCreatedByNpm(bom));
+		return new LibraryList(components, direct, dependencies, origin(bom));
+	}
+
+	private static LibraryList.Origin origin(Bom bom) {
+		if (NpmPackages.isCreatedByNpm(bom)) {
+			return LibraryList.Origin.NPM;
+		}
+		return CreateGwtLibraryList.isCreatedByGoal(bom) ? LibraryList.Origin.MAVEN : LibraryList.Origin.SOURCES;
 	}
 
 	private static void addComponents(List<Component> result, Map<String, Component> byRef,

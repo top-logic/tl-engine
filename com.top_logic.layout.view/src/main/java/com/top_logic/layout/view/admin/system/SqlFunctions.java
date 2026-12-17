@@ -247,11 +247,16 @@ public class SqlFunctions extends TLScriptFunctions {
 		PooledConnection connection = pool.borrowReadConnection();
 		try {
 			DatabaseMetaData metaData = connection.getMetaData();
-			String schema = pool.getSQLDialect().getCurrentSchema(connection);
+			DBHelper sqlDialect = pool.getSQLDialect();
+			String schema = sqlDialect.getCurrentSchema(connection);
 			List<String> result = new ArrayList<>();
 			try (ResultSet tables = metaData.getTables(connection.getCatalog(), schema, "%", TABLE_TYPES)) {
 				while (tables.next()) {
-					result.add(tables.getString(TABLE_NAME_COLUMN));
+					String table = tables.getString(TABLE_NAME_COLUMN);
+					if (sqlDialect.isSystemTable(table)) {
+						continue;
+					}
+					result.add(table);
 				}
 			}
 			result.sort(String.CASE_INSENSITIVE_ORDER);

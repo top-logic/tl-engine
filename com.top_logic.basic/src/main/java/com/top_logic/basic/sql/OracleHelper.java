@@ -761,11 +761,20 @@ public abstract class OracleHelper extends DBHelper {
 	}
 
 	/**
-	 * assume table-names starting with BIN$ are system-tables.
+	 * Tables of the recycle bin (<code>BIN$...</code>) and the segments of index-organized tables
+	 * (overflow segment <code>SYS_IOT_OVER_...</code>, mapping table <code>SYS_IOT_MAP_...</code>)
+	 * are system tables.
+	 * 
+	 * <p>
+	 * The segments of an index-organized table are reported as tables of the schema, but belong to
+	 * their index-organized table: they can neither be accessed nor dropped on their own.
+	 * </p>
 	 */
 	@Override
 	public boolean isSystemTable(String aTableName) {
-		return aTableName.startsWith("BIN$"); // BIN$ is actually Recyle-Bin :-)
+		return aTableName.startsWith("BIN$")
+			|| aTableName.startsWith("SYS_IOT_OVER_")
+			|| aTableName.startsWith("SYS_IOT_MAP_");
 	}
 
 	/**

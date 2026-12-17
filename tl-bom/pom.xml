@@ -1154,6 +1154,12 @@
 				<version>${altcha.version}</version>
 			</dependency>
 			<dependency>
+				<!-- Note: Overrides the vulnerable version requested by altcha. -->
+				<groupId>org.json</groupId>
+				<artifactId>json</artifactId>
+				<version>20260814</version>
+			</dependency>
+			<dependency>
 				<!-- CBOR library of webauthn-server-core, which declares it as a version range. -->
 				<groupId>com.upokecenter</groupId>
 				<artifactId>cbor</artifactId>
@@ -1274,6 +1280,12 @@
 			    <groupId>com.github.luben</groupId>
 			    <artifactId>zstd-jni</artifactId>
 			    <version>1.6.0-2</version>
+			</dependency>
+			<dependency>
+			    <!-- Note: Overrides the vulnerable version requested by kafka-clients. -->
+			    <groupId>org.xerial.snappy</groupId>
+			    <artifactId>snappy-java</artifactId>
+			    <version>1.1.10.12</version>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.zookeeper</groupId>

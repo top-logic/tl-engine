@@ -70,6 +70,7 @@
         <executions>
           <execution>
             <id>npm-libraries</id>
+            <phase>process-resources</phase>
             <goals>
               <goal>npm-libraries</goal>
             </goals>

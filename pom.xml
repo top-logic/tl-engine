@@ -84,7 +84,7 @@
 			tl-maven-plugin, tl-build-doclet, tl-build-processor, tl-archetype-*,
 			tl-ide-jetty, tl-kafka-server,
 			test-*, ext-com-meterware-httpunit, tl-ai-eval,
-			tl-demo, tl-demo-*, tl-ai-demo, tl-kafka-demo,
+			tl-demo, tl-demo-*, tl-ai-demo, tl-kafka-demo, tl-doc-app,
 			tl-dependency-report
 		</tl.engine.undeliveredModules>
 	</properties>

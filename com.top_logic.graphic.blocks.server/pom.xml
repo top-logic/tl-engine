@@ -101,6 +101,7 @@
 			<executions>
 				<execution>
 					<id>overlay-libraries</id>
+					<phase>process-resources</phase>
 					<goals>
 						<goal>overlay-libraries</goal>
 					</goals>

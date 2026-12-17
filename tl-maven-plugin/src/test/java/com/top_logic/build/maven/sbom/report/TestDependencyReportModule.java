@@ -24,6 +24,8 @@ import org.apache.maven.model.Dependency;
 import org.apache.maven.model.Model;
 import org.apache.maven.model.ModelBase;
 import org.apache.maven.model.Plugin;
+import org.apache.maven.model.PluginConfiguration;
+import org.apache.maven.model.PluginExecution;
 import org.apache.maven.model.Profile;
 import org.apache.maven.model.io.xpp3.MavenXpp3Reader;
 import org.codehaus.plexus.util.xml.pull.XmlPullParserException;
@@ -31,7 +33,7 @@ import org.junit.Assume;
 import org.junit.Test;
 
 /**
- * Test of the module of the engine that publishes the dependency report with a release.
+ * Test of the POMs of the engine modules that create or list data for the dependency report.
  */
 public class TestDependencyReportModule {
 
@@ -41,18 +43,15 @@ public class TestDependencyReportModule {
 
 	private static final String POM = "pom.xml";
 
+	private static final String PLUGIN = "tl-maven-plugin";
+
 	/**
 	 * Maven builds all modules of the engine before the one with the report, also in a parallel build:
 	 * its dependencies lead to all of them.
 	 */
 	@Test
 	public void testBuiltLast() throws Exception {
-		Path workspace = Path.of("").toAbsolutePath().getParent();
-		Assume.assumeTrue("Requires the sources of all modules.",
-			Files.exists(workspace.resolve(REPORT_MODULE).resolve(POM)));
-
-		Map<String, Model> modules = new LinkedHashMap<>();
-		readModules(modules, workspace);
+		Map<String, Model> modules = readModules();
 		Model report = modules.get(REPORT_MODULE);
 		assertNotNull("The module is not part of the build.", report);
 		Profile profile = report.getProfiles().stream()
@@ -80,8 +79,58 @@ public class TestDependencyReportModule {
 			+ REPORT_MODULE + "'.", Set.of(), missing);
 	}
 
+	/**
+	 * Each execution of the plugin names its phase.
+	 *
+	 * <p>
+	 * Otherwise, Maven loads the plugin to find out its default phase, also for <code>validate</code>.
+	 * This fails in a workspace in which the plugin has not been built yet.
+	 * </p>
+	 */
+	@Test
+	public void testPhases() throws Exception {
+		Set<String> missing = new TreeSet<>();
+		for (Model module : readModules().values()) {
+			if (module.getBuild() != null) {
+				checkPhases(missing, module, module.getBuild());
+			}
+			for (Profile profile : module.getProfiles()) {
+				if (profile.getBuild() != null) {
+					checkPhases(missing, module, profile.getBuild());
+				}
+			}
+		}
+		assertEquals("Add a <phase> to these executions of the " + PLUGIN + ".", Set.of(), missing);
+	}
+
+	private static void checkPhases(Set<String> missing, Model module, PluginConfiguration build) {
+		List<Plugin> plugins = new ArrayList<>(build.getPlugins());
+		if (build.getPluginManagement() != null) {
+			plugins.addAll(build.getPluginManagement().getPlugins());
+		}
+		for (Plugin plugin : plugins) {
+			if (PLUGIN.equals(plugin.getArtifactId())) {
+				for (PluginExecution execution : plugin.getExecutions()) {
+					if (!execution.getGoals().isEmpty() && execution.getPhase() == null) {
+						missing.add(module.getArtifactId() + ": " + execution.getId());
+					}
+				}
+			}
+		}
+	}
+
 	private static List<String> dependencies(ModelBase model) {
 		return model.getDependencies().stream().map(Dependency::getArtifactId).toList();
+	}
+
+	private static Map<String, Model> readModules() throws IOException, XmlPullParserException {
+		Path workspace = Path.of("").toAbsolutePath().getParent();
+		Assume.assumeTrue("Requires the sources of all modules.",
+			Files.exists(workspace.resolve(REPORT_MODULE).resolve(POM)));
+
+		Map<String, Model> modules = new LinkedHashMap<>();
+		readModules(modules, workspace);
+		return modules;
 	}
 
 	private static void readModules(Map<String, Model> modules, Path directory)

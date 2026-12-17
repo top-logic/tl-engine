@@ -117,6 +117,7 @@
 		<executions>
 			<execution>
 				<id>gwt-libraries</id>
+				<phase>process-classes</phase>
 				<goals>
 					<goal>gwt-libraries</goal>
 				</goals>

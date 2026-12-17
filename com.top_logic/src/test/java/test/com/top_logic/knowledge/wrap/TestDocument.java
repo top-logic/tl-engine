@@ -231,6 +231,38 @@ public class TestDocument extends AbstractDocumentTest {
 		assertContent(content2, revision2);
 	}
 
+	/**
+	 * Tests that deleting a document also deletes its {@link DocumentVersion}s, and that a historic
+	 * revision of the deleted document still finds its versions.
+	 */
+	public void testDeleteDeletesVersions() throws Exception {
+		KnowledgeBase kb = KBSetup.getKnowledgeBase();
+		Document document = getOrCreateChildDocument("TestDeleteDeletesVersions.txt");
+
+		byte[] content2 = "Second version of the document.".getBytes(StandardCharsets.UTF_8);
+		Transaction tx2 = kb.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
+		assertTrue(document.update(BinaryDataFactory.createBinaryData(content2)));
+		tx2.commit();
+		Document revision2 = (Document) WrapperHistoryUtils.getWrapper(tx2.getCommitRevision(), document);
+
+		List<? extends DocumentVersion> versions = document.getDocumentVersions();
+		assertEquals(2, versions.size());
+
+		Transaction deleteTx = kb.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
+		document.tDelete();
+		deleteTx.commit();
+
+		for (DocumentVersion version : versions) {
+			assertFalse("Version was not deleted with its document: " + version.tId(), version.tValid());
+		}
+
+		List<? extends DocumentVersion> historicVersions = revision2.getDocumentVersions();
+		assertEquals(2, historicVersions.size());
+		assertEquals(2, historicVersions.get(0).getRevision());
+		assertEquals(1, historicVersions.get(1).getRevision());
+		assertContent(content2, revision2.getVersionContent(2));
+	}
+
 	private static void assertContent(byte[] expected, BinaryData actual) throws IOException {
 		assertNotNull(actual);
 		try (InputStream in = actual.getStream()) {

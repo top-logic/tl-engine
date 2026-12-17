@@ -459,11 +459,26 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 		response.setCharacterEncoding(StringServices.UTF8);
 		response.setContentType(HTMLConstants.CONTENT_TYPE_TEXT_HTML);
 
-		Resources resources = Resources.getInstance();
-		String title = resources.getString(I18NConstants.IDENTITY_VERIFICATION_TITLE);
-		String message = resources.getString(result.getMessage());
-
 		TagWriter out = new TagWriter(response.getWriter());
+		writeVerificationPage(out, Resources.getInstance(), result.getMessage(), result.isDelivered());
+		out.flush();
+	}
+
+	/**
+	 * Writes the page that tells the outcome of an identity verification in the window opened for it.
+	 *
+	 * @param resources
+	 *        The {@link Resources} of the user.
+	 * @param messageKey
+	 *        The outcome.
+	 * @param close
+	 *        Whether the page closes its window, because the outcome is shown elsewhere.
+	 */
+	public static void writeVerificationPage(TagWriter out, Resources resources, ResKey messageKey, boolean close)
+			throws IOException {
+		String title = resources.getString(I18NConstants.IDENTITY_VERIFICATION_TITLE);
+		String message = resources.getString(messageKey);
+
 		out.writeContent(HTMLConstants.DOCTYPE_HTML);
 		out.beginTag(HTMLConstants.HTML);
 		{
@@ -489,7 +504,7 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 				out.writeText(message);
 				out.endTag(HTMLConstants.PARAGRAPH);
 
-				if (result.isDelivered()) {
+				if (close) {
 					out.beginScript();
 					out.append("window.close();");
 					out.endScript();
@@ -498,7 +513,6 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 			out.endTag(HTMLConstants.BODY);
 		}
 		out.endTag(HTMLConstants.HTML);
-		out.flush();
 	}
 
 	/** Whether external authentication is enabled. */
@@ -641,12 +655,15 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 	 * @see #WINDOW_PARAM
 	 */
 	private static TLSubSessionContext loginWindow(HttpServletRequest request) {
-		String windowName = request.getParameter(WINDOW_PARAM);
-		if (StringServices.isEmpty(windowName)) {
-			return null;
-		}
-		HttpSession session = request.getSession(false);
-		if (session == null) {
+		return loginWindow(request.getSession(false), request.getParameter(WINDOW_PARAM));
+	}
+
+	/**
+	 * The window of the given session with the given {@link #WINDOW_PARAM name}, or <code>null</code>
+	 * if there is none.
+	 */
+	static TLSubSessionContext loginWindow(HttpSession session, String windowName) {
+		if (session == null || StringServices.isEmpty(windowName)) {
 			return null;
 		}
 		TLSessionContext sessionContext = SessionService.getInstance().getSession(session);

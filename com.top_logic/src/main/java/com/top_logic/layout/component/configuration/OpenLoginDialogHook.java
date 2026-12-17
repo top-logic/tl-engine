@@ -11,14 +11,13 @@ import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.URLPathBuilder;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.DefaultDisplayContext;
+import com.top_logic.layout.internal.ExternalLoginForLinks;
 import com.top_logic.layout.internal.SubsessionHandler;
 import com.top_logic.mig.html.layout.LoginHook;
 import com.top_logic.mig.html.layout.LoginHooks;
@@ -27,11 +26,11 @@ import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.commandhandlers.DefaultBookmarkHandler;
-import com.top_logic.util.AbstractTopLogicServlet;
 import com.top_logic.util.TLContext;
 
 /**
- * {@link LoginHook} opening a login window for the anonymous user.
+ * {@link LoginHook} opening a login window for the anonymous user, unless the opened link
+ * {@link ExternalLoginForLinks#isRequired(DisplayContext) leads to the external login}.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -50,12 +49,18 @@ public class OpenLoginDialogHook implements LoginHook {
 			bookmarkHandler.executeCommand(context);
 		}
 
+		HttpServletRequest request = context.asRequest();
+		if (ExternalLoginForLinks.isRequired(context)) {
+			// The session ends, when the request is answered. No further hook must run in it.
+			return;
+		}
+		ExternalLoginForLinks.finishAttempt(request);
+
 		if (!TLContext.isAnonymous()) {
 			callback.run();
 			return;
 		}
 		SubsessionHandler subsessionHandler = findSubSessionHandler(context);
-		HttpServletRequest request = context.asRequest();
 		Map<String, ?> arguments = request.getParameterMap();
 
 		CommandHandler handler;
@@ -98,20 +103,10 @@ public class OpenLoginDialogHook implements LoginHook {
 		}
 		
 		LoginViewDialog dialog = new LoginViewDialog();
-		dialog.setReturnTo(requestedPage(request));
+		dialog.setReturnTo(ExternalLoginForLinks.requestedPage(request));
 		LoginHooks.runOnClose(dialog.getDialogModel(), closeCallback);
 		dialog.open(context);
 		
-	}
-
-	/**
-	 * The page an external login returns to: the layout servlet with the parameters of the link the
-	 * user has opened.
-	 */
-	private static String requestedPage(HttpServletRequest request) {
-		URLPathBuilder result = URLPathBuilder.fromURL(ApplicationPages.getInstance().getLayoutServletPath());
-		AbstractTopLogicServlet.appendCustomParameters(result, request);
-		return result.getURL();
 	}
 
 	private SubsessionHandler findSubSessionHandler(DisplayContext ctx) {

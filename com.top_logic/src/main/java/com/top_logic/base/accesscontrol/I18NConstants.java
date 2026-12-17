@@ -194,6 +194,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_IDENTITY_VERIFICATION_EXPIRED;
 
 	/**
+	 * @en The sign-in was not completed; your identity was not confirmed. You can close this window and try again in the application.
+	 */
+	public static ResKey ERROR_IDENTITY_NOT_CONFIRMED;
+
+	/**
 	 * @en Not registered
 	 */
 	@CalledFromJSP
@@ -224,6 +229,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     administrator.
 	 */
 	public static ResKey ERROR_EXTERNAL_LOGIN_FAILED;
+
+	/**
+	 * @en The login with the external identity provider was not completed. Please log in to continue.
+	 */
+	public static ResKey ERROR_EXTERNAL_LOGIN_NOT_COMPLETED;
 
 	/**
 	 * @en Your account is locked. Please contact your administrator.

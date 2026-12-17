@@ -255,7 +255,7 @@ public class AbstractTopLogicServlet extends HttpServlet {
 	 *        The parameter name to test.
 	 * @return Whether the given parameter is a parameter that is used only during authentication.
 	 */
-	private static boolean isAuthenticationParameter(HttpServletRequest request, String param) {
+	public static boolean isAuthenticationParameter(HttpServletRequest request, String param) {
 		if (AUTHENTICATION_PARAMS.contains(param)) {
 			return true;
 		}

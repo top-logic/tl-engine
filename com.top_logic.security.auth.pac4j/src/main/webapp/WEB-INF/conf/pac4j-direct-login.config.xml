@@ -1,13 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<configs>
 		<config config:interface="com.top_logic.base.accesscontrol.ApplicationPages$Config">
 			<loginPage>/servlet/openid</loginPage>
-			
+
 			<!--
-			    Do not automatically re-login after logout, since this would make logout impossible, 
-			    since the session to the ID provider has not been dropped. 
+				Do not automatically re-login after logout, since this would make logout impossible,
+				since the session to the ID provider has not been dropped.
 			-->
-			<logoutPage></logoutPage>
+			<logoutPage/>
 		</config>
+
+		<!-- A link opened without a login takes the same way as the start of the application. -->
+		<config config:interface="com.top_logic.base.accesscontrol.ExternalAuthentication"
+			login-for-links="true"
+		/>
 	</configs>
 </application>

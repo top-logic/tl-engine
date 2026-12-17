@@ -9,6 +9,7 @@ package com.top_logic.security.selfservice.invitation;
 import com.top_logic.basic.StringServices;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
+import com.top_logic.layout.internal.SubsessionHandler;
 import com.top_logic.layout.messagebox.MessageBox;
 import com.top_logic.layout.messagebox.MessageBox.ButtonType;
 import com.top_logic.layout.messagebox.MessageBox.MessageType;
@@ -46,6 +47,9 @@ public class CreateLoginHook implements LoginHook {
 			return;
 		}
 
+		// An invitation is accepted without a login.
+		context.set(SubsessionHandler.BOOKMARK_HANDLED, true);
+
 		Invitation invitation;
 		try {
 			invitation = InvitationModule.getInstance().findOpenInvitation(token);
@@ -62,6 +66,11 @@ public class CreateLoginHook implements LoginHook {
 		CheckAccountCode checkCode = new CheckAccountCode(new InvitationRequest(invitation));
 		LoginHooks.runOnClose(checkCode.getDialogModel(), callback);
 		checkCode.open(context);
+	}
+
+	@Override
+	public void handleLink(MainLayout mainLayout, Runnable callback) {
+		handleLogin(mainLayout, callback);
 	}
 
 }

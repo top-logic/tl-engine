@@ -9,7 +9,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethod;
+import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.knowledge.wrap.person.PersonManager;
 
 /**
  * The failure of an external login (a {@link LoginMethod}, e.g. a single-sign-on with an identity
@@ -52,7 +55,53 @@ public final class ExternalLoginFailure {
 	 *        those belong into the log.
 	 */
 	public static void report(HttpServletRequest request, ResKey message) {
-		request.getSession().setAttribute(SESSION_ATTRIBUTE, message);
+		report(request, request.getParameter(ExternalAuthenticationServlet.WINDOW_PARAM), message);
+	}
+
+	/**
+	 * Remembers the failure of an external login that was started in the given window.
+	 *
+	 * <p>
+	 * Nothing is remembered for a user who is logged in already (e.g. who called the address of the
+	 * external login once more): no login page is shown to them, and the message would appear in an
+	 * unrelated one later.
+	 * </p>
+	 *
+	 * @param request
+	 *        The request in which the login failed.
+	 * @param windowName
+	 *        The value of {@link ExternalAuthenticationServlet#WINDOW_PARAM} the login was started
+	 *        with, <code>null</code> for a login of the whole session.
+	 * @param message
+	 *        See {@link #report(HttpServletRequest, ResKey)}.
+	 */
+	public static void report(HttpServletRequest request, String windowName, ResKey message) {
+		if (!isLoggedIn(request, windowName)) {
+			request.getSession().setAttribute(SESSION_ATTRIBUTE, message);
+		}
+	}
+
+	private static boolean isLoggedIn(HttpServletRequest request, String windowName) {
+		HttpSession session = request.getSession(false);
+		if (session == null || !SessionService.Module.INSTANCE.isActive()) {
+			return false;
+		}
+		TLSubSessionContext window = ExternalAuthenticationServlet.loginWindow(session, windowName);
+		if (window == null) {
+			return SessionService.getInstance().getLoggedInUser(session) != null;
+		}
+		Person user = window.getPerson();
+		return user != null && !PersonManager.getManager().isAnonymous(user);
+	}
+
+	/**
+	 * Whether a failure is reported that has not been {@link #take(HttpSession) taken} yet.
+	 *
+	 * @param session
+	 *        The session of the visitor, may be <code>null</code>.
+	 */
+	public static boolean isReported(HttpSession session) {
+		return session != null && session.getAttribute(SESSION_ATTRIBUTE) != null;
 	}
 
 	/**

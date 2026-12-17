@@ -6,6 +6,8 @@
 package test.com.top_logic.security.auth.pac4j.config;
 
 import java.lang.reflect.Proxy;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,6 +31,7 @@ import org.pac4j.core.credentials.TokenCredentials;
 import org.pac4j.core.engine.savedrequest.DefaultSavedRequestHandler;
 import org.pac4j.core.exception.http.FoundAction;
 import org.pac4j.core.exception.http.HttpAction;
+import org.pac4j.core.exception.http.OkAction;
 import org.pac4j.core.http.adapter.HttpActionAdapter;
 import org.pac4j.core.profile.CommonProfile;
 import org.pac4j.jee.context.JEEContext;
@@ -46,6 +49,8 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.xml.TagUtil;
+import com.top_logic.util.Resources;
 import com.top_logic.security.auth.pac4j.config.LoginFailureLogic;
 import com.top_logic.security.auth.pac4j.config.Pac4jConfigFactory;
 
@@ -66,6 +71,8 @@ public class TestLoginFailureLogic extends TestCase {
 	private static final String CALLBACK_PATH = "/servlet/callback";
 
 	private static final String REQUESTED_PATH = "/servlet/openid";
+
+	private String _query;
 
 	private final List<HttpAction> _adapted = new ArrayList<>();
 
@@ -161,6 +168,105 @@ public class TestLoginFailureLogic extends TestCase {
 		assertEquals(defaultUrl, callback(pac4jConfig(CONTEXT_PATH), CONTEXT_PATH, defaultUrl));
 	}
 
+	/**
+	 * An answer without an identity (here: a cancelled login) leads to the login retry page with a
+	 * message, not to the remembered address, which would reach the identity provider again.
+	 */
+	public void testCancelledLogin() throws Exception {
+		assertEquals(retryPage(), cancel(null));
+	}
+
+	/** After a cancelled login, the login page is displayed for the link that started the login. */
+	public void testCancelledLoginOfLink() throws Exception {
+		assertEquals(retryPage() + "?id=a%26b&lang=de",
+			cancel("force_client=x&startPage=" + encode(linkPage() + "?id=a%26b&lang=de")));
+	}
+
+	/** Parameters of the link that are given to the login directly are kept, its own are not. */
+	public void testCancelledLoginWithParameters() throws Exception {
+		assertEquals(retryPage() + "?id=1", cancel("id=1&force_client=x&loginWindow=w"));
+	}
+
+	/** A target outside of the application is ignored. */
+	public void testCancelledLoginWithForeignTarget() throws Exception {
+		for (String target : List.of("//evil.test/", "https://evil.test/", "/\\evil.test", "/../other",
+			linkPage() + "/%2e%2e/%2e%2e/%2e%2e/other")) {
+			assertEquals(target, retryPage(), cancel("startPage=" + encode(target)));
+		}
+	}
+
+	/** A target displayed by another page is handed to the login page, which checks and opens it. */
+	public void testCancelledLoginOfOtherPage() throws Exception {
+		assertEquals(retryPage() + "?startPage=" + encode("/other/page?id=1"),
+			cancel("startPage=" + encode("/other/page?id=1")));
+	}
+
+	/** An error reported by pac4j keeps the link like a cancelled login. */
+	public void testFailureOfLink() {
+		_query = "startPage=" + encode(linkPage() + "?id=1");
+		rememberRequest(CONTEXT_PATH);
+		_query = null;
+		new LoginFailureLogic.Callback(() -> LoginFailureLogic.loginRetryUrl(CONTEXT_PATH), () -> null) {
+			void handle() {
+				handleException(new OidcTokenException("Bad token response"), _adapter, webContext());
+			}
+		}.handle();
+
+		assertEquals(retryPage() + "?id=1", ((FoundAction) _adapted.get(0)).getLocation());
+		assertEquals(I18NConstants.ERROR_EXTERNAL_LOGIN_FAILED, ExternalLoginFailure.take(_session));
+	}
+
+	/**
+	 * A cancelled identity confirmation ends on a page of its own. Nothing is left for a later login
+	 * dialog, and the identity provider is not called again.
+	 */
+	public void testCancelledIdentityConfirmation() throws Exception {
+		performCancel("force_client=x&verification=token");
+
+		OkAction page = (OkAction) _adapted.get(0);
+		assertTrue(page.getContent(), page.getContent().contains(TagUtil.encodeXML(
+			Resources.getInstance().getString(I18NConstants.ERROR_IDENTITY_NOT_CONFIRMED))));
+		assertFalse("The outcome is shown nowhere else.", page.getContent().contains("window.close"));
+		assertNull(ExternalLoginFailure.take(_session));
+	}
+
+	/**
+	 * Cancels a login requested with the given query.
+	 * 
+	 * @return The address the browser is redirected to.
+	 */
+	private String cancel(String query) throws Exception {
+		performCancel(query);
+		assertEquals(I18NConstants.ERROR_EXTERNAL_LOGIN_NOT_COMPLETED, ExternalLoginFailure.take(_session));
+		return ((FoundAction) _adapted.get(0)).getLocation();
+	}
+
+	private void performCancel(String query) throws Exception {
+		_adapted.clear();
+		Config config = pac4jConfig(CONTEXT_PATH);
+		config.setClients(new Clients(SERVER + CONTEXT_PATH + CALLBACK_PATH, new RefusingClient()));
+		_query = query;
+		rememberRequest(CONTEXT_PATH);
+		_query = null;
+
+		config.getCallbackLogic().perform(config, null, Boolean.FALSE, null,
+			new JEEFrameworkParameters(request(CONTEXT_PATH, CALLBACK_PATH), response()));
+		assertEquals(1, _adapted.size());
+	}
+
+	private static String retryPage() {
+		return LoginFailureLogic.loginRetryUrl(CONTEXT_PATH);
+	}
+
+	/** The page displaying the login and the target of a link, relative to the context. */
+	private static String linkPage() {
+		return ApplicationPages.getInstance().getLoginRetrySSOPage();
+	}
+
+	private static String encode(String value) {
+		return URLEncoder.encode(value, StandardCharsets.UTF_8);
+	}
+
 	private static String startPage() {
 		return ApplicationPages.getInstance().getStartPage();
 	}
@@ -222,6 +328,7 @@ public class TestLoginFailureLogic extends TestCase {
 			TestLoginFailureLogic.class.getClassLoader(), new Class<?>[] { HttpServletRequest.class },
 			(proxy, method, args) -> switch (method.getName()) {
 				case "getMethod" -> "GET";
+				case "getQueryString" -> _query;
 				case "getSession" -> _session;
 				case "getContextPath" -> contextPath;
 				case "getRequestURL" -> new StringBuffer(SERVER + contextPath + path);
@@ -264,6 +371,17 @@ public class TestLoginFailureLogic extends TestCase {
 				profile.setId("the-user");
 				return Optional.of(profile);
 			});
+		}
+
+	}
+
+	/** Client whose identity provider answers without credentials. */
+	private static class RefusingClient extends AcceptingClient {
+
+		@Override
+		protected void internalInit(boolean forceReinit) {
+			setCredentialsExtractorIfUndefined(ctx -> Optional.empty());
+			super.internalInit(forceReinit);
 		}
 
 	}

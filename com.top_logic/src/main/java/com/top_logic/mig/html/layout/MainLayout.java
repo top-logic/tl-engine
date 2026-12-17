@@ -1238,15 +1238,31 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
         this.globallyValidateModel(aContext);
     }
 
+	/** The method of a {@link LoginHook} to call. */
+	private interface HookCall {
+		void process(LoginHook hook, MainLayout mainLayout, Runnable callback);
+	}
+
 	/**
 	 * Processes the configured {@link LoginHook}s.
 	 * 
 	 * @see GlobalConfig#getLoginHooks()
 	 */
 	protected void processLoginHooks() {
-		if (_loginHooks.isEmpty()) {
-			return;
-		}
+		processHooks(LoginHook::handleLogin);
+	}
+
+	/**
+	 * Lets the configured {@link LoginHook}s process the link of the current request, which is
+	 * opened in this already initialized window.
+	 * 
+	 * @see LoginHook#handleLink(MainLayout, Runnable)
+	 */
+	public void processLinkHooks() {
+		processHooks(LoginHook::handleLink);
+	}
+
+	private void processHooks(HookCall call) {
 		MainLayout mainLayout = this;
 		Runnable callback = new Runnable() {
 
@@ -1257,7 +1273,7 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
 				if (_hooks.hasNext()) {
 					/* Note: It is not possible to use same DisplayContext for all all hooks because
 					 * the execution of a hook may require more than one interaction. */
-					_hooks.next().handleLogin(mainLayout, this);
+					call.process(_hooks.next(), mainLayout, this);
 				}
 
 			}

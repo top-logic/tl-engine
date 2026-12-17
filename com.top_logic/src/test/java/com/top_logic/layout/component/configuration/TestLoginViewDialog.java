@@ -7,10 +7,14 @@ package com.top_logic.layout.component.configuration;
 
 import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 import junit.framework.Test;
@@ -18,8 +22,10 @@ import junit.framework.TestSuite;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 import jakarta.servlet.http.HttpSession;
 
+import test.com.top_logic.ComponentTestUtils;
 import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.CustomPropertiesDecorator;
 import test.com.top_logic.basic.CustomPropertiesSetup;
@@ -32,6 +38,7 @@ import com.meterware.servletunit.InvocationContext;
 import com.meterware.servletunit.ServletRunner;
 
 import com.top_logic.base.accesscontrol.ApplicationPages;
+import com.top_logic.base.accesscontrol.ExternalAuthentication;
 import com.top_logic.base.accesscontrol.ExternalAuthenticationServlet;
 import com.top_logic.base.accesscontrol.ExternalLoginFailure;
 import com.top_logic.base.accesscontrol.Login;
@@ -40,6 +47,15 @@ import com.top_logic.base.accesscontrol.loginmethod.LoginMethod;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethodProvider;
 import com.top_logic.base.administration.MaintenanceWindowManager;
 import com.top_logic.base.services.simpleajax.JSSnipplet;
+import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.basic.DefaultDisplayContext;
+import com.top_logic.mig.html.layout.LoginHook;
+import com.top_logic.mig.html.layout.MainLayout.GlobalConfig;
+import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagUtil;
@@ -58,6 +74,9 @@ import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.model.CommandField;
+import com.top_logic.layout.internal.ExternalLoginForLinks;
+import com.top_logic.layout.internal.SubsessionHandler;
+import com.top_logic.layout.internal.WindowId;
 import com.top_logic.layout.messagebox.AbstractDialog;
 import com.top_logic.layout.structure.DialogWindowControl;
 import com.top_logic.mig.html.layout.MainLayout;
@@ -67,7 +86,8 @@ import com.top_logic.util.TopLogicServlet;
 
 /**
  * Test for the external logins offered by {@link LoginViewDialog} and the page they return to, see
- * {@link OpenLoginDialogHook}.
+ * {@link OpenLoginDialogHook}, and for links leading directly to the external login, see
+ * {@link ExternalLoginForLinks}.
  */
 @SuppressWarnings("javadoc")
 public class TestLoginViewDialog extends TestControl {
@@ -118,6 +138,30 @@ public class TestLoginViewDialog extends TestControl {
 		}
 	}
 
+	/** Hook that handles links with the parameter {@link #PARAM}. */
+	public static final class LinkHook implements LoginHook {
+
+		static final String PARAM = "testLink";
+
+		static final List<String> _calls = new ArrayList<>();
+
+		@Override
+		public void handleLogin(MainLayout mainLayout, Runnable callback) {
+			_calls.add("login");
+			callback.run();
+		}
+
+		@Override
+		public void handleLink(MainLayout mainLayout, Runnable callback) {
+			DisplayContext context = DefaultDisplayContext.getDisplayContext();
+			if (context.asRequest().getParameter(PARAM) != null) {
+				_calls.add("link");
+				context.set(SubsessionHandler.BOOKMARK_HANDLED, true);
+			}
+			callback.run();
+		}
+	}
+
 	/** Provider of the {@link TestLoginViewDialog#_methods}. */
 	public static final class TestingProvider implements LoginMethodProvider {
 		@Override
@@ -132,6 +176,8 @@ public class TestLoginViewDialog extends TestControl {
 
 	private static final ResKey FAILURE =
 		com.top_logic.base.accesscontrol.I18NConstants.ERROR_EXTERNAL_LOGIN_FAILED;
+
+	private static final String LOGIN_PAGE = "/servlet/openid";
 
 	static List<LoginMethod> _methods = List.of();
 
@@ -151,6 +197,14 @@ public class TestLoginViewDialog extends TestControl {
 
 	private WindowScope _window;
 
+	private final Deque<Runnable> _restoreConfig = new ArrayDeque<>();
+
+	private String _redirect;
+
+	private Map<String, Object> _bookmark;
+
+	private MainLayout _mainLayout;
+
 	@Override
 	protected void setUp() throws Exception {
 		_runner = new ServletRunner();
@@ -162,6 +216,7 @@ public class TestLoginViewDialog extends TestControl {
 		_userBefore = TLContext.getContext().getPerson();
 		TLContext.getContext().setPerson(PersonManager.getManager().getAnonymous());
 		_methods = List.of();
+		LinkHook._calls.clear();
 		_returnTo = null;
 		_windowName = null;
 	}
@@ -169,6 +224,9 @@ public class TestLoginViewDialog extends TestControl {
 	@Override
 	protected void tearDown() throws Exception {
 		_methods = List.of();
+		while (!_restoreConfig.isEmpty()) {
+			_restoreConfig.pop().run();
+		}
 		TLContext.getContext().setPerson(_userBefore);
 		ThreadContext.inSystemContext(TestLoginViewDialog.class, () -> {
 			_userSessions.deleteCreated();
@@ -325,12 +383,310 @@ public class TestLoginViewDialog extends TestControl {
 		}
 	}
 
-	private LoginViewDialog openByHook() {
-		MainLayout mainLayout = MainLayout.getMainLayout(displayContext());
-		new OpenLoginDialogHook().handleLogin(mainLayout, () -> {
+	/** By default, a link opens the dialog. */
+	public void testLoginForLinksOffByDefault() {
+		assertFalse(ApplicationConfig.getInstance().getConfig(ExternalAuthentication.class).getLoginForLinks());
+	}
+
+	/** The link of an anonymous user leads to the external login with all its parameters. */
+	public void testLinkToExternalLogin() throws Exception {
+		enableLoginForLinks();
+		request("?type=my.module%3AType&id=a%26b+c&lang=de");
+		HttpSession before = loginAnonymous();
+
+		runHook();
+		assertEquals("No dialog.", 0, openDialogs().size());
+
+		String location = openLink();
+		assertNotNull(location);
+		String[] parts = location.split("\\?");
+		assertEquals(displayContext().getContextPath() + LOGIN_PAGE, parts[0]);
+		assertTrue(parts[1].startsWith(TopLogicServlet.PARAM_START_PAGE + "="));
+		String target = URLDecoder.decode(parts[1].substring(parts[1].indexOf('=') + 1), StandardCharsets.UTF_8);
+		assertEquals(ExternalLoginForLinks.requestedPage(_invocation.getRequest()), target);
+		assertTrue(TopLogicServlet.isApplicationPath(target));
+		assertEquals(set("type=my.module%3AType", "id=a%26b+c", "lang=de"),
+			toSet(List.of(target.substring(target.indexOf('?') + 1).split("&"))));
+
+		assertNotSame(before, _invocation.getRequest().getSession(false));
+		try {
+			before.getAttribute("any");
+			fail("Anonymous session has ended.");
+		} catch (IllegalStateException ex) {
+			// Expected, the session is invalid.
+		}
+	}
+
+	/** A link opened in a window already showing the dialog leads to the external login, too. */
+	public void testLinkWithOpenDialog() throws Exception {
+		enableLoginForLinks();
+		openByHook();
+
+		request("?id=1");
+		assertNotNull(openLink());
+	}
+
+	/** If switched off, a link opens the dialog. */
+	public void testLinkWithoutOption() throws Exception {
+		enableLoginForLinks();
+		configure(ExternalAuthentication.class, ExternalAuthentication.LOGIN_FOR_LINKS, false);
+		assertDialogForLink();
+	}
+
+	/** Without external authentication, a link opens the dialog. */
+	public void testLinkWithoutExternalAuthentication() throws Exception {
+		enableLoginForLinks();
+		configure(ExternalAuthentication.class, ExternalAuthentication.XML_KEY_EXTAUTH_ACTIVATE, false);
+		assertDialogForLink();
+	}
+
+	/** A login page that is the classic UI itself offers no other login than the dialog. */
+	public void testLoginPageWithoutExternalLogin() throws Exception {
+		enableLoginForLinks();
+		configure(ApplicationPages.Config.class, "loginPage", layoutServlet());
+		assertDialogForLink();
+	}
+
+	/** A rejected login ends in the dialog with the reason, not in another redirect. */
+	public void testLinkAfterRejection() throws Exception {
+		enableLoginForLinks();
+		request("?id=1");
+		assertNotNull(openLink());
+		ExternalLoginFailure.report(_invocation.getRequest(), FAILURE);
+
+		assertContains(TagUtil.encodeXML(text(FAILURE)), html(assertDialogForLink()));
+	}
+
+	/**
+	 * A browser returning without login and without reason (also by the back button) ends in the
+	 * dialog. The next link leads to the external login again.
+	 */
+	public void testLinkAfterUncompletedLogin() throws Exception {
+		enableLoginForLinks();
+		request("?id=1");
+		assertNotNull(openLink());
+
+		String message = html(assertDialogForLink());
+		assertContains(TagUtil.encodeXML(
+			text(com.top_logic.base.accesscontrol.I18NConstants.ERROR_EXTERNAL_LOGIN_NOT_COMPLETED)), message);
+
+		displayContext().reset(SubsessionHandler.BOOKMARK_HANDLED);
+		assertTrue(ExternalLoginForLinks.isRequired(displayContext()));
+	}
+
+	/** A link handled by another hook (e.g. an invitation) does not require a login. */
+	public void testHandledLink() throws Exception {
+		enableLoginForLinks();
+		request("?invitation=1");
+		displayContext().set(SubsessionHandler.BOOKMARK_HANDLED, true);
+		assertFalse(ExternalLoginForLinks.isRequired(displayContext()));
+	}
+
+	/** The layout servlet without a target opens the dialog. */
+	public void testNoLink() throws Exception {
+		enableLoginForLinks();
+		for (String query : List.of("", "?lang=de&zone=UTC&layout=main.layout.xml",
+			"?" + TopLogicServlet.SESSION_CHECK + "=true")) {
+			request(query);
+			assertFalse(query, ExternalLoginForLinks.isRequired(displayContext()));
+		}
+		openByHook();
+	}
+
+	/** A logged in user follows a link without another login. */
+	public void testLinkOfLoggedInUser() throws Exception {
+		enableLoginForLinks();
+		request("?id=1");
+		TLContext.getContext().setPerson(PersonManager.getManager().getRoot());
+		assertFalse(ExternalLoginForLinks.isRequired(displayContext()));
+	}
+
+	private void enableLoginForLinks() {
+		configure(ExternalAuthentication.class, ExternalAuthentication.XML_KEY_EXTAUTH_ACTIVATE, true);
+		configure(ExternalAuthentication.class, ExternalAuthentication.LOGIN_FOR_LINKS, true);
+		configure(ApplicationPages.Config.class, "loginPage", LOGIN_PAGE);
+	}
+
+	/** Changes an option of the application until the end of the test. */
+	private void configure(Class<? extends ConfigurationItem> type, String name, Object value) {
+		ConfigurationItem config = ApplicationConfig.getInstance().getConfig(type);
+		PropertyDescriptor property = config.descriptor().getProperty(name);
+		Object before = config.value(property);
+		_restoreConfig.push(() -> config.update(property, before));
+		config.update(property, value);
+	}
+
+	/** Opens the link of the current request (or any other) expecting the dialog. */
+	private LoginViewDialog assertDialogForLink() throws Exception {
+		if (_invocation.getRequest().getParameterMap().isEmpty()) {
+			request("?id=1");
+		}
+		assertFalse(ExternalLoginForLinks.isRequired(displayContext()));
+		LoginViewDialog result = openByHook();
+		assertFalse("The dialog takes over the link.", ExternalLoginForLinks.isRequired(displayContext()));
+		return result;
+	}
+
+	/**
+	 * Lets the window process the link of the current request.
+	 * 
+	 * @return The address the browser is redirected to.
+	 */
+	private String openLink() throws Exception {
+		return openLink(true);
+	}
+
+	/**
+	 * Lets the window process the link of the current request.
+	 * 
+	 * @param windowOpened
+	 *        Whether the window is opened for the link.
+	 */
+	private String openLink(boolean windowOpened) throws Exception {
+		_redirect = null;
+		_bookmark = null;
+		new SubsessionHandler(new ContentHandlersRegistry(), new WindowId("link"), null, null) {
+			void open() throws Exception {
+				internalHandleBookmark(displayContext(), null, null, windowOpened);
+			}
+
+			@Override
+			public MainLayout getMainLayout() {
+				return _mainLayout;
+			}
+
+			@Override
+			public void processBookmark(DisplayContext context, CommandHandler handler,
+					Map<String, Object> gotoArguments) {
+				_bookmark = gotoArguments;
+			}
+		}.open();
+		return _redirect;
+	}
+
+	/** Creates the content of a window with the hook opening the dialog and the {@link LinkHook}. */
+	private void openWindow() throws Exception {
+		GlobalConfig config = ApplicationConfig.getInstance().getConfig(GlobalConfig.class);
+		configure(GlobalConfig.class, GlobalConfig.LOGIN_HOOKS, List.of(
+			TypedConfiguration.createConfigItemForImplementationClass(LinkHook.class),
+			TypedConfiguration.createConfigItemForImplementationClass(OpenLoginDialogHook.class)));
+		assertEquals(2, config.getLoginHooks().size());
+		_mainLayout = ComponentTestUtils.newMainLayout();
+		assertEquals("Window is opened.", List.of("login"), LinkHook._calls);
+		LinkHook._calls.clear();
+	}
+
+	/**
+	 * A hook takes over its link in an open window. The window is neither sent to the external login,
+	 * nor is the link resolved as bookmark.
+	 */
+	public void testHookHandlesLinkInOpenWindow() throws Exception {
+		enableLoginForLinks();
+		openWindow();
+		request("?" + LinkHook.PARAM + "=1");
+		HttpSession before = loginAnonymous();
+
+		String location = openLink(false);
+
+		assertEquals(List.of("link"), LinkHook._calls);
+		assertFalse("Redirected to login: " + location, location.contains(LOGIN_PAGE));
+		assertNull(_bookmark);
+		assertSame("Session is kept.", before, _invocation.getRequest().getSession(false));
+		SessionService.getInstance().terminateSession(before.getId());
+	}
+
+	/** The link of a window being opened is processed by the login only. */
+	public void testHookNotCalledTwiceForNewWindow() throws Exception {
+		openWindow();
+		request("?" + LinkHook.PARAM + "=1");
+		openLink(true);
+		assertEquals(List.of(), LinkHook._calls);
+	}
+
+	/**
+	 * Without the option, an ordinary link in an open anonymous window is displayed in that window,
+	 * which keeps its state.
+	 */
+	public void testOrdinaryLinkInOpenWindow() throws Exception {
+		openWindow();
+		List<DialogWindowControl> dialogs = openDialogs();
+		request("?id=1");
+
+		String location = openLink(false);
+
+		assertEquals("The login is not processed again.", List.of(), LinkHook._calls);
+		assertEquals("The window keeps its dialogs.", dialogs, openDialogs());
+		assertEquals(Map.of("id", "1"), _bookmark);
+		assertFalse("Parameters dropped: " + location, location.contains("?"));
+	}
+
+	/** With the option, an ordinary link in an open anonymous window leads to the external login. */
+	public void testOrdinaryLinkInOpenWindowWithOption() throws Exception {
+		enableLoginForLinks();
+		openWindow();
+		request("?id=1");
+		assertContains(LOGIN_PAGE, openLink(false));
+		assertNull(_bookmark);
+	}
+
+	/** A hook takes over its link in the open window of a logged in user, too. */
+	public void testLinkHookOfLoggedInUser() throws Exception {
+		openWindow();
+		request("?" + LinkHook.PARAM + "=1");
+		TLContext.getContext().setPerson(PersonManager.getManager().getRoot());
+		openLink(false);
+		assertEquals(List.of("link"), LinkHook._calls);
+		assertNull(_bookmark);
+	}
+
+	/** An ordinary link in the open window of a logged in user is displayed in that window. */
+	public void testOrdinaryLinkOfLoggedInUser() throws Exception {
+		enableLoginForLinks();
+		openWindow();
+		List<DialogWindowControl> dialogs = openDialogs();
+		request("?id=1");
+		TLContext.getContext().setPerson(PersonManager.getManager().getRoot());
+
+		String location = openLink(false);
+
+		assertEquals(List.of(), LinkHook._calls);
+		assertEquals(Map.of("id", "1"), _bookmark);
+		assertEquals("The window keeps its dialogs.", dialogs, openDialogs());
+		assertFalse("Parameters dropped: " + location, location.contains("?"));
+	}
+
+	/** A failed login of a user who is logged in leaves no message for a later dialog. */
+	public void testNoFailureForLoggedInUser() throws Exception {
+		HttpServletRequest request = _invocation.getRequest();
+		HttpSession session = ThreadContext.inSystemContext(TestLoginViewDialog.class,
+			() -> SessionService.getInstance().loginUser(request, _invocation.getResponse(),
+				PersonManager.getManager().getRoot()));
+		try {
+			ExternalLoginFailure.report(request, FAILURE);
+			assertFalse(ExternalLoginFailure.isReported(session));
+		} finally {
+			SessionService.getInstance().terminateSession(session.getId());
+		}
+	}
+
+	private HttpSession loginAnonymous() {
+		return ThreadContext.inSystemContext(TestLoginViewDialog.class, () -> SessionService.getInstance()
+			.loginUser(_invocation.getRequest(), _invocation.getResponse(), PersonManager.getManager().getAnonymous()));
+	}
+
+	private void runHook() {
+		new OpenLoginDialogHook().handleLogin(MainLayout.getMainLayout(displayContext()), () -> {
 			// No further hook.
 		});
-		List<DialogWindowControl> dialogs = new ArrayList<>(displayContext().getWindowScope().getDialogs());
+	}
+
+	private List<DialogWindowControl> openDialogs() {
+		return new ArrayList<>(displayContext().getWindowScope().getDialogs());
+	}
+
+	private LoginViewDialog openByHook() {
+		runHook();
+		List<DialogWindowControl> dialogs = openDialogs();
 		return (LoginViewDialog) AbstractDialog
 			.getDialog(dialogs.get(dialogs.size() - 1).getDialogModel());
 	}
@@ -401,7 +757,12 @@ public class TestLoginViewDialog extends TestControl {
 
 			@Override
 			public HttpServletResponse asResponse() {
-				return _invocation.getResponse();
+				return new HttpServletResponseWrapper(_invocation.getResponse()) {
+					@Override
+					public void sendRedirect(String location) {
+						_redirect = location;
+					}
+				};
 			}
 
 			@Override

@@ -71,6 +71,7 @@ import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.wrap.AbstractFlexWrapperJournalDelegate;
 import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.knowledge.wrap.WebFolder;
@@ -95,7 +96,8 @@ public class TestJournal extends BasicTestCase {
 
 	public static final int GET_JOURNAL_REPEAT = 10;
     
-    static final String LONG_STRING = StringServices.getRandomString(new Random(1073741823L), 512);
+    static final String LONG_STRING = StringServices.getRandomString(new Random(1073741823L),
+		2 * AbstractFlexDataManager.VARCHAR_DATA_ATTR_LEN);
 
     /** Time to sleep between Tests so that Threads can do their work. */
     public static final long SLEEP = 1000;

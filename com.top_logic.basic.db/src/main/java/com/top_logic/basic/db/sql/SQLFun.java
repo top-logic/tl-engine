@@ -5,6 +5,8 @@
  */
 package com.top_logic.basic.db.sql;
 
+import com.top_logic.basic.sql.DBHelper;
+
 /**
  * SQL functions that have implementations on all supported databases.
  * 
@@ -68,5 +70,19 @@ public enum SQLFun {
 	 * Function that returns <code>1</code>, if its argument is
 	 * <code>true</code>, <code>0</code> otherwise.
 	 */
-	isTrue;
+	isTrue,
+
+	/**
+	 * 1-ary function returning the number of Java characters of its text argument.
+	 * 
+	 * @see DBHelper#fnStringLength(String)
+	 */
+	stringLength,
+
+	/**
+	 * 1-ary function transforming its text argument to a value for an exact test for equality.
+	 * 
+	 * @see DBHelper#fnExactText(String)
+	 */
+	exactText;
 }

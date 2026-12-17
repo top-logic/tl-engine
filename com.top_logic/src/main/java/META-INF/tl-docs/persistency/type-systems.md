@@ -193,7 +193,7 @@ A link table normally holds the values of many attributes and tells them apart b
 
 A filter column must be a string column whose value does not change after the link is created, and a `<column>` without `value` stands for a column without value.
 
-`PrimitiveStorage` decides column versus `FLEX_DATA` when the attribute is initialized, by asking the knowledge base whether the table has an attribute of that name. `FLEX_DATA` holds one row per object and attribute (`BRANCH`, `TYPE`, `IDENTIFIER`, `ATTR`, the revision range, `DATA_TYPE` and one value column per kind: `LONG_DATA`, `DOUBLE_DATA`, `VARCHAR_DATA`, `CLOB_DATA`). A column is faster to load, to sort and to query and can be indexed; `FLEX_DATA` needs no schema change. A reference is put into a column of the object's table with an explicit `foreign-key-storage`:
+`PrimitiveStorage` decides column versus `FLEX_DATA` when the attribute is initialized, by asking the knowledge base whether the table has an attribute of that name. `FLEX_DATA` holds one row per object and attribute (`BRANCH`, `TYPE`, `IDENTIFIER`, `ATTR`, the revision range, `DATA_TYPE` and one value column per kind: `LONG_DATA`, `DOUBLE_DATA`, `VARCHAR_DATA`, `CLOB_DATA`). A text of up to 1333 characters is stored in `VARCHAR_DATA`, a longer one in `CLOB_DATA`; the limit is the same on every database. A column is faster to load, to sort and to query and can be indexed; `FLEX_DATA` needs no schema change. A reference is put into a column of the object's table with an explicit `foreign-key-storage`:
 
 ```xml
 <reference name="inlineReference" type="DemoTypes.All" ...>

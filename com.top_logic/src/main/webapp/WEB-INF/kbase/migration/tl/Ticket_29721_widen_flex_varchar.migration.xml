@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_29721_widen_flex_varchar"
+		module="tl"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29715_index_overflow"
+			module="tl"
+		/>
+	</dependencies>
+	<processors>
+		<!--
+			Texts of dynamic attributes of up to 1333 characters are stored in
+			the regular text column of the flex attribute table. Widen the
+			column and move the existing texts of this length from the CLOB
+			column.
+		-->
+		<widen-flex-varchar-data/>
+
+		<!--
+			The value tables of the journal of changes have the same layout.
+			Without a journal in the application, there is nothing to do.
+		-->
+		<widen-flex-varchar-data type="JournalPreValue"/>
+		<widen-flex-varchar-data type="JournalPostValue"/>
+	</processors>
+	<post-processors/>
+</migration>

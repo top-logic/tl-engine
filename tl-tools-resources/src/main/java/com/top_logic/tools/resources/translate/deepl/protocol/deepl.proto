@@ -7,6 +7,65 @@ option NoListener;
 option NoXml;
 
 /**
+ * Body of a request to the <code>translate</code> API call.
+ *
+ * <p>
+ * DeepL accepts the parameters of a translation only in the request body, not as query parameters.
+ * </p>
+ */
+message TranslateRequest {
+	/** The texts to translate. */
+	repeated string text;
+
+	/**
+	 * Language of the text to be translated, <code>null</code> to let DeepL detect it.
+	 */
+	@Nullable
+	string source_lang;
+
+	/** The language into which the text is translated. */
+	string target_lang;
+
+	/**
+	 * The ID of the glossary to use, <code>null</code> for none.
+	 *
+	 * <p>
+	 * A glossary requires {@link #source_lang} to be set, and its language pair must match the
+	 * language pair of the request.
+	 * </p>
+	 */
+	@Nullable
+	string glossary_id;
+
+	/**
+	 * How the input is split into sentences: <code>0</code> (no splitting at all),
+	 * <code>1</code> (on interpunction and on newlines) or <code>nonewlines</code> (on interpunction
+	 * only), <code>null</code> for the default of DeepL.
+	 */
+	@Nullable
+	string split_sentences;
+
+	/**
+	 * The kind of tags in the text, currently only <code>xml</code>, <code>null</code> to translate
+	 * the text as plain text.
+	 */
+	@Nullable
+	string tag_handling;
+
+	/** Whether the outline of an XML text is detected automatically. */
+	boolean outline_detection;
+
+	/** XML tags which never split sentences. */
+	repeated string non_splitting_tags;
+
+	/** XML tags which always cause sentence splits. */
+	repeated string splitting_tags;
+
+	/** XML tags whose contents is not translated. */
+	repeated string ignore_tags;
+}
+
+/**
  * Result of the <code>translate</code> API call.
  */
 message TranslationResult {

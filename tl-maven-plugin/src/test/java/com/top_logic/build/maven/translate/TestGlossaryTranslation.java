@@ -37,10 +37,13 @@ import com.sun.net.httpserver.HttpServer;
 import com.top_logic.tools.resources.translate.deepl.DeepLTranslator;
 import com.top_logic.tools.resources.translate.deepl.protocol.Glossaries;
 import com.top_logic.tools.resources.translate.deepl.protocol.Glossary;
+import com.top_logic.tools.resources.translate.deepl.protocol.TranslateRequest;
 import com.top_logic.tools.resources.translate.deepl.protocol.Translation;
 import com.top_logic.tools.resources.translate.deepl.protocol.TranslationResult;
 
+import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.io.StringW;
+import de.haumacher.msgbuf.json.JsonReader;
 import de.haumacher.msgbuf.json.JsonWriter;
 
 /**
@@ -290,9 +293,32 @@ public class TestGlossaryTranslation {
 		_requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
 		Map<String, String> parameters = new HashMap<>();
 		parse(parameters, exchange.getRequestURI().getRawQuery());
-		parse(parameters, new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+		String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+		String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+		if (contentType != null && contentType.startsWith("application/json")) {
+			parseJson(parameters, body);
+		} else {
+			parse(parameters, body);
+		}
 		_parameters.add(parameters);
 		return parameters;
+	}
+
+	/**
+	 * Enters the fields of a {@link TranslateRequest} in JSON format into the given parameters.
+	 */
+	private static void parseJson(Map<String, String> parameters, String json) throws IOException {
+		TranslateRequest request = TranslateRequest.readTranslateRequest(new JsonReader(new StringR(json)));
+		parameters.put(DeepLTranslator.TEXT, String.join("", request.getText()));
+		putOptional(parameters, DeepLTranslator.SOURCE_LANG, request.getSourceLang());
+		putOptional(parameters, DeepLTranslator.TARGET_LANG, request.getTargetLang());
+		putOptional(parameters, DeepLTranslator.GLOSSARY_ID, request.getGlossaryId());
+	}
+
+	private static void putOptional(Map<String, String> parameters, String name, String value) {
+		if (value != null) {
+			parameters.put(name, value);
+		}
 	}
 
 	private static void parse(Map<String, String> parameters, String encoded) {

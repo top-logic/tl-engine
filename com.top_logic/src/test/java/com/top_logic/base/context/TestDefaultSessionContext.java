@@ -20,7 +20,7 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.layout.internal.SubsessionHandler;
-import com.top_logic.layout.internal.WindowId;
+import com.top_logic.layout.internal.WindowRegistryAccess;
 
 /**
  * Tests for {@link DefaultSessionContext}: when the last window of the
@@ -91,6 +91,25 @@ public class TestDefaultSessionContext extends TestCase {
 		assertEquals("Session must end when the other sub-session has gone.", 1, _invalidations);
 	}
 
+	/**
+	 * Removing a window late that is gone already (e.g. because of a timer started when the browser
+	 * window was closed) neither removes the window that has got its name, nor ends the session.
+	 */
+	public void testWindowRemovedLate() {
+		SubsessionHandler old = WindowRegistryAccess.registerWindow(registry(), CLASSIC_WINDOW);
+		addSubSession(OTHER_SUB_SESSION);
+		assertTrue(registry().deregisterContentHandler(old));
+		_sessionContext.removeSubSession(OTHER_SUB_SESSION);
+
+		assertFalse(registry().deregisterContentHandler(old));
+		assertEquals("Window was not registered any longer.", 0, _invalidations);
+
+		SubsessionHandler current = WindowRegistryAccess.registerWindow(registry(), CLASSIC_WINDOW);
+		assertFalse(registry().deregisterContentHandler(old));
+		assertSame(current, registry().getContentHandler(CLASSIC_WINDOW));
+		assertEquals(0, _invalidations);
+	}
+
 	private void addSubSession(String id) {
 		TLSubSessionContext subSession =
 			(TLSubSessionContext) ThreadContextManager.getManager().newSubSessionContext();
@@ -99,9 +118,11 @@ public class TestDefaultSessionContext extends TestCase {
 	}
 
 	private void removeWindow(String windowName) {
-		ContentHandlersRegistry registry = _sessionContext.getHandlersRegistry();
-		SubsessionHandler window = new SubsessionHandler(registry, new WindowId(windowName), "root", null);
-		registry.deregisterContentHandler(window);
+		registry().deregisterContentHandler(WindowRegistryAccess.registerWindow(registry(), windowName));
+	}
+
+	private ContentHandlersRegistry registry() {
+		return _sessionContext.getHandlersRegistry();
 	}
 
 	private HttpSession httpSession() {

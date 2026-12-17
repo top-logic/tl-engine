@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const CHECK_URL = '/ctx/react-api/poll?windowName=v1a2b&peek=true';
 
 /** The address the page is entered again through, see `reentryUrl()`. */
-const REENTRY_URL = '/ctx/view/property/42?tab=2';
+const REENTRY_URL = 'http://localhost/ctx/view/property/42?tab=2';
 
 const realLocation = window.location;
 
@@ -61,7 +61,7 @@ beforeEach(() => {
   nav = { reload: vi.fn(), assign: vi.fn(), replace: vi.fn() };
   Object.defineProperty(window, 'location', {
     configurable: true,
-    value: { pathname: parsed.pathname, search: parsed.search, hash: parsed.hash, href: parsed.href, ...nav },
+    value: { origin: parsed.origin, pathname: parsed.pathname, search: parsed.search, hash: parsed.hash, href: parsed.href, ...nav },
   });
   vi.useFakeTimers();
   server = known;

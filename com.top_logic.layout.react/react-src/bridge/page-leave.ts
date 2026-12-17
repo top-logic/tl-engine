@@ -195,9 +195,11 @@ export function reloadForStaleUi(options?: { waitForGuard?: boolean }): boolean 
 /**
  * The address under which the displayed page is entered again: the current address without the
  * query parameter naming the window (see {@link withoutWindowParam}) and without a fragment.
+ *
+ * <p>It is absolute, since a path starting with two slashes alone names another host.</p>
  */
 export function reentryUrl(): string {
-  return window.location.pathname + withoutWindowParam(window.location.search);
+  return window.location.origin + window.location.pathname + withoutWindowParam(window.location.search);
 }
 
 // Not beforeunload: a page may cancel that one (unsaved changes), and would then stay leaving.

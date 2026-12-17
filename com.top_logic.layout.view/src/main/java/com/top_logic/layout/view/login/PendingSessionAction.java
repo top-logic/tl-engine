@@ -7,7 +7,6 @@ package com.top_logic.layout.view.login;
 
 import java.io.IOException;
 
-import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -15,6 +14,7 @@ import jakarta.servlet.http.HttpSession;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.util.AbstractTopLogicServlet;
 
 /**
  * Coordinates the deferred session swap for a logout initiated from the React view UI.
@@ -84,32 +84,9 @@ public class PendingSessionAction {
 		// loginUser performs the session-cookie check redirect itself; only redirect explicitly if
 		// it did not already commit the response.
 		if (!response.isCommitted()) {
-			response.sendRedirect(currentUrl(request));
+			response.sendRedirect(AbstractTopLogicServlet.requestedURL(request));
 		}
 		return true;
-	}
-
-	/**
-	 * The URL the browser requested, which it is sent back to.
-	 *
-	 * <p>
-	 * A request another servlet {@link RequestDispatcher#forward(jakarta.servlet.ServletRequest,
-	 * jakarta.servlet.ServletResponse) forwarded} reports the URL it was forwarded to; the browser
-	 * is sent back to the URL it asked for, so that the servlet it addressed decides anew.
-	 * </p>
-	 */
-	private static String currentUrl(HttpServletRequest request) {
-		String uri;
-		String query;
-		Object forwardedUri = request.getAttribute(RequestDispatcher.FORWARD_REQUEST_URI);
-		if (forwardedUri != null) {
-			uri = (String) forwardedUri;
-			query = (String) request.getAttribute(RequestDispatcher.FORWARD_QUERY_STRING);
-		} else {
-			uri = request.getRequestURI();
-			query = request.getQueryString();
-		}
-		return query == null ? uri : uri + '?' + query;
 	}
 
 }

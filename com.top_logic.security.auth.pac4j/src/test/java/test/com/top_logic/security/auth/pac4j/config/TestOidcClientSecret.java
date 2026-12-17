@@ -11,10 +11,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import junit.framework.Test;
 
@@ -36,6 +38,7 @@ import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.credential.SecretAssertions;
 
 import com.top_logic.base.accesscontrol.ApplicationPages;
+import com.top_logic.base.accesscontrol.ExternalLoginFailure;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethod;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethods;
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -205,14 +208,17 @@ public class TestOidcClientSecret extends AbstractTypedConfigurationTestCase {
 	 * single-sign-on instead of to the provider.
 	 */
 	public void testMissingSecretAtLoginStart() throws Exception {
+		WebContext context = webContext();
 		OidcClient client = createClient();
 		client.init();
 
 		try {
-			client.getRedirectionActionBuilder().getRedirectionAction(new CallContext(webContext(), null));
+			client.getRedirectionActionBuilder().getRedirectionAction(new CallContext(context, null));
 			fail("Login started without secret.");
 		} catch (FoundAction ex) {
 			assertEquals(CONTEXT_PATH + ApplicationPages.getInstance().getLoginRetrySSOPage(), ex.getLocation());
+			assertTrue("The login page tells the reason.",
+				ExternalLoginFailure.isReported(((JEEContext) context).getNativeRequest().getSession()));
 		}
 	}
 
@@ -276,11 +282,20 @@ public class TestOidcClientSecret extends AbstractTypedConfigurationTestCase {
 	 * {@link #CONTEXT_PATH}.
 	 */
 	private static WebContext webContext() {
+		Map<String, Object> attributes = new HashMap<>();
+		HttpSession session = (HttpSession) Proxy.newProxyInstance(
+			TestOidcClientSecret.class.getClassLoader(), new Class<?>[] { HttpSession.class },
+			(proxy, method, args) -> switch (method.getName()) {
+				case "getAttribute" -> attributes.get(args[0]);
+				case "setAttribute" -> attributes.put((String) args[0], args[1]);
+				default -> null;
+			});
 		HttpServletRequest request = (HttpServletRequest) Proxy.newProxyInstance(
 			TestOidcClientSecret.class.getClassLoader(), new Class<?>[] { HttpServletRequest.class },
 			(proxy, method, args) -> switch (method.getName()) {
 				case "getContextPath" -> CONTEXT_PATH;
 				case "getMethod" -> "GET";
+				case "getSession" -> session;
 				default -> null;
 			});
 		HttpServletResponse response = (HttpServletResponse) Proxy.newProxyInstance(

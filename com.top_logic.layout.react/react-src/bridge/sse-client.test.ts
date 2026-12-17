@@ -317,7 +317,7 @@ describe('a poll refused by a proxy', () => {
     const realLocation = window.location;
     Object.defineProperty(window, 'location', {
       configurable: true,
-      value: { pathname: '/ctx/view/', search: '?tl-window=v1a2b', hash: '', href: 'http://localhost/ctx/view/?tl-window=v1a2b', replace, reload },
+      value: { origin: 'http://localhost', pathname: '/ctx/view/', search: '?tl-window=v1a2b', hash: '', href: 'http://localhost/ctx/view/?tl-window=v1a2b', replace, reload },
     });
     try {
       const { connect, isPageLeaving } = await load();
@@ -342,14 +342,14 @@ describe('a poll refused by a proxy', () => {
     const realLocation = window.location;
     Object.defineProperty(window, 'location', {
       configurable: true,
-      value: { pathname: '/ctx/view/', search: '?tl-window=v1a2b', hash: '', href: 'http://localhost/ctx/view/?tl-window=v1a2b', replace, reload: vi.fn() },
+      value: { origin: 'http://localhost', pathname: '/ctx/view/', search: '?tl-window=v1a2b', hash: '', href: 'http://localhost/ctx/view/?tl-window=v1a2b', replace, reload: vi.fn() },
     });
     try {
       const { connect } = await load();
       connect('/ctx/react-api/events?windowName=v1a2b');
       await vi.advanceTimersByTimeAsync(0);
 
-      expect(replace).toHaveBeenCalledWith('/ctx/view/');
+      expect(replace).toHaveBeenCalledWith('http://localhost/ctx/view/');
       // A tab entered again for a lost session tries the stream first again.
       expect(window.sessionStorage.getItem(POLLING_KEY)).toBeNull();
     } finally {

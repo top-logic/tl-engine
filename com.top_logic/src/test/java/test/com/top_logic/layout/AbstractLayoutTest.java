@@ -121,12 +121,20 @@ public abstract class AbstractLayoutTest extends BasicTestCase {
 	}
 
 	private AbstractDisplayContext createDisplayContext(TLSubSessionContext subSession, ControlScope scope) {
-		AbstractDisplayContext displayContext = DummyDisplayContext.forScope(scope);
+		AbstractDisplayContext displayContext = createDisplayContext(scope);
 		DefaultDisplayContext.setupDisplayContext(null, displayContext);
 
 		displayContext.installSubSessionContext(subSession);
 		TLContextManager.getManager().registerSubSessionInSessionForInteraction(displayContext);
 		return displayContext;
+	}
+
+	/**
+	 * Creates the {@link #displayContext()} of an interaction with the given scope, e.g. with a request
+	 * to process.
+	 */
+	protected AbstractDisplayContext createDisplayContext(ControlScope scope) {
+		return DummyDisplayContext.forScope(scope);
 	}
 
 	/**

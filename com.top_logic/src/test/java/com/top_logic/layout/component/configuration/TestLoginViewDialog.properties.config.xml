@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- typed configuration for TestLoginViewDialog -->
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<configs>
+		<config config:interface="com.top_logic.base.accesscontrol.loginmethod.LoginMethodConfig">
+			<providers>
+				<provider class="com.top_logic.layout.component.configuration.TestLoginViewDialog$TestingProvider"/>
+			</providers>
+		</config>
+	</configs>
+</application>

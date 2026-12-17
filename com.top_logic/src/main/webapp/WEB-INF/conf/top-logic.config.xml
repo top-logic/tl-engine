@@ -2303,6 +2303,7 @@
 		
 		<config config:interface="com.top_logic.base.accesscontrol.ExternalAuthentication"
 			isEnabled="false"
+			login-for-links="%EXTERNAL_LOGIN_FOR_LINKS%"
 			reuseSession="false"
 		/>
 		

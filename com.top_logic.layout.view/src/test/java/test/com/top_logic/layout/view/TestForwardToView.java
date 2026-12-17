@@ -19,6 +19,7 @@ import junit.framework.TestSuite;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
@@ -35,6 +36,7 @@ import com.meterware.servletunit.ServletRunner;
 import com.meterware.servletunit.ServletUnitHttpSession;
 import com.meterware.servletunit.ServletUnitClient;
 
+import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContext;
@@ -100,6 +102,12 @@ public class TestForwardToView extends BasicTestCase {
 
 	/** Script of the bootstrap page, which a forwarded request must not be answered with. */
 	private static final String BOOTSTRAP_MARKER = "window.location.replace";
+
+	/**
+	 * Start of the address the bootstrap page navigates to: the origin keeps a path starting with two
+	 * slashes from naming another host.
+	 */
+	private static final String BOOTSTRAP_TARGET = BOOTSTRAP_MARKER + "(location.origin + location.pathname + ";
 
 	/**
 	 * Forwards every request to {@link TestForwardToView#VIEW}, handing it the request's
@@ -403,6 +411,84 @@ public class TestForwardToView extends BasicTestCase {
 	}
 
 	/**
+	 * The redirect of a pending logout keeps a URL of the application unchanged, including its query.
+	 */
+	public void testPendingLogoutKeepsURL() throws Exception {
+		for (String contextPath : CONTEXT_PATHS) {
+			String uri = contextPath + "/view/a%2Fb/%C3%BC";
+			assertLogoutRedirect(uri + "?" + VIEW_QUERY, contextPath, uri, VIEW_URL);
+			assertLogoutRedirect(contextPath + PLAIN_SERVLET + "?" + PLAIN_QUERY, contextPath,
+				contextPath + PLAIN_SERVLET, url(PLAIN_SERVLET));
+		}
+	}
+
+	/**
+	 * The redirect of a pending logout does not lead out of the application, whatever URL the client
+	 * has sent.
+	 */
+	public void testPendingLogoutStaysInApplication() throws Exception {
+		assertLogoutStaysInApplication(VIEW_URL);
+	}
+
+	/**
+	 * Like {@link #testPendingLogoutStaysInApplication()}, for a request another servlet forwards to
+	 * the {@link ViewServlet}.
+	 */
+	public void testPendingLogoutOfForwardStaysInApplication() throws Exception {
+		assertLogoutStaysInApplication(url(PLAIN_SERVLET));
+	}
+
+	private void assertLogoutStaysInApplication(String url) throws Exception {
+		for (String contextPath : CONTEXT_PATHS) {
+			String startPage = contextPath + ApplicationPages.getInstance().getStartPage();
+			for (String uri : new String[] { "//host/..;" + contextPath + "/view/",
+				contextPath + "//host/..;/view/" }) {
+				assertLogoutRedirect(startPage, contextPath, uri, url);
+			}
+		}
+		// Another application, whose context path starts with that of this one.
+		assertLogoutRedirect("/app" + ApplicationPages.getInstance().getStartPage(), "/app", "/application/view/",
+			url);
+	}
+
+	private static final String[] CONTEXT_PATHS = { "", "/app" };
+
+	private static final String PLAIN_QUERY = NR_PARAM + "=" + NR_VALUE;
+
+	private static final String VIEW_QUERY = PLAIN_QUERY + "&" + ViewServlet.WINDOW_PARAM + "=" + WindowName.create();
+
+	private static final String VIEW_URL = HOST + ViewServlet.ROOT_PATH + "?" + VIEW_QUERY;
+
+	/**
+	 * Requests the given URL while a logout is pending, with the given context path and request URI
+	 * reported by the container.
+	 */
+	private void assertLogoutRedirect(String expected, String contextPath, String requestURI, String url)
+			throws Exception {
+		request(PLAIN_SERVLET);
+		PendingSessionAction.requestLogout(_client.getSession(false));
+
+		InvocationContext invocation = _client.newInvocation(new GetMethodWebRequest(url));
+		HttpServletRequest request = new HttpServletRequestWrapper(invocation.getRequest()) {
+			@Override
+			public String getContextPath() {
+				return contextPath;
+			}
+
+			@Override
+			public String getRequestURI() {
+				return requestURI;
+			}
+		};
+		invocation.getServlet().service(request, invocation.getResponse());
+		_client.putCookie(ServletUnitHttpSession.SESSION_COOKIE_NAME, request.getSession(false).getId());
+
+		WebResponse response = invocation.getServletResponse();
+		assertEquals(HttpServletResponse.SC_MOVED_TEMPORARILY, response.getResponseCode());
+		assertEquals(expected, response.getHeaderField("Location"));
+	}
+
+	/**
 	 * A page requested from the {@link ViewServlet} itself and the bootstrap page preceding it are
 	 * not stored by the browser.
 	 */
@@ -415,6 +501,7 @@ public class TestForwardToView extends BasicTestCase {
 		assertEquals(HttpServletResponse.SC_OK, bootstrap.getResponseCode());
 		assertTrue("Without a window name, the bootstrap page is answered.",
 			bootstrap.getText().contains(BOOTSTRAP_MARKER));
+		assertTrue("The bootstrap page stays on its host.", bootstrap.getText().contains(BOOTSTRAP_TARGET));
 		assertNotStored(bootstrap);
 
 		WebResponse page = service(_client.newInvocation(new GetMethodWebRequest(

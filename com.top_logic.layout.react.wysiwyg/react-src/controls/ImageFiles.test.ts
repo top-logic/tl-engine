@@ -34,7 +34,7 @@ function paste(ed: Editor, files: File[], html = ''): boolean {
 /** Drops the given files onto the editor at the given document position. */
 function drop(ed: Editor, files: File[], pos: number): boolean {
   // The test DOM has no layout, so the position of the pointer is the one given.
-  ed.view.posAtCoords = () => ({ pos, inside: -1 });
+  ed.view.posAtCoords = () => ({ pos, inside: -1, affinity: 0 });
   const event = {
     dataTransfer: { types: ['Files'], files },
     clientX: 0,

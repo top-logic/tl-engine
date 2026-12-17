@@ -2553,6 +2553,15 @@ services.form = {
 							});
 
 			return false;
+		},
+
+		clearColor : function(controlId) {
+			services.ajax.execute("dispatchControlCommand", {
+				controlCommand : "clearSelectedColor",
+				controlID : controlId
+			});
+
+			return false;
 		}
 	},
 	

@@ -65,6 +65,17 @@
   flex: 0 1 auto;
 }
 
+/* Freier Inhalt am Ende des Kopfes, vor den Aktionen (Panel: headerContent), etwa der Stand des gezeigten Objekts. Er
+   behält seine Breite: die Toolbar und der Titel geben vor ihm nach. */
+.tl-titlebar__trailing {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--tl-space-2xs);
+  margin-inline-start: auto;
+}
+.tl-titlebar__trailing[hidden] { display: none; }
+
 /* Die Kopfknöpfe eines Behälters (Part Button: Minimieren, Maximieren, Lösen). Sie behalten ihre Maße; die Lage steht
    an dieser Hülle, nicht am Part (view-layer/parts.md). */
 .tl-titlebar__buttons {
@@ -91,6 +102,12 @@
   flex: 0 1 auto;
 }
 
+/* Hinter freiem Inhalt am Ende nehmen die Aktionen nicht den ganzen Rest, sondern höchstens die Breite der Toolbar: der
+   Inhalt steht unmittelbar vor ihr. */
+.tl-titlebar__trailing + .tl-titlebar__actions:has(> .tl-toolbar[data-tl-overflow]) {
+  max-width: max-content;
+}
+
 /* Der Hilfeknopf der Erklärung des Titels (tl-titlebar__explanation) steht unmittelbar hinter dem Titel: der Titel
    nimmt dann nur seine Breite, und die Hülle schiebt Inhalt, Aktionen und Kopfknöpfe ans Ende. Die Glyphe ist leise
    wie der Hilfeknopf eines Felds: icon-secondary, unter dem Zeiger icon-primary. */
@@ -109,6 +126,10 @@
    ersten Kinds schiebt ihn dorthin, und er schiebt die Aktionen nicht von sich weg. */
 .tl-titlebar > .tl-titlebar__explanation:first-child {
   margin-inline-end: 0;
+}
+
+.tl-titlebar > .tl-titlebar__explanation:first-child + .tl-titlebar__trailing {
+  margin-inline-start: 0;
 }
 
 .tl-titlebar__help {

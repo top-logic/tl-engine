@@ -33,14 +33,14 @@ const DOCK_ICON = 'css:fa-solid fa-arrow-right-to-bracket';
 
 /**
  * Whether a pointer gesture on the head of a panel is the head's: not on a button or another interactive element of
- * the head, and not anywhere in the toolbar's slot - its empty space included (spec §3: clicks on the toolbar stay
- * its own). React events bubble through portals: a gesture whose target lies outside the head's DOM - a menu of the
+ * the head, and not anywhere in the slot of the header content or of the toolbar - its empty space included (spec §3:
+ * clicks on the toolbar stay its own). React events bubble through portals: a gesture whose target lies outside the head's DOM - a menu of the
  * toolbar, opened on the page - is never the head's.
  */
 function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
   return event.target instanceof Node && event.currentTarget.contains(event.target)
     && !isInteractiveWithin(event.target, event.currentTarget)
-    && !(event.target instanceof Element && event.target.closest('.tl-titlebar__actions'));
+    && !(event.target instanceof Element && event.target.closest('.tl-titlebar__trailing, .tl-titlebar__actions'));
 }
 
 /**
@@ -53,6 +53,8 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  * - explanationHelp: boolean (the explanation is offered as help text as well, e.g. in edit mode: an icon beside the
  *     title - or the info icon - shows and hides it below the head)
  * - titleContent: ChildDescriptor (rendered in the title area, may be absent)
+ * - headerContent: ChildDescriptor (rendered at the end of the head before the toolbar, may be absent; a click on it is
+ *     its own, and hoverActions leaves it visible)
  * - expansionState: "NORMALIZED" | "MINIMIZED" | "MAXIMIZED" | "HIDDEN"
  * - showMinimize: boolean
  * - showMaximize: boolean (not offered in the compact display class, where the panel fills the screen anyway)
@@ -66,7 +68,8 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  *     container offers; capped at the available width, so the panel stays visible on a narrow
  *     screen)
  * - hoverActions: boolean (hide toolbar buttons until the panel is hovered or a button is focused)
- * - appearance: "default" | "card" (card draws the panel as a card (tl-card), insets inside compact)
+ * - appearance: "default" | "card" | "elevated-card" (card draws the panel as a card (tl-card), insets inside compact;
+ *     elevated-card draws like card: a card lies in the page, only what floats above it casts a shadow)
  * - toolbar: ChildDescriptor (a TLToolbar control, may be absent)
  * - buttonBar: ChildDescriptor (a TLToolbar control, may be absent)
  * - child: ChildDescriptor (absent while the panel is shown in a browser window of its own)
@@ -99,7 +102,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const alwaysFill = state.fill === true;
   const neverFill = state.fill === false;
   const hoverActions = state.hoverActions === true;
-  const card = state.appearance === 'card';
+  const card = state.appearance === 'card' || state.appearance === 'elevated-card';
   const width = (state.width as string | undefined) ?? undefined;
   const errorMessage = state.errorMessage as string | undefined;
   const explanation = (state.explanation as string | undefined) ?? null;
@@ -185,11 +188,11 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
       ? undefined
       : { width: width ?? '100%', ...(width ? { maxWidth: '100%' } : {}) };
 
-  // Render the head only when it carries something: a title, a toolbar, or a button. A chrome-less panel (a fill
+  // Render the head only when it carries something: a title, free content, a toolbar, or a button. A chrome-less panel (a fill
   // panel whose tab already labels it) then shows just its content.
   const hasTitle = !!title && title.trim() !== '';
   const hasButtons = (showMinimize && !isMaximized) || (showMaximize && !isMinimized) || showPopOut || showDock;
-  const hasHeader = hasTitle || !!state.titleContent || !!state.toolbar || hasButtons;
+  const hasHeader = hasTitle || !!state.titleContent || !!state.headerContent || !!state.toolbar || hasButtons;
 
   // The explanation stands at the title. Without title, an info icon carries it: in the head beside the toolbar and
   // the buttons, where the panel has a head, otherwise beside the content.
@@ -243,6 +246,13 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
           {!!state.titleContent && (
             <div className="tl-titlebar__content">
               <TLChild control={state.titleContent} />
+            </div>
+          )}
+          {!!state.headerContent && (
+            <div className="tl-titlebar__trailing">
+              <ButtonDefaults appearance="ghost" small>
+                <TLChild control={state.headerContent} />
+              </ButtonDefaults>
             </div>
           )}
           {!!state.toolbar && (

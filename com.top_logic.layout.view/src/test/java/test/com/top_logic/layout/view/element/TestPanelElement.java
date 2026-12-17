@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.view.element;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import junit.framework.Test;
@@ -17,6 +18,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
+import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.module.ModuleException;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
@@ -25,10 +27,12 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
+import com.top_logic.layout.react.control.layout.ReactPanelControl.PanelAppearance;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewElement;
@@ -37,10 +41,11 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.element.InsetOptions;
 import com.top_logic.layout.view.element.PanelElement;
+import com.top_logic.layout.view.element.StackElement;
 
 /**
- * Tests the {@link InsetOptions#getInset() inset} of the body of a {@link PanelElement}, and that a
- * panel sends its toolbar and button bar only while they hold a command.
+ * Tests the {@link InsetOptions#getInset() inset} of the body of a {@link PanelElement}, that a
+ * panel sends its toolbar and button bar only while they hold a command, and the parts of its header.
  */
 public class TestPanelElement extends TestCase {
 
@@ -67,6 +72,24 @@ public class TestPanelElement extends TestCase {
 
 	/** Position of the panel with a button bar command in the stack of {@link #BARS_VIEW}. */
 	private static final int BUTTON_BAR_PANEL = 2;
+
+	/** The view the panels with and without header parts are read from. */
+	private static final String HEADER_VIEW = "test-panel-header.view.xml";
+
+	/** Position of the panel with all header parts in the stack of {@link #HEADER_VIEW}. */
+	private static final int FULL_HEADER_PANEL = 0;
+
+	/** Position of the panel with header content alone in the stack of {@link #HEADER_VIEW}. */
+	private static final int HEADER_CONTENT_PANEL = 1;
+
+	/** Position of the panel without any header part in the stack of {@link #HEADER_VIEW}. */
+	private static final int NO_HEADER_PANEL = 2;
+
+	/** The state field of a panel holding its title. */
+	private static final String TITLE = "title";
+
+	/** The state field of a panel holding the content of its title area. */
+	private static final String TITLE_CONTENT = "titleContent";
 
 	/**
 	 * A panel setting the inset wraps its body in an inset, which holds the body content itself.
@@ -111,6 +134,65 @@ public class TestPanelElement extends TestCase {
 
 		assertTrue("A button bar holding a command is sent.", showsButtonBar(panel));
 		assertFalse("A panel without toolbar commands sends no toolbar.", showsToolbar(panel));
+	}
+
+	/** Title, title content, header content and commands stand in one header. */
+	public void testAllHeaderPartsTogether() throws Exception {
+		ReactPanelControl panel = panel(HEADER_VIEW, FULL_HEADER_PANEL);
+		Map<?, ?> state = state(panel);
+
+		assertEquals("Title", state.get(TITLE));
+		assertNotNull("The title content is sent.", state.get(TITLE_CONTENT));
+		assertNotNull("The header content is sent.", state.get(ReactPanelControl.HEADER_CONTENT));
+		assertTrue("The toolbar is sent beside the free content.", showsToolbar(panel));
+		assertEquals(PanelAppearance.ELEVATED_CARD.getExternalName(), state.get(ReactPanelControl.APPEARANCE));
+
+		List<ReactControl> rows = panel.displayedChildren().stream()
+			.filter(child -> child instanceof ReactStackControl)
+			.collect(Collectors.toList());
+		assertEquals("Only the two elements of the header content are laid out in a row.", 1, rows.size());
+		assertEquals(2, rows.get(0).displayedChildren().size());
+	}
+
+	/** Header content needs neither a title nor a command. */
+	public void testHeaderContentAlone() throws Exception {
+		ReactPanelControl panel = panel(HEADER_VIEW, HEADER_CONTENT_PANEL);
+		Map<?, ?> state = state(panel);
+
+		assertNotNull("The header content is sent.", state.get(ReactPanelControl.HEADER_CONTENT));
+		assertEquals("", state.get(TITLE));
+		assertNull(state.get(TITLE_CONTENT));
+		assertFalse(showsToolbar(panel));
+	}
+
+	/** A panel without title, free content and commands sends nothing a header is drawn for. */
+	public void testNoHeader() throws Exception {
+		ReactPanelControl panel = panel(HEADER_VIEW, NO_HEADER_PANEL);
+		Map<?, ?> state = state(panel);
+
+		assertEquals("", state.get(TITLE));
+		assertNull(state.get(TITLE_CONTENT));
+		assertNull(state.get(ReactPanelControl.HEADER_CONTENT));
+		assertFalse(showsToolbar(panel));
+		assertEquals(PanelAppearance.DEFAULT.getExternalName(), state.get(ReactPanelControl.APPEARANCE));
+	}
+
+	/** The elements of the header are part of the element tree, like those of the content. */
+	public void testHeaderPartsAreChildGroups() throws Exception {
+		ViewElement.Config view = ViewLoader.parseConfig(
+			List.of(new ClassRelativeBinaryContent(TestPanelElement.class, HEADER_VIEW)));
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestPanelElement.class);
+		PanelElement.Config config =
+			(PanelElement.Config) ((StackElement.Config) view.getContent()).getChildren().get(FULL_HEADER_PANEL);
+		PanelElement panel = (PanelElement) context.getInstance(config);
+		context.checkErrors();
+
+		int elements = panel.getChildGroups().stream().mapToInt(group -> ((ChildGroup.Elements) group).children().size()).sum();
+		assertEquals("One content, one title content and two header content elements.", 4, elements);
+	}
+
+	private static Map<?, ?> state(ReactControl control) throws Exception {
+		return (Map<?, ?>) JSON.fromString(control.stateAsJSON());
 	}
 
 	private static boolean showsToolbar(ReactPanelControl panel) {

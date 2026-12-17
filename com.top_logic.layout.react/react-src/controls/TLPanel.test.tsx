@@ -11,7 +11,8 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { register, registerPart, TOOLTIP_ATTR } from 'tl-react-bridge';
+import { React, register, registerPart, TOOLTIP_ATTR, useButtonDefaults } from 'tl-react-bridge';
+import type { TLCellProps } from 'tl-react-bridge';
 import TLPanel from './TLPanel';
 import TLStack from './TLStack';
 import ButtonPart from './button/ButtonPart';
@@ -38,6 +39,7 @@ beforeAll(() => {
   }
   register('TLPanel', TLPanel);
   register('TLStack', TLStack);
+  register('HeadChild', HeadChild);
   registerPart('Button', ButtonPart);
   // The panel fetches the labels of its buttons; the server answers with none.
   vi.stubGlobal('fetch', vi.fn(async () =>
@@ -64,6 +66,24 @@ async function settle(): Promise<void> {
       await new Promise<void>(resolve => setTimeout(resolve, 0));
     }
   });
+}
+
+/** A child of the head, showing the defaults its container gives to buttons. */
+const HeadChild: React.FC<TLCellProps> = ({ controlId }) => {
+  const defaults = useButtonDefaults();
+  return <span id={controlId} data-appearance={defaults.appearance} data-small={String(defaults.small)}>{controlId}</span>;
+};
+
+/** The descriptor of a {@link HeadChild} with the given ID. */
+function headChild(controlId: string): Record<string, unknown> {
+  return { controlId, module: 'HeadChild', state: {} };
+}
+
+/** The commands sent to the server, taken from the requests of the bridge. */
+function sentCommands(): string[] {
+  return vi.mocked(fetch).mock.calls
+    .map(call => call[1]?.body)
+    .filter((body): body is string => typeof body === 'string');
 }
 
 /** Mounts a panel around an empty column, with the given state. */
@@ -269,5 +289,98 @@ describe('opening a panel in a window of its own', () => {
     await mountPanel({ title: 'Preview', showPopOut: true, expansionState: 'HIDDEN' });
 
     expect(document.querySelector('.tl-panel')).toBeNull();
+  });
+});
+
+/** The command restoring and maximizing a panel. */
+const TOGGLE_MAXIMIZE = 'toggleMaximize';
+
+/** The command opening and minimizing a panel. */
+const TOGGLE_MINIMIZE = 'toggleMinimize';
+
+function head(): HTMLElement | null {
+  return root().querySelector<HTMLElement>(':scope > .tl-titlebar');
+}
+
+function doubleClick(element: Element): void {
+  act(() => {
+    element.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  });
+}
+
+describe('the header content of a panel', () => {
+  it('stands between the title area and the toolbar', async () => {
+    displayClass(false);
+    await mountPanel({
+      title: 'Preview',
+      titleContent: headChild('title-content'),
+      headerContent: headChild('header-content'),
+      toolbar: headChild('toolbar'),
+      showMaximize: true,
+    });
+
+    expect([...head()!.children].map(child => child.classList[0])).toEqual([
+      'tl-titlebar__title', 'tl-titlebar__content', 'tl-titlebar__trailing', 'tl-titlebar__actions',
+      'tl-titlebar__buttons',
+    ]);
+    const content = document.getElementById('header-content')!;
+    expect(content.parentElement!.classList).toContain('tl-titlebar__trailing');
+    expect(content.dataset.appearance).toBe('ghost');
+    expect(content.dataset.small).toBe('true');
+  });
+
+  it('alone gives the panel a head, without a title', async () => {
+    await mountPanel({ headerContent: headChild('header-content') });
+
+    expect([...head()!.children].map(child => child.className)).toEqual(['tl-titlebar__trailing']);
+  });
+
+  it('is absent with the head when the panel has nothing to show there', async () => {
+    await mountPanel({});
+
+    expect(head()).toBeNull();
+  });
+
+  it('keeps a double click, which maximizes on the title', async () => {
+    displayClass(false);
+    await mountPanel({ title: 'Preview', headerContent: headChild('header-content'), showMaximize: true });
+    vi.mocked(fetch).mockClear();
+
+    doubleClick(document.getElementById('header-content')!);
+    await settle();
+    expect(sentCommands().filter(body => body.includes(TOGGLE_MAXIMIZE))).toEqual([]);
+
+    doubleClick(title()!);
+    await settle();
+    expect(sentCommands().filter(body => body.includes(TOGGLE_MAXIMIZE))).toHaveLength(1);
+  });
+
+  it('keeps a click, which opens a minimized panel on the title', async () => {
+    await mountPanel({
+      title: 'Preview', headerContent: headChild('header-content'), showMinimize: true, expansionState: 'MINIMIZED',
+    });
+    vi.mocked(fetch).mockClear();
+
+    act(() => document.getElementById('header-content')!.click());
+    await settle();
+    expect(sentCommands().filter(body => body.includes(TOGGLE_MINIMIZE))).toEqual([]);
+
+    act(() => title()!.click());
+    await settle();
+    expect(sentCommands().filter(body => body.includes(TOGGLE_MINIMIZE))).toHaveLength(1);
+  });
+});
+
+describe('the appearance of a panel', () => {
+  it.each(['card', 'elevated-card'])('%s draws it as a card', async appearance => {
+    await mountPanel({ title: 'Preview', appearance });
+
+    expect(root().classList).toContain('tl-card');
+  });
+
+  it('default draws no card', async () => {
+    await mountPanel({ title: 'Preview', appearance: 'default' });
+
+    expect(root().classList).not.toContain('tl-card');
   });
 });

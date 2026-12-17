@@ -87,6 +87,9 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		/** Configuration name for {@link #getTitleContent()}. */
 		String TITLE_CONTENT = "title-content";
 
+		/** Configuration name for {@link #getHeaderContent()}. */
+		String HEADER_CONTENT = "header-content";
+
 		/** Configuration name for {@link #getFill()}. */
 		String FILL = "fill";
 
@@ -134,6 +137,24 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		List<UIElement.Config> getTitleContent();
 
 		/**
+		 * Elements rendered at the right edge of the header, before the toolbar - the state of the
+		 * displayed object, an icon marking the panel as an entry point, a badge, a button.
+		 *
+		 * <p>
+		 * Multiple elements are laid out in a horizontal row. The content stays visible with
+		 * {@link #getHoverActions()}. A click on it neither minimizes nor maximizes the panel.
+		 * </p>
+		 *
+		 * @implNote Keyed by {@link UIElement.Config#ID} so that a same-path overlay can address
+		 *           an element.
+		 */
+		@Key(UIElement.Config.ID)
+		@Name(HEADER_CONTENT)
+		@Options(fun = AllInAppImplementations.class)
+		@TreeProperty
+		List<UIElement.Config> getHeaderContent();
+
+		/**
 		 * Whether the header's toolbar buttons stay hidden until the pointer hovers over the panel
 		 * or a button receives keyboard focus.
 		 *
@@ -148,7 +169,8 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 
 		/**
 		 * The panel's visual variant: {@code card} renders a bordered, rounded panel with compact
-		 * content insets, e.g. for one entry of an item list.
+		 * content insets, e.g. for one entry of an item list. {@code elevated-card} is a card that
+		 * stands out by a shadow, where the design system draws cards with one.
 		 */
 		@Name(APPEARANCE)
 		PanelAppearance getAppearance();
@@ -285,6 +307,8 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 
 	private final List<UIElement> _titleContent;
 
+	private final List<UIElement> _headerContent;
+
 	private final Boolean _fill;
 
 	private final boolean _hoverActions;
@@ -312,6 +336,9 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		_titleContent = config.getTitleContent().stream()
 			.map(context::getInstance)
 			.collect(Collectors.toList());
+		_headerContent = config.getHeaderContent().stream()
+			.map(context::getInstance)
+			.collect(Collectors.toList());
 		_fill = config.getFill();
 		_hoverActions = config.getHoverActions();
 		_appearance = config.getAppearance();
@@ -336,6 +363,7 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 	public List<ChildGroup> getChildGroups() {
 		List<ChildGroup> result = new ArrayList<>(super.getChildGroups());
 		result.add(ChildGroup.elements(_titleContent));
+		result.add(ChildGroup.elements(_headerContent));
 		return result;
 	}
 
@@ -383,19 +411,20 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		panel.setHoverActions(_hoverActions);
 		panel.setAppearance(_appearance);
 		panel.setWidth(_width);
-		panel.setTitleContent(createTitleContentControl(context));
+		panel.setTitleContent(createHeaderPart(context, _titleContent));
+		panel.setHeaderContent(createHeaderPart(context, _headerContent));
 		return panel;
 	}
 
 	/**
-	 * The control rendered in the header's title area: {@code null} without configured content, a
+	 * The control displaying the given elements in the header: {@code null} without elements, a
 	 * single element's control directly, several elements wrapped in a horizontal row.
 	 */
-	private ReactControl createTitleContentControl(ViewContext context) {
-		if (_titleContent.isEmpty()) {
+	private static ReactControl createHeaderPart(ViewContext context, List<UIElement> elements) {
+		if (elements.isEmpty()) {
 			return null;
 		}
-		List<ReactControl> controls = _titleContent.stream()
+		List<ReactControl> controls = elements.stream()
 			.map(element -> (ReactControl) context.createControl(element))
 			.collect(Collectors.toList());
 		if (controls.size() == 1) {

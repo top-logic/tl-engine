@@ -54,6 +54,19 @@
       <div class="tl-panel__body"><p class="tl-type-body">Ein Kopf ohne Titel: die Toolbar steht am Ende.</p></div>
     </div>
   </section>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Freier Inhalt am Ende des Kopfes: unmittelbar vor der Toolbar, ohne Titel am Ende (titlebar-height.test.mjs setzt die Breite)</p>
+    <div class="stage" id="trailing">
+      <div class="tl-panel tl-card tl-panel--hover-actions">
+        <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Freigabe der Unterlagen</h2>
+          <div class="tl-titlebar__trailing"><span class="tl-type-label">In Arbeit</span></div>
+          <div class="tl-titlebar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Befehle" data-tl-overflow="trailing"><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Neu anlegen</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Exportieren</span></button></div></div>
+        </div>
+      </div>
+      <div class="tl-panel tl-card" id="trailing-only">
+        <div class="tl-titlebar"><div class="tl-titlebar__trailing"><span class="tl-type-label">In Arbeit</span></div></div>
+      </div>
+    </div>
+  </section>
   <section class="specimen__base"><p class="tl-type-heading-sm">Minimiert: der ganze Kopf öffnet</p>
     <div class="tl-panel" data-tl-state="minimized">
       <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Minimiert</h2>

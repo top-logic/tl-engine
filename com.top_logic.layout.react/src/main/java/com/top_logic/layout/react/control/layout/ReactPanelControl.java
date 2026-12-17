@@ -32,6 +32,10 @@ import com.top_logic.layout.react.control.ToolbarControl;
  * <li>{@code explanationHelp} - whether the explanation is offered as help text, which an icon
  * shows and hides (edit mode)</li>
  * <li>{@code titleContent} - child control descriptor rendered in the title area (optional)</li>
+ * <li>{@link #HEADER_CONTENT} - child control descriptor rendered at the end of the header, before the
+ * toolbar (optional)</li>
+ * <li>{@link #APPEARANCE} - the {@link PanelAppearance#getExternalName() external name} of the
+ * {@link PanelAppearance}</li>
  * <li>{@code expansionState} - one of "NORMALIZED", "MINIMIZED", "MAXIMIZED", "HIDDEN"</li>
  * <li>{@code showMinimize} - whether the minimize button is shown</li>
  * <li>{@code showMaximize} - whether the maximize button is shown</li>
@@ -154,11 +158,14 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	/** @see #setTitleContent(ReactControl) */
 	private static final String TITLE_CONTENT = "titleContent";
 
+	/** @see #setHeaderContent(ReactControl) */
+	public static final String HEADER_CONTENT = "headerContent";
+
 	/** @see #setHoverActions(boolean) */
 	private static final String HOVER_ACTIONS = "hoverActions";
 
 	/** @see #setAppearance(PanelAppearance) */
-	private static final String APPEARANCE = "appearance";
+	public static final String APPEARANCE = "appearance";
 
 	/**
 	 * Visual variants of a panel.
@@ -169,7 +176,13 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		DEFAULT("default"),
 
 		/** Bordered, rounded card with compact content insets, e.g. one entry of an item list. */
-		CARD("card");
+		CARD("card"),
+
+		/**
+		 * A {@link #CARD} that stands out from the page by a shadow, where the design system draws
+		 * cards with one.
+		 */
+		ELEVATED_CARD("elevated-card");
 
 		private final String _externalName;
 
@@ -189,6 +202,8 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	private ReactControl _child;
 
 	private ReactControl _titleContent;
+
+	private ReactControl _headerContent;
 
 	private final ReactToolbarControl _toolbar;
 
@@ -408,6 +423,26 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		}
 		_titleContent = titleContent;
 		putState(TITLE_CONTENT, titleContent);
+	}
+
+	/**
+	 * Sets a control rendered at the end of the header, before the {@link #getToolbar() toolbar},
+	 * e.g. the state of the object the panel shows.
+	 *
+	 * <p>
+	 * The content is information: it stays visible with {@link #setHoverActions(boolean)}. A click
+	 * on it is its own and neither minimizes nor maximizes the panel.
+	 * </p>
+	 *
+	 * @param headerContent
+	 *        The header content control, or {@code null} for none.
+	 */
+	public void setHeaderContent(ReactControl headerContent) {
+		if (_headerContent != null) {
+			_headerContent.cleanupTree();
+		}
+		_headerContent = headerContent;
+		putState(HEADER_CONTENT, headerContent);
 	}
 
 	/**

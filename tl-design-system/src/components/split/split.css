@@ -143,6 +143,6 @@
   flex-direction: column;
 }
 
-.tl-split__pane[data-tl-state~="collapsed"] :is(.tl-titlebar__actions, .tl-titlebar__content):not(.tl-split__pane[data-tl-state~="collapsed"] .tl-drawer *) {
+.tl-split__pane[data-tl-state~="collapsed"] :is(.tl-titlebar__actions, .tl-titlebar__content, .tl-titlebar__trailing):not(.tl-split__pane[data-tl-state~="collapsed"] .tl-drawer *) {
   display: none;
 }

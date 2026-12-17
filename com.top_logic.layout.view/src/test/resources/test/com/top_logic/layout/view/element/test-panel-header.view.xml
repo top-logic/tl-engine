@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<stack>
+		<!-- A panel with all parts of a header. -->
+		<panel appearance="elevated-card">
+			<title>
+				<en>Title</en>
+			</title>
+			<title-content>
+				<text label="Title content"/>
+			</title-content>
+			<header-content>
+				<text label="First"/>
+				<text label="Second"/>
+			</header-content>
+			<commands>
+				<generic-command label="Command"/>
+			</commands>
+			<text label="Content"/>
+		</panel>
+
+		<!-- A panel with nothing but free content in its header. -->
+		<panel>
+			<header-content>
+				<text label="Header content"/>
+			</header-content>
+			<text label="Content"/>
+		</panel>
+
+		<!-- A panel with nothing to show in its header. -->
+		<panel>
+			<text label="Content"/>
+		</panel>
+	</stack>
+</view>

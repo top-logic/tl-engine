@@ -43,6 +43,14 @@ test('tl-titlebar: eine überlaufende Toolbar gibt vor dem Titel nach, ohne 1000
   assert.doesNotMatch(ohneKommentar(readGenerated('titlebar', 'titlebar.css')), /100000/);
 });
 
+test('tl-titlebar: freier Inhalt am Ende behält seine Breite und steht unmittelbar vor der Toolbar', () => {
+  const t = decl('titlebar', '.tl-titlebar__trailing');
+  assert.match(t, /flex:\s*none/);
+  assert.match(t, /margin-inline-start:\s*auto/);
+  assert.match(decl('titlebar', '.tl-titlebar__trailing + .tl-titlebar__actions:has(> .tl-toolbar[data-tl-overflow])'),
+    /max-width:\s*max-content/);
+});
+
 test('tl-titlebar: die Aktionen stehen am Ende, wie in der AppBar (#29918)', () => {
   assert.match(decl('titlebar', '.tl-titlebar__actions'), /justify-content:\s*end/);
 });

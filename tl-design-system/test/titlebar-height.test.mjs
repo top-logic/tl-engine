@@ -67,3 +67,29 @@ test('Panelkopf: die Toolbar steht am Ende des Kopfes, auch wenn die Aktionen de
   const breit = await browser.evaluate(NACHGEBEN(1200));
   assert.ok(Math.abs(breit.luecke) < 1, `Toolbar endet ${breit.luecke} px vor dem Ende der Aktionen`);
 });
+
+const FREIER_INHALT = (px) => `(() => {
+  const stage = document.querySelector('#trailing');
+  stage.style.width = '${px}px';
+  const rect = (sel) => stage.querySelector(sel).getBoundingClientRect();
+  const trailing = rect('.tl-titlebar__trailing');
+  const gap = parseFloat(getComputedStyle(stage.querySelector('.tl-titlebar')).columnGap);
+  const title = stage.querySelector('.tl-titlebar__title');
+  const allein = rect('#trailing-only .tl-titlebar');
+  const ende = parseFloat(getComputedStyle(stage.querySelector('#trailing-only .tl-titlebar')).paddingRight);
+  return { breite: trailing.width, abstand: rect('.tl-toolbar').left - trailing.right, gap,
+    sichtbar: getComputedStyle(stage.querySelector('.tl-titlebar__trailing')).opacity,
+    titelGekuerzt: title.scrollWidth > title.clientWidth + 0.5,
+    amEnde: allein.right - ende - rect('#trailing-only .tl-titlebar__trailing').right };
+})()`;
+
+test('Panelkopf: freier Inhalt steht unmittelbar vor der Toolbar, ohne Titel am Ende, und behält seine Breite', async () => {
+  await browser.goto(origin + '/src/components/panel/panel.spec.html');
+  const breit = await browser.evaluate(FREIER_INHALT(1000));
+  assert.ok(Math.abs(breit.abstand - breit.gap) < 1, `Abstand zur Toolbar ${breit.abstand} px statt ${breit.gap}`);
+  assert.ok(Math.abs(breit.amEnde) < 1.5, `ohne Titel ${breit.amEnde} px vor dem Ende`);
+  assert.equal(breit.sichtbar, '1', 'hover-actions blendet den freien Inhalt nicht aus');
+  const schmal = await browser.evaluate(FREIER_INHALT(220));
+  assert.equal(schmal.titelGekuerzt, true);
+  assert.ok(Math.abs(schmal.breite - breit.breite) < 0.5, `${schmal.breite} px statt ${breit.breite}`);
+});

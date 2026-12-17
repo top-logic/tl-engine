@@ -473,13 +473,13 @@
  * The title bar of a panel that only bounds a conversation, while it has nothing to show.
  *
  * A host wraps `<chat-conversation>` in an untitled `<panel fill="true">` for the bounded height
- * alone. The engine leaves out the title bar of a panel without title, title content, toolbar and
+ * alone. The engine leaves out the title bar of a panel without title, title content, header content, toolbar and
  * buttons, but a `<panel>` of a view always has a toolbar, also an empty one, so its title bar is
- * drawn: padding and a border line, a band above the conversation's own header (#589). The bar goes away for as long as it holds no title, no title content and no button, so a
+ * drawn: padding and a border line, a band above the conversation's own header (#589). The bar goes away for as long as it holds no title, no free content and no button, so a
  * host that gives the panel a title or a command keeps it.
  */
 .tl-panel:has(> .tl-panel__body > .tl-chat-conversation)
-  > .tl-titlebar:not(:has(.tl-titlebar__title, .tl-titlebar__content, button)) {
+  > .tl-titlebar:not(:has(.tl-titlebar__title, .tl-titlebar__content, .tl-titlebar__trailing, button)) {
   display: none;
 }
 

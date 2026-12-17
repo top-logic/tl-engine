@@ -33,6 +33,7 @@ const MESSEN = `(() => {
       title: rect(title),
       writingMode: getComputedStyle(title).writingMode,
       actions: visible(pane.querySelector('.tl-titlebar__actions')),
+      trailing: visible(pane.querySelector('.tl-titlebar__trailing')),
       restore: visible(pane.querySelector('.tl-titlebar__buttons [aria-label="Wiederherstellen"]')),
     };
   });
@@ -59,5 +60,6 @@ test('jeder Teil zeigt den gedrehten Titel und den Knopf zum Wiederherstellen, k
     assert.ok(part.title.height > part.title.width, 'Titel nicht gedreht');
     assert.ok(part.restore, 'kein Knopf zum Wiederherstellen');
     assert.equal(part.actions, false, 'Werkzeuge in der Leiste');
+    assert.equal(part.trailing, false, 'freier Inhalt in der Leiste');
   }
 });

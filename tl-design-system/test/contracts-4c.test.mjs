@@ -15,7 +15,7 @@ const SOLL = {
   'accordion/accordion.contract.md': ['tl-accordion', 'tl-card', 'tl-accordion__trigger', 'aria-expanded',
     'aria-controls', 'role="region"', 'toggleSection'],
   'button-bar/button-bar.contract.md': ['tl-button-bar'],
-  'titlebar/titlebar.contract.md': ['tl-titlebar__content', 'tl-titlebar__buttons'],
+  'titlebar/titlebar.contract.md': ['tl-titlebar__content', 'tl-titlebar__trailing', 'tl-titlebar__buttons'],
   'dialog/dialog.contract.md': ['tl-button-bar'],
   'layout/layout.contract.md': ['tl-stack', 'tl-grid', 'tl-inset', 'tl-inset--panel', 'tl-inset--card', 'tl-bounded',
     'tl-item', 'tl-deck', '--item-index', '--tl-space-sm', '--tl-space-md', '--tl-space-lg', '--tl-surface-brand',

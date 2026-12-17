@@ -7,8 +7,10 @@
 package test.com.top_logic.element.model;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -23,6 +25,7 @@ import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.element.model.ModelFactory;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.model.TLAssociation;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
@@ -120,6 +123,11 @@ public class TestTLObjectChangeSet extends AbstractTLObjectChangeSetTest {
 		}
 
 		TLStructuredTypePart bReference = aType.getPart("b");
+		TLAssociation association = ((TLReference) bReference).getEnd().getOwner();
+		Set<TLObject> expectedDeletions = new HashSet<>();
+		expectedDeletions.add(bReference);
+		expectedDeletions.add(association);
+		expectedDeletions.addAll(TLModelUtil.getEnds(association));
 		testNextCommit(change -> {
 			assertEquals(0, change.creations().size());
 
@@ -131,9 +139,11 @@ public class TestTLObjectChangeSet extends AbstractTLObjectChangeSetTest {
 			assertNull(objectUpdate.newValues().get(bReference));
 			assertFalse("Attribute was deleted.", objectUpdate.newValues().containsKey(bReference));
 
-			List<TLObjectDeletion> deletions = change.deletions();
-			assertEquals(1, deletions.size());
-			assertEquals(bReference, deletions.get(0).object());
+			Set<TLObject> deleted = new HashSet<>();
+			for (TLObjectDeletion deletion : change.deletions()) {
+				deleted.add(deletion.object());
+			}
+			assertEquals("Deleting a forward reference deletes its association.", expectedDeletions, deleted);
 
 		});
 		try (Transaction tx = beginTX()) {

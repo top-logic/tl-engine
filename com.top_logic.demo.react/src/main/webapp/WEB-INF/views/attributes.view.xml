@@ -368,6 +368,7 @@
 							<column attribute="i18n"/>
 							<column attribute="i18nMultiline"/>
 							<column attribute="i18nHtml"/>
+							<column attribute="encryptedPassword"/>
 							<column attribute="xmlSource"/>
 							<column attribute="javascriptSource"/>
 							<column attribute="script"/>
@@ -642,6 +643,7 @@
 										<field attribute="i18nMultiline"/>
 										<field attribute="i18nHtml"/>
 										<field attribute="password"/>
+										<field attribute="encryptedPassword"/>
 									</group>
 									<!-- The source editors take the most room and are wanted the least often, so this section starts folded. -->
 									<group
@@ -863,6 +865,7 @@
 								<column attribute="multiLine"/>
 								<column attribute="html"/>
 								<column attribute="i18nHtml"/>
+								<column attribute="encryptedPassword"/>
 								<column attribute="xmlSource"/>
 								<column attribute="script"/>
 								<column attribute="aliases"/>

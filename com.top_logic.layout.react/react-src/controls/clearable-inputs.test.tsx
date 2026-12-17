@@ -289,3 +289,154 @@ describe('a number field the server answers while the user types', () => {
     expect(document.getElementById(CONTROL_ID)!.textContent).toBe('10,00');
   });
 });
+
+/** What a password field shows in place of a password that is set. */
+const MASK = '\u2022'.repeat(8);
+
+/** Types the given text into the focused input, as the user does. */
+function type(input: HTMLInputElement | HTMLTextAreaElement, text: string): void {
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!;
+  act(() => {
+    setter.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+/** The input of the mounted field, as it is rendered now. */
+function currentInput(): HTMLInputElement {
+  return document.getElementById(CONTROL_ID)!.querySelector<HTMLInputElement>('input')!;
+}
+
+describe('the read-only display of a password field', () => {
+  it('shows a mask for a password that is set, not the password', async () => {
+    mountField(PASSWORD, { value: 'secret', editable: false });
+    await settle();
+    expect(document.getElementById(CONTROL_ID)!.textContent).toBe(MASK);
+  });
+
+  it('shows a mask for a concealed password', async () => {
+    mountField(PASSWORD, { value: null, concealed: true, editable: false });
+    await settle();
+    expect(document.getElementById(CONTROL_ID)!.textContent).toBe(MASK);
+  });
+
+  it('shows nothing for a password that is not set', async () => {
+    mountField(PASSWORD, { value: null, editable: false });
+    await settle();
+    expect(document.getElementById(CONTROL_ID)!.textContent).toBe('');
+  });
+});
+
+describe('a concealed password', () => {
+  const CONCEALED = { value: null, concealed: true, sendValueOnBlur: true };
+
+  it('shows the mask in its input', async () => {
+    const input = mountField(PASSWORD, CONCEALED);
+    await settle();
+    expect(input.value).toBe(MASK);
+  });
+
+  it('is emptied by focusing the input', async () => {
+    mountField(PASSWORD, CONCEALED);
+    act(() => currentInput().focus());
+    await settle();
+    expect(currentInput().value).toBe('');
+  });
+
+  it('is kept when the input is left without typing', async () => {
+    mountField(PASSWORD, CONCEALED);
+    act(() => currentInput().focus());
+    act(() => currentInput().blur());
+    await settle();
+    expect(sent).toEqual([]);
+    expect(currentInput().value).toBe(MASK);
+  });
+
+  it('is kept when what is typed is deleted again before leaving the input', async () => {
+    mountField(PASSWORD, CONCEALED);
+    act(() => currentInput().focus());
+    type(currentInput(), 'ne');
+    type(currentInput(), '');
+    act(() => currentInput().blur());
+    await settle();
+    expect(sent).toEqual([]);
+    expect(currentInput().value).toBe(MASK);
+  });
+
+  it('is replaced as a whole by the password typed, sent when the input is left', async () => {
+    mountField(PASSWORD, CONCEALED);
+    act(() => currentInput().focus());
+    type(currentInput(), 'neu-123');
+    await settle();
+    expect(sent).toEqual([]);
+
+    act(() => currentInput().blur());
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, arguments: { [ARG_VALUE]: 'neu-123' } }]);
+    expect(currentInput().value).toBe('neu-123');
+  });
+
+  it('keeps showing the typed password, which focusing the input again does not empty', async () => {
+    mountField(PASSWORD, CONCEALED);
+    act(() => currentInput().focus());
+    type(currentInput(), 'neu-123');
+    act(() => currentInput().blur());
+    await settle();
+
+    act(() => currentInput().focus());
+    await settle();
+    expect(currentInput().value).toBe('neu-123');
+  });
+
+  it('is removed by the clear button', async () => {
+    mountField(PASSWORD, CONCEALED);
+    act(() => clearButton()!.click());
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, arguments: { [ARG_VALUE]: '' } }]);
+
+    act(() => receivePatch({ value: null, concealed: false }));
+    act(() => currentInput().blur());
+    await settle();
+    expect(currentInput().value).toBe('');
+  });
+
+  it('keeps showing the typed password when the state is sent anew', async () => {
+    mountField(PASSWORD, CONCEALED);
+    act(() => currentInput().focus());
+    type(currentInput(), 'neu-123');
+    act(() => currentInput().blur());
+    await settle();
+
+    act(() => receivePatch({ value: null, concealed: true }));
+    await settle();
+    expect(currentInput().value).toBe('neu-123');
+  });
+
+  it('keeps showing the password typed where none was set when the state is sent anew', async () => {
+    mountField(PASSWORD, { value: null, concealed: false, sendValueOnBlur: true });
+    act(() => currentInput().focus());
+    type(currentInput(), 'neu-123');
+    await settle();
+
+    act(() => receivePatch({ value: null, concealed: true }));
+    await settle();
+    expect(currentInput().value).toBe('neu-123');
+  });
+
+  it('drops the typed password when the edit mode ends', async () => {
+    mountField(PASSWORD, CONCEALED);
+    act(() => currentInput().focus());
+    type(currentInput(), 'neu-123');
+    act(() => currentInput().blur());
+    await settle();
+
+    act(() => receivePatch({ editable: false }));
+    act(() => receivePatch({ editable: true, value: null, concealed: true }));
+    await settle();
+    expect(currentInput().value).toBe(MASK);
+  });
+
+  it('offers no clear button where a password is required', async () => {
+    await expectNoClearButton(PASSWORD, { ...CONCEALED, mandatory: true });
+  });
+});

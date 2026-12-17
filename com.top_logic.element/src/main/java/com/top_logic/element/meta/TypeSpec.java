@@ -80,6 +80,9 @@ public abstract class TypeSpec {
 	/** Qualified name for the core icon type. */
 	public static final String ICON_TYPE = "tl.core:Icon";
 
+	/** Qualified name for the core password type. */
+	public static final String PASSWORD_TYPE = "tl.core:Password";
+
 	/** Qualified name for the color type. */
 	public static final String COLOR_TYPE = "tl.util:Color";
 

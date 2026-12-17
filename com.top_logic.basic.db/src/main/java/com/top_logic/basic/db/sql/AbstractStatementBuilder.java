@@ -1076,6 +1076,18 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 			break;
 		}
 
+		case stringLength: {
+			String argument = toString(buffer, sql.getArguments().get(0));
+			buffer.append(buffer.sqlDialect.fnStringLength(argument));
+			break;
+		}
+
+		case exactText: {
+			String argument = toString(buffer, sql.getArguments().get(0));
+			buffer.append(buffer.sqlDialect.fnExactText(argument));
+			break;
+		}
+
 		case count:
 		case greatest:
 		case least:

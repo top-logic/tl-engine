@@ -2157,12 +2157,13 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 	/**
 	 * The model types of the rows the columns are resolved against: the given types, or the type
-	 * of the first row when there are none, or nothing.
+	 * of the first row that has a model type when there are none, or nothing.
 	 *
 	 * @param types
 	 *        The {@link #types(Object[]) types} of the rows for this build of the table.
 	 * @param rows
-	 *        The rows the type of the first one is taken from, when there are no types.
+	 *        The rows the type is taken from, when there are no types. A row without a model type,
+	 *        e.g. a persistent object of a technical table, is skipped.
 	 * @see ColumnResolution#rowTypes()
 	 */
 	protected final List<TLStructuredType> resolveRowTypes(RowTypes types, Collection<?> rows) {
@@ -2170,7 +2171,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			return types.resolve(ColumnResolution.model(types.first()));
 		}
 		for (Object row : rows) {
-			if (row instanceof TLObject object) {
+			if (row instanceof TLObject object && object.tType() != null) {
 				return List.of(object.tType());
 			}
 		}

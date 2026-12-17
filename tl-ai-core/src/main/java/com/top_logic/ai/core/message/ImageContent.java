@@ -17,11 +17,13 @@ import java.util.Set;
  *
  * @param url       the image URL or data URI
  * @param mediaType the MIME type (e.g. "image/png")
+ * @param name      the file name of the image, {@code null} if it is not known; a blank name is an
+ *                  unknown one
  *
  * @see ContentPart
  * @see #ACCEPTED_MEDIA_TYPES
  */
-public record ImageContent(String url, String mediaType) implements ContentPart {
+public record ImageContent(String url, String mediaType, String name) implements ContentPart {
 
 	/**
 	 * The image media types a provider request can carry, in the order they are named to a caller.
@@ -58,6 +60,12 @@ public record ImageContent(String url, String mediaType) implements ContentPart 
 	public ImageContent {
 		Objects.requireNonNull(url, "Image URL must not be null.");
 		Objects.requireNonNull(mediaType, "Media type must not be null.");
+		name = AttachmentNames.knownOrNull(name);
+	}
+
+	/** An image whose file name is not known. */
+	public ImageContent(String url, String mediaType) {
+		this(url, mediaType, null);
 	}
 
 	/**

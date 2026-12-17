@@ -91,7 +91,7 @@ public class TestEncryptedFlexBinary extends AbstractDBKnowledgeBaseTest {
 	 * Name of the binary attribute that holds the serialized primitive values, see
 	 * {@link SerializingTransformer}.
 	 */
-	private static final String SERIALIZED_ATTRIBUTE = "_";
+	static final String SERIALIZED_ATTRIBUTE = "_";
 
 	private static final String BINARY_ATTRIBUTE = "attrB";
 
@@ -267,7 +267,7 @@ public class TestEncryptedFlexBinary extends AbstractDBKnowledgeBaseTest {
 	/**
 	 * The serialization of a single string attribute as written by {@link SerializingTransformer}.
 	 */
-	private static byte[] serializeString(String attribute, String value) throws IOException {
+	static byte[] serializeString(String attribute, String value) throws IOException {
 		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 		DataOutputStream out = new DataOutputStream(buffer);
 		out.write(AbstractFlexDataManager.STRING_TYPE);

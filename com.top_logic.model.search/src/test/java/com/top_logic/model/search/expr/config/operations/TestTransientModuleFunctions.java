@@ -5,6 +5,7 @@
  */
 package com.top_logic.model.search.expr.config.operations;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -14,7 +15,9 @@ import junit.framework.Test;
 
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
+import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.basic.util.ResKeyTemplate;
+import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
@@ -141,6 +144,38 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 		});
 
 		assertEquals(List.of("B", "A", "C"), result.get(1));
+	}
+
+	public void testNoStoredInstances() throws Exception {
+		Map<String, TLType> types = types((TLModule) run(MODULE));
+		TLClass month = (TLClass) types.get("Month");
+
+		assertTrue("A transient type is stored in no table.",
+			AttributeOperations.typesByTableName(month).isEmpty());
+		try (CloseableIterator<TLObject> instances = AttributeOperations.allInstancesIterator(month, TLObject.class)) {
+			assertFalse(instances.hasNext());
+		}
+		try (CloseableIterator<TLObject> instances = AttributeOperations.allDirectInstances(month, TLObject.class)) {
+			assertFalse(instances.hasNext());
+		}
+		try (CloseableIterator<TLObject> instances =
+			AttributeOperations.allDirectInstances(month, true, TLObject.class)) {
+			assertFalse(instances.hasNext());
+		}
+		assertEquals(List.of(),
+			AttributeOperations.instancesWithValue(month, "name", "2026-07", TLObject.class));
+	}
+
+	public void testAllOfTransientType() throws Exception {
+		Object result = run("{"
+			+ "module = " + MODULE + ";"
+			+ "month = $module.moduleType('Month');"
+			+ "$month.new();"
+			+ "all($month);"
+			+ "}");
+
+		assertEquals("A transient type has no stored instances, also not the transient one just created.",
+			List.of(), List.copyOf((Collection<?>) result));
 	}
 
 	public void testLabels() throws Exception {

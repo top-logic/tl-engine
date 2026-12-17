@@ -20,6 +20,7 @@ import com.top_logic.model.TLClassPart;
 import com.top_logic.model.TLClassProperty;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
+import com.top_logic.model.TLInstanceAccess;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModule;
@@ -60,6 +61,7 @@ public class TLModelImpl extends AbstractTLModelPart implements TLModel {
 		super(null);
 		_queries.put(TLModuleSingletons.class, new TLModuleSingletonsImpl());
 		_queries.put(TLTypeUsage.class, new TLTypeUsageImpl());
+		_queries.put(TLInstanceAccess.class, new TLInstanceAccessImpl());
 
 	}
 

@@ -64,7 +64,12 @@ public abstract class AbstractFlexDataManagerTest extends AbstractDBKnowledgeBas
 	 */
 	static final String MEDIUM_STRING_1 = BasicTestCase.randomString(AbstractFlexDataManager.VARCHAR_DATA_ATTR_LEN - 1, true, true, true, false);
 	
-    static final String LONG_STRING = StringServices.getRandomString(new Random(34L), 512);
+	/**
+	 * String that does not fit into the {@link AbstractFlexDataManager}'s <code>varchar</code>
+	 * column.
+	 */
+	static final String LONG_STRING =
+		StringServices.getRandomString(new Random(34L), 2 * AbstractFlexDataManager.VARCHAR_DATA_ATTR_LEN);
     
     /**
      * ASCII attribute name with maximal length.

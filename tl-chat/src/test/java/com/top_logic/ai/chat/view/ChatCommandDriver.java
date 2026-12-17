@@ -15,6 +15,7 @@ import java.util.Map;
 
 import jakarta.servlet.http.Part;
 
+import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -226,7 +227,7 @@ public final class ChatCommandDriver {
 	 * @param attributes
 	 *        Further attributes of the {@code <chat-conversation>} element, e.g. an {@code input}
 	 *        naming a channel {@link #registerChannel(String, ViewChannel) registered} before; without
-	 *        one, the conversation gets an empty channel that nothing else of the view uses.
+	 *        one, the conversation gets a channel with a new conversation that nothing else of the view uses.
 	 * @param content
 	 *        The content of the {@code <chat-conversation>} element, e.g. a {@code <context>}.
 	 */
@@ -240,7 +241,7 @@ public final class ChatCommandDriver {
 	}
 
 	/**
-	 * Declares an empty channel in the given view, and returns the attribute that makes it the
+	 * Declares a channel with a new conversation in the given view, and returns the attribute that makes it the
 	 * {@link ChatConversationElement.Config#getInput() input} of a {@code <chat-conversation>}.
 	 *
 	 * <p>
@@ -254,7 +255,9 @@ public final class ChatCommandDriver {
 			n++;
 		}
 		String name = OWN_INPUT + n;
-		view.registerChannel(name, new DefaultViewChannel(name));
+		ViewChannel channel = new DefaultViewChannel(name);
+		channel.set(ChatHistoryService.newDraft(null, null));
+		view.registerChannel(name, channel);
 		return INPUT_ATTRIBUTE + name + "'";
 	}
 

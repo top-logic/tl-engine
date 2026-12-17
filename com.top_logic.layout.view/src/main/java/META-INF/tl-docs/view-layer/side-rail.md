@@ -133,13 +133,18 @@ sections it shows. The drawer is the one of the design system (`ReactDrawerContr
 `setModal`): a scrim over the area, the focus inside, Escape and a click on the scrim close it, and
 the focus returns to the strip icon. Escape is the innermost layer's: in a frame that closes on
 Escape itself, such as a chat dock, Escape closes the drawer first. The column choice of the user is
-left alone meanwhile and comes back when the area is wide enough again. The area is looked up anew whenever the
+left alone meanwhile and comes back when the area is wide enough again. Where the panes of a split
+panel stand below each other, as on a phone, the strip lies across in a row of its own; the drawer is as
+wide as the area and ends at that row, where a tap closes it. The area is looked up anew whenever the
 rail or its area changes size, so a rail in a frame that is hidden at first, such as a closed chat
 dock, measures the area it stands in once the frame is shown; an area without width is not measured.
 
 ## A collapsible list
 
-A `<data-list>` has no collapse of its own. A list that collapses to a strip and opens as a drawer
+A `<data-list>` has no collapse of its own. A list that is the master of a detail stands in a titled
+`<panel>` in the `<selector>` of an
+[`<adaptive-detail>`](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail),
+where the panel can be minimized. Any other list that collapses to a strip and opens as a drawer
 where its place is narrow stands in a rail with one section - `header="false"` when the list has a
 title of its own, and `dismiss-on` naming the list's `selection`, so that a pick closes the drawer.
 See [lists](doc:view-layer/lists).

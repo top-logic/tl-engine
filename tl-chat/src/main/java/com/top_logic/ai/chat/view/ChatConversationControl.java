@@ -70,6 +70,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
+import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.security.ReadFilter;
@@ -398,7 +399,7 @@ public class ChatConversationControl extends ChatControl {
 		_writable = functions.writable();
 		_readOnly = TracedComputationObserver.bind(this, context, () -> isReadOnly(null), this::writeReadOnly);
 		_selection = new SessionSelection(input, this::putState, ChatConversationControl::currentPerson,
-			this::observeReadOnly);
+			() -> ChatHistoryService.newDraft(currentPerson(), null), this::sessionSelected);
 		ViewChannel.ChannelListener listener = _selection.listener();
 		input.addListener(listener);
 		addCleanupAction(() -> input.removeListener(listener));
@@ -430,15 +431,13 @@ public class ChatConversationControl extends ChatControl {
 			offerToAgent(() -> binding().offerSubject(subject), () -> binding().withdrawSubject(subject));
 			// Whether a new conversation may be begun is decided about the subject as well.
 			ViewChannel.ChannelListener featuresListener = (sender, oldValue, newValue) -> {
-				writeSubjectFeatures(newValue);
+				writeSubjectFeatures();
 				observeReadOnly(_selection.selected());
 			};
 			subject.addListener(featuresListener);
 			addCleanupAction(() -> subject.removeListener(featuresListener));
-			writeSubjectFeatures(subject.get());
-		} else {
-			writeSubjectFeatures(null);
 		}
+		writeSubjectFeatures();
 
 		ChannelRef busyRef = config.getBusy();
 		_busyChannel = busyRef == null ? null : context.resolveChannel(busyRef);
@@ -582,15 +581,11 @@ public class ChatConversationControl extends ChatControl {
 	}
 
 	/**
-	 * Writes {@link #STATE_SUBJECT_FEATURES} for the given value of the subject channel.
-	 *
-	 * @param subjectValue
-	 *        The channel's value; no single object (see {@link ChatViewBinding#singleObject(Object)})
-	 *        is no subject.
+	 * Writes {@link #STATE_SUBJECT_FEATURES} for the {@link #currentSubject() subject} of a new
+	 * conversation.
 	 */
-	private void writeSubjectFeatures(Object subjectValue) {
-		TLObject subject = ChatViewBinding.singleObject(subjectValue);
-		putState(STATE_SUBJECT_FEATURES, ChatTranscripts.featuresDto(subjectFeatures(subject)));
+	private void writeSubjectFeatures() {
+		putState(STATE_SUBJECT_FEATURES, ChatTranscripts.featuresDto(subjectFeatures(currentSubject())));
 	}
 
 	private BackendFeatures subjectFeatures(TLObject subject) {
@@ -640,11 +635,19 @@ public class ChatConversationControl extends ChatControl {
 	}
 
 	/**
+	 * Follows the session the conversation shows from now on.
+	 */
+	private void sessionSelected(TLObject session) {
+		observeReadOnly(session);
+		writeSubjectFeatures();
+	}
+
+	/**
 	 * Decides {@link #STATE_READ_ONLY} for the given session, the one the conversation shows, and
 	 * follows the values the decision reads from now on.
 	 *
 	 * @param session
-	 *        The session shown, <code>null</code> for a new conversation.
+	 *        The session shown, see {@link SessionSelection#selected()}.
 	 */
 	private void observeReadOnly(TLObject session) {
 		_readOnly.setComputation(() -> isReadOnly(session));
@@ -654,22 +657,48 @@ public class ChatConversationControl extends ChatControl {
 	 * Whether the acting account may not change the given session in this conversation.
 	 *
 	 * @param session
-	 *        The session shown, <code>null</code> for a new conversation, which is read-only when it
-	 *        may not be {@link #isWritable(TLObject, TLObject) begun} about the object in the
-	 *        {@link #_subjectChannel subject channel}.
+	 *        The session shown. A new conversation is read-only when it may not be
+	 *        {@link #isWritable(TLObject, TLObject) begun} about its {@link #currentSubject()
+	 *        subject}; <code>null</code> for none, which leaves nothing to write.
 	 */
 	private Boolean isReadOnly(TLObject session) {
 		if (session == null) {
-			return Boolean.valueOf(!isWritable(null, currentSubject()));
+			return Boolean.TRUE;
+		}
+		if (session.tTransient()) {
+			return Boolean.valueOf(!isWritable(session, currentSubject()));
 		}
 		return Boolean.valueOf(!mayWrite(currentPerson(), session));
 	}
 
 	/**
-	 * The object in the {@link #_subjectChannel subject channel}, <code>null</code> for none.
+	 * What a new conversation begun now is about: the subject of the {@link #draft() draft}, else the
+	 * object in the {@link #_subjectChannel subject channel}; <code>null</code> for none.
 	 */
 	private TLObject currentSubject() {
+		TLObject ofDraft = subjectOf(draft());
+		if (ofDraft != null) {
+			return ofDraft;
+		}
 		return _subjectChannel == null ? null : ChatViewBinding.singleObject(_subjectChannel.get());
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The new conversation the {@code input} channel holds.
+	 * </p>
+	 */
+	@Override
+	protected TLObject draft() {
+		TLObject session = _selection == null ? null : _selection.selected();
+		return session != null && session.tTransient() ? session : null;
+	}
+
+	@Override
+	protected boolean mayBegin() {
+		return draft() != null;
 	}
 
 	/**

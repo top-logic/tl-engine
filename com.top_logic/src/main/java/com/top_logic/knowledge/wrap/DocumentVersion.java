@@ -17,6 +17,7 @@ import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.knowledge.search.RevisionQueryArguments;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.db2.SimpleQuery;
 import com.top_logic.model.TLClass;
@@ -91,13 +92,21 @@ public class DocumentVersion extends AbstractBoundWrapper {
     }
 
 	/**
-	 * Returns a List with all {@link DocumentVersion} belonging to the given {@link Document}. If
-	 * the document is historic the returned list contains also {@link DocumentVersion}s of later
-	 * versions of the given {@link Document}.
+	 * Returns a List with all {@link DocumentVersion} belonging to the given {@link Document}.
+	 * 
+	 * <p>
+	 * The versions are searched in the revision of the given document. For a historic document,
+	 * the result therefore contains the versions in the state of that revision, even if the
+	 * document and its versions have been deleted later. If the table of the
+	 * {@link DocumentVersion}s is not versioned, the result for a historic document may also
+	 * contain versions created later.
+	 * </p>
 	 * 
 	 * The List is ordered by the revision-attribute of the {@link DocumentVersion}
 	 * 
 	 * @return a list with all document Versions belonging to the given {@link Document}
+	 * 
+	 * @see Document#getDocumentVersions()
 	 */
 	public static List<? extends DocumentVersion> getAllDocumentVersions(Document doc) {
 		KnowledgeBase kb = doc.tKnowledgeBase();
@@ -108,7 +117,9 @@ public class DocumentVersion extends AbstractBoundWrapper {
 				reference(documentVersionType.getName(), DOCUMENT_ATTRIBUTE, ReferencePart.name),
 				doc.tHandle().tId().getObjectName()));
 
-		List<DocumentVersion> result = kb.compileSimpleQuery(query).search();
+		RevisionQueryArguments arguments = revisionArgs()
+			.setRequestedRevision(doc.tHandle().tId().getHistoryContext());
+		List<DocumentVersion> result = kb.compileSimpleQuery(query).search(arguments);
 
 		Collections.sort(result, REVISION_COMPARATOR);
 		return result;

@@ -28,10 +28,6 @@ import com.top_logic.layout.view.ViewContext;
  * {@code <inset>} is dropped into a view wherever content would otherwise glue to the border -
  * e.g. around a stack/grid of cards, or around explanatory text in a dialog.
  * </p>
- *
- * @implNote The tag is {@code <inset>} rather than {@code <padding>} because {@code padding} already
- *           names a content property (e.g. on {@code <card>}), which the tag resolver would treat as
- *           ambiguous.
  */
 @InApp
 public class InsetElement extends ContainerElement {

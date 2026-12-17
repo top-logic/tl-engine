@@ -27,7 +27,6 @@
  *   TLAlert           - AlertState
  *   TLFormField       - FormFieldState
  *   TLText            - TextState
- *   TLCard            - CardState
  *   TLAppBar          - AppBarState
  *   TLBreadcrumb      - BreadcrumbState
  *   TLSlider          - SliderState
@@ -2024,73 +2023,6 @@ export namespace LinkStateJson {
 		 * A telephone number, the link calls it (`tel:`), the number without its spaces.
 		 */
 		| 'tel';
-}
-
-/**
- * State of a card: a container grouping its content visually, with an optional header, the
- * component `TLCard`.
- *
- * A card has no behaviour of its own (no minimizing, maximizing or popping out); it sends no
- * commands.
- */
-export interface CardStateJson extends ControlStateJson {
-	/**
-	 * The title shown in the header, plain text. Absent: no title. The header is shown while there
-	 * is a title or {@link CardStateJson.headerActions}.
-	 */
-	title: string;
-
-	/**
-	 * How the card sets itself off. Absent means `'outlined'`, a thin border.
-	 */
-	variant: CardStateJson.Variant;
-
-	/**
-	 * The space around the content. Absent means `'default'`, the standard space.
-	 */
-	padding: CardStateJson.Padding;
-
-	/**
-	 * The buttons in the header, in display order. Absent: none.
-	 */
-	headerActions: ChildControlJson[];
-
-	/**
-	 * The content of the card.
-	 */
-	child?: ChildControlJson;
-}
-
-export namespace CardStateJson {
-	/**
-	 * How a card sets itself off from its surroundings.
-	 */
-	export type Variant =
-		/**
-		 * A thin border.
-		 */
-		| 'outlined'
-		/**
-		 * A drop shadow.
-		 */
-		| 'elevated';
-
-	/**
-	 * The space between the edge of a card and its content.
-	 */
-	export type Padding =
-		/**
-		 * The standard space.
-		 */
-		| 'default'
-		/**
-		 * A reduced space.
-		 */
-		| 'compact'
-		/**
-		 * No space.
-		 */
-		| 'none';
 }
 
 /**

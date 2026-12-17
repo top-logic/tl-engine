@@ -5,13 +5,12 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, cleanup, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { React, createPortal, useStandaloneKeyboardScope, SurfaceProvider, panelSurface, replacePart, register, useFill, FILL_CLASS } from 'tl-react-bridge';
+import { React, createPortal, useStandaloneKeyboardScope, panelSurface, replacePart, register, useFill, FILL_CLASS } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLColumns from '../../../com.top_logic.layout.react/react-src/controls/TLColumns';
 import TLStack from '../../../com.top_logic.layout.react/react-src/controls/TLStack';
 import TLPanel from '../../../com.top_logic.layout.react/react-src/controls/TLPanel';
 import TLWizard from '../../../com.top_logic.layout.react/react-src/controls/TLWizard';
-import TLCard from '../../../com.top_logic.layout.react/react-src/controls/TLCard';
 import TLSplitPanel from '../../../com.top_logic.layout.react/react-src/controls/TLSplitPanel';
 import TLTableView from '../../../com.top_logic.layout.react/react-src/controls/TLTableView';
 import MuiMenuTriggerAdapter from './MuiMenuTriggerAdapter';
@@ -207,33 +206,6 @@ describe('a panel handles like a window', () => {
 });
 
 describe('a card takes its surface from where it lies', () => {
-  const CARD = { title: 'Notiz', child: childControl('y', 'Text') };
-  const within = (level: 'layer' | 'overlay'): React.FC<TLCellProps> => (props) => (
-    <SurfaceProvider value={{ level, inset: 'page' }}><TLCard {...props} /></SurfaceProvider>
-  );
-
-  it('on the page: the layer', async () => {
-    mountAdapter(TLCard, CARD);
-    await settle();
-    const card = document.querySelector('.tl-card')!;
-    expect(card.classList).not.toContain('tl-card--nested');
-    expect(card.classList).not.toContain('tl-card--overlay');
-  });
-
-  it('inside a surface: the nested step', async () => {
-    mountAdapter(within('layer'), CARD);
-    await settle();
-    expect(document.querySelector('.tl-card')!.classList).toContain('tl-card--nested');
-  });
-
-  it('in a dialog: the surface of the dialog, never the nested step', async () => {
-    mountAdapter(within('overlay'), CARD);
-    await settle();
-    const card = document.querySelector('.tl-card')!;
-    expect(card.classList).toContain('tl-card--overlay');
-    expect(card.classList).not.toContain('tl-card--nested');
-  });
-
   // Hendrik 16.10.: only what paints a surface raises the level - a plain panel paints none.
   it('a plain panel passes on the level it lies on; a panel drawn as a card raises it', () => {
     const page = { level: 'base', inset: 'page' } as const;

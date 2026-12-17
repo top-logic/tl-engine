@@ -1,16 +1,14 @@
 # Vertrag: Karte
 
-Eine Fläche, die in der Oberfläche liegt: Karte, Panel als Karte, Accordion. TopLogic garantiert Fläche nach Lage und
-Kopf, nicht das Aussehen.
+Eine Fläche, die in der Oberfläche liegt: Panel als Karte, Accordion, Kachel. TopLogic garantiert die Fläche nach Lage,
+nicht das Aussehen.
 
 ## Zustand
 
-Das Control ist `TLCard` (`CardState` in `state.proto`): `title`, `headerActions`, `child`, `padding`
-(`default` \| `compact` \| `none` → `tl-card__body--pad-<stufe>`), `variant` (`outlined` \| `elevated`; `elevated`
-zeichnet wie `outlined` — eine Karte schwebt nicht).
-
-Ein Panel als Karte zeichnet seine Wurzel mit dem Part `Card` (`CardPartProps`): `level` ist die Lage (unten),
-`elevated` zeichnet wie ohne. Eine Komponentenbibliothek ersetzt den Part; Kopf und Körper bleiben die des Panels.
+Die Karte ist eine Darstellung des Panels, kein eigenes Control: `TLPanel` mit `appearance` `card` oder
+`elevated-card` (`panel.contract.md`) zeichnet seine Wurzel mit dem Part `Card` (`CardPartProps`). `level` ist die Lage
+(unten); `elevated` zeichnet wie ohne — eine Karte schwebt nicht. Eine Komponentenbibliothek ersetzt den Part; Kopf und
+Körper bleiben die des Panels.
 
 ## Fläche nach Lage (Weg B)
 
@@ -19,7 +17,7 @@ Die Stufe folgt der Verschachtelung, nicht einer Variante. Das TSX liest sie aus
 | Lage | Klasse | Fläche |
 |---|---|---|
 | auf der Seite | `tl-card` | `--tl-surface-layer` |
-| in einer Fläche (Karte, Accordion, Panel als Karte) | `tl-card` `tl-card--nested` | `--tl-surface-layer-nested` |
+| in einer Fläche (Panel als Karte, Accordion) | `tl-card` `tl-card--nested` | `--tl-surface-layer-nested` |
 | in einem schlichten Panel | wie dort, wo das Panel liegt | (das Panel malt keine Fläche) |
 | im Dialog oder Drawer | `tl-card` `tl-card--overlay` | `--tl-surface-overlay` |
 
@@ -41,8 +39,8 @@ Fläche und Linie stehen oben unter „Fläche nach Lage“.
 | Attribut | Wann |
 |---|---|
 | `tl-card` | die Wurzel; beschneidet am Radius (`--tl-radius-md`) |
-| `tl-titlebar` | Kopf mit Titel (`h2`) und Kopfaktionen (`tl-titlebar__actions`) |
-| `tl-card__body` | Körper, mit `tl-card__body--pad-default` (`--tl-space-md`), `--pad-compact` (`--tl-space-xs`) oder `--pad-none` |
+| `tl-panel` | mit `tl-card` an der Wurzel eines Panels als Karte; darin Kopf (`tl-titlebar`) und Körper (`tl-panel__body`) des Panels |
+| `tl-inset` | im Körper, wenn der Inhalt eingerückt ist: wie in jedem Panel (`layout.contract.md`), sonst ist er bündig |
 
 ## Konformität
 

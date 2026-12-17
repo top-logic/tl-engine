@@ -104,8 +104,6 @@ test('tl-card: Linie, Radius, beschnitten; die Fläche folgt der Verschachtelung
   assert.match(c, /overflow:\s*clip/);
   assert.match(decl('card', '.tl-card--nested'), /background:\s*var\(--tl-surface-layer-nested\)/);
   assert.match(decl('card', '.tl-card--overlay'), /background:\s*var\(--tl-surface-overlay\)/);
-  assert.match(decl('card', '.tl-card__body--pad-default'), /padding:\s*var\(--tl-space-md\)/);
-  assert.match(decl('card', '.tl-card__body--pad-compact'), /padding:\s*var\(--tl-space-xs\)/);
   assert.doesNotMatch(ohneKommentar(readGenerated('card', 'card.css')), /box-shadow|--elevated/);
 });
 

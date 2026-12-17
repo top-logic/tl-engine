@@ -24,7 +24,7 @@
 		<tile id="properties"
 			width="half"
 		>
-			<card>
+			<panel with-inset="true">
 				<title>
 					<en>Properties</en>
 					<de>Eigenschaften</de>
@@ -37,7 +37,7 @@
 					size="large"
 				/>
 				<text input="name"/>
-			</card>
+			</panel>
 			<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
 				bind-input-to="document"
 				frame="properties"
@@ -51,7 +51,7 @@
 		<tile id="preview"
 			width="half"
 		>
-			<card>
+			<panel with-inset="true">
 				<title>
 					<en>Preview</en>
 					<de>Vorschau</de>
@@ -64,7 +64,7 @@
 					size="large"
 				/>
 				<text input="contentType"/>
-			</card>
+			</panel>
 			<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
 				bind-input-to="document"
 				frame="preview"

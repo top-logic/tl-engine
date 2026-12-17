@@ -197,7 +197,6 @@ const MODIFIERS = {
 // Punkt 11b: Die Modifier eines Elements (block__element--modifier) sind ebenso entschieden. Ein Element ohne
 // Eintrag hat keinen Modifier.
 const ELEMENT_MODIFIERS = {
-  'tl-card__body': new Set(['pad-default', 'pad-compact']),
   'tl-drawer__scrim': new Set(['viewport']), // Der Scrim einer am Viewport verankerten modalen Schublade.
   'tl-form-field__input': new Set(['explained', 'resettable']),
   'tl-image-field__step': new Set(['previous', 'next']),

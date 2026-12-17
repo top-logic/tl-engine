@@ -114,8 +114,6 @@ describe('installMui', () => {
     expect(replacedNames(replace)).not.toContain('TLNumberInput');
     // The progress control draws its bar through the part.
     expect(replacedNames(replace)).not.toContain('TLProgress');
-    // A panel drawn as a card draws its frame through the part.
-    expect(replacedNames(replace)).not.toContain('TLCard');
     // The avatar control draws its circle through the part.
     expect(replacedNames(replace)).not.toContain('TLAvatar');
     replacePart.mock.calls.forEach(([, adapter]) => expect(adapter).toBeTypeOf('function'));

@@ -23,7 +23,6 @@
  *   TLAlert           - AlertState
  *   TLFormField       - FormFieldState
  *   TLText            - TextState
- *   TLCard            - CardState
  *   TLAppBar          - AppBarState
  *   TLBreadcrumb      - BreadcrumbState
  *   TLSlider          - SliderState
@@ -2027,72 +2026,6 @@ message LinkState extends ControlState {
 	 * The tooltip of the link, plain text. Absent or empty: none.
 	 */
 	string tooltip;
-}
-
-/**
- * State of a card: a container grouping its content visually, with an optional header, the
- * component {@code TLCard}.
- *
- * A card has no behaviour of its own (no minimizing, maximizing or popping out); it sends no
- * commands.
- */
-message CardState extends ControlState {
-
-	/**
-	 * How a card sets itself off from its surroundings.
-	 */
-	enum Variant {
-		/** A thin border. */
-		@Name("outlined")
-		OUTLINED;
-
-		/** A drop shadow. */
-		@Name("elevated")
-		ELEVATED;
-	}
-
-	/**
-	 * The space between the edge of a card and its content.
-	 */
-	enum Padding {
-		/** The standard space. */
-		@Name("default")
-		DEFAULT;
-
-		/** A reduced space. */
-		@Name("compact")
-		COMPACT;
-
-		/** No space. */
-		@Name("none")
-		NONE;
-	}
-
-	/**
-	 * The title shown in the header, plain text. Absent: no title. The header is shown while there
-	 * is a title or {@link #headerActions}.
-	 */
-	string title;
-
-	/**
-	 * How the card sets itself off. Absent means {@link Variant#OUTLINED}, a thin border.
-	 */
-	Variant variant;
-
-	/**
-	 * The space around the content. Absent means {@link Padding#DEFAULT}, the standard space.
-	 */
-	Padding padding;
-
-	/**
-	 * The buttons in the header, in display order. Absent: none.
-	 */
-	repeated ChildControl headerActions;
-
-	/**
-	 * The content of the card.
-	 */
-	ChildControl child;
 }
 
 /**

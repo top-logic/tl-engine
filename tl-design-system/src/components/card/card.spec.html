@@ -24,31 +24,31 @@
     <label class="tl-type-label"><input type="checkbox" id="density"> kompakt</label>
   </div>
 
-  <section class="specimen__base"><p class="tl-type-heading-sm">Karte auf der Seite: Stufe layer; Polster default, compact, none (elevated zeichnet wie outlined)</p>
-    <div class="tl-card">
+  <section class="specimen__base"><p class="tl-type-heading-sm">Karte auf der Seite: Stufe layer; Einrückung default, compact, keine (eine erhöhte zeichnet ebenso)</p>
+    <div class="tl-panel tl-card">
       <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Standard</h2>
         <div class="tl-titlebar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Kopfaktionen"><div class="tl-toolbar__group"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Bearbeiten" data-tooltip="text:Bearbeiten"><i class="tl-icon-sm bi bi-pencil tl-button__icon" aria-hidden="true"></i></button></div></div></div>
       </div>
-      <div class="tl-card__body tl-card__body--pad-default"><p class="tl-type-body">Körper mit Polster space-md.</p></div>
+      <div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Eingerückt um space-md.</p></div></div>
     </div>
-    <div class="tl-card">
+    <div class="tl-panel tl-card">
       <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Kompakt</h2>
         <div class="tl-titlebar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Kopfaktionen"><div class="tl-toolbar__group"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Bearbeiten" data-tooltip="text:Bearbeiten"><i class="tl-icon-sm bi bi-pencil tl-button__icon" aria-hidden="true"></i></button></div></div></div>
       </div>
-      <div class="tl-card__body tl-card__body--pad-compact"><p class="tl-type-body">Körper mit Polster space-xs.</p></div>
+      <div class="tl-panel__body"><div class="tl-inset tl-inset--compact"><p class="tl-type-body">Oben und unten space-xs, an den Seiten space-md.</p></div></div>
     </div>
-    <div class="tl-card">
-      <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Ohne Polster</h2>
+    <div class="tl-panel tl-card">
+      <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Bündig</h2>
         <div class="tl-titlebar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Kopfaktionen"><div class="tl-toolbar__group"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Bearbeiten" data-tooltip="text:Bearbeiten"><i class="tl-icon-sm bi bi-pencil tl-button__icon" aria-hidden="true"></i></button></div></div></div>
       </div>
-      <div class="tl-card__body tl-card__body--pad-none"><p class="tl-type-body">Körper ohne Polster.</p></div>
+      <div class="tl-panel__body"><p class="tl-type-body">Bündig, ohne Einrückung.</p></div>
     </div>
   </section>
   <section class="specimen__base"><p class="tl-type-heading-sm">In einer Fläche (Panel als Karte): Stufe nested</p>
     <div class="tl-panel tl-card">
       <div class="tl-panel__body">
-        <div class="tl-card tl-card--nested">
-          <div class="tl-card__body tl-card__body--pad-default"><p class="tl-type-body">Karte in einem Panel als Karte.</p></div>
+        <div class="tl-panel tl-card tl-card--nested">
+          <div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Karte in einem Panel als Karte.</p></div></div>
         </div>
       </div>
     </div>
@@ -56,8 +56,8 @@
   <section class="specimen__base"><p class="tl-type-heading-sm">Schlichtes Panel: malt keine Fläche und hebt die Stufe nicht, die Karte darin bleibt layer</p>
     <div class="tl-panel">
       <div class="tl-panel__body">
-        <div class="tl-card">
-          <div class="tl-card__body tl-card__body--pad-default"><p class="tl-type-heading-sm">Karte in einem schlichten Panel.</p></div>
+        <div class="tl-panel tl-card">
+          <div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-heading-sm">Karte in einem schlichten Panel.</p></div></div>
         </div>
       </div>
     </div>
@@ -70,8 +70,8 @@
             <h2 class="tl-titlebar__title tl-type-heading-sm" id="c1-title">Dialog mit Karte</h2>
           </div>
           <div class="tl-dialog__body">
-            <div class="tl-card tl-card--overlay">
-              <div class="tl-card__body tl-card__body--pad-default"><p class="tl-type-body">Karte auf der Fläche des Dialogs.</p></div>
+            <div class="tl-panel tl-card tl-card--overlay">
+              <div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Karte auf der Fläche des Dialogs.</p></div></div>
             </div>
           </div>
         </div>

@@ -172,7 +172,7 @@ A container component therefore declares how it takes part:
 
 **A `<panel>` follows its content.** It is a fill host for its body: a panel around a table, a split or another filling panel fills, so the same panel with a table spans the height in a tab, a split pane, a frame of a tile stack and a stack alike, and the table scrolls its rows itself. Around content of its own size a panel is as high as that content in a stack, and as high as the region in a bounded region (see above). `fill="true"` makes the panel fill around content of its own size as well. `fill="false"` ends the chain at the panel body: where nothing else gives the panel a height - several panels listed one below the other in a scrolling panel body - it stays as high as its content and a table inside shows all of its rows.
 
-**A `<chart>` fills and keeps a minimum height.** It takes the height its container offers - a panel, a dashboard tile, what a `<stack>` has left - but never less than its minimum height (`--tl-size-12`). In a container without a height of its own (a `<card>`) it has exactly that height. A `<stack>` or `<inset>` around it does not shrink below the chart and its other content, so on a page taller than its region the next element follows below the chart and the region scrolls. A stack that also holds another filling control (a table, a panel) shrinks to its region as usual, and that control scrolls inside.
+**A `<chart>` fills and keeps a minimum height.** It takes the height its container offers - a panel, a dashboard tile, what a `<stack>` has left - but never less than its minimum height (`--tl-size-12`). In a container without a height of its own (a `<panel fill="false">`) it has exactly that height. A `<stack>` or `<inset>` around it does not shrink below the chart and its other content, so on a page taller than its region the next element follows below the chart and the region scrolls. A stack that also holds another filling control (a table, a panel) shrinks to its region as usual, and that control scrolls inside.
 
 A container that keeps content mounted while it does not display it - a collapsed section, the page behind another one - tells that content by a `<DisplayedRegion displayed={…}>` around it, and a control asks with `useDisplayed()`. The title of a panel, for example, names the dashboard tile around it only while the panel is displayed. The `hidden` state every control carries needs no region: the bridge provides it around each control.
 
@@ -243,7 +243,7 @@ element, e.g. Material UI (layer `mui`), whatever the specificity and the positi
 rule `.tlDemoGlass { background: … }` therefore beats the background of the MUI `Card` the element
 is rendered with. See [Cascade layers](doc:view-layer/theme-tokens#cascade-layers).
 
-A modifier class of a kind — `tl-text--truncate`, `tl-card__body--pad-compact` — is not the way to reach one
+A modifier class of a kind — `tl-text--truncate`, `tl-inset--compact` — is not the way to reach one
 element. Those classes are what a control writes for the display options of its own kind, so writing
 one in `css-class` styles that element by a rule the engine owns and may change; and it reaches the
 one element only by accident, since the engine writes the same class on every element that carries

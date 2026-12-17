@@ -95,9 +95,12 @@
 			observed-types="test.flowchart:FlowNode"
 		>
 			<item>
-				<card>
+				<panel
+					appearance="card"
+					with-inset="true"
+				>
 					<text input="element"/>
-				</card>
+				</panel>
 			</item>
 			<empty-text>
 				<en>No flow nodes.</en>

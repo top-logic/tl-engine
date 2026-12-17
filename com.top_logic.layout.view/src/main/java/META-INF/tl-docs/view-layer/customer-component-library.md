@@ -368,7 +368,6 @@ the commands the component sends. The controls a library replaces as a whole:
 | `TLAlert` | `AlertState` |
 | `TLFormField` | `FormFieldState` |
 | `TLText` | `TextState` |
-| `TLCard` | `CardState` |
 | `TLAppBar` | `AppBarState` |
 | `TLBreadcrumb` | `BreadcrumbState` |
 | `TLSlider` | `SliderState` |

@@ -18,7 +18,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, register, registerPart, TOOLTIP_ATTR, useButtonDefaults } from 'tl-react-bridge';
+import { React, register, registerPart, SurfaceProvider, TLChild, TOOLTIP_ATTR, useButtonDefaults } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLPanel from './TLPanel';
 import TLStack from './TLStack';
@@ -476,6 +476,18 @@ describe('the appearance of a panel', () => {
 
     expect(root().classList).not.toContain('tl-card--nested');
     expect(document.getElementById('inner')!.classList).toContain('tl-card--nested');
+  });
+
+  it('in a dialog: the surface of the dialog, never the nested step', async () => {
+    const card = { controlId: 'inner', module: 'TLPanel', state: { title: 'Inner', appearance: 'card' } };
+    register('TestDialogSurface', () => (
+      <SurfaceProvider value={{ level: 'overlay', inset: 'page' }}><TLChild control={card} /></SurfaceProvider>
+    ));
+    await mountPanel({ title: 'Outer', child: { controlId: 'dialog', module: 'TestDialogSurface', state: {} } });
+
+    const classes = document.getElementById('inner')!.classList;
+    expect(classes).toContain('tl-card--overlay');
+    expect(classes).not.toContain('tl-card--nested');
   });
 
   it('default draws no card', async () => {

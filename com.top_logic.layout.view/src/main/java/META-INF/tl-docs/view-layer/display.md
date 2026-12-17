@@ -160,7 +160,11 @@ A value of any other type has no HTML representation; the element reports that i
 ```xml
 <object-list inputs="exposes" items="$exposes" layout="grid" max-columns="3">
 	<item>
-		<card padding="compact">
+		<panel
+			appearance="card"
+			inset-size="compact"
+			with-inset="true"
+		>
 			<html display="thumbnail" input="element"/>
 			<text input="element" variant="body-strong"/>
 			<button appearance="link">
@@ -169,7 +173,7 @@ A value of any other type has no HTML representation; the element reports that i
 					<write-channel name="expose"/>
 				</action>
 			</button>
-		</card>
+		</panel>
 	</item>
 </object-list>
 ```

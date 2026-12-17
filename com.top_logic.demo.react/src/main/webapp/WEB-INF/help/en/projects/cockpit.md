@@ -13,6 +13,6 @@ The cockpit is the first level below the [list of projects](doc:projects). It sh
 - **Deliverables** - a click opens the deliverables of the project.
 - **Planning** and **Approvals** - the due dates and approvals of the milestones; only the administrators of the project see them.
 
-Each milestone of the project has a tile of its own, which opens the tickets of that milestone.
+Each milestone of the project has a tile of its own, which opens the tickets of that milestone. To the right of its name it shows whether the milestone is approved.
 
 An administrator of the project can rearrange the tiles. The arrangement is stored with the project and applies to everybody working with it.

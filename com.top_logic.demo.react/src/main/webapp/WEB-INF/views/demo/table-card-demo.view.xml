@@ -3,7 +3,7 @@
 <view>
 	<!--
 		A table and a card sharing a column: the panel body holds a column <stack> with a <table>
-		above a <card>. The card keeps the height of its content (a progress bar and a line of text),
+		above a <panel appearance="card">. The card keeps the height of its content (a progress bar and a line of text),
 		and the table fills the rest of the panel body, scrolling the rows that do not fit.
 	-->
 	<panel>
@@ -28,9 +28,10 @@
 				</columns>
 				<rows>all(`demo.react:Demo`)</rows>
 			</table>
-			<card
-				padding="compact"
-				variant="outlined"
+			<panel
+				appearance="card"
+				inset-size="compact"
+				with-inset="true"
 			>
 				<title>
 					<en>Progress</en>
@@ -47,7 +48,7 @@
 						<de>Die Karte behält die Höhe ihres Inhalts; die Tabelle darüber nimmt den Rest des Panels ein.</de>
 					</label>
 				</text>
-			</card>
+			</panel>
 		</stack>
 	</panel>
 </view>

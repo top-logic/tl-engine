@@ -88,7 +88,7 @@ Leser der Auswahl auch `TLDataGrid` (`data-grid.contract.md`): jede Karte ist ei
 | `compact` | `--tl-space-sm` |
 | `default` | `--tl-space-md` |
 | `loose` | `--tl-space-lg` |
-| Inset Seite / Panel / Karte | `--tl-space-lg` / `--tl-space-md` / `--tl-space-xs` `--tl-space-md` |
+| Inset Seite / Panel (auch als Karte) / kompakt | `--tl-space-lg` / `--tl-space-md` / `--tl-space-xs` `--tl-space-md` |
 | Option beim Zeigen | Halo `--tl-space-2xs` in `--tl-surface-state-hover-strong` (der halo um Flächen; Marken lesen `-hover`) |
 | Haken der Option | `--tl-surface-brand` (Kreis, `--tl-size-icon-md`, `--tl-radius-round`), `--tl-text-on-brand` (Haken, Rand `--tl-border-width-md`), Lage `--tl-space-xs` oben am Ende |
 | Aktivierbar beim Zeigen | Rand `--tl-border-interactive` (wie die Kachel) |

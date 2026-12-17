@@ -37,10 +37,10 @@
   <section class="specimen__base"><p class="tl-type-heading-sm">Grid, drei Spalten, Abstand default</p>
     <div class="tl-grid tl-grid--gap-default cols3"><div class="box"></div><div class="box"></div><div class="box"></div><div class="box"></div><div class="box"></div><div class="box"></div></div>
   </section>
-  <section class="specimen__base"><p class="tl-type-heading-sm">Inset: Seite space-lg, Panel space-md, Karte space-xs space-md</p>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Inset: Seite space-lg, Panel space-md, kompakt space-xs space-md</p>
     <div class="wrap"><div class="tl-inset"><div class="box"></div></div></div>
     <div class="tl-panel"><div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><div class="box"></div></div></div></div>
-    <div class="tl-card"><div class="tl-card__body"><div class="tl-inset tl-inset--compact"><div class="box"></div></div></div></div>
+    <div class="tl-panel tl-card"><div class="tl-panel__body"><div class="tl-inset tl-inset--compact"><div class="box"></div></div></div></div>
   </section>
   <section class="specimen__base"><p class="tl-type-heading-sm">Bounded: Breite begrenzt, mittig; Item als Hülle</p>
     <div class="tl-stack tl-stack--column tl-bounded narrow"><div class="tl-item"><div class="box"></div></div><div class="tl-item"><div class="box"></div></div></div>
@@ -50,9 +50,9 @@
   </section>
   <section class="specimen__base"><p class="tl-type-heading-sm">Auswählbare Karten (Q24): Hof beim Zeigen, Ring ausgewählt, Fokus aus base.css</p>
     <div class="tl-stack tl-stack--column tl-stack--gap-compact narrow" role="listbox" aria-label="Exposés">
-      <div class="tl-item" role="option" aria-selected="false" tabindex="-1"><div class="tl-card"><div class="tl-card__body tl-card__body--pad-default"><p class="tl-type-body">Altbau am Park</p></div></div></div>
-      <div class="tl-item" role="option" aria-selected="true" tabindex="0"><div class="tl-card"><div class="tl-card__body tl-card__body--pad-default"><p class="tl-type-body">Loft am Hafen</p></div></div><span class="tl-item__check" aria-hidden="true"></span></div>
-      <div class="tl-item" role="option" aria-selected="false" tabindex="-1"><div class="tl-card"><div class="tl-card__body tl-card__body--pad-default"><p class="tl-type-body">Reihenhaus am Feld</p></div></div></div>
+      <div class="tl-item" role="option" aria-selected="false" tabindex="-1"><div class="tl-panel tl-card"><div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Altbau am Park</p></div></div></div></div>
+      <div class="tl-item" role="option" aria-selected="true" tabindex="0"><div class="tl-panel tl-card"><div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Loft am Hafen</p></div></div></div><span class="tl-item__check" aria-hidden="true"></span></div>
+      <div class="tl-item" role="option" aria-selected="false" tabindex="-1"><div class="tl-panel tl-card"><div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Reihenhaus am Feld</p></div></div></div></div>
     </div>
   </section>
 </main>

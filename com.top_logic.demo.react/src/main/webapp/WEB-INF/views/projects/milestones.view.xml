@@ -6,12 +6,13 @@
 	The cockpit is a dashboard of tiles. The Project tile displays the project and nothing
 	else; it spans two rows, so all fields of the project fit without scrolling. The Milestones and
 	Notes tiles are entry points: pressing one pushes the frame listing that collection, announced
-	by a label of its own. The engine marks such a tile only by how it answers the user, so each of
-	the two cards draws the chevron itself, in the header slot at the right of its title.
+	by its title. The engine marks such a tile only by how it answers the user, so each of these
+	tiles draws the chevron itself, in the <header-content> at the right of its title. A tile is drawn
+	as a card, so the panels in it have no appearance of their own.
 	
 	The Notes tile is refused while the project has no notes and gives that as its reason; creating
-	the first note through the card's own button lifts the refusal, because the action observes the
-	project. The create buttons inside the cards answer a press themselves, so they open their
+	the first note through the tile's own button lifts the refusal, because the action observes the
+	project. The create buttons inside the tiles answer a press themselves, so they open their
 	dialog instead of pushing the list behind the tile.
 	
 	The Deliverables tile pushes the list of the deliverables of the project, where a deliverable of
@@ -92,7 +93,7 @@
 			<tile id="milestones"
 				width="quarter"
 			>
-				<card>
+				<panel with-inset="true">
 					<title>
 						<en>Milestones</en>
 						<de>Meilensteine</de>
@@ -136,7 +137,7 @@
 							</create-transient>
 						</action>
 					</button>
-				</card>
+				</panel>
 				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
 					bind-input-to="project"
 					frame="milestones"
@@ -151,7 +152,7 @@
 			<tile id="notes"
 				width="quarter"
 			>
-				<card>
+				<panel with-inset="true">
 					<title>
 						<en>Notes</en>
 						<de>Notizen</de>
@@ -191,7 +192,7 @@
 							</create-transient>
 						</action>
 					</button>
-				</card>
+				</panel>
 				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
 					bind-input-to="project"
 					frame="notes"
@@ -206,7 +207,7 @@
 			<tile id="deliverables"
 				width="quarter"
 			>
-				<card>
+				<panel with-inset="true">
 					<title>
 						<en>Deliverables</en>
 						<de>Liefergegenstände</de>
@@ -215,7 +216,7 @@
 						<theme-icon image="css:bi bi-chevron-right"/>
 					</header-content>
 					<text input="deliverableCount"/>
-				</card>
+				</panel>
 				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
 					bind-input-to="project"
 					frame="deliverables"

@@ -63,59 +63,59 @@
 								<tile id="sales"
 									width="quarter"
 								>
-									<card>
+									<panel with-inset="true">
 										<title>
 											<en>Sales</en>
 											<de>Verkäufe</de>
 										</title>
 										<text input="salesCount"/>
-									</card>
+									</panel>
 								</tile>
 								<tile id="sales-total"
 									width="quarter"
 								>
-									<card>
+									<panel with-inset="true">
 										<title>
 											<en>Revenue</en>
 											<de>Umsatz</de>
 										</title>
 										<text input="salesTotal"/>
-									</card>
+									</panel>
 								</tile>
 								<tile id="purchases"
 									width="quarter"
 								>
-									<card>
+									<panel with-inset="true">
 										<title>
 											<en>Purchases</en>
 											<de>Einkäufe</de>
 										</title>
 										<text input="purchaseCount"/>
-									</card>
+									</panel>
 								</tile>
 								<tile id="purchase-total"
 									width="quarter"
 								>
-									<card>
+									<panel with-inset="true">
 										<title>
 											<en>Costs</en>
 											<de>Kosten</de>
 										</title>
 										<text input="purchaseTotal"/>
-									</card>
+									</panel>
 								</tile>
 								<!-- Not shown until the user adds it through the "Add tile" menu of the panel. -->
 								<tile id="result"
 									optional="true"
 									width="quarter"
 								>
-									<card>
+									<panel with-inset="true">
 										<title>
 											<en>Result</en>
 											<de>Ergebnis</de>
 										</title>
 										<text input="result"/>
-									</card>
+									</panel>
 								</tile>
 							</dashboard>
 						</panel>

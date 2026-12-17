@@ -134,7 +134,7 @@ test('Welle 4c im TSX: Griffe mit role=separator und Tastatur, Minimieren mit ar
   assert.match(tsx('TLTableView'), /onKeyDown=\{\(e\) => handleResizeKeyDown\(/);
   assert.match(tsx('TLPanel'), /aria-expanded=\{!isMinimized\}/);
   assert.match(tsx('TLWindow'), /querySelector<HTMLElement>\(':scope > \.tl-button-bar'\)/);
-  for (const n of ['TLPanel', 'TLCard', 'TLSplitPanel', 'TLWizard', 'TLAdaptiveDetail', 'TLAccordion'])
+  for (const n of ['TLPanel', 'TLSplitPanel', 'TLWizard', 'TLAdaptiveDetail', 'TLAccordion'])
     assert.doesNotMatch(tsx(n), /aria-label="[A-Za-z]/, `${n}: Name als Literal`);
 });
 

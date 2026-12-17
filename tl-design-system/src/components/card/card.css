@@ -1,8 +1,10 @@
-/* Karte — Spec 2026-10-16 Welle 4c §4 (Q15), Weg B. Die eine Kartenfläche: Karte, Panel als Karte, Accordion. Die
-   Fläche folgt der Verschachtelung — auf der Seite surface-layer, in einer Fläche (Karte, Accordion, Panel als Karte;
-   ein schlichtes Panel malt keine und hebt nicht) surface-layer-nested, im Dialog die Fläche des Dialogs (nested läge dunkel unter surface-overlay und sänke ein).
+/* Karte — Spec 2026-10-16 Welle 4c §4 (Q15), Weg B. Die eine Kartenfläche: Panel als Karte, Accordion, Kachel. Die
+   Fläche folgt der Verschachtelung — auf der Seite surface-layer, in einer Fläche (Panel als Karte, Accordion;
+   ein schlichtes Panel malt keine und hebt nicht) surface-layer-nested, im Dialog die Fläche des Dialogs (nested läge
+   dunkel unter surface-overlay und sänke ein).
    Hell sind layer und nested weiß; dort trennt die Linie (skalen.md „Elevation“). Kein Schatten: eine Karte liegt in
-   der Oberfläche, darum zeichnet elevated wie outlined. Den Modifier der Stufe setzt das TSX aus useSurface(). */
+   der Oberfläche, darum zeichnet eine erhöhte (elevated-card) wie jede andere. Den Modifier der Stufe setzt das TSX
+   aus useSurface(). Kopf, Körper und Abstand des Inhalts sind die des Panels (panel.css, tl-inset). */
 
 .tl-card {
   min-height: min-content;
@@ -19,13 +21,4 @@
 
 .tl-card--overlay {
   background: var(--tl-surface-overlay);
-}
-
-/* Der Inhalt beginnt, wo der Titel beginnt: der Kopf rückt den Titel um space-md ein, der Körper ebenso. */
-.tl-card__body--pad-default {
-  padding: var(--tl-space-md);
-}
-
-.tl-card__body--pad-compact {
-  padding: var(--tl-space-xs);
 }

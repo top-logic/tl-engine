@@ -201,7 +201,6 @@ export type {
   FormFieldStateJson,
   TextStateJson,
   LinkStateJson,
-  CardStateJson,
   AppBarStateJson,
   BreadcrumbStateJson,
   ProgressStateJson,

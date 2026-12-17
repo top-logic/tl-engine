@@ -243,7 +243,7 @@ th, td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #d3e0d7; }
 									selection="expose"
 								>
 									<item>
-										<card padding="none">
+										<panel appearance="card">
 											<html
 												display="thumbnail"
 												input="element"
@@ -255,7 +255,7 @@ th, td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #d3e0d7; }
 													variant="body-strong"
 												/>
 											</inset>
-										</card>
+										</panel>
 									</item>
 									<empty-text>
 										<en>No exposé.</en>

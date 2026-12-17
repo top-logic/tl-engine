@@ -446,7 +446,7 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 			<view>
 				<dashboard id="%s">
 					<tile id="%s" width="half">
-						<card/>
+						<stack/>
 					</tile>
 					<tiles id="%s"
 						inputs="%s"
@@ -465,7 +465,7 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 						</action>
 					</tiles>
 					<tile id="%s" width="half">
-						<card/>
+						<stack/>
 					</tile>
 				</dashboard>
 			</view>

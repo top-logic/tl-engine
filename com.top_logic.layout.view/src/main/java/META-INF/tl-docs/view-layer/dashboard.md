@@ -48,6 +48,22 @@ A `<tiles>` entry works like an [`<object-list>`](doc:view-layer/lists):
 
 The content of every computed tile is created when its object appears, also while the tile is hidden.
 
+## The content of a tile
+
+A tile is already drawn as a card: it has the border, the rounded corners and the surface. Its content is therefore a plain `<panel with-inset="true">`, whose title is the head of the tile; with `appearance="card"`, the panel would draw a second border inside that of the tile.
+
+```xml
+<tile id="notes" width="third">
+	<panel with-inset="true">
+		<title><en>Notes</en></title>
+		<header-content>
+			<theme-icon image="css:bi bi-chevron-right"/>
+		</header-content>
+		<text value="$count + ' notes'" inputs="count"/>
+	</panel>
+</tile>
+```
+
 ## The name of a tile
 
 A tile with an `<action>` is announced by a name, and every tile is while the user moves it. The name is the first of:

@@ -10,7 +10,7 @@ const SOLL = {
     'data-tl-state~="minimized"', 'data-tl-state~="maximized"', 'aria-expanded', 'aria-controls', 'tl-panel--hover-actions',
     'tl-panel--full-line', '--tl-layer-raised', 'toggleMinimize', 'toggleMaximize', 'popOut', 'Escape', 'TLMaximizeRoot',
     'tl-maximize-root', 'tl-maximize-root__content'],
-  'card/card.contract.md': ['tl-card', 'tl-card--nested', 'tl-card--overlay', 'tl-card__body', '--tl-surface-layer',
+  'card/card.contract.md': ['tl-card', 'tl-card--nested', 'tl-card--overlay', 'tl-panel__body', '--tl-surface-layer',
     '--tl-surface-layer-nested', '--tl-surface-overlay', 'elevated', 'useSurface'],
   'accordion/accordion.contract.md': ['tl-accordion', 'tl-card', 'tl-accordion__trigger', 'aria-expanded',
     'aria-controls', 'role="region"', 'toggleSection'],
@@ -56,12 +56,12 @@ test('panel.spec.html: Minimieren mit aria-expanded, aria-controls nur offen; mi
 
 test('card.spec.html: Karte auf der Seite, in einer Fläche (nested), im Dialog (overlay)', () => {
   const html = datei('card', 'card.spec.html');
-  assert.match(html, /class="tl-card"/);
-  assert.match(html, /class="tl-card tl-card--nested"/);
-  assert.match(html, /tl-dialog__surface[\s\S]*class="tl-card tl-card--overlay"/);
+  assert.match(html, /class="tl-panel tl-card"/);
+  assert.match(html, /class="tl-panel tl-card tl-card--nested"/);
+  assert.match(html, /tl-dialog__surface[\s\S]*class="tl-panel tl-card tl-card--overlay"/);
   // nested nur in einer Fläche (Panel als Karte); ein schlichtes Panel hebt die Stufe nicht.
-  assert.match(html, /class="tl-panel tl-card">\s*<div class="tl-panel__body">\s*<div class="tl-card tl-card--nested"/);
-  assert.match(html, /class="tl-panel">\s*<div class="tl-panel__body">\s*<div class="tl-card">/);
+  assert.match(html, /class="tl-panel tl-card">\s*<div class="tl-panel__body">\s*<div class="tl-panel tl-card tl-card--nested"/);
+  assert.match(html, /class="tl-panel">\s*<div class="tl-panel__body">\s*<div class="tl-panel tl-card">/);
 });
 
 test('accordion.spec.html: Zustand nur in aria-expanded, kein --expanded', () => {

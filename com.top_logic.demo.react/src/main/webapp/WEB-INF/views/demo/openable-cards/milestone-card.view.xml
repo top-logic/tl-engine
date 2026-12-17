@@ -20,7 +20,10 @@
 			observed-types="tl.demo.projectManagement:Milestone"
 		/>
 	</channels>
-	<card>
+	<panel
+		appearance="card"
+		with-inset="true"
+	>
 		<text
 			input="element"
 			variant="body-strong"
@@ -43,5 +46,5 @@
 				<show-object/>
 			</action>
 		</button>
-	</card>
+	</panel>
 </view>

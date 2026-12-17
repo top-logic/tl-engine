@@ -25,6 +25,24 @@ public class DefResolver extends DefaultDescendingVisitor<Void, Void> {
 
 	private Map<Object, Definition> _data = new HashMap<>();
 
+	/**
+	 * Creates a {@link DefResolver} for a whole expression, in which each variable is bound.
+	 */
+	public DefResolver() {
+		this(Map.of());
+	}
+
+	/**
+	 * Creates a {@link DefResolver} for a part of an expression.
+	 *
+	 * @param outerDefinitions
+	 *        The {@link Definition}s of the variables, the visited expression uses without binding
+	 *        them itself, indexed by variable name.
+	 */
+	public DefResolver(Map<Object, Definition> outerDefinitions) {
+		_data.putAll(outerDefinitions);
+	}
+
 	private Definition enter(Object name, Definition def) {
 		return _data.put(name, def);
 	}
@@ -74,11 +92,22 @@ public class DefResolver extends DefaultDescendingVisitor<Void, Void> {
 		Object name = expr.getName();
 		Definition definition = getDef(name);
 		if (definition == null) {
-			throw new TopLogicException(I18NConstants.ERROR_UNRESOLVED_VARIABLE__NAME.fill(name));
+			definition = resolveUnbound(expr);
 		}
 		expr.setDef(definition);
 		
 		return super.visitVar(expr, arg);
+	}
+
+	/**
+	 * Determines the {@link Definition} of a variable that is not bound in the visited expression.
+	 *
+	 * @param expr
+	 *        The variable access.
+	 * @return The {@link Definition} to set.
+	 */
+	protected Definition resolveUnbound(Var expr) {
+		throw new TopLogicException(I18NConstants.ERROR_UNRESOLVED_VARIABLE__NAME.fill(expr.getName()));
 	}
 
 }

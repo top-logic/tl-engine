@@ -6,6 +6,7 @@
 package com.top_logic.model.search.expr.compile;
 
 import java.util.Arrays;
+import java.util.Map;
 
 import com.top_logic.basic.treexf.DefaultMatch;
 import com.top_logic.basic.treexf.Node;
@@ -15,6 +16,7 @@ import com.top_logic.basic.treexf.TreeTransformer;
 import com.top_logic.dob.meta.TypeContext;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.search.expr.Definition;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.compile.transform.CreateTableAccess;
@@ -173,12 +175,29 @@ public class SearchExpressionCompiler {
 	 * @return The resulting expression.
 	 */
 	public static SearchExpression applyTransform(SearchExpression expr, Transformation... transforms) {
+		return applyTransform(expr, Map.of(), transforms);
+	}
+
+	/**
+	 * Utility for applying syntactic transformations on a part of a {@link SearchExpression} tree.
+	 *
+	 * @param expr
+	 *        The original expression.
+	 * @param outerDefinitions
+	 *        The {@link Definition}s of the variables the given expression uses without binding
+	 *        them itself, indexed by variable name.
+	 * @param transforms
+	 *        List of transformations to apply.
+	 * @return The resulting expression.
+	 */
+	public static SearchExpression applyTransform(SearchExpression expr, Map<Object, Definition> outerDefinitions,
+			Transformation... transforms) {
 		Node transformExpr = expr.visit(TreeBuilder.INSTANCE, null);
 		TreeTransformer transformer = new TreeTransformer(transforms);
 		transformExpr = transformer.transform(new DefaultMatch(), transformExpr);
 		TreeMaterializer treeMaterializer = SearchBuilder.getInstance().getTreeMaterializer();
 		SearchExpression result = (SearchExpression) treeMaterializer.materialize(transformExpr);
-		result.visit(new DefResolver(), null);
+		result.visit(new DefResolver(outerDefinitions), null);
 		return result;
 	}
 

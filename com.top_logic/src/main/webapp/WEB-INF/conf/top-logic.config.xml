@@ -1809,6 +1809,17 @@
 	</services>
 	
 	<configs>
+		<!-- Folders of the web application that scripts and views can access. -->
+		<config config:interface="com.top_logic.util.ResourceAccess$Config">
+			<readable>
+				<folder path="/WEB-INF/data/"/>
+				<folder path="/images/"/>
+			</readable>
+			<writable>
+				<folder path="/WEB-INF/data/"/>
+			</writable>
+		</config>
+
 		<!-- Input of the migration of document content: the document repository of former versions. -->
 		<config config:interface="com.top_logic.knowledge.service.migration.processors.DocumentRepositoryConfig">
 			<reader class="com.top_logic.knowledge.service.migration.processors.FileRepositoryContentReader"

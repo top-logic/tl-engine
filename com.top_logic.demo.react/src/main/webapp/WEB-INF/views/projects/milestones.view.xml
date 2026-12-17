@@ -264,7 +264,7 @@
 					operation="ShowPlanning"
 					type="tl.demo.projectManagement:ProjectScope"
 				/>
-				<panel>
+				<panel with-inset="true">
 					<title>
 						<en>Approvals</en>
 						<de>Freigaben</de>

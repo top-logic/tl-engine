@@ -34,8 +34,8 @@ const DOCK_ICON = 'css:fa-solid fa-arrow-right-to-bracket';
 /**
  * Whether a pointer gesture on the head of a panel is the head's: not on a button or another interactive element of
  * the head, and not anywhere in the slot of the header content or of the toolbar - its empty space included (spec §3:
- * clicks on the toolbar stay its own). React events bubble through portals: a gesture whose target lies outside the head's DOM - a menu of the
- * toolbar, opened on the page - is never the head's.
+ * clicks on the toolbar stay its own). React events bubble through portals: a gesture whose target lies outside the
+ * head's DOM - a menu of the toolbar, opened on the page - is never the head's.
  */
 function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
   return event.target instanceof Node && event.currentTarget.contains(event.target)

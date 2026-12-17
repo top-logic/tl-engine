@@ -102,9 +102,13 @@
   flex: 0 1 auto;
 }
 
-/* Hinter freiem Inhalt am Ende nehmen die Aktionen nicht den ganzen Rest, sondern höchstens die Breite der Toolbar: der
-   Inhalt steht unmittelbar vor ihr. */
-.tl-titlebar__trailing + .tl-titlebar__actions:has(> .tl-toolbar[data-tl-overflow]) {
+/* Hinter freiem Inhalt nehmen die Aktionen nicht den ganzen Rest, sondern höchstens die Breite der Toolbar: der Inhalt
+   am Ende steht unmittelbar vor ihr, und der Inhalt neben dem Titel reicht bis an sie heran. Bis zu dieser Breite
+   wachsen sie vor dem Inhalt neben dem Titel (Faktor 1000 gegen 1), er nimmt, was sie übrig lassen. Die Breite der
+   Toolbar ist die natürliche, die sie als eigene nennt (TLToolbar), auch solange sie eingeklappt ist: die Grenze hängt
+   nicht davon ab, was sie gerade zeigt. */
+:is(.tl-titlebar__content, .tl-titlebar__trailing) ~ .tl-titlebar__actions:has(> .tl-toolbar[data-tl-overflow]) {
+  flex-grow: 1000;
   max-width: max-content;
 }
 

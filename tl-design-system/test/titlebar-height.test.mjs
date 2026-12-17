@@ -93,3 +93,49 @@ test('Panelkopf: freier Inhalt steht unmittelbar vor der Toolbar, ohne Titel am 
   assert.equal(schmal.titelGekuerzt, true);
   assert.ok(Math.abs(schmal.breite - breit.breite) < 0.5, `${schmal.breite} px statt ${breit.breite}`);
 });
+
+// Die Toolbar nennt ihre natürliche Breite wie TLToolbar als Inline-Stil und klappt ein, wenn sie weniger bekommt: ihre
+// Knöpfe verschwinden bis auf einen ohne Beschriftung. Die Breite, die der Kopf ihr gibt, darf davon nicht abhängen.
+const INHALT_UND_TOOLBAR = (id, px) => `(() => {
+  const stage = document.querySelector('#stretch');
+  const bar = document.querySelector('#${id} > .tl-titlebar');
+  const toolbar = bar.querySelector('.tl-toolbar');
+  const buttons = [...toolbar.querySelectorAll('.tl-button')];
+  if (!toolbar.style.width) {
+    stage.style.width = '2000px';
+    toolbar.style.width = Math.ceil(toolbar.getBoundingClientRect().width) + 'px';
+  }
+  const natural = parseFloat(toolbar.style.width);
+  stage.style.width = '${px}px';
+  const verlauf = [];
+  for (let i = 0; i < 4; i++) {
+    const granted = toolbar.getBoundingClientRect().width;
+    verlauf.push(granted);
+    const collapsed = granted + 0.5 < natural;
+    buttons.forEach((b, n) => { b.hidden = collapsed && n > 0; b.firstElementChild.hidden = collapsed; });
+  }
+  const content = bar.querySelector('.tl-titlebar__content');
+  const rect = (e) => e.getBoundingClientRect();
+  const trailing = bar.querySelector('.tl-titlebar__trailing');
+  return { natural, verlauf, gap: parseFloat(getComputedStyle(bar).columnGap),
+    control: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tl-size-control')) * 16,
+    inhalt: rect(content).width, ende: rect(content.firstElementChild).right,
+    naechstes: rect(trailing ?? bar.querySelector('.tl-titlebar__actions')).left };
+})()`;
+
+for (const id of ['stretch-plain', 'stretch-trailing'])
+  test(`Panelkopf [${id}]: die Toolbar bekommt ihre Breite vor dem Inhalt neben dem Titel, auch wieder breit`, async () => {
+    await browser.goto(origin + '/src/components/panel/panel.spec.html');
+    const breit = (m) => {
+      assert.ok(m.verlauf.every((w) => Math.abs(w - m.natural) < 0.5), `Toolbar ${m.verlauf} px statt ${m.natural}`);
+      assert.ok(Math.abs(m.naechstes - m.ende - m.gap) < 1, `Inhalt endet ${m.naechstes - m.ende} px vor dem Nächsten`);
+    };
+    const erst = await browser.evaluate(INHALT_UND_TOOLBAR(id, 640));
+    breit(erst);
+    const schmal = await browser.evaluate(INHALT_UND_TOOLBAR(id, 200));
+    assert.ok(schmal.verlauf.every((w) => Math.abs(w - schmal.control) < 0.5), `Toolbar ${schmal.verlauf} px statt ${schmal.control}`);
+    assert.ok(schmal.inhalt < erst.inhalt, `Inhalt ${schmal.inhalt} px`);
+    const wieder = await browser.evaluate(INHALT_UND_TOOLBAR(id, 640));
+    breit(wieder);
+    assert.deepEqual(wieder, erst);
+  });

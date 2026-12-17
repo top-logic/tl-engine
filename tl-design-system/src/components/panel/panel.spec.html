@@ -13,6 +13,7 @@
 <style>
   .stage { position: relative; height: 14rem; }
   #shrink { max-width: 100%; height: auto; }
+  #stretch .tl-stack { width: 100%; }
   .area { height: 14rem; }
   .area-row { display: flex; }
   .area-rail { flex: none; width: 6rem; }
@@ -64,6 +65,16 @@
       </div>
       <div class="tl-panel tl-card" id="trailing-only">
         <div class="tl-titlebar"><div class="tl-titlebar__trailing"><span class="tl-type-label">In Arbeit</span></div></div>
+      </div>
+    </div>
+  </section>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Freier Inhalt neben dem Titel dehnt sich bis an die Toolbar, die zuerst ihre Breite bekommt (titlebar-height.test.mjs setzt die Breite)</p>
+    <div class="stage" id="stretch">
+      <div class="tl-panel" id="stretch-plain">
+        <div class="tl-titlebar"><div class="tl-titlebar__content"><div class="tl-stack tl-stack--row tl-stack--justify-space-between"><span class="tl-type-label">Unterlagen des Projekts</span><span class="tl-type-label">links</span></div></div><div class="tl-titlebar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Befehle" data-tl-overflow="trailing"><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Neu anlegen</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Exportieren</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Drucken</span></button></div></div></div>
+      </div>
+      <div class="tl-panel" id="stretch-trailing">
+        <div class="tl-titlebar"><div class="tl-titlebar__content"><div class="tl-stack tl-stack--row tl-stack--justify-space-between"><span class="tl-type-label">Unterlagen des Projekts</span><span class="tl-type-label">links</span></div></div><div class="tl-titlebar__trailing"><span class="tl-type-label">In Arbeit</span></div><div class="tl-titlebar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Befehle" data-tl-overflow="trailing"><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Neu anlegen</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Exportieren</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Drucken</span></button></div></div></div>
       </div>
     </div>
   </section>

@@ -81,18 +81,23 @@
 			<panel
 				appearance="card"
 				width="480px"
-				with-inset="true"
 			>
 				<title>
 					<en>Allow access</en>
 					<de>Zugriff erlauben</de>
 				</title>
+				<!--
+					The login form a visitor sees is inset by itself, so the card is flush and each case insets
+					the rest of its content.
+				-->
 				<switch input="refusal">
 					<case test="$refusal != null">
-						<text
-							input="refusal"
-							tone="error"
-						/>
+						<inset>
+							<text
+								input="refusal"
+								tone="error"
+							/>
+						</inset>
 					</case>
 					<default>
 						<switch input="currentUser">
@@ -102,12 +107,14 @@
 									direction="column"
 									gap="compact"
 								>
-									<text>
-										<label>
-											<en>An application asks for access to your account. Log in to decide about it.</en>
-											<de>Eine Anwendung bittet um Zugriff auf Ihr Konto. Melden Sie sich an, um darüber zu entscheiden.</de>
-										</label>
-									</text>
+									<inset>
+										<text>
+											<label>
+												<en>An application asks for access to your account. Log in to decide about it.</en>
+												<de>Eine Anwendung bittet um Zugriff auf Ihr Konto. Melden Sie sich an, um darüber zu entscheiden.</de>
+											</label>
+										</text>
+									</inset>
 									<view-ref view="login-form.view.xml">
 										<bind
 											channel="model"
@@ -117,117 +124,119 @@
 								</stack>
 							</case>
 							<default>
-								<stack
-									align="stretch"
-									direction="column"
-									gap="compact"
-								>
-									<text variant="label">
-										<label>
-											<en>Application</en>
-											<de>Anwendung</de>
-										</label>
-									</text>
-									<text input="client"/>
-									<switch input="clientHost">
-										<case test="$clientHost != null">
-											<stack
-												align="stretch"
-												direction="column"
-												gap="compact"
-											>
-												<text variant="label">
-													<label>
-														<en>Described by</en>
-														<de>Beschrieben von</de>
-													</label>
-												</text>
-												<text input="clientHost"/>
-											</stack>
-										</case>
-									</switch>
-									<text variant="label">
-										<label>
-											<en>Returns to</en>
-											<de>Kehrt zurück zu</de>
-										</label>
-									</text>
-									<text input="redirectHost"/>
-									<text variant="label">
-										<label>
-											<en>Endpoint</en>
-											<de>Endpunkt</de>
-										</label>
-									</text>
-									<text input="resource"/>
-									<text variant="label">
-										<label>
-											<en>Logged in as</en>
-											<de>Angemeldet als</de>
-										</label>
-									</text>
-									<text input="currentUser"/>
-									<switch input="scopes">
-										<case test="!$scopes.isEmpty()">
-											<value-input
-												inputs="scopes"
-												multiple="true"
-												options="$scopes"
-												value="chosenScopes"
-											>
-												<label>
-													<en>The application may</en>
-													<de>Die Anwendung darf</de>
-												</label>
-												<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
-													display="radio"
-													orientation="vertical"
-												/>
-											</value-input>
-										</case>
-									</switch>
-									<text tone="secondary">
-										<label>
-											<en>If you allow access, the application acts as you, with your rights and within what you chose, at the endpoint named above, until you revoke the authorization.</en>
-											<de>Wenn Sie den Zugriff erlauben, handelt die Anwendung als Sie, mit Ihren Rechten und im Rahmen dessen, was Sie gewählt haben, an dem oben genannten Endpunkt, bis Sie die Autorisierung widerrufen.</de>
-										</label>
-									</text>
+								<inset>
 									<stack
-										direction="row"
+										align="stretch"
+										direction="column"
 										gap="compact"
 									>
-										<button>
-											<action class="com.top_logic.layout.view.command.GenericViewCommand"
-												inputs="pending"
-											>
-												<label>
-													<en>Deny</en>
-													<de>Ablehnen</de>
-												</label>
-												<execute-script function="oauthDeny($pending)">
-													<with-result>
-														<open-url new-window="false"/>
-													</with-result>
-												</execute-script>
-											</action>
-										</button>
-										<button appearance="primary">
-											<action class="com.top_logic.layout.view.command.GenericViewCommand"
-												inputs="pending, chosenScopes"
-											>
-												<label>
-													<en>Allow</en>
-													<de>Erlauben</de>
-												</label>
-												<execute-script function="oauthApprove($pending, $chosenScopes)">
-													<with-result>
-														<open-url new-window="false"/>
-													</with-result>
-												</execute-script>
-											</action>
-										</button>
+										<text variant="label">
+											<label>
+												<en>Application</en>
+												<de>Anwendung</de>
+											</label>
+										</text>
+										<text input="client"/>
+										<switch input="clientHost">
+											<case test="$clientHost != null">
+												<stack
+													align="stretch"
+													direction="column"
+													gap="compact"
+												>
+													<text variant="label">
+														<label>
+															<en>Described by</en>
+															<de>Beschrieben von</de>
+														</label>
+													</text>
+													<text input="clientHost"/>
+												</stack>
+											</case>
+										</switch>
+										<text variant="label">
+											<label>
+												<en>Returns to</en>
+												<de>Kehrt zurück zu</de>
+											</label>
+										</text>
+										<text input="redirectHost"/>
+										<text variant="label">
+											<label>
+												<en>Endpoint</en>
+												<de>Endpunkt</de>
+											</label>
+										</text>
+										<text input="resource"/>
+										<text variant="label">
+											<label>
+												<en>Logged in as</en>
+												<de>Angemeldet als</de>
+											</label>
+										</text>
+										<text input="currentUser"/>
+										<switch input="scopes">
+											<case test="!$scopes.isEmpty()">
+												<value-input
+													inputs="scopes"
+													multiple="true"
+													options="$scopes"
+													value="chosenScopes"
+												>
+													<label>
+														<en>The application may</en>
+														<de>Die Anwendung darf</de>
+													</label>
+													<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+														display="radio"
+														orientation="vertical"
+													/>
+												</value-input>
+											</case>
+										</switch>
+										<text tone="secondary">
+											<label>
+												<en>If you allow access, the application acts as you, with your rights and within what you chose, at the endpoint named above, until you revoke the authorization.</en>
+												<de>Wenn Sie den Zugriff erlauben, handelt die Anwendung als Sie, mit Ihren Rechten und im Rahmen dessen, was Sie gewählt haben, an dem oben genannten Endpunkt, bis Sie die Autorisierung widerrufen.</de>
+											</label>
+										</text>
+										<stack
+											direction="row"
+											gap="compact"
+										>
+											<button>
+												<action class="com.top_logic.layout.view.command.GenericViewCommand"
+													inputs="pending"
+												>
+													<label>
+														<en>Deny</en>
+														<de>Ablehnen</de>
+													</label>
+													<execute-script function="oauthDeny($pending)">
+														<with-result>
+															<open-url new-window="false"/>
+														</with-result>
+													</execute-script>
+												</action>
+											</button>
+											<button appearance="primary">
+												<action class="com.top_logic.layout.view.command.GenericViewCommand"
+													inputs="pending, chosenScopes"
+												>
+													<label>
+														<en>Allow</en>
+														<de>Erlauben</de>
+													</label>
+													<execute-script function="oauthApprove($pending, $chosenScopes)">
+														<with-result>
+															<open-url new-window="false"/>
+														</with-result>
+													</execute-script>
+												</action>
+											</button>
+										</stack>
 									</stack>
-								</stack>
+								</inset>
 							</default>
 						</switch>
 					</default>

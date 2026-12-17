@@ -67,9 +67,6 @@ import com.top_logic.layout.react.control.form.ReactSliderControl;
 import com.top_logic.layout.react.control.form.SliderRange;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.layout.LabelPosition;
-import com.top_logic.layout.react.control.layout.ReactCardControl;
-import com.top_logic.layout.react.control.layout.ReactCardControl.CardPadding;
-import com.top_logic.layout.react.control.layout.ReactCardControl.CardVariant;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.nav.ReactAppBarControl;
@@ -96,7 +93,6 @@ import com.top_logic.layout.react.state.AvatarState;
 import com.top_logic.layout.react.state.Badge;
 import com.top_logic.layout.react.state.BreadcrumbState;
 import com.top_logic.layout.react.state.ButtonState;
-import com.top_logic.layout.react.state.CardState;
 import com.top_logic.layout.react.state.CheckboxState;
 import com.top_logic.layout.react.state.ChildControl;
 import com.top_logic.layout.react.state.DatePickerState;
@@ -912,40 +908,6 @@ public class TestControlStateSchema extends TestCase {
 	 */
 	public void testLinkKind() {
 		assertSameNames(LinkKind.values(), LinkState.Kind.values(), LinkState.Kind::valueOf);
-	}
-
-	/**
-	 * Every key of a card and of its header actions is declared in {@link CardState}, and every
-	 * property of {@link CardState} is put by the control.
-	 */
-	public void testCardKeys() {
-		ReactCardControl control = new ReactCardControl(createContext(), "Title", CardVariant.ELEVATED,
-			CardPadding.COMPACT, List.of(toggle()), toggle());
-		control.setHidden(false);
-		control.requestFocus();
-		control.setCssClass("css");
-
-		Map<?, ?> state = state(control);
-		assertDeclared(state, CardState.class);
-		assertEquals(properties(CardState.class), state.keySet());
-		for (Object action : (List<?>) state.get(CardState.HEADER_ACTIONS__PROP)) {
-			assertChild(action);
-		}
-		assertChild(state.get(CardState.CHILD__PROP));
-	}
-
-	/**
-	 * The variants of a card are sent as the schema spells them.
-	 */
-	public void testCardVariant() {
-		assertSameNames(CardVariant.values(), CardState.Variant.values(), CardState.Variant::valueOf);
-	}
-
-	/**
-	 * The paddings of a card are sent as the schema spells them.
-	 */
-	public void testCardPadding() {
-		assertSameNames(CardPadding.values(), CardState.Padding.values(), CardState.Padding::valueOf);
 	}
 
 	/**

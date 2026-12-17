@@ -20,9 +20,11 @@
 			css-class="tlDemoPanel"
 			title="Panel"
 		/>
-		<card
+		<panel
+			appearance="card"
 			css-class="tlDemoCard"
 			title="Card"
+			with-inset="true"
 		/>
 		<grid css-class="tlDemoGrid"/>
 		<button css-class="tlDemoButton"/>

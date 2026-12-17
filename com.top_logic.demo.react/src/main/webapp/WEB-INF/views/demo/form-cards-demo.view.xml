@@ -12,7 +12,7 @@
 		it adds no inset of its own, so the left edge of its fields lines up with the left border of
 		the cards below. The form takes a single column, so the header grid and the columns each span
 		its full width, one above the other. Inside a card the fields stand in a <fields> grid again,
-		inset from the card border by the reduced inset of the card.
+		inset from the card border as far as in every panel.
 	-->
 	<channels>
 		<channel name="selected"/>

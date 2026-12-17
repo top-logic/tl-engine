@@ -28,6 +28,10 @@
 			row-span="2"
 			width="full"
 		>
+			<label>
+				<en>From left to right</en>
+				<de>Von links nach rechts</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>From left to right</en>
@@ -87,6 +91,10 @@ reactFlowChart(
 			row-span="2"
 			width="full"
 		>
+			<label>
+				<en>From right to left</en>
+				<de>Von rechts nach links</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>From right to left</en>
@@ -146,6 +154,10 @@ reactFlowChart(
 			row-span="2"
 			width="full"
 		>
+			<label>
+				<en>From top to bottom</en>
+				<de>Von oben nach unten</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>From top to bottom</en>
@@ -205,6 +217,10 @@ reactFlowChart(
 			row-span="2"
 			width="full"
 		>
+			<label>
+				<en>From bottom to top</en>
+				<de>Von unten nach oben</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>From bottom to top</en>
@@ -264,6 +280,10 @@ reactFlowChart(
 			row-span="2"
 			width="full"
 		>
+			<label>
+				<en>Changing the look of a displayed tree</en>
+				<de>Aussehen eines angezeigten Baums ändern</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>Changing the look of a displayed tree</en>

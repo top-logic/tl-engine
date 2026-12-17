@@ -67,6 +67,7 @@ import com.top_logic.layout.view.security.AccessCheck;
 import com.top_logic.layout.view.security.CommandAccess;
 import com.top_logic.layout.view.security.UnitHiding;
 import com.top_logic.model.search.expr.ReadDenied;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 
 /**
@@ -781,7 +782,7 @@ public class DashboardElement implements UIElement {
 			List<Tile> result = new ArrayList<>(ordered.size());
 			for (DashboardTiles.Entry entry : ordered) {
 				Tile tile = new Tile(entry.id(), entry.width(), entry.rowSpan(), isVisible(entry), entry.content())
-					.withLabel(entry.label());
+					.withLabel(Resources.getInstance().getString(entry.label()));
 				UnitHiding hiding = entry.hiding();
 				if (hiding != null) {
 					tile.withWithheld(hiding.isHidden());
@@ -912,9 +913,12 @@ public class DashboardElement implements UIElement {
 				}
 			}
 			for (DashboardTiles.Entry entry : _entries.values()) {
-				if (!_tileCommands.containsKey(entry.id())) {
+				DashboardCommandModel known = _tileCommands.get(entry.id());
+				if (known != null) {
+					known.setLabel(entry.label());
+				} else {
 					DashboardCommandModel command =
-						DashboardCommandModel.showTileCommand(_control, entry.id(), entry.title());
+						DashboardCommandModel.showTileCommand(_control, entry.id(), entry.label());
 					_tileCommands.put(entry.id(), command);
 					if (_offered) {
 						offer(command);

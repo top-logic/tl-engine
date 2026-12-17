@@ -47,6 +47,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandCliques;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.ViewCommand;
@@ -109,7 +110,7 @@ public class TestDashboardElement extends BasicTestCase {
 	/** Id of the tile whose action carries a label of its own. */
 	private static final String LABELED_TILE = "labeled";
 
-	/** Id of the tile whose content has no title to name its action after. */
+	/** Id of the tile whose content has no title. */
 	private static final String UNTITLED_TILE = "untitled";
 
 	/** Id of the optional tile, hidden until the user adds it. */
@@ -263,26 +264,27 @@ public class TestDashboardElement extends BasicTestCase {
 		Resources resources = Resources.getInstance();
 		assertEquals("A command with a label of its own is offered under it.",
 			resources.getString(ResKey.text("Details")), action(dashboard, LABELED_TILE).get(ACTION_LABEL));
-		assertEquals("A command without a label is named after the title of the tile's content.",
-			resources.getString(I18NConstants.TILE_ACTIVATE__TITLE.fill(ResKey.text("Tickets"))),
+		assertEquals("A command without a label is named after the tile, not after its content.",
+			resources.getString(I18NConstants.TILE_ACTIVATE__TITLE.fill(ResKey.text("Opening tile"))),
 			action(dashboard, OPENING_TILE).get(ACTION_LABEL));
-		assertEquals("Content without a title leaves the plain name of opening something.",
-			resources.getString(I18NConstants.TABLE_ACTIVATE_ROW),
+		assertEquals("The content needs no title.",
+			resources.getString(I18NConstants.TILE_ACTIVATE__TITLE.fill(ResKey.text("Untitled tile"))),
 			action(dashboard, UNTITLED_TILE).get(ACTION_LABEL));
 	}
 
 	/**
-	 * Tests the name a tile is announced under while it is moved: the title it displays, not the
-	 * name of its action, and nothing for a tile without a title.
+	 * Tests the name a tile is announced under while it is moved: its label, neither the title it
+	 * displays nor the name of its action.
 	 */
 	public void testTileName() {
 		ReactDashboardControl dashboard = createDashboard();
 		dashboard.attach();
 
 		Resources resources = Resources.getInstance();
-		assertEquals("A tile is named by the title of its content.", resources.getString(ResKey.text("Tickets")),
-			tile(dashboard, OPENING_TILE).get(TILE_LABEL));
-		assertNull("A tile without a title has no name.", tile(dashboard, UNTITLED_TILE).get(TILE_LABEL));
+		assertEquals("A tile is named by its label, not by the title of its content.",
+			resources.getString(ResKey.text("Opening tile")), tile(dashboard, OPENING_TILE).get(TILE_LABEL));
+		assertEquals(resources.getString(ResKey.text("Untitled tile")),
+			tile(dashboard, UNTITLED_TILE).get(TILE_LABEL));
 	}
 
 	/**
@@ -362,7 +364,7 @@ public class TestDashboardElement extends BasicTestCase {
 			CommandModel add = tileCommand(scope, DISPLAY_TILE);
 			assertEquals("The command is grouped with the other tiles to add.", CommandCliques.DASHBOARD_TILES,
 				add.getClique());
-			assertEquals("The command is named after the tile.", "Revenue", add.getLabel());
+			assertEquals("The command is named after the tile.", "Display tile", add.getLabel());
 			assertFalse("A shown tile is not offered to be added.", add.isVisible());
 
 			dashboard.enterEditMode();
@@ -596,7 +598,8 @@ public class TestDashboardElement extends BasicTestCase {
 	 *           needs the {@link com.top_logic.knowledge.service.KnowledgeBase} those objects live
 	 *           in; the icon marking a tile as an entry point is taken from the
 	 *           {@link ThemeFactory}; whether the layout may be edited depends on the account
-	 *           logged in, which the {@link PersonManager} provides.
+	 *           logged in, which the {@link PersonManager} provides; the panels of the tiles arrange
+	 *           their commands by the {@link CommandCliqueService}.
 	 *
 	 * @see com.top_logic.layout.view.element.TileElement.Config#getAction()
 	 */
@@ -604,7 +607,7 @@ public class TestDashboardElement extends BasicTestCase {
 		return KBSetup.getSingleKBTest(TestDashboardElement.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				TypeIndex.Module.INSTANCE, ThemeFactory.Module.INSTANCE, ModelService.Module.INSTANCE,
-				PersonManager.Module.INSTANCE));
+				PersonManager.Module.INSTANCE, CommandCliqueService.Module.INSTANCE));
 	}
 
 }

@@ -12,7 +12,7 @@
 
 <h3>Updating existing objects</h3>
 
-<p>An object in the file carries a <code class="hljs inlineCode">global-id</code> if its type has the annotation <code class="hljs inlineCode">instance-resolver</code>. The annotation defines the key of an object, for example its name, and finds an existing object by this key. Without <code class="hljs inlineCode">update: true</code>, an existing object is used as it is and the values in the file are ignored. With <code class="hljs inlineCode">update: true</code>, the function changes the existing objects:</p>
+<p>An object in the file carries a <code class="hljs inlineCode">global-id</code> if its type has the annotation <code class="hljs inlineCode">instance-resolver</code>. The annotation defines the key of an object, for example its name, and finds an existing object by this key. Without <code class="hljs inlineCode">update: true</code>, an existing object is used as it is and the values in the file are not stored, see <em>References to existing objects</em>. With <code class="hljs inlineCode">update: true</code>, the function changes the existing objects:</p>
 
 <ul>
 	<li><strong>Updated:</strong> All attributes of an existing object that occur in the file are set to the value from the file.</li>
@@ -25,6 +25,12 @@
 <p>The objects of a composition reference are searched only among the current objects of their container. Their key must therefore only be unique within the container, for example the name of a milestone within its project. If the type of these objects has no annotation <code class="hljs inlineCode">instance-resolver</code>, all objects of the composition reference are replaced: new ones are created and the previous ones are deleted. An object whose type differs from the one in the file is replaced, too.</p>
 
 <p>If a key occurs more than once in a composition reference of a container, in the file or among the existing objects, it is ambiguous. The import then writes a warning to the log, creates all objects of the file with this key and deletes the existing ones with this key. Objects with a unique key are updated as usual.</p>
+
+<h3>References to existing objects</h3>
+
+<p>Without <code class="hljs inlineCode">update: true</code>, the file can describe further objects within an object that already exists, for example the milestones of an existing project. If another object of the file refers to such a milestone with <code class="hljs inlineCode">ref</code>, it receives the corresponding existing milestone. The milestone is searched by its key among the current milestones of the existing project. The existing project and its milestones are not changed.</p>
+
+<p>The import reports an error if the existing project has no such milestone, if the key is ambiguous, or if the type has no annotation <code class="hljs inlineCode">instance-resolver</code>. Objects within an existing object that nothing refers to are not searched.</p>
 
 <h2>Parameters</h2>
 

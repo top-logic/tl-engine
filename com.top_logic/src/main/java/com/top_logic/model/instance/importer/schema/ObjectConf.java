@@ -55,7 +55,9 @@ public interface ObjectConf extends ValueConf {
 	 * 
 	 * <p>
 	 * If the import {@link XMLInstanceImporter#isUpdateExisting() updates existing objects}, the
-	 * attribute values of this description are stored to the existing object.
+	 * attribute values of this description are stored to the existing object. Otherwise, the existing
+	 * object is not changed, and a reference to an object described within these attribute values
+	 * leads to the corresponding existing object.
 	 * </p>
 	 */
 	@Nullable

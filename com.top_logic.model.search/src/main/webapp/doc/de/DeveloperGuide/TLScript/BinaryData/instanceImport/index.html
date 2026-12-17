@@ -12,7 +12,7 @@
 
 <h3>Vorhandene Objekte aktualisieren</h3>
 
-<p>Ein Objekt in der Datei trägt eine <code class="hljs inlineCode">global-id</code>, wenn sein Typ die Annotation <code class="hljs inlineCode">instance-resolver</code> hat. Die Annotation legt den Schlüssel eines Objekts fest, z.B. seinen Namen, und findet ein vorhandenes Objekt über diesen Schlüssel. Ohne <code class="hljs inlineCode">update: true</code> wird ein vorhandenes Objekt unverändert verwendet, und die Werte in der Datei werden ignoriert. Mit <code class="hljs inlineCode">update: true</code> ändert die Funktion die vorhandenen Objekte:</p>
+<p>Ein Objekt in der Datei trägt eine <code class="hljs inlineCode">global-id</code>, wenn sein Typ die Annotation <code class="hljs inlineCode">instance-resolver</code> hat. Die Annotation legt den Schlüssel eines Objekts fest, z.B. seinen Namen, und findet ein vorhandenes Objekt über diesen Schlüssel. Ohne <code class="hljs inlineCode">update: true</code> wird ein vorhandenes Objekt unverändert verwendet, und die Werte in der Datei werden nicht gespeichert, siehe <em>Referenzen auf vorhandene Objekte</em>. Mit <code class="hljs inlineCode">update: true</code> ändert die Funktion die vorhandenen Objekte:</p>
 
 <ul>
 	<li><strong>Aktualisiert:</strong> Alle Attribute eines vorhandenen Objekts, die in der Datei stehen, werden auf den Wert aus der Datei gesetzt.</li>
@@ -25,6 +25,12 @@
 <p>Die Objekte einer Kompositionsreferenz werden nur unter den bisherigen Objekten ihres Containers gesucht. Ihr Schlüssel muss deshalb nur innerhalb des Containers eindeutig sein, z.B. der Name eines Meilensteins innerhalb seines Projekts. Hat der Typ dieser Objekte keine Annotation <code class="hljs inlineCode">instance-resolver</code>, werden alle Objekte der Kompositionsreferenz ersetzt: Neue werden angelegt und die bisherigen gelöscht. Auch ein Objekt, dessen Typ von dem in der Datei abweicht, wird ersetzt.</p>
 
 <p>Kommt ein Schlüssel in einer Kompositionsreferenz eines Containers mehrfach vor, in der Datei oder unter den vorhandenen Objekten, ist er mehrdeutig. Der Import schreibt dann eine Warnung in das Log, legt alle Objekte der Datei mit diesem Schlüssel neu an und löscht die vorhandenen mit diesem Schlüssel. Objekte mit eindeutigem Schlüssel werden wie gewohnt aktualisiert.</p>
+
+<h3>Referenzen auf vorhandene Objekte</h3>
+
+<p>Ohne <code class="hljs inlineCode">update: true</code> kann die Datei innerhalb eines bereits vorhandenen Objekts weitere Objekte beschreiben, z.B. die Meilensteine eines vorhandenen Projekts. Verweist ein anderes Objekt der Datei mit <code class="hljs inlineCode">ref</code> auf einen solchen Meilenstein, erhält es den entsprechenden vorhandenen Meilenstein. Der Meilenstein wird über seinen Schlüssel unter den aktuellen Meilensteinen des vorhandenen Projekts gesucht. Das vorhandene Projekt und seine Meilensteine werden nicht geändert.</p>
+
+<p>Der Import meldet einen Fehler, wenn das vorhandene Projekt keinen solchen Meilenstein hat, wenn der Schlüssel mehrdeutig ist oder wenn der Typ keine Annotation <code class="hljs inlineCode">instance-resolver</code> hat. Objekte innerhalb eines vorhandenen Objekts, auf die nichts verweist, werden nicht gesucht.</p>
 
 <h2>Parameter</h2>
 

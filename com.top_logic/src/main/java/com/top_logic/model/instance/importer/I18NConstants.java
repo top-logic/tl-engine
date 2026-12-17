@@ -47,6 +47,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 UNRESOLVED_REFERENCE__ID_LOC;
 
 	/**
+	 * @en Reference "{0}" at {1} cannot be resolved: The object of type "{2}" is described at {3} inside an existing object that is not updated, and has no unique counterpart there.
+	 */
+	public static ResKey4 NO_COUNTERPART_IN_EXISTING_OBJECT__REF_LOC_TYPE_OBJLOC;
+
+	/**
+	 * @en Reference "{0}" at {1} cannot be resolved: The object of type "{2}" with ID "{3}" is described at {4} inside an existing object that is not updated, and has no unique counterpart there.
+	 */
+	public static ResKey5 NO_COUNTERPART_IN_EXISTING_OBJECT__REF_LOC_TYPE_ID_OBJLOC;
+
+	/**
 	 * @en Failed to import object with ID "{0}" of type "{1}": {2}.
 	 */
 	public static ResKey3 FAILED_TO_IMPORT__ID_TYPE_MSG;

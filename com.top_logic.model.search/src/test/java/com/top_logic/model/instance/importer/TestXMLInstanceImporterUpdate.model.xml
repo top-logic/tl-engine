@@ -36,6 +36,9 @@
 					composite="true"
 					type="Milestone"
 				/>
+				<reference name="mainTask"
+					type="Task"
+				/>
 				<reference name="tasks"
 					composite="true"
 					multiple="true"

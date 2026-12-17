@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import org.apache.commons.codec.binary.Base64;
 
@@ -93,6 +94,22 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		new LogProtocol(XMLInstanceImporter.class).asI18NLog(ResourcesModule.getInstance().getLogBundle());
 
 	private Map<String, TLObject> _objectById = new HashMap<>();
+
+	/**
+	 * Descriptions within the {@link #skipContent(ExistingObject) skipped content} of existing
+	 * objects, indexed by their {@link ObjectConf#getId() local ID}.
+	 * 
+	 * @see #findSkipped(InstanceRefConf, TLStructuredTypePart)
+	 */
+	private final Map<String, ExistingObject> _skippedObjects = new HashMap<>();
+
+	/**
+	 * {@link GlobalRefConf}s within the {@link #skipContent(ExistingObject) skipped content} of
+	 * existing objects, indexed by their {@link GlobalRefConf#getLocalId() local ID}.
+	 * 
+	 * @see #findSkipped(InstanceRefConf, TLStructuredTypePart)
+	 */
+	private final Map<String, GlobalRefConf> _skippedGlobalRefs = new HashMap<>();
 
 	private Resolvers _resolvers = new Resolvers(_log);
 
@@ -214,8 +231,17 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 * 
 	 * <p>
 	 * By default, an object whose {@link ObjectConf#getGlobalId() global ID} can be resolved is used
-	 * as it is, the {@link ObjectConf#getAttributes() attribute values} of its description are
-	 * ignored.
+	 * as it is, the {@link ObjectConf#getAttributes() attribute values} of its description are not
+	 * stored.
+	 * </p>
+	 * 
+	 * <p>
+	 * An {@link InstanceRefConf} to an object described within such an attribute value leads to the
+	 * corresponding existing object: An object described within a composition reference is searched
+	 * among the objects its existing owner currently has in this reference, in the same way as when
+	 * updating (see below). All other objects are resolved by their global ID. If there is no such
+	 * object, or it is not unique, an error is reported for the reference. Descriptions that are not
+	 * referenced are not resolved.
 	 * </p>
 	 * 
 	 * <p>
@@ -451,8 +477,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 					try {
 						loadSingle(storage, valueConf);
 					} catch (UnresolvedRef ex2) {
-						InstanceRefConf ref = ex2.getRef();
-						_log.error(I18NConstants.UNRESOLVED_REFERENCE__ID_LOC.fill(ref.getId(), ref.location()));
+						reportUnresolved(ex2.getRef());
 					}
 				});
 			}
@@ -465,11 +490,33 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 					try {
 						loadCollection(storage, references);
 					} catch (UnresolvedRef ex2) {
-						InstanceRefConf ref = ex2.getRef();
-						_log.error(I18NConstants.UNRESOLVED_REFERENCE__ID_LOC.fill(ref.getId(), ref.location()));
+						reportUnresolved(ex2.getRef());
 					}
 				});
 			}
+		}
+	}
+
+	private void reportUnresolved(InstanceRefConf ref) {
+		ExistingObject skipped = _skippedObjects.get(ref.getId());
+		if (skipped == null) {
+			GlobalRefConf globalRef = _skippedGlobalRefs.get(ref.getId());
+			if (globalRef != null) {
+				_log.error(
+					I18NConstants.FAILED_TO_RESOLVE_OBJECT__TYPE_ID.fill(globalRef.getKind(), globalRef.getId()));
+			} else {
+				_log.error(I18NConstants.UNRESOLVED_REFERENCE__ID_LOC.fill(ref.getId(), ref.location()));
+			}
+			return;
+		}
+
+		ObjectConf config = skipped.getConfig();
+		if (config.getGlobalId() == null) {
+			_log.error(I18NConstants.NO_COUNTERPART_IN_EXISTING_OBJECT__REF_LOC_TYPE_OBJLOC.fill(
+				ref.getId(), ref.location(), config.getType(), config.location()));
+		} else {
+			_log.error(I18NConstants.NO_COUNTERPART_IN_EXISTING_OBJECT__REF_LOC_TYPE_ID_OBJLOC.fill(
+				ref.getId(), ref.location(), config.getType(), config.getGlobalId(), config.location()));
 		}
 	}
 
@@ -540,8 +587,50 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	public TLObject visit(InstanceRefConf ref, TLStructuredTypePart arg) throws UnresolvedRef {
 		TLObject result = _objectById.get(ref.getId());
 		if (result == null) {
+			return findSkipped(ref, arg);
+		}
+		return result;
+	}
+
+	/**
+	 * Resolves a reference to an object that is described within the content of an existing object
+	 * that is not updated.
+	 * 
+	 * @param attribute
+	 *        The attribute whose value contains the reference, <code>null</code> for a top-level
+	 *        reference.
+	 * @return The existing object, or <code>null</code>, if looking it up has reported an error.
+	 * @throws UnresolvedRef
+	 *         If there is no such description, or (currently) no corresponding object.
+	 */
+	private TLObject findSkipped(InstanceRefConf ref, TLStructuredTypePart attribute) throws UnresolvedRef {
+		String id = ref.getId();
+		ExistingObject skipped = _skippedObjects.get(id);
+		GlobalRefConf globalRef = _skippedGlobalRefs.get(id);
+
+		TLObject result = null;
+		try {
+			if (skipped != null) {
+				result = skipped.resolve();
+			} else if (globalRef != null) {
+				result = resolver(globalRef.getKind()).resolve(_log, _context, globalRef.getKind(), globalRef.getId());
+			}
+		} catch (Exception ex) {
+			if (attribute == null) {
+				// A top-level reference only adds an object to the result, it may be missing there.
+				throw new UnresolvedRef(ref);
+			}
+			String kind = skipped != null ? skipped.getConfig().getType() : globalRef.getKind();
+			String globalId = skipped != null ? skipped.getConfig().getGlobalId() : globalRef.getId();
+			_log.error(
+				I18NConstants.FAILED_TO_RESOLVE_OBJECT__TYPE_ID_MSG.fill(kind, globalId, ExceptionUtil.reasonKey(ex)),
+				ex);
+			return null;
+		}
+		if (result == null) {
 			throw new UnresolvedRef(ref);
 		}
+		addObject(id, result);
 		return result;
 	}
 
@@ -556,10 +645,33 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				return importObject(ref, existing);
 			}
 			addObject(ref.getId(), existing);
+			skipContent(new ExistingObject(ref, existing));
 			return existing;
 		} catch (Exception ex) {
 			_log.error(I18NConstants.FAILED_TO_IMPORT__ID_TYPE_MSG.fill(ref.getId(), ref.getType(), ExceptionUtil.reasonKey(ex)), ex);
 			return null;
+		}
+	}
+
+	/**
+	 * Remembers all descriptions in the content of the given object that can be referenced from
+	 * elsewhere, without resolving them.
+	 * 
+	 * @see #findSkipped(InstanceRefConf, TLStructuredTypePart)
+	 */
+	private void skipContent(ExistingObject owner) {
+		for (AttributeValueConf valueConf : owner.getConfig().getAttributes()) {
+			for (ValueConf element : valueConf.getCollectionValue()) {
+				if (element instanceof ObjectConf config) {
+					ExistingObject inner = new ExistingObject(config, owner, valueConf);
+					if (config.getId() != null) {
+						_skippedObjects.put(config.getId(), inner);
+					}
+					skipContent(inner);
+				} else if (element instanceof GlobalRefConf globalRef && globalRef.getLocalId() != null) {
+					_skippedGlobalRefs.put(globalRef.getLocalId(), globalRef);
+				}
+			}
 		}
 	}
 
@@ -591,10 +703,13 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 *        The composite reference.
 	 * @param valueConf
 	 *        The description of the value to import.
+	 * @param ambiguous
+	 *        Receives each key that is not unique, either among the existing objects or among the
+	 *        descriptions. Such a key matches nothing.
 	 * @return The existing object for each description that has one.
 	 */
 	private Map<ObjectConf, TLObject> matchChildren(TLObject owner, TLStructuredTypePart part,
-			AttributeValueConf valueConf) {
+			AttributeValueConf valueConf, Consumer<ChildKey> ambiguous) {
 		Map<ChildKey, List<ObjectConf>> configsByKey = new HashMap<>();
 		Set<String> kinds = new HashSet<>();
 		for (ValueConf element : valueConf.getCollectionValue()) {
@@ -629,10 +744,8 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			}
 			List<TLObject> candidates = entry.getValue();
 			if (configs.size() > 1 || candidates.size() > 1) {
-				// Do not update an arbitrary object.
-				_log.log(Level.WARN, I18NConstants.AMBIGUOUS_CHILD__OWNER_ATTR_TYPE_ID_LOC.fill(
-					MetaLabelProvider.INSTANCE.getLabel(owner), TLModelUtil.qualifiedName(part), key.kind(), key.id(),
-					valueConf.location()));
+				// Do not choose an arbitrary object.
+				ambiguous.accept(key);
 				continue;
 			}
 			result.put(configs.get(0), candidates.get(0));
@@ -970,6 +1083,111 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	}
 
 	/**
+	 * An object description whose content is not imported, because it describes an existing object
+	 * that is not updated, or is part of the description of such an object.
+	 */
+	private class ExistingObject {
+
+		private final ObjectConf _config;
+
+		/**
+		 * The object whose description contains this one, <code>null</code> if the existing object
+		 * is already known.
+		 */
+		private final ExistingObject _container;
+
+		/**
+		 * The value of the {@link #_container} in which this object is described.
+		 */
+		private final AttributeValueConf _valueConf;
+
+		/**
+		 * @see #resolve()
+		 */
+		private TLObject _object;
+
+		/**
+		 * The matched parts of this object for each composite reference in its description.
+		 * 
+		 * @see #findPart(TLStructuredTypePart, AttributeValueConf, ObjectConf)
+		 */
+		private final Map<AttributeValueConf, Map<ObjectConf, TLObject>> _parts = new IdentityHashMap<>();
+
+		/**
+		 * Creates an {@link ExistingObject} that is already resolved.
+		 */
+		ExistingObject(ObjectConf config, TLObject object) {
+			_config = config;
+			_container = null;
+			_valueConf = null;
+			_object = object;
+		}
+
+		/**
+		 * Creates an {@link ExistingObject} described within the given value of another one.
+		 */
+		ExistingObject(ObjectConf config, ExistingObject container, AttributeValueConf valueConf) {
+			_config = config;
+			_container = container;
+			_valueConf = valueConf;
+		}
+
+		/**
+		 * The description of this object.
+		 */
+		ObjectConf getConfig() {
+			return _config;
+		}
+
+		/**
+		 * The object in the target system, or <code>null</code>, if there is none.
+		 */
+		TLObject resolve() {
+			if (_object == null) {
+				_object = find();
+			}
+			return _object;
+		}
+
+		private TLObject find() {
+			TLObject owner = _container.resolve();
+			if (owner == null) {
+				return null;
+			}
+			TLStructuredTypePart part = owner.tType().getPart(_valueConf.getName());
+			if (part == null) {
+				return null;
+			}
+			if (part instanceof TLReference reference && reference.isComposite()) {
+				return _container.findPart(part, _valueConf, _config);
+			}
+
+			String globalId = _config.getGlobalId();
+			String kind = _config.getType();
+			if (globalId == null || resolver(kind) == NoInstanceResolver.INSTANCE) {
+				return null;
+			}
+			return resolver(kind).resolve(_log, _context, kind, globalId);
+		}
+
+		private TLObject findPart(TLStructuredTypePart part, AttributeValueConf valueConf, ObjectConf config) {
+			Map<ObjectConf, TLObject> matches = _parts.get(valueConf);
+			if (matches == null) {
+				matches = matchChildren(_object, part, valueConf, ambiguous -> {
+					// Reported as error for the reference that requires the object.
+				});
+			}
+			TLObject result = matches.get(config);
+			if (result != null) {
+				_parts.put(valueConf, matches);
+			}
+			// Otherwise, match again when the reference is retried: the value of an object created by
+			// this import may not be stored yet.
+			return result;
+		}
+	}
+
+	/**
 	 * A storage location, where a value can be stored.
 	 */
 	private class Storage {
@@ -1040,9 +1258,15 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			if (_existingChildren == null) {
 				// Match all children at once, before importing the first one modifies the attributes
 				// from which the IDs are built.
-				_existingChildren = matchChildren(_owner, _part, _valueConf);
+				_existingChildren = matchChildren(_owner, _part, _valueConf, this::warnAmbiguous);
 			}
 			return _existingChildren.get(config);
+		}
+
+		private void warnAmbiguous(ChildKey key) {
+			_log.log(Level.WARN, I18NConstants.AMBIGUOUS_CHILD__OWNER_ATTR_TYPE_ID_LOC.fill(
+				MetaLabelProvider.INSTANCE.getLabel(_owner), TLModelUtil.qualifiedName(_part), key.kind(), key.id(),
+				_valueConf.location()));
 		}
 
 		/**

@@ -5,7 +5,7 @@ import { startOfDay, startOfMonth } from './days';
 import { hasDay, hasTime, writeDay, writeDayTime, writeTime } from './isoPointInTime';
 import type { PointInTime, PointInTimeKind } from './isoPointInTime';
 
-const { useEffect, useState } = React;
+const { useEffect, useLayoutEffect, useRef, useState } = React;
 
 const I18N_KEYS = {
   'js.datePicker.previousMonth': 'Previous month',
@@ -15,17 +15,14 @@ const I18N_KEYS = {
   'js.datePicker.minutes': 'Minutes',
   'js.datePicker.seconds': 'Seconds',
   'js.datePicker.period': 'AM/PM',
+  'js.datePicker.cancel': 'Cancel',
+  'js.datePicker.apply': 'Apply',
 };
 
-/** The time of day a chosen day gets while the field holds none. */
-const MIDNIGHT: TimeOfDay = { hours: 0, minutes: 0, seconds: 0 };
-
-/**
- * The time of day the bands stand at while the field holds none: beside the days of a month the one a
- * chosen day gets, otherwise the hour it is now.
- */
-function startTime(kind: PointInTimeKind): TimeOfDay {
-  return hasDay(kind) ? MIDNIGHT : { ...MIDNIGHT, hours: new Date().getHours() };
+/** The time of day of the given time, on the clock of the browser. */
+function timeOfDay(ms: number): TimeOfDay {
+  const date = new Date(ms);
+  return { hours: date.getHours(), minutes: date.getMinutes(), seconds: date.getSeconds() };
 }
 
 /**
@@ -62,7 +59,7 @@ export interface DateTimePopoverProps {
   /** The day each week starts with, from 0 (Sunday) to 6 (Saturday). */
   firstDayOfWeek: number;
 
-  /** Called with the ISO form of the value after each choice. */
+  /** Called once with the ISO form of the choice the user has made, before {@link onClose}; not for a cancelled one. */
   onPick: (iso: string) => void;
 
   onClose: () => void;
@@ -72,22 +69,34 @@ export interface DateTimePopoverProps {
  * The popover of a field for a date, a time of day or both: the days of a month (part `MonthGrid`)
  * above the bands of the time (part `TimeBands`), each where the field edits it.
  *
- * <p>Every choice counts at once. The popover follows the value: it shows the month of the chosen
- * day. A chosen day keeps the time of day of the value and starts at midnight without one, a changed
- * time keeps the day and is one of today without one. The popover closes by itself when nothing is
- * left to choose - after the day, where there is no time of day -, otherwise on Enter in a band of
- * the time; Escape and a press outside close it always (PickerPopover).</p>
+ * <p>Where only a day is chosen, the click on it is the whole choice: it is reported and the popover
+ * closes. With a time of day, the popover holds the choice and reports it when the user applies it: by
+ * the button at its foot, by Enter in a band of the time, or by a press outside. The other button and
+ * Escape drop it, also what a band still moves to.</p>
+ *
+ * <p>Without a value the bands stand at the time the popover was opened. That is a mere display: a
+ * press outside reports nothing until something is chosen. A chosen day takes the time shown, a chosen
+ * time without a day is one of today, and the button and Enter apply what is shown even if nothing has
+ * been chosen.</p>
  */
 export const DateTimePopover: React.FC<DateTimePopoverProps> = ({
   anchorRef, label, kind, value, seconds, hourCycle, locale, firstDayOfWeek, onPick, onClose,
 }) => {
   const i18n = useI18N(I18N_KEYS);
-  const day = value?.day ?? null;
-  const time = value?.time ?? null;
-  const now = Date.now();
-  const [start] = useState(() => startTime(kind));
+  const [opened] = useState(() => Date.now());
 
-  const [month, setMonth] = useState(() => startOfMonth(day ?? now));
+  // The choice not applied yet. Also in a ref: a band taken away while it moves reports only then.
+  const [choice, setChoice] = useState<PointInTime | null>(null);
+  const choiceRef = useRef<PointInTime | null>(null);
+  const choose = (chosen: PointInTime) => {
+    choiceRef.current = chosen;
+    setChoice(chosen);
+  };
+
+  const day = (choice ?? value)?.day ?? null;
+  const time = (choice ?? value)?.time ?? null;
+
+  const [month, setMonth] = useState(() => startOfMonth(day ?? opened));
   useEffect(() => {
     if (day !== null) {
       setMonth(startOfMonth(day));
@@ -96,7 +105,7 @@ export const DateTimePopover: React.FC<DateTimePopoverProps> = ({
 
   const pickDay = (picked: number) => {
     if (hasTime(kind)) {
-      onPick(writeDayTime(picked, time ?? MIDNIGHT, seconds));
+      choose({ day: picked, time: time ?? timeOfDay(opened) });
     } else {
       onPick(writeDay(picked));
       onClose();
@@ -104,52 +113,108 @@ export const DateTimePopover: React.FC<DateTimePopoverProps> = ({
   };
 
   const pickTime = (picked: TimeOfDay) =>
-    onPick(hasDay(kind) ? writeDayTime(day ?? startOfDay(now), picked, seconds) : writeTime(picked, seconds));
+    choose({ day: hasDay(kind) ? day ?? startOfDay(opened) : null, time: picked });
+
+  // Applying first takes the bands away: one still moving then reports the entry it is moving to.
+  const [applying, setApplying] = useState<'shown' | 'chosen' | null>(null);
+  useLayoutEffect(() => {
+    if (applying === null) {
+      return;
+    }
+    const applied = choiceRef.current ?? (applying === 'shown' ? value ?? { day: null, time: null } : null);
+    if (applied !== null) {
+      const appliedTime = applied.time ?? timeOfDay(opened);
+      onPick(hasDay(kind)
+        ? writeDayTime(applied.day ?? startOfDay(opened), appliedTime, seconds)
+        : writeTime(appliedTime, seconds));
+    }
+    onClose();
+  }, [applying]);
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
     // Enter on a button of the time presses that button.
     if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement) && !isCompositionKey(event.nativeEvent)) {
       // Not the default button of a dialog around the field.
       event.preventDefault();
-      onClose();
+      setApplying('shown');
     }
   };
 
+  const days = hasDay(kind) && (
+    <DayPart
+      month={month}
+      locale={locale}
+      firstDayOfWeek={firstDayOfWeek}
+      today={opened}
+      selectedDay={day}
+      onSelectDay={pickDay}
+      onShowMonth={setMonth}
+      previousLabel={i18n['js.datePicker.previousMonth']}
+      nextLabel={i18n['js.datePicker.nextMonth']}
+    />
+  );
+
+  if (!hasTime(kind)) {
+    return (
+      <PickerPopover anchorRef={anchorRef} label={label} initialFocus={initialFocus} onClose={onClose}>
+        {days}
+      </PickerPopover>
+    );
+  }
+
   return (
-    <PickerPopover anchorRef={anchorRef} label={label} initialFocus={initialFocus} onClose={onClose}>
-      {hasDay(kind) && (
-        <DayPart
-          month={month}
-          locale={locale}
-          firstDayOfWeek={firstDayOfWeek}
-          today={now}
-          selectedDay={day}
-          onSelectDay={pickDay}
-          onShowMonth={setMonth}
-          previousLabel={i18n['js.datePicker.previousMonth']}
-          nextLabel={i18n['js.datePicker.nextMonth']}
-        />
-      )}
-      {hasTime(kind) && (
-        <div onKeyDown={handleKeyDown}>
-          <TimePart
-            value={time}
-            start={start}
-            seconds={seconds}
-            hourCycle={hourCycle}
-            locale={locale}
-            labels={{
-              time: i18n['js.datePicker.time'],
-              hours: i18n['js.datePicker.hours'],
-              minutes: i18n['js.datePicker.minutes'],
-              seconds: i18n['js.datePicker.seconds'],
-              period: i18n['js.datePicker.period'],
-            }}
-            onChange={pickTime}
-          />
-        </div>
-      )}
+    <PickerPopover
+      anchorRef={anchorRef}
+      label={label}
+      initialFocus={initialFocus}
+      onClose={onClose}
+      onPressOutside={() => setApplying('chosen')}
+    >
+      <div className="tl-picker__scroll tl-stack tl-stack--column tl-stack--gap-compact">
+        {days}
+        {applying === null && (
+          <div onKeyDown={handleKeyDown}>
+            <TimePart
+              value={time}
+              start={timeOfDay(opened)}
+              seconds={seconds}
+              hourCycle={hourCycle}
+              locale={locale}
+              labels={{
+                time: i18n['js.datePicker.time'],
+                hours: i18n['js.datePicker.hours'],
+                minutes: i18n['js.datePicker.minutes'],
+                seconds: i18n['js.datePicker.seconds'],
+                period: i18n['js.datePicker.period'],
+              }}
+              onChange={pickTime}
+            />
+          </div>
+        )}
+      </div>
+      <Actions
+        cancelLabel={i18n['js.datePicker.cancel']}
+        applyLabel={i18n['js.datePicker.apply']}
+        onCancel={onClose}
+        onApply={() => setApplying('shown')}
+      />
     </PickerPopover>
+  );
+};
+
+/** The buttons at the foot of the popover, drawn by the part `Button`. */
+const Actions: React.FC<{
+  cancelLabel: string;
+  applyLabel: string;
+  onCancel: () => void;
+  onApply: () => void;
+}> = ({ cancelLabel, applyLabel, onCancel, onApply }) => {
+  const Button = usePart('Button');
+  return (
+    <div className="tl-button-bar tl-picker__actions">
+      <Button label={cancelLabel} display="label-only" appearance="secondary" onClick={onCancel} />
+      <Button label={applyLabel} display="label-only" appearance="primary" onClick={onApply} />
+    </div>
   );
 };
 

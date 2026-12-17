@@ -351,13 +351,19 @@ in the display format of the field, with a button that opens a popover (from the
 with the days of a month, scrolling bands of numbers for the time of day, or both. The names and the first day of
 the week follow the user's language in the application, the 12- or 24-hour clock the display format;
 the language of the browser decides nothing. Typed text is sent when the field is left or on Enter;
-a text that is no value stays with its error. A choice in the popover counts at once.
+a text that is no value stays with its error.
+
+In the popover of a date, a click on a day is the whole choice and closes it. A popover with a time of day
+holds the choice until it is applied: by the button *Apply*, by Enter in a band of the time, or by a
+press outside. *Cancel* and Escape close it and leave the field and the server with the value they had.
 
 Each band of the time - hours, minutes, seconds where the display format writes them, and the halves of
 the day on a 12-hour clock - shows the chosen number in its middle and its neighbors above and below. It
 is moved by the mouse wheel, by dragging it, with the arrow keys, PageUp and PageDown, Home and End, or by
-a click on a visible number; the number it comes to rest on is the choice. An empty time stores nothing
-until a number is chosen.
+a click on a visible number; the number it comes to rest on is the choice. Without a value, the bands
+stand at the current time of the browser. This is only shown: leaving the popover by a press outside
+without a choice stores nothing. *Apply* and Enter take over what is shown, for a date with time with the
+current day; a click on a day takes the time shown.
 
 All three are stored as a `Date`; the `ConfigType` annotation of the type says which part a value
 holds (`ReactDatePickerControl.Kind`). A typed value is read in ISO form, in the display format of

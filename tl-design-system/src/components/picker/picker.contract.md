@@ -1,6 +1,6 @@
 # Vertrag: Picker
 
-Die Hülle der Popups von Farb- und Icon-Picker. Sie liegt auf `tl-popover` (Portal, `data-tl-anchored-overlay`) und
+Die Hülle der Popups von Farb- und Icon-Picker und des Datumsfelds. Sie liegt auf `tl-popover` (Portal, `data-tl-anchored-overlay`) und
 trägt keine feste Breite.
 
 ## Aufbau
@@ -9,7 +9,7 @@ trägt keine feste Breite.
 |---|---|
 | `tl-picker` | die Wurzel im Popover; `role="dialog"` mit `aria-label` |
 | `tl-picker__tabs` | die Reiter (`tl-tabs`); Pfeile wählen über `useTabList` |
-| `tl-picker__scroll` | der Rollbereich statt der Reiter (`flex: 1 1 auto`, `min-block-size: 0`, `overflow-y: auto`): Inhalt, der allein rollt, während Suche davor und Fuß dahinter stehen bleiben (Werteliste, `filter-list.contract.md`) |
+| `tl-picker__scroll` | der Rollbereich statt der Reiter (`flex: 1 1 auto`, `min-block-size: 0`, `overflow-y: auto`): Inhalt, der allein rollt, während Suche davor und Fuß dahinter stehen bleiben (Werteliste, `filter-list.contract.md`; Monatsraster und Zeitbänder eines Zeitfelds, `time-bands.contract.md`, dort zugleich ein `tl-stack--column` mit `tl-stack--gap-compact`) |
 | `tl-picker__actions` | die Knopfleiste (`tl-button-bar`) am Fuß |
 
 Das TSX baut das Popup als `PickerPopover`: `Escape` schließt nur den Picker und gibt den Fokus an den Feldknopf.

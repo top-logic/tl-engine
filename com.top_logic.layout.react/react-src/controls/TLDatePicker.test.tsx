@@ -2,7 +2,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { act } from 'react';
 
 // A typed date is held back until the field is left or Enter is pressed and goes to the server as
-// typed (tickets #30197, #29595); a choice in the popover is sent at once in ISO form.
+// typed (tickets #30197, #29595); a choice in the popover is sent in ISO form: a date at once, a time of day when
+// it is applied.
 
 /** The receivers of the state updates of the server, by the ID of their control. */
 const updates = new Map<string, (patch: Record<string, unknown>) => void>();
@@ -66,6 +67,7 @@ afterEach(async () => {
   // A value still held back is sent on unmount, still to the stubbed fetch.
   await removeField();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 afterAll(async () => {
@@ -184,6 +186,15 @@ const entry = (name: string, text: string) =>
 
 /** The entry in the middle of the band. */
 const middle = (name: string) => document.getElementById(band(name).getAttribute('aria-activedescendant')!)!.textContent;
+
+const applyButton = () => Array.from(popover()!.querySelectorAll('button')).find(element => element.textContent === 'Apply')!;
+
+const cancelButton = () => Array.from(popover()!.querySelectorAll('button')).find(element => element.textContent === 'Cancel')!;
+
+/** Lets the clock of the browser stand at the given time of 2026-12-17. */
+function stopClock(hours: number, minutes: number, seconds = 0): void {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 17, hours, minutes, seconds) });
+}
 
 /** Waits until the bands have come to rest and the commands are handed to fetch. */
 async function rest(): Promise<void> {
@@ -312,6 +323,8 @@ describe('TLDatePicker popover of a date', () => {
     expect(dialog.textContent).toContain('Juni 2026');
     expect(dialog.querySelector('.tl-calendar__mini-weekday')!.textContent).toBe('M');
     expect(dialog.querySelector('.tl-time-bands')).toBeNull();
+    // The click on a day is the whole choice.
+    expect(dialog.querySelector('.tl-picker__actions')).toBeNull();
     expect(document.activeElement).toBe(day('Montag, 1. Juni 2026'));
     // Portaled to the body: no cell and no dialog around the field clips it.
     expect(dialog.parentElement).toBe(document.body);
@@ -455,16 +468,88 @@ describe('TLDatePicker popover of a date', () => {
 });
 
 describe('TLDatePicker popover of a date with a time of day', () => {
-  it('keeps the time of day of a chosen day and stays open', async () => {
-    mountDate(DATE_TIME);
+  it('holds a chosen day and a changed time until the button applies them as one edit', async () => {
+    const input = mountDate({ ...DATE_TIME, commitEdits: true });
     await openPopover();
     click(day('Montag, 15. Juni 2026'));
-    await settle();
-
-    expect(sent).toEqual([changedTo('2026-06-15T14:30')]);
-    expect(popover()).not.toBeNull();
     expect(day('Montag, 15. Juni 2026').getAttribute('aria-pressed')).toBe('true');
     expect(middle('Hours')).toBe('14');
+    press(band('Hours'), 'ArrowDown');
+    await rest();
+    press(band('Minutes'), 'ArrowUp');
+    await rest();
+    expect(popover()).not.toBeNull();
+    expect(sent).toEqual([]);
+
+    click(applyButton());
+    expect(popover()).toBeNull();
+    expect(document.activeElement).toBe(input);
+    await settle();
+    expect(sent).toEqual([changedTo('2026-06-15T15:29'), COMMITTED]);
+  });
+
+  it('drops the choice on the button cancelling it and on Escape, also a band still moving', async () => {
+    const input = mountDate(DATE_TIME);
+    for (const leave of [() => click(cancelButton()), () => press(document.activeElement!, 'Escape')]) {
+      await openPopover();
+      click(day('Montag, 15. Juni 2026'));
+      click(entry('Minutes', '45'));
+      focus(band('Hours'));
+      press(band('Hours'), 'ArrowDown');
+      leave();
+
+      expect(popover()).toBeNull();
+      expect(document.activeElement).toBe(input);
+      await rest();
+      expect(sent).toEqual([]);
+      expect(input.value).toBe('01.06.2026 14:30');
+    }
+
+    // The next popover starts from the value again.
+    await openPopover();
+    expect(day('Montag, 1. Juni 2026').getAttribute('aria-pressed')).toBe('true');
+    expect([middle('Hours'), middle('Minutes')]).toEqual(['14', '30']);
+  });
+
+  it('applies the choice on a press outside, and sends nothing without one', async () => {
+    mountDate(DATE_TIME);
+    await openPopover();
+    pressOutside();
+    await settle();
+    expect(popover()).toBeNull();
+    expect(sent).toEqual([]);
+
+    await openPopover();
+    click(day('Montag, 15. Juni 2026'));
+    pressOutside();
+    await settle();
+    expect(popover()).toBeNull();
+    expect(sent).toEqual([changedTo('2026-06-15T14:30')]);
+  });
+
+  it('applies the number a band is moving to, also without the focus in the band', async () => {
+    for (const apply of [() => click(applyButton()), pressOutside]) {
+      mountDate(DATE_TIME);
+      await openPopover();
+      press(band('Hours'), 'ArrowDown');
+      expect(document.activeElement).not.toBe(band('Hours'));
+      apply();
+      await settle();
+
+      expect(popover()).toBeNull();
+      expect(sent).toEqual([changedTo('2026-06-01T15:30')]);
+      await removeField();
+    }
+  });
+
+  it('sends nothing for an applied value the field already holds', async () => {
+    mountDate(DATE_TIME);
+    await openPopover();
+    click(applyButton());
+    await settle();
+
+    expect(popover()).toBeNull();
+    expect(sent).toEqual([]);
   });
 
   it('shows the month of a chosen day of the neighboring month and keeps the focus on it', async () => {
@@ -479,50 +564,28 @@ describe('TLDatePicker popover of a date with a time of day', () => {
     expect(document.activeElement).toBe(day('Mittwoch, 1. Juli 2026'));
   });
 
-  it('keeps the day of a changed time', async () => {
-    mountDate(DATE_TIME);
-    await openPopover();
-    press(band('Hours'), 'ArrowDown');
-    await rest();
-    press(band('Minutes'), 'ArrowUp');
-    await rest();
-
-    expect(sent).toEqual([changedTo('2026-06-01T15:30'), changedTo('2026-06-01T15:29')]);
-  });
-
-  it('counts on from the last choice while an earlier one is being answered', async () => {
-    mountDate(DATE_TIME);
-    await openPopover();
-    click(entry('Hours', '15'));
-    click(entry('Hours', '16'));
-    // The late answer to the first choice.
-    answer({ value: '2026-06-01T15:30', displayValue: '01.06.2026 15:30' });
-    expect(middle('Hours')).toBe('16');
-    press(band('Hours'), 'ArrowDown');
-    await rest();
-
-    expect(sent[sent.length - 1]).toEqual(changedTo('2026-06-01T17:30'));
-  });
-
-  it('starts an empty field at midnight, and today for a time', async () => {
+  it('gives a chosen day of an empty field the time it is now, and a chosen time the current day', async () => {
+    stopClock(16, 42);
     const empty = { ...DATE_TIME, value: null, displayValue: null };
     mountDate(empty);
     await openPopover();
-    click(inPopover('button[aria-current="date"]')!);
+    expect([middle('Hours'), middle('Minutes')]).toEqual(['16', '42']);
+    click(day('Freitag, 18. Dezember 2026'));
+    expect([middle('Hours'), middle('Minutes')]).toEqual(['16', '42']);
+    click(applyButton());
     await settle();
-    const today = writeDay(Date.now());
-    expect(sent).toEqual([changedTo(`${today}T00:00`)]);
+    expect(sent).toEqual([changedTo('2026-12-18T16:42')]);
 
     await removeField();
     mountDate(empty);
     await openPopover();
-    expect(middle('Hours')).toBe('00');
     click(entry('Hours', '09'));
+    click(applyButton());
     await settle();
-    expect(sent).toEqual([changedTo(`${today}T09:00`)]);
+    expect(sent).toEqual([changedTo('2026-12-17T09:42')]);
   });
 
-  it('closes on Enter in a band, without pressing the default button of a dialog', async () => {
+  it('applies on Enter in a band, without pressing the default button of a dialog', async () => {
     const input = mountDate(DATE_TIME);
     await openPopover();
     focus(band('Minutes'));
@@ -535,16 +598,15 @@ describe('TLDatePicker popover of a date with a time of day', () => {
     expect(sent).toEqual([changedTo('2026-06-01T14:31')]);
   });
 
-  it('sends the number a band is moving to when Escape closes the popover', async () => {
+  it('drops the choice when the field is no longer editable', async () => {
     mountDate(DATE_TIME);
     await openPopover();
-    focus(band('Hours'));
-    press(band('Hours'), 'ArrowDown');
-    press(band('Hours'), 'Escape');
+    click(day('Montag, 15. Juni 2026'));
+    answer({ editable: false });
     await settle();
 
     expect(popover()).toBeNull();
-    expect(sent).toEqual([changedTo('2026-06-01T15:30')]);
+    expect(sent).toEqual([]);
   });
 });
 
@@ -561,26 +623,40 @@ describe('TLDatePicker popover of a time of day', () => {
 
     press(band('Hours'), 'ArrowDown');
     await rest();
+    expect(sent).toEqual([]);
+    click(applyButton());
+    await settle();
     expect(sent).toEqual([changedTo('15:30')]);
-    expect(popover()).not.toBeNull();
   });
 
-  it('stands at the hour it is now without a value and stores nothing until one is chosen', async () => {
+  it('stands at the time it is now without a value, storing nothing when it is left without a choice', async () => {
+    stopClock(16, 42);
     mountDate({ ...TIME, value: null, displayValue: null });
-    await openPopover();
-    const hour = String(new Date().getHours()).padStart(2, '0');
-    expect([middle('Hours'), middle('Minutes')]).toEqual([hour, '00']);
-    await rest();
-    press(band('Hours'), 'Escape');
-    await settle();
-    expect(sent).toEqual([]);
+    for (const leave of [() => click(cancelButton()), () => press(band('Hours'), 'Escape'), pressOutside]) {
+      await openPopover();
+      expect([middle('Hours'), middle('Minutes')]).toEqual(['16', '42']);
+      await rest();
+      leave();
+      await settle();
+      expect(popover()).toBeNull();
+      expect(sent).toEqual([]);
+    }
+  });
 
-    await openPopover();
-    focus(band('Hours'));
-    press(band('Hours'), 'Enter');
-    await settle();
-    expect(popover()).toBeNull();
-    expect(sent).toEqual([changedTo(`${hour}:00`)]);
+  it('applies the time shown without a value, on the button and on Enter', async () => {
+    stopClock(16, 42, 7);
+    const empty = { ...TIME, value: null, displayValue: null };
+    for (const [state, expected] of [[empty, '16:42'], [{ ...empty, precision: 'seconds' }, '16:42:07']] as const) {
+      for (const apply of [() => click(applyButton()), () => press(band('Hours'), 'Enter')]) {
+        mountDate(state);
+        await openPopover();
+        apply();
+        await settle();
+        expect(popover()).toBeNull();
+        expect(sent).toEqual([changedTo(expected)]);
+        await removeField();
+      }
+    }
   });
 
   it('edits and sends the seconds of a field with their precision', async () => {
@@ -588,6 +664,8 @@ describe('TLDatePicker popover of a time of day', () => {
     await openPopover();
     press(band('Seconds'), 'ArrowDown');
     await rest();
+    click(applyButton());
+    await settle();
 
     expect(sent).toEqual([changedTo('14:30:16')]);
   });
@@ -599,6 +677,7 @@ describe('TLDatePicker popover of a time of day', () => {
 
     expect(middle('AM/PM')).toBe('PM');
     click(entry('AM/PM', 'AM'));
+    click(applyButton());
     await settle();
     expect(sent).toEqual([changedTo('02:30')]);
   });

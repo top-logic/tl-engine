@@ -106,6 +106,8 @@ interface HostProps {
   trapFocus?: boolean;
   initialFocus?: PopupInitialFocus;
   onClose?: () => void;
+  /** What a press outside does before the surface closes, instead of {@link onClose}. */
+  onPressOutside?: () => void;
   /** What the surface lays out, see PopoverOptions.layoutKey. */
   layoutKey?: unknown;
   /** What the surface holds, two buttons if not given. */
@@ -113,7 +115,7 @@ interface HostProps {
 }
 
 /** A trigger and the surface it opens, wired as the menus and popovers of the bridge wire them. */
-function Host({ label = 'Trigger', mounted = false, inside = false, trapFocus, initialFocus = 'first', onClose, layoutKey, content }: HostProps) {
+function Host({ label = 'Trigger', mounted = false, inside = false, trapFocus, initialFocus = 'first', onClose, onPressOutside, layoutKey, content }: HostProps) {
   const [open, setOpen] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
   const close = () => {
@@ -125,6 +127,10 @@ function Host({ label = 'Trigger', mounted = false, inside = false, trapFocus, i
     open,
     anchor: triggerRef.current,
     onClose: close,
+    onPressOutside: onPressOutside && (() => {
+      onPressOutside();
+      setOpen(false);
+    }),
     initialFocus,
     trapFocus,
     inside: inside ? [triggerRef] : [],
@@ -200,6 +206,22 @@ describe('usePopupSurface', () => {
     expect(onClose).not.toHaveBeenCalled();
     press(document.querySelector('span')!);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells a press outside from Escape where asked to', () => {
+    const onClose = vi.fn();
+    const onPressOutside = vi.fn();
+    render(<Host onClose={onClose} onPressOutside={onPressOutside} />);
+    keyboardClick(button('Trigger'));
+    press(document.querySelector('span')!);
+    expect(surface()).toBeNull();
+    expect(onPressOutside).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    keyboardClick(button('Trigger'));
+    key(document.activeElement!, 'Escape');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onPressOutside).toHaveBeenCalledTimes(1);
   });
 
   it('takes Escape before a modal scope around it, and leaves it to that scope once closed', () => {

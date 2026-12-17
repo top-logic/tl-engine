@@ -44,8 +44,8 @@ const PopoverButton: React.FC<MenuTriggerPartProps> = props => {
  *
  * Typed text is held back (the server sets state.sendValueOnBlur) and sent when the field is left or
  * on Enter - with a 'commit' command after it while state.commitEdits is set, as useTLTypingField
- * does for every typed field. A choice in the popover is a finished edit of its own and is sent at
- * once, in the ISO form.
+ * does for every typed field. A choice applied in the popover is a finished edit of its own and is sent
+ * at once, in the ISO form; until then the popover holds it.
  *
  * The popover is opened by the button - a calendar, or a clock for a time of day - and from the input
  * with Alt+ArrowDown. Opening it finishes the edit of a typed text first and waits for the answer, so
@@ -74,10 +74,6 @@ const TLDatePicker: React.FC<TLCellProps> = ({ controlId }) => {
   const [typed, setTyped] = useState<string | null>(null);
   const { text: value, setText, commit, onBlur, onKeyDown } =
     useTLTypingField({ emptyValue: null, normalize: trimmed, onRevert: () => setTyped(null) });
-
-  // The choice the server has not answered yet. It stands over the value, which an answer to an
-  // earlier choice may set back meanwhile.
-  const [picked, setPicked] = useState<{ iso: string } | null>(null);
 
   // A value in ISO form is shown as the server has written it; any other text is one the user has
   // typed, on its way to the server or rejected by it.
@@ -132,16 +128,13 @@ const TLDatePicker: React.FC<TLCellProps> = ({ controlId }) => {
     setText(text);
   }, [setText]);
 
-  const currentIso = picked?.iso ?? value;
   const handlePick = useCallback((iso: string) => {
-    if (iso === currentIso) {
+    if (iso === value) {
       return;
     }
-    const choice = { iso };
-    setPicked(choice);
     setText(iso);
-    void track(commit()).then(() => setPicked(current => (current === choice ? null : current)));
-  }, [currentIso, setText, commit, track]);
+    void track(commit());
+  }, [value, setText, commit, track]);
 
   const handleClear = useCallback(async () => {
     setTyped(null);
@@ -194,7 +187,7 @@ const TLDatePicker: React.FC<TLCellProps> = ({ controlId }) => {
           anchorRef={inputRef}
           label={chooseLabel}
           kind={kind}
-          value={readIso(kind, currentIso)}
+          value={readIso(kind, value)}
           seconds={state.precision === 'seconds'}
           hourCycle={state.hourCycle ?? 'h23'}
           locale={state.locale ?? 'en'}

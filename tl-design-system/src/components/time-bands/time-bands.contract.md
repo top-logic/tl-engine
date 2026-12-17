@@ -35,8 +35,23 @@ Eine Uhrzeit, ohne Tippen gewählt: je ein senkrecht rollendes Band für Stunde,
 | `Home`, `End` | der erste, der letzte Eintrag |
 | Leertaste, `Enter` | wählt den Eintrag in der Mitte sofort |
 
-Eine Bewegung meldet die Einträge nicht, die vorbeilaufen, sondern den, auf dem das Band zur Ruhe kommt. Ein Wert von außen
+Eine Bewegung meldet die Einträge nicht, die vorbeilaufen, sondern den, auf dem das Band zur Ruhe kommt; ein Band, das
+der Fokus verlässt oder das verschwindet, solange es rollt, meldet den Eintrag, auf den es zuläuft. Ein Wert von außen
 bewegt die Bänder und meldet nichts. Bei `prefers-reduced-motion: reduce` springt das Band, statt zu gleiten.
+
+## Im Popover eines Zeitfelds
+
+Die Bänder stehen, beim Feld mit Datum unter dem Monatsraster, im Rollbereich eines Pickers (`tl-picker__scroll`,
+`picker.contract.md`), darunter die Knopfleiste `tl-picker__actions` mit „Abbrechen“ (`secondary`) und „Übernehmen“
+(`primary`). Das Popover hält die Wahl, bis sie übernommen wird.
+
+| Bedienung | Wirkung |
+|---|---|
+| „Übernehmen“, `Enter` in einem Band | meldet, was die Bänder und das Monatsraster zeigen, auch ohne Wahl, und schließt |
+| Druck daneben | meldet die Wahl und schließt; ohne Wahl meldet er nichts |
+| „Abbrechen“, `Escape` | schließt; Feld und Server behalten den Wert von vor dem Öffnen |
+
+Ohne Wert stehen die Bänder auf der aktuellen Uhrzeit. Ein Klick auf einen Tag nimmt die gezeigte Uhrzeit.
 
 ## Tokens
 

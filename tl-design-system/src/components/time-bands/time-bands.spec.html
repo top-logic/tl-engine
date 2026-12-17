@@ -10,6 +10,11 @@
 <link rel="stylesheet" href="/dist/base.css">
 <link rel="stylesheet" href="/dist/components.css">
 <link rel="stylesheet" href="/specimen/specimen.css">
+
+<style>
+  /* In der Anwendung setzt usePopover die Lage; hier steht das Popover im Fluss. */
+  .specimen__static { position: static; inline-size: max-content; }
+</style>
 </head>
 <body>
 <main class="specimen">
@@ -353,6 +358,108 @@
         <div class="tl-time-bands__entry tl-type-body" role="option" id="c-m-57" aria-selected="false">57</div>
         <div class="tl-time-bands__entry tl-type-body" role="option" id="c-m-58" aria-selected="false">58</div>
         <div class="tl-time-bands__entry tl-type-body" role="option" id="c-m-59" aria-selected="false">59</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="specimen__base"><p class="tl-type-heading-sm">Im Popover eines Zeitfelds: Bänder im Rollbereich, darunter Abbrechen und Übernehmen</p>
+    <div class="tl-popover tl-picker specimen__static" role="dialog" aria-label="Uhrzeit auswählen">
+      <div class="tl-picker__scroll tl-stack tl-stack--column tl-stack--gap-compact">
+        <div class="tl-time-bands" role="group" aria-label="Uhrzeit">
+          <div class="tl-time-bands__band" role="listbox" tabindex="0" aria-label="Stunden" aria-activedescendant="d-h-9">
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-0" aria-selected="false">00</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-1" aria-selected="false">01</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-2" aria-selected="false">02</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-3" aria-selected="false">03</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-4" aria-selected="false">04</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-5" aria-selected="false">05</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-6" aria-selected="false">06</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-7" aria-selected="false">07</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-8" aria-selected="false">08</div>
+            <div class="tl-time-bands__entry tl-type-body-strong" role="option" id="d-h-9" aria-selected="true" data-tl-state="current cursor">09</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-10" aria-selected="false">10</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-11" aria-selected="false">11</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-12" aria-selected="false">12</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-13" aria-selected="false">13</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-14" aria-selected="false">14</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-15" aria-selected="false">15</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-16" aria-selected="false">16</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-17" aria-selected="false">17</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-18" aria-selected="false">18</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-19" aria-selected="false">19</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-20" aria-selected="false">20</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-21" aria-selected="false">21</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-22" aria-selected="false">22</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-h-23" aria-selected="false">23</div>
+          </div>
+          <span class="tl-time-bands__separator tl-type-body" aria-hidden="true">:</span>
+          <div class="tl-time-bands__band" role="listbox" tabindex="0" aria-label="Minuten" aria-activedescendant="d-m-41">
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-0" aria-selected="false">00</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-1" aria-selected="false">01</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-2" aria-selected="false">02</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-3" aria-selected="false">03</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-4" aria-selected="false">04</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-5" aria-selected="false">05</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-6" aria-selected="false">06</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-7" aria-selected="false">07</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-8" aria-selected="false">08</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-9" aria-selected="false">09</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-10" aria-selected="false">10</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-11" aria-selected="false">11</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-12" aria-selected="false">12</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-13" aria-selected="false">13</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-14" aria-selected="false">14</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-15" aria-selected="false">15</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-16" aria-selected="false">16</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-17" aria-selected="false">17</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-18" aria-selected="false">18</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-19" aria-selected="false">19</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-20" aria-selected="false">20</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-21" aria-selected="false">21</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-22" aria-selected="false">22</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-23" aria-selected="false">23</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-24" aria-selected="false">24</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-25" aria-selected="false">25</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-26" aria-selected="false">26</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-27" aria-selected="false">27</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-28" aria-selected="false">28</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-29" aria-selected="false">29</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-30" aria-selected="false">30</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-31" aria-selected="false">31</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-32" aria-selected="false">32</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-33" aria-selected="false">33</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-34" aria-selected="false">34</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-35" aria-selected="false">35</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-36" aria-selected="false">36</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-37" aria-selected="false">37</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-38" aria-selected="false">38</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-39" aria-selected="false">39</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-40" aria-selected="false">40</div>
+            <div class="tl-time-bands__entry tl-type-body-strong" role="option" id="d-m-41" aria-selected="true" data-tl-state="current cursor">41</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-42" aria-selected="false">42</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-43" aria-selected="false">43</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-44" aria-selected="false">44</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-45" aria-selected="false">45</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-46" aria-selected="false">46</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-47" aria-selected="false">47</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-48" aria-selected="false">48</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-49" aria-selected="false">49</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-50" aria-selected="false">50</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-51" aria-selected="false">51</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-52" aria-selected="false">52</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-53" aria-selected="false">53</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-54" aria-selected="false">54</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-55" aria-selected="false">55</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-56" aria-selected="false">56</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-57" aria-selected="false">57</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-58" aria-selected="false">58</div>
+            <div class="tl-time-bands__entry tl-type-body" role="option" id="d-m-59" aria-selected="false">59</div>
+          </div>
+        </div>
+      </div>
+      <div class="tl-button-bar tl-picker__actions">
+        <button type="button" class="tl-button tl-button--secondary">Abbrechen</button>
+        <button type="button" class="tl-button tl-button--primary">Übernehmen</button>
       </div>
     </div>
   </section>

@@ -735,6 +735,18 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_DATE_PICKER_PERIOD;
 
 	/**
+	 * @en Cancel
+	 */
+	@CustomKey("js.datePicker.cancel")
+	public static ResKey JS_DATE_PICKER_CANCEL;
+
+	/**
+	 * @en Apply
+	 */
+	@CustomKey("js.datePicker.apply")
+	public static ResKey JS_DATE_PICKER_APPLY;
+
+	/**
 	 * @en Choose a date
 	 */
 	@CustomKey("js.datePicker.chooseDate")

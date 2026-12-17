@@ -1328,7 +1328,9 @@ export interface TimeBandsLabels {
  * <p>The part is controlled: it shows {@link value} and reports each choice as a complete time
  * ({@link onChange}). The numbers passing by while a band is moved are not reported, only the one it
  * comes to rest on. A {@link value} changed from outside moves the bands and is not reported. Without
- * a time, the bands stand at {@link start}; the first choice keeps what the other bands show.</p>
+ * a time, the bands stand at {@link start}; the first choice keeps what the other bands show. A band
+ * that the focus leaves, or that is taken away, while it still moves reports the entry it is moving
+ * to.</p>
  *
  * <p>Every implementation guarantees:</p>
  * <ul>

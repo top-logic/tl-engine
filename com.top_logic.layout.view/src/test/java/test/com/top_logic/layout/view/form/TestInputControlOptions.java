@@ -38,6 +38,7 @@ import com.top_logic.layout.view.form.I18NStringControlProvider;
 import com.top_logic.layout.view.form.IconSelectControlProvider;
 import com.top_logic.layout.view.form.NumberInputControlProvider;
 import com.top_logic.layout.view.form.PasswordInputControlProvider;
+import com.top_logic.layout.view.form.PasswordValueControlProvider;
 import com.top_logic.layout.view.form.SelectControlProvider;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.layout.view.form.TextInputControlProvider;
@@ -123,8 +124,18 @@ public class TestInputControlOptions extends BasicTestCase {
 
 		assertContains(options, TextInputControlProvider.class);
 		assertContains(options, PasswordInputControlProvider.class);
+		assertNotContains(options, PasswordValueControlProvider.class);
 		assertNotContains(options, I18NStringControlProvider.class);
 		assertNotContains(options, DatePickerControlProvider.class);
+	}
+
+	/**
+	 * The password type offers the input of an encrypted password.
+	 */
+	public void testPasswordType() {
+		List<Object> options = optionsForType(TypeSpec.PASSWORD_TYPE);
+
+		assertContains(options, PasswordValueControlProvider.class);
 	}
 
 	/**

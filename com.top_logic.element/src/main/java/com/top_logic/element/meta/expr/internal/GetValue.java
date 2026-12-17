@@ -17,10 +17,14 @@ import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocator;
 import com.top_logic.element.meta.kbbased.filtergen.CustomSingleSourceValueLocator;
 import com.top_logic.knowledge.wrap.ValueProvider;
+import com.top_logic.model.TLObject;
 
 /**
- * {@link AttributeValueLocator} that invokes the {@link ValueProvider#getValue(String) getValue()
- * operation} of a {@link ValueProvider} object.
+ * {@link AttributeValueLocator} that reads the attribute with the configured name of a
+ * {@link ValueProvider}, a {@link NamedValues} or a {@link TLObject}.
+ * 
+ * @implNote The attribute of a {@link TLObject} is read through
+ *           {@link TLObject#tValueByName(String)}.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -97,6 +101,9 @@ public final class GetValue extends CustomSingleSourceValueLocator implements Co
 			} catch (NoSuchAttributeException ex) {
 				return null;
 			}
+		}
+		if (anObject instanceof TLObject) {
+			return ((TLObject) anObject).tValueByName(_attribute);
 		}
 		return null;
 	}

@@ -7,14 +7,18 @@ package com.top_logic.ai.core.tools.present;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
+import com.top_logic.util.model.ModelService;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.script.QueryLanguage;
@@ -195,23 +199,25 @@ public final class Presentation {
 				+ QueryLanguage.withReadingHelp(ex.getMessage()), ex);
 		}
 		return new Presentation(PresentAs.TREE_TABLE, objects, title, query, null, null, null, null,
-			children.trim(), function, readFilter, classes(types));
+			children.trim(), function, readFilter, classes(types, objects));
 	}
 
-	/** The classes of the given qualified names, each once, in the order they were named. */
-	private static List<TLClass> classes(List<String> names) {
+	/**
+	 * The classes of the given qualified names, each once, in the order they were named.
+	 *
+	 * <p>
+	 * A name is looked up in the application model, and else in the models of the given objects: a
+	 * class of a transient module, e.g. one the query created with the TL-Script function
+	 * {@code modelInstantiateModule()}, is no part of the application model.
+	 * </p>
+	 */
+	private static List<TLClass> classes(List<String> names, List<TLObject> objects) {
 		LinkedHashSet<TLClass> result = new LinkedHashSet<>();
 		for (String name : names) {
 			if (name == null || name.isBlank()) {
 				continue;
 			}
-			TLType type;
-			try {
-				type = TLModelUtil.findType(name.trim());
-			} catch (TopLogicException ex) {
-				throw new IllegalArgumentException("there is no type '" + name.trim() + "' for 'types'. Pass the"
-					+ " qualified names 'module:Type' as outlineModel or searchModel list them.", ex);
-			}
+			TLType type = findType(name.trim(), objects);
 			if (!(type instanceof TLClass tlClass)) {
 				throw new IllegalArgumentException("'" + name.trim() + "' in 'types' is no class of objects but a "
 					+ type.getModelKind().name().toLowerCase() + ".");
@@ -219,6 +225,29 @@ public final class Presentation {
 			result.add(tlClass);
 		}
 		return List.copyOf(result);
+	}
+
+	private static TLType findType(String name, List<TLObject> objects) {
+		try {
+			return TLModelUtil.findType(name);
+		} catch (TopLogicException ex) {
+			Set<TLModel> tried = new HashSet<>();
+			tried.add(ModelService.getApplicationModel());
+			for (TLObject object : objects) {
+				TLModel model = object.tType().getModel();
+				if (model == null || !tried.add(model)) {
+					continue;
+				}
+				try {
+					return TLModelUtil.findType(model, name);
+				} catch (TopLogicException notThere) {
+					// Try the model of the next object.
+				}
+			}
+			throw new IllegalArgumentException("there is no type '" + name + "' for 'types'. Pass the"
+				+ " qualified names 'module:Type' as outlineModel or searchModel list them, or the names of"
+				+ " the module the query created with modelInstantiateModule().", ex);
+		}
 	}
 
 	/**

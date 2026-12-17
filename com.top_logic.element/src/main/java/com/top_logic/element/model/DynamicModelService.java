@@ -76,6 +76,7 @@ import com.top_logic.model.config.TLModuleAnnotation;
 import com.top_logic.model.config.TypeConfig;
 import com.top_logic.model.factory.TLFactory;
 import com.top_logic.model.impl.TLModelImpl;
+import com.top_logic.model.impl.TLOverlayModel;
 import com.top_logic.model.impl.generated.TLObjectBase;
 import com.top_logic.model.impl.generated.TlModelFactory;
 import com.top_logic.model.security.ModelAccessRights;
@@ -522,6 +523,36 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 	 */
 	public static TLModel loadTransientModel(Protocol log, ModelConfig modelConfig) {
 		return loadModel(log, new TLModelImpl(), null, modelConfig);
+	}
+
+	/**
+	 * Instantiates the given {@link ModuleConfig} as transient module over the given base model.
+	 *
+	 * <p>
+	 * The module lies in a {@link TLOverlayModel} over the base model: its types may refer to the
+	 * types of the base model, but the module is not entered into the base model. In contrast to
+	 * the modules of the application model, a class without generalization does not extend
+	 * <code>tl.model:TLObject</code>, since a transient class cannot extend a persistent one.
+	 * </p>
+	 *
+	 * @param log
+	 *        The {@link Protocol} to report errors to.
+	 * @param base
+	 *        The model whose types the module may use.
+	 * @param moduleConfig
+	 *        The definition of the module.
+	 * @return The new transient module.
+	 */
+	public static TLModule loadTransientModule(Protocol log, TLModel base, ModuleConfig moduleConfig) {
+		ModelResolver resolver = new ModelResolver(log, new TLOverlayModel(base), null) {
+			@Override
+			protected void autoExtendTLObject(ModuleConfig moduleConf) {
+				// A transient class cannot extend the persistent class tl.model:TLObject.
+			}
+		};
+		TLModule result = resolver.createModule(moduleConfig);
+		resolver.complete();
+		return result;
 	}
 
 	/**

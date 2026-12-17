@@ -173,6 +173,8 @@ describe('the bands of a time', () => {
       Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0')));
     expect(entries('Minutes')).toHaveLength(60);
     expect(middle()).toEqual(['07', '05']);
+    // The base styles draw the focus ring of a band on its entry marked as the cursor.
+    expect(Array.from(container.querySelectorAll('[data-tl-state~="cursor"]')).map(element => element.textContent)).toEqual(['07', '05']);
     expect(chosen()).toEqual(['07', '05']);
     expect(band('Hours').scrollTop).toBe(7 * ENTRY_HEIGHT);
   });

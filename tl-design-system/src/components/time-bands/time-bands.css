@@ -51,7 +51,9 @@
   scroll-snap-type: y mandatory;
 }
 
+/* position: relative trägt den Fokusring des Bandes: base.css zeichnet ihn am Eintrag in der Mitte (cursor, ::after). */
 .tl-time-bands__entry {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;

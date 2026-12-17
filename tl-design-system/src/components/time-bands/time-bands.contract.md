@@ -19,6 +19,7 @@ Eine Uhrzeit, ohne Tippen gewählt: je ein senkrecht rollendes Band für Stunde,
 | `data-tl-state~="empty"` an der Wurzel | keine Uhrzeit gewählt: die Bänder stehen an der Anfangszeit, der Streifen ist nur ein Rahmen |
 | `data-tl-state~="touched"` am Band | ein Finger bewegt es: der Browser rastet ein (`scroll-snap-type`) |
 | `data-tl-state~="current"` am Eintrag | der Eintrag in der Mitte |
+| `data-tl-state~="cursor"` am Eintrag | ebenso der Eintrag in der Mitte: an ihm zeichnet `base.css` den Fokusring des Bandes |
 | `aria-selected="true"` am Eintrag | der gewählte Eintrag |
 
 ## Bedienung und Rollen

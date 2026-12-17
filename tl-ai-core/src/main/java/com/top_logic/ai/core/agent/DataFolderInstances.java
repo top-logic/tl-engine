@@ -6,7 +6,6 @@
 package com.top_logic.ai.core.agent;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -17,7 +16,9 @@ import com.top_logic.basic.FileManager;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.i18n.log.BufferingI18NLog;
+import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.sql.ConnectionPool;
@@ -78,11 +79,10 @@ public class DataFolderInstances {
 	 *
 	 * @param type
 	 *        The type whose instances are exported, including the instances of its specializations.
-	 * @return Whether the file was written.
+	 * @return Whether the file was written. A failure is reported to the user. If the content could
+	 *         not be produced, the file is unchanged.
 	 */
 	public boolean exportInstances(TLClass type) {
-		BinaryDataSource data = export(type);
-
 		File targetFile = FileManager.getInstance().getIDEFile(resource());
 		if (targetFile == null) {
 			Logger.error("No source folder to export to: " + resource(), DataFolderInstances.class);
@@ -90,9 +90,12 @@ public class DataFolderInstances {
 			return false;
 		}
 
-		try (FileOutputStream out = new FileOutputStream(targetFile)) {
-			data.deliverTo(out);
-		} catch (IOException ex) {
+		try {
+			// The content is produced completely before the file is touched, so that a failing export
+			// does not leave a truncated file.
+			BinaryData data = BinaryDataFactory.createBinaryData(StreamUtilities.readStreamContents(export(type)));
+			FileManager.getInstance().createData(resource(), data);
+		} catch (IOException | RuntimeException ex) {
 			Logger.error("Failed to export instances to: " + targetFile, ex, DataFolderInstances.class);
 			InfoService.showError(I18NConstants.EXPORT_TO_DEV_ENV_ERROR);
 			return false;

@@ -6,6 +6,11 @@
 package com.top_logic.ai.core.agent;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import junit.framework.Test;
@@ -15,14 +20,18 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.DefaultFileManager;
+import com.top_logic.basic.FileManager;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
+import com.top_logic.basic.io.binary.BinaryDataSourceProxy;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.db2.InitialDataSetup;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
@@ -54,6 +63,10 @@ import com.top_logic.util.model.ModelService;
 public class TestDataFolderInstances extends BasicTestCase {
 
 	private static final String AGENT_KIND = "tl.ai.core:Agent";
+
+	private static final String FILE_NAME = "agents.objects.xml";
+
+	private static final String OLD_CONTENT = "<objects/>";
 
 	/**
 	 * A normal export/import round-trip restores the committed values and discards runtime edits.
@@ -194,6 +207,68 @@ public class TestDataFolderInstances extends BasicTestCase {
 			findAgent("Good"));
 	}
 
+	/**
+	 * The export writes the instances to the file in the source tree.
+	 */
+	public void testExportWritesFile() throws Exception {
+		try (Transaction tx = kb().beginTransaction()) {
+			createAgent(TlAiCoreFactory.getInstance(), "Gamma", "exported description");
+			tx.commit();
+		}
+
+		String written = exportToFile(new DataFolderInstances(FILE_NAME), true);
+
+		assertTrue(written, written.contains("exported description"));
+	}
+
+	/**
+	 * An export that fails with any kind of exception reports the failure and keeps the file.
+	 */
+	public void testFailingExportKeepsFile() throws Exception {
+		for (Exception failure : List.of(new IOException("Disk failure."), new IllegalStateException("Broken."))) {
+			DataFolderInstances failing = new DataFolderInstances(FILE_NAME) {
+				@Override
+				BinaryDataSource export(TLClass type) {
+					BinaryData empty = BinaryDataFactory.createBinaryData(new byte[0]);
+					return new BinaryDataSourceProxy(empty) {
+						@Override
+						public void deliverTo(OutputStream out) throws IOException {
+							out.write('<');
+							if (failure instanceof IOException) {
+								throw (IOException) failure;
+							}
+							throw (RuntimeException) failure;
+						}
+					};
+				}
+			};
+
+			assertEquals(OLD_CONTENT, exportToFile(failing, false));
+		}
+	}
+
+	/**
+	 * Exports the agents to a source tree that contains the file already.
+	 *
+	 * @param expected
+	 *        The expected result of the export.
+	 * @return The content of the file after the export.
+	 */
+	private static String exportToFile(DataFolderInstances instances, boolean expected) throws IOException {
+		File checkout = createdCleanTestDir(TestDataFolderInstances.class.getSimpleName());
+		Path file = checkout.toPath().resolve(InitialDataSetup.DATA_PATH.substring(1) + FILE_NAME);
+		Files.createDirectories(file.getParent());
+		Files.writeString(file, OLD_CONTENT);
+
+		FileManager before = FileManager.setInstance(new DefaultFileManager(checkout));
+		try {
+			assertEquals(expected, instances.exportInstances(TlAiCoreFactory.getAgentType()));
+		} finally {
+			FileManager.setInstance(before);
+		}
+		return Files.readString(file);
+	}
+
 	private static void addAttribute(ObjectConf obj, String name, String value) {
 		AttributeValueConf attr = TypedConfiguration.newConfigItem(AttributeValueConf.class);
 		attr.setName(name);
@@ -202,7 +277,7 @@ public class TestDataFolderInstances extends BasicTestCase {
 	}
 
 	private static BinaryData exportAgents() throws Exception {
-		BinaryDataSource data = new DataFolderInstances("agents.objects.xml").export(TlAiCoreFactory.getAgentType());
+		BinaryDataSource data = new DataFolderInstances(FILE_NAME).export(TlAiCoreFactory.getAgentType());
 		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 		data.deliverTo(buffer);
 		return BinaryDataFactory.createBinaryData(buffer.toByteArray());

@@ -9,10 +9,11 @@
  * closes an open popup nor takes the focus away from the field holding it. The focus stays where it
  * is, so the user continues where they left off once the lock is lifted.</p>
  *
- * <p>While the server does not answer ({@link isDisconnectedLocked}), the overlay says so below the
- * spinner ({@link RECONNECTING_KEY}), announced to assistive technology as a status. The text is
- * loaded while the server still answers: once it does not, it cannot be asked for its
- * translation.</p>
+ * <p>While the server does not answer ({@link isDisconnectedLocked}), the overlay dims the page
+ * ({@link DISCONNECTED_CLASS}) and says so below the spinner ({@link RECONNECTING_KEY}), announced
+ * to assistive technology as a status. The text is loaded while the server still answers: once it
+ * does not, it cannot be asked for its translation. A lock held by commands alone leaves the page
+ * undimmed.</p>
  *
  * <p>The overlay is a React root of its own, wrapped like every root of the bridge (see
  * {@link wrapRoot}), so a component library drawing the spinner finds its context.</p>
@@ -31,6 +32,9 @@ const HOST_ID = 'tl-busy-host';
 
 /** Class of the overlay covering the page while it is locked. */
 const LOCK_CLASS = 'tl-busy-lock';
+
+/** Additional class of the overlay while the server does not answer: it dims the page. */
+const DISCONNECTED_CLASS = 'tl-busy-lock--disconnected';
 
 /** Class of the box holding the spinner at the centre of the overlay. */
 const INDICATOR_CLASS = 'tl-busy-lock__indicator';
@@ -58,14 +62,17 @@ const INPUT_EVENTS = ['keydown', 'keypress', 'pointerdown', 'mousedown', 'click'
 /** The element the overlay is rendered into, once {@link initBusyOverlay} ran. */
 let _host: HTMLDivElement | null = null;
 
-/** The overlay with the spinner, drawn while the page is locked, and the given message below it. */
-const BusyLock: React.FC<{ message?: string }> = ({ message }) => {
+/**
+ * The overlay with the spinner, drawn while the page is locked. While the server does not answer, it
+ * dims the page and shows the given message below the spinner.
+ */
+const BusyLock: React.FC<{ disconnected: boolean; message: string }> = ({ disconnected, message }) => {
   const Spinner = usePart('Spinner');
   return (
-    <div className={LOCK_CLASS}>
+    <div className={disconnected ? `${LOCK_CLASS} ${DISCONNECTED_CLASS}` : LOCK_CLASS}>
       <div className={INDICATOR_CLASS}>
         <Spinner />
-        {message && (
+        {disconnected && (
           <div className={MESSAGE_CLASS} role="status" aria-live="polite">
             {message}
           </div>
@@ -92,7 +99,7 @@ const BusyOverlay: React.FC = () => {
   const locked = useSyncExternalStore(subscribeBusy, isBusyLocked);
   const disconnected = useSyncExternalStore(subscribeBusy, isDisconnectedLocked);
   const message = useReconnectingMessage();
-  return locked ? <BusyLock message={disconnected ? message : undefined} /> : null;
+  return locked ? <BusyLock disconnected={disconnected} message={message} /> : null;
 };
 
 /**

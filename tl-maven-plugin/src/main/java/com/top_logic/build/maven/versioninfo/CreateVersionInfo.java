@@ -56,7 +56,8 @@ import com.top_logic.build.maven.sbom.VersionInfoWriter;
  * The overview is written in two formats: the version information the application displays, and a
  * software bill of materials (SBOM) in CycloneDX format. Both contain the Maven dependencies of the
  * application and the libraries its modules ship in addition, e.g. NPM packages, see
- * {@link SbomReader}. The bill of materials also has the dependencies between them.
+ * {@link SbomReader} (folder <code>META-INF/tl-libraries</code> of their jars). The bill of materials
+ * also has the dependencies between them.
  * </p>
  */
 @Mojo(name = "create-version-info", requiresProject = true, threadSafe = true, defaultPhase = LifecyclePhase.PREPARE_PACKAGE, requiresDependencyResolution = ResolutionScope.COMPILE_PLUS_RUNTIME, requiresDependencyCollection = ResolutionScope.COMPILE_PLUS_RUNTIME)
@@ -68,6 +69,9 @@ public class CreateVersionInfo extends AbstractMojo {
 	@Parameter(defaultValue = "${project}", readonly = true)
 	private MavenProject project;
 
+	/**
+	 * The version information in JSON format to write, which the application displays.
+	 */
 	@Parameter(defaultValue = "${project.build.directory}/version-info/license/version.json")
 	private File versionFile;
 
@@ -91,6 +95,10 @@ public class CreateVersionInfo extends AbstractMojo {
 	@Parameter(defaultValue = "${project.build.outputTimestamp}")
 	private String outputTimestamp;
 
+	/**
+	 * Comma-separated scopes of Maven dependencies that are not part of the application, e.g.
+	 * <code>test,provided</code>. By default, the dependencies of all scopes are listed.
+	 */
 	@Parameter(defaultValue = "")
 	private String excludedScopes;
 
@@ -100,6 +108,10 @@ public class CreateVersionInfo extends AbstractMojo {
 	@Parameter(defaultValue = "${project.remoteArtifactRepositories}", readonly = true, required = true)
 	private List<ArtifactRepository> pomRemoteRepositories;
 
+	/**
+	 * Identification of the build (e.g. its number) that is noted in the version information in addition
+	 * to the version. By default, there is none.
+	 */
 	@Parameter
 	private String buildQualifier;
 

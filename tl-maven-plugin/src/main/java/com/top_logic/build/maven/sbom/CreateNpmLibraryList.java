@@ -19,7 +19,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 
 /**
  * Maven goal that writes the list of the NPM packages a module ships to the folder
- * {@link SbomReader#SBOM_FOLDER} of its classes directory.
+ * <code>META-INF/tl-libraries</code> of its classes directory.
  *
  * <p>
  * An application containing the module shows the packages in its version information, see the goal

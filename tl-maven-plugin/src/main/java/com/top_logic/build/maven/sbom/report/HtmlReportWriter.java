@@ -287,7 +287,7 @@ public class HtmlReportWriter {
 	private void writeChanges() throws XMLStreamException {
 		section("changes", "Changes" + (_changes == null ? "" : " (" + _changes.size() + ")"));
 		if (_changes == null) {
-			paragraph("No earlier bill of materials was given to compare with.");
+			paragraph("There is no earlier bill of materials to compare with.");
 		} else if (_changes.isEmpty()) {
 			paragraph("There are no changes.");
 		} else {

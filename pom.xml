@@ -73,6 +73,20 @@
 			javadoc-local: Module-local JavaDoc build with -Dtl.javadoc.aggregate=false.
 		-->
 		<tl.ci.features>scripted-shards,db-workers,javadoc-local</tl.ci.features>
+
+		<!--
+			Comma-separated modules of the engine that are not part of any delivery: the tools of the build, the
+			servers for development and tests, the tests, the demo applications, and the module publishing the
+			dependency report. The format is that of the parameter undeliveredModules of the goal dependency-report
+			of the tl-maven-plugin. An application names its own modules in that parameter.
+		-->
+		<tl.engine.undeliveredModules>
+			tl-maven-plugin, tl-build-doclet, tl-build-processor, tl-archetype-*,
+			tl-ide-jetty, tl-kafka-server,
+			test-*, ext-com-meterware-httpunit, tl-ai-eval,
+			tl-demo, tl-demo-*, tl-ai-demo, tl-kafka-demo,
+			tl-dependency-report
+		</tl.engine.undeliveredModules>
 	</properties>
 
 	<modules>
@@ -277,6 +291,22 @@
 					<tagNameFormat>TL_@{project.version}</tagNameFormat>
 					<preparationGoals>clean install</preparationGoals>
 				</configuration>
+				<executions>
+					<execution>
+						<id>default-cli</id>
+						<!-- An application has no module tl-dependency-report. -->
+						<inherited>false</inherited>
+						<configuration>
+							<!--
+								Publishes the dependency report of the release, see the module tl-dependency-report. The
+								report is also created in release:prepare: an error there stops the release before
+								anything is tagged or deployed.
+							-->
+							<preparationProfiles>dependency-report</preparationProfiles>
+							<releaseProfiles>dependency-report</releaseProfiles>
+						</configuration>
+					</execution>
+				</executions>
 			</plugin>
 			
 			<plugin>
@@ -730,31 +760,15 @@
 							directory with:
 
 							mvn com.top-logic:tl-maven-plugin:dependency-report
+
+							The module tl-dependency-report publishes it with a release.
 						-->
 						<execution>
 							<id>default-cli</id>
 							<!-- The modules listed are the ones of the engine, an application names its own. -->
 							<inherited>false</inherited>
 							<configuration>
-								<undeliveredModules>
-									<!-- Tools of the build -->
-									<undeliveredModule>tl-maven-plugin</undeliveredModule>
-									<undeliveredModule>tl-build-doclet</undeliveredModule>
-									<undeliveredModule>tl-build-processor</undeliveredModule>
-									<undeliveredModule>tl-archetype-*</undeliveredModule>
-									<!-- Servers for development and tests -->
-									<undeliveredModule>tl-ide-jetty</undeliveredModule>
-									<undeliveredModule>tl-kafka-server</undeliveredModule>
-									<!-- Tests -->
-									<undeliveredModule>test-*</undeliveredModule>
-									<undeliveredModule>ext-com-meterware-httpunit</undeliveredModule>
-									<undeliveredModule>tl-ai-eval</undeliveredModule>
-									<!-- Demo applications -->
-									<undeliveredModule>tl-demo</undeliveredModule>
-									<undeliveredModule>tl-demo-*</undeliveredModule>
-									<undeliveredModule>tl-ai-demo</undeliveredModule>
-									<undeliveredModule>tl-kafka-demo</undeliveredModule>
-								</undeliveredModules>
+								<undeliveredModules>${tl.engine.undeliveredModules}</undeliveredModules>
 							</configuration>
 						</execution>
 					</executions>

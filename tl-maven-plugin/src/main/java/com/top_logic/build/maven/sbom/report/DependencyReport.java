@@ -328,6 +328,13 @@ public class DependencyReport {
 	}
 
 	/**
+	 * Adds something to {@link #getProblems()}.
+	 */
+	public void addProblem(Problem problem) {
+		_problems.add(problem);
+	}
+
+	/**
 	 * What makes this report incomplete.
 	 */
 	public List<Problem> getProblems() {

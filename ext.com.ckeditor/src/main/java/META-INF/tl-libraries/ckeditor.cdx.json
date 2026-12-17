@@ -185,7 +185,8 @@
           "licenses": [
             {
               "license": {
-                "name": "SIL"
+                "id": "OFL-1.1",
+                "url": "http://scripts.sil.org/OFL"
               }
             }
           ],
@@ -200,7 +201,7 @@
           "properties": [
             {
               "name": "toplogic:undetermined",
-              "value": "Version: not named in samples/toolbarconfigurator/font. Version of the license: LICENSE.txt in the same folder only says \"SIL\"."
+              "value": "Version: not named in samples/toolbarconfigurator/font. LICENSE.txt in the same folder names the license \"SIL\", which the README of Font Awesome 3 specifies as the SIL Open Font License at http://scripts.sil.org/OFL."
             }
           ]
         },

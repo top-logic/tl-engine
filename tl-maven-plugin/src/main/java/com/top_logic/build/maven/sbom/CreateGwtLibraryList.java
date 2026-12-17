@@ -40,7 +40,7 @@ import org.cyclonedx.model.Property;
 
 /**
  * Maven goal that writes the list of the libraries contained in the scripts the GWT compiler has
- * created from the Java code of a module to the folder {@link SbomReader#SBOM_FOLDER} of its classes
+ * created from the Java code of a module to the folder <code>META-INF/tl-libraries</code> of its classes
  * directory.
  *
  * <p>

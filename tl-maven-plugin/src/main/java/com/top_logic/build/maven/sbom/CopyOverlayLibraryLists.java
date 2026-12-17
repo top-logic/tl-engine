@@ -27,7 +27,7 @@ import org.eclipse.aether.resolution.ArtifactResolutionException;
 
 /**
  * Maven goal for a module that packs the web fragments of other modules as overlays into its own one:
- * copies the lists of the libraries these modules ship to the folder {@link SbomReader#SBOM_FOLDER} of
+ * copies the lists of the libraries these modules ship to the folder <code>META-INF/tl-libraries</code> of
  * its classes directory.
  *
  * <p>

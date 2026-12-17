@@ -208,6 +208,9 @@
 		<module>../tl-ai-demo</module>
 		<module>../com.top_logic.kafka.demo</module>
 		<module>../test.com.top_logic.kafka.demo</module>
+
+		<!-- The dependency report of a release, the last module to build -->
+		<module>../tl-dependency-report</module>
 	</modules>
 
 	<build>

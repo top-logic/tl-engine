@@ -122,10 +122,13 @@ public class ProjectAnalyzer {
 	/**
 	 * Analyzes the modules of the build.
 	 *
+	 * @param reporting
+	 *        The module that only exists to create the report, <code>null</code> if there is none. It is
+	 *        listed as module, but what it requires is left out.
 	 * @param normalizer
 	 *        Adjustment of the licenses.
 	 */
-	public DependencyReport analyze(ModuleClassifier classifier, LicenseNormalizer normalizer,
+	public DependencyReport analyze(MavenProject reporting, ModuleClassifier classifier, LicenseNormalizer normalizer,
 			LicenseCategories categories) {
 		MavenProject root = _session.getTopLevelProject();
 		List<MavenProject> projects = _session.getProjects();
@@ -148,9 +151,10 @@ public class ProjectAnalyzer {
 
 		Map<Library, ProjectModule> modules = new IdentityHashMap<>();
 		_modules.forEach(module -> modules.put(module.library(), module));
+		List<MavenProject> analyzed = projects.stream().filter(project -> project != reporting).toList();
 		int count = 0;
-		for (MavenProject project : projects) {
-			_log.info("Analyzing module " + project.getArtifactId() + " [" + ++count + "/" + projects.size() + "]");
+		for (MavenProject project : analyzed) {
+			_log.info("Analyzing module " + project.getArtifactId() + " [" + ++count + "/" + analyzed.size() + "]");
 			analyze(project, modules.get(_libraries.get(project)));
 		}
 		_log.info("Analyzing " + _buildArtifacts.size() + " Maven plugins and other artifacts of the build.");

@@ -55,6 +55,22 @@
 		<license id="BSD-2-Clause"/>
 	</library>
 
+	<!--
+		The POM names "GWT Terms" with the comment "GWT itself is Apache 2.0 licensed, but contains some elements
+		with different licenses". https://www.gwtproject.org/terms.html: "The GWT software and sample code developed
+		by Google is licensed under the Apache License, v. 2.0." The elements with different licenses listed there
+		(e.g. Rhino, Eclipse JDT, Protocol Buffers) are parts of the compiler and the development tools in gwt-dev.
+		The compiled scripts do not contain them: the headers of all source files of gwt-user and gwt-dev named in
+		the symbol maps of the engine's scripts are those of the Apache license (checked with 2.13.1), and the
+		file COPYING in the packages of gwt-user is its text.
+	-->
+	<library purl="pkg:maven/org.gwtproject/gwt-user">
+		<license id="Apache-2.0" url="https://www.apache.org/licenses/LICENSE-2.0"/>
+	</library>
+	<library purl="pkg:maven/org.gwtproject/gwt-dev">
+		<license id="Apache-2.0" url="https://www.apache.org/licenses/LICENSE-2.0"/>
+	</library>
+
 	<!-- License address in the POM: http://www.creativecommons.org/publicdomain/zero/1.0/. The name is "CC0 Universal". -->
 	<library purl="pkg:maven/com.github.peteroupc/datautilities">
 		<license id="CC0-1.0" url="http://www.creativecommons.org/publicdomain/zero/1.0/"/>

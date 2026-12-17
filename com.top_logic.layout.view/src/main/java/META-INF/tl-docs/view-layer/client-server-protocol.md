@@ -38,12 +38,15 @@ heartbeat (so the client knows the stream arrives), and the events that were wai
 connection.
 
 Every event is a msgbuf message of `sse.proto` (`com.top_logic.layout.react.protocol`), written as
-JSON `[typeCode, {fields}]` in one `data:` line, numbered by the SSE `id`:
+JSON `[typeCode, {fields}]`. The events waiting when the queue writes - all an interaction produced -
+go out as one message: one `data:` line holding the event, or the array of the events if there are
+several, numbered by the SSE `id` of the last one. The client dispatches the events of a message in
+one task, so that React renders what they change once.
 
 | Event | Effect on the client |
 |---|---|
 | `StateEvent` | replaces the state of the control `controlId` |
-| `PatchEvent` | merges a JSON Merge Patch (RFC 7396) into the state of the control `controlId` - what `putState` produces |
+| `PatchEvent` | replaces the top-level entries it names in the state of the control `controlId` - what `putState` produces |
 | `ContentReplacement`, `ElementReplacement`, `PropertyUpdate`, `CssClassUpdate`, `FragmentInsertion`, `RangeReplacement`, `JSSnipplet`, `FunctionCall` | DOM updates of classic (non-React) controls in the same window, see below |
 | `RouteChangeEvent`, `RouteResumeEvent` | updates the address bar, resumes a history move refused over unsaved changes |
 | `PageNavigationEvent` | leaves the page: reload it, or load another address (login, logout) |
@@ -59,7 +62,15 @@ seconds makes the client poll instead (see [below](#when-the-stream-does-not-arr
 
 **What a control sends.** `putState(key, value)` of a control that has been rendered and is attached
 sends a `PatchEvent`; before the first rendering it only fills the initial state.
-`beginUpdate()` / `commitUpdate(token)` collect several `putState` calls into one patch.
+`beginUpdate()` / `commitUpdate(token)` collect several `putState` calls into one patch. The queue
+merges a patch into one of the same control that is still waiting, so a control receives one patch
+per interaction, however often it changed; a `StateEvent` of the control ends the merging. A value
+that describes a change rather than a state is sent with `sendTransientState(key, value)`, whose
+patch is never merged.
+`putStateIfChanged(key, value)` sends nothing where the state already holds an equal value: for a
+value only the server sets (whether a control is hidden, the message a field shows), so that a
+control recomputing its whole display does not make the client render it again for nothing - not
+for a value the client changes itself, such as the value of an input.
 `updateStateSilently(...)` records a change without an event, for a value the client sent itself
 (echoing a typed value back would overwrite newer keystrokes); when the same handler runs from a
 script replay, the framework resends the state after the command.

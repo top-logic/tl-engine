@@ -5,15 +5,19 @@
  */
 package com.top_logic.ai.core.message;
 
+import java.util.regex.Pattern;
+
 import com.top_logic.basic.io.Content;
 
 /**
- * The file names of attachments in a message.
+ * The file names of attachments in a message, and how they are written for the model.
  *
  * @see PdfContent#name()
  * @see ImageContent#name()
  */
-final class AttachmentNames {
+public final class AttachmentNames {
+
+	private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
 	private AttachmentNames() {
 		// Static utility.
@@ -25,5 +29,26 @@ final class AttachmentNames {
 	 */
 	static String knownOrNull(String name) {
 		return name == null || name.isBlank() || Content.NO_NAME.equals(name) ? null : name;
+	}
+
+	/**
+	 * The line that tells the model the file name of the attachment following it.
+	 *
+	 * @param name
+	 *        The file name, written {@link #quoted(String) quoted}; must not be <code>null</code>.
+	 */
+	public static String line(String name) {
+		return "Attachment " + quoted(name) + ":";
+	}
+
+	/**
+	 * The given file name in double quotes, on one line: a line break in it becomes a space, a double
+	 * quote a single one.
+	 *
+	 * @param name
+	 *        The file name; must not be <code>null</code>.
+	 */
+	public static String quoted(String name) {
+		return '"' + LINE_BREAK.matcher(name).replaceAll(" ").replace('"', '\'') + '"';
 	}
 }

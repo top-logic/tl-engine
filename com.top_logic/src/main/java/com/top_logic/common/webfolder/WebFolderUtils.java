@@ -62,11 +62,15 @@ public class WebFolderUtils {
 	 *        Must not be <code>null</code>.
 	 * @param aModel
 	 *        the changed model. In case it is neither a {@link WebFolder} nor a
-	 *        {@link Document} nothing happens.
+	 *        {@link Document} nothing happens. A deleted {@link DocumentVersion} is ignored: it is
+	 *        only deleted together with its {@link Document}, which is reported on its own.
 	 */
 	public static void updateWebfolder(FormHandler form, Object aModel) {
-		if (aModel instanceof DocumentVersion) {
-			aModel = WrapperHistoryUtils.getCurrent(((DocumentVersion) aModel).getDocument());
+		if (aModel instanceof DocumentVersion version) {
+			if (!version.tValid()) {
+				return;
+			}
+			aModel = WrapperHistoryUtils.getCurrent(version.getDocument());
 		}
 		if ((aModel instanceof WebFolder) || (aModel instanceof Document)) {
 			if (form.hasFormContext()) {

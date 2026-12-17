@@ -2385,6 +2385,60 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 			eval("structType('foo', 'bar').newStruct(42.0, 'Hello')"));
 	}
 
+	public void testStructTypeFromKeyList() throws ParseException {
+		assertEquals(
+			new MapBuilder<>().put("foo", 42.0).put("bar", "Hello").toMap(),
+			eval("structType(list('foo', 'bar')).newStruct(42.0, 'Hello')"));
+		assertEquals(
+			new MapBuilder<>().put("foo", 42.0).put("bar", "Hello").toMap(),
+			eval("structType(list('foo', 'bar')).newStruct(list(42.0, 'Hello'))"));
+		assertEquals(
+			List.of("foo", "bar", "baz"),
+			eval("structType(list('foo', list('bar', 'baz')).flatten())"
+				+ ".newStruct(list(1, 2, 3)).keySet().toList()"));
+	}
+
+	public void testStructTypeFromKeyListSingleKey() throws ParseException {
+		assertEquals(
+			new MapBuilder<>().put("foo", 42.0).toMap(),
+			eval("structType(list('foo')).newStruct(list(42.0))"));
+		assertEquals(
+			new MapBuilder<>().put("foo", List.of(42.0)).toMap(),
+			eval("structType(list('foo')).newStruct(list(list(42.0)))"));
+	}
+
+	public void testStructTypeSetIsSingleKey() throws ParseException {
+		assertEquals(
+			new MapBuilder<>().put(Set.of("foo", "bar"), 42.0).toMap(),
+			eval("structType(list('foo', 'bar').toSet()).newStruct(42.0)"));
+	}
+
+	public void testStructTypeWithKeyArgumentsKeepsListValue() throws ParseException {
+		assertEquals(
+			new MapBuilder<>().put("foo", List.of(1.0, 2.0)).toMap(),
+			eval("structType('foo').newStruct(list(1.0, 2.0))"));
+	}
+
+	public void testStructTypeFromKeyListDuplicateKeys() throws ParseException {
+		try {
+			eval("structType(list('foo', 'bar', 'foo'))");
+			fail("Error expected.");
+		} catch (TopLogicException ex) {
+			assertContains("duplicated", ex.getMessage());
+		}
+	}
+
+	public void testStructTypeFromKeyListValueCountMismatch() throws ParseException {
+		try {
+			eval("structType(list('foo', 'bar')).newStruct(list(1, 2, 3))");
+			fail("Error expected.");
+		} catch (TopLogicException ex) {
+			assertEquals(
+				com.top_logic.model.search.expr.config.operations.struct.I18NConstants.ERROR_ARGUMENT_COUNT_MISMATCH__EXPECTED_ACTUAL_EXPR,
+				ex.getErrorKey().plain());
+		}
+	}
+
 	public void testMapLiteral() throws ParseException {
 		assertEquals(
 			new MapBuilder<>().put("foo", 42.0).put("bar", "Hello").toMap(),

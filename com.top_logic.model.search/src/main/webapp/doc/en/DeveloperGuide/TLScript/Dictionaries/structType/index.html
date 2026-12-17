@@ -1,6 +1,8 @@
 <h2>Syntax</h2>
 <pre>	<code>structType($key1, $key2, ..., $keyN)</code>
 </pre>
+<pre>	<code>structType($keys)</code>
+</pre>
 <h2>Description</h2>
 <p>A dictionary type creates dictionaries with predefined keys. A dictionary type can be used to create multiple dictionaries with the same keys but different values (see <a class="tlObject" data-custom="true" href="?page=newStruct&amp;uuid=50d6882e-2264-4047-bdf8-1a428e3acc1f">Dictionary creation</a>).</p>
 <p>The following expressions are equivalent:</p>
@@ -11,6 +13,7 @@
   "two": 2,
   "three": 3
 }</code></pre>
+<p>If the only argument is a list, its elements are the keys, in the order of the list. This way, a script can create a dictionary type whose keys are only known at runtime. A set is not unpacked, since its order is not defined: it is a single key. The values of a dictionary created from such a type can be given as a list as well (see <a class="tlObject" data-custom="true" href="?page=newStruct&amp;uuid=50d6882e-2264-4047-bdf8-1a428e3acc1f">Dictionary creation</a>).</p>
 <h2>Parameter</h2>
 <table class="tlDocTable">
  <thead>
@@ -26,7 +29,7 @@
   <tr>
    <td>key</td>
    <td>Number/string/boolean/business object/set</td>
-   <td>A key of the dictionary.</td>
+   <td>A key of the dictionary. A list as the only argument gives the keys as its elements.</td>
    <td>yes</td>
    <td></td>
   </tr>
@@ -46,3 +49,12 @@
 </pre>
 <p><span style="color:#3498db"><strong>Output:</strong></span> Hallo</p>
 <p>Generates dictionaries for the different translations.</p>
+<h3>Keys from a list</h3>
+<pre>	<code>{
+  keys = list("name", "size");
+  type = structType($keys);
+  $type.newStruct(list("Hello", 5));
+}</code>
+</pre>
+<p><span style="color:#3498db"><strong>Output:</strong></span> A dictionary with the key <code class="hljs inlineCode">"name"</code> for the value <code class="hljs inlineCode">"Hello"</code> and the key <code class="hljs inlineCode">"size"</code> for the value <code class="hljs inlineCode">5</code>.</p>
+<p>The keys are given as a list, which can be computed at runtime.</p>

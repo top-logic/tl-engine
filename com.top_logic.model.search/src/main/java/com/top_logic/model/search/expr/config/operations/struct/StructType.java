@@ -28,8 +28,10 @@ public class StructType extends AbstractList<Object> {
 
 	private final Map<Object, Integer> _index;
 
+	private final boolean _fromList;
+
 	/**
-	 * Creates a {@link StructType}.
+	 * Creates a {@link StructType} from keys given as separate arguments.
 	 * 
 	 * @param expr
 	 *        The expression defining this type (for error reporting only).
@@ -37,8 +39,35 @@ public class StructType extends AbstractList<Object> {
 	 *        The names of the properties.
 	 */
 	public StructType(SearchExpression expr, Object[] keys) {
+		this(expr, keys, false);
+	}
+
+	/**
+	 * Creates a {@link StructType}.
+	 * 
+	 * @param expr
+	 *        The expression defining this type (for error reporting only).
+	 * @param keys
+	 *        The names of the properties.
+	 * @param fromList
+	 *        Whether the keys were given as a single list, see {@link #isFromList()}.
+	 */
+	public StructType(SearchExpression expr, Object[] keys, boolean fromList) {
 		_keys = keys;
 		_index = createIndex(expr, keys);
+		_fromList = fromList;
+	}
+
+	/**
+	 * Whether the keys of this type were given as a single list.
+	 * 
+	 * <p>
+	 * The number of keys of such a type is only known at runtime, so {@link NewStruct} accepts the
+	 * values of its instances as a single list as well.
+	 * </p>
+	 */
+	public boolean isFromList() {
+		return _fromList;
 	}
 
 	private static Map<Object, Integer> createIndex(SearchExpression expr, Object[] keys) {

@@ -29,11 +29,11 @@ public class TestHistoryDigest extends TestCase {
 	private static final String PDF_TYPE = "application/pdf";
 
 	/** The {@link HistoryDigest#recorded(String) recorded} digest of a conversation with nameless attachments. */
-	private static final String NAMELESS_RECORDED = 
+	private static final String NAMELESS_RECORDED =
 		"3cfa444fae97de8503d3cdb6c70347651886f463f3f212d55ea0ce8dc5cdec7e";
 
 	/** The {@link HistoryDigest#sent(String) sent} digest of a conversation with nameless attachments. */
-	private static final String NAMELESS_SENT = 
+	private static final String NAMELESS_SENT =
 		"3ddd6cf11978e77e3eede8141e2279607f727b1000b758686042ff920531eb81";
 
 	/** Stored digests of conversations whose attachments have no name stay valid. */

@@ -402,6 +402,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * content type is refused, naming it: no model provider can carry it.
 	 * </p>
 	 *
+	 * <p>
+	 * The model is told the name of the binary data of an image or a PDF document, so that the text
+	 * of a message can refer to a file by its name.
+	 * </p>
+	 *
 	 * @param messages
 	 *        A list of messages. Each message can be:
 	 *        <ul>
@@ -728,7 +733,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @param agentName
 	 *        The agent name as configured in the knowledge base.
 	 * @param userMessage
-	 *        The user message to send to the agent.
+	 *        The user message to send to the agent: a text, binary data, or a list of both, as in
+	 *        {@link #chat(List, String, Object, Collection)}.
 	 * @param subject
 	 *        The object the run is about; optional. Without Read on it, the run has no subject.
 	 * @return The agent's final text response.
@@ -844,7 +850,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @param agentName
 	 *        The agent name as configured in the knowledge base.
 	 * @param userMessage
-	 *        The user message to send to the agent.
+	 *        The user message to send to the agent: a text, binary data, or a list of both, as in
+	 *        {@link #chat(List, String, Object, Collection)}.
 	 * @param subject
 	 *        The object the run is about; optional. Without Read on it, the run has no subject.
 	 * @return The session's persistent id as a {@link String} handle to poll for status and result.
@@ -2151,8 +2158,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * Only what a provider request builder can actually carry is accepted: text is inlined, an image
 	 * becomes an {@link ImageContent} data URI and a PDF a {@link PdfContent}, both with the
-	 * {@link BinaryDataSource#getName() name} of the data. Every other content
-	 * type is refused with an {@link IllegalArgumentException} naming it. It has nowhere to go - the
+	 * {@link BinaryDataSource#getName() name} of the data. Every other content type is refused with
+	 * an {@link IllegalArgumentException} naming it. It has nowhere to go - the
 	 * four builders (Anthropic, Bedrock, Chat Completions, OpenAI Responses) each render exactly
 	 * {@link TextContent}, {@link ImageContent} and {@link PdfContent} and silently drop anything
 	 * else - so encoding it as base64 inside a text block only hands the model an unreadable blob,

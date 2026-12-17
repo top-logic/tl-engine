@@ -237,7 +237,7 @@ new BackendFeatures(false, false, false, false, false, false,
 </config>
 ```
 
-A type the language model cannot read, allowed there, reaches the model as a placeholder naming the file, not as its content (`ChatProcessor.toContentPart`).
+The model receives a PDF or an image together with its file name ([file names of attachments](doc:ai/providers#file-names-of-attachments)). A type the language model cannot read, allowed there, reaches the model as a placeholder naming the file, not as its content (`ChatProcessor.toContentPart`).
 
 The limits are not configured on the element: they belong to whoever answers the chat. `ConversationBackendService.attachmentPolicy(...)` is the one place that answers which policy applies - the backend's for a conversation a backend answers, the configured one otherwise.
 

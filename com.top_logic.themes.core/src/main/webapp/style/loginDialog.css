@@ -26,6 +26,28 @@
 	}
 }
 
+.loginDialog .loginMethods {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing-02);
+	margin-top: var(--spacing-03);
+}
+
+/* A long label wraps instead of leaving the dialog. */
+.loginDialog .loginMethods .cButton.tl-cmd-button {
+	box-sizing: border-box;
+	height: auto;
+	min-height: 2rem; /* The height of a button with a label of one line. */
+	padding-block: var(--spacing-01);
+}
+
+.loginDialog .loginMethods .tlButtonLabel {
+	margin: 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	text-align: center;
+}
+
 .loginDialog .tlLink {
 	margin: 1rem;
 	font-family: 'Inter-Regular';

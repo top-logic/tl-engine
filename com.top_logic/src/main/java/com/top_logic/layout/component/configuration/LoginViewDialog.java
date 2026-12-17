@@ -15,6 +15,8 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import com.top_logic.base.accesscontrol.ApplicationPages;
+import com.top_logic.base.accesscontrol.ExternalLoginFailure;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.Login.AccountLockedException;
 import com.top_logic.base.accesscontrol.Login.InMaintenanceModeException;
@@ -22,8 +24,11 @@ import com.top_logic.base.accesscontrol.Login.LoginHookFailedException;
 import com.top_logic.base.accesscontrol.LoginFailuresModule;
 import com.top_logic.base.accesscontrol.RetryDeniedException;
 import com.top_logic.base.accesscontrol.SessionService;
+import com.top_logic.base.accesscontrol.loginmethod.LoginMethod;
+import com.top_logic.base.accesscontrol.loginmethod.LoginMethods;
 import com.top_logic.base.administration.MaintenanceWindowManager;
 import com.top_logic.base.security.util.Password;
+import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -39,12 +44,16 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.CommandModel;
+import com.top_logic.layout.basic.DefaultDisplayContext;
+import com.top_logic.layout.form.model.CommandField;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.PasswordField;
 import com.top_logic.layout.form.model.StringField;
+import com.top_logic.layout.form.template.ControlProvider;
 import com.top_logic.layout.messagebox.AbstractTemplateDialog;
 import com.top_logic.layout.messagebox.MessageBox;
+import com.top_logic.layout.provider.ButtonComponentButtonsControlProvider;
 import com.top_logic.layout.structure.DialogModel;
 import com.top_logic.layout.toolbar.ToolBar;
 import com.top_logic.mig.html.HTMLConstants;
@@ -57,6 +66,14 @@ import com.top_logic.util.license.LicenseTool;
 /**
  * Dialog to login a user.
  * 
+ * <p>
+ * Below the fields for name and password, the dialog offers a button for each external login method
+ * that is available when the dialog is created, see {@link LoginMethods#all()}. The button ends the
+ * current (anonymous) session and sends the browser to the external login, which returns to the
+ * {@link #setReturnTo(String) page given to the dialog}. The {@link ExternalLoginFailure reason of a
+ * rejected external login} is shown by the first dialog opened afterwards.
+ * </p>
+ * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 public class LoginViewDialog extends AbstractTemplateDialog {
@@ -64,6 +81,21 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 	private static final String USERNAME_FIELD = "username";
 
 	private static final String PASSWORD_FIELD = "password";
+
+	/**
+	 * Prefix of the names of the {@link CommandField}s starting an external login, followed by the
+	 * index of the login method.
+	 */
+	private static final String LOGIN_METHOD_FIELD_PREFIX = "loginMethod";
+
+	private final List<LoginMethod> _loginMethods;
+
+	private String _returnTo = ApplicationPages.getInstance().getLayoutServletPath();
+
+	/**
+	 * The reason of a rejected external login to show, <code>null</code> if there is none.
+	 */
+	private ResKey _externalLoginFailure;
 
 	/**
 	 * Static configuration for {@link LoginViewDialog}.
@@ -81,7 +113,25 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 	 * Creates a new {@link LoginViewDialog} with default values.
 	 */
 	public LoginViewDialog() {
-		this(I18NConstants.LOGIN, Icons.LOGIN_DIALOG_WIDTH.get(), Icons.LOGIN_DIALOG_HEIGHT.get());
+		this(LoginMethods.all());
+	}
+
+	private LoginViewDialog(List<LoginMethod> loginMethods) {
+		super(I18NConstants.LOGIN, Icons.LOGIN_DIALOG_WIDTH.get(), dialogHeight(loginMethods.size()));
+		_loginMethods = loginMethods;
+		initToolbarCommands();
+	}
+
+	/**
+	 * The height of the dialog with the given number of buttons for external login methods.
+	 */
+	private static DisplayDimension dialogHeight(int loginMethodCount) {
+		DisplayDimension height = Icons.LOGIN_DIALOG_HEIGHT.get();
+		DisplayDimension buttonHeight = com.top_logic.layout.Icons.BUTTON_COMP_HEIGHT.get();
+		if (height == null || buttonHeight == null || buttonHeight.getUnit() != height.getUnit()) {
+			return height;
+		}
+		return DisplayDimension.dim(height.getValue() + loginMethodCount * buttonHeight.getValue(), height.getUnit());
 	}
 
 	/**
@@ -89,6 +139,7 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 	 */
 	public LoginViewDialog(DialogModel dialogModel) {
 		super(dialogModel);
+		_loginMethods = LoginMethods.all();
 		initToolbarCommands();
 	}
 
@@ -97,7 +148,24 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 	 */
 	public LoginViewDialog(ResKey dialogTitle, DisplayDimension width, DisplayDimension height) {
 		super(dialogTitle, width, height);
+		_loginMethods = LoginMethods.all();
 		initToolbarCommands();
+	}
+
+	/**
+	 * Sets the page to which an external login started from this dialog returns.
+	 * 
+	 * <p>
+	 * By default the {@link com.top_logic.base.accesscontrol.ApplicationPages.Config#getLayoutServletPath()
+	 * layout servlet} without parameters.
+	 * </p>
+	 * 
+	 * @param returnTo
+	 *        An encoded URL relative to the context, see
+	 *        {@link LoginMethod#getInitiationUrl(String, String)}.
+	 */
+	public void setReturnTo(String returnTo) {
+		_returnTo = returnTo;
 	}
 
 	private void initToolbarCommands() {
@@ -109,6 +177,19 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 		DialogModel dialogModel = getDialogModel();
 		ToolBar toolbar = dialogModel.getToolbar();
 		toolbar.defineGroup(CommandHandlerFactory.ADDITIONAL_GROUP).addButtons(commands);
+	}
+
+	@Override
+	protected HTMLFragment createView() {
+		// The dialog keeps the message, so that it is shown as long as the dialog is open.
+		_externalLoginFailure = ExternalLoginFailure
+			.take(DefaultDisplayContext.getDisplayContext().asRequest().getSession(false));
+		return super.createView();
+	}
+
+	@Override
+	protected ControlProvider getControlProvider() {
+		return ButtonComponentButtonsControlProvider.INSTANCE;
 	}
 
 	@Override
@@ -127,7 +208,19 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 		contents.add(css("loginContainer"));
 		contents.add(fieldBox(USERNAME_FIELD));
 		contents.add(fieldBox(PASSWORD_FIELD));
+		if (!_loginMethods.isEmpty()) {
+			contents.add(loginMethodsTemplate());
+		}
 		contents.add(htmlTemplate(this::writeLink));
+		return div(contents);
+	}
+
+	private HTMLTemplateFragment loginMethodsTemplate() {
+		List<HTMLTemplateFragment> contents = new ArrayList<>();
+		contents.add(css("loginMethods"));
+		for (int n = 0; n < _loginMethods.size(); n++) {
+			contents.add(member(LOGIN_METHOD_FIELD_PREFIX + n));
+		}
 		return div(contents);
 	}
 
@@ -173,16 +266,21 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 					message = null;
 					break;
 			}
-			if (message != null) {
-				out.beginTag(HTMLConstants.DIV);
-				out.writeText(context.getResources().getString(message));
-				out.endTag(HTMLConstants.DIV);
-			}
-
+			writeMessage(context, out, message);
+			writeMessage(context, out, _externalLoginFailure);
 		}
 		HTMLUtil.endDiv(out);
 
 	}
+
+	private static void writeMessage(DisplayContext context, TagWriter out, ResKey message) throws IOException {
+		if (message != null) {
+			out.beginTag(HTMLConstants.DIV);
+			out.writeText(context.getResources().getString(message));
+			out.endTag(HTMLConstants.DIV);
+		}
+	}
+
 	@Override
 	protected void fillFormContext(FormContext context) {
 		StringField userField = FormFactory.newStringField(USERNAME_FIELD, FormFactory.MANDATORY,
@@ -195,6 +293,32 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 		passwordField.setLabel(I18NConstants.LOGIN_DIALOG_PASSWORD_FIELD);
 		passwordField.setTransient(true);
 		context.addMember(passwordField);
+
+		for (int n = 0; n < _loginMethods.size(); n++) {
+			LoginMethod method = _loginMethods.get(n);
+			Command startLogin = ctx -> startExternalLogin(ctx, method);
+			CommandField button = FormFactory.newCommandField(LOGIN_METHOD_FIELD_PREFIX + n, startLogin);
+			button.setLabel(method.getLabel());
+			button.setImage(method.getIcon());
+			context.addMember(button);
+		}
+	}
+
+	/**
+	 * Ends the current (anonymous) session and sends the browser to the given external login.
+	 * 
+	 * <p>
+	 * A login within the current session would only exchange its user and keep the user interface
+	 * that has been built for the anonymous user. Navigating back from the external login opens the
+	 * {@link #setReturnTo(String) page to return to} in a session of its own.
+	 * </p>
+	 */
+	private HandlerResult startExternalLogin(DisplayContext context, LoginMethod method) {
+		// The login applies to the whole session created when the browser returns.
+		String loginUrl = method.getInitiationUrl(_returnTo, null);
+		MainLayout.addFullRedirect(context, loginUrl, context.getContextPath() + _returnTo);
+		SessionService.getInstance().invalidateSession(context.asRequest().getSession());
+		return HandlerResult.DEFAULT_RESULT;
 	}
 
 	@Override

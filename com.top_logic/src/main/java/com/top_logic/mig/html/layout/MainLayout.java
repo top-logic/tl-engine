@@ -77,6 +77,7 @@ import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.StopWatch;
 import com.top_logic.basic.version.Version;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.event.infoservice.InfoServiceXMLStringConverter;
@@ -382,10 +383,14 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
 	private static final String LAYOUT_BASE_DIR_DEFAULT = "/WEB-INF/layouts";
 
 	/**
-	 * js variable which is set in {@link #createFullReload()} to avoid executing "notify unload" command
-	 * if the new loading is triggered by server
+	 * js variable which is set in {@link #createFullReload()} and
+	 * {@link #createFullRedirect(String, String)} to avoid executing "notify unload" command if the new
+	 * loading is triggered by server
 	 */
 	private static final String SKIP_NOTIFY_UNLOAD_JS_VARIABLE = "services.ajax.skipNotifyUnload";
+
+	private static final String SKIP_NOTIFY_UNLOAD_JS =
+		"services.ajax.mainLayout." + SKIP_NOTIFY_UNLOAD_JS_VARIABLE + "=true;";
 
 	private static final String DEFAULT_DOCTYPE_PATH = "http://www.w3.org/TR/xhtml1/DTD/";
 
@@ -864,7 +869,7 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
 	 */
 	public static JSSnipplet createFullReload() {
 		// Note: Must not use a constant, because JSSnipplet is not immutable.
-		return new JSSnipplet("services.ajax.mainLayout." + SKIP_NOTIFY_UNLOAD_JS_VARIABLE + "=true;services.ajax.mainLayout.location.reload()");
+		return new JSSnipplet(SKIP_NOTIFY_UNLOAD_JS + "services.ajax.mainLayout.location.reload()");
 	}
     
 	/**
@@ -872,6 +877,47 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
 	 */
 	public static void addFullReload(DisplayContext context) {
 		context.getWindowScope().getTopLevelFrameScope().addClientAction(createFullReload());
+	}
+
+	/**
+	 * Factory method for creating a snipplet that leaves the application and navigates the browser
+	 * window to the given URL.
+	 * 
+	 * <p>
+	 * The session may already have ended when the browser executes the snipplet: The page accepts no
+	 * further input until it is left. If the user navigates back, the browser loads the given page to
+	 * return to instead of the left one, whose window belongs to the ended session.
+	 * </p>
+	 * 
+	 * @param url
+	 *        The encoded URL to navigate to, including the context path, if it is a page of this
+	 *        application.
+	 * @param backUrl
+	 *        The encoded URL including the context path of the page of this application that is loaded
+	 *        when the user navigates back. It replaces the left page in the history of the browser.
+	 */
+	public static JSSnipplet createFullRedirect(String url, String backUrl) {
+		return new JSSnipplet((context, out) -> {
+			out.append(SKIP_NOTIFY_UNLOAD_JS);
+			out.append("services.ajax.showWaitPane();");
+			out.append("services.ajax.mainLayout.addEventListener('pageshow', function(event) {");
+			out.append("if (event.persisted) { services.ajax.mainLayout.location.reload(); }");
+			out.append("});");
+			out.append("services.ajax.mainLayout.history.replaceState(null, '', ");
+			TagUtil.writeJsString(out, backUrl);
+			out.append(");");
+			out.append("services.ajax.mainLayout.location = ");
+			TagUtil.writeJsString(out, url);
+			out.append(";");
+		});
+	}
+
+	/**
+	 * Adds a {@link #createFullRedirect(String, String) full redirect snipplet} to the given
+	 * {@link DisplayContext}.
+	 */
+	public static void addFullRedirect(DisplayContext context, String url, String backUrl) {
+		context.getWindowScope().getTopLevelFrameScope().addClientAction(createFullRedirect(url, backUrl));
 	}
 
     /** Access the {@link MainLayout}, which is this. */

@@ -5,15 +5,22 @@
  */
 package test.com.top_logic.security.auth.pac4j.servlet;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
+import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import org.pac4j.core.context.CallContext;
+import org.pac4j.core.engine.savedrequest.DefaultSavedRequestHandler;
+import org.pac4j.core.exception.http.HttpAction;
+import org.pac4j.core.exception.http.WithLocationAction;
 import org.pac4j.core.profile.CommonProfile;
 import org.pac4j.core.profile.ProfileManager;
 import org.pac4j.core.profile.UserProfile;
@@ -55,7 +62,9 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.security.auth.pac4j.config.Pac4jConfigFactory;
+import com.top_logic.security.auth.pac4j.login.Pac4jLoginMethod;
 import com.top_logic.security.auth.pac4j.servlet.Pac4jAuthenticationServlet;
+import com.top_logic.util.AbstractTopLogicServlet;
 
 /**
  * Tests the {@link ExternalIdentity} that {@link Pac4jAuthenticationServlet} hands to the
@@ -89,6 +98,18 @@ public class TestPac4jAuthenticationServlet extends BasicTestCase {
 	/** Name of an account that does not exist in this application. */
 	private static final String UNKNOWN_ACCOUNT = "no-such-pac4j-account";
 
+	/**
+	 * Stand-in for the page that a rejected login is forwarded to.
+	 */
+	public static class LoginRetryServlet extends HttpServlet {
+
+		@Override
+		protected void doGet(HttpServletRequest request, HttpServletResponse response) {
+			// An empty page.
+		}
+
+	}
+
 	private ServletUnitClient _client;
 
 	private UserSessionCleanup _userSessions;
@@ -100,6 +121,7 @@ public class TestPac4jAuthenticationServlet extends BasicTestCase {
 
 		ServletRunner runner = new ServletRunner();
 		runner.registerServlet(SERVLET_NAME, Pac4jAuthenticationServlet.class.getName());
+		runner.registerServlet(ApplicationPages.getInstance().getLoginRetrySSOPage(), LoginRetryServlet.class.getName());
 		_client = runner.newClient();
 	}
 
@@ -209,8 +231,72 @@ public class TestPac4jAuthenticationServlet extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * The link a login was started with survives the visit to the identity provider: pac4j returns to
+	 * the URL it was asked for, and the login then leads to the link, without the parameters of the
+	 * authentication.
+	 */
+	public void testReturnToLink() throws Exception {
+		String link = "/servlet/LayoutServlet?id=a%26b%253D&name=%C3%BC+x%2By";
+		InvocationContext start = invocation("?" + Pac4jLoginMethod.CLIENT_PARAM + "=" + LOGIN_CLIENT + "&"
+			+ AbstractTopLogicServlet.PARAM_START_PAGE + "=" + URLEncoder.encode(link, StandardCharsets.UTF_8));
+		JEEContext startContext = new JEEContext(start.getRequest(), start.getResponse());
+		CallContext callContext = new CallContext(startContext, new JEESessionStore());
+		DefaultSavedRequestHandler savedRequest = new DefaultSavedRequestHandler();
+		savedRequest.save(callContext);
+		HttpAction action = savedRequest.restore(callContext, "/unexpected-default");
+		String returnUrl = ((WithLocationAction) action).getLocation();
+		assertEquals("pac4j must return to the URL it was asked for.", startContext.getFullRequestURL(), returnUrl);
+
+		String accountName = "pac4jReturningUser";
+		Person user = createPerson(accountName);
+		try {
+			InvocationContext invocation = _client.newInvocation(new GetMethodWebRequest(returnUrl));
+			storeProfile(invocation.getRequest(), invocation.getResponse(), accountName);
+
+			doPost(invocation);
+
+			assertEquals(link, invocation.getServletResponse().getHeaderField("Location"));
+
+			SessionService.getInstance().terminateSession(invocation.getRequest().getSession(false).getId());
+		} finally {
+			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * A rejected identity confirmation does not pass its token on to the page it is forwarded to.
+	 */
+	public void testNoVerificationTokenAfterRejection() throws Exception {
+		InvocationContext invocation = invocation("?" + Pac4jLoginMethod.CLIENT_PARAM + "=" + LOGIN_CLIENT + "&"
+			+ ExternalAuthenticationServlet.VERIFICATION_PARAM + "=token");
+		HttpServletRequest request = invocation.getRequest();
+
+		doPost(invocation);
+
+		assertEquals("/page", AbstractTopLogicServlet.createRedirectURL("/page", request).getURL());
+	}
+
+	/**
+	 * The page a rejected login is forwarded to does not take the parameters of the authentication
+	 * for a part of the link either.
+	 */
+	public void testNoClientParameterAfterRejection() throws Exception {
+		InvocationContext invocation = invocation("?" + Pac4jLoginMethod.CLIENT_PARAM + "=" + LOGIN_CLIENT + "&id=1");
+		HttpServletRequest request = invocation.getRequest();
+		storeProfile(request, invocation.getResponse(), UNKNOWN_ACCOUNT);
+
+		doPost(invocation);
+
+		assertEquals("/page?id=1", AbstractTopLogicServlet.createRedirectURL("/page", request).getURL());
+	}
+
 	private InvocationContext invocation() throws Exception {
-		return _client.newInvocation(new GetMethodWebRequest("http://ignore/" + SERVLET_NAME));
+		return invocation("");
+	}
+
+	private InvocationContext invocation(String query) throws Exception {
+		return _client.newInvocation(new GetMethodWebRequest("http://ignore/" + SERVLET_NAME + query));
 	}
 
 	/**

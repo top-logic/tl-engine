@@ -6,6 +6,8 @@
 package test.com.top_logic.base.accesscontrol;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
@@ -56,6 +58,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.db2.UpdateChainView;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.util.AbstractTopLogicServlet;
 import com.top_logic.util.Resources;
 
 /**
@@ -593,6 +596,52 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 				TestingServlet._discards.get());
 
 			service.terminateSession(session.getId());
+		} finally {
+			FailingLoginServlet.reset();
+			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * After the login, the user is sent to the start page the request names, with all parameters of
+	 * the link, whether they belong to the target or to the request.
+	 */
+	public void testReturnToLink() throws Exception {
+		assertReturn("/servlet/LayoutServlet?id=1&type=a+b", START_PAGE + encode("/servlet/LayoutServlet?id=1&type=a+b"));
+		assertReturn("/servlet/LayoutServlet?id=1", START_PAGE + "/servlet/LayoutServlet&id=1");
+		assertReturn("/servlet/LayoutServlet?id=1&type=x",
+			START_PAGE + encode("/servlet/LayoutServlet?id=1") + "&type=x");
+	}
+
+	/**
+	 * A start page outside of the application is ignored.
+	 */
+	public void testNoReturnToForeignPage() throws Exception {
+		String entryPage = ApplicationPages.getInstance().getStartPage();
+		assertReturn(entryPage, START_PAGE + encode("//host"));
+		assertReturn(entryPage, START_PAGE + encode("/\\host"));
+		assertReturn(entryPage, START_PAGE + encode("/\t/host"));
+		assertReturn(entryPage, START_PAGE + encode("https://host/"));
+		assertReturn(entryPage + "?id=1", START_PAGE + encode("//host") + "&id=1");
+	}
+
+	private static final String START_PAGE = AbstractTopLogicServlet.PARAM_START_PAGE + "=";
+
+	private static String encode(String value) {
+		return URLEncoder.encode(value, StandardCharsets.UTF_8);
+	}
+
+	private void assertReturn(String expectedLocation, String query) throws Exception {
+		Person user = createPerson("externalReturningUser");
+		try {
+			FailingLoginServlet._user = user;
+			InvocationContext invocation = _client.newInvocation(
+				new GetMethodWebRequest("http://ignore/" + FAILING_LOGIN_SERVLET + "?" + query));
+			doPost(invocation);
+
+			assertEquals(expectedLocation, invocation.getServletResponse().getHeaderField("Location"));
+
+			SessionService.getInstance().terminateSession(invocation.getRequest().getSession(false).getId());
 		} finally {
 			FailingLoginServlet.reset();
 			deleteIfValid(user);

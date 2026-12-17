@@ -10,6 +10,7 @@ import com.top_logic.base.accesscontrol.IdentityVerificationHandler;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.util.AbstractTopLogicServlet;
 
 /**
  * An external login method that augments the built-in account login (e.g. "Login with Google").
@@ -55,9 +56,11 @@ public interface LoginMethod {
 	 * login method.
 	 *
 	 * @param returnToUrl
-	 *        The application URL the user should be returned to after a successful login (e.g.
-	 *        {@code /<context>/view/<windowName>/}). Implementations encode it into the initiation
-	 *        URL so the external authentication round-trip lands back on it.
+	 *        The page the user should be returned to after a successful login, or <code>null</code>
+	 *        for the start page: an encoded URL relative to the context, optionally with query
+	 *        string and fragment (e.g. {@code /servlet/LayoutServlet?id=1}). Implementations encode
+	 *        it into the initiation URL as {@link AbstractTopLogicServlet#PARAM_START_PAGE}, so the
+	 *        external authentication round-trip lands back on it.
 	 * @param windowName
 	 *        The browser window the login applies to, or <code>null</code> for a login of the whole
 	 *        session. Implementations encode it into the initiation URL as

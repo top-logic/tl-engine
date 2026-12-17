@@ -7,7 +7,11 @@ package com.top_logic.layout;
 
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
 
 import com.google.common.net.UrlEscapers;
 
@@ -34,9 +38,31 @@ public class URLPathBuilder implements URLBuilder {
 
 	private boolean hasParameter = false;
 
+	/** The decoded names of the parameters of this URL, see {@link #containsParameter(String)}. */
+	private final Set<String> _parameterNames = new HashSet<>();
+
+	/** The fragment of the URL including the {@link #FRAGMENT_SEPARATOR}, empty for none. */
+	private String _fragment = "";
+
+	private static final char QUERY_SEPARATOR = '?';
+
+	private static final char PARAMETER_SEPARATOR = '&';
+
+	private static final char FRAGMENT_SEPARATOR = '#';
+
 	private URLPathBuilder(StringBuilder url, boolean hasParameter) {
 		this.url = url;
 		this.hasParameter = hasParameter;
+	}
+
+	/**
+	 * Whether this URL has a parameter with the given name.
+	 * 
+	 * @param name
+	 *        The (decoded) parameter name.
+	 */
+	public boolean containsParameter(String name) {
+		return _parameterNames.contains(name);
 	}
 
 	/**
@@ -51,17 +77,20 @@ public class URLPathBuilder implements URLBuilder {
 
 	@Override
 	public URLBuilder copy() {
-		return new URLPathBuilder(new StringBuilder(url), hasParameter);
+		URLPathBuilder result = new URLPathBuilder(new StringBuilder(url), hasParameter);
+		result._parameterNames.addAll(_parameterNames);
+		result._fragment = _fragment;
+		return result;
 	}
 
 	@Override
 	public String getURL() {
-		return url.toString();
+		return _fragment.isEmpty() ? url.toString() : url + _fragment;
 	}
 
 	@Override
 	public void appendTo(Appendable out) throws IOException {
-		out.append(url);
+		out.append(url).append(_fragment);
 	}
 
 	@Override
@@ -127,9 +156,19 @@ public class URLPathBuilder implements URLBuilder {
 	}
 
 	private void appendParameterStart(String name) {
-		url.append(hasParameter ? '&' : '?');
+		if (!hasParameter) {
+			url.append(QUERY_SEPARATOR);
+		} else if (!endsWithSeparator()) {
+			url.append(PARAMETER_SEPARATOR);
+		}
+		_parameterNames.add(name);
 		url.append(encode(name));
 		url.append('=');
+	}
+
+	private boolean endsWithSeparator() {
+		char last = url.charAt(url.length() - 1);
+		return last == QUERY_SEPARATOR || last == PARAMETER_SEPARATOR;
 	}
 
 	private String encode(String name) {
@@ -176,6 +215,44 @@ public class URLPathBuilder implements URLBuilder {
 		StringBuilder url = new StringBuilder();
 		url.append(context.getContextPath());
 		return new URLPathBuilder(url, false);
+	}
+
+	/**
+	 * Creates a builder that extends the given URL.
+	 * 
+	 * <p>
+	 * The URL may have a query string and a fragment: further parameters are added to the query
+	 * string, and the fragment stays at the end of the URL.
+	 * </p>
+	 * 
+	 * @param url
+	 *        The encoded URL to start with.
+	 */
+	public static URLPathBuilder fromURL(String url) {
+		int fragmentStart = url.indexOf(FRAGMENT_SEPARATOR);
+		String base = fragmentStart < 0 ? url : url.substring(0, fragmentStart);
+		int queryStart = base.indexOf(QUERY_SEPARATOR);
+
+		URLPathBuilder result = new URLPathBuilder(new StringBuilder(base), queryStart >= 0);
+		if (fragmentStart >= 0) {
+			result._fragment = url.substring(fragmentStart);
+		}
+		if (queryStart >= 0) {
+			for (String parameter : base.substring(queryStart + 1).split("&")) {
+				int nameEnd = parameter.indexOf('=');
+				result._parameterNames.add(decode(nameEnd < 0 ? parameter : parameter.substring(0, nameEnd)));
+			}
+		}
+		return result;
+	}
+
+	private static String decode(String name) {
+		try {
+			return URLDecoder.decode(name, StandardCharsets.UTF_8);
+		} catch (IllegalArgumentException ex) {
+			// An incomplete escape stands for itself.
+			return name;
+		}
 	}
 
 	/**

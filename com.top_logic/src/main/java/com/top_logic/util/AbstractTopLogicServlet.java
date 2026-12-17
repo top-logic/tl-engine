@@ -7,10 +7,13 @@
 package com.top_logic.util;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
@@ -21,6 +24,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.accesscontrol.ExternalAuthenticationServlet;
 import com.top_logic.base.accesscontrol.Login;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.layout.URLPathBuilder;
 
@@ -33,16 +37,38 @@ import com.top_logic.layout.URLPathBuilder;
 public class AbstractTopLogicServlet extends HttpServlet {
 
 	/**
-	 * @see #isAuthenticationParameter(String)
+	 * @see #isAuthenticationParameter(HttpServletRequest, String)
 	 */
 	private static final Set<String> AUTHENTICATION_PARAMS = new HashSet<>(Arrays.asList(
 		Login.USER_NAME,
 		Login.PASSWORD,
 		TopLogicServlet.SESSION_CHECK,
-		ExternalAuthenticationServlet.WINDOW_PARAM));
+		ExternalAuthenticationServlet.WINDOW_PARAM,
+		AbstractTopLogicServlet.PARAM_START_PAGE));
+
+	/**
+	 * Request attribute holding the {@link Set} of parameter names that the authentication handling
+	 * the request uses in addition to {@link #AUTHENTICATION_PARAMS}.
+	 * 
+	 * @see #declareAuthenticationParameters(HttpServletRequest, Set)
+	 */
+	private static final String AUTHENTICATION_PARAMS_ATTRIBUTE =
+		AbstractTopLogicServlet.class.getName() + ".authenticationParameters";
+
+	/** A percent-encoded dot, which browsers evaluate in <code>.</code> and <code>..</code> segments. */
+	private static final Pattern ENCODED_DOT = Pattern.compile("%2e", Pattern.CASE_INSENSITIVE);
+
+	/** A percent-encoded slash or backslash, which a server may take for a path separator. */
+	private static final Pattern ENCODED_SEPARATOR = Pattern.compile("%2f|%5c", Pattern.CASE_INSENSITIVE);
 
 	/**
 	 * The parameter that declares which start page to use.
+	 * 
+	 * <p>
+	 * The value is an encoded URL relative to the context, which may have a query string and a
+	 * fragment. A value that does not {@link #isApplicationPath(String) name a page of this
+	 * application} is ignored.
+	 * </p>
 	 */
 	public static final String PARAM_START_PAGE = "startPage";
 
@@ -51,7 +77,9 @@ public class AbstractTopLogicServlet extends HttpServlet {
 	 * 
 	 * <p>
 	 * A request that names its target in the {@link #PARAM_START_PAGE} parameter is sent there,
-	 * every other one to {@link #getEntryPage(HttpServletRequest)}.
+	 * if that {@link #isApplicationPath(String) is a page of this application}, every other one to
+	 * {@link #getEntryPage(HttpServletRequest)}. The {@link #appendCustomParameters(URLPathBuilder,
+	 * HttpServletRequest) custom parameters} of the request are added to the target.
 	 * </p>
 	 * 
 	 * @throws ServletException
@@ -60,9 +88,75 @@ public class AbstractTopLogicServlet extends HttpServlet {
 	protected void redirectToStartPage(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
 		String startPage  = request.getParameter(PARAM_START_PAGE);
 		if (startPage == null) {
-			startPage = getEntryPage(request);
+			startPage = checkedEntryPage(request);
+		} else if (!isApplicationPath(startPage)) {
+			Logger.info("Ignoring start page outside of the application: "
+				+ URLEncoder.encode(startPage, StandardCharsets.UTF_8), AbstractTopLogicServlet.class);
+			startPage = checkedEntryPage(request);
 		}
 		response.sendRedirect(createRedirectURL(startPage, request).toString());
+	}
+
+	/**
+	 * The {@link #getEntryPage(HttpServletRequest) entry page}, or the start page of the application,
+	 * if the request leads the entry page {@link #isApplicationPath(String) out of the application}.
+	 */
+	final String checkedEntryPage(HttpServletRequest request) {
+		String entryPage = getEntryPage(request);
+		return isApplicationPath(entryPage) ? entryPage : ApplicationPages.getInstance().getStartPage();
+	}
+
+	/**
+	 * Whether a browser redirected to the given target, prefixed with the context path, stays within
+	 * this application.
+	 * 
+	 * <p>
+	 * The target is judged as a browser interprets it, for an empty context path as well:
+	 * </p>
+	 * 
+	 * <ul>
+	 * <li>It starts with exactly one slash. Two of them start a host name.</li>
+	 * <li>It consists of printable ASCII characters only, as every encoded URL does. Browsers remove
+	 * tabs and line breaks from a URL, and a servlet container may truncate other characters to a
+	 * single byte when writing the header.</li>
+	 * <li>It contains no backslash, which browsers treat as a slash.</li>
+	 * <li>No segment of its path is <code>.</code> or <code>..</code>, not even percent-encoded or
+	 * followed by a path parameter. A percent-encoded slash or backslash counts as a slash, since a
+	 * server may decode it.</li>
+	 * </ul>
+	 * 
+	 * @param target
+	 *        The encoded URL to check, relative to the context, optionally with query string and
+	 *        fragment.
+	 */
+	public static boolean isApplicationPath(String target) {
+		if (!target.startsWith("/")) {
+			return false;
+		}
+		int pathEnd = target.length();
+		for (int n = target.length() - 1; n >= 0; n--) {
+			char ch = target.charAt(n);
+			if (ch <= ' ' || ch > '~' || ch == '\\') {
+				return false;
+			}
+			if (ch == '?' || ch == '#') {
+				pathEnd = n;
+			}
+		}
+		String path = target.substring(0, pathEnd);
+		path = ENCODED_DOT.matcher(path).replaceAll(".");
+		path = ENCODED_SEPARATOR.matcher(path).replaceAll("/");
+		if (path.startsWith("//")) {
+			return false;
+		}
+		for (String segment : path.split("/")) {
+			int parameterStart = segment.indexOf(';');
+			String name = parameterStart < 0 ? segment : segment.substring(0, parameterStart);
+			if (name.equals(".") || name.equals("..")) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -76,7 +170,7 @@ public class AbstractTopLogicServlet extends HttpServlet {
 	 * </p>
 	 * 
 	 * <p>
-	 * The result is relative to the context and carries no query string:
+	 * The result is relative to the context:
 	 * {@link #createRedirectURL(String, HttpServletRequest)} prepends the context path and appends
 	 * the parameters of the request.
 	 * </p>
@@ -106,19 +200,40 @@ public class AbstractTopLogicServlet extends HttpServlet {
 	 * Decide, whether the given {@link ServletRequest} parameter is internally used during
 	 * authentication and should therefore not forwarded to the start page.
 	 * 
+	 * @param request
+	 *        The request the parameter belongs to.
 	 * @param param
 	 *        The parameter name to test.
 	 * @return Whether the given parameter is a parameter that is used only during authentication.
 	 */
-	private static boolean isAuthenticationParameter(String param) {
-		return AUTHENTICATION_PARAMS.contains(param);
+	private static boolean isAuthenticationParameter(HttpServletRequest request, String param) {
+		if (AUTHENTICATION_PARAMS.contains(param)) {
+			return true;
+		}
+		return request.getAttribute(AUTHENTICATION_PARAMS_ATTRIBUTE) instanceof Set<?> declared
+			&& declared.contains(param);
+	}
+
+	/**
+	 * Declares parameters of the given request that only its authentication uses, so that they are
+	 * not {@link #appendCustomParameters(URLPathBuilder, HttpServletRequest) passed on}.
+	 * 
+	 * <p>
+	 * The declaration belongs to the request: it also holds for the page the request is forwarded
+	 * to, e.g. after a rejected login.
+	 * </p>
+	 */
+	protected static void declareAuthenticationParameters(HttpServletRequest request, Set<String> parameters) {
+		request.setAttribute(AUTHENTICATION_PARAMS_ATTRIBUTE, parameters);
 	}
 
 	/**
 	 * Appends custom parameters from the given request to the given URL buffer.
 	 * 
 	 * <p>
-	 * Custom parameters are those that are not used in authenticating the request.
+	 * Custom parameters are those that are not used in authenticating the request. A parameter that
+	 * the URL already {@link URLPathBuilder#containsParameter(String) contains} keeps its value there
+	 * and is not appended.
 	 * </p>
 	 * 
 	 * @param url
@@ -129,7 +244,7 @@ public class AbstractTopLogicServlet extends HttpServlet {
 	public static void appendCustomParameters(URLPathBuilder url, HttpServletRequest request) {
 		for (Enumeration<String> it = request.getParameterNames(); it.hasMoreElements();) {
 			String param = it.nextElement();
-			if (isAuthenticationParameter(param)) {
+			if (isAuthenticationParameter(request, param) || url.containsParameter(param)) {
 				continue;
 			}
 
@@ -139,12 +254,17 @@ public class AbstractTopLogicServlet extends HttpServlet {
 
 	/**
 	 * Creates the redirect URL to the given page.
+	 * 
+	 * @param aPage
+	 *        The encoded URL of the page relative to the context, optionally with query string and
+	 *        fragment.
+	 * @param aRequest
+	 *        The request to take the context path and the
+	 *        {@link #appendCustomParameters(URLPathBuilder, HttpServletRequest) custom parameters}
+	 *        from.
 	 */
 	public static URLPathBuilder createRedirectURL(String aPage, HttpServletRequest aRequest) {
-		URLPathBuilder url = URLPathBuilder.newEmptyBuilder();
-		url.appendRaw(aRequest.getContextPath());
-		url.appendRaw(aPage);
-
+		URLPathBuilder url = URLPathBuilder.fromURL(aRequest.getContextPath() + aPage);
 		appendCustomParameters(url, aRequest);
 		return url;
 	}

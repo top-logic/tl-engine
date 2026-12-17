@@ -7,6 +7,7 @@ package com.top_logic.base.accesscontrol;
 
 import java.io.IOException;
 import java.util.Objects;
+import java.util.Set;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -183,11 +184,30 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 			return;
 		}
 
+		declareAuthenticationParameters(request, getAuthenticationParameters());
+
 		StopWatch watch = StopWatch.createStartedWatch();
 
 		checkRequest(request, response);
 
 		DebugHelper.logTiming(request, "Login user", watch, 100, ExternalAuthenticationServlet.class);
+	}
+
+	/**
+	 * Hook for subclasses: The names of the request parameters that only this authentication uses.
+	 *
+	 * <p>
+	 * They are not passed on to the page the user is sent to after the login, nor to the page that
+	 * shows a rejected login, where they would be taken for a part of a link. {@link #WINDOW_PARAM}
+	 * and {@link #PARAM_START_PAGE} are never passed on and need not be named.
+	 * </p>
+	 *
+	 * <p>
+	 * By default only {@link #VERIFICATION_PARAM}.
+	 * </p>
+	 */
+	protected Set<String> getAuthenticationParameters() {
+		return Set.of(VERIFICATION_PARAM);
 	}
 
 	private final synchronized void checkRequest(HttpServletRequest request, HttpServletResponse response)

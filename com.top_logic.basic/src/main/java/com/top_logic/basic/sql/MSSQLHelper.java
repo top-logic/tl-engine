@@ -52,8 +52,9 @@ public class MSSQLHelper extends DBHelper {
 		 * 
 		 * <p>
 		 * Switching the option on requires that the database user is member of the role
-		 * <code>db_owner</code>. If the option is off and is not switched on, the log contains the
-		 * command an administrator has to execute once.
+		 * <code>db_owner</code> and that no other connection to the database is open. If the option
+		 * is off and is not switched on, the log contains the command an administrator has to execute
+		 * once.
 		 * </p>
 		 */
 		@Name(ENABLE_ROW_VERSIONING)

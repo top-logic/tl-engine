@@ -25,7 +25,7 @@ function standAt(url: string): void {
   nav = { reload: vi.fn(), assign: vi.fn(), replace: vi.fn() };
   Object.defineProperty(window, 'location', {
     configurable: true,
-    value: { pathname: parsed.pathname, search: parsed.search, hash: parsed.hash, href: parsed.href, ...nav },
+    value: { origin: parsed.origin, pathname: parsed.pathname, search: parsed.search, hash: parsed.hash, href: parsed.href, ...nav },
   });
 }
 
@@ -248,7 +248,7 @@ describe('a page the server no longer knows', () => {
 
     await enqueueCommand(COMMAND_URL, PAYLOAD);
 
-    expect(nav.replace).toHaveBeenCalledWith('/ctx/view/property/42?tab=2');
+    expect(nav.replace).toHaveBeenCalledWith('http://localhost/ctx/view/property/42?tab=2');
     expect(nav.reload).not.toHaveBeenCalled();
     expect(isPageLeaving()).toBe(true);
   });
@@ -297,7 +297,7 @@ describe('a page the server no longer knows', () => {
 
       vi.advanceTimersByTime(10_000);
 
-      expect(nav.replace).toHaveBeenCalledWith('/ctx/view/property/42?tab=2');
+      expect(nav.replace).toHaveBeenCalledWith('http://localhost/ctx/view/property/42?tab=2');
     } finally {
       vi.useRealTimers();
     }
@@ -372,7 +372,7 @@ describe('the tidy-up flag of a command', () => {
 
     await enqueueCommand(COMMAND_URL, { ...PAYLOAD, command: CMD_VALUE_CHANGED });
 
-    expect(nav.replace).toHaveBeenCalledWith('/ctx/view/property/42?tab=2');
+    expect(nav.replace).toHaveBeenCalledWith('http://localhost/ctx/view/property/42?tab=2');
     expect(isPageLeaving()).toBe(true);
   });
 });
@@ -380,19 +380,27 @@ describe('the tidy-up flag of a command', () => {
 describe('the re-entry address', () => {
   it('drops the window name and the fragment', async () => {
     const { reentryUrl } = await load();
-    expect(reentryUrl()).toBe('/ctx/view/property/42?tab=2');
+    expect(reentryUrl()).toBe('http://localhost/ctx/view/property/42?tab=2');
   });
 
   it('keeps a route starting with the letter of a window name', async () => {
     standAt('/ctx/view/vbeef/42?tab=2');
     const { reentryUrl } = await load();
-    expect(reentryUrl()).toBe('/ctx/view/vbeef/42?tab=2');
+    expect(reentryUrl()).toBe('http://localhost/ctx/view/vbeef/42?tab=2');
   });
 
   it('is the view application itself for a window without route', async () => {
     standAt('/ctx/view/?tl-window=v0123456789abcdef');
     const { reentryUrl } = await load();
-    expect(reentryUrl()).toBe('/ctx/view/');
+    expect(reentryUrl()).toBe('http://localhost/ctx/view/');
+  });
+
+  it('keeps the origin for a path starting with two slashes', async () => {
+    for (const path of ['//host/..;/view/', '//host/..;/ctx/view/']) {
+      standAt('http://localhost' + path + '?tab=2');
+      const { reentryUrl } = await load();
+      expect(new URL(reentryUrl(), 'http://localhost/').href).toBe('http://localhost' + path + '?tab=2');
+    }
   });
 });
 
@@ -412,7 +420,7 @@ describe('a tab without session storage', () => {
 
       vi.advanceTimersByTime(1);
 
-      expect(nav.replace).toHaveBeenCalledWith('/ctx/view/property/42?tab=2');
+      expect(nav.replace).toHaveBeenCalledWith('http://localhost/ctx/view/property/42?tab=2');
     } finally {
       storage.mockRestore();
       vi.useRealTimers();

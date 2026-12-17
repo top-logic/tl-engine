@@ -1,5 +1,6 @@
 <%@page import="com.top_logic.layout.basic.AbstractDisplayContext"
 %><%@page import="com.top_logic.basic.StringServices"
+%><%@page import="com.top_logic.util.AbstractTopLogicServlet"
 %><%@page import="com.top_logic.util.DeferredBootUtil"
 %><%@page session="false" import="com.top_logic.layout.basic.DefaultDisplayContext"
 %><%@taglib uri="basic" prefix="basic"
@@ -11,7 +12,7 @@ if (!DeferredBootUtil.isBootPending()) {
 
 if (!StringServices.isEmpty(request.getParameter("boot"))) {
 	DeferredBootUtil.boot();
-	response.sendRedirect(request.getRequestURI());
+	response.sendRedirect(AbstractTopLogicServlet.applicationURL(request, request.getRequestURI()));
 	return;
 }
 

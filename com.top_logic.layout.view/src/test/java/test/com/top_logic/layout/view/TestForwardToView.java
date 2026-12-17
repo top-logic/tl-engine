@@ -104,6 +104,12 @@ public class TestForwardToView extends BasicTestCase {
 	private static final String BOOTSTRAP_MARKER = "window.location.replace";
 
 	/**
+	 * Start of the address the bootstrap page navigates to: the origin keeps a path starting with two
+	 * slashes from naming another host.
+	 */
+	private static final String BOOTSTRAP_TARGET = BOOTSTRAP_MARKER + "(location.origin + location.pathname + ";
+
+	/**
 	 * Forwards every request to {@link TestForwardToView#VIEW}, handing it the request's
 	 * {@link TestForwardToView#NR_PARAM}.
 	 */
@@ -495,6 +501,7 @@ public class TestForwardToView extends BasicTestCase {
 		assertEquals(HttpServletResponse.SC_OK, bootstrap.getResponseCode());
 		assertTrue("Without a window name, the bootstrap page is answered.",
 			bootstrap.getText().contains(BOOTSTRAP_MARKER));
+		assertTrue("The bootstrap page stays on its host.", bootstrap.getText().contains(BOOTSTRAP_TARGET));
 		assertNotStored(bootstrap);
 
 		WebResponse page = service(_client.newInvocation(new GetMethodWebRequest(

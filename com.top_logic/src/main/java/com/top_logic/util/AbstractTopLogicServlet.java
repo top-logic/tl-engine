@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServlet;
@@ -157,6 +158,54 @@ public class AbstractTopLogicServlet extends HttpServlet {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * The URL the client requested, with its query string, to send the browser back to.
+	 * 
+	 * <p>
+	 * A request another servlet {@link RequestDispatcher#forward(ServletRequest,
+	 * jakarta.servlet.ServletResponse) forwarded} reports the URL it was forwarded to; the result is
+	 * the URL the client asked for.
+	 * </p>
+	 * 
+	 * @return The requested URL including the context path, or the start page of the application, see
+	 *         {@link #applicationURL(HttpServletRequest, String)}.
+	 */
+	public static String requestedURL(HttpServletRequest request) {
+		String uri;
+		String query;
+		Object forwardedUri = request.getAttribute(RequestDispatcher.FORWARD_REQUEST_URI);
+		if (forwardedUri != null) {
+			uri = (String) forwardedUri;
+			query = (String) request.getAttribute(RequestDispatcher.FORWARD_QUERY_STRING);
+		} else {
+			uri = request.getRequestURI();
+			query = request.getQueryString();
+		}
+		return applicationURL(request, query == null ? uri : uri + '?' + query);
+	}
+
+	/**
+	 * The given URL, if it {@link #isApplicationPath(String) is a page of this application},
+	 * otherwise the start page of the application.
+	 * 
+	 * <p>
+	 * To be used for a URL derived from {@link HttpServletRequest#getRequestURI()}: that is the URL as
+	 * the client sent it, which may lead a browser out of the application even though the container
+	 * has mapped it to a servlet of the application.
+	 * </p>
+	 * 
+	 * @param url
+	 *        The encoded URL including the context path, optionally with query string and fragment.
+	 * @return The URL to redirect to, including the context path.
+	 */
+	public static String applicationURL(HttpServletRequest request, String url) {
+		String contextPath = request.getContextPath();
+		if (url.startsWith(contextPath) && isApplicationPath(url.substring(contextPath.length()))) {
+			return url;
+		}
+		return contextPath + ApplicationPages.getInstance().getStartPage();
 	}
 
 	/**

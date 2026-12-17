@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 
 import junit.framework.Test;
 
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
@@ -232,6 +233,73 @@ public class TestAbstractTopLogicServlet extends BasicTestCase {
 
 		String query = location.substring(location.indexOf('?') + 1);
 		assertEquals("/page?id=1&b=2&c=3", location(null, "", true, query));
+	}
+
+	/**
+	 * The URL the client requested is kept unchanged, if it is a page of the application, and
+	 * replaced by the start page otherwise. For a forwarded request, the original URL counts.
+	 */
+	public void testRequestedURL() throws Exception {
+		String startPage = ApplicationPages.getInstance().getStartPage();
+		for (String contextPath : new String[] { "", "/app" }) {
+			String page = contextPath + "/view/a%2Fb/%C3%BC";
+			assertRequestedURL(page, contextPath, page, null);
+			assertRequestedURL(page + "?a=b%20c&d=//host", contextPath, page, "a=b%20c&d=//host");
+
+			assertRequestedURL(contextPath + startPage, contextPath, "//host/..;" + contextPath + "/view/", "a=b");
+			assertRequestedURL(contextPath + startPage, contextPath, contextPath + "//host/..;/view/", null);
+		}
+		assertRequestedURL("/app" + startPage, "/app", "/application/view/", null);
+	}
+
+	private void assertRequestedURL(String expected, String contextPath, String uri, String query) throws Exception {
+		HttpServletRequest plain =
+			_client.newInvocation(new GetMethodWebRequest("http://ignore/" + SERVLET_NAME)).getRequest();
+
+		assertEquals(expected, AbstractTopLogicServlet.requestedURL(
+			new RequestWithURL(plain, contextPath, uri, query)));
+
+		HttpServletRequest forwarded = new RequestWithURL(plain, contextPath, contextPath + "/forwarded", "x=y");
+		forwarded.setAttribute(RequestDispatcher.FORWARD_REQUEST_URI, uri);
+		if (query != null) {
+			forwarded.setAttribute(RequestDispatcher.FORWARD_QUERY_STRING, query);
+		}
+		assertEquals(expected, AbstractTopLogicServlet.requestedURL(forwarded));
+	}
+
+	/**
+	 * Request reporting a given URL.
+	 */
+	private static class RequestWithURL extends HttpServletRequestWrapper {
+
+		private final String _contextPath;
+
+		private final String _uri;
+
+		private final String _query;
+
+		RequestWithURL(HttpServletRequest request, String contextPath, String uri, String query) {
+			super(request);
+			_contextPath = contextPath;
+			_uri = uri;
+			_query = query;
+		}
+
+		@Override
+		public String getContextPath() {
+			return _contextPath;
+		}
+
+		@Override
+		public String getRequestURI() {
+			return _uri;
+		}
+
+		@Override
+		public String getQueryString() {
+			return _query;
+		}
+
 	}
 
 	private String location(String entryPage, String contextPath, boolean cookieReturned, String query)

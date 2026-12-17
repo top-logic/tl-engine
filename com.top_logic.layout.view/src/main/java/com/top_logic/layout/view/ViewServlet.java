@@ -1399,7 +1399,8 @@ public class ViewServlet extends TopLogicServlet {
 		out.writeScript("params.set(");
 		out.writeJsString(WINDOW_PARAM);
 		out.writeScript(", wn);");
-		out.writeScript("window.location.replace(location.pathname + '?' + params.toString() + location.hash);");
+		// With the origin in front, since a path starting with two slashes alone names another host.
+		out.writeScript("window.location.replace(location.origin + location.pathname + '?' + params.toString() + location.hash);");
 		out.writeScript("})();");
 		out.endScript();
 
@@ -1601,22 +1602,13 @@ public class ViewServlet extends TopLogicServlet {
 			// refused URL is reached once the user has decided about the unsaved changes.
 			SSEEvent resume = unsaved != null
 				// The requested page replaces the kept tree once nothing in it is left unsaved.
-				? PageNavigationEvent.create().setUrl(requestedUrl(request))
+				? PageNavigationEvent.create().setUrl(requestedURL(request))
 				: RouteResumeEvent.create().setUrl(address == null ? "" : address);
 			RefusedNavigation.askAndResume(context.getSSEQueue(), veto, resume);
 		} else if (routeManager != null && !refused) {
 			// The display is complete now: whatever the requested URL still names is not part of it.
 			routeManager.finishAdoption();
 		}
-	}
-
-	/**
-	 * The URL the given request was made for, as a link names it: the path from the server root and
-	 * the query string.
-	 */
-	private static String requestedUrl(HttpServletRequest request) {
-		String query = request.getQueryString();
-		return query == null ? request.getRequestURI() : request.getRequestURI() + "?" + query;
 	}
 
 	@Override

@@ -1,5 +1,5 @@
 ---
-description: Read before calling, granting or writing a TL-Script function that reads the configuration of the application or has an effect outside of it - the operations Administration and ExternalCommunication a function requires on the security root in a secured script (FunctionOperations), granting them to a role in the singleton entry SecurityStructure#ROOT, giving one function an operation of its own (required-operations of the SearchBuilder), opening one specific call with a privileged-script, declaring the operation of an own function with @RequiresOperation (TLScriptFunctions method or class, GenericMethodWithSecurity), where the operation a function requires is told (the documentation of the function, SearchBuilder.getRequiredOperations, OperationUseIndex), and where the administration shows the operations of the security root and the roles holding them.
+description: Read before calling, granting or writing a TL-Script function that reads the configuration of the application or has an effect outside of it - the operations Administration and ExternalCommunication a function requires on the security root in a secured script (FunctionOperations), granting them to a role in the singleton entry SecurityStructure#ROOT, giving one function an operation of its own (required-operations of the SearchBuilder), opening one specific call with a privileged-script, releasing the folders webResource can read (ResourceAccess), declaring the operation of an own function with @RequiresOperation (TLScriptFunctions method or class, GenericMethodWithSecurity), where the operation a function requires is told (the documentation of the function, SearchBuilder.getRequiredOperations, OperationUseIndex), and where the administration shows the operations of the security root and the roles holding them.
 order: 25
 ---
 
@@ -123,6 +123,9 @@ function; an entry of a higher layer for the same function replaces the operatio
   service defines, such as an external call of the OpenAPI client (`ServiceMethodRegistry`). A
   function declaring no operation can be given one this way, too, if it is a
   `GenericMethodWithSecurity` - every method of a `TLScriptFunctions` class is.
+- **What the operation does not open.** `webResource` reads only resources in the folders released
+  for reading, whatever operation the caller holds and also in a script evaluated without access
+  checks, see [released folders](#folders-webresource-can-read).
 - **What is refused at startup.** An entry naming a function that does not exist, a function that
   cannot check an operation, an operation that is no registered command group, or no operation at
   all is a configuration error. The requirement of a function cannot be removed by configuration. Two
@@ -132,6 +135,28 @@ function; an entry of a higher layer for the same function replaces the operatio
 
 Use the assignment to open **the whole function** - every call with every argument - to a role. To
 open one fixed call with fixed arguments, use a privileged script instead.
+
+## Folders `webResource` can read
+
+`webResource(path)` applies a second condition besides its operation: the resource must be in a
+folder released for reading. `webResourceEditable(path)` requires no operation and tells whether the
+application runs in a development checkout whose file can be written back; its answer is `false` for
+a path outside of the folders released for writing. The engine releases `/WEB-INF/data/` for reading
+and writing and `/images/` for reading. An application releases a further folder in the `<configs>`
+section of its configuration:
+
+```xml
+<config config:interface="com.top_logic.util.ResourceAccess$Config">
+	<readable>
+		<folder path="/my-folder/"/>
+	</readable>
+</config>
+```
+
+The list `writable` has the same form; a folder that is only `writable` is not readable. A folder
+the engine releases is withdrawn with `config:operation="remove"` at its entry. A path outside of
+the released folders is an error of `webResource`, also for an administrator and in a script that
+is evaluated without access checks.
 
 ## Letting a user make one specific call
 

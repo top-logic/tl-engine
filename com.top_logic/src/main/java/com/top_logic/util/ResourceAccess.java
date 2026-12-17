@@ -5,9 +5,11 @@
  */
 package com.top_logic.util;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.top_logic.basic.Environment;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -151,6 +153,28 @@ public class ResourceAccess {
 	 */
 	public boolean isWritable(String path) {
 		return isBelow(_writable, path);
+	}
+
+	/**
+	 * Whether the resource with the given path can be written back to the development checkout of
+	 * the application.
+	 * 
+	 * <p>
+	 * This requires that the resource {@link #isWritable(String) may be written}, that it exists as
+	 * file in the checkout, and that the application is not {@link Environment#isDeployed()
+	 * deployed}.
+	 * </p>
+	 * 
+	 * @param path
+	 *        The path of a resource relative to the root of the web application.
+	 */
+	public boolean isEditable(String path) {
+		// In a deployed application, the file manager resolves files of the expanded web archive.
+		if (Environment.isDeployed() || !isWritable(path)) {
+			return false;
+		}
+		File file = FileManager.getInstance().getIDEFileOrNull(normalize(path));
+		return file != null && file.isFile();
 	}
 
 	private static boolean isBelow(List<String> prefixes, String path) {

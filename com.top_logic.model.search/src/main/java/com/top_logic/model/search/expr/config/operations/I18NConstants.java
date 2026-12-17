@@ -128,10 +128,10 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ERROR_READING_BINARY_FAILED__NAME_MSG;
 
 	/**
-	 * @en Invalid path of a web application resource "{0}": The path must start with "/" and must
-	 *     neither contain ".." segments nor backslashes.
+	 * @en The web application resource "{0}" cannot be read: Its path is not below a folder that is
+	 *     released for reading in the configuration of the application.
 	 */
-	public static ResKey1 ERROR_INVALID_WEB_RESOURCE_PATH__PATH;
+	public static ResKey1 ERROR_WEB_RESOURCE_NOT_READABLE__PATH;
 
 	/**
 	 * @en Invalid image size "{0}": The size must be a number of at least one pixel.

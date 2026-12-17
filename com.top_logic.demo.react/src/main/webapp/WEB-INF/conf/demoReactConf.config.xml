@@ -141,8 +141,8 @@
 					</role>
 					<role name="demo.react.ResourceReader">
 						<description>
-							<en>May read files of the web application with the script function webResource(), but call no other administrative function. The members of the group "demoResourceReaders" hold this role on the security root.</en>
-							<de>Darf mit der Skript-Funktion webResource() Dateien der Web-Anwendung lesen, aber keine andere administrative Funktion aufrufen. Die Mitglieder der Gruppe "demoResourceReaders" haben diese Rolle auf der Sicherheitswurzel.</de>
+							<en>May read files in the released folders of the web application with the script function webResource(), but call no other administrative function. The members of the group "demoResourceReaders" hold this role on the security root.</en>
+							<de>Darf mit der Skript-Funktion webResource() Dateien in den freigegebenen Ordnern der Web-Anwendung lesen, aber keine andere administrative Funktion aufrufen. Die Mitglieder der Gruppe "demoResourceReaders" haben diese Rolle auf der Sicherheitswurzel.</de>
 						</description>
 					</role>
 					<role name="demo.react.AccountReader">

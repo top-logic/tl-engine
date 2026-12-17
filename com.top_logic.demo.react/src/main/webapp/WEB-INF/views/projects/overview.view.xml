@@ -267,7 +267,7 @@
 			</generic-command>
 			<generic-command name="loadProjectData"
 				clique="more"
-				image="css:bi bi-box-arrow-in-down"
+				image="css:bi bi-folder2-open"
 				placement="TOOLBAR"
 			>
 				<label>
@@ -288,6 +288,9 @@
 						<de>Projektdaten aus dem Entwicklungs-Checkout geladen.</de>
 					</commitMessage>
 					<execute-script function="webResource('/WEB-INF/data/Z01_Project.objects.xml').instanceImport(update: true)"/>
+					<with-result>
+						<notify expr="#('The project data was loaded from the development checkout.'@en, 'Die Projektdaten wurden aus dem Entwicklungs-Checkout geladen.'@de)"/>
+					</with-result>
 				</with-transaction>
 			</generic-command>
 			<generic-command name="saveProjectData"

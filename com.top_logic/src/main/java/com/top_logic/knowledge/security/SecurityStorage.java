@@ -1430,7 +1430,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			String attributeBusinessObjectColumnRef = dbHelper.columnRef(SecurityStorage.ATTRIBUTE_BUSINESS_OBJECT);
 			String attributeReasonColumnRef = dbHelper.columnRef(SecurityStorage.ATTRIBUTE_REASON);
 
-			SQL_HAS_ROLE_INFIX = "1 FROM " + securityStorageTableRef + dbHelper.selectNoBlockHint();
+			SQL_HAS_ROLE_INFIX = "1 FROM " + securityStorageTableRef;
 			SQL_REMOVE_PREFIX = "DELETE FROM " + securityStorageTableRef + updateHint();
 			SQL_REMOVE_STATEMENT = SQL_REMOVE_PREFIX + " WHERE " + attributeGroupColumnRef + "=? AND "
 				+ attributeBusinessObjectColumnRef + "=? AND " + attributeRoleColumnRef + "=? AND "
@@ -1446,20 +1446,20 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 				SQL_HAS_ROLE_INFIX + " WHERE " + attributeGroupColumnRef + " IN ";
 			SQL_INSERT_STATEMENT = "INSERT INTO " + securityStorageTableRef + updateHint() + " VALUES (?, ?, ?, ?)";
 			SQL_GET_ROLES_PREFIX = SQL_SELECT_PREFIX + "DISTINCT " + attributeRoleColumnRef + " FROM "
-				+ securityStorageTableRef + dbHelper.selectNoBlockHint();
+				+ securityStorageTableRef;
 			SQL_GET_REASONS_PREFIX = SQL_SELECT_PREFIX + "DISTINCT " + attributeReasonColumnRef + " FROM "
-				+ securityStorageTableRef + dbHelper.selectNoBlockHint();
+				+ securityStorageTableRef;
 			SQL_GET_BUSINESS_OBJECTS_PREFIX =
 				SQL_SELECT_PREFIX + "DISTINCT " + attributeBusinessObjectColumnRef + " FROM "
-					+ securityStorageTableRef + dbHelper.selectNoBlockHint();
+					+ securityStorageTableRef;
 			SQL_GET_GROUPS_PREFIX = SQL_SELECT_PREFIX + "DISTINCT " + attributeGroupColumnRef + " FROM "
-				+ securityStorageTableRef + dbHelper.selectNoBlockHint();
+				+ securityStorageTableRef;
 			SQL_GET_ENTRIES_PREFIX = SQL_SELECT_PREFIX + "DISTINCT " + attributeGroupColumnRef + ","
 				+ attributeBusinessObjectColumnRef + "," + attributeRoleColumnRef + "," + attributeReasonColumnRef
-				+ " FROM " + securityStorageTableRef + dbHelper.selectNoBlockHint();
+				+ " FROM " + securityStorageTableRef;
 			SQL_GET_GROUPS_BY_OBJECTS_PREFIX =
 				"SELECT DISTINCT " + attributeBusinessObjectColumnRef + "," + attributeGroupColumnRef
-					+ " FROM " + securityStorageTableRef + dbHelper.selectNoBlockHint();
+					+ " FROM " + securityStorageTableRef;
 			SQL_GET_ROLES_FROM_COLLECTION_STATEMENT_PART_1 =
 				SQL_GET_ROLES_PREFIX + " WHERE " + attributeGroupColumnRef + " IN ";
 			SQL_GET_BOS_FROM_COLLECTION_STATEMENT_PART_1 =

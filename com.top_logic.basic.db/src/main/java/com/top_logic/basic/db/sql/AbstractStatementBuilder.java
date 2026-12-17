@@ -778,9 +778,6 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 		appendSeparated(sql.getColumns(), buffer, ", ");
 		buffer.append(FROM);
 		sql.getTableReference().visit(this, buffer);
-		if (sql.getNoBlockHint()) {
-			buffer.append(buffer.sqlDialect.selectNoBlockHint());
-		}
 
 		if (sql.isForUpdate()) {
 			buffer.sqlDialect.forUpdate1();

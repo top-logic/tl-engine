@@ -7,8 +7,6 @@ package com.top_logic.basic.db.sql;
 
 import java.util.List;
 
-import com.top_logic.basic.sql.DBHelper;
-
 /**
  * SQL SELECT statement.
  * 
@@ -20,9 +18,6 @@ public class SQLSelect extends AbstractSQLStatement implements SQLSelectionState
 
 	private boolean distinct;
 	
-	/** @see #getNoBlockHint() */
-	private boolean _noBlockHint;
-
 	private SQLTableReference tableReference;
 
 	private List<SQLColumnDefinition> columns;
@@ -134,22 +129,6 @@ public class SQLSelect extends AbstractSQLStatement implements SQLSelectionState
 	public void setColumns(List<SQLColumnDefinition> columns) {
 		assert columns != null;
 		this.columns = columns;
-	}
-
-	/**
-	 * Hint for the database whether the execution of this select shall not block.
-	 * 
-	 * @see DBHelper#selectNoBlockHint()
-	 */
-	public boolean getNoBlockHint() {
-		return _noBlockHint;
-	}
-
-	/**
-	 * Setter for {@link #getNoBlockHint()}.
-	 */
-	public void setNoBlockHint(boolean hint) {
-		_noBlockHint = hint;
 	}
 
 	/**

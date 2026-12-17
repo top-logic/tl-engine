@@ -450,11 +450,6 @@ public class MSSQLHelper extends DBHelper {
 	}
 
 	@Override
-	public String selectNoBlockHint() {
-	    return " WITH(READPAST)";
-	}
-	
-	@Override
 	public int getMaxNameLength() {
 		return 128;
 	}

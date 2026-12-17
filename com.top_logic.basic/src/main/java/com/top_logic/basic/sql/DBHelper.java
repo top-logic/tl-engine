@@ -2987,13 +2987,6 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
     }
 
     /**
-     * Hint appended to a table reference in a <code>SELECT</code> to read without blocking.
-     */
-    public String selectNoBlockHint() {
-        return "";
-    }
-
-    /**
      * The maximum length of table and column names.
      */
 	public int getMaxNameLength() {

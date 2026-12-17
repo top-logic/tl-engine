@@ -224,6 +224,19 @@ public interface TableView<R> {
 	CellContent cell(Row<R> row, String column);
 
 	/**
+	 * Brings the display of the given row's cell in the named column up to date, see
+	 * {@link Column#updateCell(Object, Object)}.
+	 *
+	 * @param display
+	 *        What was created to display the {@link #cell(Row, String) content} of the cell.
+	 * @return Whether the display stays; <code>false</code>, the default, if the cell must be
+	 *         rendered again.
+	 */
+	default boolean updateCell(Row<R> row, String column, Object display) {
+		return false;
+	}
+
+	/**
 	 * The definition of the named column, or {@code null} if this table has no such column.
 	 *
 	 * <p>

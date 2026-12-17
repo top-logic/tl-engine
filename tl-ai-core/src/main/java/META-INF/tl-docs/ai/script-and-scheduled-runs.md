@@ -1,5 +1,5 @@
 ---
-description: Read before running models or agents from TL-Script, on a schedule or from Java without a chat window, or before passing a run's approvals and questions to a person by the application's own way - aiChat with its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with its results and what an unattended run has and lacks, HeadlessChatRun, the chat run without a window as an account (start with its CompletionStage, run for a caller that waits, HeadlessChatRequest, SessionRecord, HeadlessChatOutcome) and its cancellation token after the end, and an application's own way to the person (a messaging system, e-mail) - the listener component of HeadlessChatRequest, InteractionListener (approvalAsked, questionAsked, ended, InteractionAnswer), the answer through AccountRuns.respond with its result, the thread and context of the listener calls and of the end callbacks, subagents after the end, and the limit in a cluster.
+description: Read before running models or agents from TL-Script, on a schedule or from Java without a chat window, or before passing a run's approvals and questions to a person by the application's own way - aiChat with files in a message (binary data, images, PDFs) and its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with its results and what an unattended run has and lacks, HeadlessChatRun, the chat run without a window as an account (start with its CompletionStage, run for a caller that waits, HeadlessChatRequest, SessionRecord, HeadlessChatOutcome) and its cancellation token after the end, and an application's own way to the person (a messaging system, e-mail) - the listener component of HeadlessChatRequest, InteractionListener (approvalAsked, questionAsked, ended, InteractionAnswer), the answer through AccountRuns.respond with its result, the thread and context of the listener calls and of the end callbacks, subagents after the end, and the limit in a cluster.
 order: 69
 ---
 
@@ -10,6 +10,18 @@ order: 69
 `aiChat(messages, model, responseFormat, tools)` runs one exchange with a model. `model` is a [model reference](doc:ai/providers#model-references), `provider/model` or only `model`, or `null` for the default model. A call without tools is one turn; a call that passes tools gets the default turn limit, because the answer comes after the tool results.
 
 The call acts as the account that executed the script, and `<model-access>` decides which models this account may name: the default model needs no grant, another model does ([run access](doc:ai/security/run-access)). A refused call sends no request and records no run; only the audit log gets a warning. A call without an account, from a system context or a scheduled `ScriptTask`, is refused: a run that names no principal cannot be authorized.
+
+### Attachments in a message
+
+The content of a message is a text, binary data, or a list of both; `aiAgentChat` and `aiAgentChatAsync` take the same as their message:
+
+```
+aiChat([{"role": "user", "content": ["Compare the offer with the invoice.", $offer, $invoice]}])
+```
+
+Binary data holding text is inlined. An image (PNG, JPEG, GIF, WebP) and a PDF are sent as such, together with the name of the binary data, so the prompt can refer to the files by name ([file names of attachments](doc:ai/providers#file-names-of-attachments)). Any other content type is refused with an error naming it.
+
+### Response format
 
 `responseFormat` takes four shapes:
 

@@ -129,12 +129,12 @@ A key belongs to a composition when `isComposing` is set or when its key code is
 Containers are flush: a `<panel>`, a `<tab>`, a `<pane>`, a dialog window and the simple layouts `<stack>` / `<grid>` lay their content out up to their border and add no padding. The content owns its breathing room:
 
 - **Content that fills** - a `<table>`, a `<flow-diagram>`, a `<split-panel>`, a `<tab-bar>` of its own panels, an `<adaptive-detail>`, an `<html display="document">` - stays edge to edge. Nothing is set.
-- **Content that flows** - texts, stacks, grids, alerts, buttons, cards, a form that does not span its container - keeps the page inset as distance to the border (`tl-inset`; how far is decided by the surface it stands on: 1.5rem on a page, 1rem in a panel, compact in a card). Where it stands decides how:
+- **Content that flows** - texts, stacks, grids, alerts, buttons, cards, a form that does not span its container - keeps the page inset as distance to the border (`tl-inset`; how far is decided by the surface it stands on: 1.5rem on a page, 1rem in a panel, drawn as a card or not). Where it stands decides how:
   - directly in a `<panel>`: `with-inset="true"` on the panel (first choice). It insets the panel body, not the title and the toolbar (`PanelElement.Config` extends `InsetOptions`).
   - a `<form>` or `<fields>` that is the content of a dialog, a tab or a pane, or the sole content of a panel: `with-inset="true"` on the form / fields (`FormLayoutOptions` extends `InsetOptions`).
   - any other content not directly in a panel (a tab, a pane, a wizard step, a `<visible-if>` that must not leave an empty padded box behind): wrap it in `<inset>` (`InsetElement`).
 
-All three render the same `ReactInsetControl` (`.tl-inset`). Content is inset **once**: a panel with `with-inset` holds no form / fields with `with-inset` and no `<inset>`. A nested `<panel>` is a container of its own and decides for its own body. In a card (`appearance="card"`, `<card>`) an inset is compact; the card tells it (React context `useSurface`).
+All three render the same `ReactInsetControl` (`.tl-inset`). Content is inset **once**: a panel with `with-inset` holds no form / fields with `with-inset` and no `<inset>`. A nested `<panel>` is a container of its own and decides for its own body. Where the content is to stand closer to the title above it and the border below it - the entries of a list drawn as cards - `inset-size="compact"` beside `with-inset`, or on the `<inset>`, reduces the space above and below (`InsetSizeOptions`); at the sides the content still lines up with the title.
 
 ```xml
 <panel with-inset="true">
@@ -172,7 +172,7 @@ A container component therefore declares how it takes part:
 
 **A `<panel>` follows its content.** It is a fill host for its body: a panel around a table, a split or another filling panel fills, so the same panel with a table spans the height in a tab, a split pane, a frame of a tile stack and a stack alike, and the table scrolls its rows itself. Around content of its own size a panel is as high as that content in a stack, and as high as the region in a bounded region (see above). `fill="true"` makes the panel fill around content of its own size as well. `fill="false"` ends the chain at the panel body: where nothing else gives the panel a height - several panels listed one below the other in a scrolling panel body - it stays as high as its content and a table inside shows all of its rows.
 
-**A `<chart>` fills and keeps a minimum height.** It takes the height its container offers - a panel, a dashboard tile, what a `<stack>` has left - but never less than its minimum height (`--tl-size-12`). In a container without a height of its own (a `<card>`) it has exactly that height. A `<stack>` or `<inset>` around it does not shrink below the chart and its other content, so on a page taller than its region the next element follows below the chart and the region scrolls. A stack that also holds another filling control (a table, a panel) shrinks to its region as usual, and that control scrolls inside.
+**A `<chart>` fills and keeps a minimum height.** It takes the height its container offers - a panel, a dashboard tile, what a `<stack>` has left - but never less than its minimum height (`--tl-size-12`). In a container without a height of its own (a `<panel fill="false">`) it has exactly that height. A `<stack>` or `<inset>` around it does not shrink below the chart and its other content, so on a page taller than its region the next element follows below the chart and the region scrolls. A stack that also holds another filling control (a table, a panel) shrinks to its region as usual, and that control scrolls inside.
 
 A container that declares nothing is opaque: a filling control inside it does not grow it, so a new container element that lays out vertical space adds its declaration.
 
@@ -241,7 +241,7 @@ element, e.g. Material UI (layer `mui`), whatever the specificity and the positi
 rule `.tlDemoGlass { background: … }` therefore beats the background of the MUI `Card` the element
 is rendered with. See [Cascade layers](doc:view-layer/theme-tokens#cascade-layers).
 
-A modifier class of a kind — `tl-text--truncate`, `tl-card__body--pad-compact` — is not the way to reach one
+A modifier class of a kind — `tl-text--truncate`, `tl-inset--compact` — is not the way to reach one
 element. Those classes are what a control writes for the display options of its own kind, so writing
 one in `css-class` styles that element by a rule the engine owns and may change; and it reaches the
 one element only by accident, since the engine writes the same class on every element that carries

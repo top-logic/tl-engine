@@ -110,9 +110,9 @@ library that replaces the part draws it as well; colour and width come from the 
 </divider>
 
 <stack direction="row">
-	<card>...</card>
+	<panel appearance="card">...</panel>
 	<divider orientation="vertical"/>
-	<card>...</card>
+	<panel appearance="card">...</panel>
 </stack>
 ```
 
@@ -142,7 +142,10 @@ Which of the arrangement elements fits:
 	gap="default"
 >
 	<column weight="2">
-		<card variant="outlined">
+		<panel
+			appearance="card"
+			with-inset="true"
+		>
 			<title>
 				<en>Main</en>
 			</title>
@@ -151,10 +154,13 @@ Which of the arrangement elements fits:
 					<en>The wide column.</en>
 				</label>
 			</text>
-		</card>
+		</panel>
 	</column>
 	<column>
-		<card variant="outlined">
+		<panel
+			appearance="card"
+			with-inset="true"
+		>
 			<title>
 				<en>Side</en>
 			</title>
@@ -163,7 +169,7 @@ Which of the arrangement elements fits:
 					<en>Half as wide as the main column.</en>
 				</label>
 			</text>
-		</card>
+		</panel>
 	</column>
 </columns>
 ```
@@ -277,9 +283,12 @@ The mechanism is not tied to `<panel>`: `ViewDetachment` (package `com.top_logic
 	observed-types="test.flowchart:FlowNode"
 >
 	<item>
-		<card>
+		<panel
+			appearance="card"
+			with-inset="true"
+		>
 			<text input="element"/>
-		</card>
+		</panel>
 	</item>
 	<empty-text>
 		<en>No flow node matches the search.</en>

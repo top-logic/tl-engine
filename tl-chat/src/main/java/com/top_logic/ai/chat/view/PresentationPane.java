@@ -72,6 +72,7 @@ import com.top_logic.ai.core.tools.present.ChartData;
 import com.top_logic.ai.core.tools.present.PresentAs;
 import com.top_logic.ai.core.tools.present.Presentation;
 import com.top_logic.util.Resources;
+import com.top_logic.util.model.ModelService;
 
 /**
  * The content of a {@link PresentationPaneElement} ({@code <presentation-pane input="…">}): shows
@@ -130,6 +131,12 @@ final class PresentationPane {
 
 	/** The variable under which the rows script of a step's table reads its {@link #ROWS} channel. */
 	private static final String ROWS_VARIABLE = "rows";
+
+	/** Local channel holding the types of the rows of a table, when the model knows no name of them. */
+	private static final String ROW_TYPE = "chatPaneRowType";
+
+	/** Variable of the {@link #ROW_TYPE} channel in the types expression of a table. */
+	private static final String ROW_TYPE_VARIABLE = "rowType";
 
 	/**
 	 * The step's own channel holding the {@link Presentation} a tree table is built from, read by
@@ -548,19 +555,29 @@ final class PresentationPane {
 
 		TLStructuredType type = commonType(rows);
 		TableElement.Config table = TypedConfiguration.newConfigItem(TableElement.Config.class);
-		set(table, Inputs.INPUTS, List.of(new InputRef(new ChannelRef(ROWS), ROWS_VARIABLE)));
+		List<InputRef> inputs = new ArrayList<>();
+		inputs.add(new InputRef(new ChannelRef(ROWS), ROWS_VARIABLE));
 		set(table, TableElement.Config.ROWS, function(table, TableElement.Config.ROWS, "$" + ROWS_VARIABLE));
 		set(table, TableElement.Config.SELECTION, new ChannelRef(OPEN));
 		if (type != null) {
-			set(table, TableElement.Config.TYPES, List.of(TLModelPartRef.ref(type)));
+			if (isApplicationType(type)) {
+				set(table, TableElement.Config.TYPES, List.of(TLModelPartRef.ref(type)));
+				// One personalization per type, whichever conversation presented it: the columns a
+				// user picked for events are the columns of the next table of events, too.
+				set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane:" + TLModelUtil.qualifiedName(type));
+			} else {
+				// A type of a transient module, e.g. one created by the TL-Script function
+				// modelInstantiateModule(...), cannot be referenced by its name: the table gets the type
+				// itself. It is no part of the application model, so the columns a user picks are
+				// not kept for it.
+				context = withRowTypes(context, table, inputs, List.of(type));
+			}
 			List<String> chosen = PaneLayouts.chosenColumns(type);
 			if (!chosen.isEmpty()) {
 				set(table, TableElement.Config.COLUMNS, columnsConfig(chosen));
 			}
-			// One personalization per type, whichever conversation presented it: the columns a user
-			// picked for events are the columns of the next table of events, too.
-			set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane:" + TLModelUtil.qualifiedName(type));
 		}
+		set(table, Inputs.INPUTS, inputs);
 
 		String heading = title(title, type, rows.size());
 		CommandScope commands = new CommandScope(List.of());
@@ -588,25 +605,35 @@ final class PresentationPane {
 		Set<TLClass> types = presentation.types().isEmpty() ? classesOf(sample) : new LinkedHashSet<>(presentation.types());
 		TLStructuredType type = commonType(types);
 		TreeTableElement.Config table = TypedConfiguration.newConfigItem(TreeTableElement.Config.class);
-		set(table, Inputs.INPUTS, List.of(new InputRef(new ChannelRef(TREE), PaneTreeChildren.PRESENTATION)));
 		set(table, TreeStructureConfig.ROOT,
 			function(table, TreeStructureConfig.ROOT, "$" + PaneTreeChildren.PRESENTATION));
 		set(table, TreeStructureConfig.CHILDREN, childrenFunction());
 		set(table, TreeTableElement.Config.SELECTION, new ChannelRef(OPEN));
 		set(table, TreeTableElement.Config.COLUMNS, treeColumns(type, sample));
+		List<InputRef> inputs = new ArrayList<>();
+		inputs.add(new InputRef(new ChannelRef(TREE), PaneTreeChildren.PRESENTATION));
 		if (!types.isEmpty()) {
-			List<TLModelPartRef> refs = new ArrayList<>();
-			List<String> names = new ArrayList<>();
-			for (TLClass levelType : types) {
-				refs.add(TLModelPartRef.ref(levelType));
-				names.add(TLModelUtil.qualifiedName(levelType));
+			if (types.stream().allMatch(PresentationPane::isApplicationType)) {
+				List<TLModelPartRef> refs = new ArrayList<>();
+				List<String> names = new ArrayList<>();
+				for (TLClass levelType : types) {
+					refs.add(TLModelPartRef.ref(levelType));
+					names.add(TLModelUtil.qualifiedName(levelType));
+				}
+				set(table, TreeTableElement.Config.TYPES, refs);
+				// A personalization of its own, per set of types: the first column of a tree table
+				// carries the tree, so the columns a user arranged for a flat table of a type do not
+				// fit it.
+				names.sort(null);
+				set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane-tree:" + String.join(",", names));
+			} else {
+				// A level of a type of a transient module, e.g. one created by the TL-Script function
+				// modelInstantiateModule(...): as in a flat table, the types themselves are given, and the
+				// columns a user picks are not kept.
+				context = withRowTypes(context, table, inputs, List.copyOf(types));
 			}
-			set(table, TreeTableElement.Config.TYPES, refs);
-			// A personalization of its own, per set of types: the first column of a tree table carries
-			// the tree, so the columns a user arranged for a flat table of a type do not fit it.
-			names.sort(null);
-			set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane-tree:" + String.join(",", names));
 		}
+		set(table, Inputs.INPUTS, inputs);
 
 		String heading = title(presentation.title(), type, rows.size());
 		CommandScope commands = new CommandScope(List.of());
@@ -924,6 +951,33 @@ final class PresentationPane {
 		}
 		return resources.getString(I18NConstants.PANE_TITLE_TYPE__TYPE_COUNT
 			.fill(MetaLabelProvider.INSTANCE.getLabel(type), Integer.valueOf(count)));
+	}
+
+	/**
+	 * Gives the table the given types of its rows themselves, by its types expression over a local
+	 * channel, for types that no name resolves in the application model.
+	 *
+	 * @return The context with the channel holding the types.
+	 */
+	private static ViewContext withRowTypes(ViewContext context, AbstractTableElement.Config table,
+			List<InputRef> inputs, List<? extends TLStructuredType> types) {
+		ViewChannel typeChannel = new DefaultViewChannel(ROW_TYPE);
+		typeChannel.set(types);
+		inputs.add(new InputRef(new ChannelRef(ROW_TYPE), ROW_TYPE_VARIABLE));
+		set(table, AbstractTableElement.Config.TYPES_EXPR,
+			function(table, AbstractTableElement.Config.TYPES_EXPR, "$" + ROW_TYPE_VARIABLE));
+		return context.withLocalChannel(ROW_TYPE, typeChannel);
+	}
+
+	/**
+	 * Whether the given type is a type of the application model, so that its name resolves to it.
+	 *
+	 * <p>
+	 * A type of a transient module (see {@link com.top_logic.model.impl.TLOverlayModel}) is not.
+	 * </p>
+	 */
+	static boolean isApplicationType(TLStructuredType type) {
+		return type.getModel() == ModelService.getApplicationModel();
 	}
 
 	/**

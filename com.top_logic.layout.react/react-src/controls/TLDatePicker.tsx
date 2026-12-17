@@ -69,7 +69,7 @@ const TLDatePicker: React.FC<TLCellProps> = ({ controlId }) => {
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
   const { text, setText, commit, revert, onBlur, onKeyDown } =
-    useTLTypingField({ emptyValue: null, finishOnEnter: true });
+    useTLTypingField({ emptyValue: null });
   const FieldValue = usePart('FieldValue');
 
   // Whether the change the input reports next comes from a key pressed in a segment.

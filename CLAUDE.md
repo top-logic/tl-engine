@@ -279,6 +279,11 @@ When creating a new TopLogic module:
 - Register the module in `tl-parent-engine/pom.xml`.
 - `web-fragment.xml` goes in `src/main/java/META-INF/`.
 - Configuration files go in `src/main/webapp/WEB-INF/conf/`.
+- A module that is not delivered (demo, test, build tool), or that no other module requires, is registered for the dependency report, see [the engine's dependency report](com.top_logic.basic/src/main/java/META-INF/tl-docs/engine/dependency-report.md).
+
+### Third-Party Code and NPM Packages
+
+Whoever copies third-party code into a module (class, script, font, style sheet, schema) lists it with version, origin and license in `src/main/java/META-INF/tl-libraries/<name>.cdx.json`; a module shipping NPM packages or GWT output runs the goal `npm-libraries` or `gwt-libraries` of `tl-maven-plugin`. See [the article on third-party libraries](com.top_logic.basic/src/main/java/META-INF/tl-docs/third-party-libraries.md), also for license corrections and the report on all libraries (SBOM).
 
 ### Resource File Normalization
 

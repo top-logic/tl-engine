@@ -1,0 +1,39 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/rsms/inter@v3.19",
+      "authors": [
+        {
+          "name": "Rasmus Andersson"
+        }
+      ],
+      "name": "Inter",
+      "version": "3.19",
+      "description": "A typeface designed for computer screens.",
+      "licenses": [
+        {
+          "license": {
+            "id": "OFL-1.1"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2016-2020 The Inter Project Authors",
+      "purl": "pkg:github/rsms/inter@v3.19",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://rsms.me/inter/"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/rsms/inter"
+        }
+      ]
+    }
+  ]
+}

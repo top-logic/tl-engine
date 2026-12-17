@@ -309,6 +309,25 @@ public abstract class OracleHelper extends DBHelper {
     	}
     }
     
+	/**
+	 * @implNote For a LOB, <code>LENGTH</code> counts UCS-2 code points in <i>Oracle</i>, which are
+	 *           the Java characters.
+	 */
+	@Override
+	public String fnStringLength(String expr) {
+		return "LENGTH(" + expr + ")";
+	}
+
+	/**
+	 * @implNote The result of <code>NLSSORT</code> is limited to 2000 bytes in <i>Oracle</i> without
+	 *           extended string sizes, which is less than the maximum size of a string column.
+	 *           Therefore, a hash of the text is compared.
+	 */
+	@Override
+	public String fnExactText(String expr) {
+		return "STANDARD_HASH(" + expr + ",'SHA256')";
+	}
+
     /** Oracle (10) has an explicit BITAND function */ 
     @Override
     public String fnBitAnd(String expr1, String expr2)

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="testInstanceImportUpdate">
+		<class name="Project">
+			<annotations>
+				<instance-resolver>
+					<resolver-by-attribute attribute="testInstanceImportUpdate:Project#name"/>
+				</instance-resolver>
+			</annotations>
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="note"
+					type="tl.core:String"
+				/>
+				<property name="budget"
+					type="tl.core:Integer"
+				/>
+				<reference name="account"
+					type="tl.accounts:Person"
+				/>
+				<reference name="related"
+					multiple="true"
+					ordered="true"
+					type="Milestone"
+				/>
+				<reference name="milestones"
+					composite="true"
+					multiple="true"
+					ordered="true"
+					type="Milestone"
+				/>
+				<reference name="closing"
+					composite="true"
+					type="Milestone"
+				/>
+				<reference name="tasks"
+					composite="true"
+					multiple="true"
+					ordered="true"
+					type="Task"
+				/>
+			</attributes>
+		</class>
+		<class name="Milestone">
+			<annotations>
+				<instance-resolver>
+					<resolver-by-attribute attribute="testInstanceImportUpdate:Milestone#name"/>
+				</instance-resolver>
+			</annotations>
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="note"
+					type="tl.core:String"
+				/>
+				<reference name="next"
+					type="Milestone"
+				/>
+				<reference name="steps"
+					composite="true"
+					multiple="true"
+					ordered="true"
+					type="Milestone"
+				/>
+			</attributes>
+		</class>
+		<class name="SpecialMilestone">
+			<generalizations>
+				<generalization type="Milestone"/>
+			</generalizations>
+		</class>
+		<class name="Task">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+	</module>
+</model>

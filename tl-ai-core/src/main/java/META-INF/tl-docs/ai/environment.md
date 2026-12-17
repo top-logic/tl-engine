@@ -1,11 +1,11 @@
 ---
-description: Read before changing what an agent run is told about its situation - the <environment> block and its {{...}} placeholders (PromptPlaceholders, PlaceholderConstraint, RunEnvironment, EnvironmentTemplate, tl.ai.environment.template), application facts (<facts> on an agent, <chat-conversation><context>, RunFactsBinding), facts by subject type (<subject-types>, <subject-type>, SubjectTypes, AgentFilter), prompt contributors (SystemPromptContributor, TextPromptContributor), the per-turn <turn-context> block (TurnContext, ensureTurnContext), user preferences (Person#aiPreferences, max-preferences-length) and user memories (remember, recall, MemoryConsent, <user-memory>, aiMemoryDelete), and the subject of a run (RunPrincipal#subject, the one read check in RunSecurity.contextFor, the line "- Subject:", subject-expression of AgentTask, the subject argument of aiAgentChat, A2ASubjectResolver).
+description: Read before changing what an agent run is told about its situation - the <environment> block and its {{...}} placeholders (PromptPlaceholders, PlaceholderConstraint, RunEnvironment, EnvironmentTemplate, tl.ai.environment.template), application facts (<facts> on an agent, <chat-conversation><context>, RunFactsBinding), facts by subject type (<subject-types>, <subject-type>, SubjectTypes, AgentFilter), prompt contributors (SystemPromptContributor, TextPromptContributor), the system prompt that is fixed for a conversation (ConversationPrompt, RunPrompt, AgentSession#conversationPrompt, AgentRunner.runTurn), the per-turn <turn-context> block (TurnContext, ensureTurnContext), user preferences (Person#aiPreferences, max-preferences-length) and user memories (remember, recall, MemoryConsent, <user-memory>, aiMemoryDelete), and the subject of a run (RunPrincipal#subject, the one read check in RunSecurity.contextFor, the line "- Subject:", subject-expression of AgentTask, the subject argument of aiAgentChat, A2ASubjectResolver).
 order: 60
 ---
 
 # The environment of a run
 
-Every agent run is told in its system prompt whom it works for and what the situation is. One place composes it for every entry point - the chat, `aiAgentChat*`, a scheduled run: `AgentFactory.buildConfig`. The user's message text is never modified, in the bubble, in the log or in the request.
+Every agent run is told in its system prompt whom it works for and what the situation is. One place composes it for every entry point - the chat, `aiAgentChat*`, a scheduled run: `AgentFactory`. A conversation that goes on over several runs keeps the prompt of its [first run](#the-prompt-is-fixed-for-a-conversation). The user's message text is never modified, in the bubble, in the log or in the request.
 
 ## The environment block
 
@@ -41,7 +41,7 @@ A system prompt may use these (`PromptPlaceholders`); the run fills them when it
 | `{{model}}` | the model the run talks to |
 | `{{application}}` | the configured application name, else the application's own |
 | `{{context}}` | the application's stable facts, heading included - or nothing |
-| `{{turn_context}}` | one sentence saying what a `<turn-context>` block is - or nothing, for a run that sends none |
+| `{{turn_context}}` | what a `<turn-context>` block is, and that its newest one overrides the environment block - or nothing, for a run that sends none and is continued by no other |
 | `{{preferences}}` | the account's preference text, heading included - or nothing |
 | `{{memories}}` | what the agent kept about the account, heading included - or nothing |
 | `{{environment}}` | the whole block |
@@ -50,9 +50,37 @@ A system prompt may use these (`PromptPlaceholders`); the run fills them when it
 - **A prompt that does not name `{{environment}}` gets the block appended at its end**, so every shipped agent carries it without an edit.
 - The sections `{{context}}`, `{{turn_context}}`, `{{preferences}}` and `{{memories}}` render whole, heading included, or not at all. A template line that is nothing but an empty placeholder is dropped.
 
-### Nothing in it changes within a conversation
+### The prompt is fixed for a conversation
 
-The block sits at the front of every request, the part the providers' prompt caches key on; one changed character misses the cache on every following turn ([prompt caching](doc:ai/limits-and-caching#prompt-caching)). So the date has day granularity, never a time or a turn number, and only facts marked `stable` are rendered. What changes goes into the [per-turn block](#the-per-turn-block).
+The system prompt stands at the front of every request. The providers' prompt caches key on it ([prompt caching](doc:ai/limits-and-caching#prompt-caching)), and Claude accepts its earlier thinking only behind the same prompt ([providers](doc:ai/providers)). So it is composed with the first run of a conversation, stored at its session (`tl.ai.execution:AgentSession#conversationPrompt`) and sent unchanged by every later run, also after a reload or a restart. A changed agent prompt, skill catalog, delegate list, contributed text or instruction applies to new conversations only. Tools, effort and limits follow the current configuration.
+
+**What is different now is stated in the turn.** The store keeps the values next to the text: every placeholder's value and every stable fact by its name. A later run compares them with the current ones and states each that differs as a line of the [per-turn block](#the-per-turn-block):
+
+```
+<turn-context>
+Turn: 5
+Time: 09:12 (Europe/Berlin)
+Date: 2026-09-20 (Europe/Berlin)
+Model: claude-opus-5-5
+Project: Harbour extension
+</turn-context>
+```
+
+- **A value that has differed once is stated in every later turn**, also when it is the original one again: an earlier turn of the history states another one, and the newest block is what holds.
+- A value that is gone is stated as `None`. Preferences are one line; memories are a heading with one line each.
+- Only a value the prompt names is stated: a prompt without `{{date}}` gets no changed date.
+- The capabilities out of reach of the run ([capability notices](doc:ai/security/capability-notices)) are compared as well, so a role given or taken during a conversation is stated.
+- A skill or delegate the prompt names and the agent no longer has is not stated. Calling it answers that it is not available and lists what is.
+
+**One prompt per agent and account.** The stored prompt belongs to the agent and the account it was composed for. When another agent continues the conversation, or another account, the prompt is composed anew and takes its place. After a change of the account the `<turn-context>` blocks of the earlier turns are left out of the requests as well, because they may state the preferences and memories of the other account.
+
+**Which runs take part.** An entry point that continues a conversation calls `AgentRunner.runTurn`: the chat, a context served over A2A, a headless research. `AgentRunner.run` is for a run of its own, such as `aiAgentChat`; it composes its prompt and stores nothing. A delegate or subagent is a conversation of its own within one run and never sees the stored prompt.
+
+**When it is composed anew**: when all turns of the conversation were removed, when the session has none yet, and when the stored value cannot be read. Removing some turns and a compaction leave it as it is.
+
+The stored prompt holds personal data and the instructions of the agent. It is deleted with the session, no view shows it, the full-text search leaves it out, and only administrators may read the attribute ([access policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations)).
+
+The date has day granularity, never a time or a turn number, and only facts marked `stable` are rendered. What changes while the user talks goes into the per-turn block from the start.
 
 ### The template
 
@@ -255,7 +283,7 @@ and its system prompt has the rule "For an event, always name the date and the r
 
 ### Instructions
 
-`<instructions>` is a TL-Script function of the subject that gives rule text (or the name of a Java class implementing `SubjectTypeConfig.Instructions`): sentences the model follows in each run about the object. All entries that apply give their text, in the order of the configuration, each a paragraph of its own. The text stands in the system prompt after the texts of the [prompt contributors](#prompt-contributors) and before the environment block; when the prompt of the agent places `{{environment}}` itself, the text stands at the end of the prompt. The run record shows the text first, then the block. It is part of the cached prompt, so it should say the same thing while the data stays the same: a value that changes with every message belongs in a fact with `stable="false"`. A function that fails costs its own text and a log line, an empty text gives nothing, and the run goes on.
+`<instructions>` is a TL-Script function of the subject that gives rule text (or the name of a Java class implementing `SubjectTypeConfig.Instructions`): sentences the model follows in each run about the object. All entries that apply give their text, in the order of the configuration, each a paragraph of its own. The text stands in the system prompt after the texts of the [prompt contributors](#prompt-contributors) and before the environment block; when the prompt of the agent places `{{environment}}` itself, the text stands at the end of the prompt. The run record shows the text first, then the block. It is part of the [fixed prompt](#the-prompt-is-fixed-for-a-conversation) of a conversation: a changed text applies to new conversations only, so a value that changes while the user talks belongs in a fact with `stable="false"`. A function that fails costs its own text and a log line, an empty text gives nothing, and the run goes on.
 
 **The instructions are data, not a template.** The engine fills no placeholder in them: a `{{user}}` in the text stays `{{user}}`. And the `<` that starts a tag of the environment block, of the per-turn block or of a mark of untrusted text (`<untrusted_...>`) becomes `&lt;`, the same rule as for a [fact value](#application-facts) and for a tool result. The text keeps its lines and stays a rule, but it cannot close the environment block or open a second one that the model takes as a statement of the application. The text of a `SystemPromptContributor` is a template that the developer writes; text that the users write, for example an attribute of the subject, belongs in `<instructions>`.
 
@@ -274,7 +302,7 @@ public class ClientHouseRules implements SystemPromptContributor {
 }
 ```
 
-`AgentFactory.buildConfig` asks every contributor once per run, in configuration order, after the generated skill and delegate sections and before the environment block is composed, so a placeholder in the contributed text is filled. A contributor that throws costs its own section and a log line, not the run. **What a contributor returns must not change within a conversation**, for the cache reason above.
+`AgentFactory` asks every contributor once per run, in configuration order, after the generated skill and delegate sections and before the environment block is composed, so a placeholder in the contributed text is filled. A contributor that throws costs its own section and a log line, not the run. What a contributor returns in the first run of a conversation holds for [the whole conversation](#the-prompt-is-fixed-for-a-conversation); another text in a later run applies to new conversations.
 
 The third argument describes the run: the account, the entry point, whether it runs in the background, the conversation and the [subject](#the-subject-of-a-run). It is the principal of the run's security context, so its `subject()` is set only when the run may read the object ([the read check](#the-read-check)). It is `null` only for a context that describes no run, which only a test builds.
 
@@ -305,7 +333,7 @@ An order is 'open' until it is invoiced.</en>
 - **`name`** lets a tool find an entry again; `name="application-context"` marks the application context that the [`tl-init` skill](doc:ai/tools-and-skills#tl-init-the-application-context) writes. Leave it empty otherwise.
 - **Placeholders** of an agent prompt are allowed; an unknown one is refused by a constraint at startup and when the service editor saves. A `text` given as a resource key is not inspected.
 
-**Changing it in the running application:** *Administration → Service Editor → Agent application knowledge*, change the text and save (the editor checks the constraints, writes `com.top_logic.ai.core.agent.AgentApplicationService.config.xml` to the autoconf folder and reloads the configuration), then restart that service. No other service restarts with it; a run that starts during the restart is refused. Every run started afterwards gets the new text, including the next message of an open conversation - a run composes its prompt once, so an open conversation changes at most once, at a message boundary.
+**Changing it in the running application:** *Administration → Service Editor → Agent application knowledge*, change the text and save (the editor checks the constraints, writes `com.top_logic.ai.core.agent.AgentApplicationService.config.xml` to the autoconf folder and reloads the configuration), then restart that service. No other service restarts with it; a run that starts during the restart is refused. Every conversation begun afterwards gets the new text, and so does every run of its own. An open conversation keeps the text it began with.
 
 The save writes the whole configuration of `AgentApplicationService` with `config:override="true"`, so from then on changes of the other files that configure it (contributors, environment section, object-id hints - for example in a new release of the application) have no effect until the written file is deleted. That is the service editor's behaviour for every service. Whoever may save and restart services in the service editor writes text that reaches every named agent's prompt for every account; grant that right only to accounts that may also write agent prompts.
 
@@ -323,10 +351,11 @@ Open invoice: RE-2026-0042
 
 - **Two blocks, not one string**: every provider renders a message's content parts as separate blocks, so the user's text stays byte-exact. The tags delimit the block, and the block is read line by line: a value is one line and cannot write a tag of either block, by the same rule as in the environment block ([application facts](#application-facts)).
 - **The selection** is the fact worth naming first: `<chat-conversation><selection channel="..."/>` states the selected object in one line - as the JSON identity `{"_tid", "_type", "_display"}` every tool result writes, whose `_tid` the tools take.
-- **Turn number and time of day** are added by the framework to a block that has facts; a host that states nothing per turn gets no block. The turn number is what `ChatProcessor` counted (`RunFactsBinding.bind(facts, turnNumber)`); a headless run counts none and omits the line.
-- **The model is told what the block means**: the `{{turn_context}}` section of the environment block (resource `tl.ai.environment.turn-context`, fallback `TurnContext.NOTE`) says that the newest block is the current state and earlier ones are past. It is present exactly when a block is (`RunEnvironment.turnContextSection`). Because it is part of the system prompt, a page that states per-turn facts and a dock over the same conversation that does not would flip it between turns: state them from every place the conversation is reachable from.
+- **Changed values** of the system prompt stand before the facts, see [the prompt is fixed for a conversation](#the-prompt-is-fixed-for-a-conversation).
+- **Turn number and time of day** are added by the framework to a block that states something else; a turn without per-turn facts and without changed values gets no block. The turn number is what `ChatProcessor` counted (`RunFactsBinding.bind(facts, turnNumber)`); a headless run counts none and omits the line.
+- **The model is told what the block means**: the `{{turn_context}}` section of the environment block (resource `tl.ai.environment.turn-context`, fallback `TurnContext.NOTE`) says that the newest block is the current state, also where the environment block states another value, and that earlier ones are past. Every conversation that can be continued has it from its first run, since any later turn can state a changed value; a run of its own has it only if it sends a block (`RunEnvironment.turnContextSection`).
 
-`AgentFactory.buildConfig` composes the block into `AgentParams#turnContext`; `AgentLoop.ensureTurnContext` attaches it to the newest user message where a request is built - once per message, so it cannot be forgotten, survives a compaction (re-attached to the summary, or appended as a message of its own when a truncating compaction left no user message), and each turn keeps its own block so the history does not change under the cache. It is stored on the turn (`Turn#turnContext`, `PersistedTurn.turnContext`), and `ConversationLogReplay` puts it back where the live run had it. The chat bubble shows only the user's text; the transcript of the activity monitor shows the block in its own frame. `AgentLoop` announces it once per run as `AgentEvent.TurnContextComposed`.
+`AgentFactory` composes the block into `AgentParams#turnContext`; `AgentLoop.ensureTurnContext` attaches it to the newest user message where a request is built - once per message, so it cannot be forgotten, survives a compaction (re-attached to the summary, or appended as a message of its own when a truncating compaction left no user message), and each turn keeps its own block so the history does not change under the cache. It is stored on the turn (`Turn#turnContext`, `PersistedTurn.turnContext`), and `ConversationLogReplay` puts it back where the live run had it. The chat bubble shows only the user's text; the transcript of the activity monitor shows the block in its own frame. `AgentLoop` announces it once per run as `AgentEvent.TurnContextComposed`.
 
 ## User preferences
 
@@ -336,9 +365,9 @@ Open invoice: RE-2026-0042
 
 A memory is what the agent writes down about the user, with the user's agreement, and reads back in later conversations: a `tl.ai.execution:UserMemory` with owner, kind (`PREFERENCE`, `FACT`, `FEEDBACK`), text, origin (session, run id) and creation time. `remember(kind, text)` keeps one, `recall(query)` searches those that did not fit into the block; both act for the acting account only - the owner filter is in `AgentExecutionStore.memoriesOf`.
 
-**What reaches the block**: the newest `max-loaded` memories, one line each by the rule of the fact values ([application facts](#application-facts)), naming the kind. The list is read **once per conversation**: `ChatSessionManager.getMemories` reads it with the first message and keeps it on the session state, and `ChatProcessor` binds it for every run of the conversation (`UserMemoryBinding`), so the block stays identical across turns. A memory written in turn 3 appears in the next conversation. A run that binds none - headless, scheduled, TL-Script - reads the store directly.
+**What reaches the block**: the newest `max-loaded` memories, one line each by the rule of the fact values ([application facts](#application-facts)), naming the kind. In a conversation the list of the first run stays in the [fixed prompt](#the-prompt-is-fixed-for-a-conversation). A memory written in turn 3 appears in the next conversation: the agent wrote it itself, so its own conversation does not state it as a change. A memory that was written in another conversation, changed or deleted meanwhile is a change, and the `<turn-context>` block states the memories that hold now. The text of a deleted memory is not repeated there; it stays in the prompt of the conversations that began with it, which are deleted with them.
 
-**What may be written**: `remember` refuses a memory the user did not agree to in the turn it is called in - a Java check on the call path. `MemoryConsent` is built at run start from the user's own message, and `AskUserTool` records the user's answer on it. The user agrees by asking in their own words ("remember that ...", "merk dir ...") or by agreeing to an `askUser` question whether to remember something; a negation in the answer wins. A nested run inherits the record (`MemoryConsentBinding.bindIfAbsent`), so a delegate cannot agree with itself; a detached subagent builds its record from the task its lead wrote and can keep nothing. Only a message the user wrote counts: a `UserMessage` the framework puts into the user role (a subagent report, a notice, a compaction summary, a lead's task) carries `origin` `AGENT` or `FRAMEWORK`, and when the newest message in the user role is not the user's, the record grants nothing. The check establishes that memory was the subject of the turn and that the user was in favour - not that the stored sentence is what the user meant; that is why the user sees and deletes every memory.
+**What may be written**: `remember` refuses a memory the user did not agree to in the turn it is called in - a Java check on the call path. `MemoryConsent` is built at run start from the user's own message, and `AskUserTool` records the user's answer on it. The user agrees by asking in their own words ("remember that ...", "merk dir ...") or by agreeing to an `askUser` question whether to remember something; a negation in the answer wins. A nested run inherits the record (`MemoryConsentBinding.bindIfAbsent`), so a delegate cannot agree with itself; a detached subagent builds its record from the task its lead wrote and can keep nothing. Only a message the user wrote counts: a `UserMessage` the framework puts into the user role (a subagent report, a notice, a compaction summary, a lead's task) carries `origin` `AGENT` or `FRAMEWORK`, and when the newest message in the user role is not the user's, the record grants nothing. The check establishes that memory was the subject of the turn and that the user was in favour - not that the stored sentence is what the user meant; that is why the user sees and deletes every memory. The file name of an attachment is not a word of the user: `please remember.pdf` agrees to nothing.
 
 ```xml
 <user-memory
@@ -357,7 +386,7 @@ A section of `AgentPolicyService` (*Agent policy* in the service editor). `enabl
 
 ## What an administrator sees
 
-The filled block, with the [instructions by subject type](#instructions) in front of it, is written onto the run as `tl.ai.execution:AgentExecution#environment` when the run starts (`AgentEvent.EnvironmentComposed`, recorded by `ExecutionRecorder`), so it is there for a run still going and for one that never finished. The details of a run show it in the group *Environment*, in the [AI administration](doc:ai/administration-views) of the React UI and in the agent activity monitor of the classic UI.
+The filled block, with the [instructions by subject type](#instructions) in front of it, is written onto the run as `tl.ai.execution:AgentExecution#environment` when the run starts (`AgentEvent.EnvironmentComposed`, recorded by `ExecutionRecorder`), so it is there for a run still going and for one that never finished. It is what was sent: in a later run of a conversation the block of the first one, while the values that changed stand in the `<turn-context>` block of the turn. The details of a run show it in the group *Environment*, in the [AI administration](doc:ai/administration-views) of the React UI and in the agent activity monitor of the classic UI.
 
 ## Where the code is
 
@@ -365,13 +394,14 @@ The filled block, with the [instructions by subject type](#instructions) in fron
 |--|--|
 | `agent/environment/PromptPlaceholders`, `PlaceholderConstraint` | which `{{name}}` exists, and the check |
 | `agent/environment/EnvironmentTemplate`, `RunEnvironment` | the default text, empty sections, composing one run's block |
+| `agent/environment/ConversationPrompt`, `RunPrompt`, `SituationValue`, `execution/AgentRunner#runTurn` | the prompt fixed for a conversation, and the values that changed since |
 | `agent/environment/EnvironmentConfig`, `EnvironmentSettings` | the `<environment>` section and the resource behind it |
 | `agent/environment/AgentFact`, `EnvironmentFact`, `RunFactsBinding` | facts: declared, evaluated, bound for a run |
 | `security/RunPrincipal`, `security/RunSecurity#contextFor`, `security/RunSecurity#forNestedRun`, `AgentFactory#runFacts` | the subject of a run: stated, checked (also for a nested run), its line |
 | `agent/environment/SubjectTypeConfig`, `SubjectTypes`, `agent/AgentFilter` | facts by subject type, and the agents an entry is for |
 | `agent/environment/TurnContext`, `AgentLoop#ensureTurnContext` | the per-turn block and where it is attached |
 | `agent/environment/UserPreferences`, `PreferencesLengthConstraint` | the preference text and its cap |
-| `agent/environment/UserMemories`, `UserMemoryBinding`, `UserMemoryConfig`, `UserMemorySettings` | the memory section and its configuration |
+| `agent/environment/UserMemories`, `UserMemoryConfig`, `UserMemorySettings` | the memory section and its configuration |
 | `agent/SystemPromptContributor`, `agent/TextPromptContributor`, `AgentFactory#appendContributions` | contributed text |
 | `tools/memory/UserMemoryTool`, `MemoryConsent`, `MemoryConsentBinding`, `ConsentWords` | `remember`, `recall` and the consent rule |
 | `scripting/AIScriptFunctions#memoryDelete` | `aiMemoryDelete` with its check of the Write right |

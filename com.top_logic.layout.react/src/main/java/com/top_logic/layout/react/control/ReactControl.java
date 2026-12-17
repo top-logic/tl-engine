@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -199,6 +200,12 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * token returned by {@link #beginUpdate()} for the outermost transaction.
 	 */
 	private Map<String, Object> _pendingPatch;
+
+	/**
+	 * Whether {@link #_pendingPatch} holds a value of {@link #sendTransientState(String, Object)},
+	 * so that it must not be merged with other patches of this control.
+	 */
+	private boolean _pendingTransient;
 
 	/**
 	 * Whether the currently executing command was dispatched by the browser client (via
@@ -1110,7 +1117,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 *        {@code true} to hide, {@code false} to show.
 	 */
 	public void setHidden(boolean hidden) {
-		putState(ControlState.HIDDEN__PROP, Boolean.valueOf(hidden));
+		putStateIfChanged(ControlState.HIDDEN__PROP, Boolean.valueOf(hidden));
 	}
 
 	/**
@@ -1207,9 +1214,38 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			if (_pendingPatch != null) {
 				_pendingPatch.put(key, value);
 			} else {
-				sendPatch(Collections.singletonMap(key, value));
+				sendPatch(Collections.singletonMap(key, value), false);
 			}
 		}
+	}
+
+	/**
+	 * Sets a single value in the React state like {@link #putState(String, Object)}, but sends
+	 * nothing if the state already holds an equal value.
+	 *
+	 * <p>
+	 * For a value the server alone decides, e.g. whether the control is hidden or which message a
+	 * field shows: the client holds what the server sent last, so a value equal to it changes
+	 * nothing there. A control that recomputes its whole display on a change - a field switching to
+	 * edit mode - would otherwise make the client render it again for nothing.
+	 * </p>
+	 *
+	 * <p>
+	 * Not for a value the client changes itself, such as the value of an input: the client may hold
+	 * another value than the server's state, and an equal value then is a correction the client
+	 * needs. Nor for a value that changes without being set again, such as a list modified in place.
+	 * </p>
+	 *
+	 * @param key
+	 *        The state key.
+	 * @param value
+	 *        The state value.
+	 */
+	protected final void putStateIfChanged(String key, Object value) {
+		if (_reactState.containsKey(key) && Objects.equals(_reactState.get(key), value)) {
+			return;
+		}
+		putState(key, value);
 	}
 
 	/**
@@ -1249,8 +1285,9 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		}
 		if (_pendingPatch != null) {
 			_pendingPatch.put(key, value);
+			_pendingTransient = true;
 		} else {
-			sendPatch(Collections.singletonMap(key, value));
+			sendPatch(Collections.singletonMap(key, value), true);
 		}
 	}
 
@@ -1310,6 +1347,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			return null;
 		}
 		_pendingPatch = new HashMap<>();
+		_pendingTransient = false;
 		return _pendingPatch;
 	}
 
@@ -1335,18 +1373,30 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		Map<String, Object> patch = _pendingPatch;
 		_pendingPatch = null;
 		if (!patch.isEmpty() && _rendered) {
-			sendPatch(patch);
+			sendPatch(patch, _pendingTransient);
 		}
 	}
 
-	private void sendPatch(Map<String, Object> patch) {
+	/**
+	 * Sends the given values to the client.
+	 *
+	 * @param transientValues
+	 *        Whether the patch holds a value of {@link #sendTransientState(String, Object)}: it is
+	 *        then not merged with other patches of this control, see
+	 *        {@link SSEUpdateQueue#enqueueSeparately(PatchEvent)}.
+	 */
+	private void sendPatch(Map<String, Object> patch, boolean transientValues) {
 		if (!receivesUpdates()) {
 			return;
 		}
 		PatchEvent event = PatchEvent.create()
 			.setControlId(getID())
 			.setPatch(toJsonString(_reactContext, patch));
-		requireSSEQueue().enqueue(event);
+		if (transientValues) {
+			requireSSEQueue().enqueueSeparately(event);
+		} else {
+			requireSSEQueue().enqueue(event);
+		}
 	}
 
 	/**

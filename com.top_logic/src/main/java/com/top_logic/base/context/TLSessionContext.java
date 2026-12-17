@@ -62,22 +62,41 @@ public interface TLSessionContext extends SessionContext {
 	Person getOriginalUser();
 
 	/**
-	 * The language negotiated from the request that set up this session.
+	 * The language the client of this session asks for.
+	 *
+	 * <p>
+	 * It is negotiated from the request that set up this session. A later request can name another
+	 * one explicitly, see {@link #setRequestLocale(Locale)}.
+	 * </p>
 	 *
 	 * @return The supported locale of the application best matching the "Accept-Language" header
 	 *         of the request, see {@link com.top_logic.mig.html.HTMLUtil#getLocale(jakarta.servlet.http.HttpServletRequest)},
-	 *         or <code>null</code> if this session was not set up from a request.
+	 *         or the one set later; <code>null</code> if this session was not set up from a request
+	 *         and none was set.
 	 */
 	Locale getRequestLocale();
+
+	/**
+	 * Sets the {@link #getRequestLocale() language the client asks for}.
+	 *
+	 * <p>
+	 * Windows created from now on use it, if their user has no own language. An existing window
+	 * keeps its {@link TLSubSessionContext#getCurrentLocale() language} until it is set to the
+	 * result of {@link #getLocale(Person)}.
+	 * </p>
+	 *
+	 * @param requestLocale
+	 *        One of the supported locales of the application.
+	 */
+	void setRequestLocale(Locale requestLocale);
 
 	/**
 	 * The language the given user uses the application in during this session.
 	 *
 	 * <p>
 	 * This is the {@link PersonManager#getAccountLocale(Person) own language} of the user's
-	 * account. A user without an own language gets the {@link #getRequestLocale() language of the
-	 * request} that set up this session, or the default language of the application, if there is
-	 * none.
+	 * account. A user without an own language gets the {@link #getRequestLocale() language the
+	 * client asks for}, or the default language of the application, if there is none.
 	 * </p>
 	 *
 	 * @param user

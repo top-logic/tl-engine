@@ -32,6 +32,7 @@ import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.channel.ChannelCondition;
+import com.top_logic.layout.view.table.CellRejections;
 import com.top_logic.layout.view.table.ColumnBinding;
 import com.top_logic.layout.view.table.ValueCellEditing;
 import com.top_logic.layout.view.table.ColumnExport;
@@ -149,7 +150,7 @@ public class TestColumnSetup extends TestCase {
 			false);
 		Column<Object, ?> column = setup.buildInPlaceColumn(row -> {
 			// Nothing to refresh.
-		}, NoTokenHandling.INSTANCE, null);
+		}, NoTokenHandling.INSTANCE, null, new CellRejections(null));
 
 		assertTrue("An editable cell shows its control.",
 			column.renderCell(Map.of(ATTRIBUTE, fixed, editable, "yes")) instanceof CellContent.Raw);

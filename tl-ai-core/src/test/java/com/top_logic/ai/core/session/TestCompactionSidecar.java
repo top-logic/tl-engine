@@ -251,7 +251,7 @@ public class TestCompactionSidecar extends TestCase {
 
 	private static List<Message> replay(ConversationLog log) {
 		Conversation conversation = new Conversation();
-		ConversationLogReplay.rebuildMemory(log, conversation);
+		ConversationLogReplay.appendHistory(log, conversation);
 		return conversation.messages();
 	}
 

@@ -156,9 +156,13 @@ public final class CitationValidator {
 			footnotes.used.clear();
 			String after = footnotes.rewrite(before);
 			List<Citation> own = footnotes.usedCitations();
+			// The model's own wording stays on record: its conversation holds the markers, not the
+			// footnotes.
+			String modelText = textPart.modelText() == null ? before : textPart.modelText();
 			if (!after.equals(before) || !own.equals(textPart.citations())) {
 				turn.updatePart(textPart.id(),
-					new Part.TextPart(textPart.id(), textPart.timestamp(), after, own));
+					new Part.TextPart(textPart.id(), textPart.timestamp(), after, own,
+						modelText.equals(after) ? null : modelText));
 			}
 		}
 		Result result = new Result(footnotes.rewrite(text), footnotes.citations());

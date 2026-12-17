@@ -22,6 +22,7 @@ import {
   STATUS_REJECTED,
   turnsJsonToMessages,
 } from './api'
+import { groupTurns } from './turns'
 
 /**
  * What a re-opened chat makes of the recorded turns.
@@ -42,6 +43,13 @@ describe('a persisted turn', () => {
         assistantParts: parts,
       },
     ])
+
+  /** A message sent in place of an earlier one carries its mark after a reload; others carry none. */
+  it('restores the mark of an edited message', () => {
+    const [turn] = JSON.parse(transcript([]))
+    const messages = turnsJsonToMessages(JSON.stringify([{ ...turn, edited: true }, { ...turn, id: 't2', edited: false }]))
+    expect(messages.filter((m) => m.type === 'user').map((m) => m.type === 'user' && m.edited)).toEqual([true, undefined])
+  })
 
   /** An approval the stop of the run ended reads as stopped after a reload, not as still waiting. */
   it('restores an approval the stop ended', () => {
@@ -134,6 +142,39 @@ describe('a persisted turn', () => {
     // In the turn, after the answer it contradicts - not appended to the end of the conversation.
     expect(messages.indexOf(notice!)).toBeGreaterThan(
       messages.findIndex((m) => m.type === 'assistant_text'),
+    )
+  })
+
+  /** The position of a turn on screen is its index in the log, whatever there is to show of it. */
+  it('gives every recorded turn its place', () => {
+    const user = (text: string) => [{ id: 'u', type: 'text', timestamp: 1000, textData: { text } }]
+    const part = (type: string, data: object) => ({ id: type, type, timestamp: 1100, ...data })
+    const news = part('system', { systemData: { eventType: 'SUBAGENT_RESULT', details: 'sa-1: done' } })
+    const answer = part('text', { textData: { text: 'Antwort' } })
+    const error = part('error', { errorData: { kind: 'OVERLOADED', errorMessage: 'busy' } })
+    const kinds: [string, object[], object[]][] = [
+      ['text', user('Frage'), [answer]],
+      ['attachments only', user(''), [answer]],
+      ['attachments only, with news of a subagent', user(''), [news, answer]],
+      ['woken', [], [news, answer]],
+      ['woken, nothing recorded yet', [], []],
+      ['woken, failed', [], [error]],
+      ['nothing visible', user('Abgebrochen'), []],
+      ['attachments only, cancelled', user(''), []],
+      ['failed', user('Fehler'), [error]],
+      ['last', user('Letzte'), [answer]],
+    ]
+    const json = JSON.stringify(kinds.map(([id, userParts, assistantParts], index) => (
+      { id, turnNumber: index + 1, timestamp: 1000, userParts, assistantParts })))
+
+    const turns = groupTurns(turnsJsonToMessages(json, undefined, 'Anhang'))
+
+    // The id of a turn on screen is that of its opening message, which carries the recorded turn's.
+    expect(turns.map((turn) => [turn.index, turn.id.replace(/^run-|-[uw]$/g, '')])).toEqual(
+      kinds.map(([id], index) => [index, id]),
+    )
+    expect(turns.map((turn) => turn.user?.text)).toEqual(
+      ['Frage', 'Anhang', 'Anhang', undefined, undefined, undefined, 'Abgebrochen', 'Anhang', 'Fehler', 'Letzte'],
     )
   })
 

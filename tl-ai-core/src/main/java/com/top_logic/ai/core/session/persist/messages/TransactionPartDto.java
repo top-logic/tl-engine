@@ -24,11 +24,16 @@ public class TransactionPartDto extends de.haumacher.msgbuf.data.AbstractDataObj
 	/** @see #getReason() */
 	public static final String REASON__PROP = "reason";
 
+	/** @see #getNotice() */
+	public static final String NOTICE__PROP = "notice";
+
 	private String _type = "";
 
 	private long _revisionNumber = 0L;
 
 	private String _reason = "";
+
+	private String _notice = "";
 
 	/**
 	 * Creates a {@link TransactionPartDto} instance.
@@ -99,6 +104,26 @@ public class TransactionPartDto extends de.haumacher.msgbuf.data.AbstractDataObj
 		_reason = value;
 	}
 
+	/**
+	 * What the model was told about a rollback, verbatim; empty when it was told nothing.
+	 */
+	public final String getNotice() {
+		return _notice;
+	}
+
+	/**
+	 * @see #getNotice()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.TransactionPartDto setNotice(String value) {
+		internalSetNotice(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getNotice()} without chain call utility. */
+	protected final void internalSetNotice(String value) {
+		_notice = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return TRANSACTION_PART_DTO__TYPE;
@@ -109,7 +134,8 @@ public class TransactionPartDto extends de.haumacher.msgbuf.data.AbstractDataObj
 		java.util.List<String> local = java.util.Arrays.asList(
 			TYPE__PROP, 
 			REVISION_NUMBER__PROP, 
-			REASON__PROP);
+			REASON__PROP, 
+			NOTICE__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -137,6 +163,7 @@ public class TransactionPartDto extends de.haumacher.msgbuf.data.AbstractDataObj
 			case TYPE__PROP: return getType();
 			case REVISION_NUMBER__PROP: return getRevisionNumber();
 			case REASON__PROP: return getReason();
+			case NOTICE__PROP: return getNotice();
 			default: return null;
 		}
 	}
@@ -147,6 +174,7 @@ public class TransactionPartDto extends de.haumacher.msgbuf.data.AbstractDataObj
 			case TYPE__PROP: internalSetType((String) value); break;
 			case REVISION_NUMBER__PROP: internalSetRevisionNumber((long) value); break;
 			case REASON__PROP: internalSetReason((String) value); break;
+			case NOTICE__PROP: internalSetNotice((String) value); break;
 		}
 	}
 
@@ -171,6 +199,8 @@ public class TransactionPartDto extends de.haumacher.msgbuf.data.AbstractDataObj
 		out.value(getRevisionNumber());
 		out.name(REASON__PROP);
 		out.value(getReason());
+		out.name(NOTICE__PROP);
+		out.value(getNotice());
 	}
 
 	@Override
@@ -179,6 +209,7 @@ public class TransactionPartDto extends de.haumacher.msgbuf.data.AbstractDataObj
 			case TYPE__PROP: setType(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case REVISION_NUMBER__PROP: setRevisionNumber(in.nextLong()); break;
 			case REASON__PROP: setReason(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case NOTICE__PROP: setNotice(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

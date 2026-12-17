@@ -7,6 +7,7 @@ package com.top_logic.layout.view.table;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.BiFunction;
@@ -41,6 +42,7 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
+import com.top_logic.table.CellExistence;
 import com.top_logic.table.SortColumn;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
@@ -390,7 +392,8 @@ public class EmbeddedColumns implements ColumnDeclaration {
 	 * as the embedded column does, and does not sort where the embedded column does not; a column
 	 * collecting the values of several objects orders those collections
 	 * {@link ColumnSetup#elementwise(Comparator) element by element} by the same comparator. It
-	 * exists where the embedded column does, and its heading is the {@link ColumnSetup#header()
+	 * exists where the embedded column does, has a cell for a row where the embedded column has one
+	 * for the embedded object, and its heading is the {@link ColumnSetup#header()
 	 * heading} of the embedded column.
 	 *
 	 * @param setup
@@ -424,7 +427,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 			setup.sortable(),
 			setup.align(),
 			setup.exists(),
-			null,
+			embeddedExistence(setup.cellExists(), navigation),
 			setup.header(),
 			setup.released(),
 			setup.emptyGroupLabel());
@@ -441,6 +444,24 @@ public class EmbeddedColumns implements ColumnDeclaration {
 			return null;
 		}
 		return (row, value) -> function.apply(row == null ? null : navigation.apply(row), value);
+	}
+
+	/**
+	 * Whether an embedded column has a cell for a row: where the embedded declaration has one for
+	 * the embedded object, or for at least one of several; {@code null} where it has one for every
+	 * object. A row reaching no object, or one the user may not read, has a cell.
+	 */
+	private static CellExistence<Object> embeddedExistence(CellExistence<Object> existence,
+			Function<Object, Object> navigation) {
+		if (existence == null) {
+			return null;
+		}
+		return row -> {
+			Object target = navigation.apply(row);
+			Collection<?> objects = target instanceof Collection<?> targets ? targets : Collections.singletonList(target);
+			return objects.isEmpty() || objects.stream().anyMatch(
+				object -> object == null || ColumnProviderService.isUnreadable(object) || existence.cellExists(object));
+		};
 	}
 
 	/** The name of an embedded column, under the path leading to the object it shows. */

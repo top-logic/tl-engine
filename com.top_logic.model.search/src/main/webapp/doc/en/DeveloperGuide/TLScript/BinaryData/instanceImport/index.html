@@ -1,12 +1,30 @@
 <h2>Syntax</h2>
 
 <pre>
-	<code>$xml.instanceImport(transient: false)</code>
+	<code>$xml.instanceImport(transient: false, context: null, update: false)</code>
 </pre>
 
 <h2>Description</h2>
 
 <p>Rereads an XML file that was created with the <code class="hljs inlineCode">instanceExport()</code> function and creates the objects contained in it and returns the root objects as the result.</p>
+
+<p>If the import reports an error, the function fails. The surrounding transaction is rolled back, so that nothing is changed. Warnings are written to the application log and do not abort the import.</p>
+
+<h3>Updating existing objects</h3>
+
+<p>An object in the file carries a <code class="hljs inlineCode">global-id</code> if its type has the annotation <code class="hljs inlineCode">instance-resolver</code>. The annotation defines the key of an object, for example its name, and finds an existing object by this key. Without <code class="hljs inlineCode">update: true</code>, an existing object is used as it is and the values in the file are ignored. With <code class="hljs inlineCode">update: true</code>, the function changes the existing objects:</p>
+
+<ul>
+	<li><strong>Updated:</strong> All attributes of an existing object that occur in the file are set to the value from the file.</li>
+	<li><strong>Cleared:</strong> An attribute that occurs in the file without a value is cleared.</li>
+	<li><strong>Kept:</strong> An attribute that does not occur in the file keeps its value. Objects that are only referenced with <code class="hljs inlineCode">global-ref</code>, for example accounts, are not changed.</li>
+	<li><strong>Created:</strong> An object of the file that does not exist yet is created.</li>
+	<li><strong>Deleted:</strong> If a composition reference occurs in the file, its objects that are missing there are deleted, unless the import moves them to another composition reference. Top-level objects that are missing in the file are never deleted.</li>
+</ul>
+
+<p>The objects of a composition reference are searched only among the current objects of their container. Their key must therefore only be unique within the container, for example the name of a milestone within its project. If the type of these objects has no annotation <code class="hljs inlineCode">instance-resolver</code>, all objects of the composition reference are replaced: new ones are created and the previous ones are deleted. An object whose type differs from the one in the file is replaced, too.</p>
+
+<p>If a key occurs more than once in a composition reference of a container, in the file or among the existing objects, it is ambiguous. The import then writes a warning to the log, creates all objects of the file with this key and deletes the existing ones with this key. Objects with a unique key are updated as usual.</p>
 
 <h2>Parameters</h2>
 
@@ -42,6 +60,13 @@
 			<td>no</td>
 			<td><code class="hljs inlineCode">null</code></td>
 		</tr>
+		<tr>
+			<td><code class="hljs inlineCode">update</code></td>
+			<td>Truth value</td>
+			<td>Whether existing objects are updated with the values from the file, see <em>Updating existing objects</em>. The function must then be called from a transaction context. <code class="hljs inlineCode">update: true</code> cannot be combined with <code class="hljs inlineCode">transient: true</code>, the call fails with an error.</td>
+			<td>no</td>
+			<td><code class="hljs inlineCode">false</code></td>
+		</tr>
 	</tbody>
 </table>
 
@@ -50,5 +75,65 @@
 <p><span style="color:#3498db"><strong>Type:</strong></span> Set of objects</p>
 
 <p>The set of exported objects. Objects that were also exported because they were contained in composition references are not explicitly returned.</p>
+
+<h2>Examples</h2>
+
+<h3>Exporting, editing and importing objects again</h3>
+
+<p>The types <code class="hljs inlineCode">my.module:Project</code> and <code class="hljs inlineCode">my.module:Milestone</code> have an annotation <code class="hljs inlineCode">instance-resolver</code> that identifies their objects by name:</p>
+
+<pre>
+<code class="language-xml">&lt;instance-resolver&gt;
+    &lt;resolver-by-attribute attribute="my.module:Project#name"/&gt;
+&lt;/instance-resolver&gt;</code>
+</pre>
+
+<p>All projects are exported with their milestones:</p>
+
+<pre>
+<code>all(`my.module:Project`).instanceExport(name: "projects.objects.xml")</code>
+</pre>
+
+<p>The file contains a project with the milestones <em>Design</em> and <em>Test</em>:</p>
+
+<pre>
+<code class="language-xml">&lt;object id="1" type="my.module:Project" global-id="Apollo"&gt;
+    &lt;attribute name="name" value="Apollo"/&gt;
+    &lt;attribute name="note" value="Draft"/&gt;
+    &lt;attribute name="milestones"&gt;
+        &lt;object id="2" type="my.module:Milestone" global-id="Design"&gt;
+            &lt;attribute name="name" value="Design"/&gt;
+        &lt;/object&gt;
+        &lt;object id="3" type="my.module:Milestone" global-id="Test"&gt;
+            &lt;attribute name="name" value="Test"/&gt;
+        &lt;/object&gt;
+    &lt;/attribute&gt;
+&lt;/object&gt;</code>
+</pre>
+
+<p>In the file, the note is changed, the milestone <em>Design</em> is renamed, <em>Test</em> is removed and <em>Release</em> is added. The <code class="hljs inlineCode">global-id</code> of the renamed milestone stays unchanged, because it identifies the existing object:</p>
+
+<pre>
+<code class="language-xml">&lt;object id="1" type="my.module:Project" global-id="Apollo"&gt;
+    &lt;attribute name="name" value="Apollo"/&gt;
+    &lt;attribute name="note" value="Approved"/&gt;
+    &lt;attribute name="milestones"&gt;
+        &lt;object id="2" type="my.module:Milestone" global-id="Design"&gt;
+            &lt;attribute name="name" value="Concept"/&gt;
+        &lt;/object&gt;
+        &lt;object id="4" type="my.module:Milestone" global-id="Release"&gt;
+            &lt;attribute name="name" value="Release"/&gt;
+        &lt;/object&gt;
+    &lt;/attribute&gt;
+&lt;/object&gt;</code>
+</pre>
+
+<p>The edited file is imported within a transaction:</p>
+
+<pre>
+<code>$xml.instanceImport(update: true)</code>
+</pre>
+
+<p><span style="color:#3498db"><strong>Output:</strong></span> The existing project with the new note. Its milestone <em>Design</em> is now called <em>Concept</em> and is still the same object, <em>Test</em> is deleted, and <em>Release</em> is created.</p>
 
 <p> </p>

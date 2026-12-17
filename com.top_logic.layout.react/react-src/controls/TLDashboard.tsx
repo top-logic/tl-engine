@@ -32,7 +32,7 @@ interface TileDescriptor {
   width: 'quarter' | 'third' | 'half' | 'two-thirds' | 'full';
   rowSpan: number;
   control: unknown;
-  /** The name of the tile - the title it displays -, absent for a tile without a title. */
+  /** The name of the tile, absent for a tile without a name. */
   label?: string | null;
   /** What the tile runs when activated, absent for a tile that only displays its content. */
   action?: ActivationAction | null;
@@ -231,7 +231,7 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
     enabled: editMode,
     handle: false,
     count: tiles.length,
-    // A tile is announced under its name, a tile without a title by its position.
+    // A tile is announced under its name, a tile without a name by its position.
     labelOf: index => tiles[index]?.label || i18n['js.dashboard.tile'].replace('{0}', String(index + 1)),
     keyOf: index => tiles[index]?.id ?? String(index),
   });

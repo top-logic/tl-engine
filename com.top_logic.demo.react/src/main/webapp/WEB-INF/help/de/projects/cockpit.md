@@ -13,6 +13,6 @@ Das Cockpit ist die erste Ebene unter der [Liste der Projekte](doc:projects). Es
 - **Liefergegenstände** - ein Klick öffnet die Liefergegenstände des Projekts.
 - **Planung** und **Freigaben** - die Termine und Freigaben der Meilensteine; nur die Administratoren des Projekts sehen sie.
 
-Jeder Meilenstein des Projekts hat eine eigene Kachel, die die Tickets dieses Meilensteins öffnet.
+Jeder Meilenstein des Projekts hat eine eigene Kachel, die die Tickets dieses Meilensteins öffnet. Rechts neben seinem Namen steht, ob er freigegeben ist.
 
 Ein Administrator des Projekts kann die Kacheln neu anordnen. Die Anordnung wird am Projekt gespeichert und gilt für alle, die damit arbeiten.

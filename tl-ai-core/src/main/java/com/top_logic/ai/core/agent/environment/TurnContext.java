@@ -5,15 +5,24 @@
  */
 package com.top_logic.ai.core.agent.environment;
 
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.HistoryDigest;
+import com.top_logic.ai.core.message.Message;
+import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.util.Resources;
 
@@ -56,12 +65,20 @@ import com.top_logic.util.Resources;
  * the environment block: the date there is stated at day granularity for exactly that reason.
  * </p>
  *
+ * <h2>Values that changed since the prompt was composed</h2>
+ *
+ * <p>
+ * The system prompt of a conversation is composed once, see {@link ConversationPrompt}. When the
+ * date, the model, a stable fact or another value it states is a different one in a later run, the
+ * block states the value as it is now, and from then on in every turn of the conversation - also when
+ * it is the original value again, because the earlier turns state another one.
+ * </p>
+ *
  * <h2>When there is no block</h2>
  *
  * <p>
- * Only when the host declared at least one per-turn fact. Turn number and time of day are added
- * <em>to</em> a block, they do not create one: an installation that states nothing per turn keeps
- * the turns it has today, with no tokens and no wording it never asked for.
+ * A turn has a block only if the host declared a per-turn fact or a value has changed. Turn number
+ * and time of day are added <em>to</em> a block, they do not create one.
  * </p>
  *
  * @see EnvironmentFact#stable()
@@ -76,27 +93,30 @@ public final class TurnContext {
 	 * The shipped wording is the resource {@link EnvironmentSettings#TURN_CONTEXT_RESOURCE}, for the
 	 * reason the template itself is a resource; this constant is the fallback, and a test pins the
 	 * two together. It is rendered as the {@code {{turn_context}}} section of the environment block,
-	 * and only for a run that actually gets a block - an installation that states nothing per turn
-	 * is told nothing about a block it never sends.
+	 * see {@link RunEnvironment}.
 	 * </p>
 	 *
 	 * <p>
-	 * It says one thing the block itself cannot: which of several blocks is the current one. The
-	 * blocks of the earlier turns stay in the history - that is what keeps them out of the prompt
-	 * cache's way - so a model reading the conversation sees the selection as it was three turns ago
-	 * beside the selection as it is now.
+	 * It says one thing the block itself cannot: which statement holds. The blocks of the earlier
+	 * turns stay in the history and the environment block stays as it was composed, so a model reading
+	 * the conversation sees the selection, the date or the model as it was three turns ago beside what
+	 * it is now.
 	 * </p>
 	 */
-	public static final String NOTE = "Live state: each user message carries a <turn-context> block"
+	public static final String NOTE = "Live state: a user message can carry a <turn-context> block"
 		+ " ahead of the user's own text, naming what this application states about that moment -"
-		+ " among it the object the user has selected. The newest block is what is true now; an"
-		+ " earlier one describes a moment that has passed.";
+		+ " such as the object the user has selected, or a value of this environment block that has"
+		+ " changed since the conversation began. The newest block is what is true now: it takes"
+		+ " precedence over this environment block and over every earlier block, which describes a"
+		+ " moment that has passed.";
 
 	/** Opens the block. */
 	public static final String OPEN_TAG = "<turn-context>";
 
 	/** Closes the block. */
 	public static final String CLOSE_TAG = "</turn-context>";
+
+	private static final String DIGEST_SEED = "tl-ai/turn-context/v1";
 
 	/** Hours and minutes; the date is in the environment block, at day granularity. */
 	private static final DateTimeFormatter TIME_OF_DAY = DateTimeFormatter.ofPattern("HH:mm");
@@ -124,30 +144,43 @@ public final class TurnContext {
 	}
 
 	/**
+	 * Composes the block of a run whose prompt was composed for it, so that no value has changed.
+	 *
+	 * @see #compose(List, List, int)
+	 */
+	public static String compose(List<EnvironmentFact> facts, int turnNumber) {
+		return compose(facts, List.of(), turnNumber);
+	}
+
+	/**
 	 * Composes the block one turn sends, in the language and time zone of the acting account.
 	 *
 	 * @param facts
 	 *        Everything the host stated about this run; only the ones that are not
 	 *        {@link EnvironmentFact#stable() stable} are rendered here. May be {@code null}.
+	 * @param changed
+	 *        The values that changed since the prompt of the conversation was composed, see
+	 *        {@link ConversationPrompt#toState(List)}.
 	 * @param turnNumber
 	 *        The 1-based turn of the conversation this run answers, or {@code 0} when the entry
 	 *        point counts no turns (a headless or a scheduled run), in which case the line is
 	 *        omitted.
-	 * @return The block, or the empty string when the host stated no per-turn fact.
+	 * @return The block, or the empty string when there is neither a per-turn fact nor a changed
+	 *         value.
 	 */
-	public static String compose(List<EnvironmentFact> facts, int turnNumber) {
-		if (perTurn(facts).isEmpty()) {
-			// Cheap exit before anything is looked up: this is the case in every installation that
-			// states nothing per turn, which is every one of them until a host writes a <fact>.
+	static String compose(List<EnvironmentFact> facts, List<SituationValue> changed, int turnNumber) {
+		if (perTurn(facts).isEmpty() && changed.isEmpty()) {
+			// Cheap exit before anything is looked up.
 			return "";
 		}
 		Person account = RunEnvironment.currentAccount();
 		Locale locale = RunEnvironment.localeOf(account);
 		Resources resources = Resources.getInstance(locale);
-		return render(facts, turnNumber,
+		return render(facts, changed, turnNumber,
 			resources.getString(I18NConstants.TURN_CONTEXT_TURN),
 			resources.getString(I18NConstants.TURN_CONTEXT_TIME),
-			timeOfDay(RunEnvironment.zoneOf(account)));
+			timeOfDay(RunEnvironment.zoneOf(account)),
+			resources.getString(I18NConstants.SITUATION_NONE));
 	}
 
 	/**
@@ -160,11 +193,13 @@ public final class TurnContext {
 	 *        What to call the time of day in front of the model.
 	 * @param time
 	 *        The time of day, already formatted with its zone.
+	 * @param none
+	 *        What to state for a changed value that is empty now.
 	 */
-	static String render(List<EnvironmentFact> facts, int turnNumber, String turnLabel,
-			String timeLabel, String time) {
+	static String render(List<EnvironmentFact> facts, List<SituationValue> changed, int turnNumber,
+			String turnLabel, String timeLabel, String time, String none) {
 		List<EnvironmentFact> perTurn = perTurn(facts);
-		if (perTurn.isEmpty()) {
+		if (perTurn.isEmpty() && changed.isEmpty()) {
 			return "";
 		}
 		StringBuilder block = new StringBuilder();
@@ -175,11 +210,144 @@ public final class TurnContext {
 		if (time != null && !time.isBlank()) {
 			block.append(line(timeLabel, time));
 		}
+		for (SituationValue value : changed) {
+			value.appendTo(block, none);
+		}
 		for (EnvironmentFact fact : perTurn) {
 			block.append(line(fact.name(), fact.value()));
 		}
 		block.append(CLOSE_TAG);
 		return block.toString();
+	}
+
+	/**
+	 * Makes sure the given history carries the block exactly once.
+	 *
+	 * <p>
+	 * The block is prepended to the newest {@link UserMessage} rather than inserted as a message of
+	 * its own, because a lone message between an assistant's tool calls and their results is
+	 * rejected by the provider APIs. Only when the history holds no user message at all - which a
+	 * truncating compaction can bring about - is the block appended as a message, at the very end,
+	 * where no such pair can be broken.
+	 * </p>
+	 *
+	 * <p>
+	 * The one rule of where the block goes, for the running agent as well as for a conversation
+	 * rebuilt from its log.
+	 * </p>
+	 *
+	 * @param history
+	 *        The messages the next request carries; changed in place.
+	 * @param block
+	 *        The block of the turn; <code>null</code> or blank for a turn without one.
+	 * @return Whether the history was changed.
+	 */
+	public static boolean place(List<Message> history, String block) {
+		if (block == null || block.isBlank()) {
+			return false;
+		}
+		int newestUser = -1;
+		for (int i = history.size() - 1; i >= 0; i--) {
+			if (!(history.get(i) instanceof UserMessage user)) {
+				continue;
+			}
+			if (carries(user, block)) {
+				// Already there - the ordinary case from the second iteration of a turn onwards.
+				return false;
+			}
+			if (newestUser < 0) {
+				newestUser = i;
+			}
+		}
+		if (newestUser < 0) {
+			history.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
+				List.of(new TextContent(block)), UserMessage.Origin.FRAMEWORK));
+			return true;
+		}
+		UserMessage target = (UserMessage) history.get(newestUser);
+		List<ContentPart> content = new ArrayList<>(target.content().size() + 1);
+		content.add(new TextContent(block));
+		content.addAll(target.content());
+		history.set(newestUser, new UserMessage(target.id(), target.timestamp(), content, target.origin()));
+		return true;
+	}
+
+	/**
+	 * Digests of the blocks in the given history.
+	 *
+	 * @see #remove(List, Set)
+	 */
+	static Set<String> digests(List<Message> history) {
+		Set<String> result = new LinkedHashSet<>();
+		for (Message message : history) {
+			String block = blockOf(message);
+			if (block != null) {
+				result.add(digest(block));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Removes blocks from the given history.
+	 *
+	 * @param history
+	 *        The messages the next request carries; changed in place.
+	 * @param digests
+	 *        The {@link #digests(List) digests} of the blocks to remove.
+	 * @return Whether the history was changed.
+	 */
+	public static boolean remove(List<Message> history, Set<String> digests) {
+		if (digests.isEmpty()) {
+			return false;
+		}
+		boolean changed = false;
+		for (int i = history.size() - 1; i >= 0; i--) {
+			String block = blockOf(history.get(i));
+			if (block == null || !digests.contains(digest(block))) {
+				continue;
+			}
+			UserMessage user = (UserMessage) history.get(i);
+			if (user.content().size() == 1) {
+				history.remove(i);
+			} else {
+				history.set(i, new UserMessage(user.id(), user.timestamp(),
+					user.content().subList(1, user.content().size()), user.origin()));
+			}
+			changed = true;
+		}
+		return changed;
+	}
+
+	/**
+	 * The block that {@link #place} put into the given message; <code>null</code> for a message without
+	 * one. A text of the user that looks like a block is none.
+	 */
+	private static String blockOf(Message message) {
+		if (!(message instanceof UserMessage user) || user.content().isEmpty()) {
+			return null;
+		}
+		if (user.content().size() == 1 && user.origin() != UserMessage.Origin.FRAMEWORK) {
+			return null;
+		}
+		return user.content().get(0) instanceof TextContent text && text.text().startsWith(OPEN_TAG + "\n")
+			&& text.text().endsWith("\n" + CLOSE_TAG) ? text.text() : null;
+	}
+
+	private static String digest(String block) {
+		HistoryDigest digest = HistoryDigest.recorded(DIGEST_SEED);
+		digest.field(block);
+		return digest.value();
+	}
+
+	/** Whether the given message already carries the block as one of its content parts. */
+	private static boolean carries(UserMessage message, String block) {
+		for (ContentPart part : message.content()) {
+			if (part instanceof TextContent text && block.equals(text.text())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** The facts of this block: the ones whose value does not hold for the whole conversation. */
@@ -200,7 +368,7 @@ public final class TurnContext {
 	 * One {@code Label: value} line, with the label and the value {@link #flatten(String)
 	 * flattened}.
 	 */
-	private static String line(String label, String value) {
+	static String line(String label, String value) {
 		return flatten(label) + ": " + flatten(value) + "\n";
 	}
 

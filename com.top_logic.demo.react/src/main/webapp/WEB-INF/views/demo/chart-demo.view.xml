@@ -11,7 +11,11 @@
 				max-columns="2"
 				min-column-width="24rem"
 			>
-				<card>
+				<panel
+					appearance="card"
+					fill="false"
+					with-inset="true"
+				>
 					<title>
 						<en>Bar Chart Demo</en>
 						<de>Balkendiagramm-Demo</de>
@@ -28,9 +32,13 @@
 							</handler>
 						</handlers>
 					</chart>
-				</card>
+				</panel>
 
-				<card>
+				<panel
+					appearance="card"
+					fill="false"
+					with-inset="true"
+				>
 					<title>
 						<en>Doughnut Chart Demo</en>
 						<de>Ringdiagramm-Demo</de>
@@ -53,9 +61,13 @@
 							/>
 						</tooltips>
 					</chart>
-				</card>
+				</panel>
 
-				<card>
+				<panel
+					appearance="card"
+					fill="false"
+					with-inset="true"
+				>
 					<title>
 						<en>Pie Chart with Own Colors</en>
 						<de>Tortendiagramm mit eigenen Farben</de>
@@ -63,10 +75,14 @@
 					<chart data="{      'type': 'pie',      'data': {       'labels': list('North', 'South', 'East', 'West'),       'datasets': [{        'data': list(4, 3, 2, 1),        'backgroundColor': list('#2e7d32', '#f9a825', '#c62828', '#1565c0')       }]      },      'options': {       'maintainAspectRatio': false      }     }">
 						<inputs/>
 					</chart>
-				</card>
+				</panel>
 			</grid>
 
-			<card>
+			<panel
+				appearance="card"
+				fill="false"
+				with-inset="true"
+			>
 				<title>
 					<en>Labelled Scatter Chart</en>
 					<de>Beschriftetes Streudiagramm</de>
@@ -83,9 +99,13 @@
 						</handler>
 					</handlers>
 				</chart>
-			</card>
+			</panel>
 
-			<card>
+			<panel
+				appearance="card"
+				fill="false"
+				with-inset="true"
+			>
 				<title>
 					<en>Line Chart with Zoom</en>
 					<de>Liniendiagramm mit Zoom</de>
@@ -96,9 +116,13 @@
 				>
 					<inputs/>
 				</chart>
-			</card>
+			</panel>
 
-			<card>
+			<panel
+				appearance="card"
+				fill="false"
+				with-inset="true"
+			>
 				<title>
 					<en>Combined Bar + Line</en>
 					<de>Kombiniert Balken + Linie</de>
@@ -106,7 +130,7 @@
 				<chart data="{     'type': 'bar',     'data': {      'labels': ['Q1', 'Q2', 'Q3', 'Q4'],      'datasets': [       {        'type': 'bar',        'label': 'Revenue',        'data': [30, 50, 40, 60],        'order': 2       },       {        'type': 'line',        'label': 'Margin %',        'data': [15, 22, 18, 28],        'fill': false,        'tension': 0.3,        'yAxisID': 'y1',        'order': 1       }      ]     },     'options': {      'maintainAspectRatio': false,      'scales': {       'y': { 'beginAtZero': true, 'title': { 'display': true, 'text': 'Revenue' } },       'y1': { 'beginAtZero': true, 'position': 'right', 'grid': { 'drawOnChartArea': false }, 'title': { 'display': true, 'text': 'Margin %' } }      }     }    }">
 					<inputs/>
 				</chart>
-			</card>
+			</panel>
 		</stack>
 	</inset>
 </view>

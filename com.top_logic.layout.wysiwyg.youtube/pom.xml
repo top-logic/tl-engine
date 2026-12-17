@@ -9,14 +9,14 @@
   </parent>
   <artifactId>tl-layout-wysiwyg-youtube</artifactId>
 	<name>${project.artifactId}</name>
-	<description>Youtube Plugin for CKEditor 4 version 2.1.19</description>
+	<description>Youtube Plugin for CKEditor 4 version 2.1.18</description>
   <url>https://fonini.github.io/youtube-plugin-for-ckeditor-4.html</url>
   
   <licenses>
   	<license>
-		<name>WTFPL-2 (Do WhatF*ck You Want To Public License v2)</name>
-		<url>https://raw.githubusercontent.com/fonini/ckeditor-youtube-plugin/v2.1.19/LICENSE.md</url>
-		<comments>https://github.com/fonini/ckeditor-youtube-plugin/tree/v2.1.19</comments>  	
+  		<name>WTFPL</name>
+  		<url>https://github.com/fonini/ckeditor-youtube-plugin/blob/v2.1.18/README.md</url>
+  		<comments>https://github.com/fonini/ckeditor-youtube-plugin/tree/v2.1.18</comments>
   	</license>
   </licenses>
   

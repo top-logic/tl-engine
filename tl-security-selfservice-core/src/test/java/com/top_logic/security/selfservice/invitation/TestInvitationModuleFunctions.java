@@ -39,7 +39,7 @@ public class TestInvitationModuleFunctions extends AbstractConfiguredFunctionTes
 	 */
 	private static final String SHIPPED_INVITATION_MAIL = """
 		invitation -> applicationName -> link -> subject -> body -> {
-		  mailBody = $body.fill($applicationName, $link).localize();
+		  mailBody = $body.fill($applicationName, regex('&').regexReplace($link, '&amp;')).localize();
 		  mailSubject = $subject.fill($applicationName).localize();
 		  emailAddr = $invitation.get(`tl.security.selfservice:Invitation#email`);
 
@@ -86,6 +86,10 @@ public class TestInvitationModuleFunctions extends AbstractConfiguredFunctionTes
 
 	private static final String INVITATION_SCRIPT = "invitation -> applicationName -> link -> subject -> body -> "
 		+ "list($invitation, $link, $subject.fill($applicationName, $link).localize())";
+
+	/** The content of the invitation mail, with the link escaped as in the shipped configuration. */
+	private static final String INVITATION_BODY_SCRIPT = "invitation -> applicationName -> link -> subject -> body -> "
+		+ "$body.fill($applicationName, regex('&').regexReplace($link, '&amp;')).localize()";
 
 	private static final String EXISTS_SCRIPT = "email -> applicationName -> subject -> body -> "
 		+ "list($email, $subject.fill($applicationName).localize())";
@@ -161,6 +165,16 @@ public class TestInvitationModuleFunctions extends AbstractConfiguredFunctionTes
 		assertEquals(Arrays.asList(null, "https://app.example.com/x", "Subject My App"),
 			instance(config.getInvitationMail()).send(null, TITLE, "https://app.example.com/x", text.getSubject(),
 				text.getBody()));
+	}
+
+	/** The link with its two parameters is written as HTML, where <code>&amp;lang</code> can be read as an entity. */
+	public void testLinkInHtmlContent() throws ConfigurationException {
+		InvitationModule.Config config =
+			readModule(INVITATION_BODY_SCRIPT, SHIPPED_INVITATION_MAIL, CODE_SCRIPT, CODE_SCRIPT, "");
+		MailText text = config.getInvitationText();
+		assertEquals("Body My App https://app.example.com/x?invitation=1&amp;lang=de",
+			instance(config.getInvitationMail()).send(null, TITLE, "https://app.example.com/x?invitation=1&lang=de",
+				text.getSubject(), text.getBody()));
 	}
 
 	public void testScriptWithoutTexts() throws ConfigurationException {

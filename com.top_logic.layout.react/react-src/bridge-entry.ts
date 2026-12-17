@@ -46,6 +46,8 @@ export { FieldExplanation, explanationTooltip, EXPLANATION_ICON } from './bridge
 export type { FieldExplanationProps } from './bridge/field-explanation';
 export { CompactFieldMessages } from './bridge/field-messages';
 export type { CompactFieldMessagesProps, FieldMessage } from './bridge/field-messages';
+export { useDiscardInput } from './bridge/discard-input';
+export type { DiscardInputOptions } from './bridge/discard-input';
 export { FormLayoutContext, useFormLayout } from './bridge/form-layout';
 export type { FormLayout } from './bridge/form-layout';
 export { useTabList } from './bridge/tab-list';
@@ -97,6 +99,7 @@ export type {
   ListboxPartProps,
   ListboxEntry,
   CopyButtonPartProps,
+  CardPartProps,
 } from './bridge/parts';
 export {
   useSuggestions, applySuggestion, CMD_SUGGEST, ARG_SUGGEST_TEXT, ARG_SUGGEST_CARET, SUGGEST_DEBOUNCE_MS,
@@ -140,7 +143,7 @@ export type { PopupTrigger, PopupKind } from './bridge/popup-trigger';
 export { DisplayClassProvider, useDisplayClass } from './bridge/display-class';
 export type { DisplayClass } from './bridge/display-class';
 export { SurfaceProvider, useSurface, cardSurfaceClass, insetClass, paintedLevel, panelSurface } from './bridge/surface';
-export type { Surface, SurfaceLevel, InsetKind } from './bridge/surface';
+export type { Surface, SurfaceLevel, InsetKind, InsetSize } from './bridge/surface';
 export { separatorMove, separatorStep, movedSize } from './bridge/separator';
 export type { SeparatorMove, SeparatorOrientation } from './bridge/separator';
 // A popover surface needs both its own ref and the hook's setFloating on one element; controls
@@ -198,7 +201,6 @@ export type {
   FormFieldStateJson,
   TextStateJson,
   LinkStateJson,
-  CardStateJson,
   AppBarStateJson,
   BreadcrumbStateJson,
   ProgressStateJson,

@@ -28,7 +28,8 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * Parses a {@link BinaryContent} as XML instance bundle and allocates and returns the objects
- * defined in the XML file.
+ * defined in the XML file. Optionally, objects that already exist are updated with the values from the
+ * file, see {@link XMLInstanceImporter#isUpdateExisting()}.
  * 
  * @see XMLInstanceImporter
  */
@@ -56,6 +57,11 @@ public class InstanceImport extends GenericMethod {
 		BinaryContent xmlData = (BinaryContent) arguments[0];
 		boolean allocateTransient = asBoolean(arguments[1]);
 		Object context = arguments[2];
+		boolean update = asBoolean(arguments[3]);
+
+		if (allocateTransient && update) {
+			throw new TopLogicException(I18NConstants.ERROR_INSTANCE_IMPORT_TRANSIENT_UPDATE);
+		}
 
 		try {
 			ObjectsConf objects = XMLInstanceImporter.loadConfig(xmlData);
@@ -64,6 +70,7 @@ public class InstanceImport extends GenericMethod {
 				new XMLInstanceImporter(ModelService.getInstance().getModel(),
 					allocateTransient ? TransientObjectFactory.INSTANCE : ModelService.getInstance().getFactory());
 			importer.setContext(context);
+			importer.setUpdateExisting(update);
 
 			BufferingI18NLog log = new BufferingI18NLog();
 			importer.setLog(log);
@@ -92,6 +99,7 @@ public class InstanceImport extends GenericMethod {
 			.mandatory("xml")
 			.optional("transient", false)
 			.optional("context")
+			.optional("update", false)
 			.build();
 
 		/**

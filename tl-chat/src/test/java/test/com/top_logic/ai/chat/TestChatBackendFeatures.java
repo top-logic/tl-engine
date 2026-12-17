@@ -336,6 +336,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 
 		assertEquals("text/csv,.zip", policy.getAccept());
 		assertEquals(List.of("text/csv", "*.zip"), policy.getTypes());
+		assertEquals(List.of("CSV", "ZIP"), policy.getTypeNames());
 		assertEquals(CSV_AND_ZIP.maxFiles(), policy.getMaxFiles());
 		assertEquals(CSV_AND_ZIP.maxFileSize(), policy.getMaxFileSize());
 		assertEquals(CSV_AND_ZIP.maxMessageSize(), policy.getMaxMessageSize());

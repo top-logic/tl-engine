@@ -20,7 +20,6 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.core.agent.event.AgentEvent;
@@ -40,9 +39,8 @@ import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedModel.Script;
 import com.top_logic.ai.core.tools.DynamicToolCatalog;
-import com.top_logic.ai.core.tools.ToolCatalog;
+import com.top_logic.ai.core.tools.SkillCatalogs;
 import com.top_logic.ai.core.tools.ToolStubs;
-import com.top_logic.ai.core.tools.interaction.SkillTool;
 
 /**
  * What a provider request carries before and after a skill is loaded mid-conversation.
@@ -123,19 +121,8 @@ public class TestSkillOverlayRequestShape extends TestCase {
 	 * tools, then the framework overlay carrying {@code loadSkill}.
 	 */
 	private static DynamicToolCatalog agentCatalog(Set<String> preloaded) {
-		ToolCatalog base = new ToolCatalog();
-		base.register(stub("readModel"));
-		base.register(stub("searchModel"));
-		DynamicToolCatalog catalog = new DynamicToolCatalog(base.freeze());
-
-		SkillTool skillTool = new SkillTool(SKILLS, catalog, RESOLVER, null, preloaded);
-		ToolCatalog framework = new ToolCatalog();
-		for (Tool tool : AnnotatedTools.from(skillTool)) {
-			framework.register(tool);
-		}
-		catalog.addOverlay(framework.freeze());
-		catalog.setReachableBySkill(skillTool.declaredToolNames());
-		return catalog;
+		return SkillCatalogs.catalog(List.of(stub("readModel"), stub("searchModel")), SKILLS.values(), RESOLVER, null,
+			preloaded);
 	}
 
 	// ===== The evidence =====

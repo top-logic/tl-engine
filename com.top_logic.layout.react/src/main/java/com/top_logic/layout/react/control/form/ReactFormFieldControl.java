@@ -624,7 +624,7 @@ public class ReactFormFieldControl extends ReactControl {
 	 *
 	 * <p>
 	 * A field that {@link #setSendValueOnBlur(boolean) sends its value on blur} ignores the span
-	 * and holds a typed value back until the field is left.
+	 * and holds a typed value back until the field is left or Enter is pressed.
 	 * </p>
 	 *
 	 * @param debounce
@@ -765,8 +765,8 @@ public class ReactFormFieldControl extends ReactControl {
 	}
 
 	/**
-	 * Holds a typed value back until the field loses focus, instead of sending it while the user is
-	 * still typing.
+	 * Holds a typed value back until the field loses focus or Enter is pressed in a single-line
+	 * input, instead of sending it while the user is still typing.
 	 *
 	 * <p>
 	 * For a field whose {@link com.top_logic.layout.form.model.FieldModel} rewrites the text it is
@@ -774,15 +774,17 @@ public class ReactFormFieldControl extends ReactControl {
 	 * Such a field cannot be round-tripped mid-edit at all: the round-trip re-renders it from the
 	 * normalized value, which throws away what was being typed. A comma separated list shows it
 	 * plainly - pausing after {@code "red, "} would send that text, which parses to one element and
-	 * formats back to {@code "red"}, taking the comma and the space out from under the cursor.
+	 * formats back to {@code "red"}, taking the comma and the space out from under the cursor. The
+	 * same holds for a field whose value is stored at once: a half-typed value must not be stored.
 	 * </p>
 	 *
 	 * <p>
-	 * Nothing typed is lost: the held value is sent when the field loses focus, before any action
-	 * command the user triggers meanwhile, and if the field is unmounted mid-edit. What it does cost
+	 * Nothing typed is lost: the held value is sent when the field loses focus or with Enter, before
+	 * any action command the user triggers meanwhile, and if the field is unmounted mid-edit. What it does cost
 	 * is server-side feedback while typing - an error from the model shows up when the field is
-	 * left, not during. That is the trade this is for; a field whose model stores what it is given
-	 * should keep the default debounce instead.
+	 * left, not during. That is the trade this is for; a field whose model keeps what it is given
+	 * until the user saves should keep the default debounce instead. A control whose value is not
+	 * typed ignores the setting.
 	 * </p>
 	 */
 	public void setSendValueOnBlur(boolean sendOnBlur) {
@@ -957,8 +959,8 @@ public class ReactFormFieldControl extends ReactControl {
 	 *
 	 * <p>
 	 * The value of the field does not change by such an input, so the field model reports nothing.
-	 * Only a field that {@link #setSendValueOnBlur(boolean) holds a typed value back} until it is left
-	 * is told: in any other one, the user may still be typing the text that would be replaced.
+	 * Only a field that {@link #setSendValueOnBlur(boolean) holds a typed value back} until the edit
+	 * is finished is told: in any other one, the user may still be typing the text that would be replaced.
 	 * </p>
 	 *
 	 * @param rawValue

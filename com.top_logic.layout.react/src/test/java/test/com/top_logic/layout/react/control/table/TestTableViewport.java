@@ -6,8 +6,11 @@
 package test.com.top_logic.layout.react.control.table;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -25,7 +28,9 @@ import com.top_logic.layout.react.control.table.SearchArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
+import com.top_logic.table.Row;
 import com.top_logic.table.Selection;
 import com.top_logic.table.SelectionMode;
 import com.top_logic.table.SortSpec;
@@ -33,6 +38,7 @@ import com.top_logic.table.TableView;
 import com.top_logic.table.TableViewState;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
+import com.top_logic.table.impl.DelegatingColumn;
 import com.top_logic.table.impl.ListRowSource;
 
 /**
@@ -40,8 +46,11 @@ import com.top_logic.table.impl.ListRowSource;
  */
 public class TestTableViewport extends TestCase {
 
-	/** The name of the only column. */
+	/** The name of the first column. */
 	private static final String COLUMN_NAME = "name";
+
+	/** The name of a column that may keep the controls of its cells. */
+	private static final String COLUMN_INPUT = "input";
 
 	/** State key of the rows sent. */
 	private static final String ROWS = "rows";
@@ -73,6 +82,8 @@ public class TestTableViewport extends TestCase {
 		}
 	}
 
+	private SSEUpdateQueue _queue;
+
 	private TestTable _table;
 
 	@Override
@@ -84,12 +95,17 @@ public class TestTableViewport extends TestCase {
 		}
 		List<Column<String, ?>> columns =
 			List.of(DefaultColumn.<String, String> builder(COLUMN_NAME, item -> item).build());
+		_queue = new SSEUpdateQueue();
+		_table = table(columns, new ListRowSource<>(items, columns));
+	}
+
+	private TestTable table(List<Column<String, ?>> columns, ListRowSource<String> source) {
 		TableViewState state = DefaultTableView.initialState(columns, SortSpec.NONE, List.of());
 		state.setSelection(Selection.none(SelectionMode.MULTI));
-		ReactContext context = new DefaultReactContext("", "test", new SSEUpdateQueue(),
-			new ReactWindowRegistry("test"));
-		_table = new TestTable(context,
-			new DefaultTableView<>(columns, new ListRowSource<>(items, columns), state));
+		ReactContext context = new DefaultReactContext("", "test", _queue, new ReactWindowRegistry("test"));
+		TestTable result = new TestTable(context, new DefaultTableView<>(columns, source, state));
+		result.attach();
+		return result;
 	}
 
 	/**
@@ -142,6 +158,100 @@ public class TestTableViewport extends TestCase {
 		}
 		assertTrue(_table.stateAsJSON().contains(after.get(1).getID()));
 		assertFalse(_table.stateAsJSON().contains('"' + before.get(1).getID() + '"'));
+	}
+
+	/**
+	 * Tests that a refresh keeps the cells their column updates, with the tooltip and the styling
+	 * computed again, and builds all others again.
+	 */
+	public void testRefreshKeepsUpdatedCells() {
+		Set<String> kept = new HashSet<>(Set.of("a", "b"));
+		Set<String> failing = new HashSet<>();
+		Map<String, Object> displays = new HashMap<>();
+		String[] version = { "1" };
+		Column<String, String> name = DefaultColumn.<String, String> builder(COLUMN_NAME, item -> item).build();
+		List<Column<String, ?>> columns = List.of(name,
+			new DelegatingColumn<>(DefaultColumn.<String, String> builder(COLUMN_INPUT, item -> item).build()) {
+				@Override
+				public CellContent renderCell(String row) {
+					return CellContent.withTooltip(super.renderCell(row), row + version[0]);
+				}
+
+				@Override
+				public String cssClass(String row) {
+					return "class" + version[0];
+				}
+
+				@Override
+				public boolean updateCell(String row, Object display) {
+					if (failing.contains(row)) {
+						throw new IllegalStateException("Cannot update.");
+					}
+					displays.put(row, display);
+					return kept.contains(row);
+				}
+			});
+		ListRowSource<String> source = new ListRowSource<>(new ArrayList<>(List.of("a", "b", "c")), columns);
+		TestTable table = table(columns, source);
+		Map<String, ReactControl> before = controls(table);
+
+		version[0] = "2";
+		kept.remove("b");
+		source.setElements(List.of("c", "b", "a"));
+		table.refreshData();
+
+		Map<String, ReactControl> after = controls(table);
+		assertEquals(Set.of("a", "b", "c"), displays.keySet());
+		assertSame(before.get("a/" + COLUMN_INPUT), displays.get("a"));
+		before.forEach((cell, control) -> {
+			boolean stays = cell.equals("a/" + COLUMN_INPUT);
+			assertEquals(cell, stays, after.get(cell) == control);
+			assertEquals(cell, stays, _queue.getControl(control.getID()) != null);
+		});
+		for (Object row : (List<?>) table.clientState(ROWS)) {
+			Map<?, ?> state = (Map<?, ?>) row;
+			assertEquals("In the order of the columns.", List.of(COLUMN_NAME, COLUMN_INPUT),
+				List.copyOf(((Map<?, ?>) state.get("cells")).keySet()));
+			assertTrue(((Map<?, ?>) state.get("tooltips")).get(COLUMN_INPUT).toString().endsWith("2"));
+			assertEquals(Map.of(COLUMN_INPUT, "class2"), state.get("cellClasses"));
+		}
+
+		// A failure leaves no disposed cell behind: the next refresh updates the cells.
+		failing.add("a");
+		try {
+			table.refreshData();
+			fail("The failure must be reported.");
+		} catch (IllegalStateException ex) {
+			assertEquals("Cannot update.", ex.getMessage());
+		}
+		failing.clear();
+		table.refreshData();
+		assertSame(after.get("a/" + COLUMN_INPUT), controls(table).get("a/" + COLUMN_INPUT));
+		Map<String, ReactControl> rebuilt = controls(table);
+		assertEquals(after.keySet(), rebuilt.keySet());
+		after.forEach((cell, control) -> assertEquals(cell, cell.equals("a/" + COLUMN_INPUT), rebuilt.get(cell) == control));
+
+		// The cells of a hidden column and of a row that is gone are disposed.
+		ReactControl hidden = rebuilt.get("a/" + COLUMN_NAME);
+		table.getView().setColumnOrder(List.of(COLUMN_INPUT));
+		table.refreshData();
+		assertSame(rebuilt.get("a/" + COLUMN_INPUT), controls(table).get("a/" + COLUMN_INPUT));
+		assertNull(_queue.getControl(hidden.getID()));
+		source.setElements(List.of("b"));
+		table.refreshData();
+		assertNull(_queue.getControl(rebuilt.get("a/" + COLUMN_INPUT).getID()));
+	}
+
+	/** The controls of the cells, by row and column. */
+	private static Map<String, ReactControl> controls(TestTable table) {
+		Map<String, ReactControl> result = new HashMap<>();
+		List<Row<String>> rows = table.getView().rows(0, table.getView().rowCount());
+		for (int n = 0; n < rows.size(); n++) {
+			Map<?, ?> cells = (Map<?, ?>) ((Map<?, ?>) ((List<?>) table.clientState(ROWS)).get(n)).get("cells");
+			String row = rows.get(n).data();
+			cells.forEach((column, control) -> result.put(row + "/" + column, (ReactControl) control));
+		}
+		return result;
 	}
 
 	private List<ReactControl> cells() {

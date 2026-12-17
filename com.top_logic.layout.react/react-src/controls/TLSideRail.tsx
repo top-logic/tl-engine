@@ -107,7 +107,8 @@ function spansArea(width: number, room: number): boolean {
  * client of `<side-rail>`. The state is described by SideRailStateJson.
  *
  * The strip shows an icon per section, with the badge of the section; a click opens the rail with the
- * section expanded, a second click on a shown section closes it. While the rail is open, the column
+ * section expanded, a second click on a shown section collapses it (a section without header closes
+ * the rail instead). While the rail is open, the column
  * shows the sections (the child `body`, a `TLSideRailSections`). The column stays mounted while the
  * rail is closed, so what the user did in it survives.
  *

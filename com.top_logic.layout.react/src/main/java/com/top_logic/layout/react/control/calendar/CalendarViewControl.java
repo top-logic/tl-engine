@@ -362,19 +362,25 @@ public class CalendarViewControl extends ReactControl {
 		_rangeTo = rangeEnd;
 		publishRange(false);
 
-		putState(GRANULARITY, _granularity.name());
-		putState(TITLE, title(rangeStart, rangeEnd));
-		putState(RANGE_START, Long.valueOf(rangeStart));
-		putState(RANGE_END, Long.valueOf(rangeEnd));
-		putState(ANCHOR, Long.valueOf(_anchor.getTime()));
-		putState(NOW, Long.valueOf(System.currentTimeMillis()));
-		putState(FIRST_DAY_OF_WEEK, Integer.valueOf(cal.getFirstDayOfWeek() - 1));
-		putState(DAY_START_HOUR, Integer.valueOf(_dayStartHour));
-		putState(DAY_END_HOUR, Integer.valueOf(_dayEndHour));
-		putState(NON_WORKING_DAYS, new ArrayList<>(_nonWorkingDays));
-		putState(LOCALE, _locale.toLanguageTag());
-		putState(EDITABLE, Boolean.valueOf(_editable));
-		putState(EVENTS, buildEvents(rangeStart, rangeEnd));
+		// One patch: separate patches let the client render granularity and range out of step.
+		Object update = beginUpdate();
+		try {
+			putState(GRANULARITY, _granularity.name());
+			putState(TITLE, title(rangeStart, rangeEnd));
+			putState(RANGE_START, Long.valueOf(rangeStart));
+			putState(RANGE_END, Long.valueOf(rangeEnd));
+			putState(ANCHOR, Long.valueOf(_anchor.getTime()));
+			putState(NOW, Long.valueOf(System.currentTimeMillis()));
+			putState(FIRST_DAY_OF_WEEK, Integer.valueOf(cal.getFirstDayOfWeek() - 1));
+			putState(DAY_START_HOUR, Integer.valueOf(_dayStartHour));
+			putState(DAY_END_HOUR, Integer.valueOf(_dayEndHour));
+			putState(NON_WORKING_DAYS, new ArrayList<>(_nonWorkingDays));
+			putState(LOCALE, _locale.toLanguageTag());
+			putState(EDITABLE, Boolean.valueOf(_editable));
+			putState(EVENTS, buildEvents(rangeStart, rangeEnd));
+		} finally {
+			commitUpdate(update);
+		}
 	}
 
 	private List<Map<String, Object>> buildEvents(long rangeStart, long rangeEnd) {

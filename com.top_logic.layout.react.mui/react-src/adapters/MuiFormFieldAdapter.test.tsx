@@ -6,6 +6,8 @@ import { act, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { register, replacePart, useFieldLabelProps, fieldInputId, TOOLTIP_ATTR } from 'tl-react-bridge';
 import type { TLCellProps, FormFieldStateJson, ChildControlJson, FormLayout } from 'tl-react-bridge';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Radio from '@mui/material/Radio';
 import MuiFormFieldAdapter from './MuiFormFieldAdapter';
 import MuiButtonAdapter from './MuiButtonAdapter';
 import MuiCheckboxAdapter from './MuiCheckboxAdapter';
@@ -418,6 +420,8 @@ describe('The input of a compact TLFormField', () => {
   register('CellText', () => <MuiTextInputAdapter value="10,00" action={<MuiButtonAdapter label="x" appearance="ghost" small display="icon-only" image="css:fa-solid fa-x" />} />);
   register('CellTextArea', () => <MuiTextInputAdapter value="a" multiline />);
   register('CellCheckbox', () => <MuiCheckboxAdapter checked />);
+  register('CellLabelledCheckbox', () => <MuiCheckboxAdapter checked label="Aktiv" />);
+  register('CellRadio', () => <FormControlLabel label="Eins" control={<Radio />} />);
   register('CellSwitch', () => <MuiCheckboxAdapter checked display="switch" />);
   register('CellDate', MuiDatePickerAdapter);
   register('CellDropdown', MuiDropdownSelectAdapter);
@@ -477,6 +481,71 @@ describe('The input of a compact TLFormField', () => {
   it('keeps the buttons in a box off its border', () => {
     mountInput('CellText', {}, true);
     expect(compactStyle('.MuiIconButton-root')['max-height']).toContain('var(--tl-border-width-sm)');
+  });
+
+  /**
+   * What the field sets on the given element in a table cell for the given property, by the most
+   * specific rule: those of the cell at rest name more conditions than those of the cell.
+   */
+  function cellStyle(selector: string, property: string): string {
+    const element = root().querySelector(selector)!;
+    const values = styleRules()
+      .filter(rule => rule.selectorText.includes('.tl-table__cell') && element.matches(rule.selectorText))
+      .filter(rule => rule.style.getPropertyValue(property) !== '')
+      .sort((a, b) => Number(a.selectorText.includes(':hover')) - Number(b.selectorText.includes(':hover')))
+      .map(rule => rule.style.getPropertyValue(property));
+    return values[values.length - 1] ?? '';
+  }
+
+  const CLEARABLE_CHOICE = { value: [OPTION], options: [OPTION], optionsLoaded: true, editable: true };
+
+  const TOOLS: [string, Record<string, unknown>, string, string][] = [
+    ['CellText', {}, '.MuiIconButton-root', 'var(--tl-size-icon-md)'],
+    ['CellDate', { value: '2026-06-01', inputType: 'date' }, '.MuiIconButton-edgeEnd', 'var(--tl-size-icon-sm)'],
+    ['CellDropdown', CLEARABLE_CHOICE, '.MuiAutocomplete-popupIndicator', 'var(--tl-size-icon-md)'],
+    ['CellDropdown', CLEARABLE_CHOICE, '.MuiAutocomplete-clearIndicator', 'var(--tl-size-icon-md)'],
+  ];
+
+  it.each(TOOLS)('%s gives its value the width of the cell at rest, and its tools their room with the focus', (module, state, tool, toolWidth) => {
+    mountInput(module, state, true);
+    expect(cellStyle(tool, 'width')).toBe('');
+
+    root().parentElement!.classList.add('tl-table__cell');
+    expect(cellStyle(tool, 'width')).toMatch(/^0(px)?$/);
+    // Tab still reaches it.
+    expect(cellStyle(tool, 'display')).toBe('');
+
+    act(() => root().querySelector<HTMLElement>('input, [role="spinbutton"], button')!.focus());
+    expect(cellStyle(tool, 'width')).toBe(toolWidth);
+  });
+
+  it.each([
+    ['CellCheckbox', '.MuiCheckbox-root', '1.5rem / 8'],
+    ['CellLabelledCheckbox', '.MuiCheckbox-root', '1.5rem / 8'],
+    ['CellRadio', '.MuiRadio-root', '1.5rem / 12'],
+  ])('%s starts where the values of its column do', (module, box, frameInset) => {
+    mountInput(module, {}, true);
+    expect(cellStyle(box, 'margin-inline-start')).toBe('');
+    root().parentElement!.classList.add('tl-table__cell');
+    expect(cellStyle(box, 'margin-inline-start')).toContain(frameInset);
+    if (root().querySelector('.MuiFormControlLabel-root') !== null) {
+      expect(cellStyle('.MuiFormControlLabel-root', 'margin-inline-start')).toMatch(/^0(px)?$/);
+    }
+  });
+
+  it('leaves a switch in a table cell at the edge it has when read', () => {
+    mountInput('CellSwitch', {}, true);
+    root().parentElement!.classList.add('tl-table__cell');
+    for (const property of ['margin-inline-start', 'margin-left', 'padding-inline', 'padding-left', 'width']) {
+      expect(cellStyle('.MuiSwitch-root', property)).toBe('');
+    }
+  });
+
+  it('leaves out the clear button of a date in a table cell, beside which no room is left for the date', () => {
+    mountInput('CellDate', { value: '2026-06-01', inputType: 'date' }, true);
+    expect(cellStyle('.clearButton', 'display')).toBe('');
+    root().parentElement!.classList.add('tl-table__cell');
+    expect(cellStyle('.clearButton', 'display')).toBe('none');
   });
 
   it('keeps the lines of a text area', () => {

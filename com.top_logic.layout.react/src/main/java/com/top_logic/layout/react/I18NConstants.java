@@ -1666,6 +1666,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_CALENDAR_ALL_DAY;
 
 	/**
+	 * @en New event
+	 */
+	@CustomKey("js.calendar.newEvent")
+	public static ResKey JS_CALENDAR_NEW_EVENT;
+
+	/**
 	 * @en Event title
 	 */
 	@CustomKey("js.calendar.newEventTitle")

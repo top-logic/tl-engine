@@ -6,6 +6,7 @@
 package com.top_logic.ai.tool.api;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
@@ -110,7 +111,8 @@ public record ToolResult(String text, String summary, int truncationHint,
 	 * @param text
 	 *        The result text, read by the model and used for logging and compaction.
 	 * @param attachments
-	 *        The images and documents to show alongside {@code text}, in display order.
+	 *        The images and documents to show alongside {@code text}, in display order, and references
+	 *        to the tools the result makes available.
 	 */
 	public static ToolResult multimodal(String text, ToolContent... attachments) {
 		Objects.requireNonNull(text, "Text must not be null.");
@@ -120,5 +122,20 @@ public record ToolResult(String text, String summary, int truncationHint,
 			content.add(Objects.requireNonNull(attachment, "Attachment must not be null."));
 		}
 		return new ToolResult(text, null, -1, content);
+	}
+
+	/**
+	 * Creates a {@link ToolResult} that makes tools available to the model.
+	 *
+	 * @param text
+	 *        The result text. It must name the tools as well, see {@link ToolContent.ToolReference}.
+	 * @param toolNames
+	 *        The names of the tools. May be empty.
+	 */
+	public static ToolResult referencing(String text, Collection<String> toolNames) {
+		if (toolNames.isEmpty()) {
+			return of(text);
+		}
+		return multimodal(text, toolNames.stream().map(ToolContent.ToolReference::new).toArray(ToolContent[]::new));
 	}
 }

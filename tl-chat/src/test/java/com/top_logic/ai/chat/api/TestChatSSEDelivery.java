@@ -21,6 +21,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
+import com.top_logic.ai.chat.api.messages.RunStartedEvent;
 import com.top_logic.ai.chat.api.messages.SignInDto;
 import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
 import com.top_logic.ai.chat.layout.ChatProcessor;
@@ -131,14 +132,22 @@ public class TestChatSSEDelivery extends TestCase {
 		assertTrue("The tool name must reach the wire.", wire.contains("search"));
 	}
 
-	/** The start of a run names its turn, by which the browser recognizes one it shows already. */
-	public void testRunStartNamesItsTurn() throws InterruptedException {
-		ChatEventHandlerRegistry.find(_tracker)
-			.onRunStarted(new AgentEvent.RunStarted("run1", 0, Instant.now(), "claude-opus-5"), "turn-7", "Hello");
+	/**
+	 * The frame of a run's start carries the turn the run answers: its ID, by which the browser
+	 * recognizes one it shows already, its number, its message and the mark.
+	 */
+	public void testRunStartedCarriesTheTurn() throws InterruptedException {
+		ChatEventHandlerRegistry.find(_tracker).onRunStarted(
+			new AgentEvent.RunStarted("run1", 0, Instant.now(), "claude-opus-5"),
+			new ChatEventHandler.AnsweredTurn("turn-7", "Other", 2, true, true));
 
-		String wire = awaitFrame("event: run_started");
-		assertTrue(wire, wire.contains("turn-7"));
-		assertTrue(wire, wire.contains("Hello"));
+		awaitFrame("event: run_started");
+		Map<String, Object> frame = frameData("run_started");
+		assertEquals("turn-7", frame.get(RunStartedEvent.TURN_ID__PROP));
+		assertEquals("Other", frame.get(RunStartedEvent.USER_TEXT__PROP));
+		assertEquals(2, ((Number) frame.get(RunStartedEvent.TURN_NUMBER__PROP)).intValue());
+		assertEquals(Boolean.TRUE, frame.get(RunStartedEvent.EDITED__PROP));
+		assertEquals(Boolean.TRUE, frame.get(RunStartedEvent.FROM_USER__PROP));
 	}
 
 	/** The end-of-run notification reaches the wire. */

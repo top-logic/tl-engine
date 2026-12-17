@@ -40,6 +40,7 @@ import com.top_logic.layout.react.theme.UITheme;
 import com.top_logic.layout.react.theme.UIThemeService;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -137,6 +138,14 @@ import com.top_logic.util.TopLogicServlet;
  * visitor without a session is logged in anonymously and shown the page at once, and the page is
  * rendered in a window whose name the server assigns. The page leaves the address bar and the
  * history of the browser unchanged, see {@link #FIXED_URL_ATTR}.
+ * </p>
+ *
+ * <p>
+ * <b>Language:</b> A URL can name the language of its page in the query parameter
+ * {@link ContentHandlersRegistry#LANG_PARAMETER}, e.g. in a link sent to somebody without an
+ * account. It takes the place of the language the browser asks for, so it applies to a session whose
+ * user has no own language, see {@link TLSessionContext#getLocale(Person)}. A value that names no
+ * supported language is ignored.
  * </p>
  */
 public class ViewServlet extends TopLogicServlet {
@@ -373,6 +382,7 @@ public class ViewServlet extends TopLogicServlet {
 		// ContentHandlersRegistry.startLogin() but without the SubsessionHandler /
 		// MainLayout setup that is specific to the traditional layout engine.
 		TLSubSessionContext subSession = ensureSubSession(request, windowName);
+		applyRequestedLanguage(request, subSession);
 
 		// A logout initiated from the React UI swaps the underlying session here, on the reload
 		// request, rather than inside the command pipeline (see PendingSessionAction). This runs
@@ -840,6 +850,32 @@ public class ViewServlet extends TopLogicServlet {
 		displayContext.installSubSessionContext(subSession);
 
 		return subSession;
+	}
+
+	/**
+	 * Lets the session and the given window speak the language the request names in its parameter
+	 * {@link ContentHandlersRegistry#LANG_PARAMETER}, unless the user has an own one.
+	 *
+	 * <p>
+	 * A request naming no supported language changes nothing.
+	 * </p>
+	 *
+	 * @param subSession
+	 *        The sub-session of the window, {@code null} if there is no session.
+	 */
+	private static void applyRequestedLanguage(HttpServletRequest request, TLSubSessionContext subSession) {
+		if (subSession == null) {
+			return;
+		}
+		Locale requested =
+			Resources.findSupportedLocale(request.getParameter(ContentHandlersRegistry.LANG_PARAMETER));
+		if (requested == null) {
+			return;
+		}
+		TLSessionContext session = subSession.getSessionContext();
+		session.setRequestLocale(requested);
+		// A window that exists already has been given its language when it was created.
+		subSession.setCurrentLocale(session.getLocale(subSession.getPerson()));
 	}
 
 	/**

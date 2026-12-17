@@ -243,6 +243,24 @@
 						</value-listeners>
 					</annotations>
 				</property>
+
+				<!-- Text with an expression constraint: blanks are rejected -->
+				<property name="articleNumber"
+					type="tl.core:String"
+				>
+					<annotations>
+						<constraints>
+							<constraint>
+								<check><![CDATA[obj -> attribute -> {
+	value = $obj.get($attribute);
+	if ($value != null and $value.stringContains(" "),
+		#("An article number contains no blanks."@en, "Eine Artikelnummer enthält keine Leerzeichen."@de),
+		null)
+}]]></check>
+							</constraint>
+						</constraints>
+					</annotations>
+				</property>
 				<property name="quantity"
 					type="tl.core:Integer"
 				>

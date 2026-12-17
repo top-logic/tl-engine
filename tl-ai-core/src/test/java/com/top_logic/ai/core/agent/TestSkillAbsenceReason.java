@@ -272,9 +272,9 @@ public class TestSkillAbsenceReason extends TestCase {
 
 		String withExplanation = new SkillTool(loadable, freshCatalog(), registry()::get,
 			capabilities.permitted(), null, AgentFactory.absenceReason(agent(), capabilities))
-				.loadSkill(READABLE_SKILL);
+				.loadSkill(READABLE_SKILL).text();
 		String withoutExplanation = new SkillTool(loadable, freshCatalog(), registry()::get,
-			capabilities.permitted(), null).loadSkill(READABLE_SKILL);
+			capabilities.permitted(), null).loadSkill(READABLE_SKILL).text();
 
 		assertEquals(withoutExplanation, withExplanation);
 		assertTrue(withExplanation, withExplanation.contains("content of " + READABLE_SKILL));
@@ -316,7 +316,7 @@ public class TestSkillAbsenceReason extends TestCase {
 		SkillTool skillTool = new SkillTool(loadable, freshCatalog(), registry()::get,
 			capabilities.permitted(), null, AgentFactory.absenceReason(agent, capabilities));
 
-		return skillTool.loadSkill(skillId);
+		return skillTool.loadSkill(skillId).text();
 	}
 
 	private static DynamicToolCatalog freshCatalog() {

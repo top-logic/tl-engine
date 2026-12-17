@@ -231,7 +231,7 @@ public class SecDemoCapabilityNoticeTest extends SecDemoPersonaTest {
 		SkillTool skillTool = new SkillTool(Map.of(skill.id(), skill), catalog,
 			name -> ToolRegistryService.getInstance().getTool(name), capabilities.permitted(), null);
 
-		return skillTool.loadSkill(skill.id());
+		return skillTool.loadSkill(skill.id()).text();
 	}
 
 	/** The tool groups a skill's tools sit in, for the precondition check. */

@@ -55,7 +55,7 @@ describe('FollowObjectLinks', () => {
    * The pointer stands at the start of the element (jsdom has no layout to find it).
    */
   function click(ed: Editor, target: Element, init: MouseEventInit): { defaultPrevented: boolean } {
-    ed.view.posAtCoords = () => ({ pos: ed.view.posAtDOM(target, 0), inside: -1 });
+    ed.view.posAtCoords = () => ({ pos: ed.view.posAtDOM(target, 0), inside: -1, affinity: 0 });
     const options = { bubbles: true, cancelable: true, button: 0, ...init };
     const down = new MouseEvent('mousedown', options);
     target.dispatchEvent(down);

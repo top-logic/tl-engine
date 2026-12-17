@@ -12,6 +12,8 @@ import java.util.List;
 import junit.framework.TestCase;
 
 import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.ai.core.memory.ConversationMemory;
+import com.top_logic.ai.core.memory.TruncatingStrategy;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
@@ -20,6 +22,7 @@ import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 
 /**
  * Tests for {@link ConversationLogReplay}.
@@ -36,7 +39,7 @@ public class TestConversationLogReplay extends TestCase {
 		log.completeTurn();
 
 		Conversation conv = new Conversation();
-		ConversationLogReplay.rebuildMemory(log, conv);
+		ConversationLogReplay.appendHistory(log, conv);
 
 		// user + assistant messages
 		assertEquals(2, conv.messages().size());
@@ -69,7 +72,7 @@ public class TestConversationLogReplay extends TestCase {
 		log.completeTurn();
 
 		Conversation conv = new Conversation();
-		ConversationLogReplay.rebuildMemory(log, conv);
+		ConversationLogReplay.appendHistory(log, conv);
 
 		UserMessage um = (UserMessage) conv.messages().get(0);
 		assertEquals(2, um.content().size());
@@ -94,13 +97,87 @@ public class TestConversationLogReplay extends TestCase {
 		log.completeTurn();
 
 		Conversation conv = new Conversation();
-		ConversationLogReplay.rebuildMemory(log, conv);
+		ConversationLogReplay.appendHistory(log, conv);
 
 		assertEquals(2, conv.messages().size());
 		UserMessage delivery = (UserMessage) conv.messages().get(0);
 		assertEquals(2, delivery.content().size());
 		assertEquals(block, ((TextContent) delivery.content().get(0)).text());
 		assertEquals("[Subagent results] sa-1 found it", ((TextContent) delivery.content().get(1)).text());
+	}
+
+	/**
+	 * News delivered before the first request of a turn is the newest user message of that request,
+	 * so it carries the context block, not the user's text.
+	 */
+	public void testTheTurnContextIsReplayedOnTheNewestMessageOfTheFirstRequest() {
+		String block = "<turn-context>\nTurn: 2\n</turn-context>";
+		ConversationLog log = new ConversationLog();
+		Turn turn = log.startTurn();
+		turn.setTurnContext(block);
+		turn.setUserParts(List.of(new Part.TextPart("u1", Instant.now(), "Any news?")));
+		turn.addAssistantPart(new Part.SystemPart("s1", Instant.now(), Part.SystemEventType.SUBAGENT_RESULT,
+			"[Subagent results] sa-1 found it"));
+		turn.addAssistantPart(new Part.TextPart("p1", Instant.now(), "Yes."));
+		log.completeTurn();
+
+		Conversation conv = new Conversation();
+		ConversationLogReplay.appendHistory(log, conv);
+
+		assertEquals(3, conv.messages().size());
+		assertEquals(List.of(new TextContent("Any news?")), ((UserMessage) conv.messages().get(0)).content());
+		assertEquals(List.of(new TextContent(block), new TextContent("[Subagent results] sa-1 found it")),
+			((UserMessage) conv.messages().get(1)).content());
+	}
+
+	/** An answer whose markers were resolved to footnotes is replayed as the model wrote it. */
+	public void testTheModelsOwnTextIsReplayed() {
+		ConversationLog log = new ConversationLog();
+		Turn turn = log.startTurn();
+		turn.setUserParts(List.of(new Part.TextPart("u1", Instant.now(), "What is planned?")));
+		turn.addAssistantPart(new Part.TextPart("p1", Instant.now(), "The market[1].", List.of(),
+			"The [market](tl:1)."));
+		log.completeTurn();
+
+		Conversation conv = new Conversation();
+		ConversationLogReplay.appendHistory(
+			ConversationLogSerializer.fromJson(ConversationLogSerializer.toJson(log)), conv);
+
+		assertEquals(List.of(new TextContent("The [market](tl:1).")),
+			((AssistantMessage) conv.messages().get(1)).content());
+	}
+
+	/** A message of attachments only has no text of its own, but the one the model was given. */
+	public void testAMessageOfAttachmentsOnlyHasText() {
+		ConversationLog log = new ConversationLog();
+		log.startTurn().setUserParts(List.of(new Part.TextPart("u1", Instant.now(), "")));
+		log.completeTurn();
+
+		Conversation conv = new Conversation();
+		ConversationLogReplay.appendHistory(log, conv);
+
+		assertEquals(List.of(new TextContent(UserMessage.ATTACHMENTS_ONLY)),
+			((UserMessage) conv.messages().get(0)).content());
+	}
+
+	/** Rebuilding a memory after its log lost a turn leaves the remaining turns, once. */
+	public void testRebuildMemoryReplacesWhatItHeld() {
+		ConversationLog log = new ConversationLog();
+		for (int i = 1; i <= 2; i++) {
+			Turn turn = log.startTurn();
+			turn.setUserParts(List.of(new Part.TextPart("u" + i, Instant.now(), "Question " + i)));
+			turn.addAssistantPart(new Part.TextPart("p" + i, Instant.now(), "Answer " + i));
+			log.completeTurn();
+		}
+		ConversationMemory memory = ConversationMemory.withDefaults(new TruncatingStrategy(), 200_000);
+		ConversationLogReplay.rebuildMemory(log, memory);
+		assertEquals(4, memory.messages().size());
+
+		log.removeFrom(1);
+		ConversationLogReplay.rebuildMemory(log, memory);
+
+		assertEquals(2, memory.messages().size());
+		assertEquals("u1", memory.messages().get(0).id());
 	}
 
 	/** Tool calls produce assistant(tool_use) + tool_result pairs. */
@@ -116,7 +193,7 @@ public class TestConversationLogReplay extends TestCase {
 		log.completeTurn();
 
 		Conversation conv = new Conversation();
-		ConversationLogReplay.rebuildMemory(log, conv);
+		ConversationLogReplay.appendHistory(log, conv);
 
 		// user + assistant(with ToolCall) + toolResult + assistant(text)
 		assertTrue(conv.messages().size() >= 3);
@@ -144,7 +221,7 @@ public class TestConversationLogReplay extends TestCase {
 		log.completeTurn();
 
 		Conversation conv = new Conversation();
-		ConversationLogReplay.rebuildMemory(log, conv);
+		ConversationLogReplay.appendHistory(log, conv);
 
 		// Should have a tool result with denial text
 		boolean hasDenial = false;
@@ -163,9 +240,8 @@ public class TestConversationLogReplay extends TestCase {
 	 * a successful write for a change that was never persisted.
 	 *
 	 * <p>
-	 * This is what makes the correction survive a page reload. The live
-	 * {@code [Framework notice]} is not recorded as a part, so without this the model would re-read
-	 * a green {@code createDocument} and cite its identifier again.
+	 * For a log that does not say what the model was told about the rollback: without this the model
+	 * would re-read a green {@code createDocument} and cite its identifier again.
 	 * </p>
 	 */
 	public void testRolledBackToolReplaysAsFailure() {
@@ -180,7 +256,7 @@ public class TestConversationLogReplay extends TestCase {
 		log.completeTurn();
 
 		Conversation conv = new Conversation();
-		ConversationLogReplay.rebuildMemory(log, conv);
+		ConversationLogReplay.appendHistory(log, conv);
 
 		ToolResultMessage result = null;
 		for (var m : conv.messages()) {
@@ -211,7 +287,7 @@ public class TestConversationLogReplay extends TestCase {
 		log.completeTurn();
 
 		Conversation conv = new Conversation();
-		ConversationLogReplay.rebuildMemory(log, conv);
+		ConversationLogReplay.appendHistory(log, conv);
 
 		// Should have user + assistant only, no approval content
 		assertEquals(2, conv.messages().size());

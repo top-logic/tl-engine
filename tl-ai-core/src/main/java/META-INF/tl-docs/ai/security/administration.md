@@ -222,6 +222,8 @@ The chat sessions (`tl.ai.execution:AgentSession`) and the memories (`tl.ai.exec
 
 `Create` and `Delete` of a session or a memory are granted to nobody: sessions and memories are created and deleted by the `AgentExecutionStore`, which writes in a system context, after the caller checked `Write`. A memory decides through its own owner and not through its session, since the session reference is optional and a memory outlives its conversation. Administrators and system contexts bypass the check as everywhere. `TestChatSessionAccessPolicy` pins the policy against the shipped configuration.
 
+The attribute `tl.ai.execution:AgentSession#conversationPrompt`, the system prompt [fixed for the conversation](doc:ai/environment#the-prompt-is-fixed-for-a-conversation), has `<part>` grants of its own that name no role: only administrators read it. It holds the instructions of the agent and what the owner told it about themselves, so no right on the session opens it.
+
 **The chat decides through these rights alone.** There is no check of the owner in Java: every access to a session asks `ModelAccessRights.isAllowed` for the acting account.
 
 | Right on `tl.ai.execution:AgentSession` | What it allows |

@@ -1,0 +1,39 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/models.dev@2026-11-11",
+      "authors": [
+        {
+          "name": "models.dev"
+        }
+      ],
+      "name": "models.dev catalog",
+      "version": "2026-11-11",
+      "description": "Snapshot of the catalog of AI models, models-dev-snapshot.json.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2025 models.dev",
+      "purl": "pkg:generic/models.dev@2026-11-11",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://models.dev"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/anomalyco/models.dev"
+        }
+      ]
+    }
+  ]
+}

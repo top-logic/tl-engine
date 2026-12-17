@@ -674,6 +674,16 @@ public class TestSessionService extends BasicTestCase {
 
 	/**
 	 * Tests that a session of the anonymous user uses the default language of the application, if
+	 * the "Accept-Language" header is malformed.
+	 */
+	public void testAnonymousMalformedLanguage() throws Exception {
+		for (String malformed : new String[] { "-", "de_DE", "de;q=x" }) {
+			assertDefault(loginWithLanguage(anonymous(), malformed));
+		}
+	}
+
+	/**
+	 * Tests that a session of the anonymous user uses the default language of the application, if
 	 * the request has no "Accept-Language" header.
 	 */
 	public void testAnonymousSessionWithoutRequestLanguage() throws Exception {

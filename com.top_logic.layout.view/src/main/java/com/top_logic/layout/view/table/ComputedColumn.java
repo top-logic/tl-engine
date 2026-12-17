@@ -264,7 +264,9 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 		ColumnFunctions.Resolved functions = _functions.resolve(scope);
 		Function<Object, Object> value = functions.value();
 		ColumnType type = columnType(scope);
-		return List.of(setup(_name, ResKey.text(_name), type, value, functions.editing(type, value), scope));
+		// The annotations of the declaration decide on the editor of a cell as well.
+		CellEditing editing = functions.editing(type.annotatedBy(declaredAnnotations()), value);
+		return List.of(setup(_name, ResKey.text(_name), type, value, editing, scope));
 	}
 
 	/**

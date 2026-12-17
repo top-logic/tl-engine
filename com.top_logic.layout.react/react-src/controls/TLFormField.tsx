@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, TLChild, rootClassName, TOOLTIP_ATTR, FieldLabelContext, fieldLabel,
   focusFieldInput, ThemeIcon, useFormLayout, usePart, FieldExplanation, explanationTooltip, CompactFieldMessages,
-  useFocusAfterRemove, firstFocusable,
+  useFocusAfterRemove, firstFocusable, useDiscardInput,
 } from 'tl-react-bridge';
 import type { TLCellProps, FormFieldStateJson } from 'tl-react-bridge';
 
@@ -50,6 +50,9 @@ const CMD_RESET = 'resetValue';
  * they have the focus: a corrected value is sent when Tab leaves the input, which leads to the
  * marker. The focus then goes on to what follows the field if it came from the input, and to the
  * input otherwise.
+ *
+ * Escape in a field showing a rejected input that can be discarded (`discardInput`) discards it, upon
+ * which the field shows its value again (useDiscardInput).
  *
  * The state is described by FormFieldStateJson.
  */
@@ -114,6 +117,8 @@ const TLFormField: React.FC<TLCellProps> = ({ controlId }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const focusTarget = () => (inputId === null ? null : document.getElementById(inputId))
     ?? (rootRef.current === null ? null : firstFocusable(rootRef.current));
+
+  useDiscardInput({ active: !readOnly && state.discardInput === true, fieldControlId, rootRef, focusTarget });
 
   const noteReset = useFocusAfterRemove(resetLabel === null, () => null, focusTarget);
   const reset = useCallback((event: React.MouseEvent) => {

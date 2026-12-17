@@ -5,8 +5,11 @@
  */
 package com.top_logic.ai.core.tools;
 
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -15,8 +18,10 @@ import junit.framework.TestCase;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
+import com.top_logic.ai.core.provider.ToolLoading;
 
 /**
  * Tests for {@link DynamicToolCatalog}.
@@ -257,6 +262,142 @@ public class TestDynamicToolCatalog extends TestCase {
 			names(catalog));
 	}
 
+	/** With tools up front, every request has the tools of all skills in the stable prefix. */
+	public void testOfferUpfront() {
+		DynamicToolCatalog catalog = catalogWithSkills();
+
+		ToolOffer before = offer(catalog, ToolLoading.UPFRONT);
+		assertEquals(List.of("baseTool", "loadSkill", "alphaTool", "sharedTool", "betaTool"), names(before));
+		assertEquals(5, before.stableCount());
+		assertEquals(Set.of(), before.deferred());
+		assertNotNull("Callable without loading the skill.", catalog.getTool("betaTool"));
+
+		catalog.addSkillOverlay("beta", catalogWith("sharedTool", "betaTool"));
+		ToolOffer after = offer(catalog, ToolLoading.UPFRONT);
+		assertEquals(names(before), names(after));
+		assertEquals(5, after.stableCount());
+		assertEquals(List.of("beta"), after.loadedSkills());
+	}
+
+	/**
+	 * With deferred tools, every request has the tools of all skills behind the stable prefix. A tool
+	 * is callable when the conversation references it or its skill is loaded, and only such tools are
+	 * named to the model.
+	 */
+	public void testOfferDeferred() {
+		DynamicToolCatalog catalog = catalogWithSkills();
+
+		ToolOffer before = offer(catalog, ToolLoading.DEFERRED);
+		assertEquals(List.of("baseTool", "loadSkill", "alphaTool", "sharedTool", "betaTool"), names(before));
+		assertEquals(2, before.stableCount());
+		assertEquals(Set.of("alphaTool", "sharedTool", "betaTool"), before.deferred());
+		assertEquals(List.of("baseTool", "loadSkill"),
+			before.visible(List.of()).stream().map(ToolSchema::name).toList());
+		assertNull(catalog.getTool("betaTool"));
+		String error = errorOf(catalog, "betaTool");
+		assertTrue(error, error.contains("not loaded yet"));
+		assertTrue(error, error.contains("Available: [baseTool, loadSkill]"));
+
+		ToolOffer after = offer(catalog, ToolLoading.DEFERRED, "betaTool", "sharedTool");
+		assertEquals(names(before), names(after));
+		assertEquals(before.deferred(), after.deferred());
+		assertEquals(List.of("baseTool", "loadSkill", "sharedTool", "betaTool"),
+			after.visible(List.of(referencing("betaTool", "sharedTool"))).stream().map(ToolSchema::name).toList());
+		assertNotNull(catalog.getTool("betaTool"));
+		assertNull(catalog.getTool("alphaTool"));
+		assertEquals("An appended tool needs its skill.", List.of("baseTool", "loadSkill"),
+			names(offer(catalog, ToolLoading.APPEND, "betaTool", "sharedTool")));
+		assertNull(catalog.getTool("betaTool"));
+	}
+
+	/** A request whose filter lets no other tool through has no deferred ones: the API refuses it. */
+	public void testNotOnlyDeferredTools() {
+		DynamicToolCatalog catalog = catalogWithSkills();
+		ToolOffer offer = catalog.offer(ToolLoading.DEFERRED, List.of(), tool -> tool.name().equals("betaTool"));
+		assertEquals(List.of(), offer.tools());
+		assertEquals(Set.of(), offer.deferred());
+	}
+
+	/** The filter of the run decides about the tools of skills like about all others. */
+	public void testOfferFollowsTheFilter() {
+		DynamicToolCatalog catalog = catalogWithSkills();
+		for (ToolLoading loading : List.of(ToolLoading.DEFERRED, ToolLoading.UPFRONT)) {
+			assertEquals(List.of("baseTool", "loadSkill", "sharedTool", "betaTool"),
+				names(catalog.offer(loading, List.of(), tool -> !tool.name().equals("alphaTool"))));
+		}
+	}
+
+	/** A skill is not evicted when an eviction would not make the requests smaller. */
+	public void testNoEvictionUnlessAppended() {
+		DynamicToolCatalog catalog = new DynamicToolCatalog(catalogWith("baseTool"), 1);
+		offer(catalog, ToolLoading.UPFRONT);
+		assertEquals(List.of(), catalog.addSkillOverlay("alpha", catalogWith("alphaTool")));
+		offer(catalog, ToolLoading.DEFERRED, "alphaTool");
+		assertEquals(List.of(), catalog.addSkillOverlay("beta", catalogWith("betaTool")));
+		catalog.restoreSkillOverlay("restored", catalogWith("restoredTool"));
+		assertEquals(List.of("alpha", "beta", "restored"), catalog.loadedSkills());
+
+		offer(catalog, ToolLoading.APPEND);
+		assertEquals(List.of("alpha", "beta", "restored"),
+			catalog.addSkillOverlay("gamma", catalogWith("gammaTool")));
+	}
+
+	/** A skill is unloaded when the conversation lacks a reference to one of its tools. */
+	public void testSkillWithoutReferencesIsUnloaded() {
+		DynamicToolCatalog catalog = catalogWithSkills();
+		catalog.addSkillOverlay("alpha", catalogWith("alphaTool", "sharedTool"));
+		catalog.addSkillOverlay("beta", catalogWith("betaTool"));
+		assertEquals(List.of(),
+			offer(catalog, ToolLoading.DEFERRED, "alphaTool", "sharedTool", "betaTool").unloadedSkills());
+
+		ToolOffer offer = offer(catalog, ToolLoading.DEFERRED, "alphaTool", "sharedTool");
+		assertEquals(List.of("beta"), offer.unloadedSkills());
+		assertEquals(List.of("alpha"), offer.loadedSkills());
+		assertEquals("Told once.", List.of(),
+			offer(catalog, ToolLoading.DEFERRED, "alphaTool", "sharedTool").unloadedSkills());
+		assertEquals("Only deferred tools need references.", List.of(),
+			offer(catalog, ToolLoading.UPFRONT).unloadedSkills());
+	}
+
+	/** Tools of a server that no tool call announced are ordinary ones. */
+	public void testMissingServerToolsAreNotDeferred() {
+		DynamicToolCatalog catalog = catalogWithSkills();
+		catalog.addMissingServerTools("gitea", List.of(stubTool("mcp__gitea__list_issues")));
+		ToolOffer offer = offer(catalog, ToolLoading.DEFERRED);
+		assertEquals(List.of("baseTool", "loadSkill", "alphaTool", "sharedTool", "betaTool", "mcp__gitea__list_issues"),
+			names(offer));
+		assertFalse(offer.deferred().contains("mcp__gitea__list_issues"));
+	}
+
+	/** The skills alpha and beta share a tool, and one of their tools is the agent's own. */
+	private static DynamicToolCatalog catalogWithSkills() {
+		DynamicToolCatalog catalog = catalogWithBase("baseTool");
+		catalog.addOverlay(catalogWith("loadSkill"));
+		Map<String, ToolCatalog> skills = new LinkedHashMap<>();
+		skills.put("alpha", catalogWith("alphaTool", "sharedTool", "baseTool"));
+		skills.put("beta", catalogWith("sharedTool", "betaTool"));
+		catalog.declareSkills(skills, catalog::loadedSkills, skillId -> {
+			// Nothing to forget.
+		});
+		catalog.setReachableBySkill(Set.of("alphaTool", "sharedTool", "betaTool"));
+		return catalog;
+	}
+
+	private static ToolOffer offer(DynamicToolCatalog catalog, ToolLoading loading, String... referenced) {
+		return catalog.offer(loading, List.of(referencing(referenced)), tool -> true);
+	}
+
+	/** The result of a tool call that makes the given tools available. */
+	private static ToolResultMessage referencing(String... toolNames) {
+		Instant now = Instant.now();
+		return new ToolResultMessage("r1", now, "c1", "loadSkill", new ToolState.Completed("Loaded.", now, now, false,
+			null, -1, ToolReferenceContent.resultContent("Loaded.", List.of(toolNames))));
+	}
+
+	private static List<String> names(ToolOffer offer) {
+		return offer.tools().stream().map(ToolSchema::name).toList();
+	}
+
 	private static List<String> names(DynamicToolCatalog catalog) {
 		return catalog.toolSchemas(t -> true).stream().map(ToolSchema::name).toList();
 	}
@@ -276,9 +417,11 @@ public class TestDynamicToolCatalog extends TestCase {
 		return new DynamicToolCatalog(base);
 	}
 
-	private static ToolCatalog catalogWith(String toolName) {
+	private static ToolCatalog catalogWith(String... toolNames) {
 		ToolCatalog catalog = new ToolCatalog();
-		catalog.register(stubTool(toolName));
+		for (String toolName : toolNames) {
+			catalog.register(stubTool(toolName));
+		}
 		catalog.freeze();
 		return catalog;
 	}

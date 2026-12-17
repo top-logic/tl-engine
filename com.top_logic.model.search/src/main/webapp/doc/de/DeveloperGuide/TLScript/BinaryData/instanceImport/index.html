@@ -1,12 +1,30 @@
 <h2>Syntax</h2>
 
 <pre>
-	<code>$xml.instanceImport(transient: false)</code>
+	<code>$xml.instanceImport(transient: false, context: null, update: false)</code>
 </pre>
 
 <h2>Beschreibung</h2>
 
 <p>Liest eine XML Datei, die mit der Funktion <code class="hljs inlineCode">instanceExport()</code> erzeugt wurde wieder ein und legt die darin enthaltenen Objekte an und liefert die Root-Objekte als Ergebnis zurück.</p>
+
+<p>Meldet der Import einen Fehler, schlägt die Funktion fehl. Die umgebende Transaktion wird zurückgerollt, so dass nichts geändert wird. Warnungen werden in das Anwendungslog geschrieben und brechen den Import nicht ab.</p>
+
+<h3>Vorhandene Objekte aktualisieren</h3>
+
+<p>Ein Objekt in der Datei trägt eine <code class="hljs inlineCode">global-id</code>, wenn sein Typ die Annotation <code class="hljs inlineCode">instance-resolver</code> hat. Die Annotation legt den Schlüssel eines Objekts fest, z.B. seinen Namen, und findet ein vorhandenes Objekt über diesen Schlüssel. Ohne <code class="hljs inlineCode">update: true</code> wird ein vorhandenes Objekt unverändert verwendet, und die Werte in der Datei werden ignoriert. Mit <code class="hljs inlineCode">update: true</code> ändert die Funktion die vorhandenen Objekte:</p>
+
+<ul>
+	<li><strong>Aktualisiert:</strong> Alle Attribute eines vorhandenen Objekts, die in der Datei stehen, werden auf den Wert aus der Datei gesetzt.</li>
+	<li><strong>Geleert:</strong> Ein Attribut, das ohne Wert in der Datei steht, wird geleert.</li>
+	<li><strong>Beibehalten:</strong> Ein Attribut, das nicht in der Datei steht, behält seinen Wert. Objekte, die nur mit <code class="hljs inlineCode">global-ref</code> referenziert werden, z.B. Accounts, werden nicht geändert.</li>
+	<li><strong>Angelegt:</strong> Ein Objekt der Datei, das es noch nicht gibt, wird angelegt.</li>
+	<li><strong>Gelöscht:</strong> Steht eine Kompositionsreferenz in der Datei, werden ihre Objekte gelöscht, die dort fehlen, außer der Import verschiebt sie in eine andere Kompositionsreferenz. Oberste Objekte, die in der Datei fehlen, werden nie gelöscht.</li>
+</ul>
+
+<p>Die Objekte einer Kompositionsreferenz werden nur unter den bisherigen Objekten ihres Containers gesucht. Ihr Schlüssel muss deshalb nur innerhalb des Containers eindeutig sein, z.B. der Name eines Meilensteins innerhalb seines Projekts. Hat der Typ dieser Objekte keine Annotation <code class="hljs inlineCode">instance-resolver</code>, werden alle Objekte der Kompositionsreferenz ersetzt: Neue werden angelegt und die bisherigen gelöscht. Auch ein Objekt, dessen Typ von dem in der Datei abweicht, wird ersetzt.</p>
+
+<p>Kommt ein Schlüssel in einer Kompositionsreferenz eines Containers mehrfach vor, in der Datei oder unter den vorhandenen Objekten, ist er mehrdeutig. Der Import schreibt dann eine Warnung in das Log, legt alle Objekte der Datei mit diesem Schlüssel neu an und löscht die vorhandenen mit diesem Schlüssel. Objekte mit eindeutigem Schlüssel werden wie gewohnt aktualisiert.</p>
 
 <h2>Parameter</h2>
 
@@ -42,6 +60,13 @@
 			<td>nein</td>
 			<td><code class="hljs inlineCode">null</code></td>
 		</tr>
+		<tr>
+			<td><code class="hljs inlineCode">update</code></td>
+			<td>Wahrheitswert</td>
+			<td>Ob vorhandene Objekte mit den Werten aus der Datei aktualisiert werden, siehe <em>Vorhandene Objekte aktualisieren</em>. Die Funktion muss dann aus einem Transaktionskontext heraus aufgerufen werden. <code class="hljs inlineCode">update: true</code> kann nicht mit <code class="hljs inlineCode">transient: true</code> kombiniert werden, der Aufruf schlägt mit einem Fehler fehl.</td>
+			<td>nein</td>
+			<td><code class="hljs inlineCode">false</code></td>
+		</tr>
 	</tbody>
 </table>
 
@@ -50,5 +75,65 @@
 <p><span style="color:#3498db"><strong>Typ:</strong></span> Menge von Fachobjekten</p>
 
 <p>Die Menge der exportierten Objekte. Objekte, die mitexportiert wurden, weil sie in Kompositionsreferenzen enthalten waren, werden nicht explizit zurückgeliefert.</p>
+
+<h2>Beispiele</h2>
+
+<h3>Objekte exportieren, bearbeiten und wieder importieren</h3>
+
+<p>Die Typen <code class="hljs inlineCode">my.module:Project</code> und <code class="hljs inlineCode">my.module:Milestone</code> haben eine Annotation <code class="hljs inlineCode">instance-resolver</code>, die ihre Objekte über den Namen identifiziert:</p>
+
+<pre>
+<code class="language-xml">&lt;instance-resolver&gt;
+    &lt;resolver-by-attribute attribute="my.module:Project#name"/&gt;
+&lt;/instance-resolver&gt;</code>
+</pre>
+
+<p>Alle Projekte werden mit ihren Meilensteinen exportiert:</p>
+
+<pre>
+<code>all(`my.module:Project`).instanceExport(name: "projects.objects.xml")</code>
+</pre>
+
+<p>Die Datei enthält ein Projekt mit den Meilensteinen <em>Entwurf</em> und <em>Test</em>:</p>
+
+<pre>
+<code class="language-xml">&lt;object id="1" type="my.module:Project" global-id="Apollo"&gt;
+    &lt;attribute name="name" value="Apollo"/&gt;
+    &lt;attribute name="note" value="Vorläufig"/&gt;
+    &lt;attribute name="milestones"&gt;
+        &lt;object id="2" type="my.module:Milestone" global-id="Entwurf"&gt;
+            &lt;attribute name="name" value="Entwurf"/&gt;
+        &lt;/object&gt;
+        &lt;object id="3" type="my.module:Milestone" global-id="Test"&gt;
+            &lt;attribute name="name" value="Test"/&gt;
+        &lt;/object&gt;
+    &lt;/attribute&gt;
+&lt;/object&gt;</code>
+</pre>
+
+<p>In der Datei wird die Notiz geändert, der Meilenstein <em>Entwurf</em> umbenannt, <em>Test</em> entfernt und <em>Freigabe</em> hinzugefügt. Die <code class="hljs inlineCode">global-id</code> des umbenannten Meilensteins bleibt unverändert, weil sie das vorhandene Objekt identifiziert:</p>
+
+<pre>
+<code class="language-xml">&lt;object id="1" type="my.module:Project" global-id="Apollo"&gt;
+    &lt;attribute name="name" value="Apollo"/&gt;
+    &lt;attribute name="note" value="Genehmigt"/&gt;
+    &lt;attribute name="milestones"&gt;
+        &lt;object id="2" type="my.module:Milestone" global-id="Entwurf"&gt;
+            &lt;attribute name="name" value="Konzept"/&gt;
+        &lt;/object&gt;
+        &lt;object id="4" type="my.module:Milestone" global-id="Freigabe"&gt;
+            &lt;attribute name="name" value="Freigabe"/&gt;
+        &lt;/object&gt;
+    &lt;/attribute&gt;
+&lt;/object&gt;</code>
+</pre>
+
+<p>Die bearbeitete Datei wird innerhalb einer Transaktion importiert:</p>
+
+<pre>
+<code>$xml.instanceImport(update: true)</code>
+</pre>
+
+<p><span style="color:#3498db"><strong>Ausgabe:</strong></span> Das vorhandene Projekt mit der neuen Notiz. Sein Meilenstein <em>Entwurf</em> heißt jetzt <em>Konzept</em> und ist weiterhin dasselbe Objekt, <em>Test</em> ist gelöscht und <em>Freigabe</em> angelegt.</p>
 
 <p> </p>

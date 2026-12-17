@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
@@ -49,6 +50,7 @@ import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
+import com.top_logic.layout.view.table.CellRejections;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.TableDropConfig;
 import com.top_logic.layout.view.table.RowClassConfig;
@@ -316,9 +318,10 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 
 		Function<Object, String> rowCssClass = _rowClass.bind(inputChannels);
 		Function<Object, ValueColor> rowColor = _rowRole.bind(inputChannels);
+		Function<Object, Object> rowKey = _rowKey.bind(inputChannels);
 		ReadOnlyTable<ListRowSource<Object>, TableSelectionBinding> table = createTable(context,
 			types, resolveRowTypes(types, rows), inputValues, columns -> new ListRowSource<>(new ArrayList<>(rows), columns), false,
-			initialGrouping(), _drops, rowCssClass, rowColor, ROW_SELECTION);
+			initialGrouping(), _drops, rowCssClass, rowColor, rowKey, ROW_SELECTION);
 		TableViewControl<Object> control = table.control();
 		applyRowDiagnostics(control, initialRows.securityReport());
 		control.setRowCount(_config.getRowCount());
@@ -328,7 +331,6 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 
 		// Refresh the rows when observed objects change or an input channel changes.
 		Function<Object[], Object> rowsExecutor = _rowsExecutor;
-		Function<Object, Object> rowKey = _rowKey.bind(inputChannels);
 		ViewChannel selection =
 			rowKey != null && _config.getSelection() != null ? context.resolveChannel(_config.getSelection()) : null;
 		Runnable refresh = () -> {
@@ -336,6 +338,9 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 			if (selection != null) {
 				RowKeys.follow(selection, table.source().elements(), rowKey);
 			}
+			CellRejections rejections = table.rejections();
+			rejections.retainRows(
+				keys -> table.source().elements().stream().map(rejections::key).collect(Collectors.toSet()));
 			control.refreshData();
 			if (table.selectionBinding() != null) {
 				table.selectionBinding().rowsRefreshed();

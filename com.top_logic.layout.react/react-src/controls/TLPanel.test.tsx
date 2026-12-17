@@ -1,11 +1,18 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 
+/** The SSE listeners subscribed by the bridge, by control ID. */
+const sseListeners = vi.hoisted(() => new Map<string, Set<(data: Record<string, unknown>) => void>>());
+
 vi.mock('../bridge/sse-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../bridge/sse-client')>()),
   connect: () => {},
-  subscribe: () => {},
-  unsubscribe: () => {},
+  subscribe: (controlId: string, listener: (data: Record<string, unknown>) => void) => {
+    sseListeners.set(controlId, (sseListeners.get(controlId) ?? new Set()).add(listener));
+  },
+  unsubscribe: (controlId: string, listener: (data: Record<string, unknown>) => void) => {
+    sseListeners.get(controlId)?.delete(listener);
+  },
 }));
 
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
@@ -41,6 +48,7 @@ beforeAll(() => {
   register('TLPanel', TLPanel);
   register('TLStack', TLStack);
   register('HeadChild', HeadChild);
+  register('CountingChild', CountingChild);
   registerPart('Button', ButtonPart);
   registerPart('Card', CardPart);
   // The panel fetches the labels of its buttons; the server answers with none.
@@ -79,6 +87,17 @@ const HeadChild: React.FC<TLCellProps> = ({ controlId }) => {
 /** The descriptor of a {@link HeadChild} with the given ID. */
 function headChild(controlId: string): Record<string, unknown> {
   return { controlId, module: 'HeadChild', state: {} };
+}
+
+/** Content of the panel with a state of its own, which is lost when the content is mounted anew. */
+const CountingChild: React.FC<TLCellProps> = ({ controlId }) => {
+  const [count, setCount] = React.useState(0);
+  return <button id={controlId} onClick={() => setCount(n => n + 1)}>{count}</button>;
+};
+
+/** Patches the state of the mounted panel, as the server does. */
+function patchPanel(patch: Record<string, unknown>): void {
+  act(() => sseListeners.get(PANEL_ID)!.forEach(listener => listener(patch)));
 }
 
 /** The commands sent to the server, taken from the requests of the bridge. */
@@ -173,7 +192,7 @@ describe('the explanation of a panel', () => {
     });
 
     expect(root().querySelector('.tl-titlebar__title')).toBeNull();
-    expect(root().querySelector('.tl-panel__explained')).toBeNull();
+    expect(root().querySelector(':scope > .tl-panel__explained')!.childElementCount).toBe(1);
     expect(root().querySelector('.tl-panel__info')).toBeNull();
     const head = root().querySelector<HTMLElement>(':scope > .tl-titlebar')!;
     const info = head.querySelector<HTMLElement>(':scope > .tl-titlebar__explanation')!;
@@ -197,6 +216,48 @@ describe('the explanation of a panel', () => {
     act(() => icon.click());
 
     expect(helpText()!.hidden).toBe(false);
+  });
+
+  it('keeps the content mounted when the head of a panel without title appears and disappears', async () => {
+    const toolbar = { controlId: 'toolbar', module: 'TLStack', state: { children: [] } };
+    await mountPanel({ explanation: EXPLANATION, child: { controlId: 'counting', module: 'CountingChild', state: {} } });
+    const content = document.getElementById('counting')!;
+    act(() => content.click());
+
+    patchPanel({ toolbar });
+    expect(root().querySelector(':scope > .tl-titlebar > .tl-titlebar__explanation > .tl-titlebar__help')).not.toBeNull();
+    expect(root().querySelector('.tl-panel__info')).toBeNull();
+    expect(document.getElementById('counting')!.textContent).toBe('1');
+    act(() => document.getElementById('counting')!.click());
+
+    patchPanel({ toolbar: null });
+    expect(root().querySelector(':scope > .tl-titlebar')).toBeNull();
+    expect(root().querySelector(':scope > .tl-panel__explained > .tl-panel__info > .tl-panel__help')).not.toBeNull();
+    expect(document.getElementById('counting')!.textContent).toBe('2');
+    expect(document.getElementById('counting')).toBe(content);
+  });
+
+  it('keeps the content mounted when a panel without title is offered maximizing it', async () => {
+    await mountPanel({ explanation: EXPLANATION, child: { controlId: 'counting', module: 'CountingChild', state: {} } });
+    const content = document.getElementById('counting')!;
+
+    patchPanel({ showMaximize: true });
+    patchPanel({ expansionState: 'MAXIMIZED' });
+    patchPanel({ expansionState: 'NORMALIZED' });
+
+    expect(document.getElementById('counting')).toBe(content);
+  });
+
+  it('leaves the head alone of a minimized panel without title', async () => {
+    await mountPanel({ explanation: EXPLANATION, showMinimize: true, expansionState: 'MINIMIZED' });
+
+    expect(Array.from(root().children).map(child => child.className)).toEqual(['tl-titlebar']);
+  });
+
+  it('needs no element around the content of a panel with a title', async () => {
+    await mountPanel({ title: 'Contributors', explanation: EXPLANATION });
+
+    expect(root().querySelector(':scope > .tl-panel__body')).not.toBeNull();
   });
 
   it('is absent without explanation', async () => {

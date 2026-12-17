@@ -198,10 +198,12 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const hasHeader = hasTitle || !!state.titleContent || !!state.headerContent || !!state.toolbar || hasButtons;
 
   // The explanation stands at the title. Without title, an info icon carries it: in the head beside the toolbar and
-  // the buttons, where the panel has a head, otherwise beside the content.
+  // the buttons, where the panel has a head, otherwise beside the content. The row around the content and the icon
+  // (explained) is there in both cases: a head appearing or going - with the first command of an edited content - moves
+  // the icon only, and the content stays mounted.
   const explanationDeclaration = explanationTooltip(false, explanation);
   const headInfo = !hasTitle && hasHeader && explanationDeclaration !== null;
-  const showInfo = !hasHeader && explanationDeclaration !== null;
+  const explained = !hasTitle && explanationDeclaration !== null;
   const explanationIcon = (className: string) => explanationDeclaration !== null && (
     <FieldExplanation tooltip={explanationDeclaration} className={className}
       helpId={explanationHelp ? helpId : undefined} helpVisible={helpVisible} onToggleHelp={toggleHelp} />
@@ -313,10 +315,10 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
         <div id={helpId} className="tl-panel__help-text tl-type-label" hidden={!helpVisible}>{explanation}</div>
       )}
       {!isMinimized && <FloatingRail host={floating} edge="top" />}
-      {!isMinimized && (showInfo ? (
+      {!isMinimized && (explained ? (
         <div className="tl-panel__explained">
           {body}
-          <span className="tl-panel__info">{explanationIcon('tl-panel__help')}</span>
+          {!headInfo && <span className="tl-panel__info">{explanationIcon('tl-panel__help')}</span>}
         </div>
       ) : body)}
       {!isMinimized && <FloatingRail host={floating} edge="bottom" />}

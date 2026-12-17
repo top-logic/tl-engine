@@ -146,6 +146,9 @@ public class DumpCreator extends Tool implements DumpSchemaConstants {
 						if (ignoredTables.contains(tableName.toLowerCase())) {
 							continue;
 						}
+						if (sqlDialect.isSystemTable(tableName)) {
+							continue;
+						}
 						additionalTables.add(tableName);
 					}
 					return additionalTables;

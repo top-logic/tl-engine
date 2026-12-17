@@ -287,7 +287,7 @@ public class CategoryDatasetBuilder extends AbstractDatasetBuilder<CategoryDatas
 			if (coordinate.length == 2) {
 				row = coordinate[1];
 			} else {
-				row = new Pair<Object, Object>(coordinate[1], coordinate[2]);
+				row = new Pair<>(coordinate[1], coordinate[2]);
 			}
 		}
 

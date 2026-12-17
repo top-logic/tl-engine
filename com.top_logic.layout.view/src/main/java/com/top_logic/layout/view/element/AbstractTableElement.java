@@ -5,8 +5,8 @@
  */
 package com.top_logic.layout.view.element;
 
-import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -21,17 +21,6 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.top_logic.base.locking.handler.LockHandler;
-import com.top_logic.basic.config.container.ConfigPart;
-import com.top_logic.layout.view.channel.InputFunction;
-import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
-import com.top_logic.layout.view.channel.InputValues;
-import com.top_logic.layout.view.channel.ItemFunction;
-import com.top_logic.layout.view.channel.Supplies;
-import com.top_logic.layout.view.command.ViewCommands;
-import com.top_logic.layout.view.command.ActionScopeDefinition;
-import com.top_logic.layout.view.command.ActionScope;
-import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
@@ -51,34 +40,45 @@ import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
+import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.react.control.button.CommandModel;
-import com.top_logic.layout.view.command.CommandScope;
-import com.top_logic.layout.view.form.FormControl;
-import com.top_logic.layout.view.form.FormModel;
-import com.top_logic.layout.view.form.RowEditPolicy;
-import com.top_logic.layout.view.form.RowSetBinding;
-import com.top_logic.layout.view.form.RowSetTableControl;
-import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.ActionScopeDefinition;
+import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
+import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.dnd.DragSourceBinding;
 import com.top_logic.layout.view.dnd.DropConfig;
 import com.top_logic.layout.view.dnd.DropSignature;
+import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.FormModel;
+import com.top_logic.layout.view.form.RowEditPolicy;
+import com.top_logic.layout.view.form.RowSetBinding;
+import com.top_logic.layout.view.form.RowSetTableControl;
+import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.layout.view.model.TableFilterBinding;
 import com.top_logic.layout.view.model.TableSelectionBinding;
@@ -103,8 +103,8 @@ import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.annotate.ui.ValueColor;
-import com.top_logic.model.search.expr.SecurityFilterReport;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SecurityFilterReport;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
@@ -1955,7 +1955,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 				I18NConstants.TABLE_ROW_COMMAND));
 		}
 		if (activation != null && _config.getActivationButton()) {
-			commands.add(new RowCommandColumn.RowCommand<R>(activation, activate, Icons.TABLE_ACTIVATE_ROW,
+			commands.add(new RowCommandColumn.RowCommand<>(activation, activate, Icons.TABLE_ACTIVATE_ROW,
 				I18NConstants.TABLE_ACTIVATE_ROW));
 		}
 		return RowCommandColumn.columns(commands);

@@ -134,7 +134,7 @@ public class TestKABasedCacheCluster extends AbstractDBKnowledgeBaseClusterTest 
 				kbNode2().getAllKnowledgeObjects(B_NAME));
 
 		StopWatch timeCached = new StopWatch().start();
-		kbNode2().fillCaches(new MappedIterable<BObj, KnowledgeObject>(bObj -> (KnowledgeObject) bObj.tHandle(), bs_node2),
+		kbNode2().fillCaches(new MappedIterable<>(bObj -> bObj.tHandle(), bs_node2),
 			AssociationQuery.createOutgoingQuery("B.ab", AB_NAME));
 
 		checkCaches(targetNamesBySrcName, bs_node2);

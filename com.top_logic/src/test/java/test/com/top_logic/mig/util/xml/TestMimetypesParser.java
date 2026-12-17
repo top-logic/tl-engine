@@ -5,7 +5,11 @@
  */
 package test.com.top_logic.mig.util.xml;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import jakarta.activation.FileTypeMap;
 
@@ -53,6 +57,36 @@ public class TestMimetypesParser extends TestCase {
         assertEquals("application/msword", fmap.getContentType("whatever.doc"));
 	}
 	
+	/** A descriptor may declare the DTD of its servlet version. */
+	public void testPublicDoctype() throws Exception {
+		assertMimeTypes("<!DOCTYPE web-app PUBLIC \"-//Sun Microsystems, Inc.//DTD Web Application 2.3//EN\" "
+			+ "\"http://java.sun.com/dtd/web-app_2_3.dtd\">", "application/x-foo");
+	}
+
+	/** No file a descriptor refers to is loaded, neither its DTD nor other external entities. */
+	public void testNoExternalEntities() throws Exception {
+		Path file = Files.createTempFile("TestMimetypesParser", ".dtd");
+		try {
+			// Parsing fails if this is read as DTD or as content.
+			Files.writeString(file, "<no DTD");
+			String uri = file.toUri().toString();
+
+			assertMimeTypes("<!DOCTYPE web-app SYSTEM \"" + uri + "\">", "application/x-foo");
+			assertMimeTypes("<!DOCTYPE web-app [<!ENTITY ext SYSTEM \"" + uri + "\">]>", "application/x-foo&ext;");
+			assertMimeTypes("<!DOCTYPE web-app [<!ENTITY % ext SYSTEM \"" + uri + "\"> %ext;]>", "application/x-foo");
+		} finally {
+			Files.delete(file);
+		}
+	}
+
+	private static void assertMimeTypes(String doctype, String mimeType) throws Exception {
+		String descriptor = "<?xml version=\"1.0\"?>" + doctype + "<web-app><mime-mapping><extension>foo</extension>"
+			+ "<mime-type>" + mimeType + "</mime-type></mime-mapping></web-app>";
+		FileTypeMap types =
+			MimetypesParser.parse(new ByteArrayInputStream(descriptor.getBytes(StandardCharsets.UTF_8)));
+		assertEquals("application/x-foo", types.getContentType("file.foo"));
+	}
+
 
     /** Return the suite of tests to execute.
      */

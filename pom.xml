@@ -19,6 +19,13 @@
 	<properties>
 		<!-- renovate: datasource=node-version depName=node -->
 		<node.version>24.21.0</node.version>
+
+		<!--
+			Directory the frontend-maven-plugin installs Node and npm into, and the goal npm-libraries of the
+			tl-maven-plugin runs npm from. One Node installation per version, shared by all frontend modules of
+			the build: a version change installs into a new directory, never over an existing installation.
+		-->
+		<tl.node.installDirectory>${maven.multiModuleProjectDirectory}/node/${node.version}</tl.node.installDirectory>
 		
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
@@ -66,6 +73,20 @@
 			javadoc-local: Module-local JavaDoc build with -Dtl.javadoc.aggregate=false.
 		-->
 		<tl.ci.features>scripted-shards,db-workers,javadoc-local</tl.ci.features>
+
+		<!--
+			Comma-separated modules of the engine that are not part of any delivery: the tools of the build, the
+			servers for development and tests, the tests, the demo applications, and the module publishing the
+			dependency report. The format is that of the parameter undeliveredModules of the goal dependency-report
+			of the tl-maven-plugin. An application names its own modules in that parameter.
+		-->
+		<tl.engine.undeliveredModules>
+			tl-maven-plugin, tl-build-doclet, tl-build-processor, tl-archetype-*,
+			tl-ide-jetty, tl-kafka-server,
+			test-*, ext-com-meterware-httpunit, tl-ai-eval,
+			tl-demo, tl-demo-*, tl-ai-demo, tl-kafka-demo, tl-doc-app,
+			tl-dependency-report
+		</tl.engine.undeliveredModules>
 	</properties>
 
 	<modules>
@@ -131,19 +152,9 @@
 				</property>
 			</activation>
 
-			<build>
-				<pluginManagement>
-					<plugins>
-						<plugin>
-							<groupId>com.github.eirslett</groupId>
-							<artifactId>frontend-maven-plugin</artifactId>
-							<configuration>
-								<installDirectory>${project.build.directory}/node/${node.version}</installDirectory>
-							</configuration>
-						</plugin>
-					</plugins>
-				</pluginManagement>
-			</build>
+			<properties>
+				<tl.node.installDirectory>${project.build.directory}/node/${node.version}</tl.node.installDirectory>
+			</properties>
 		</profile>
 	</profiles>
 
@@ -280,6 +291,22 @@
 					<tagNameFormat>TL_@{project.version}</tagNameFormat>
 					<preparationGoals>clean install</preparationGoals>
 				</configuration>
+				<executions>
+					<execution>
+						<id>default-cli</id>
+						<!-- An application has no module tl-dependency-report. -->
+						<inherited>false</inherited>
+						<configuration>
+							<!--
+								Publishes the dependency report of the release, see the module tl-dependency-report. The
+								report is also created in release:prepare: an error there stops the release before
+								anything is tagged or deployed.
+							-->
+							<preparationProfiles>dependency-report</preparationProfiles>
+							<releaseProfiles>dependency-report</releaseProfiles>
+						</configuration>
+					</execution>
+				</executions>
 			</plugin>
 			
 			<plugin>
@@ -720,18 +747,31 @@
 					<version>1.15.4</version>
 					<configuration>
 						<nodeVersion>v${node.version}</nodeVersion>
-
-						<!--
-							One Node installation per version, shared by all frontend modules of the build. A
-							version change installs into a new directory, never over an existing installation.
-						-->
-						<installDirectory>${maven.multiModuleProjectDirectory}/node/${node.version}</installDirectory>
+						<installDirectory>${tl.node.installDirectory}</installDirectory>
 					</configuration>
 				</plugin>
 				<plugin>
 					<groupId>com.top-logic</groupId>
 					<artifactId>tl-maven-plugin</artifactId>
 					<version>${tl.version}</version>
+					<executions>
+						<!--
+							Overview of the libraries of all modules with their licenses, after a build run in this
+							directory with:
+
+							mvn com.top-logic:tl-maven-plugin:dependency-report
+
+							The module tl-dependency-report publishes it with a release.
+						-->
+						<execution>
+							<id>default-cli</id>
+							<!-- The modules listed are the ones of the engine, an application names its own. -->
+							<inherited>false</inherited>
+							<configuration>
+								<undeliveredModules>${tl.engine.undeliveredModules}</undeliveredModules>
+							</configuration>
+						</execution>
+					</executions>
 				</plugin>
 				<plugin>
 					<artifactId>maven-clean-plugin</artifactId>

@@ -1,0 +1,527 @@
+{
+	"$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
+	"bomFormat": "CycloneDX",
+	"specVersion": "1.5",
+	"serialNumber": "urn:uuid:b2f14152-f799-42e0-8fe0-0a2252f9d1eb",
+	"version": 1,
+	"metadata": {
+		"timestamp": "2026-12-17T08:59:18.459Z",
+		"lifecycles": [
+			{
+				"phase": "build"
+			}
+		],
+		"tools": [
+			{
+				"vendor": "npm",
+				"name": "cli",
+				"version": "10.9.9"
+			}
+		],
+		"component": {
+			"bom-ref": "tl-react-bridge@7.11.0",
+			"type": "library",
+			"name": "com.top_logic.layout.react",
+			"version": "7.11.0",
+			"scope": "required",
+			"purl": "pkg:npm/tl-react-bridge@7.11.0",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": ""
+				},
+				{
+					"name": "cdx:npm:package:private",
+					"value": "true"
+				}
+			],
+			"externalReferences": []
+		}
+	},
+	"components": [
+		{
+			"bom-ref": "@floating-ui/core@1.8.0",
+			"type": "library",
+			"name": "@floating-ui/core",
+			"version": "1.8.0",
+			"scope": "required",
+			"author": "atomiks",
+			"description": "Positioning library for floating elements: tooltips, popovers, dropdowns, and more",
+			"purl": "pkg:npm/%40floating-ui/core@1.8.0",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/@floating-ui/core"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/@floating-ui/core/-/core-1.8.0.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/floating-ui/floating-ui.git"
+				},
+				{
+					"type": "website",
+					"url": "https://floating-ui.com"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/floating-ui/floating-ui"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "d02219e62b69b3ff31ec11bc744221b39dc1bc2507d8f0a8a20b5a930453badf80ae6e7cb09a2827402e6612f0d87258211e5c30b34f0524bbdbcb0f868da485"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		},
+		{
+			"bom-ref": "@floating-ui/dom@1.8.0",
+			"type": "library",
+			"name": "@floating-ui/dom",
+			"version": "1.8.0",
+			"scope": "required",
+			"author": "atomiks",
+			"description": "Floating UI for the web",
+			"purl": "pkg:npm/%40floating-ui/dom@1.8.0",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/@floating-ui/dom"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/@floating-ui/dom/-/dom-1.8.0.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/floating-ui/floating-ui.git"
+				},
+				{
+					"type": "website",
+					"url": "https://floating-ui.com"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/floating-ui/floating-ui"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "c974abcde1d905365a74b3a57f28429091cd78b2671d19d1227c1d678d0bed989a02dac1c28625b03ad7defe7307552d93b08b7f370e5675555a85c4932ec27a"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		},
+		{
+			"bom-ref": "@floating-ui/react@0.27.20",
+			"type": "library",
+			"name": "@floating-ui/react",
+			"version": "0.27.20",
+			"scope": "required",
+			"author": "atomiks",
+			"description": "Floating UI for React",
+			"purl": "pkg:npm/%40floating-ui/react@0.27.20",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/@floating-ui/react"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/@floating-ui/react/-/react-0.27.20.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/floating-ui/floating-ui.git"
+				},
+				{
+					"type": "website",
+					"url": "https://floating-ui.com/docs/react"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/floating-ui/floating-ui"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "08ca8ccbb39a5e5f56d1eab5532ecbee2d98fda9cfbc798598449dd82130d2de58bd985c5427a8e0c05ebc09acc119655fb63674489d038a3318fba72d24d0a7"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		},
+		{
+			"bom-ref": "@floating-ui/react-dom@2.1.9",
+			"type": "library",
+			"name": "@floating-ui/react-dom",
+			"version": "2.1.9",
+			"scope": "required",
+			"author": "atomiks",
+			"description": "Floating UI for React DOM",
+			"purl": "pkg:npm/%40floating-ui/react-dom@2.1.9",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/@floating-ui/react-dom"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/@floating-ui/react-dom/-/react-dom-2.1.9.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/floating-ui/floating-ui.git"
+				},
+				{
+					"type": "website",
+					"url": "https://floating-ui.com/docs/react-dom"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/floating-ui/floating-ui"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "2438c41460a9226c43080ec924abe203433df91b6625d8f49bf35553920c8012be026668b80410efffb618b1f41975d8d18330f685cf07c84a75b3d883940b62"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		},
+		{
+			"bom-ref": "@floating-ui/utils@0.2.12",
+			"type": "library",
+			"name": "@floating-ui/utils",
+			"version": "0.2.12",
+			"scope": "required",
+			"author": "atomiks",
+			"description": "Utilities for Floating UI",
+			"purl": "pkg:npm/%40floating-ui/utils@0.2.12",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/@floating-ui/utils"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.12.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/floating-ui/floating-ui.git"
+				},
+				{
+					"type": "website",
+					"url": "https://floating-ui.com"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/floating-ui/floating-ui"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "1e90a8f2d996ccb55a779b36775f44840cf9ceaaeb43ab3af6a77a9a83cc42f90eb92c034f562045f59256e7387a79eaae0bf7387a6988e18c43ba02d77c88c3"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		},
+		{
+			"bom-ref": "react@19.3.1",
+			"type": "library",
+			"name": "react",
+			"version": "19.3.1",
+			"scope": "required",
+			"description": "React is a JavaScript library for building user interfaces.",
+			"purl": "pkg:npm/react@19.3.1",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/react"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/react/-/react-19.3.1.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/react/react.git"
+				},
+				{
+					"type": "website",
+					"url": "https://react.dev/"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/react/react/issues"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "40d85676dee7ae05565901b9f10b86b004778efdc76dee266f8bf3ef0d9cb271dabdc89926075ad423cd6a5745e9e571bfdd2e7778d45e92a51cbebd80edfccb"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		},
+		{
+			"bom-ref": "react-dom@19.3.1",
+			"type": "library",
+			"name": "react-dom",
+			"version": "19.3.1",
+			"scope": "required",
+			"description": "React package for working with the DOM.",
+			"purl": "pkg:npm/react-dom@19.3.1",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/react-dom"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/react-dom/-/react-dom-19.3.1.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/react/react.git"
+				},
+				{
+					"type": "website",
+					"url": "https://react.dev/"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/react/react/issues"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "6346c0473e77961102d4d302012b34fe3f9f681ff3aaddd1f21a6f8357bcfbad59549e142f451d0b87016d77d931c22e86b7e07882d32def9978109abd03ed29"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		},
+		{
+			"bom-ref": "scheduler@0.28.0",
+			"type": "library",
+			"name": "scheduler",
+			"version": "0.28.0",
+			"scope": "required",
+			"description": "Cooperative scheduler for the browser environment.",
+			"purl": "pkg:npm/scheduler@0.28.0",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/scheduler"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/scheduler/-/scheduler-0.28.0.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/react/react.git"
+				},
+				{
+					"type": "website",
+					"url": "https://react.dev/"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/react/react/issues"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "8eea2b7c2988908c3cb53fa9e415d29ba3c98d017fc9c11898acb3511088b7f45a64884bf8fba56d0f58bb6cf51dd3890dda834e5c40d7ec4a0661d726c73303"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		},
+		{
+			"bom-ref": "tabbable@6.5.0",
+			"type": "library",
+			"name": "tabbable",
+			"version": "6.5.0",
+			"scope": "required",
+			"author": "David Clark",
+			"description": "Returns an array of all tabbable DOM nodes within a containing node.",
+			"purl": "pkg:npm/tabbable@6.5.0",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/tabbable"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/tabbable/-/tabbable-6.5.0.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/focus-trap/tabbable.git"
+				},
+				{
+					"type": "website",
+					"url": "https://github.com/focus-trap/tabbable#readme"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/focus-trap/tabbable/issues"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "c227811d7ca0226ecec903aee61425924eb6fd6c821581a55a0ecbebf642519c31d28dfdf19927e295663327d885f306f241ab8ff2abb7c78893a50a0ba573c0"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		}
+	],
+	"dependencies": [
+		{
+			"ref": "tl-react-bridge@7.11.0",
+			"dependsOn": [
+				"react@19.3.1",
+				"react-dom@19.3.1",
+				"@floating-ui/react@0.27.20"
+			]
+		},
+		{
+			"ref": "@floating-ui/core@1.8.0",
+			"dependsOn": [
+				"@floating-ui/utils@0.2.12"
+			]
+		},
+		{
+			"ref": "@floating-ui/dom@1.8.0",
+			"dependsOn": [
+				"@floating-ui/core@1.8.0",
+				"@floating-ui/utils@0.2.12"
+			]
+		},
+		{
+			"ref": "@floating-ui/react@0.27.20",
+			"dependsOn": [
+				"react@19.3.1",
+				"react-dom@19.3.1",
+				"tabbable@6.5.0",
+				"@floating-ui/react-dom@2.1.9",
+				"@floating-ui/utils@0.2.12"
+			]
+		},
+		{
+			"ref": "@floating-ui/react-dom@2.1.9",
+			"dependsOn": [
+				"react@19.3.1",
+				"react-dom@19.3.1",
+				"@floating-ui/dom@1.8.0"
+			]
+		},
+		{
+			"ref": "@floating-ui/utils@0.2.12",
+			"dependsOn": []
+		},
+		{
+			"ref": "react@19.3.1",
+			"dependsOn": []
+		},
+		{
+			"ref": "react-dom@19.3.1",
+			"dependsOn": [
+				"react@19.3.1",
+				"scheduler@0.28.0"
+			]
+		},
+		{
+			"ref": "scheduler@0.28.0",
+			"dependsOn": []
+		},
+		{
+			"ref": "tabbable@6.5.0",
+			"dependsOn": []
+		}
+	]
+}

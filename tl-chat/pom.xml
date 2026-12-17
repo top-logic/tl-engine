@@ -177,6 +177,24 @@
           </execution>
         </executions>
       </plugin>
+
+      <plugin>
+        <groupId>com.top-logic</groupId>
+        <artifactId>tl-maven-plugin</artifactId>
+
+        <executions>
+          <execution>
+            <id>npm-libraries</id>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>npm-libraries</goal>
+            </goals>
+            <configuration>
+              <workingDirectory>ui</workingDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>de.haumacher.msgbuf</groupId>
         <artifactId>msgbuf-generator-maven-plugin</artifactId>

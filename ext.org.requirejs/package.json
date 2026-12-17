@@ -1,5 +1,6 @@
 {
   "name": "ext-org-requirejs",
+  "version": "8.0.0",
   "private": true,
   "description": "Copies require.js into the web application, together with a minified version.",
   "scripts": {

@@ -14,8 +14,16 @@
   
   <licenses>
   	<license>
-  		<name>LGPL-2.1-or-later (GNU Lesser General Public License v2.1 or later), GPL-2.0-or-later (GNU General Public License v2.0 or later), MPL-1.1 (Mozilla Public License (v 1.1))</name>
-  		<url>https://github.com/ckeditor/ckeditor4-releases/blob/4.17.x/LICENSE.md</url>
+  		<name>LGPL-2.1-or-later</name>
+  		<url>https://github.com/ckeditor/ckeditor4-releases/blob/4.21.0/LICENSE.md</url>
+  	</license>
+  	<license>
+  		<name>GPL-2.0-or-later</name>
+  		<url>https://github.com/ckeditor/ckeditor4-releases/blob/4.21.0/LICENSE.md</url>
+  	</license>
+  	<license>
+  		<name>MPL-1.1</name>
+  		<url>https://github.com/ckeditor/ckeditor4-releases/blob/4.21.0/LICENSE.md</url>
   	</license>
   </licenses>
   

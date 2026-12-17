@@ -15,7 +15,6 @@ import jakarta.activation.FileTypeMap;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.parsers.SAXParser;
 
-import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 
 import com.top_logic.basic.Logger;
@@ -115,10 +114,14 @@ public class MimetypesParser extends ElementHandler {
 
 	/**
 	 * Parses the given web.xml content.
+	 * 
+	 * <p>
+	 * A DTD the content refers to is not loaded.
+	 * </p>
 	 */
 	public static FileTypeMap parse(InputStream in, Map<String, String> storage)
 			throws ParserConfigurationException, SAXException {
-		SAXParser parser = SAXUtil.newSAXParser();
+		SAXParser parser = SAXUtil.newSAXParserIgnoringExternalDTD();
 		MimetypesParser handler = new MimetypesParser(storage);
 
         try {
@@ -185,32 +188,4 @@ public class MimetypesParser extends ElementHandler {
         }
     }
 
-    /** take care that we resolve the web-app dtd locally (if possible) */
-    @Override
-	public InputSource resolveEntity(String publicId, String systemId)
-                             throws SAXException {
-        if ("-//Sun Microsystems, Inc.//DTD Web Application 2.3//EN".
-            equals(publicId)) {
-            InputSource result = new InputSource(
-                getClass().getResourceAsStream("web-app_2_3.dtd"));
-            // Parser is not happy without SystemId and PublicId
-            result.setPublicId(publicId);
-            result.setSystemId("http://java.sun.com/dtd/web-app_2_3.dtd");
-            return result;
-        }
-        if ("-//Sun Microsystems, Inc.//DTD Web Application 2.2//EN".
-            equals(publicId)) {
-            InputSource result = new InputSource(
-                getClass().getResourceAsStream("web-app_2_2.dtd"));
-            // Parser is not happy without SystemId and PublicId
-            result.setPublicId(publicId);
-            result.setSystemId("http://java.sun.com/j2ee/dtds/web-app_2_2.dtd");
-            return result;
-        }
-        Logger.warn("Don know how to resolveEntity publicId: '" 
-                + publicId + "' systemId: ' " + systemId + "'" , this);
-        // fallback to default 
-        return null; 
-    }
-  
 }

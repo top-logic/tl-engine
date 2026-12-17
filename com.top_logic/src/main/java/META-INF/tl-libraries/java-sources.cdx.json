@@ -1,0 +1,115 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/tips4java/tips4java@3ae70e79aa1b7f03b0d349d2136b4a945e789acb#source/HSLColor.java",
+      "authors": [
+        {
+          "name": "Rob Camick"
+        }
+      ],
+      "name": "HSLColor",
+      "version": "2023-08-22",
+      "description": "Class com.top_logic.mig.util.HSLColor.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2023 Rob Camick",
+      "purl": "pkg:github/tips4java/tips4java@3ae70e79aa1b7f03b0d349d2136b4a945e789acb#source/HSLColor.java",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/tips4java/tips4java"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/tips4java/tips4java"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/apache/tomcat#webapps/jsp-examples/WEB-INF/classes/compressionFilters",
+      "authors": [
+        {
+          "name": "Amy Roh"
+        },
+        {
+          "name": "Dmitri Valdin"
+        }
+      ],
+      "name": "Apache Tomcat compression filter example",
+      "description": "Classes CompressionFilter, CompressionResponseStream and CompressionServletResponseWrapper in com.top_logic.util.filter, modified.",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-1.1"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 1999 The Apache Software Foundation. All rights reserved.",
+      "purl": "pkg:github/apache/tomcat#webapps/jsp-examples/WEB-INF/classes/compressionFilters",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://tomcat.apache.org/"
+        }
+      ],
+      "properties": [
+        {
+          "name": "toplogic:undetermined",
+          "value": "Version: the headers name none."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/apache/turbine-core#org/apache/turbine/util/BrowserDetector.java",
+      "authors": [
+        {
+          "name": "Frank Y. Kim"
+        },
+        {
+          "name": "Leon Atkisnon"
+        },
+        {
+          "name": "Chris Mospaw"
+        },
+        {
+          "name": "Benjamin Elijah Griffin"
+        }
+      ],
+      "name": "Apache Turbine BrowserDetector",
+      "description": "Class com.top_logic.mig.html.BrowserDetector, modified.",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-1.1"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2001 The Apache Software Foundation. All rights reserved.",
+      "purl": "pkg:github/apache/turbine-core#org/apache/turbine/util/BrowserDetector.java",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://turbine.apache.org/"
+        }
+      ],
+      "properties": [
+        {
+          "name": "toplogic:undetermined",
+          "value": "Version: the header names none."
+        }
+      ]
+    }
+  ]
+}

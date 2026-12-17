@@ -19,6 +19,16 @@
         "@tiptap/**"
       ],
       "groupName": "tiptap"
+    },
+    {
+      "description": "The goals of tl-maven-plugin use json-schema-validator only through cyclonedx-core-java, which requires the API of 2.x. Remove this rule when cyclonedx-core-java uses 3.x.",
+      "matchFileNames": [
+        "tl-maven-plugin/pom.xml"
+      ],
+      "matchPackageNames": [
+        "com.networknt:json-schema-validator"
+      ],
+      "allowedVersions": "(,3)"
     }
   ]
 }

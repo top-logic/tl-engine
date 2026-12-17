@@ -1,0 +1,38 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/openjdk#java/text/MessageFormat.java",
+      "authors": [
+        {
+          "name": "Oracle"
+        }
+      ],
+      "name": "OpenJDK MessageFormat",
+      "description": "Class com.top_logic.basic.text.AbstractMessageFormat, modified.",
+      "licenses": [
+        {
+          "expression": "GPL-2.0-only WITH Classpath-exception-2.0"
+        }
+      ],
+      "copyright": "Copyright (c) 1996, 2013, Oracle and/or its affiliates. All rights reserved. (C) Copyright Taligent, Inc. 1996, 1997 - All Rights Reserved. (C) Copyright IBM Corp. 1996 - 1998 - All Rights Reserved",
+      "purl": "pkg:generic/openjdk#java/text/MessageFormat.java",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://openjdk.org/"
+        }
+      ],
+      "properties": [
+        {
+          "name": "toplogic:undetermined",
+          "value": "Version: the header only names the years 1996 and 2013, which OpenJDK 7 and 8 have in common."
+        }
+      ]
+    }
+  ]
+}

@@ -9,13 +9,21 @@
   </parent>
   <artifactId>ext-com-fontawesome</artifactId>
 	<name>${project.artifactId}</name>
-	<description>Font-Awesome Icon Font version 5.13.0</description>
+	<description>Font-Awesome Icon Font version 6.7.1</description>
   <url>https://fontawesome.com/</url>
   
   <licenses>
   	<license>
-  		<name>CC-BY-4.0 (Creative Commons Attribution 4.0), OFL-1.1 (SIL Open Font License 1.1), MIT (MIT License)</name>
-  		<url>https://github.com/FortAwesome/Font-Awesome/blob/master/LICENSE.txt</url>
+  		<name>CC-BY-4.0</name>
+  		<url>https://github.com/FortAwesome/Font-Awesome/blob/6.7.1/LICENSE.txt</url>
+  	</license>
+  	<license>
+  		<name>OFL-1.1</name>
+  		<url>https://github.com/FortAwesome/Font-Awesome/blob/6.7.1/LICENSE.txt</url>
+  	</license>
+  	<license>
+  		<name>MIT</name>
+  		<url>https://github.com/FortAwesome/Font-Awesome/blob/6.7.1/LICENSE.txt</url>
   	</license>
   </licenses>
   

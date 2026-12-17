@@ -10,14 +10,14 @@
   <artifactId>ext-org-chartjs</artifactId>
   
 	<name>${project.artifactId}</name>
-	<description>chartjs version 3.9.1 - simple yet flexible JavaScript charting for designers &amp; developers</description>
+	<description>chartjs version 4.6.3 - simple yet flexible JavaScript charting for designers &amp; developers</description>
   <url>https://www.chartjs.org/</url>
   
   <licenses>
   	<license>
-  		<name>MIT (MIT License)</name>
-  		<url>https://raw.githubusercontent.com/chartjs/Chart.js/v3.9.1/LICENSE.md</url>
-  		<comments>https://raw.githubusercontent.com/chartjs/Chart.js/v3.9.1/README.md</comments>
+  		<name>MIT</name>
+  		<url>https://raw.githubusercontent.com/chartjs/Chart.js/v4.6.3/LICENSE.md</url>
+  		<comments>https://raw.githubusercontent.com/chartjs/Chart.js/v4.6.3/README.md</comments>
   	</license>
   </licenses>
   

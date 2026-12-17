@@ -1,0 +1,39 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/ckeditor-youtube-plugin@2.1.18",
+      "authors": [
+        {
+          "name": "Jonnas Fonini"
+        }
+      ],
+      "name": "ckeditor-youtube-plugin",
+      "version": "2.1.18",
+      "description": "Youtube plugin for CKEditor",
+      "licenses": [
+        {
+          "license": {
+            "id": "WTFPL"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2017 Jonnas Fonini",
+      "purl": "pkg:npm/ckeditor-youtube-plugin@2.1.18",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://fonini.github.io/youtube-plugin-for-ckeditor-4.html"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/fonini/ckeditor-youtube-plugin"
+        }
+      ]
+    }
+  ]
+}

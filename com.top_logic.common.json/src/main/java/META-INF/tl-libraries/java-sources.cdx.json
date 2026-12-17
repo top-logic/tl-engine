@@ -1,0 +1,39 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/com.google.code.gson/gson@2.10.1#com/google/gson/stream",
+      "authors": [
+        {
+          "name": "Google"
+        }
+      ],
+      "name": "Gson streaming API",
+      "version": "2.10.1",
+      "description": "Package com.top_logic.common.json.gstream, modified.",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "copyright": "Copyright (C) 2010 Google Inc.",
+      "purl": "pkg:maven/com.google.code.gson/gson@2.10.1#com/google/gson/stream",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/google/gson"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/google/gson"
+        }
+      ]
+    }
+  ]
+}

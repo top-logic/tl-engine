@@ -1,0 +1,39 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/bootstrap-icons@1.11.2",
+      "authors": [
+        {
+          "name": "The Bootstrap Authors"
+        }
+      ],
+      "name": "bootstrap-icons",
+      "version": "1.11.2",
+      "description": "Official open source SVG icon library for Bootstrap",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2019-2023 The Bootstrap Authors",
+      "purl": "pkg:npm/bootstrap-icons@1.11.2",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://icons.getbootstrap.com/"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/twbs/icons"
+        }
+      ]
+    }
+  ]
+}

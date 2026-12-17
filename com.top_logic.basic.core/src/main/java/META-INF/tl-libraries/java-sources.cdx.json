@@ -1,0 +1,40 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.eclipse.platform/org.eclipse.core.resources#org/eclipse/core/internal/localstore",
+      "authors": [
+        {
+          "name": "IBM Corporation and others"
+        }
+      ],
+      "name": "Eclipse Core Resources, local history store",
+      "description": "Classes ILocalStoreConstants and SafeChunkyInputStream in com.top_logic.basic.core.workspace.eclipse.",
+      "licenses": [
+        {
+          "license": {
+            "id": "EPL-1.0"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2000, 2005 IBM Corporation and others. All rights reserved.",
+      "purl": "pkg:maven/org.eclipse.platform/org.eclipse.core.resources#org/eclipse/core/internal/localstore",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://projects.eclipse.org/projects/eclipse.platform"
+        }
+      ],
+      "properties": [
+        {
+          "name": "toplogic:undetermined",
+          "value": "Version: the headers only name the years 2000 and 2005."
+        }
+      ]
+    }
+  ]
+}

@@ -371,7 +371,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 
 	public void testReferersFiltered() throws Exception {
 		becomeUser(_pathUser);
-		assertEquals(set(_b1), asSet(eval("c -> $c.referers(`TestTLScriptSecurity:PathB#cs`)", _c1)));
+		assertEquals(set(_b1), evalAsSet("c -> $c.referers(`TestTLScriptSecurity:PathB#cs`)", _c1));
 	}
 
 	public void testUncommittedObjectNotFiltered() throws Exception {
@@ -402,7 +402,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 */
 	public void testAllDeliversOnlyDiscoverable() throws Exception {
 		becomeUser(_pathUser);
-		assertEquals(set(_a1), asSet(eval("all(`TestTLScriptSecurity:PathA`)")));
+		assertEquals(set(_a1), evalAsSet("all(`TestTLScriptSecurity:PathA`)"));
 		assertEquals(Double.valueOf(1), eval("all(`TestTLScriptSecurity:PathA`).size()"));
 	}
 
@@ -411,7 +411,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 */
 	public void testDynamicAll() throws Exception {
 		becomeUser(_pathUser);
-		assertEquals(set(_a1), asSet(eval("t -> all($t)", TLModelUtil.findType("TestTLScriptSecurity:PathA"))));
+		assertEquals(set(_a1), evalAsSet("t -> all($t)", TLModelUtil.findType("TestTLScriptSecurity:PathA")));
 	}
 
 	/**
@@ -419,7 +419,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 */
 	public void testCompiledFilterOnAll() throws Exception {
 		becomeUser(_pathUser);
-		assertEquals(set(_b1), asSet(eval("all(`TestTLScriptSecurity:PathB`).filter(b -> $b.get(`TestTLScriptSecurity:PathB#cs`).size() > 0)")));
+		assertEquals(set(_b1), evalAsSet("all(`TestTLScriptSecurity:PathB`).filter(b -> $b.get(`TestTLScriptSecurity:PathB#cs`).size() > 0)"));
 	}
 
 	/**
@@ -427,7 +427,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 */
 	public void testCompiledFilterMatchingUndiscoverable() throws Exception {
 		becomeUser(_pathUser);
-		assertEquals(set(_b1), asSet(eval("all(`TestTLScriptSecurity:PathB`).filter(b -> $b.get(`TestTLScriptSecurity:PathB#cs`).size() >= 0)")));
+		assertEquals(set(_b1), evalAsSet("all(`TestTLScriptSecurity:PathB`).filter(b -> $b.get(`TestTLScriptSecurity:PathB#cs`).size() >= 0)"));
 	}
 
 	/**
@@ -1406,7 +1406,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		becomeUser(_stranger);
 		assertEquals("entered", eval(NAME_SCRIPT, creation));
 		assertNull(eval("x -> $x.container()", creation));
-		assertEquals(set(), asSet(eval("x -> $x.referers(`TestTLScriptSecurity:PathRoot#as`)", creation)));
+		assertEquals(set(), evalAsSet("x -> $x.referers(`TestTLScriptSecurity:PathRoot#as`)", creation));
 	}
 
 	public void testReferersOfEditedObject() throws Exception {
@@ -1414,7 +1414,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		TLFormObject readable = form.editObject(_c1);
 		TLFormObject denied = form.editObject(_b1);
 		becomeUser(_pathUser);
-		assertEquals(set(_b1), asSet(eval("c -> $c.referers(`TestTLScriptSecurity:PathB#cs`)", readable)));
+		assertEquals(set(_b1), evalAsSet("c -> $c.referers(`TestTLScriptSecurity:PathB#cs`)", readable));
 		assertReadDenied(() -> eval("b -> $b.referers(`TestTLScriptSecurity:PathA#bs`)", denied));
 	}
 

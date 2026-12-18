@@ -122,27 +122,7 @@ public class MoveInTime {
     }
 
     protected Collection moveTable( List<String> aColl, Connection theConn, DatabaseMetaData aBaseMetaData, String theTable, long aSlip) throws SQLException  {
-        if ("do_storage".equals(theTable)) {
-            // Inspect the DO_STORAGE
-            String            theQuery     = "SELECT TYPE, IDENTIFIER, ATTR, LVAL FROM " + theTable + " WHERE VAL_TYPE=68;";
-            PreparedStatement theStatement = theConn.prepareStatement(theQuery);
-
-            if (theStatement.execute()) {
-
-				Collection theColl;
-				try (ResultSet resultSet = theStatement.getResultSet()) {
-					theColl = this.prepareDOInserts(resultSet, aSlip);
-				}
-
-                if (theColl.size() > 0) {
-                    aColl.addAll(theColl);
-                }
-            }
-            else {
-                System.out.println("Unable to execute '" + theQuery + "'!");
-            }
-        }
-        else if ("token".equals(theTable)) {
+        if ("token".equals(theTable)) {
               // ignore these
         }
         else if (theTable.startsWith("fin_store")) {
@@ -222,37 +202,6 @@ public class MoveInTime {
         }
 
         return (aColl);
-    }
-
-    /** 
-     * Move DO Storage in time.
-     * 
-     * @param    aResult    The result set with all matching data from storage.
-     * @param    aSlip      The time slip to be added.
-     * @return   The collection of update statements.
-     * @throws   SQLException    If requesting the values fails for a reason.
-     */
-    private List<String> prepareDOInserts(ResultSet aResult, long aSlip) throws SQLException {
-        List<String> theColl = new ArrayList<>();
-        long         theTime;
-        long         theNewTime;
-        String       theResult;
-
-        while (aResult.next()) {
-            theTime    = aResult.getLong(4);
-            theNewTime = theTime + aSlip;
-
-            theResult = "UPDATE do_storage SET LVAL=" + theNewTime 
-                            + " WHERE TYPE='" + aResult.getString(1)
-                            + "' AND IDENTIFIER='" + aResult.getString(2)
-                            + "' AND ATTR='" + aResult.getString(3)
-                            + "';";
-
-            theColl.add(theResult);
-        }
-        System.out.println("#statements: " + theColl.size());
-
-        return theColl;
     }
 
     private Collection prepareResStoreInserts(ResultSet aResult, long aSlip, String aTable) throws SQLException {

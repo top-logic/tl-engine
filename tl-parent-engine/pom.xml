@@ -70,7 +70,6 @@
 		<module>../com.top_logic.credential.oauth</module>
 		<module>../com.top_logic.credential.tls</module>
 		<module>../com.top_logic.dob</module>
-		<module>../com.top_logic.dob.persist</module>
 		<module>../com.top_logic.doc</module>
 		<module>../com.top_logic.doc.app</module>
 		<module>../com.top_logic.dsa</module>

@@ -31,9 +31,11 @@ import com.top_logic.basic.col.FilterUtil;
 import com.top_logic.basic.col.IdentityHashSet;
 import com.top_logic.basic.col.InlineList;
 import com.top_logic.basic.col.InlineSet;
+import com.top_logic.basic.db.sql.QueryCancellation;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.sql.CommitContext;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.MOAttribute;
@@ -799,6 +801,9 @@ public class DefaultDBContext extends DBContext {
 				UpdateChainLink link = null;
 				long commitNumber = newRevision.getCommitNumber();
 				kbBeginCommit(commitNumber);
+				// A query cancelled midway would fail the commit or, after the database commit,
+				// leave the published state incomplete.
+				ThreadLocalBinding<Boolean>.Handle noQueryCancel = QueryCancellation.suppress();
 				Throwable commitError = null;
 				try {
 
@@ -859,6 +864,7 @@ public class DefaultDBContext extends DBContext {
 							logPublicationFailure(commitNumber, "announcing the commit", t);
 						}
 					}
+					noQueryCancel.close();
 				}
 	        } else {
 	        	// Noop commit without changes.

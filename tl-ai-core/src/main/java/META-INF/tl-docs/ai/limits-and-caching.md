@@ -173,11 +173,13 @@ Unlike the run limits these are on by default: they do not refuse work a user as
 
 `AgentLoop` opens a `ScriptLimitScope` around every tool call. It binds a `CancelScope` as `EvalCancelScope` - the scope of TL-Script only, not the general `CancelScope.current()` of the thread - that is cancelled when the run is cancelled, when the time limit has passed (a task of the `SchedulerService`), or when a limit for collections or nesting is exceeded. An `EvalContext` takes the `EvalCancelScope` bound when it is created; the evaluation checks it before each expression and checks each collection an expression returns (`EvalContext.enterNested`, `EvalContext.checkResult`), and neither the evaluation nor `try()` of the script catches the abort. The same check makes *Cancel* in the chat stop a running script at once instead of after it.
 
-A job or a scheduled task binds only the general scope: its script runs on after a cancel, and may catch the cancellation with `try()` to return what it got so far (see [jobs](doc:view-layer/commands)).
+A job or a scheduled task binds only the general scope: its script runs on after a cancel, and may catch the cancellation with `try()` to return what it got so far (see [jobs](doc:view-layer/commands)). A database query running at the cancel is stopped in both cases, see below.
+
+A database query is cancelled with either scope (`QueryCancellation` in `tl-basic-db`): when the scope is cancelled, the running JDBC statement is cancelled from the thread that cancels the scope, and the query gets the time left until the scope's deadline (`CancelScope.getDeadline()`, set by `ScriptLimitScope` from the time limit) as query timeout. Its failure reaches the caller as the cancellation of the scope, with the same message as an abort between two expressions. Modifications are never cancelled, and neither are the queries of a commit of the knowledge base.
 
 Boundaries:
 
-- **Cooperative**: the evaluation stops between two expressions. A single long database query, or one Java function building a huge list, runs to its end before the check sees it.
+- **Cooperative**: the evaluation stops between two expressions, and a database query stops when it is cancelled. One Java function building a huge list in memory runs to its end before the check sees it.
 - **Per tool call**: each call gets the full time, also each call of a parallel batch.
 - **The nesting limit must stay below the stack**: one level of evaluation takes about 350 bytes of stack. With the JVM's default stack of 1 MB, an endless recursion overflows after roughly 2800 to 4200 levels depending on the shape of the script, so the default of 1000 leaves a margin of about three. An installation that runs with a smaller stack (`-Xss`) lowers `script-max-depth` in proportion - with `-Xss512k` to 500 at most.
 - **Only in agent runs**: TL-Script elsewhere (columns, derived attributes, commands, jobs) gets no limits and is not stopped by a cancel.

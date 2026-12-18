@@ -92,8 +92,9 @@ public final class EvalContext {
 	 *
 	 * <p>
 	 * Called before each expression is evaluated, and matched by {@link #leaveNested()} unless it
-	 * throws. The check is cooperative: a single long call of a function, e.g. a database query, is
-	 * not interrupted.
+	 * throws. The check is cooperative: a single long call of a Java function is not interrupted. A
+	 * database query is stopped by the database layer instead, see
+	 * {@link com.top_logic.basic.db.sql.QueryCancellation}.
 	 * </p>
 	 *
 	 * @throws RuntimeException

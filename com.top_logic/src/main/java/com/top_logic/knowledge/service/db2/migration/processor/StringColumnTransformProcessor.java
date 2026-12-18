@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.function.Function;
 
 import com.top_logic.basic.Log;
-import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -313,15 +312,29 @@ public abstract class StringColumnTransformProcessor<C extends StringColumnTrans
 				return;
 			}
 
+			if (value != null && value.isEmpty()) {
+				// Stored as by AbstractFlexDataManager.setData(), since a database such as Oracle does
+				// not distinguish an empty text column from null.
+				super.updateNull(TEXT_INDEX);
+				super.updateNull(_clobIndex);
+				updateDataType(AbstractFlexDataManager.EMPTY_STRING_TYPE);
+				return;
+			}
+
 			boolean wasLong = isLongText();
-			// Without characters, there is nothing that requires another column.
-			boolean isLong = StringServices.isEmpty(value) ? wasLong : value.length() > _limit;
+			// Without a value, there is nothing that requires another column.
+			boolean isLong = value == null ? wasLong : value.length() > _limit;
 			super.updateString(isLong ? _clobIndex : TEXT_INDEX, value);
 			if (isLong != wasLong) {
 				super.updateNull(wasLong ? _clobIndex : TEXT_INDEX);
-				super.updateByte(_dataTypeIndex,
-					isLong ? AbstractFlexDataManager.CLOB_TYPE : AbstractFlexDataManager.STRING_TYPE);
+				updateDataType(isLong ? AbstractFlexDataManager.CLOB_TYPE : AbstractFlexDataManager.STRING_TYPE);
 			}
+		}
+
+		private void updateDataType(byte dataType) throws SQLException {
+			// Note: The PostgreSQL driver sends the value of updateByte() as text, which the
+			// database refuses for the numeric column.
+			super.updateShort(_dataTypeIndex, dataType);
 		}
 
 		private boolean isLongText() throws SQLException {

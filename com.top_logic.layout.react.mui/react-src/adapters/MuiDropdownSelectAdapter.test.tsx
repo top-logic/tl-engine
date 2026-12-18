@@ -625,6 +625,89 @@ describe('Marking options of a multi-valued field in the MUI Autocomplete', () =
   });
 });
 
+describe('The scroll position of the list of a multi-valued field in the MUI Autocomplete', () => {
+  const MANY = {
+    value: [], multiSelect: true, optionsLoaded: true,
+    options: [ALPHA, BETA, GAMMA, { value: 'd', label: 'Delta' }, { value: 'e', label: 'Epsilon' }],
+  };
+
+  /**
+   * The list, whose scroll position jsdom does not keep: it gets a position of its own, which the
+   * test sets and reads, and which MUI's reset of the scroll position writes.
+   */
+  function scrolledList(): HTMLElement {
+    const list = screen.getByRole('listbox');
+    let position = 0;
+    Object.defineProperty(list, 'scrollTop', {
+      configurable: true,
+      get: () => position,
+      set: (scrolled: number) => { position = scrolled; },
+    });
+    list.scrollTop = 120;
+    return list;
+  }
+
+  async function clickWith(modifier: string, label: string) {
+    const user = userEvent.setup();
+    await user.keyboard(modifier);
+    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: label }));
+    await user.keyboard(modifier.replace('{', '{/').replace('>', ''));
+  }
+
+  it('stays where it is when Escape drops the marks', async () => {
+    mountDropdown(MANY);
+    await openList();
+    const list = scrolledList();
+    await clickWith('{Control>}', 'Gamma');
+    await userEvent.keyboard('{Escape}');
+    await settle();
+
+    expect(screen.getByRole('listbox')).toBe(list);
+    expect(list.scrollTop).toBe(120);
+  });
+
+  it('stays where it is when Enter takes the marked options', async () => {
+    const sent = mountDropdown(MANY);
+    await openList();
+    const list = scrolledList();
+    await clickWith('{Control>}', 'Gamma');
+    await clickWith('{Control>}', 'Delta');
+    await userEvent.keyboard('{Enter}');
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('c', 'd')]);
+    expect(screen.getByRole('listbox')).toBe(list);
+    expect(list.scrollTop).toBe(120);
+  });
+
+  it('stays where it is when a click takes one option while others are marked', async () => {
+    const sent = mountDropdown(MANY);
+    await openList();
+    const list = scrolledList();
+    await clickWith('{Control>}', 'Gamma');
+    await userEvent.click(within(list).getByRole('option', { name: 'Delta' }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('d')]);
+    expect(screen.getByRole('listbox')).toBe(list);
+    expect(list.scrollTop).toBe(120);
+  });
+
+  it('stays where it is when a click takes an option after the marks were dropped', async () => {
+    const sent = mountDropdown(MANY);
+    await openList();
+    const list = scrolledList();
+    await clickWith('{Control>}', 'Gamma');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(list).getByRole('option', { name: 'Delta' }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('d')]);
+    expect(screen.getByRole('listbox')).toBe(list);
+    expect(list.scrollTop).toBe(120);
+  });
+});
+
 describe('A single-valued field in the MUI Autocomplete marks nothing', () => {
   it.each(['Shift', 'Control', 'Meta'])('chooses the option clicked with %s and closes the list', async (modifier) => {
     const sent = mountDropdown({ value: [], optionsLoaded: true, options: OPTIONS });

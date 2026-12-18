@@ -62,6 +62,11 @@ function ListPaper({ children, ...props }: PaperProps) {
   );
 }
 
+/** The ID MUI gives the list of the Autocomplete with the given ID. */
+function listboxIdOf(autocompleteId: string): string {
+  return `${autocompleteId}-listbox`;
+}
+
 /** The key of the entry taking the typed text, which no option of the server has. */
 const ENTRY_KEY = '\u0000entry';
 
@@ -108,14 +113,15 @@ function sameOption(option: ListOption, value: ListOption | string): boolean {
  * marks the range from the option highlighted when Shift was first pressed (going back unmarks what
  * that range had marked), Ctrl + Space toggles the mark of the highlighted option. Marking sends
  * nothing and keeps the list open and the typed text. The arrow keys alone move MUI's highlight; a
- * plain click takes just the clicked option, the marks staying and the list open. A marked option
- * is `aria-selected` with MUI's look of a selected option and a check mark at its end, so that in
- * little room it differs from a chosen one, which is never marked. The marks survive a change of the
- * typed text, and a line at the end of the list counts them, the ones filtered out included. Enter
- * takes the marked options in the order of the options with one `valueChanged`, clears the marks
- * and the typed text and keeps the list open; Escape drops the marks, and only once there are none
- * closes the list; closing the list otherwise - leaving the field, the button of the list - takes
- * them. A field choosing one option marks nothing.</p>
+ * plain click takes just the clicked option, the marks staying; once options have been marked, a
+ * pick keeps the list open until it is closed, and taking options keeps the scroll position of the
+ * list. A marked option is `aria-selected` with MUI's look of a selected option and a check mark
+ * at its end, so that in little room it differs from a chosen one, which is never marked. The marks
+ * survive a change of the typed text, and a line at the end of the list counts them, the ones
+ * filtered out included. Enter takes the marked options in the order of the options with one
+ * `valueChanged`, clears the marks and the typed text and keeps the list open; Escape drops the
+ * marks, and only once there are none closes the list; closing the list otherwise - leaving the
+ * field, the button of the list - takes them. A field choosing one option marks nothing.</p>
  *
  * <p>A field that is not mandatory offers MUI's clear button, which sends the empty choice; while
  * nothing is chosen, emptyOptionLabel is the placeholder. An option → its icon and label, the
@@ -176,6 +182,35 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   }, [markable, options, value, filterText]);
   const marking = useListMarking(markableKeys);
 
+  // Whether options have been marked since the list opened. From then on until it closes, a pick
+  // keeps the list open (disableCloseOnSelect). The flag stays when the marks are dropped or taken:
+  // MUI re-synchronizes its highlight whenever disableCloseOnSelect turns off while the list is open,
+  // and resets the scroll position of the list on the way.
+  const [collecting, setCollecting] = useState(false);
+  useEffect(() => {
+    if (marking.count > 0) setCollecting(true);
+  }, [marking.count]);
+
+  // The scroll position of the list to keep across a change of the value made while options are
+  // marked, null without one. When the value changes, the options it takes leave the list, and MUI
+  // re-synchronizes its highlight with the value: finding no chosen option among the listed ones, it
+  // resets the highlight and with it the scroll position of the list to the top. A user collecting
+  // options in several batches keeps their place: the position is restored after MUI's effects,
+  // which run before those of this component.
+  const keptScrollRef = useRef<number | null>(null);
+  useEffect(() => {
+    const kept = keptScrollRef.current;
+    if (kept === null) return;
+    keptScrollRef.current = null;
+    const listbox = document.getElementById(listboxIdOf(inputId));
+    if (listbox !== null) listbox.scrollTop = kept;
+  });
+
+  /** Notes the scroll position of the list, to be kept across the change of the value that follows. */
+  const keepScroll = () => {
+    keptScrollRef.current = document.getElementById(listboxIdOf(inputId))?.scrollTop ?? null;
+  };
+
   /**
    * The text shown in the input while nothing is typed: the refused text, else the label of a single
    * chosen option.
@@ -233,12 +268,14 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
 
   /** Takes the marked options, in the order of the options, with one change of the value. */
   const takeMarked = () => {
+    keepScroll();
     add(options.filter(option => marking.isMarked(option.value)));
     marking.clear();
   };
 
   const handleClose = (_event: React.SyntheticEvent, reason: AutocompleteCloseReason) => {
     setOpen(false);
+    setCollecting(false);
     // Escape with marks only drops them (see handleKeyDown); closing the list otherwise takes them.
     if (reason !== 'escape') takeMarked();
     if (reason === 'escape' && freeEntry) {
@@ -260,6 +297,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
 
   const handleOpen = () => {
     setOpen(true);
+    setCollecting(false);
     marking.clear();
     if (!optionsLoaded) {
       // In the background: the list shows a loading state of its own while the options are on their way.
@@ -287,6 +325,8 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
       return;
     }
     typedRef.current = null;
+    // While the list stays open after the pick, it keeps its place.
+    if (collecting || marking.count > 0) keepScroll();
     choose(chosen as OptionDescriptor[]);
     // A chosen option is no longer marked; the other marks stay.
     marking.retain(key => !chosen.some(option => typeof option !== 'string' && option.value === key));
@@ -350,7 +390,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
           onChange={handleChange}
           onHighlightChange={handleHighlightChange}
           onKeyDown={handleKeyDown}
-          disableCloseOnSelect={marking.count > 0}
+          disableCloseOnSelect={collecting || marking.count > 0}
           freeSolo={freeEntry}
           clearOnBlur
           inputValue={freeEntry ? inputText ?? valueText : undefined}

@@ -226,7 +226,7 @@ stays in the list with a check mark, and a line at the end of the list counts th
 |---|---|
 | click | takes the clicked option alone, as without marks; the marks stay |
 | Ctrl / Cmd + click, Ctrl + Space | toggles the mark of the option (Space alone in a dropdown without filter input) |
-| Shift + click | marks the range of the listed options from the option marked last to the clicked one |
+| Shift + click | marks the range of the listed options from the anchor to the clicked one; the anchor is the option whose mark was toggled last (also when that removed the mark) or the start of the last range, without one the clicked option |
 | Shift + arrow key | moves the highlight and marks the range from where it stood when Shift was pressed; going back unmarks what the range marked |
 | Enter | takes all marked options with one change of the value, in the order of the options; the list stays open |
 | Escape | drops the marks; once there are none, closes the list |

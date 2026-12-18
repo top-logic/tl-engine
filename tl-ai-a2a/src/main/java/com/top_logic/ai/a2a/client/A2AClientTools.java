@@ -274,7 +274,7 @@ public class A2AClientTools {
 		} catch (A2AError ex) {
 			return ToolResult.failure(ex.getMessage());
 		} catch (IOException ex) {
-			Logger.info("A2A call failed: " + ex.getMessage(), A2AClientTools.class);
+			Logger.warn("A2A call failed.", ex, A2AClientTools.class);
 			return ToolResult.failure("The remote application cannot be reached: " + ex.getMessage());
 		} catch (CancellationException ex) {
 			return ToolResult.failure("Cancelled.");

@@ -2548,8 +2548,8 @@ public class AgentLoop {
 	 */
 	private static void withdrawFinalAnswerRequest(Conversation conversation, UserMessage request,
 			ProviderException e, String runId) {
-		Logger.info("Run " + runId + ": asking once more for the answer failed (" + e.getMessage()
-			+ "); the run ends at its limit with its last reply.", AgentLoop.class);
+		Logger.warn("Run " + runId + ": asking once more for the answer failed;"
+			+ " the run ends at its limit with its last reply.", e, AgentLoop.class);
 		List<Message> messages = conversation.messages();
 		int last = messages.size() - 1;
 		if (last >= 0 && messages.get(last).id().equals(request.id())) {

@@ -5,15 +5,23 @@
  */
 package com.top_logic.ai.core.agent;
 
+import java.util.List;
+import java.util.OptionalDouble;
+import java.util.Set;
+
 import junit.framework.Test;
 import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
 
+import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.logging.Level;
+import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.ai.core.agent.environment.EnvironmentSettings;
+import com.top_logic.ai.core.cost.CostConversion;
 
 /**
  * Tests that {@link AgentPolicyService} holds what a run may cost and what an agent may keep about a
@@ -101,6 +109,47 @@ public class TestAgentPolicyService extends TestCase {
 			assertTrue(expected.getMessage(), expected.getMessage().contains("tokens=\"0\""));
 		}
 		assertNull("A service that refused to start is not the running one.", AgentPolicyService.getInstance());
+	}
+
+	/** A money budget without a rate of USD is not checked, which the log says at the start. */
+	public void testAMoneyBudgetWithoutARateIsLogged() throws Exception {
+		start(POLICY);
+
+		List<LogEntry> entries = rateCheck(OptionalDouble.empty());
+		assertEquals(1, entries.size());
+		assertEquals(Level.WARN, entries.get(0).getPriority());
+		assertTrue(entries.get(0).getMessage(),
+			entries.get(0).getMessage().contains("the money budget of AgentPolicyService is not checked"));
+	}
+
+	/** A money budget that can be checked is not worth a line. */
+	public void testAMoneyBudgetWithARateIsNotLogged() throws Exception {
+		start(POLICY);
+
+		assertEquals(List.of(), rateCheck(OptionalDouble.of(0.9)));
+	}
+
+	/** Without a money budget, or without the running service, nobody misses the rate. */
+	public void testWithoutAMoneyBudgetNothingIsLogged() throws Exception {
+		assertEquals(List.of(), rateCheck(OptionalDouble.empty()));
+
+		start(ServiceConfigFixture.file(AgentPolicyService.class.getName(), """
+			<instance class="com.top_logic.ai.core.agent.AgentPolicyService">
+				<budget token-budget="1000"/>
+			</instance>"""));
+		assertEquals(List.of(), rateCheck(OptionalDouble.empty()));
+	}
+
+	/** The warnings and errors {@link MoneyBudgetRateCheck} logs with the given rate of USD. */
+	private static List<LogEntry> rateCheck(OptionalDouble rate) {
+		CollectingLogListener log =
+			new CollectingLogListener(Set.of(Level.WARN, Level.ERROR, Level.FATAL), true);
+		try (var rates = CostConversion.override("EUR", day -> rate)) {
+			new MoneyBudgetRateCheck().perform();
+		} finally {
+			log.deactivate();
+		}
+		return log.getLogEntries();
 	}
 
 	private void start(String file) throws ConfigurationException {

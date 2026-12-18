@@ -1393,14 +1393,15 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @param execution
 	 *        The execution to cancel; must not be <code>null</code>.
 	 * @return <code>true</code> if a still-running execution was newly signalled to cancel;
-	 *         <code>false</code> if it was already terminal (or already signalled).
+	 *         <code>false</code> if it was already terminal (or already signalled), or if it is
+	 *         deleted, such as with its session.
 	 */
 	public boolean requestCancel(AgentExecution execution) {
 		// Read on the calling thread: the write runs in a system context, which has no account.
 		Person account = TLContext.currentUser();
 		String actor = account == null ? "(none)" : account.getName();
 		return write(() -> {
-			if (isTerminal(execution) || execution.getCancelRequested()) {
+			if (!execution.tValid() || isTerminal(execution) || execution.getCancelRequested()) {
 				return Boolean.FALSE;
 			}
 			try (Transaction tx = beginTx("Request cancel of agent execution " + execution.getRunId())) {

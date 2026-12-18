@@ -982,7 +982,7 @@ public class ChatProcessor {
 					try {
 						handler.sendWakesExhausted(wakes);
 					} catch (RuntimeException ex) {
-						Logger.info("Could not tell a window that subagent news waits: " + ex.getMessage(),
+						Logger.error("Could not tell a window that subagent news waits.", ex,
 							ChatProcessor.class);
 					}
 				}
@@ -1437,8 +1437,8 @@ public class ChatProcessor {
 								try {
 									handler.sendMessageComplete(event);
 								} catch (RuntimeException ex) {
-									Logger.info("Could not deliver the answer of run "
-										+ state.getCurrentTaskId() + " to a window: " + ex.getMessage(),
+									Logger.error("Could not deliver the answer of run "
+										+ state.getCurrentTaskId() + " to a window.", ex,
 										ChatProcessor.class);
 								}
 							}

@@ -1716,7 +1716,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		try {
 			HistoryUtils.updateSessionRevision();
 		} catch (RuntimeException ex) {
-			Logger.info("Could not advance session revision: " + ex.getMessage(), ChatControl.class);
+			Logger.error("Could not advance session revision.", ex, ChatControl.class);
 		}
 	}
 

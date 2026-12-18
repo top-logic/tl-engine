@@ -223,6 +223,9 @@
 		<!--
 			Checks the agent names of the tool access policy after the initial data import, which
 			creates the agent records a policy may name (#663). An unknown agent stops the start.
+
+			Then tells the log when a money budget is configured that cannot be checked, because no
+			exchange rate of USD is valid today.
 		-->
 		<config service-class="com.top_logic.util.StartupHooks">
 			<instance class="com.top_logic.util.StartupHooks">
@@ -233,6 +236,11 @@
 						on-error="fail"
 					>
 						<action class="com.top_logic.ai.core.security.AgentNameCheck"/>
+					</hook>
+					<hook id="money-budget-rate-check"
+						on-error="log-error"
+					>
+						<action class="com.top_logic.ai.core.agent.MoneyBudgetRateCheck"/>
 					</hook>
 				</hooks>
 			</instance>

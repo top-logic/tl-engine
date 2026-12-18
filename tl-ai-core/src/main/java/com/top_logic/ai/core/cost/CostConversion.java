@@ -180,9 +180,8 @@ public final class CostConversion {
 
 	private static void noRate(RuntimeException ex) {
 		// Nothing that needs a cost may fail over a rate that cannot be read - not a run, not the
-		// monitor, not the start of the application. On a new database the engine's own cache of
-		// the rates refuses to read while the initial data is still being written.
-		Logger.info("The exchange rate of USD cannot be read, costs are taken as having none: " + ex.getMessage(),
+		// monitor, not the start of the application.
+		Logger.error("The exchange rate of USD cannot be read, costs are taken as having none.", ex,
 			CostConversion.class);
 	}
 
@@ -283,6 +282,8 @@ public final class CostConversion {
 				}
 			} catch (RuntimeException ex) {
 				// A format spec or a currency the engine cannot read; the plain form below is still right.
+				Logger.error("The format of the system currency cannot be read, the amount is written in the plain form.",
+					ex, CostConversion.class);
 			}
 		}
 		return amount.format(locale);
@@ -376,7 +377,7 @@ public final class CostConversion {
 		try {
 			return Currency.getSystemCurrency();
 		} catch (RuntimeException ex) {
-			Logger.warn("The system currency cannot be read: " + ex.getMessage(), ex, CostConversion.class);
+			Logger.error("The system currency cannot be read.", ex, CostConversion.class);
 			return null;
 		}
 	}

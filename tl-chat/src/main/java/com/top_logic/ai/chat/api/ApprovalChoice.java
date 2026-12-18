@@ -99,8 +99,8 @@ public final class ApprovalChoice {
 			try {
 				other.sendApprovalMode(approvalMode);
 			} catch (RuntimeException ex) {
-				Logger.info("Could not tell a window that the approval mode of chat " + sessionId
-					+ " changed: " + ex.getMessage(), ApprovalChoice.class);
+				Logger.error("Could not tell a window that the approval mode of chat " + sessionId
+					+ " changed.", ex, ApprovalChoice.class);
 			}
 		}
 	}

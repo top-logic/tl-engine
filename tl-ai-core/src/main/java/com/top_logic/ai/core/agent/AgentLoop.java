@@ -1818,6 +1818,20 @@ public class AgentLoop {
 		return runtime == null ? null : runtime.toolWorkers();
 	}
 
+	/**
+	 * Opens the {@link ScriptLimitScope} a tool call evaluates TL-Script in.
+	 *
+	 * <p>
+	 * The scope is cancelled with the run, and carries the limits of the {@link AgentRuntimeService};
+	 * while that service is not running, it has none.
+	 * </p>
+	 */
+	private static ScriptLimitScope scriptLimits(ToolContext context) {
+		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
+		return ScriptLimitScope.open(context.cancellationToken(),
+			runtime == null ? ScriptLimitScope.Limits.NONE : runtime.getScriptLimits());
+	}
+
 	/** The error of a call that arrives while the workers of the batches are shut down. */
 	static final String SHUTTING_DOWN = "Not executed: the application is shutting down.";
 
@@ -2179,7 +2193,10 @@ public class AgentLoop {
 		ResKey commitMessage = tool != null && callMode.writesApplicationState()
 			? ToolCatalog.commitMessage(tool, toolCall, execContext)
 			: null;
-		ToolResultMessage result = _registry.execute(toolCall, execContext);
+		ToolResultMessage result;
+		try (ScriptLimitScope limits = scriptLimits(context)) {
+			result = _registry.execute(toolCall, execContext);
+		}
 		if (commitMessage != null && !(result.state() instanceof ToolState.Failed)) {
 			_turnCommitMessages.put(toolCall.id(), commitMessage);
 		}

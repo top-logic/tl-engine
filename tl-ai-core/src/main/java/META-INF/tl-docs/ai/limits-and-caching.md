@@ -1,5 +1,5 @@
 ---
-description: Read before changing what an agent run may cost or what its requests look like - the run limits (<capacity> on AgentRuntimeService with chat-workers, chat-queue, concurrent-runs-per-account, subagent-workers; <budget> on AgentPolicyService with token-budget, money-budget, budget-window-hours; RunLimits, BudgetAllowance), cost accounting (RunCosts, CostCalculator, CostConversion), and the three rules that keep the providers' prompt caches hitting (system prompt fixed for a conversation, <turn-context>, stableToolCount).
+description: Read before changing what an agent run may cost or what its requests look like - the run limits (<capacity> on AgentRuntimeService with chat-workers, chat-queue, concurrent-runs-per-account, subagent-workers; the limits of the TL-Script of a tool call, script-time-limit, script-max-elements, script-max-total-elements and script-max-depth on AgentRuntimeService, ScriptLimitScope, EvalCancelScope; <budget> on AgentPolicyService with token-budget, money-budget, budget-window-hours; RunLimits, BudgetAllowance), cost accounting (RunCosts, CostCalculator, CostConversion), and the three rules that keep the providers' prompt caches hitting (system prompt fixed for a conversation, <turn-context>, stableToolCount).
 order: 63
 ---
 
@@ -146,6 +146,42 @@ The user reads one of six sentences (`com.top_logic.ai.core.limits.I18NConstants
 - **A detached subagent outlives its parent's slot**: the parent run ends and frees its slot while the child works on a pool thread of `SubagentJobRegistry`. It still spends the parent's allowance; what bounds it is the subagent ceiling, not the per-account cap.
 - **A queued send holds only a task**: it has started no run and spent no tokens, which is why the default queue needs no length; the user sees the composer busy.
 - **A cost is an estimate**: reported tokens times a public price list. Discounts, batch prices and price changes after the catalog snapshot do not show; audio tokens are not priced.
+
+## Script limits
+
+A query the model makes up can read far more than it needs - `all(...)` of a large type, filtered in memory, or a nested `map` over it. Four settings on `AgentRuntimeService` bound the TL-Script that one tool call evaluates (`QueryTool`, `ChangeDataTool`, `PresentTool`, a script tool):
+
+```xml
+<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
+	<instance class="com.top_logic.ai.core.agent.AgentRuntimeService"
+		script-time-limit="120"
+		script-max-elements="1000000"
+		script-max-total-elements="10000000"
+		script-max-depth="1000"
+	/>
+</config>
+```
+
+| Setting | Default | What it does |
+|---|---|---|
+| `script-time-limit` | `120` | seconds the TL-Script of one tool call may run; `0` = no limit |
+| `script-max-elements` | `1000000` | elements a collection (or map) may have that the script builds - every collection, not only the result; `0` = no limit |
+| `script-max-total-elements` | `10000000` | elements all collections the script builds may have together - catches a nested iteration whose single lists stay small; reading a variable does not count its value again; `0` = no limit |
+| `script-max-depth` | `1000` | how deep expressions may nest while they are evaluated - stops an endless recursion before the stack overflows; `0` = no limit |
+
+Unlike the run limits these are on by default: they do not refuse work a user asked for, they stop a script the model wrote, and the model gets the abort as the failure of the tool (`Script evaluation aborted: it ran longer than the limit of 120 s.`) and can ask in another way.
+
+`AgentLoop` opens a `ScriptLimitScope` around every tool call. It binds a `CancelScope` as `EvalCancelScope` - the scope of TL-Script only, not the general `CancelScope.current()` of the thread - that is cancelled when the run is cancelled, when the time limit has passed (a task of the `SchedulerService`), or when a limit for collections or nesting is exceeded. An `EvalContext` takes the `EvalCancelScope` bound when it is created; the evaluation checks it before each expression and checks each collection an expression returns (`EvalContext.enterNested`, `EvalContext.checkResult`), and neither the evaluation nor `try()` of the script catches the abort. The same check makes *Cancel* in the chat stop a running script at once instead of after it.
+
+A job or a scheduled task binds only the general scope: its script runs on after a cancel, and may catch the cancellation with `try()` to return what it got so far (see [jobs](doc:view-layer/commands)).
+
+Boundaries:
+
+- **Cooperative**: the evaluation stops between two expressions. A single long database query, or one Java function building a huge list, runs to its end before the check sees it.
+- **Per tool call**: each call gets the full time, also each call of a parallel batch.
+- **The nesting limit must stay below the stack**: one level of evaluation takes about 350 bytes of stack. With the JVM's default stack of 1 MB, an endless recursion overflows after roughly 2800 to 4200 levels depending on the shape of the script, so the default of 1000 leaves a margin of about three. An installation that runs with a smaller stack (`-Xss`) lowers `script-max-depth` in proportion - with `-Xss512k` to 500 at most.
+- **Only in agent runs**: TL-Script elsewhere (columns, derived attributes, commands, jobs) gets no limits and is not stopped by a cancel.
+- **Closures keep the scope they were made in**: a function value made outside the tool call and evaluated in it is not limited by the call; one made in the call and evaluated after it still checks the (closed, no longer cancelling) scope.
 
 ## Prompt caching
 

@@ -12,6 +12,7 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.agent.ScriptLimitScope;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.tools.present.PresentTool;
@@ -52,6 +53,16 @@ public class TestReadOnlyScripts extends BasicTestCase {
 		assertContains(QueryLanguage.READING, uncompiled);
 		assertTrue(failed, failed.startsWith("Error: "));
 		assertContains(QueryLanguage.READING, failed);
+	}
+
+	/** A query whose result is above the limit for collections fails with a message naming the limit. */
+	public void testAQueryOverTheLimitFails() {
+		String answer;
+		try (ScriptLimitScope limits = ScriptLimitScope.open(null, new ScriptLimitScope.Limits(null, 10, 0, 0))) {
+			answer = new QueryTool().query("list(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)", ToolContext.EMPTY);
+		}
+		assertTrue(answer, answer.startsWith("Error: "));
+		assertContains("exceeds the limit of 10 elements", answer);
 	}
 
 	/** A query refused for changing data is told where changes go, and given no cheat sheet. */

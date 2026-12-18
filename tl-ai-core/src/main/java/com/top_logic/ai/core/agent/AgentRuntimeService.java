@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.agent;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,7 @@ import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.constraint.annotation.Bound;
 import com.top_logic.basic.config.constraint.annotation.Comparision;
@@ -39,6 +41,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Options;
@@ -83,6 +86,8 @@ import com.top_logic.util.error.TopLogicException;
 @ServiceDependencies({
 	// Every model reference is checked against its providers at start.
 	LLMProviderService.Module.class,
+	// The time limit of a tool call's TL-Script runs on the scheduler.
+	SchedulerService.Module.class,
 })
 @ServiceCategory.Of(AICategory.class)
 public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeService.Config<?>> {
@@ -355,6 +360,10 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		Config.CAPACITY,
 		Config.SECURITY_CONTEXT,
 		Config.RUN_OBSERVERS,
+		Config.SCRIPT_TIME_LIMIT,
+		Config.SCRIPT_MAX_ELEMENTS,
+		Config.SCRIPT_MAX_TOTAL_ELEMENTS,
+		Config.SCRIPT_MAX_DEPTH,
 	})
 	public interface Config<I extends AgentRuntimeService> extends ConfiguredManagedClass.Config<I> {
 
@@ -378,6 +387,18 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 
 		/** Configuration property name for {@link #getRunObservers()}. */
 		String RUN_OBSERVERS = "run-observers";
+
+		/** Configuration property name for {@link #getScriptTimeLimit()}. */
+		String SCRIPT_TIME_LIMIT = "script-time-limit";
+
+		/** Configuration property name for {@link #getScriptMaxElements()}. */
+		String SCRIPT_MAX_ELEMENTS = "script-max-elements";
+
+		/** Configuration property name for {@link #getScriptMaxTotalElements()}. */
+		String SCRIPT_MAX_TOTAL_ELEMENTS = "script-max-total-elements";
+
+		/** Configuration property name for {@link #getScriptMaxDepth()}. */
+		String SCRIPT_MAX_DEPTH = "script-max-depth";
 
 		/**
 		 * The model every agent runs on that has no model of its own in the
@@ -485,7 +506,97 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 		 */
 		@Name(RUN_OBSERVERS)
 		List<PolymorphicConfiguration<? extends RunObserver>> getRunObservers();
+
+		/**
+		 * How many seconds the TL-Script of one tool call may run, zero for no limit.
+		 *
+		 * <p>
+		 * A script that runs longer - a query the agent made up that reads far too much - is aborted,
+		 * and the agent gets the abort as the failure of the tool, so that it can ask in another way.
+		 * The evaluation stops between two expressions: a single long database query is not
+		 * interrupted.
+		 * </p>
+		 *
+		 * @see #SCRIPT_TIME_LIMIT
+		 */
+		@Name(SCRIPT_TIME_LIMIT)
+		@IntDefault(DEFAULT_SCRIPT_TIME_LIMIT)
+		@Bound(comparison = Comparision.GREATER_OR_EQUAL, value = 0)
+		int getScriptTimeLimit();
+
+		/**
+		 * How many elements a collection may have that the TL-Script of one tool call builds, zero
+		 * for no limit.
+		 *
+		 * <p>
+		 * The limit applies to every collection of the evaluation, not only to its result: a script
+		 * that counts a huge intermediate result is aborted as well. The agent gets the abort as the
+		 * failure of the tool.
+		 * </p>
+		 *
+		 * @see #SCRIPT_MAX_ELEMENTS
+		 */
+		@Name(SCRIPT_MAX_ELEMENTS)
+		@Label("Script collection limit")
+		@IntDefault(DEFAULT_SCRIPT_MAX_ELEMENTS)
+		@Bound(comparison = Comparision.GREATER_OR_EQUAL, value = 0)
+		int getScriptMaxElements();
+
+		/**
+		 * How many elements all collections may have together that the TL-Script of one tool call
+		 * builds, zero for no limit.
+		 *
+		 * <p>
+		 * Catches a script that builds many collections, none of them above
+		 * {@link #getScriptMaxElements()} - e.g. a nested iteration that reads a list for each
+		 * element of another. Reading a variable does not count its value again.
+		 * </p>
+		 *
+		 * @see #SCRIPT_MAX_TOTAL_ELEMENTS
+		 */
+		@Name(SCRIPT_MAX_TOTAL_ELEMENTS)
+		@Label("Script collections total limit")
+		@LongDefault(DEFAULT_SCRIPT_MAX_TOTAL_ELEMENTS)
+		@Bound(comparison = Comparision.GREATER_OR_EQUAL, value = 0)
+		long getScriptMaxTotalElements();
+
+		/**
+		 * How deep the expressions of the TL-Script of one tool call may nest while it is evaluated,
+		 * zero for no limit.
+		 *
+		 * <p>
+		 * Stops an endless recursion with a message the agent understands, before the stack of the
+		 * thread overflows.
+		 * </p>
+		 *
+		 * @see #SCRIPT_MAX_DEPTH
+		 */
+		@Name(SCRIPT_MAX_DEPTH)
+		@Label("Script nesting limit")
+		@IntDefault(DEFAULT_SCRIPT_MAX_DEPTH)
+		@Bound(comparison = Comparision.GREATER_OR_EQUAL, value = 0)
+		int getScriptMaxDepth();
 	}
+
+	/**
+	 * Default of {@link Config#getScriptTimeLimit()} in seconds.
+	 */
+	public static final int DEFAULT_SCRIPT_TIME_LIMIT = 120;
+
+	/**
+	 * Default of {@link Config#getScriptMaxElements()}.
+	 */
+	public static final int DEFAULT_SCRIPT_MAX_ELEMENTS = 1_000_000;
+
+	/**
+	 * Default of {@link Config#getScriptMaxTotalElements()}.
+	 */
+	public static final long DEFAULT_SCRIPT_MAX_TOTAL_ELEMENTS = 10_000_000;
+
+	/**
+	 * Default of {@link Config#getScriptMaxDepth()}.
+	 */
+	public static final int DEFAULT_SCRIPT_MAX_DEPTH = 1000;
 
 	/**
 	 * The chat entry point of an installation that names none.
@@ -669,6 +780,21 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 	 */
 	public int getMaxTurns() {
 		return getConfig().getMaxTurns();
+	}
+
+	/**
+	 * The limits of the TL-Script of one tool call.
+	 *
+	 * @see Config#getScriptTimeLimit()
+	 * @see Config#getScriptMaxElements()
+	 * @see Config#getScriptMaxTotalElements()
+	 * @see Config#getScriptMaxDepth()
+	 */
+	public ScriptLimitScope.Limits getScriptLimits() {
+		Config<?> config = getConfig();
+		int seconds = config.getScriptTimeLimit();
+		return new ScriptLimitScope.Limits(seconds == 0 ? null : Duration.ofSeconds(seconds),
+			config.getScriptMaxElements(), config.getScriptMaxTotalElements(), config.getScriptMaxDepth());
 	}
 
 	/**

@@ -338,7 +338,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 
 	public void testReferersFiltered() throws Exception {
 		becomeUser(_pathUser);
-		assertEquals(set(_b1), asSet(eval("c -> $c.referers(`TestTLScriptSecurity:PathB#cs`)", _c1)));
+		assertEquals(set(_b1), evalAsSet("c -> $c.referers(`TestTLScriptSecurity:PathB#cs`)", _c1));
 	}
 
 	public void testUncommittedObjectNotFiltered() throws Exception {
@@ -369,7 +369,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 */
 	public void testAllDeliversOnlyDiscoverable() throws Exception {
 		becomeUser(_pathUser);
-		assertEquals(set(_a1), asSet(eval("all(`TestTLScriptSecurity:PathA`)")));
+		assertEquals(set(_a1), evalAsSet("all(`TestTLScriptSecurity:PathA`)"));
 		assertEquals(Double.valueOf(1), eval("all(`TestTLScriptSecurity:PathA`).size()"));
 	}
 
@@ -378,7 +378,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 */
 	public void testDynamicAll() throws Exception {
 		becomeUser(_pathUser);
-		assertEquals(set(_a1), asSet(eval("t -> all($t)", TLModelUtil.findType("TestTLScriptSecurity:PathA"))));
+		assertEquals(set(_a1), evalAsSet("t -> all($t)", TLModelUtil.findType("TestTLScriptSecurity:PathA")));
 	}
 
 	/**
@@ -386,7 +386,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 */
 	public void testCompiledFilterOnAll() throws Exception {
 		becomeUser(_pathUser);
-		assertEquals(set(_b1), asSet(eval("all(`TestTLScriptSecurity:PathB`).filter(b -> $b.get(`TestTLScriptSecurity:PathB#cs`).size() > 0)")));
+		assertEquals(set(_b1), evalAsSet("all(`TestTLScriptSecurity:PathB`).filter(b -> $b.get(`TestTLScriptSecurity:PathB#cs`).size() > 0)"));
 	}
 
 	/**
@@ -394,7 +394,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 */
 	public void testCompiledFilterMatchingUndiscoverable() throws Exception {
 		becomeUser(_pathUser);
-		assertEquals(set(_b1), asSet(eval("all(`TestTLScriptSecurity:PathB`).filter(b -> $b.get(`TestTLScriptSecurity:PathB#cs`).size() >= 0)")));
+		assertEquals(set(_b1), evalAsSet("all(`TestTLScriptSecurity:PathB`).filter(b -> $b.get(`TestTLScriptSecurity:PathB#cs`).size() >= 0)"));
 	}
 
 	/**

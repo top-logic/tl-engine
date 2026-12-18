@@ -6,13 +6,15 @@
 package com.top_logic.ai.core.agent;
 
 import java.time.Duration;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
+import java.util.ArrayList;
+import java.util.List;
 
 import com.top_logic.basic.sched.SchedulerService;
+import com.top_logic.basic.thread.BoundCancelScope;
 import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.CancelTrigger;
 import com.top_logic.basic.thread.EvalCancelScope;
-import com.top_logic.basic.thread.ThreadLocalBinding;
+import com.top_logic.basic.thread.TimeLimitTrigger;
 
 /**
  * The {@link EvalCancelScope} one tool call of an agent run evaluates TL-Script in.
@@ -28,6 +30,11 @@ import com.top_logic.basic.thread.ThreadLocalBinding;
  * {@link CancelScope#getDeadline() deadline},</li>
  * <li>carries the limits for collections and for the nesting of expressions.</li>
  * </ul>
+ *
+ * <p>
+ * It is a {@link BoundCancelScope} with a {@link CancelTrigger#parent(CancelScope, String) parent
+ * trigger} and a {@link TimeLimitTrigger}.
+ * </p>
  *
  * <p>
  * It is bound as the scope of TL-Script only, not as the general {@link CancelScope#current() scope
@@ -65,16 +72,7 @@ public final class ScriptLimitScope implements AutoCloseable {
 
 	}
 
-	private final CancelScope _scope;
-
-	private CancelScope.Registration _parentLink;
-
-	private ScheduledFuture<?> _timer;
-
-	/** Whether {@link #close()} was called; guarded by {@code this}. */
-	private boolean _closed;
-
-	private ThreadLocalBinding<CancelScope>.Handle _binding;
+	private final BoundCancelScope _bound;
 
 	private ScriptLimitScope(CancelScope parent, Limits limits) {
 		CancelScope scope = new CancelScope();
@@ -87,26 +85,16 @@ public final class ScriptLimitScope implements AutoCloseable {
 		if (limits.maxDepth() > 0) {
 			scope.setMaxDepth(limits.maxDepth());
 		}
-		_scope = scope;
-		try {
-			if (parent != null) {
-				_parentLink =
-					parent.onCancel(() -> scope.cancel("Script evaluation aborted: the run was cancelled."));
-			}
-			Duration timeLimit = limits.timeLimit();
-			if (timeLimit != null && SchedulerService.Module.INSTANCE.isActive()) {
-				String reason =
-					"Script evaluation aborted: it ran longer than the limit of " + seconds(timeLimit) + " s.";
-				// Tells a database query the time it has left, see CancelScope#getDeadline().
-				scope.setDeadline(System.currentTimeMillis() + timeLimit.toMillis());
-				_timer = SchedulerService.getInstance().schedule(() -> timeUp(reason),
-					timeLimit.toMillis(), TimeUnit.MILLISECONDS);
-			}
-			_binding = EvalCancelScope.bind(scope);
-		} catch (RuntimeException ex) {
-			close();
-			throw ex;
+		List<CancelTrigger> triggers = new ArrayList<>(2);
+		if (parent != null) {
+			triggers.add(CancelTrigger.parent(parent, "Script evaluation aborted: the run was cancelled."));
 		}
+		Duration timeLimit = limits.timeLimit();
+		if (timeLimit != null) {
+			triggers.add(CancelTrigger.timeLimit(timeLimit, "Script evaluation aborted: it ran longer than the limit of "
+				+ TimeLimitTrigger.seconds(timeLimit) + " s."));
+		}
+		_bound = BoundCancelScope.open(scope, EvalCancelScope::bind, triggers);
 	}
 
 	/**
@@ -124,45 +112,16 @@ public final class ScriptLimitScope implements AutoCloseable {
 		return new ScriptLimitScope(parent, limits);
 	}
 
-	private void timeUp(String reason) {
-		synchronized (this) {
-			if (_closed) {
-				// The call ended while the timer fired: what it returned must not be cancelled later.
-				return;
-			}
-			_scope.cancel(reason);
-		}
-	}
-
-	private static String seconds(Duration timeLimit) {
-		long millis = timeLimit.toMillis();
-		if (millis % 1000 == 0) {
-			return Long.toString(millis / 1000);
-		}
-		return Double.toString(millis / 1000.0);
-	}
-
 	/**
 	 * The scope bound while this one is open.
 	 */
 	public CancelScope scope() {
-		return _scope;
+		return _bound.scope();
 	}
 
 	@Override
 	public void close() {
-		synchronized (this) {
-			_closed = true;
-		}
-		if (_timer != null) {
-			_timer.cancel(false);
-		}
-		if (_parentLink != null) {
-			_parentLink.close();
-		}
-		if (_binding != null) {
-			_binding.close();
-		}
+		_bound.close();
 	}
 
 }

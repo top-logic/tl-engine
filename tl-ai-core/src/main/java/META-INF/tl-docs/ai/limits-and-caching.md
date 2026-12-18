@@ -175,7 +175,7 @@ Unlike the run limits these are on by default: they do not refuse work a user as
 
 A job or a scheduled task binds only the general scope: its script runs on after a cancel, and may catch the cancellation with `try()` to return what it got so far (see [jobs](doc:view-layer/commands)). A database query running at the cancel is stopped in both cases, see below.
 
-A database query is cancelled with either scope (`QueryCancellation` in `tl-basic-db`): when the scope is cancelled, the running JDBC statement is cancelled from the thread that cancels the scope, and the query gets the time left until the scope's deadline (`CancelScope.getDeadline()`, set by `ScriptLimitScope` from the time limit) as query timeout. Its failure reaches the caller as the cancellation of the scope, with the same message as an abort between two expressions. Modifications are never cancelled, and neither are the queries of a commit of the knowledge base.
+A database query is cancelled with either scope (`QueryCancellation` in `tl-basic-db`): when the scope is cancelled, the running JDBC statement is cancelled from the thread that cancels the scope, and the query gets the time left until the scope's deadline (`CancelScope.getDeadline()`, set by `ScriptLimitScope` from the time limit) as query timeout. Its failure reaches the caller as the cancellation of the scope, with the same message as an abort between two expressions. Modifications are never cancelled, and neither are the queries of a commit of the knowledge base. `ScriptLimitScope` is a `BoundCancelScope` with a parent trigger and a time limit trigger; how to give other Java code a time limit, see [cancelling work](doc:cancellation).
 
 Boundaries:
 

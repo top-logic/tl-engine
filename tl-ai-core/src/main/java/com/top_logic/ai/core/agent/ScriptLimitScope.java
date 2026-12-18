@@ -24,7 +24,8 @@ import com.top_logic.basic.thread.ThreadLocalBinding;
  * </p>
  * <ul>
  * <li>is cancelled when the run is cancelled (its parent),</li>
- * <li>is cancelled when the call takes longer than the time limit,</li>
+ * <li>is cancelled when the call takes longer than the time limit, which it carries as its
+ * {@link CancelScope#getDeadline() deadline},</li>
  * <li>carries the limits for collections and for the nesting of expressions.</li>
  * </ul>
  *
@@ -96,6 +97,8 @@ public final class ScriptLimitScope implements AutoCloseable {
 			if (timeLimit != null && SchedulerService.Module.INSTANCE.isActive()) {
 				String reason =
 					"Script evaluation aborted: it ran longer than the limit of " + seconds(timeLimit) + " s.";
+				// Tells a database query the time it has left, see CancelScope#getDeadline().
+				scope.setDeadline(System.currentTimeMillis() + timeLimit.toMillis());
 				_timer = SchedulerService.getInstance().schedule(() -> timeUp(reason),
 					timeLimit.toMillis(), TimeUnit.MILLISECONDS);
 			}

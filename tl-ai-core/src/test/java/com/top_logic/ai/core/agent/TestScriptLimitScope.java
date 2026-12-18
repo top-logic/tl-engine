@@ -79,6 +79,20 @@ public class TestScriptLimitScope extends TestCase {
 		}
 	}
 
+	/** The time limit is the deadline of the scope; without a time limit there is none. */
+	public void testDeadline() {
+		long before = System.currentTimeMillis();
+		try (ScriptLimitScope limits =
+			ScriptLimitScope.open(null, new ScriptLimitScope.Limits(Duration.ofSeconds(60), 0, 0, 0))) {
+			long deadline = limits.scope().getDeadline();
+			assertTrue(deadline >= before + 60000);
+			assertTrue(deadline <= System.currentTimeMillis() + 60000);
+		}
+		try (ScriptLimitScope limits = ScriptLimitScope.open(null, ScriptLimitScope.Limits.NONE)) {
+			assertEquals(Long.MAX_VALUE, limits.scope().getDeadline());
+		}
+	}
+
 	/** Closing the scope stops its timer. */
 	public void testCloseStopsTimer() throws InterruptedException {
 		CancelScope scope;

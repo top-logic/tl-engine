@@ -83,6 +83,9 @@ public class CancelScope {
 	/** See {@link #getMaxDepth()}. */
 	private volatile int _maxDepth = Integer.MAX_VALUE;
 
+	/** See {@link #getDeadline()}. */
+	private volatile long _deadline = Long.MAX_VALUE;
+
 	/** The current nesting, see {@link #enterNested()}. */
 	private final AtomicInteger _depth = new AtomicInteger();
 
@@ -166,6 +169,26 @@ public class CancelScope {
 	public void checkCancelled() {
 		if (_cancelled) {
 			throw createCancelledException(message(), null);
+		}
+	}
+
+	/**
+	 * Throws the {@link #createCancelledException(String, Throwable) cancellation} of this scope
+	 * with the given cause if cancellation has been requested.
+	 *
+	 * <p>
+	 * For the failure of blocking work that this scope cannot interrupt but that its cancellation
+	 * may have ended by other means, e.g. a database query cancelled by a
+	 * {@link #onCancel(Runnable) listener}: if the scope is cancelled, the failure is reported as
+	 * the cancellation, with the failure as its cause.
+	 * </p>
+	 *
+	 * @param cause
+	 *        The failure of the blocking work.
+	 */
+	public void checkCancelled(Throwable cause) {
+		if (_cancelled) {
+			throw createCancelledException(message(), cause);
 		}
 	}
 
@@ -329,6 +352,47 @@ public class CancelScope {
 	 */
 	public void leaveNested() {
 		_depth.decrementAndGet();
+	}
+
+	/**
+	 * The point in time (in milliseconds as by {@link System#currentTimeMillis()}) by which the work
+	 * of this scope is cancelled for taking too long.
+	 *
+	 * <p>
+	 * {@link Long#MAX_VALUE}, unless {@link #setDeadline(long)} set one. The scope does not cancel
+	 * itself at its deadline: whoever sets the deadline also cancels the scope when it is reached,
+	 * e.g. by a timer. The deadline tells blocking work that cannot watch the scope how long it may
+	 * take at most, e.g. as the timeout of a database query.
+	 * </p>
+	 *
+	 * @see #getRemainingMillis()
+	 */
+	public long getDeadline() {
+		return _deadline;
+	}
+
+	/**
+	 * Sets {@link #getDeadline()}.
+	 *
+	 * @param deadline
+	 *        The point in time as by {@link System#currentTimeMillis()}; {@link Long#MAX_VALUE} for
+	 *        none.
+	 */
+	public void setDeadline(long deadline) {
+		_deadline = deadline;
+	}
+
+	/**
+	 * The milliseconds left until the {@link #getDeadline() deadline}.
+	 *
+	 * @return Zero if the deadline has passed, {@link Long#MAX_VALUE} if the scope has no deadline.
+	 */
+	public long getRemainingMillis() {
+		long deadline = _deadline;
+		if (deadline == Long.MAX_VALUE) {
+			return Long.MAX_VALUE;
+		}
+		return Math.max(0, deadline - System.currentTimeMillis());
 	}
 
 	/**

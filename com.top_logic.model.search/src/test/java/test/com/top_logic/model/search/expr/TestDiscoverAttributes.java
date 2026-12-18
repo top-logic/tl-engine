@@ -305,10 +305,10 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 		String related = "x -> $x.get(`TestTLScriptSecurity:DiscoverNamed#related`)";
 
 		becomeUser(_keeper);
-		assertEquals(set(_foo), asSet(eval(related, _discoverNamed)));
+		assertEquals(set(_foo), evalAsSet(related, _discoverNamed));
 
 		becomeUser(_reader);
-		assertEquals(set(_foo, _bar), asSet(eval(related, _discoverNamed)));
+		assertEquals(set(_foo, _bar), evalAsSet(related, _discoverNamed));
 	}
 
 	/**
@@ -322,8 +322,8 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 			+ ".filter(x -> $x.get(`TestTLScriptSecurity:Named#accountA`) != null)";
 
 		becomeUser(_keeper);
-		assertEquals(set(_discoverNamed), asSet(eval(byName)));
-		assertEquals(set(), asSet(eval(byAccount)));
+		assertEquals(set(_discoverNamed), evalAsSet(byName));
+		assertEquals(set(), evalAsSet(byAccount));
 	}
 
 	/**
@@ -336,9 +336,9 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 		assertTrue(isCompiled(byCode));
 
 		becomeUser(_keeper);
-		assertEquals(set(_item), asSet(eval(byCode)));
+		assertEquals(set(_item), evalAsSet(byCode));
 		becomeUser(_reader);
-		assertEquals(set(_item), asSet(eval(byCode)));
+		assertEquals(set(_item), evalAsSet(byCode));
 	}
 
 	/**
@@ -350,9 +350,9 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 		assertFalse(isCompiled(bySecret));
 
 		becomeUser(_keeper);
-		assertEquals(set(), asSet(eval(bySecret)));
+		assertEquals(set(), evalAsSet(bySecret));
 		becomeUser(_reader);
-		assertEquals(set(_item), asSet(eval(bySecret)));
+		assertEquals(set(_item), evalAsSet(bySecret));
 	}
 
 	/**
@@ -364,9 +364,9 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 		assertFalse(isCompiled(byRestricted));
 
 		becomeUser(_keeper);
-		assertEquals(set(), asSet(eval(byRestricted)));
+		assertEquals(set(), evalAsSet(byRestricted));
 		becomeUser(_reader);
-		assertEquals(set(_item), asSet(eval(byRestricted)));
+		assertEquals(set(_item), evalAsSet(byRestricted));
 	}
 
 	/**
@@ -379,7 +379,7 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 		assertFalse(isCompiled(byPartner));
 
 		becomeUser(_keeper);
-		assertEquals(set(_item), asSet(eval(byPartner)));
+		assertEquals(set(_item), evalAsSet(byPartner));
 	}
 
 	/**
@@ -391,7 +391,7 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 		assertFalse(isCompiled(byShared));
 
 		becomeUser(_keeper);
-		assertEquals(set(_item), asSet(eval(byShared)));
+		assertEquals(set(_item), evalAsSet(byShared));
 	}
 
 	private static String filterItems(String attribute) {

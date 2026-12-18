@@ -181,16 +181,46 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 
 	/**
 	 * Evaluates the given expression interpreted and compiled and checks that both evaluations
-	 * yield the same result.
+	 * yield the same result, including the order of the elements of a list.
 	 *
 	 * @return The result of the compiled evaluation.
 	 *
+	 * @see #evalAsSet(SearchExpression, Object...)
 	 * @see #executeInterpreted(SearchExpression, Object...)
 	 * @see #execute(SearchExpression, Object...)
 	 */
 	protected Object eval(SearchExpression expr, Object... args) {
 		Object resultInterpreted = executeInterpreted(expr, args);
 		Object resultCompiled = execute(expr, args);
+		assertEquals("Compiled evaluation differs from interpreted evaluation.", resultInterpreted,
+			resultCompiled);
+		return resultCompiled;
+	}
+
+	/**
+	 * Evaluates the given script interpreted and compiled and checks that both evaluations yield the
+	 * same set of elements.
+	 *
+	 * <p>
+	 * For a script whose result is a set, e.g. the instances of a type delivered by
+	 * <code>all(...)</code> and filtered, the order of the elements is not defined: the interpreted
+	 * and the compiled evaluation read them with different database queries, and a database
+	 * delivers rows without <code>ORDER BY</code> in an arbitrary order. For a script with an
+	 * ordered result, use {@link #eval(String, Object...)}, which also compares the order.
+	 * </p>
+	 *
+	 * @return The result of the compiled evaluation as {@link Set}.
+	 */
+	protected Set<?> evalAsSet(String script, Object... args) throws ParseException {
+		return evalAsSet(search(script), args);
+	}
+
+	/**
+	 * Like {@link #evalAsSet(String, Object...)} for an already built expression.
+	 */
+	protected Set<?> evalAsSet(SearchExpression expr, Object... args) {
+		Set<?> resultInterpreted = asSet(executeInterpreted(expr, args));
+		Set<?> resultCompiled = asSet(execute(expr, args));
 		assertEquals("Compiled evaluation differs from interpreted evaluation.", resultInterpreted,
 			resultCompiled);
 		return resultCompiled;

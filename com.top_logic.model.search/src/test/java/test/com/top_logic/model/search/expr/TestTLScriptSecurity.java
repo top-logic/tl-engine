@@ -305,7 +305,7 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	 */
 	public void testNavigationLeakFixedForRestrictedUser() throws Exception {
 		becomeUser(_user);
-		assertEquals(set(), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
+		assertEquals(set(), evalAsSet(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
 	}
 
 	/**
@@ -313,7 +313,7 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	 */
 	public void testNavigationVisibleForAdmin() throws Exception {
 		becomeUser(_root);
-		assertEquals(set(_p1), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
+		assertEquals(set(_p1), evalAsSet(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
 	}
 
 	/**
@@ -348,16 +348,16 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	public void testSystemContextBypass() throws Exception {
 		becomeUser(_user);
 		// Sanity: restricted in person context.
-		assertEquals(set(), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
+		assertEquals(set(), evalAsSet(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
 
 		ThreadContext.<Void, ParseException, RuntimeException> inSystemContext(TestTLScriptSecurity.class, () -> {
 			assertTrue(ThreadContext.isSecurityBypassed());
-			assertEquals(set(_p1), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
+			assertEquals(set(_p1), evalAsSet(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
 			return null;
 		});
 
 		// The checks apply again after the system context.
-		assertEquals(set(), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
+		assertEquals(set(), evalAsSet(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
 	}
 
 	/**
@@ -421,8 +421,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		becomeUser(_user);
 		// _user reads p1 and p2 but cannot discover their responsible employees, which are therefore
 		// null.
-		assertEquals(set(_p1, _p2), asSet(eval(
-			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#responsible`) == null)")));
+		assertEquals(set(_p1, _p2), evalAsSet(
+			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#responsible`) == null)"));
 	}
 
 	/**
@@ -512,8 +512,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	public void testBudgetFilterCompiledToSql() throws Exception {
 		becomeUser(_root);
 		// budget: p1 = 100, p2 = 200; the SQL condition budget > 150 selects p2.
-		assertEquals(set(_p2), asSet(eval(
-			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)")));
+		assertEquals(set(_p2), evalAsSet(
+			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)"));
 	}
 
 	/**
@@ -535,12 +535,12 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 
 		// Administrator: budget > 50 matches p1 and p2 (SQL), salary > 1000 keeps only p1 (interpreted).
 		becomeUser(_root);
-		assertEquals(set(_p1), asSet(eval(mixed)));
+		assertEquals(set(_p1), evalAsSet(mixed));
 
 		// Restricted user: the SQL budget prefilter still runs, but the navigated salary access is
 		// denied (null), so no project remains.
 		becomeUser(_user);
-		assertEquals(set(), asSet(eval(mixed)));
+		assertEquals(set(), evalAsSet(mixed));
 	}
 
 	private static final String UPDATE_BUDGET = "p -> $p.set(`TestTLScriptSecurity:Project#budget`, 999)";

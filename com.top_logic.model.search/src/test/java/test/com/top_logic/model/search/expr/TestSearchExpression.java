@@ -224,17 +224,17 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 				assertEquals(set(a2), executeAsSet(searchNullAsLiteral));
 
 				// Filter on an attribute of the referenced object, compared with a parameter.
-				assertEquals(set(a0, a1), asSet(eval(
+				assertEquals(set(a0, a1), evalAsSet(
 					"name -> all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#other`).get(`TestSearchExpression:WithDatabaseColumns#name`) == $name)",
-					"A2")));
+					"A2"));
 
 				// Same filter, but evaluated in memory, because the transient object cannot be passed
 				// to the database.
 				TLObject transientObject = (TLObject) execute(
 					search("new(`TestSearchExpression:WithDatabaseColumns`, transient: true)"));
-				assertEquals(set(a0, a1), asSet(eval(
+				assertEquals(set(a0, a1), evalAsSet(
 					"name -> t -> all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#other`).get(`TestSearchExpression:WithDatabaseColumns#name`) == $name or $x.get(`TestSearchExpression:WithDatabaseColumns#other`) == $t)",
-					"A2", transientObject)));
+					"A2", transientObject));
 			});
 	}
 

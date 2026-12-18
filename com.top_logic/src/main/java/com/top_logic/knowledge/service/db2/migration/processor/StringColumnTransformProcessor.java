@@ -312,22 +312,23 @@ public abstract class StringColumnTransformProcessor<C extends StringColumnTrans
 				return;
 			}
 
-			if (value != null && value.isEmpty()) {
-				// Stored as by AbstractFlexDataManager.setData(), since a database such as Oracle does
-				// not distinguish an empty text column from null.
-				super.updateNull(TEXT_INDEX);
-				super.updateNull(_clobIndex);
-				updateDataType(AbstractFlexDataManager.EMPTY_STRING_TYPE);
+			if (value == null) {
+				// Without a value, there is nothing that requires another column.
+				super.updateNull(isLongText() ? _clobIndex : TEXT_INDEX);
 				return;
 			}
 
-			boolean wasLong = isLongText();
-			// Without a value, there is nothing that requires another column.
-			boolean isLong = value == null ? wasLong : value.length() > _limit;
-			super.updateString(isLong ? _clobIndex : TEXT_INDEX, value);
-			if (isLong != wasLong) {
-				super.updateNull(wasLong ? _clobIndex : TEXT_INDEX);
-				updateDataType(isLong ? AbstractFlexDataManager.CLOB_TYPE : AbstractFlexDataManager.STRING_TYPE);
+			byte dataType = AbstractFlexDataManager.textDataType(value.length(), _limit);
+			updateText(TEXT_INDEX, dataType == AbstractFlexDataManager.STRING_TYPE ? value : null);
+			updateText(_clobIndex, dataType == AbstractFlexDataManager.CLOB_TYPE ? value : null);
+			updateDataType(dataType);
+		}
+
+		private void updateText(int index, String value) throws SQLException {
+			if (value == null) {
+				super.updateNull(index);
+			} else {
+				super.updateString(index, value);
 			}
 		}
 

@@ -5,12 +5,14 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Map.Entry;
 
 import com.top_logic.basic.NamedConstant;
 import com.top_logic.basic.annotation.FrameworkInternal;
+import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.layout.DisplayContext;
@@ -44,6 +46,13 @@ public final class EvalContext {
 	private SecurityFilterReport _securityReport;
 
 	/**
+	 * The {@link EvalCancelScope} of the thread that created this context, or {@code null}.
+	 *
+	 * @see #enterNested()
+	 */
+	private final CancelScope _cancelScope;
+
+	/**
 	 * Creates a {@link EvalContext}.
 	 * 
 	 * @param kb
@@ -58,6 +67,91 @@ public final class EvalContext {
 		_model = model;
 		_displayContext = displayContext;
 		_out = out;
+		_cancelScope = EvalCancelScope.current();
+	}
+
+	private EvalContext(KnowledgeBase kb, TLModel model, CancelScope cancelScope) {
+		_kb = kb;
+		_model = model;
+		_displayContext = null;
+		_out = null;
+		_cancelScope = cancelScope;
+	}
+
+	/**
+	 * The {@link EvalCancelScope} of the thread that created this context, or {@code null}.
+	 */
+	public CancelScope getCancelScope() {
+		return _cancelScope;
+	}
+
+	/**
+	 * Enters the evaluation of an expression: stops the evaluation if the {@link EvalCancelScope} of
+	 * the thread that created this context has been cancelled, or if expressions nest too deep.
+	 *
+	 * <p>
+	 * Called before each expression is evaluated, and matched by {@link #leaveNested()} unless it
+	 * throws. The check is cooperative: a single long call of a function, e.g. a database query, is
+	 * not interrupted.
+	 * </p>
+	 *
+	 * @throws RuntimeException
+	 *         The cancellation of the scope, see {@link CancelScope#enterNested()}.
+	 */
+	public void enterNested() {
+		CancelScope scope = _cancelScope;
+		if (scope != null) {
+			scope.enterNested();
+		}
+	}
+
+	/**
+	 * Leaves the evaluation of an expression entered with {@link #enterNested()}.
+	 */
+	public void leaveNested() {
+		CancelScope scope = _cancelScope;
+		if (scope != null) {
+			scope.leaveNested();
+		}
+	}
+
+	/**
+	 * Checks the result of an expression against the limits for collections of the
+	 * {@link EvalCancelScope} of the thread that created this context.
+	 *
+	 * <p>
+	 * A {@link Collection} and a {@link Map} are counted by their size.
+	 * </p>
+	 *
+	 * @param result
+	 *        The result of an expression.
+	 * @throws RuntimeException
+	 *         The cancellation of the scope if the result exceeds a limit, see
+	 *         {@link CancelScope#checkElements(Object, int)}.
+	 */
+	public void checkResult(Object result) {
+		CancelScope scope = _cancelScope;
+		if (scope == null) {
+			return;
+		}
+		if (result instanceof Collection<?> collection) {
+			scope.checkElements(collection, collection.size());
+		} else if (result instanceof Map<?, ?> map) {
+			scope.checkElements(map, map.size());
+		}
+	}
+
+	/**
+	 * Whether the evaluation in this context has been cancelled.
+	 *
+	 * <p>
+	 * A failure in a cancelled evaluation is not handled by the script or reported as an evaluation
+	 * failure, but passed on unchanged: it is (or is caused by) the cancellation.
+	 * </p>
+	 */
+	public boolean isCancelled() {
+		CancelScope scope = _cancelScope;
+		return scope != null && scope.isCancelled();
 	}
 
 	/**
@@ -226,7 +320,7 @@ public final class EvalContext {
 	 */
 	@FrameworkInternal
 	public final EvalContext snapshot() {
-		EvalContext result = new EvalContext(_kb, _model, null, null);
+		EvalContext result = new EvalContext(_kb, _model, _cancelScope);
 		result._vars.putAll(_vars);
 		result._renderer = _renderer;
 		result._securityReport = _securityReport;

@@ -119,8 +119,14 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * @return The evaluation result.
 	 */
 	public final Object evalWith(EvalContext context, Args args) {
+		context.enterNested();
 		try {
-			return internalCheckValue(internalEval(context, args));
+			Object result = internalCheckValue(internalEval(context, args));
+			if (!(this instanceof Var)) {
+				// Reading a variable produces nothing new; its value was counted when it was built.
+				context.checkResult(result);
+			}
+			return result;
 		} catch (ScriptAbort ex) {
 			throw ex;
 		} catch (ReadDenied ex) {
@@ -129,10 +135,16 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 		} catch (I18NRuntimeException ex) {
 			throw ex;
 		} catch (Error | Exception ex) {
+			if (context.isCancelled()) {
+				// The cancellation, or a failure it caused: not an evaluation failure.
+				throw ex;
+			}
 			// The variables are rendered immediately: the context is modified by further
 			// evaluation, e.g. when the catch function of try() binds this message to a variable.
 			throw new TopLogicException(
 				I18NConstants.ERROR_EVALUATION_FAILED__EXPR_ARGS_DEFS.fill(this, args, context.toString()), ex);
+		} finally {
+			context.leaveNested();
 		}
 	}
 

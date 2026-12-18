@@ -11,8 +11,8 @@ import java.util.concurrent.TimeUnit;
 
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.EvalCancelScope;
 import com.top_logic.basic.thread.ThreadLocalBinding;
-import com.top_logic.model.search.expr.EvalCancelScope;
 
 /**
  * The {@link EvalCancelScope} one tool call of an agent run evaluates TL-Script in.

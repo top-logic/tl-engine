@@ -17,8 +17,8 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.EvalCancelScope;
 import com.top_logic.basic.thread.ThreadLocalBinding;
-import com.top_logic.model.search.expr.EvalCancelScope;
 
 /**
  * Tests for {@link ScriptLimitScope}.

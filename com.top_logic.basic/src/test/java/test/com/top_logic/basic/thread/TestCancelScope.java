@@ -269,6 +269,149 @@ public class TestCancelScope extends TestCase {
 		assertEquals(Integer.valueOf(11), fired.get());
 	}
 
+	/** The reason given to the cancel is the message of the cancellation. */
+	public void testCancelReasonIsTheMessage() {
+		CancelScope scope = new CancelScope();
+		scope.cancel("why");
+		assertEquals("why", cancellationMessage(scope));
+	}
+
+	/** The reason of the first cancel stays. */
+	public void testFirstReasonWins() {
+		CancelScope scope = new CancelScope();
+		scope.cancel("a");
+		scope.cancel("b");
+		assertEquals("a", cancellationMessage(scope));
+	}
+
+	/** A cancel without reason keeps the default message. */
+	public void testCancelWithoutReasonKeepsDefaultMessage() {
+		CancelScope scope = new CancelScope();
+		scope.cancel();
+		scope.cancel("late");
+		assertEquals("Execution cancelled.", cancellationMessage(scope));
+	}
+
+	/** A scope has no limit for collections unless one is set. */
+	public void testNoElementLimitByDefault() {
+		CancelScope scope = new CancelScope();
+		assertEquals(Integer.MAX_VALUE, scope.getMaxElements());
+		scope.checkElements(new Object(), Integer.MAX_VALUE);
+		assertFalse(scope.isCancelled());
+	}
+
+	/** A collection up to the limit passes. */
+	public void testElementsBelowLimitPass() {
+		CancelScope scope = new CancelScope();
+		scope.setMaxElements(10);
+		scope.checkElements(new Object(), 10);
+		assertFalse(scope.isCancelled());
+	}
+
+	/** A collection above the limit cancels the scope and names both sizes. */
+	public void testElementsAboveLimitCancel() {
+		CancelScope scope = new CancelScope();
+		scope.setMaxElements(10);
+		try {
+			scope.checkElements(new Object(), 11);
+			fail("A collection above the limit must cancel the scope.");
+		} catch (AbortExecutionException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("11"));
+			assertTrue(ex.getMessage(), ex.getMessage().contains("10"));
+		}
+		assertTrue(scope.isCancelled());
+	}
+
+	/** The elements of all collections count together against the limit of their total. */
+	public void testTotalElements() {
+		CancelScope scope = new CancelScope();
+		scope.setMaxTotalElements(25);
+		scope.checkElements(new Object(), 10);
+		scope.checkElements(new Object(), 10);
+		assertFalse(scope.isCancelled());
+		try {
+			scope.checkElements(new Object(), 10);
+			fail("The total above the limit must cancel the scope.");
+		} catch (AbortExecutionException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("30"));
+			assertTrue(ex.getMessage(), ex.getMessage().contains("25"));
+		}
+		assertTrue(scope.isCancelled());
+	}
+
+	/** The same collection reported again in a row counts once. */
+	public void testSameCollectionCountsOnce() {
+		CancelScope scope = new CancelScope();
+		scope.setMaxTotalElements(25);
+		Object collection = new Object();
+		for (int n = 0; n < 10; n++) {
+			scope.checkElements(collection, 10);
+		}
+		assertFalse(scope.isCancelled());
+	}
+
+	/** Nesting up to the limit passes, and leaving makes room again. */
+	public void testNestingWithinLimit() {
+		CancelScope scope = new CancelScope();
+		scope.setMaxDepth(2);
+		scope.enterNested();
+		scope.enterNested();
+		scope.leaveNested();
+		scope.enterNested();
+		scope.leaveNested();
+		scope.leaveNested();
+		assertFalse(scope.isCancelled());
+	}
+
+	/** Nesting deeper than the limit cancels the scope and names the limit. */
+	public void testNestingAboveLimit() {
+		CancelScope scope = new CancelScope();
+		scope.setMaxDepth(2);
+		scope.enterNested();
+		scope.enterNested();
+		try {
+			scope.enterNested();
+			fail("Nesting above the limit must cancel the scope.");
+		} catch (AbortExecutionException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("2"));
+		}
+		assertTrue(scope.isCancelled());
+	}
+
+	/** Entering a cancelled scope fails, and does not count. */
+	public void testEnterCancelledScope() {
+		CancelScope scope = new CancelScope();
+		scope.setMaxDepth(1);
+		scope.cancel("stop");
+		try {
+			scope.enterNested();
+			fail("Entering a cancelled scope must fail.");
+		} catch (AbortExecutionException ex) {
+			assertEquals("stop", ex.getMessage());
+		}
+	}
+
+	/** A limit below one is no limit and refused. */
+	public void testInvalidElementLimit() {
+		CancelScope scope = new CancelScope();
+		try {
+			scope.setMaxElements(0);
+			fail("A limit below one must be refused.");
+		} catch (IllegalArgumentException ex) {
+			// Expected.
+		}
+	}
+
+	private static String cancellationMessage(CancelScope scope) {
+		try {
+			scope.checkCancelled();
+			fail("Scope is not cancelled.");
+			return null;
+		} catch (AbortExecutionException ex) {
+			return ex.getMessage();
+		}
+	}
+
 	private static void awaitKeepingInterrupt(CountDownLatch latch) {
 		try {
 			latch.await();

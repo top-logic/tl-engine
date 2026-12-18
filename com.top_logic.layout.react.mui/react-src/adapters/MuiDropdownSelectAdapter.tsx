@@ -1,18 +1,22 @@
 import {
   BACKGROUND_COMMAND, React, useTLCommand, useFieldLabelProps, fieldInputId, rootClassName, anchoredOverlayOf, useI18N, usePart,
-  OptionValues, labelMatches, optionTooltipProps,
+  OptionValues, labelMatches, optionTooltipProps, useListMarking, markGestureOf, isCompositionKey, ThemeIcon, ICON_CONFIRM,
 } from 'tl-react-bridge';
 import type { TLCellProps, ColorRole } from 'tl-react-bridge';
 import Autocomplete, { createFilterOptions } from '@mui/material/Autocomplete';
 import type {
-  AutocompleteChangeReason, AutocompleteInputChangeReason, FilterOptionsState,
+  AutocompleteChangeReason, AutocompleteCloseReason, AutocompleteHighlightChangeReason, AutocompleteInputChangeReason,
+  FilterOptionsState,
 } from '@mui/material/useAutocomplete';
+import Paper from '@mui/material/Paper';
+import type { PaperProps } from '@mui/material/Paper';
+import Typography from '@mui/material/Typography';
 import TextField from '@mui/material/TextField';
 import { OptionContent, useChoice } from './choice';
 import type { OptionDescriptor } from './choice';
 import { FIELD_ROOT_STYLE, fieldAriaProps, fieldColor, showsValueOnly } from './field';
 
-const { useEffect, useRef, useState } = React;
+const { createContext, useContext, useEffect, useMemo, useRef, useState } = React;
 
 /** Command asking the server for the options, answered by a state with optionsLoaded set. */
 const CMD_LOAD_OPTIONS = 'loadOptions';
@@ -23,8 +27,40 @@ const KEY_REMOVE_CHIP = 'js.dropdownSelect.removeChip';
 /** The key of the label of the entry taking the typed text, `{0}` standing for the text. */
 const KEY_USE_TEXT = 'js.dropdownSelect.useText';
 
+/** The key of the line counting the marked options, `{0}` standing for their number. */
+const KEY_MARKED = 'js.dropdownSelect.marked';
+
 /** The texts of the field, by key, with their English defaults. */
-const I18N_KEYS = { [KEY_REMOVE_CHIP]: 'Remove {0}', [KEY_USE_TEXT]: 'Use "{0}"' };
+const I18N_KEYS = { [KEY_REMOVE_CHIP]: 'Remove {0}', [KEY_USE_TEXT]: 'Use "{0}"', [KEY_MARKED]: '{0} marked' };
+
+/** The size class of the design system for the check mark of a marked option. */
+const ICON_CLASS = 'tl-icon-sm';
+
+/** The style of the check mark at the end of a marked option. */
+const CHECK_STYLE = { marginInlineStart: 'auto', display: 'inline-flex' } as const;
+
+/** The style of the line counting the marked options, set off from the options like MUI's own lines of the list. */
+const MARKED_LINE_SX = { px: 2, py: 1, color: 'text.secondary' } as const;
+
+/** The line counting the marked options, for the surface of the list; `null` while none is marked. */
+const MarkedLine = createContext<string | null>(null);
+
+/** The surface of the list: MUI's paper, ending with the line counting the marked options while there are any. */
+function ListPaper({ children, ...props }: PaperProps) {
+  const markedLine = useContext(MarkedLine);
+  return (
+    <Paper {...props}>
+      {children}
+      {markedLine !== null && (
+        // A press on the line keeps the focus in the input, as one on the list does.
+        <Typography variant="body2" role="status" aria-live="polite" sx={MARKED_LINE_SX}
+          onMouseDown={event => event.preventDefault()}>
+          {markedLine}
+        </Typography>
+      )}
+    </Paper>
+  );
+}
 
 /** The key of the entry taking the typed text, which no option of the server has. */
 const ENTRY_KEY = '\u0000entry';
@@ -66,6 +102,21 @@ function sameOption(option: ListOption, value: ListOption | string): boolean {
  * options as one line of text ending with an ellipsis ({@link OptionValues}). Its list holds them as
  * well, marked by MUI as chosen, and choosing one of them again removes it.</p>
  *
+ * <p>In the list of a field choosing several, options are marked and then taken together, with the
+ * gestures of TLDropdownSelect (see useListMarking): Ctrl or Cmd + click toggles the mark of an
+ * option, Shift + click marks the range from the anchor to the clicked option, Shift + an arrow key
+ * marks the range from the option highlighted when Shift was first pressed (going back unmarks what
+ * that range had marked), Ctrl + Space toggles the mark of the highlighted option. Marking sends
+ * nothing and keeps the list open and the typed text. The arrow keys alone move MUI's highlight; a
+ * plain click takes just the clicked option, the marks staying and the list open. A marked option
+ * is `aria-selected` with MUI's look of a selected option and a check mark at its end, so that in
+ * little room it differs from a chosen one, which is never marked. The marks survive a change of the
+ * typed text, and a line at the end of the list counts them, the ones filtered out included. Enter
+ * takes the marked options in the order of the options with one `valueChanged`, clears the marks
+ * and the typed text and keeps the list open; Escape drops the marks, and only once there are none
+ * closes the list; closing the list otherwise - leaving the field, the button of the list - takes
+ * them. A field choosing one option marks nothing.</p>
+ *
  * <p>A field that is not mandatory offers MUI's clear button, which sends the empty choice; while
  * nothing is chosen, emptyOptionLabel is the placeholder. An option → its icon and label, the
  * part `Chip` of its color role where it has one ({@link OptionContent}); a chip of a chosen option
@@ -95,7 +146,7 @@ function sameOption(option: ListOption, value: ListOption | string): boolean {
  * Not used: label, errorMessage, tooltip, placeholder, nullable, submitOnEnter, orientation.</p>
  */
 const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
-  const { state, value, options, choose, rejectedText, enterText, goto } = useChoice();
+  const { state, value, options, choose, add, rejectedText, enterText, goto } = useChoice();
   const sendCommand = useTLCommand();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
@@ -107,6 +158,23 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const Chip = usePart('Chip');
 
   const multiSelect = state.multiSelect === true;
+  const singleLine = multiSelect && state.compact === true;
+  const markable = multiSelect && state.disabled !== true && state.editable !== false;
+
+  // The text MUI filters the options by, as MUI reports it.
+  const [filterText, setFilterText] = useState('');
+  // The option under MUI's highlight that can be marked, null for none.
+  const cursorRef = useRef<string | null>(null);
+
+  // The options that can be marked, in the order of the list: those the typed text leaves, without
+  // the chosen ones, which a single-line field lists as well.
+  const markableKeys = useMemo(() => {
+    if (!markable) return [];
+    const unchosen = options.filter(option => !value.some(chosen => chosen.value === option.value));
+    return defaultFilter(unchosen, { inputValue: filterText, getOptionLabel: option => option.label })
+      .map(option => option.value);
+  }, [markable, options, value, filterText]);
+  const marking = useListMarking(markableKeys);
 
   /**
    * The text shown in the input while nothing is typed: the refused text, else the label of a single
@@ -128,7 +196,6 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     return <OptionValues id={controlId} className={rootClassName(state)} value={value} onGoto={goto} />;
   }
 
-  const singleLine = multiSelect && state.compact === true;
   const optionsLoaded = state.optionsLoaded === true;
   const hasError = state.hasError === true;
   const freeEntry = state.freeEntry === true;
@@ -140,6 +207,9 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   };
 
   const handleInputChange = (_event: React.SyntheticEvent, text: string, reason: AutocompleteInputChangeReason) => {
+    setFilterText(text);
+    // The highlight starts anew in the options the text leaves.
+    if (reason === 'input') cursorRef.current = null;
     // Leaving the field and a value set by the server bring back the text of the field.
     setInputText(rejectedText !== null && (reason === 'blur' || reason === 'reset') ? rejectedText : text);
     if (reason === 'input') {
@@ -161,8 +231,16 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     }
   };
 
-  const handleClose = (_event: React.SyntheticEvent, reason: string) => {
+  /** Takes the marked options, in the order of the options, with one change of the value. */
+  const takeMarked = () => {
+    add(options.filter(option => marking.isMarked(option.value)));
+    marking.clear();
+  };
+
+  const handleClose = (_event: React.SyntheticEvent, reason: AutocompleteCloseReason) => {
     setOpen(false);
+    // Escape with marks only drops them (see handleKeyDown); closing the list otherwise takes them.
+    if (reason !== 'escape') takeMarked();
     if (reason === 'escape' && freeEntry) {
       typedRef.current = null;
       setInputText(valueText);
@@ -182,6 +260,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
 
   const handleOpen = () => {
     setOpen(true);
+    marking.clear();
     if (!optionsLoaded) {
       // In the background: the list shows a loading state of its own while the options are on their way.
       sendCommand(CMD_LOAD_OPTIONS, {}, BACKGROUND_COMMAND);
@@ -209,6 +288,44 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     }
     typedRef.current = null;
     choose(chosen as OptionDescriptor[]);
+    // A chosen option is no longer marked; the other marks stay.
+    marking.retain(key => !chosen.some(option => typeof option !== 'string' && option.value === key));
+  };
+
+  /** The key of the given option if it can be marked, else `null`. */
+  const markableKey = (option: ListOption | null): string | null =>
+    option !== null && markableKeys.includes(option.value) ? option.value : null;
+
+  /** MUI moved its highlight: moved by the keyboard with Shift, it marks the range. */
+  const handleHighlightChange = (
+    event: React.SyntheticEvent | null, option: ListOption | null, reason: AutocompleteHighlightChangeReason,
+  ) => {
+    const to = markableKey(option);
+    if (markable && reason === 'keyboard') {
+      marking.move(cursorRef.current, to, (event as React.KeyboardEvent | null)?.shiftKey === true);
+    }
+    cursorRef.current = to;
+  };
+
+  /**
+   * The keys of the open list of a field choosing several that MUI must not handle itself: Ctrl +
+   * Space marks, Enter takes the marks, Escape drops them.
+   */
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement> & { defaultMuiPrevented?: boolean }) => {
+    if (!markable || !open || isCompositionKey(event.nativeEvent)) return;
+    if (event.key === ' ' && event.ctrlKey && cursorRef.current !== null) {
+      marking.toggle(cursorRef.current);
+    } else if (event.key === 'Enter' && marking.count > 0) {
+      // The value changes, which empties MUI's input.
+      takeMarked();
+    } else if (event.key === 'Escape' && marking.count > 0) {
+      marking.clear();
+      event.stopPropagation();
+    } else {
+      return;
+    }
+    event.defaultMuiPrevented = true;
+    event.preventDefault();
   };
 
   // The list of a single-line field holds every chosen option, also one the server no longer offers.
@@ -216,66 +333,90 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     ? [...value.filter(chosen => !options.some(option => sameOption(option, chosen))), ...options]
     : options;
 
+  const markedLine = marking.count > 0 ? i18n[KEY_MARKED].replace('{0}', String(marking.count)) : null;
+
   return (
-    <span id={controlId} style={FIELD_ROOT_STYLE} onBlur={handleBlur}>
-      <Autocomplete<ListOption, boolean, boolean, boolean>
-        id={inputId}
-        multiple={multiSelect}
-        value={multiSelect ? value : value[0] ?? null}
-        options={optionsLoaded ? listed : []}
-        open={open}
-        onOpen={handleOpen}
-        onClose={handleClose}
-        loading={open && !optionsLoaded}
-        onChange={handleChange}
-        freeSolo={freeEntry}
-        clearOnBlur
-        inputValue={freeEntry ? inputText ?? valueText : undefined}
-        onInputChange={handleInputChange}
-        filterOptions={filterOptions}
-        filterSelectedOptions={multiSelect && !singleLine}
-        disableClearable={state.mandatory === true}
-        disabled={state.disabled === true}
-        isOptionEqualToValue={sameOption}
-        getOptionLabel={option => (typeof option === 'string' ? option : option.entryText ?? option.label)}
-        getOptionKey={option => (typeof option === 'string' ? option : option.value)}
-        renderOption={({ key, ...props }, option) => (
-          <li key={key} {...props} {...(option.entryText === undefined ? optionTooltipProps(option) : {})}>
-            <OptionContent option={option} />
-          </li>
-        )}
-        renderValue={singleLine ? chosen => <OptionValues value={chosen as OptionDescriptor[]} singleLine /> : multiSelect
-          ? (chosen, getItemProps) => (chosen as OptionDescriptor[]).map((option, index) => {
-            const { className, disabled, tabIndex, onDelete, 'data-item-index': itemIndex } = getItemProps({ index });
+    <MarkedLine.Provider value={markedLine}>
+      <span id={controlId} style={FIELD_ROOT_STYLE} onBlur={handleBlur}>
+        <Autocomplete<ListOption, boolean, boolean, boolean>
+          id={inputId}
+          multiple={multiSelect}
+          value={multiSelect ? value : value[0] ?? null}
+          options={optionsLoaded ? listed : []}
+          open={open}
+          onOpen={handleOpen}
+          onClose={handleClose}
+          loading={open && !optionsLoaded}
+          onChange={handleChange}
+          onHighlightChange={handleHighlightChange}
+          onKeyDown={handleKeyDown}
+          disableCloseOnSelect={marking.count > 0}
+          freeSolo={freeEntry}
+          clearOnBlur
+          inputValue={freeEntry ? inputText ?? valueText : undefined}
+          onInputChange={handleInputChange}
+          filterOptions={filterOptions}
+          filterSelectedOptions={multiSelect && !singleLine}
+          disableClearable={state.mandatory === true}
+          disabled={state.disabled === true}
+          isOptionEqualToValue={sameOption}
+          getOptionLabel={option => (typeof option === 'string' ? option : option.entryText ?? option.label)}
+          getOptionKey={option => (typeof option === 'string' ? option : option.value)}
+          renderOption={({ key, onClick, ...props }, option) => {
+            const marked = marking.marked.has(option.value);
             return (
-              <Chip key={option.value} className={className} disabled={disabled} tabIndex={tabIndex}
-                data-item-index={itemIndex}
-                label={option.label} icon={option.image}
-                colorRole={(option.colorRole || undefined) as ColorRole | undefined} onRemove={onDelete}
-                removeLabel={i18n[KEY_REMOVE_CHIP].replace('{0}', option.label)}
-                {...optionTooltipProps(option)} />
+              <li key={key} {...props} {...(option.entryText === undefined ? optionTooltipProps(option) : {})}
+                aria-selected={marked || props['aria-selected']}
+                onClick={event => {
+                  const gesture = markGestureOf(event);
+                  if (gesture !== null && markableKey(option) !== null) {
+                    marking.click(option.value, gesture, cursorRef.current);
+                  } else {
+                    onClick?.(event);
+                    // MUI keeps the list open after a click with Ctrl or Cmd; a field choosing one closes
+                    // it after any click, as after a plain one.
+                    if (!multiSelect) setOpen(false);
+                  }
+                }}>
+                <OptionContent option={option} />
+                {marked && <span style={CHECK_STYLE}><ThemeIcon encoded={ICON_CONFIRM} className={ICON_CLASS} /></span>}
+              </li>
             );
-          })
-          : undefined}
-        sx={singleLine ? SINGLE_LINE_SX : undefined}
-        size="small"
-        fullWidth
-        className={rootClassName(state)}
-        slotProps={{ popper: { ...anchoredOverlayOf(controlId) } }}
-        renderInput={params => (
-          <TextField
-            {...params}
-            error={hasError}
-            color={fieldColor(state)}
-            placeholder={value.length === 0 ? state.emptyOptionLabel : undefined}
-            slotProps={{
-              ...params.slotProps,
-              htmlInput: { ...params.slotProps.htmlInput, ...labelProps, ...fieldAriaProps(state) },
-            }}
-          />
-        )}
-      />
-    </span>
+          }}
+          renderValue={singleLine ? chosen => <OptionValues value={chosen as OptionDescriptor[]} singleLine /> : multiSelect
+            ? (chosen, getItemProps) => (chosen as OptionDescriptor[]).map((option, index) => {
+              const { className, disabled, tabIndex, onDelete, 'data-item-index': itemIndex } = getItemProps({ index });
+              return (
+                <Chip key={option.value} className={className} disabled={disabled} tabIndex={tabIndex}
+                  data-item-index={itemIndex}
+                  label={option.label} icon={option.image}
+                  colorRole={(option.colorRole || undefined) as ColorRole | undefined} onRemove={onDelete}
+                  removeLabel={i18n[KEY_REMOVE_CHIP].replace('{0}', option.label)}
+                  {...optionTooltipProps(option)} />
+              );
+            })
+            : undefined}
+          sx={singleLine ? SINGLE_LINE_SX : undefined}
+          size="small"
+          fullWidth
+          className={rootClassName(state)}
+          slots={{ paper: ListPaper }}
+          slotProps={{ popper: { ...anchoredOverlayOf(controlId) } }}
+          renderInput={params => (
+            <TextField
+              {...params}
+              error={hasError}
+              color={fieldColor(state)}
+              placeholder={value.length === 0 ? state.emptyOptionLabel : undefined}
+              slotProps={{
+                ...params.slotProps,
+                htmlInput: { ...params.slotProps.htmlInput, ...labelProps, ...fieldAriaProps(state) },
+              }}
+            />
+          )}
+        />
+      </span>
+    </MarkedLine.Provider>
   );
 };
 

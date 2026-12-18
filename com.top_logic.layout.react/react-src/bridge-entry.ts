@@ -226,8 +226,8 @@ export { tokenPx, tokenMs, useTokenPx, useTokenSwitch } from './bridge/token-px'
 export { useElementWidth, useElementHeight, useScrollsVertically } from './bridge/element-size';
 export { isEditorTarget } from './bridge/editor-target';
 export { filterOptions, labelMatches } from './bridge/filter-options';
-export { useListMarking } from './bridge/list-marking';
-export type { ListMarking } from './bridge/list-marking';
+export { useListMarking, markGestureOf } from './bridge/list-marking';
+export type { ListMarking, MarkGesture } from './bridge/list-marking';
 export { useFocusAfterRemove } from './bridge/focus-after-remove';
 export type { FocusAfterRemove } from './bridge/focus-after-remove';
 export * from './bridge/icons';

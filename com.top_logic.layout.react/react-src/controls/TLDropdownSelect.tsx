@@ -1,6 +1,6 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, useFocusAfterRemove, usePart, OptionValues, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
+import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, useFocusAfterRemove, usePart, OptionValues, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
   isCompositionKey } from 'tl-react-bridge';
-import type { TLCellProps, DropdownSelectStateJson, ReorderItemProps, ReorderHandleProps, ColorRole } from 'tl-react-bridge';
+import type { TLCellProps, DropdownSelectStateJson, ReorderItemProps, ReorderHandleProps, ColorRole, MarkGesture } from 'tl-react-bridge';
 import {
   ARG_OPTION,
   CMD_GOTO,
@@ -86,21 +86,6 @@ function ValueChip({
   );
 }
 
-/** The modifier keys of a click on an option. */
-interface ClickModifiers {
-
-  /** Ctrl or Cmd: toggles the mark of the option. */
-  toggle: boolean;
-
-  /** Shift: marks the range up to the option. */
-  range: boolean;
-}
-
-/** Whether a press with the given modifiers marks rather than chooses, so that it must not select text or move the focus. */
-function marksWith(e: React.MouseEvent): boolean {
-  return e.ctrlKey || e.metaKey || e.shiftKey;
-}
-
 /**
  * Renders a single option row in the dropdown, with match highlighting.
  *
@@ -124,16 +109,17 @@ function OptionRow({
   selected: boolean;
   highlighted: boolean;
   searchTerm: string;
-  onSelect: (value: string, modifiers: ClickModifiers) => void;
+  onSelect: (value: string, gesture: MarkGesture | null) => void;
   onMouseEnter: () => void;
   id: string;
 }) {
   const handleClick = useCallback(
-    (e: React.MouseEvent) => onSelect(option.value, { toggle: e.ctrlKey || e.metaKey, range: e.shiftKey }),
+    (e: React.MouseEvent) => onSelect(option.value, markGestureOf(e)),
     [onSelect, option.value]
   );
+  // A press marking an option selects no text and leaves the focus where it is.
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    if (marksWith(e)) e.preventDefault();
+    if (markGestureOf(e) !== null) e.preventDefault();
   }, []);
 
   const labelContent = useMemo(() => {
@@ -278,7 +264,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const sendCommand = useTLCommand();
 
   // Server state
-  const { value, current, choose, move, rejectedText, enterText } = useChoiceValue();
+  const { value, current, choose, add, move, rejectedText, enterText } = useChoiceValue();
   const multiSelect = state.multiSelect === true;
   const customOrder = state.customOrder === true;
   const disabled = state.disabled === true;
@@ -448,12 +434,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
    * order of all options, those no longer offered or already chosen left out. Drops the marks.
    */
   const takeMarked = useCallback(() => {
-    const chosen = current();
-    const taken = allOptions.filter(
-      (o) => marking.isMarked(o.value) && !chosen.some((v) => v.value === o.value));
+    add(allOptions.filter((o) => marking.isMarked(o.value)));
     marking.clear();
-    if (taken.length > 0) choose([...chosen, ...taken]);
-  }, [allOptions, marking, current, choose]);
+  }, [allOptions, marking, add]);
 
   /** Takes what the user leaves the open list with: the marked options, then the typed text of a free entry. */
   const takeOnLeave = useCallback(() => {
@@ -528,12 +511,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
    * a single select, it chooses the option.
    */
   const handleOptionClick = useCallback(
-    (optionValue: string, modifiers: ClickModifiers) => {
-      if (markable && modifiers.toggle) {
-        marking.toggle(optionValue);
-      } else if (markable && modifiers.range) {
-        const cursor = filteredOptions[highlightedIndex]?.value;
-        marking.extend(optionValue, marking.anchor ?? cursor ?? optionValue);
+    (optionValue: string, gesture: MarkGesture | null) => {
+      if (markable && gesture !== null) {
+        marking.click(optionValue, gesture, filteredOptions[highlightedIndex]?.value ?? null);
       } else {
         selectOption(optionValue);
       }
@@ -652,13 +632,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
             ? (highlightedIndex < rowCount - 1 ? highlightedIndex + 1 : 0)
             : (highlightedIndex > 0 ? highlightedIndex - 1 : rowCount - 1);
           setHighlightedIndex(next);
-          if (!markable || !e.shiftKey) {
-            marking.endRange();
-          } else if (next >= 0 && next < filteredOptions.length) {
-            // The entry taking a typed text is no option and is never marked.
-            const to = filteredOptions[next].value;
-            marking.extend(to, filteredOptions[highlightedIndex]?.value ?? to);
-          }
+          // The entry taking a typed text is no option and is never marked.
+          marking.move(filteredOptions[highlightedIndex]?.value ?? null, filteredOptions[next]?.value ?? null,
+            markable && e.shiftKey);
           break;
         }
         case ' ':

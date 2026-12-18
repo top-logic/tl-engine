@@ -27,6 +27,19 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 
+/** What a click with a modifier key does to the marks: Ctrl or Cmd toggles, Shift marks a range. */
+export type MarkGesture = 'toggle' | 'range';
+
+/**
+ * The marking gesture of a click with the given modifier keys, `null` for a click without one, which
+ * the caller handles as its plain click.
+ */
+export function markGestureOf(event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): MarkGesture | null {
+  if (event.ctrlKey || event.metaKey) return 'toggle';
+  if (event.shiftKey) return 'range';
+  return null;
+}
+
 /** The marks of a list and the gesture marking them, as {@link useListMarking} keeps them. */
 export interface ListMarking {
 
@@ -66,6 +79,27 @@ export interface ListMarking {
 
   /** Ends the current range; its marks stay. The next {@link extend} starts a new one. */
   endRange(): void;
+
+  /**
+   * A click with a modifier on the item with the given key (see {@link markGestureOf}): toggles its
+   * mark, or marks the range to it, a new range starting at the {@link anchor}, else at the cursor,
+   * else at the item itself.
+   *
+   * @param cursor The key of the item under the keyboard cursor, `null` for none.
+   */
+  click(key: string, gesture: MarkGesture, cursor: string | null): void;
+
+  /**
+   * The keyboard cursor moved from one item to another: with Shift, the range from the item the
+   * cursor stood on when Shift was first pressed reaches the new item ({@link extend}); without, the
+   * range ends and the marks stay.
+   *
+   * @param from The key of the item the cursor left, `null` for none or one that cannot be marked.
+   * @param to The key of the item the cursor reached, `null` for none or one that cannot be marked,
+   *        which leaves the marks as they are.
+   * @param range Whether Shift is pressed.
+   */
+  move(from: string | null, to: string | null, range: boolean): void;
 
   /** Keeps the marks of the items the given predicate accepts and drops the others. Ends the current range. */
   retain(keep: (key: string) => boolean): void;
@@ -164,6 +198,22 @@ export function useListMarking(keys: readonly string[]): ListMarking {
     update((before) => (before.range === null ? before : { ...before, range: null }));
   }, [update]);
 
+  const click = useCallback((key: string, gesture: MarkGesture, cursor: string | null) => {
+    if (gesture === 'toggle') {
+      toggle(key);
+    } else {
+      extend(key, marksRef.current.anchor ?? cursor ?? key);
+    }
+  }, [toggle, extend]);
+
+  const move = useCallback((from: string | null, to: string | null, range: boolean) => {
+    if (!range) {
+      endRange();
+    } else if (to !== null) {
+      extend(to, from ?? to);
+    }
+  }, [extend, endRange]);
+
   const retain = useCallback((keep: (key: string) => boolean) => {
     update((before) => {
       const marked = new Set([...before.marked].filter(keep));
@@ -189,8 +239,10 @@ export function useListMarking(keys: readonly string[]): ListMarking {
     toggle,
     extend,
     endRange,
+    click,
+    move,
     retain,
     clear,
     markedIn,
-  }), [marks, isMarked, toggle, extend, endRange, retain, clear, markedIn]);
+  }), [marks, isMarked, toggle, extend, endRange, click, move, retain, clear, markedIn]);
 }

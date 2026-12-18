@@ -2,7 +2,7 @@ import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { useListMarking } from './list-marking';
+import { markGestureOf, useListMarking } from './list-marking';
 import type { ListMarking } from './list-marking';
 
 declare global {
@@ -163,5 +163,38 @@ describe('useListMarking', () => {
     run(m => m.toggle('x'));
     expect(latest.count).toBe(3);
     expect(latest.markedIn(['e', 'd', 'c', 'b', 'a'])).toEqual(['e', 'b']);
+  });
+
+  it('takes the gesture of a click from its modifier keys', () => {
+    const none = { ctrlKey: false, metaKey: false, shiftKey: false };
+    expect(markGestureOf(none)).toBeNull();
+    expect(markGestureOf({ ...none, ctrlKey: true })).toBe('toggle');
+    expect(markGestureOf({ ...none, metaKey: true })).toBe('toggle');
+    expect(markGestureOf({ ...none, shiftKey: true })).toBe('range');
+  });
+
+  it('starts the range of a Shift click at the anchor, else at the cursor, else at the item clicked', () => {
+    run(m => m.click('c', 'range', null));
+    expect(marked()).toEqual(['c']);
+    run(m => m.clear());
+    run(m => m.click('d', 'range', 'b'));
+    expect(marked()).toEqual(['b', 'c', 'd']);
+    run(m => m.clear());
+    run(m => m.click('e', 'toggle', null));
+    run(m => m.click('c', 'range', 'a'));
+    expect(marked()).toEqual(['c', 'd', 'e']);
+  });
+
+  it('marks while the cursor moves with Shift, and ends the range when it moves without', () => {
+    run(m => m.move(null, 'b', true));
+    run(m => m.move('b', 'c', true));
+    expect(marked()).toEqual(['b', 'c']);
+    run(m => m.move('c', 'd', false));
+    run(m => m.move('d', null, true));
+    expect(marked()).toEqual(['b', 'c']);
+    run(m => m.move('d', 'e', true));
+    expect(marked()).toEqual(['b', 'c', 'd', 'e']);
+    run(m => m.move('e', 'd', true));
+    expect(marked()).toEqual(['b', 'c', 'd']);
   });
 });

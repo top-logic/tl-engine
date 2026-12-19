@@ -1329,6 +1329,8 @@ export interface TimeBandsLabels {
  * The props of the part {@link PartProps.TimeBands}: a time of day, chosen without typing on one
  * scrolling band each for the hours, the minutes and, where asked for, the seconds - the popover of
  * a time field. The chosen entry of a band stands in its middle, its neighbors above and below it.
+ * A band of numbers has no end: its last entry is followed by the first one again, and passing from
+ * one to the other changes nothing but this number.
  *
  * <p>The part is controlled: it shows {@link value} and reports each choice as a complete time
  * ({@link onChange}). The numbers passing by while a band is moved are not reported, only the one it
@@ -1343,11 +1345,12 @@ export interface TimeBandsLabels {
  *     `listbox` with its name and one tab stop, which names the entry in its middle by
  *     `aria-activedescendant`. The chosen entry is `aria-selected`, none without a time.</li>
  * <li>A band is moved by the mouse wheel, by dragging it and by the keyboard: ArrowUp and ArrowDown
- *     lead to the previous and the next entry, PageUp and PageDown further, Home and End to the
- *     first and the last one. A click on a visible entry chooses it at once, Space and Enter the one
+ *     lead to the previous and the next entry, PageUp and PageDown further - on a band of numbers
+ *     from the first entry to the last one and back -, Home and End to the first and the last
+ *     number. A click on a visible entry chooses it at once, Space and Enter the one
  *     in the middle. Enter also reaches the element around the part.</li>
  * <li>On a 12-hour clock ({@link hourCycle} `h12`), the halves of the day are a band of their own,
- *     named in the {@link locale}; the hours start with 12.</li>
+ *     named in the {@link locale} and ending at both of them; the hours start with 12.</li>
  * <li>Nothing moves gradually where the user asks for reduced motion.</li>
  * </ul>
  */

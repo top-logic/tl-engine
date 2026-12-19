@@ -28,6 +28,9 @@ const LABELS = { time: 'Time', hours: 'Hours', minutes: 'Minutes', seconds: 'Sec
 /** The height of an entry in the simulated layout. */
 const ENTRY_HEIGHT = 20;
 
+/** Where an endless band rests: the middle of its tape of 120 entries. */
+const REST = 60 * ENTRY_HEIGHT;
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -48,11 +51,11 @@ beforeEach(() => {
   vi.useFakeTimers();
   reported = [];
   scrolled = [];
-  // jsdom lays nothing out: the entries stand below each other, and a scroll arrives at once.
+  // jsdom lays nothing out: the entries stand below each other in their order, and a scroll arrives at once.
   Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
     configurable: true,
     get(this: HTMLElement) {
-      return Array.from(this.parentElement?.children ?? []).indexOf(this) * ENTRY_HEIGHT;
+      return Number(this.style.order || Array.from(this.parentElement?.children ?? []).indexOf(this)) * ENTRY_HEIGHT;
     },
   });
   Element.prototype.scrollTo = function scrollTo(this: Element, options?: ScrollToOptions | number) {
@@ -119,6 +122,14 @@ function middle(): (string | null)[] {
   return bands().map(element => document.getElementById(element.getAttribute('aria-activedescendant')!)!.textContent);
 }
 
+/** The texts of the five entries the band shows, from top to bottom. */
+function shown(label: string): (string | null)[] {
+  const tape = Array.from(band(label).children) as HTMLElement[];
+  tape.sort((one, other) => Number(one.style.order) - Number(other.style.order));
+  const at = Math.round(band(label).scrollTop / ENTRY_HEIGHT);
+  return [-2, -1, 0, 1, 2].map(offset => tape[at + offset]?.textContent ?? null);
+}
+
 /** The texts of the chosen entries. */
 function chosen(): (string | null)[] {
   return Array.from(container.querySelectorAll('[aria-selected="true"]')).map(element => element.textContent);
@@ -176,7 +187,18 @@ describe('the bands of a time', () => {
     // The base styles draw the focus ring of a band on its entry marked as the cursor.
     expect(Array.from(container.querySelectorAll('[data-tl-state~="cursor"]')).map(element => element.textContent)).toEqual(['07', '05']);
     expect(chosen()).toEqual(['07', '05']);
-    expect(band('Hours').scrollTop).toBe(7 * ENTRY_HEIGHT);
+    expect(band('Hours').scrollTop).toBe(REST);
+    expect(shown('Hours')).toEqual(['05', '06', '07', '08', '09']);
+  });
+
+  it('repeat their entries on an endless tape, the repetitions being no options', () => {
+    draw(time(0, 0));
+
+    expect(band('Minutes').children).toHaveLength(120);
+    expect(band('Hours').children).toHaveLength(120);
+    expect(band('Minutes').querySelectorAll('[aria-hidden="true"]')).toHaveLength(60);
+    expect(shown('Hours')).toEqual(['22', '23', '00', '01', '02']);
+    expect(shown('Minutes')).toEqual(['58', '59', '00', '01', '02']);
   });
 
   it('have seconds only where they can be chosen', () => {
@@ -197,7 +219,7 @@ describe('the bands of a time', () => {
     rest();
 
     expect(middle()).toEqual(['09', '00']);
-    expect(band('Hours').scrollTop).toBe(9 * ENTRY_HEIGHT);
+    expect(band('Hours').scrollTop).toBe(REST);
     expect(chosen()).toEqual([]);
     expect(container.querySelector('.tl-time-bands')!.getAttribute('data-tl-state')).toBe('empty');
     expect(reported).toEqual([]);
@@ -210,9 +232,10 @@ describe('a click', () => {
     act(() => entries('Hours')[16].click());
 
     expect(reported).toEqual([time(16, 30)]);
-    expect(band('Hours').scrollTop).toBe(16 * ENTRY_HEIGHT);
+    expect(shown('Hours')).toEqual(['14', '15', '16', '17', '18']);
     rest();
     expect(reported).toHaveLength(1);
+    expect(band('Hours').scrollTop).toBe(REST);
   });
 
   it('chooses the entry in the middle where none is chosen', () => {
@@ -244,22 +267,55 @@ describe('the wheel', () => {
     for (let turn = 0; turn < 4; turn++) {
       wheel('Hours', -8);
     }
-    expect(band('Hours').scrollTop).toBe(14 * ENTRY_HEIGHT - 32);
+    expect(band('Hours').scrollTop).toBe(REST - 32);
     act(() => band('Hours').dispatchEvent(new Event('scroll')) as unknown as void);
     rest();
 
-    expect(band('Hours').scrollTop).toBe(12 * ENTRY_HEIGHT);
+    expect(band('Hours').scrollTop).toBe(REST);
+    expect(shown('Hours')).toEqual(['10', '11', '12', '13', '14']);
     expect(reported).toEqual([time(12, 30)]);
   });
 
-  it('stops at the ends without moving the page, and leaves zooming to the browser', () => {
-    draw(time(23, 0));
+  it('goes on behind the last entry with the first one, and leaves zooming to the browser', () => {
+    draw(time(23, 59));
 
     expect(wheel('Hours', 120)).toBe(true);
     expect(wheel('Hours', -120, { ctrlKey: true })).toBe(false);
     rest();
+    expect(shown('Hours')).toEqual(['22', '23', '00', '01', '02']);
+    // The hour stays as it is when the minutes pass the full hour.
+    wheel('Minutes', 120);
+    wheel('Minutes', 120);
+    rest();
+    wheel('Minutes', -120);
+    wheel('Minutes', -120);
+    wheel('Minutes', -120);
+    rest();
 
-    expect(middle()).toEqual(['23', '00']);
+    expect(shown('Minutes')).toEqual(['56', '57', '58', '59', '00']);
+    expect(reported).toEqual([time(0, 59), time(0, 1), time(0, 58)]);
+  });
+
+  it('turns an endless band as far as the user likes', () => {
+    draw(time(14, 30));
+
+    for (let notch = 0; notch < 200; notch++) {
+      wheel('Hours', 120);
+    }
+    rest();
+
+    expect(shown('Hours')).toEqual(['20', '21', '22', '23', '00']);
+    expect(band('Hours').scrollTop).toBe(REST);
+    expect(reported).toEqual([time(22, 30)]);
+  });
+
+  it('stops at the ends of the band of the halves of the day', () => {
+    draw(time(14, 30), { hourCycle: 'h12' });
+
+    expect(wheel('AM/PM', 120)).toBe(true);
+    rest();
+    expect(middle()).toEqual(['2', '30', 'PM']);
+    expect(shown('AM/PM')).toEqual([null, 'AM', 'PM', null, null]);
     expect(reported).toEqual([]);
   });
 });
@@ -270,17 +326,33 @@ describe('a finger', () => {
 
     touch('Hours', 'touchstart');
     expect(band('Hours').getAttribute('data-tl-state')).toBe('touched');
-    scroll('Hours', 15 * ENTRY_HEIGHT);
-    scroll('Hours', 17 * ENTRY_HEIGHT + 4);
+    scroll('Hours', REST + ENTRY_HEIGHT);
+    scroll('Hours', REST + 3 * ENTRY_HEIGHT + 4);
     rest();
     expect(reported).toEqual([]);
 
     touch('Hours', 'touchend');
-    scroll('Hours', 18 * ENTRY_HEIGHT + 2);
+    scroll('Hours', REST + 4 * ENTRY_HEIGHT + 2);
     rest();
     expect(reported).toEqual([time(18, 30)]);
-    expect(band('Hours').scrollTop).toBe(18 * ENTRY_HEIGHT);
+    expect(band('Hours').scrollTop).toBe(REST);
+    expect(shown('Hours')).toEqual(['16', '17', '18', '19', '20']);
     expect(band('Hours').hasAttribute('data-tl-state')).toBe(false);
+  });
+
+  it('rolls an endless band on over the end of its tape', () => {
+    draw(time(14, 30));
+
+    touch('Minutes', 'touchstart');
+    for (let entry = 1; entry <= 150; entry++) {
+      // The tape is turned under the finger: the band is scrolled back by as much as it is turned.
+      scroll('Minutes', band('Minutes').scrollTop + ENTRY_HEIGHT);
+    }
+    touch('Minutes', 'touchend');
+    rest();
+
+    expect(shown('Minutes')).toEqual(['58', '59', '00', '01', '02']);
+    expect(reported).toEqual([time(14, 0)]);
   });
 
   it('touching the band without moving it chooses nothing', () => {
@@ -316,7 +388,7 @@ describe('a drag with the mouse', () => {
     act(() => {
       band('Hours').dispatchEvent(new Event('scroll'));
     });
-    expect(band('Hours').scrollTop).toBe(16 * ENTRY_HEIGHT + 3);
+    expect(band('Hours').scrollTop).toBe(REST + 2 * ENTRY_HEIGHT + 3);
     rest();
     expect(reported).toEqual([]);
 
@@ -324,7 +396,7 @@ describe('a drag with the mouse', () => {
     act(() => pressed.click());
     rest();
     expect(reported).toEqual([time(16, 30)]);
-    expect(band('Hours').scrollTop).toBe(16 * ENTRY_HEIGHT);
+    expect(band('Hours').scrollTop).toBe(REST);
   });
 
   it('that stays on its entry is a click', () => {
@@ -340,7 +412,7 @@ describe('a drag with the mouse', () => {
 });
 
 describe('the keyboard', () => {
-  it('moves by one, by a page and to the ends, and reports where the band comes to rest', () => {
+  it('moves by one, by a page and to the first and the last entry, and reports where the band comes to rest', () => {
     draw(time(14, 30));
 
     press('Minutes', 'ArrowDown', 'ArrowDown', 'ArrowUp');
@@ -355,10 +427,13 @@ describe('the keyboard', () => {
     rest();
     press('Minutes', 'ArrowDown');
     rest();
+    press('Minutes', 'PageUp');
+    rest();
     press('Minutes', 'Home');
     rest();
 
-    expect(reported.map(({ minutes }) => minutes)).toEqual([31, 41, 31, 59, 0]);
+    expect(reported.map(({ minutes }) => minutes)).toEqual([31, 41, 31, 59, 0, 50, 0]);
+    expect(reported.every(({ hours }) => hours === 14)).toBe(true);
   });
 
   it('chooses the entry in the middle with Space and Enter', () => {
@@ -402,6 +477,7 @@ describe('a 12-hour clock', () => {
     expect(entries('Hours').map(element => element.textContent)).toEqual(
       ['12', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']);
     expect(entries('AM/PM').map(element => element.textContent)).toEqual(['AM', 'PM']);
+    expect(shown('Hours')).toEqual(['10', '11', '12', '1', '2']);
     expect(middle()).toEqual(['12', '15', 'AM']);
 
     act(() => entries('AM/PM')[1].click());
@@ -420,7 +496,7 @@ describe('a time from outside', () => {
     rest();
 
     expect(middle()).toEqual(['08', '45']);
-    expect(band('Hours').scrollTop).toBe(8 * ENTRY_HEIGHT);
+    expect(band('Hours').scrollTop).toBe(REST);
     expect(scrolled.every(({ behavior }) => behavior === 'smooth')).toBe(true);
     expect(reported).toEqual([]);
 
@@ -434,11 +510,11 @@ describe('a time from outside', () => {
   it('stays chosen when something else scrolls a band', () => {
     draw(time(14, 30));
     rest();
-    scroll('Hours', 3 * ENTRY_HEIGHT);
+    scroll('Hours', REST + 3 * ENTRY_HEIGHT);
     rest();
 
     expect(middle()).toEqual(['14', '30']);
-    expect(band('Hours').scrollTop).toBe(14 * ENTRY_HEIGHT);
+    expect(band('Hours').scrollTop).toBe(REST);
     expect(reported).toEqual([]);
   });
 });
@@ -450,6 +526,6 @@ it('does not animate where the user asks for reduced motion', () => {
   rest();
 
   expect(scrolled).toEqual([]);
-  expect(band('Hours').scrollTop).toBe(15 * ENTRY_HEIGHT);
+  expect(band('Hours').scrollTop).toBe(REST);
   expect(reported).toEqual([time(15, 30)]);
 });

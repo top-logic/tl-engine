@@ -12,6 +12,12 @@ export const SETTLE_MS = 150;
 /** Tolerance (px) against sub-pixel rounding when comparing scroll positions. */
 const EPSILON = 1;
 
+/** How many entries the tape of an endless band has at least: its numbers, repeated. */
+const TAPE = 120;
+
+/** How many entries of the tape of an endless band stay beyond the middle while the user moves it. */
+const EDGE = 3;
+
 /** What a band offers, from top to bottom, and how an entry of it stands for a part of a time. */
 interface TimeUnit {
   /** The texts of the entries. */
@@ -19,6 +25,9 @@ interface TimeUnit {
 
   /** How many entries PageUp and PageDown move by. */
   page: number;
+
+  /** Whether the last entry is followed by the first one again, without an end. */
+  cyclic: boolean;
 
   /** The position of the entry of the given time. */
   read(time: TimeOfDay): number;
@@ -35,25 +44,25 @@ function numbers(count: number): string[] {
 /** The hours as the given clock counts them; on the 12-hour clock those of the half of the day the time is in, 12 first. */
 const HOURS: Record<HourCycle, TimeUnit> = {
   h23: {
-    entries: numbers(2 * HALF_DAY), page: 6,
+    entries: numbers(2 * HALF_DAY), page: 6, cyclic: true,
     read: time => time.hours,
     write: (time, index) => ({ ...time, hours: index }),
   },
   h12: {
-    entries: Array.from({ length: HALF_DAY }, (_, index) => String(index || HALF_DAY)), page: 3,
+    entries: Array.from({ length: HALF_DAY }, (_, index) => String(index || HALF_DAY)), page: 3, cyclic: true,
     read: time => time.hours % HALF_DAY,
     write: (time, index) => ({ ...time, hours: time.hours - time.hours % HALF_DAY + index }),
   },
 };
 
 const MINUTES: TimeUnit = {
-  entries: numbers(60), page: 10,
+  entries: numbers(60), page: 10, cyclic: true,
   read: time => time.minutes,
   write: (time, index) => ({ ...time, minutes: index }),
 };
 
 const SECONDS: TimeUnit = {
-  entries: numbers(60), page: 10,
+  entries: numbers(60), page: 10, cyclic: true,
   read: time => time.seconds,
   write: (time, index) => ({ ...time, seconds: index }),
 };
@@ -68,21 +77,20 @@ function periodName(locale: string, hour: number): string {
 /** The two halves of the day, named in the given language. */
 function periodUnit(locale: string): TimeUnit {
   return {
-    entries: [periodName(locale, 0), periodName(locale, HALF_DAY)], page: 1,
+    entries: [periodName(locale, 0), periodName(locale, HALF_DAY)], page: 1, cyclic: false,
     read: time => (time.hours < HALF_DAY ? 0 : 1),
     write: (time, index) => ({ ...time, hours: time.hours % HALF_DAY + index * HALF_DAY }),
   };
 }
 
-/** The entries of the given band, from top to bottom. */
-function entriesOf(band: HTMLElement): HTMLElement[] {
-  return Array.from(band.querySelectorAll<HTMLElement>('[role="option"]'));
+/** The given number within `0` and the given count, counted around. */
+function around(index: number, count: number): number {
+  return ((index % count) + count) % count;
 }
 
-/** The height of an entry of the given band, `0` without a layout. */
-function entryHeight(band: HTMLElement): number {
-  const entries = entriesOf(band);
-  return entries.length < 2 ? 0 : (entries[entries.length - 1].offsetTop - entries[0].offsetTop) / (entries.length - 1);
+/** The entries of the tape of the given band, the entries of the unit first, then their repetitions. */
+function tapeOf(band: HTMLElement): HTMLElement[] {
+  return Array.from(band.children) as HTMLElement[];
 }
 
 /**
@@ -92,6 +100,12 @@ function entryHeight(band: HTMLElement): number {
  * stands still for {@link SETTLE_MS}, it comes to rest on the entry nearest to the middle, and that
  * is the choice. A click, Space and Enter choose at once; leaving the band or closing it chooses the
  * entry it is moving to.</p>
+ *
+ * <p>The band of a {@link TimeUnit.cyclic cyclic} unit has no end: its tape repeats the entries of the
+ * unit, and is turned on whenever the middle comes near an end of it - the entries taken from one end
+ * are laid to the other one (CSS `order`), and the band is scrolled back by as much, which shows
+ * nothing. The entries of the unit themselves are the options of the list box; their repetitions are
+ * hidden from assistive technology.</p>
  */
 const Band: React.FC<{
   label: string;
@@ -108,13 +122,62 @@ const Band: React.FC<{
   const id = useId();
   const bandRef = useRef<HTMLDivElement>(null);
   const target = chosen ?? start;
+  const size = unit.entries.length;
+  const cyclic = unit.cyclic;
 
-  // The entry in the middle, or the one the band moves to by itself.
-  const [current, setCurrent] = useState(target);
+  // The length of the tape, and the place on it an endless band rests at.
+  const length = cyclic ? Math.ceil(TAPE / size) * size : size;
+  const middle = Math.floor(length / 2);
+
+  // The entry of the tape that lies at its top.
+  const first = useRef(0);
+
+  // The entry of the tape in the middle, or the one the band moves to by itself.
+  const [shown, setShown] = useState(target);
+  // The entry of the unit in the middle, or the one the band moves to by itself.
   const currentRef = useRef(target);
-  const show = (index: number) => {
-    currentRef.current = index;
-    setCurrent(index);
+
+  /** The entry of the tape at the given place, counted from the top. */
+  const entryAt = (place: number) => (cyclic ? around(first.current + place, length) : Math.min(Math.max(place, 0), size - 1));
+
+  /** Takes the entry at the given place of the tape as the one in the middle. */
+  const show = (place: number) => {
+    const entry = entryAt(place);
+    currentRef.current = entry % size;
+    setShown(entry);
+  };
+
+  /** The height of an entry, `0` without a layout. */
+  const entryHeight = (band: HTMLElement) => {
+    const tape = tapeOf(band);
+    return tape.length < 2 ? 0
+      : (tape[around(first.current - 1, tape.length)].offsetTop - tape[first.current].offsetTop) / (tape.length - 1);
+  };
+
+  /** Lays the entries of the tape below each other, starting with the first one. */
+  const arrange = (band: HTMLElement) => {
+    tapeOf(band).forEach((entry, index) => {
+      entry.style.order = String(around(index - first.current, length));
+    });
+  };
+
+  /** Lays the given number of entries from the top of the tape to its bottom, showing nothing of it. */
+  const turn = (band: HTMLElement, entries: number) => {
+    if (!cyclic || entries === 0) {
+      return;
+    }
+    const height = entryHeight(band);
+    first.current = around(first.current + entries, length);
+    arrange(band);
+    band.scrollTop -= entries * height;
+  };
+
+  /** Turns the tape of a band the user moves, before its middle reaches an end. */
+  const keepInside = (band: HTMLElement, height: number) => {
+    const place = Math.round(band.scrollTop / height);
+    if (place < EDGE || place > length - 1 - EDGE) {
+      turn(band, place - middle);
+    }
   };
 
   // Whether a finger moves the band: only then the browser itself lets it come to rest on an entry.
@@ -142,9 +205,16 @@ const Band: React.FC<{
     const free = goal.current === null;
     goal.current = null;
     setTouched(false);
+    const band = bandRef.current;
     if (free) {
       // A movement that is not the user's, e.g. by another size of the page, leaves the choice as it is.
       moveTo(choosing.current ? currentRef.current : target, true);
+    } else if (band !== null) {
+      // Arrived: the tape is as long to both sides again.
+      const height = entryHeight(band);
+      if (height > 0) {
+        turn(band, Math.round(band.scrollTop / height) - middle);
+      }
     }
     if (choosing.current) {
       choosing.current = false;
@@ -163,19 +233,53 @@ const Band: React.FC<{
     }
   };
 
-  const moveTo = (index: number, smooth: boolean) => {
+  /**
+   * Brings the given entry of the unit to the middle.
+   *
+   * @param direction Which way an endless band takes: down the tape (positive), up (negative), or
+   *        the shorter one (`0`).
+   */
+  const moveTo = (index: number, smooth: boolean, direction = 0) => {
     goal.current = index;
-    show(index);
     settleSoon();
     const band = bandRef.current;
-    if (band === null) {
+    const height = band === null ? 0 : entryHeight(band);
+    if (band === null || height === 0 || !smooth) {
+      // Placed without a way to go: the entry itself, in the middle of its tape.
+      first.current = cyclic ? around(index - middle, length) : 0;
+      currentRef.current = index;
+      setShown(index);
+      if (band !== null) {
+        arrange(band);
+        band.scrollTop = (cyclic ? middle : index) * entryHeight(band);
+      }
       return;
     }
-    const top = index * entryHeight(band);
+    let place = index;
+    if (cyclic) {
+      const from = band.scrollTop / height;
+      const near = Math.round(from);
+      // The shorter way, unless it leads more than a step against the asked direction.
+      let way = around(index - entryAt(near), size);
+      if (way > size / 2) {
+        way -= size;
+      }
+      if (direction > 0 && way < -1) {
+        way += size;
+      } else if (direction < 0 && way > 1) {
+        way -= size;
+      }
+      // The way lies in the middle of the tape.
+      const ahead = Math.round((from + near + way) / 2) - middle;
+      turn(band, ahead);
+      place = near + way - ahead;
+    }
+    show(place);
+    const top = place * height;
     if (Math.abs(band.scrollTop - top) <= EPSILON) {
       return;
     }
-    if (smooth && !prefersReducedMotion() && typeof band.scrollTo === 'function') {
+    if (!prefersReducedMotion() && typeof band.scrollTo === 'function') {
       band.scrollTo({ top, behavior: 'smooth' });
     } else {
       band.scrollTop = top;
@@ -183,12 +287,17 @@ const Band: React.FC<{
   };
 
   /** Moves the band on to the given entry, which is the choice once the band stands still. */
-  const stepTo = (index: number) => {
-    const next = Math.min(Math.max(index, 0), unit.entries.length - 1);
-    if (next !== currentRef.current) {
+  const goTo = (index: number, direction = 0) => {
+    if (index !== currentRef.current) {
       choosing.current = true;
-      moveTo(next, true);
+      moveTo(index, true, direction);
     }
+  };
+
+  /** Moves the band on by the given number of entries; an endless one goes around. */
+  const stepBy = (entries: number) => {
+    const next = currentRef.current + entries;
+    goTo(cyclic ? around(next, size) : Math.min(Math.max(next, 0), size - 1), Math.sign(entries));
   };
 
   const choose = (index: number) => {
@@ -203,17 +312,27 @@ const Band: React.FC<{
     choosing.current = true;
   };
 
+  /** Moves the band along with the user by the given distance (px). */
+  const scrollBy = (band: HTMLElement, distance: number) => {
+    release();
+    band.scrollTop += distance;
+    const height = entryHeight(band);
+    if (cyclic && height > 0) {
+      keepInside(band, height);
+    }
+  };
+
   // A chosen entry from outside moves the band; one the band itself has reported is in the middle.
-  const placed = useRef(false);
+  const placed = useRef<TimeUnit | null>(null);
   useLayoutEffect(() => {
-    const own = reported.current === target;
+    const own = reported.current === target && placed.current === unit;
     reported.current = null;
     if (!own) {
       choosing.current = false;
-      moveTo(target, placed.current);
+      moveTo(target, placed.current === unit);
     }
-    placed.current = true;
-  }, [target]);
+    placed.current = unit;
+  }, [target, unit]);
 
   // A band closed while it moves has been moved by the user all the same.
   useLayoutEffect(() => () => {
@@ -228,7 +347,10 @@ const Band: React.FC<{
     const band = bandRef.current;
     const height = band === null ? 0 : entryHeight(band);
     if (band !== null && height > 0 && goal.current === null) {
-      show(Math.min(Math.max(Math.round(band.scrollTop / height), 0), unit.entries.length - 1));
+      if (cyclic) {
+        keepInside(band, height);
+      }
+      show(Math.round(band.scrollTop / height));
       // The scrolling that goes on after the finger has left belongs to the same choice.
       choosing.current = choosing.current || held.current;
     }
@@ -245,10 +367,9 @@ const Band: React.FC<{
     const height = entryHeight(band);
     if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || Math.abs(event.deltaY) >= height) {
       // A notch of a wheel is one entry, however far the browser would scroll for it.
-      stepTo(currentRef.current + Math.sign(event.deltaY));
+      stepBy(Math.sign(event.deltaY));
     } else {
-      release();
-      band.scrollTop += event.deltaY;
+      scrollBy(band, event.deltaY);
       settleSoon();
     }
   };
@@ -274,6 +395,15 @@ const Band: React.FC<{
     settleSoon();
   };
 
+  /** The entry of the tape the given element belongs to, `null` for the band itself. */
+  const entryOf = (element: EventTarget): HTMLElement | null => {
+    let entry = element as HTMLElement | null;
+    while (entry !== null && entry.parentElement !== bandRef.current) {
+      entry = entry.parentElement;
+    }
+    return entry;
+  };
+
   // The click ending a drag is no choice of the entry under the pointer.
   const dragged = useRef(false);
 
@@ -284,24 +414,23 @@ const Band: React.FC<{
     if (band === null || event.pointerType !== 'mouse' || event.button !== 0) {
       return;
     }
-    const from = event.clientY;
-    const top = band.scrollTop;
+    let last = event.clientY;
     const end = () => {
       held.current = false;
       settleSoon();
     };
     startPointerDrag(event, {
       // The click of a press without a drag goes to the element capturing the pointer.
-      captureOn: (event.target as HTMLElement).closest<HTMLElement>('[role="option"]') ?? band,
+      captureOn: entryOf(event.target) ?? band,
       cursor: 'grabbing',
       onMove: move => {
-        if (!dragged.current && Math.abs(move.clientY - from) < entryHeight(band) / 2) {
+        if (!dragged.current && Math.abs(move.clientY - last) < entryHeight(band) / 2) {
           return;
         }
         dragged.current = true;
         held.current = true;
-        release();
-        band.scrollTop = top + from - move.clientY;
+        scrollBy(band, last - move.clientY);
+        last = move.clientY;
       },
       onEnd: end,
       onCancel: end,
@@ -309,28 +438,27 @@ const Band: React.FC<{
   };
 
   const handleClick = (event: React.MouseEvent) => {
-    const entry = (event.target as HTMLElement).closest<HTMLElement>('[role="option"]');
+    const entry = entryOf(event.target);
     if (bandRef.current === null || entry === null || dragged.current) {
       return;
     }
-    choose(entriesOf(bandRef.current).indexOf(entry));
+    choose(tapeOf(bandRef.current).indexOf(entry) % size);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) {
       return;
     }
-    const from = currentRef.current;
     switch (event.key) {
-      case 'ArrowUp': stepTo(from - 1); break;
-      case 'ArrowDown': stepTo(from + 1); break;
-      case 'PageUp': stepTo(from - unit.page); break;
-      case 'PageDown': stepTo(from + unit.page); break;
-      case 'Home': stepTo(0); break;
-      case 'End': stepTo(unit.entries.length - 1); break;
-      case ' ': choose(from); break;
+      case 'ArrowUp': stepBy(-1); break;
+      case 'ArrowDown': stepBy(1); break;
+      case 'PageUp': stepBy(-unit.page); break;
+      case 'PageDown': stepBy(unit.page); break;
+      case 'Home': goTo(0); break;
+      case 'End': goTo(size - 1); break;
+      case ' ': choose(currentRef.current); break;
       // Not handled here alone: around the band, Enter may finish the edit.
-      case 'Enter': choose(from); return;
+      case 'Enter': choose(currentRef.current); return;
       default: return;
     }
     event.preventDefault();
@@ -352,7 +480,7 @@ const Band: React.FC<{
       role="listbox"
       tabIndex={0}
       aria-label={label}
-      aria-activedescendant={entryId(current)}
+      aria-activedescendant={entryId(shown % size)}
       data-tl-state={touched ? 'touched' : undefined}
       onScroll={handleScroll}
       onTouchStart={handleTouchStart}
@@ -363,18 +491,23 @@ const Band: React.FC<{
       onKeyDown={handleKeyDown}
       onBlur={handleBlur}
     >
-      {unit.entries.map((entry, index) => (
-        <div
-          key={index}
-          id={entryId(index)}
-          className={'tl-time-bands__entry ' + (index === current && chosen !== null ? 'tl-type-body-strong' : 'tl-type-body')}
-          role="option"
-          aria-selected={index === chosen}
-          data-tl-state={index === current ? 'current cursor' : undefined}
-        >
-          {entry}
-        </div>
-      ))}
+      {Array.from({ length }, (_, entry) => {
+        const index = entry % size;
+        // The entries of the unit are the options; what repeats them only fills the tape.
+        const option = entry < size
+          ? { id: entryId(index), role: 'option', 'aria-selected': index === chosen }
+          : { 'aria-hidden': true };
+        return (
+          <div
+            key={entry}
+            className={'tl-time-bands__entry ' + (entry === shown && chosen !== null ? 'tl-type-body-strong' : 'tl-type-body')}
+            data-tl-state={entry === shown ? 'current cursor' : undefined}
+            {...option}
+          >
+            {unit.entries[index]}
+          </div>
+        );
+      })}
     </div>
   );
 };

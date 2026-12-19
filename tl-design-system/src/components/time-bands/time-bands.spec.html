@@ -465,9 +465,17 @@
   </section>
 </main>
 <script>
-  // Die Mitte zeigt den Eintrag data-tl-state~="current", wie ihn TimeBandsPart stellt.
-  for (const entry of document.querySelectorAll('.tl-time-bands__entry[data-tl-state~="current"]')) {
-    entry.parentElement.scrollTop = entry.offsetTop - entry.parentElement.firstElementChild.offsetTop;
+  // Wie TimeBandsPart: Ein endloses Band legt seine Einträge so untereinander (order), dass der Eintrag
+  // data-tl-state~="current" in der Mitte des Streifens liegt und auf den letzten Eintrag wieder der erste folgt. Das
+  // Band der Tageshälfte hat Enden. In der Anwendung wiederholt der Streifen seine Einträge, damit er weit rollt.
+  for (const band of document.querySelectorAll('.tl-time-bands__band')) {
+    const entries = Array.from(band.children);
+    const current = entries.findIndex(entry => entry.matches('[data-tl-state~="current"]'));
+    const first = entries.length > 2 ? current - Math.floor(entries.length / 2) : 0;
+    entries.forEach((entry, index) => {
+      entry.style.order = String((index - first + entries.length) % entries.length);
+    });
+    band.scrollTop = (current - first) * entries[0].offsetHeight;
   }
   const html = document.documentElement;
   document.getElementById('mode').addEventListener('change', (e) => html.setAttribute('data-tl-mode', e.target.checked ? 'dark' : 'light'));

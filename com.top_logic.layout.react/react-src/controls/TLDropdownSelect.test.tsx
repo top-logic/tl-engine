@@ -230,7 +230,9 @@ describe('a select accepting free entry', () => {
     open();
     type('Al');
     expect(rows()).toEqual(['Alpha', 'Alpine', 'Use "Al"']);
-    key('ArrowUp');
+    key('ArrowDown');
+    key('ArrowDown');
+    key('ArrowDown');
     expect(highlighted()).toBe('Use "Al"');
     act(() => (document.querySelector('.tl-select__list [data-tl-state="highlighted"]') as HTMLElement).click());
     await settle();
@@ -927,5 +929,109 @@ describe('a multi select that cannot be edited', () => {
     mountSelect({ multiSelect: true, value: [ALPHA], ...state });
     act(() => (document.getElementById(SELECT_ID) as HTMLElement).click());
     expect(document.querySelector('.tl-select__list')).toBeNull();
+  });
+});
+
+describe('the highlight of the open list', () => {
+  const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter => ({ value: letter, label: `Option ${letter}` }));
+  const MANY = { multiSelect: true, options: LETTERS };
+
+  function keyWith(name: string, modifiers: KeyboardEventInit): void {
+    act(() => {
+      search()!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...modifiers }));
+    });
+  }
+
+  function row(label: string): HTMLElement {
+    return [...document.querySelectorAll<HTMLElement>('.tl-select__list [role="option"]')]
+      .find(r => r.textContent === label)!;
+  }
+
+  function pointAt(label: string, clientX: number, clientY: number): void {
+    act(() => {
+      row(label).dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX, clientY }));
+    });
+  }
+
+  function markedRows(): string[] {
+    return [...document.querySelectorAll('.tl-select__list [role="option"][aria-selected="true"]')]
+      .map(r => r.textContent ?? '');
+  }
+
+  it('stops at the first and at the last option instead of wrapping around', () => {
+    mountSelect(MANY);
+    open();
+    key('ArrowDown');
+    expect(highlighted()).toBe('Option A');
+    key('ArrowUp');
+    expect(highlighted()).toBe('Option A');
+
+    key('End');
+    expect(highlighted()).toBe('Option Z');
+    key('ArrowDown');
+    expect(highlighted()).toBe('Option Z');
+    key('Home');
+    expect(highlighted()).toBe('Option A');
+  });
+
+  it('moves by a page with PageDown and PageUp, stopping at the ends', () => {
+    mountSelect(MANY);
+    open();
+    key('ArrowDown');
+    // The rows of the test DOM have no height: the page is the default of ten rows.
+    key('PageDown');
+    expect(highlighted()).toBe('Option K');
+    key('PageDown');
+    key('PageDown');
+    expect(highlighted()).toBe('Option Z');
+    key('PageUp');
+    expect(highlighted()).toBe('Option P');
+    key('PageUp');
+    key('PageUp');
+    expect(highlighted()).toBe('Option A');
+  });
+
+  it('marks the range a page key or End passes with Shift', () => {
+    mountSelect(MANY);
+    open();
+    key('End');
+    key('ArrowUp');
+    key('ArrowUp');
+    keyWith('End', { shiftKey: true });
+    expect(markedRows()).toEqual(['Option X', 'Option Y', 'Option Z']);
+    keyWith('PageUp', { shiftKey: true });
+    // The range shrinks back to where Shift was pressed and grows to the other side.
+    expect(markedRows().length).toBe(9);
+    expect(markedRows()[0]).toBe('Option P');
+    expect(markedRows()[8]).toBe('Option X');
+  });
+
+  it('leaves Home and End to the text of a field accepting free entry', () => {
+    mountSelect({ ...MANY, freeEntry: true });
+    open();
+    key('ArrowDown');
+    key('ArrowDown');
+    key('End');
+    expect(highlighted()).toBe('Option B');
+    key('Home');
+    expect(highlighted()).toBe('Option B');
+  });
+
+  it('follows the pointer when it is moved, not when the list is moved under it', () => {
+    mountSelect(MANY);
+    open();
+    // The pointer rests over an option while the list opens.
+    pointAt('Option E', 100, 100);
+    expect(highlighted()).toBeNull();
+
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(highlighted()).toBe('Option B');
+    // The list scrolled: another option arrives under the resting pointer.
+    pointAt('Option H', 100, 100);
+    expect(highlighted()).toBe('Option B');
+
+    pointAt('Option H', 100, 103);
+    expect(highlighted()).toBe('Option H');
   });
 });

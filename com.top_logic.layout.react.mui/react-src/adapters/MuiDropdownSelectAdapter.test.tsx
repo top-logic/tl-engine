@@ -1,7 +1,7 @@
 // The wire contract of TLDropdownSelect, checked against the MUI adapter.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { screen, cleanup, within } from '@testing-library/react';
+import { screen, cleanup, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ANCHORED_OVERLAY_ATTR, CMD_VALUE_CHANGED, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR, fieldLabel, replacePart } from 'tl-react-bridge';
 import { deDE } from '@mui/material/locale';
@@ -730,5 +730,43 @@ describe('A single-valued field in the MUI Autocomplete marks nothing', () => {
     const list = screen.getByRole('listbox');
     expect(within(list).getAllByRole('option').filter(row => row.getAttribute('aria-selected') === 'true')).toEqual([]);
     expect(screen.queryAllByRole('status').filter(line => line.textContent)).toEqual([]);
+  });
+});
+
+describe('The highlight of the list of the MUI Autocomplete', () => {
+  const MANY = { multiSelect: true, value: [], optionsLoaded: true, options: OPTIONS };
+
+  function highlighted(): string | null {
+    return screen.getByRole('listbox').querySelector('[role="option"].Mui-focused')?.textContent ?? null;
+  }
+
+  it('stops at the first and at the last option instead of wrapping around', async () => {
+    mountDropdown(MANY);
+    await openList();
+    await userEvent.keyboard('{ArrowDown}{ArrowUp}');
+    expect(highlighted()).toBe('Alpha');
+    await userEvent.keyboard('{End}');
+    expect(highlighted()).toBe('Gamma');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(highlighted()).toBe('Gamma');
+    await userEvent.keyboard('{Home}');
+    expect(highlighted()).toBe('Alpha');
+  });
+
+  it('follows the pointer when it is moved, not when the list is moved under it', async () => {
+    mountDropdown(MANY);
+    const list = await openList();
+    const gamma = within(list).getByRole('option', { name: 'Gamma' });
+    // The pointer rests over an option.
+    fireEvent.mouseMove(gamma, { clientX: 100, clientY: 100 });
+    await userEvent.keyboard('{ArrowDown}');
+    expect(highlighted()).toBe('Alpha');
+
+    // The list scrolled under the resting pointer.
+    fireEvent.mouseMove(gamma, { clientX: 100, clientY: 100 });
+    expect(highlighted()).toBe('Alpha');
+
+    fireEvent.mouseMove(gamma, { clientX: 100, clientY: 103 });
+    expect(highlighted()).toBe('Gamma');
   });
 });

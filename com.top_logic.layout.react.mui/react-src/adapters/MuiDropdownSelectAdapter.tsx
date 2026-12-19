@@ -1,6 +1,6 @@
 import {
   BACKGROUND_COMMAND, React, useTLCommand, useFieldLabelProps, fieldInputId, rootClassName, anchoredOverlayOf, useI18N, usePart,
-  OptionValues, labelMatches, optionTooltipProps, useListMarking, markGestureOf, isCompositionKey, ThemeIcon, ICON_CONFIRM,
+  OptionValues, labelMatches, optionTooltipProps, useListMarking, markGestureOf, usePointerMoved, isCompositionKey, ThemeIcon, ICON_CONFIRM,
 } from 'tl-react-bridge';
 import type { TLCellProps, ColorRole } from 'tl-react-bridge';
 import Autocomplete, { createFilterOptions } from '@mui/material/Autocomplete';
@@ -112,7 +112,9 @@ function sameOption(option: ListOption, value: ListOption | string): boolean {
  * option, Shift + click marks the range from the anchor to the clicked option, Shift + an arrow key
  * marks the range from the option highlighted when Shift was first pressed (going back unmarks what
  * that range had marked), Ctrl + Space toggles the mark of the highlighted option. Marking sends
- * nothing and keeps the list open and the typed text. The arrow keys alone move MUI's highlight; a
+ * nothing and keeps the list open and the typed text. The arrow keys, PageUp, PageDown, Home and End
+ * alone move MUI's highlight, which stops at the first and the last option (`disableListWrap`) and
+ * follows the pointer only when the pointer is moved (see usePointerMoved); a
  * plain click takes just the clicked option, the marks staying; once options have been marked, a
  * pick keeps the list open until it is closed, and taking options keeps the scroll position of the
  * list. A marked option is `aria-selected` with MUI's look of a selected option and a check mark
@@ -171,6 +173,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const [filterText, setFilterText] = useState('');
   // The option under MUI's highlight that can be marked, null for none.
   const cursorRef = useRef<string | null>(null);
+  const pointerMoved = usePointerMoved();
 
   // The options that can be marked, in the order of the list: those the typed text leaves, without
   // the chosen ones, which a single-line field lists as well.
@@ -391,6 +394,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
           onHighlightChange={handleHighlightChange}
           onKeyDown={handleKeyDown}
           disableCloseOnSelect={collecting || marking.count > 0}
+          disableListWrap
           freeSolo={freeEntry}
           clearOnBlur
           inputValue={freeEntry ? inputText ?? valueText : undefined}
@@ -402,11 +406,16 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
           isOptionEqualToValue={sameOption}
           getOptionLabel={option => (typeof option === 'string' ? option : option.entryText ?? option.label)}
           getOptionKey={option => (typeof option === 'string' ? option : option.value)}
-          renderOption={({ key, onClick, ...props }, option) => {
+          renderOption={({ key, onClick, onMouseMove, ...props }, option) => {
             const marked = marking.marked.has(option.value);
             return (
               <li key={key} {...props} {...(option.entryText === undefined ? optionTooltipProps(option) : {})}
                 aria-selected={marked || props['aria-selected']}
+                // MUI's highlight follows the pointer only when the pointer itself is moved, not when
+                // the list scrolls under it.
+                onMouseMove={event => {
+                  if (pointerMoved(event)) onMouseMove?.(event);
+                }}
                 onClick={event => {
                   const gesture = markGestureOf(event);
                   if (gesture !== null && markableKey(option) !== null) {

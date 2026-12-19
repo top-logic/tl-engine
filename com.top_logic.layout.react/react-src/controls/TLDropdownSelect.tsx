@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, useFocusAfterRemove, usePart, OptionValues, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
+import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
   isCompositionKey } from 'tl-react-bridge';
 import type { TLCellProps, DropdownSelectStateJson, ReorderItemProps, ReorderHandleProps, ColorRole, MarkGesture } from 'tl-react-bridge';
 import {
@@ -102,7 +102,7 @@ function OptionRow({
   highlighted,
   searchTerm,
   onSelect,
-  onMouseEnter,
+  onHover,
   id,
 }: {
   option: OptionDescriptor;
@@ -110,7 +110,7 @@ function OptionRow({
   highlighted: boolean;
   searchTerm: string;
   onSelect: (value: string, gesture: MarkGesture | null) => void;
-  onMouseEnter: () => void;
+  onHover: (e: React.MouseEvent) => void;
   id: string;
 }) {
   const handleClick = useCallback(
@@ -147,7 +147,7 @@ function OptionRow({
       className="tl-select__option"
       onMouseDown={handleMouseDown}
       onClick={handleClick}
-      onMouseEnter={onMouseEnter}
+      onMouseMove={onHover}
       {...optionTooltipProps(option)}
     >
       <OptionLabel option={option} label={labelContent} />
@@ -165,13 +165,13 @@ function EntryRow({
   label,
   highlighted,
   onActivate,
-  onMouseEnter,
+  onHover,
   id,
 }: {
   label: string;
   highlighted: boolean;
   onActivate: () => void;
-  onMouseEnter: () => void;
+  onHover: (e: React.MouseEvent) => void;
   id: string;
 }) {
   return (
@@ -182,7 +182,7 @@ function EntryRow({
       data-tl-state={highlighted ? 'highlighted' : undefined}
       className="tl-select__option"
       onClick={onActivate}
-      onMouseEnter={onMouseEnter}
+      onMouseMove={onHover}
     >
       <span>{label}</span>
     </div>
@@ -219,9 +219,12 @@ function EntryRow({
  * checked, and the listbox is `aria-multiselectable`. Ctrl or Cmd + click toggles the mark of an
  * option, keeping the list open and the search; Shift + click marks the listed options from the
  * anchor - the option toggled last or where the last range started, else the highlighted one - to
- * the clicked one. The arrow keys move the highlight only; with Shift they mark the range from where
- * the highlight stood when Shift was first pressed to where it is, and going back unmarks what that
- * range had marked. Ctrl + Space toggles the mark of the highlighted option, and so does Space
+ * the clicked one. The arrow keys, PageUp, PageDown, Home and End move the highlight only (see
+ * moveListCursor: it stops at the first and the last option, and Home and End stay with the text of
+ * a field accepting free entry); with Shift they mark the range from where the highlight stood when
+ * Shift was first pressed to where it is, and going back unmarks what that range had marked. The
+ * pointer takes the highlight when it is moved, not when the list scrolls under it (see
+ * usePointerMoved). Ctrl + Space toggles the mark of the highlighted option, and so does Space
  * alone in a list without a search field while no type-ahead is going on. The marks survive a change
  * of the search, so that the options of several searches are collected; a status line below the
  * list counts them, the ones filtered out included. Enter takes all marked options in the order of
@@ -309,6 +312,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  // The pointer takes the highlight only when it is moved itself, not when the list scrolls under it.
+  const pointerMoved = usePointerMoved();
   const [loadError, setLoadError] = useState(false);
 
   // Refs
@@ -623,20 +628,21 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
         return;
       }
 
+      // Home and End stay with the text of a field accepting free entry, where the text is the value.
+      if (isListCursorKey(e.key) && !(freeEntry && (e.key === 'Home' || e.key === 'End'))) {
+        e.preventDefault();
+        e.stopPropagation();
+        const list = dropdownRef.current?.querySelector<HTMLElement>('[role="listbox"]') ?? null;
+        const pageSize = listPageSize(list, list?.querySelector<HTMLElement>('[role="option"]') ?? null);
+        const next = moveListCursor(e.key, highlightedIndex, rowCount, pageSize);
+        setHighlightedIndex(next);
+        // The entry taking a typed text is no option and is never marked.
+        marking.move(filteredOptions[highlightedIndex]?.value ?? null, filteredOptions[next]?.value ?? null,
+          markable && e.shiftKey);
+        return;
+      }
+
       switch (e.key) {
-        case 'ArrowDown':
-        case 'ArrowUp': {
-          e.preventDefault();
-          e.stopPropagation();
-          const next = e.key === 'ArrowDown'
-            ? (highlightedIndex < rowCount - 1 ? highlightedIndex + 1 : 0)
-            : (highlightedIndex > 0 ? highlightedIndex - 1 : rowCount - 1);
-          setHighlightedIndex(next);
-          // The entry taking a typed text is no option and is never marked.
-          marking.move(filteredOptions[highlightedIndex]?.value ?? null, filteredOptions[next]?.value ?? null,
-            markable && e.shiftKey);
-          break;
-        }
         case ' ':
           // Ctrl + Space toggles the mark of the highlighted option; without a search field, where
           // Space types nothing, Space alone does (a Space within a type-ahead prefix is taken above).
@@ -692,6 +698,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     },
     [
       noFilter,
+      freeEntry,
       typeAhead,
       disabled,
       editable,
@@ -900,7 +907,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
               highlighted={idx === highlightedIndex}
               searchTerm={searchTerm}
               onSelect={handleOptionClick}
-              onMouseEnter={() => setHighlightedIndex(idx)}
+              onHover={(e) => { if (pointerMoved(e)) setHighlightedIndex(idx); }}
             />
           ))}
         {offerEntry && (
@@ -909,7 +916,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
             label={i18n['js.dropdownSelect.useText'].replace('{0}', entryText)}
             highlighted={highlightedIndex === entryIndex}
             onActivate={takeText}
-            onMouseEnter={() => setHighlightedIndex(entryIndex)}
+            onHover={(e) => { if (pointerMoved(e)) setHighlightedIndex(entryIndex); }}
           />
         )}
       </div>

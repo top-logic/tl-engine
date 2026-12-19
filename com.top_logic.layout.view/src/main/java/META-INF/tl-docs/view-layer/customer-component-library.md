@@ -333,7 +333,9 @@ answered, so that edits in quick succession do not undo each other; a refused ed
 of the server. The list of a multi-valued dropdown lets the user mark several options and take them
 together ([taking several options at once](doc:view-layer/forms#display-variants-of-input-fields));
 an adapter reproduces it with the hook `useListMarking` (the marks, the gestures `click` and `move`)
-and takes the marked options with one `add(options)`, as `MuiDropdownSelectAdapter` does. Any other
+and takes the marked options with one `add(options)`, as `MuiDropdownSelectAdapter` does. A list of
+its own moves its cursor by the rules of `moveListCursor` (no wrapping around, pages, Home and End) and
+lets the pointer take the cursor only when `usePointerMoved` says the pointer itself was moved. Any other
 control sending the whole value an edit leads to (the order of tiles, the columns of a grouping) gets
 the same from `usePendingValue(read)`.
 

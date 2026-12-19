@@ -227,10 +227,16 @@ stays in the list with a check mark, and a line at the end of the list counts th
 | click | takes the clicked option alone, as without marks; the marks stay |
 | Ctrl / Cmd + click, Ctrl + Space | toggles the mark of the option (Space alone in a dropdown without filter input) |
 | Shift + click | marks the range of the listed options from the anchor to the clicked one; the anchor is the option whose mark was toggled last (also when that removed the mark) or the start of the last range, without one the clicked option |
-| Shift + arrow key | moves the highlight and marks the range from where it stood when Shift was pressed; going back unmarks what the range marked |
+| arrow key, PageUp, PageDown, Home, End | moves the highlight by one option, by a page, to the first or the last option; the marks stay |
+| Shift + one of these keys | moves the highlight and marks the range from where it stood when Shift was pressed; going back unmarks what the range marked |
 | Enter | takes all marked options with one change of the value, in the order of the options; the list stays open |
 | Escape | drops the marks; once there are none, closes the list |
 | leaving the list (Tab, a click outside or on the field) | takes the marked options, then closes the list |
+
+The highlight stops at the first and at the last option instead of wrapping around, and the pointer
+takes it only when the pointer itself is moved, not when the list scrolls under it. In a dropdown
+accepting free entry, Home and End move the caret in the text instead. The client side of these rules
+is `moveListCursor` and `usePointerMoved` of `tl-react-bridge`.
 
 The marks survive a change of the filter text, so options of several searches are collected, and the
 count includes the marked options the filter hides. Marking needs no configuration: every

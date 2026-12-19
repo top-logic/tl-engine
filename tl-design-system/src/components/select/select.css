@@ -258,6 +258,20 @@
   background: var(--tl-surface-interactive-strong);
 }
 
+/* Markiert ist eine Option der Liste einer Mehrfachauswahl (aria-multiselectable), die der Nutzer zur gemeinsamen
+   Übernahme vorgemerkt hat (aria-selected): sie ist gewählt, ohne schon zum Wert zu gehören, und trägt darum
+   Markenton und Kante wie die Auswahl in Liste und Baum, dazu den Haken. Die Fläche gewinnt gegen die Hervorhebung,
+   deren Ring base.css weiter zeichnet: Tastaturposition und Markierung sind zugleich zu sehen. Zeigen hebt die
+   markierte Fläche eine Stufe. */
+.tl-select__list[aria-multiselectable="true"] > .tl-select__option[aria-selected="true"] {
+  background: var(--tl-surface-selected);
+  box-shadow: inset var(--tl-border-width-accent) 0 0 0 var(--tl-border-selected);
+}
+
+.tl-select__list[aria-multiselectable="true"] > .tl-select__option[aria-selected="true"]:hover {
+  background: var(--tl-surface-selected-hover);
+}
+
 /* Ein Vorschlag mit Icon und Beschreibung (Teil Listbox, z. B. die Objekte hinter „@“ im Chat): das Icon vor der
    Beschriftung in der Farbe der Icons, Beschriftung und Beschreibung untereinander in tl-select__option-text. Die Zeile
    wächst über --tl-size-row hinaus und hält oben und unten den Abstand --tl-space-2xs. Beide brechen um statt
@@ -288,7 +302,8 @@
 
 /* Die Wahl ist ein Haken am Zeilenende (aria-selected), unabhängig von der Hervorhebung. Die Liste
    einer Einfachauswahl führt alle Optionen, die gewählte mit Haken; die einer Mehrfachauswahl nur die
-   ungewählten, das Gewählte steht als Chip in der Wurzel, im kompakten Feld über der Liste. */
+   ungewählten, das Gewählte steht als Chip in der Wurzel, im kompakten Feld über der Liste, und den Haken
+   tragen dort die markierten Optionen. */
 .tl-select__option-check {
   flex: 0 0 auto;
   margin-inline-start: auto;

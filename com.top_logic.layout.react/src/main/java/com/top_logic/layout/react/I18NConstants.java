@@ -1313,6 +1313,12 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.dropdownSelect.useText")
 	public static ResKey JS_DROPDOWN_SELECT_USE_TEXT;
 
+	/**
+	 * @en {0} marked
+	 */
+	@CustomKey("js.dropdownSelect.marked")
+	public static ResKey JS_DROPDOWN_SELECT_MARKED;
+
 	// -- Color input client-side i18n keys --
 
 	/**

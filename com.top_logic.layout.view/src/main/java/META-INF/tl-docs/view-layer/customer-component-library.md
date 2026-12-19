@@ -1,5 +1,5 @@
 ---
-description: Read when the React UI must appear in a customer's own React component library - a theme from its design tokens, root wrappers, adapters for parts (replacePart) and for whole controls (replace) registered through tl-react-bridge, when to replace which, the state.proto state contract, and the Material UI module com.top_logic.layout.react.mui as the worked example.
+description: Read when the React UI must appear in a customer's own React component library - a theme from its design tokens, root wrappers, adapters for parts (replacePart) and for whole controls (replace) registered through tl-react-bridge, when to replace which, the state.proto state contract, the value of a choice adapter (useChoiceValue) and the marking of several options in its list (useListMarking), and the Material UI module com.top_logic.layout.react.mui as the worked example.
 order: 37
 ---
 
@@ -327,9 +327,15 @@ return <Slider id={controlId} value={typeof value === 'number' ? value : min} mi
 ```
 
 A field choosing from options (`DropdownSelectState`) takes its value and the ways to change it from
-`useChoiceValue()`: `value`, `press(option)`, `choose(options)`, `move(from, to)` and `enterText(text)`. An
-edit is shown at once, and the next one starts from it until the server has answered, so that edits in
-quick succession do not undo each other; a refused edit returns to the value of the server. Any other
+`useChoiceValue()`: `value`, `press(option)`, `choose(options)`, `add(options)`, `move(from, to)` and
+`enterText(text)`. An edit is shown at once, and the next one starts from it until the server has
+answered, so that edits in quick succession do not undo each other; a refused edit returns to the value
+of the server. The list of a multi-valued dropdown lets the user mark several options and take them
+together ([taking several options at once](doc:view-layer/forms#display-variants-of-input-fields));
+an adapter reproduces it with the hook `useListMarking` (the marks, the gestures `click` and `move`)
+and takes the marked options with one `add(options)`, as `MuiDropdownSelectAdapter` does. A list of
+its own moves its cursor by the rules of `moveListCursor` (no wrapping around, pages, Home and End) and
+lets the pointer take the cursor only when `usePointerMoved` says the pointer itself was moved. Any other
 control sending the whole value an edit leads to (the order of tiles, the columns of a grouping) gets
 the same from `usePendingValue(read)`.
 

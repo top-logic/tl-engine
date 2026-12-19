@@ -18,14 +18,15 @@ import com.top_logic.table.FilterState;
  * @param primary
  *        The primary bound (and the only bound for unary operators).
  * @param secondary
- *        The secondary bound, used only by {@link ComparisonOperator#BETWEEN}.
+ *        The secondary bound, used only by {@link ComparisonOperator#BETWEEN}. Such a range may leave
+ *        out either bound, {@code null} then being no limit on that side.
  */
 public record RangeFilterState<V>(ComparisonOperator operator, V primary, V secondary) implements FilterState {
 
 	@Override
 	public boolean isEmpty() {
-		return operator == null || primary == null
-			|| (operator == ComparisonOperator.BETWEEN && secondary == null);
+		return operator == null
+			|| (primary == null && (operator != ComparisonOperator.BETWEEN || secondary == null));
 	}
 
 	/**
@@ -37,6 +38,11 @@ public record RangeFilterState<V>(ComparisonOperator operator, V primary, V seco
 
 	/**
 	 * A {@link ComparisonOperator#BETWEEN} {@link RangeFilterState}.
+	 *
+	 * @param lower
+	 *        The lower bound, {@code null} for no lower limit.
+	 * @param upper
+	 *        The upper bound, {@code null} for no upper limit.
 	 */
 	public static <V> RangeFilterState<V> between(V lower, V upper) {
 		return new RangeFilterState<>(ComparisonOperator.BETWEEN, lower, upper);

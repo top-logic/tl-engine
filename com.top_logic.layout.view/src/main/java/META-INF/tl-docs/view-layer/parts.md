@@ -1,5 +1,5 @@
 ---
-description: Read when a component library is to draw the atomic elements of the React UI - buttons, menu triggers, disclosure toggles, checkboxes, text inputs, read-only values, chips, badges, dividers, skeletons (placeholders of loading content), progress bars, spinners, the list of suggestions under a text field (Listbox), the copy button, the frame of a card (Card) - or when a control draws one of them. Covers the part registry of tl-react-bridge (registerPart, replacePart, usePart, PartProps), the list of parts and where they are drawn, a part adapter, and adding a part.
+description: Read when a component library is to draw the atomic elements of the React UI - buttons, menu triggers, disclosure toggles, checkboxes, text inputs, read-only values, chips, badges, dividers, skeletons (placeholders of loading content), progress bars, spinners, the list of suggestions under a text field (Listbox), the copy button, the days of a month (MonthGrid), the scrolling bands of a time of day (TimeBands), the frame of a card (Card) - or when a control draws one of them. Covers the part registry of tl-react-bridge (registerPart, replacePart, usePart, PartProps), the list of parts and where they are drawn, a part adapter, and adding a part.
 order: 38
 ---
 
@@ -49,10 +49,10 @@ All names and props are typed: `replacePart('Checkbox', C)` accepts only a compo
 | Part | Props | What it is | Drawn by |
 |---|---|---|---|
 | `Button` | `ButtonPartProps` | a button, an icon-only button, a toggle (`checked`), an entry of a menu (appearance `menu-item`), a link drawn as a button (`href`); a `badge` (the state of a badge) after the label or over the corner of the icon of an icon-only button, drawn with the part `Badge` and part of the accessible name (`buttonPartAttributes`) | `TLButton` and `TLToggleButton` (also as buttons of a toolbar and entries of a menu), the action buttons of panels, drawers, tables, alerts, snackbars, form fields, dropdowns, file chips, the tiles of an image field and the calendar, the clear button of a text input, the drag handles of the chosen values of a dropdown and of the column selection |
-| `MenuTrigger` | `MenuTriggerPartProps` | the button opening a menu or another surface anchored to it, with its chevron or an icon alone (`small` like `Button`); `haspopup` names the kind of surface for `aria-haspopup` (`menu` unless given; `listbox`, `tree`, `grid`, `dialog`) | the menu of a toolbar, a menu region |
+| `MenuTrigger` | `MenuTriggerPartProps` | the button opening a menu or another surface anchored to it, with its chevron or an icon alone (`small` like `Button`); `haspopup` names the kind of surface for `aria-haspopup` (`menu` unless given; `listbox`, `tree`, `grid`, `dialog`) | the menu of a toolbar, a menu region, the button of a date field (`TLDatePicker`) opening its popover |
 | `DisclosureToggle` | `DisclosureTogglePartProps` | the chevron showing or hiding content below it or toward the end of the line | form groups, nodes of a tree, rows of a tree table, the sidebar |
 | `Checkbox` | `CheckboxPartProps` | a box that is ticked, or a switch; a ticked or indeterminate box filled, or `outlined` (mark and border without the fill) | `TLCheckbox`, choice groups, the selection column of a table (outlined in a tree table selecting subtrees, see [selecting subtrees](doc:view-layer/tree-tables#selecting-subtrees)), the column selection |
-| `TextInput` | `TextInputPartProps` | a text box, single-line (text, password, number, search, …) with optional icon, end action and suffix (the unit of a number), or multi-line; a combobox (`role`) when it offers suggestions | `TLTextInput`, `TLPasswordInput`, `TLNumberInput`, the search field (`SearchField`) of a table and of its column selection, the name of a filter to save, the filters of a dropdown and of the icon and color popups |
+| `TextInput` | `TextInputPartProps` | a text box, single-line (text, password, number, search, …) with optional icon, end action (or two side by side) and suffix (the unit of a number), or multi-line; a combobox (`role`) when it offers suggestions | `TLTextInput`, `TLPasswordInput`, `TLNumberInput`, `TLDatePicker`, the search field (`SearchField`) of a table and of its column selection, the name of a filter to save, the filters of a dropdown and of the icon and color popups |
 | `FieldValue` | `FieldValuePartProps` | the one read-only value, as text or link, with an optional suffix (the unit of a number), a value of a color role as a pill (part `Chip`) within it; a multi-line value, optionally preformatted, with an optional action beside it | every text, password, number, select, date and slider field that is not editable; the chosen values of a choice field (`OptionValues`); the object in a table cell (`TLResourceCell`); a text shown as a link opening an address (`TLLink`) |
 | `Chip` | `ChipPartProps` | a compact value: with a color role, a toggle, removable, reorderable by a handle, or running an action | the toggles of `TLOptionChips`, the chosen values of a dropdown, the named filters of a table, the files of a file chip field, the options of a color role in a list, read-only values of a color role (inside `FieldValue`), texts drawn as a pill |
 | `Badge` | `BadgePartProps` | a small marker carrying a count or a short text (`content`), or a dot without content (`dot`), in a color role (`colorRole`: `brand`, `error`, `warning`, `success`, `info`); with a `label` it is an image named by that label (`role="img"`, `aria-label`), without one its content is text of the element around it; `badgePartProps` derives the props from the state of a badge, `badgeName` and `labelWithBadge` the names (a badge over the corner of an icon or an avatar is hidden, the element is named by its label and the badge) | the badges of buttons and menu entries, tabs, avatars, the entries of the sidebar and the bottom bar (see [Badges](doc:view-layer/badges)), the counts of a column and of a row of a `<data-grid>`, the badge after the lines of an entry of a data list (`TLDataList`, `<trailing display="badge">`), the sort priority and the group level in the header of a table and the group level at the group toggle of the column selection (only while a table is sorted or grouped by several columns) |
@@ -63,6 +63,8 @@ All names and props are typed: `replacePart('Checkbox', C)` accepts only a compo
 | `Spinner` | `SpinnerPartProps` | a turning ring: small in place of an icon, or a busy indicator of its own | the icon popup loading its icons |
 | `Listbox` | `ListboxPartProps` | a list of entries floating at an anchor element, one of them active, from which the user picks one; an entry may carry an icon before its label and a description as a quiet second line, its accessible description; it never takes the focus, the element controlling it names the active entry by `aria-activedescendant` | the suggestions under a text field offering them (`TLTextInput`, see `useSuggestions` of `tl-react-bridge`), the "@" suggestions of the chat's input |
 | `CopyButton` | `CopyButtonPartProps` | a small button copying a text to the clipboard, showing a check mark for a moment after the copy and announcing it (`role="status"`), a warning and the failure label where the text cannot be copied; the copy is `useCopyToClipboard` of `tl-react-bridge`: the clipboard API in a secure context, the copy command of the document otherwise or where the API refuses | the read-only value of a preformatted multi-line text (`TLTextInput`, as `action` of `FieldValue`) |
+| `MonthGrid` | `MonthGridPartProps` | the days of one month as buttons in a grid with one tab stop, named in the given language, each week starting at the given day; today and marked days are drawn apart, a selected day is `aria-pressed`; with `onShowMonth` it has buttons to the previous and the next month and the keyboard leads there too (PageUp, PageDown, an arrow beyond the days shown), with `onSelectMonth` the name of the month is a button | the months of the year view of the calendar (`TLCalendar`), the popover of a date field (`TLDatePicker`) |
+| `TimeBands` | `TimeBandsPartProps` | a time of day chosen without typing: one scrolling band (`listbox`, one tab stop) each for the hours, the minutes and, with `seconds`, the seconds, on a 12-hour clock (`hourCycle` `h12`) also for the halves of the day; the chosen entry stands in the middle between its neighbors, and a band of numbers has no end (59 is followed by 00); moved by the wheel, by dragging and by the keyboard, it reports the entry it comes to rest on - left or taken away while moving, the one it is moving to -, a click on an entry at once; without a time it stands at `start` | the popover of a field editing a time of day (`TLDatePicker`) |
 | `Card` | `CardPartProps` | the frame of a card around its content (`children`): its surface - which an implementation may take from the `level` the card lies on -, its border or, `elevated`, its shadow, and its corners; the TopLogic drawing has no shadow and draws an elevated card like any other | a panel drawn as a card (`TLPanel`, `<panel appearance="card">` and `"elevated-card"`): title bar, body and button bar are the content |
 
 A part may draw another part through `usePart`: the `FieldValue` of a color role holds a `Chip`, a
@@ -72,8 +74,8 @@ and its collapse toggle with the `DisclosureToggle`, the `TextInput` takes a `Bu
 end action, a multi-line `FieldValue` an action at its top end (the `CopyButton`), in a column of
 its own so that it covers no line, and the `Button` draws its badge with the `Badge` - through
 `StateBadge` of `tl-react-bridge`, which looks the part up only where a badge is drawn and derives
-its props from the state of the badge (`badgePartProps`). A replacement of the inner part then appears inside the outer
-one, whichever of them is replaced.
+its props from the state of the badge (`badgePartProps`). The `MonthGrid` draws
+the buttons to the neighboring months with the `Button`. A replacement of the inner part then appears inside the outer one, whichever of them is replaced.
 
 The shared component `OptionValues` of `tl-react-bridge` shows the chosen values of a choice field
 that is not editable with the part `FieldValue`; a replacement of a choice control uses it to show
@@ -157,10 +159,11 @@ What an adapter has to keep:
   `buttonLinkAttributes(props)` those of the anchor of a link. `MuiButtonAdapter.tsx` spreads both.
   A `busy` button is not `disabled`: it keeps the focus, and the implementation drops its press.
 
-The MUI adapter of every part is in `com.top_logic.layout.react.mui/react-src/adapters/` with its
-test; tests mounting the TopLogic controls with the MUI parts (`checkboxes.test.tsx`,
-`chips.test.tsx`, `inline-buttons.test.tsx`, …) check that one replacement reaches every place
-the part is drawn.
+The MUI adapters of the parts are in `com.top_logic.layout.react.mui/react-src/adapters/`, each with its
+test. `MonthGrid` and `TimeBands` take the look of the library through the design tokens derived from
+its theme, the `MonthGrid` also through the part `Button` it draws; a library replaces them as a whole with `replacePart` like any other part. Tests mounting the TopLogic controls with the
+MUI parts (`checkboxes.test.tsx`, `chips.test.tsx`, `inline-buttons.test.tsx`, …) check that one
+replacement reaches every place the part is drawn.
 
 ## Drawing a part in a control
 
@@ -242,7 +245,8 @@ elements whatever prop changes, so that the content keeps its state (`MuiCardAda
 2. Write the TopLogic drawing (e.g. `react-src/controls/chip/ChipPart.tsx`) and register it in
    `react-src/controls-entry.ts` with `registerPart`.
 3. Draw the atom through `usePart` in every control and composition that shows it.
-4. Write the adapter of each library module: in `com.top_logic.layout.react.mui`, an
+4. Where the library has a counterpart of its own for the part, write the adapter of the library
+   module: in `com.top_logic.layout.react.mui`, an
    `adapters/Mui<Part>Adapter.tsx`, its entry in `PART_ADAPTERS` of `react-src/install.ts`, which
    adds the name to `COMPONENT_NAMES`.
 5. Test the adapter (`Mui<Part>Adapter.test.tsx`: the props drawn as the interface states) and the

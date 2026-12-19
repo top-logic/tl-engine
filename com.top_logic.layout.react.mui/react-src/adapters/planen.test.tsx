@@ -21,6 +21,7 @@ import TLDashboard from '../../../com.top_logic.layout.react/react-src/controls/
 import TLDataGrid from '../../../com.top_logic.layout.react/react-src/controls/TLDataGrid';
 import TLCalendar from '../../../com.top_logic.layout.react/react-src/controls/TLCalendar';
 import TLWindow from '../../../com.top_logic.layout.react/react-src/controls/TLWindow';
+import MonthGridPart from '../../../com.top_logic.layout.react/react-src/controls/calendar/MonthGridPart';
 import BadgePart from '../../../com.top_logic.layout.react/react-src/controls/chip/BadgePart';
 import { useRovingFocus } from '../../../com.top_logic.layout.react/react-src/controls/useRovingFocus';
 import MuiMenuTriggerAdapter from './MuiMenuTriggerAdapter';
@@ -45,6 +46,8 @@ replacePart('Skeleton', MuiSkeletonAdapter);
 // The counter of a column of a data grid is the part Badge; its TopLogic drawing is the badge of the design system (tl-badge),
 // which the grid's test asks for.
 replacePart('Badge', BadgePart);
+// The months of the year view are drawn by the part MonthGrid, also under Material UI.
+replacePart('MonthGrid', MonthGridPart);
 
 /** A resize observer that never reports: jsdom lays nothing out. */
 class NoResizeObserver {

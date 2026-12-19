@@ -872,13 +872,13 @@
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
-/* Werkzeuge der Eingabe nur bei Bedarf: was nur Werkzeug ist (Leeren, Pfeil, Öffner, Kalender), nimmt dem Wert in
+/* Werkzeuge der Eingabe nur bei Bedarf: was nur Werkzeug ist (Leeren, Pfeil, Öffner), nimmt dem Wert in
    der Zelle keinen Platz. In Ruhe hat der Wert die Breite der Zelle, beim Zeigen auf die Zelle, bei Fokus in ihr und
    bei offenem Popup stehen die Werkzeuge am Ende des Felds; der Anfang des Werts bleibt, wo er ist. Verborgen heißt
    Breite 0, nicht display: none: mit Tab bleibt jeder Knopf erreichbar und erscheint mit dem Fokus. Der negative Rand
    nimmt den gap der Reihe zurück. Dasselbe Muster wie der Trichter am Spaltenkopf (oben), im Material-Rahmen
-   MuiFormFieldAdapter. Der Kalenderknopf steht allein: ein unbekanntes Pseudo-Element verwirft die Selektorliste. */
-.tl-table__cell:not(:hover, :focus-within, :has(.tl-field[aria-expanded="true"])) :is(.tl-field-group > .tl-button, .tl-select__controls, .tl-compact-field[data-tl-state~="edit"] > .tl-compact-field__opener) {
+   MuiFormFieldAdapter. */
+.tl-table__cell:not(:hover, :focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"])) :is(.tl-field-group > .tl-button, .tl-select__controls, .tl-compact-field[data-tl-state~="edit"] > .tl-compact-field__opener) {
   width: 0;
   min-width: 0;
   padding-inline: 0;
@@ -887,13 +887,7 @@
   overflow: hidden;
 }
 
-.tl-table__cell:not(:hover, :focus-within, :has(.tl-field[aria-expanded="true"])) .tl-field::-webkit-calendar-picker-indicator {
-  width: 0;
-  padding-inline: 0;
-  margin-inline: 0;
-}
-
-.tl-table__cell:not(:hover, :focus-within, :has(.tl-field[aria-expanded="true"])) :is(.tl-field-group > .tl-field, .tl-select, .tl-compact-field[data-tl-state~="edit"]) {
+.tl-table__cell:not(:hover, :focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"])) :is(.tl-field-group > .tl-field, .tl-select, .tl-compact-field[data-tl-state~="edit"]) {
   padding-inline-end: calc(var(--tl-space-control-x) - var(--tl-space-2xs));
 }
 
@@ -903,31 +897,6 @@
   .tl-table__cell:not(:focus-within) :is(.tl-field-group > .tl-button, .tl-select__controls, .tl-compact-field__opener) {
     pointer-events: none;
   }
-}
-
-/* Datum und Uhrzeit: in einer Datumsspalte (110 px) lässt der Wert von der Breite des Felds nur so viel übrig, wie das
-   Icon des Kalenderknopfs breit ist. Darum stehen seine Abschnitte ohne den Innenabstand des Browsers, und der
-   Kalenderknopf ist so breit wie sein Icon und steht am Rahmen. Für einen zweiten Knopf ist kein Platz: in der Zelle
-   leeren die Entf-Taste in den Abschnitten und das Löschen im Kalender des Browsers. */
-.tl-table__cell .tl-field:is([type="date"], [type="datetime-local"], [type="time"]) {
-  padding-inline-end: var(--tl-border-width-sm);
-}
-
-.tl-table__cell .tl-field::-webkit-calendar-picker-indicator {
-  width: var(--tl-size-icon-sm);
-  padding-inline: 0;
-  margin-inline: 0;
-}
-
-.tl-table__cell .tl-field::-webkit-datetime-edit-day-field { padding-inline: 0; }
-.tl-table__cell .tl-field::-webkit-datetime-edit-month-field { padding-inline: 0; }
-.tl-table__cell .tl-field::-webkit-datetime-edit-year-field { padding-inline: 0; }
-.tl-table__cell .tl-field::-webkit-datetime-edit-hour-field { padding-inline: 0; }
-.tl-table__cell .tl-field::-webkit-datetime-edit-minute-field { padding-inline: 0; }
-.tl-table__cell .tl-field::-webkit-datetime-edit-second-field { padding-inline: 0; }
-
-.tl-table__cell .tl-field-group > .tl-field:is([type="date"], [type="datetime-local"], [type="time"]) ~ .tl-button {
-  display: none;
 }
 
 /* Ein Feld, in das man schreiben kann: Fläche und Rahmen in border-control. Ein Feld mit disabled, readonly oder

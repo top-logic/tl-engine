@@ -169,6 +169,7 @@ const MODIFIERS = {
   'tl-steps': new Set(['vertical']), // Erledigt: data-tl-state; aktuell: aria-current.
   'tl-job-status': new Set([]),
   'tl-calendar': new Set([]), // Heute, arbeitsfrei, anderer Monat, Termintag, Vorschau, gewählt: Attribute; Kategorie: data-tl-role.
+  'tl-time-bands': new Set([]), // Gewählt: aria-selected; leer, unter dem Finger, in der Mitte: data-tl-state.
   'tl-data-grid': new Set([]), // Gewählt: aria-selected am tl-item; Ziehen und Ablegen: data-tl-state (drag.css).
   'tl-dashboard': new Set([]), // Bearbeiten: data-tl-state~="edit"; Aktion deaktiviert: disabled/aria-disabled am Knopf.
   'tl-value-list': new Set(['block']), // Untereinander statt in einer Zeile: eine Form, kein Zustand.
@@ -179,8 +180,6 @@ const MODIFIERS = {
   'tl-chart': new Set([]),
   // Blöcke ohne Modifier — der leere Eintrag ist die Entscheidung „keine“ (Punkt 11a: jeder Block braucht einen Eintrag).
   'tl-copy-button': new Set([]), // field.css
-  'tl-field-hint': new Set([]), // field.css
-  'tl-field-hint-host': new Set([]), // field.css
   'tl-field-value-group': new Set([]), // field.css
   'tl-drag-image': new Set([]), // drag.css
   'tl-drag-shield': new Set([]), // drag.css

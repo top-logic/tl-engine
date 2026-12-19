@@ -635,6 +635,24 @@ public class TestDefaultTableView extends TestCase {
 		assertEquals("restored sort re-applied to rows", List.of("Bob", "Charlie", "alice"), names(view2));
 	}
 
+	/**
+	 * Only the width of a resized column is stored, any other column follows its default width.
+	 */
+	public void testStoresWidthsOfResizedColumnsOnly() {
+		ViewStateStore store = new MapViewStateStore();
+		TableId id = new TableId("t-widths");
+
+		TableView<Person> view = newView(store, id);
+		view.sort(SortSpec.ascending("name"));
+		assertEquals(Map.of(), store.load(id, FilterCodec.NONE).getWidths());
+
+		view.resizeColumn("name", 222);
+		assertEquals(Map.of("name", 222), store.load(id, FilterCodec.NONE).getWidths());
+
+		view.resetToDefaults();
+		assertEquals(Map.of(), store.load(id, FilterCodec.NONE).getWidths());
+	}
+
 	public void testRestoreDropsStaleAndAppendsNewColumns() {
 		ViewStateStore store = new MapViewStateStore();
 		TableId id = new TableId("t2");

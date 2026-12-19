@@ -52,12 +52,7 @@ public class TestDependencyReportModule {
 	@Test
 	public void testBuiltLast() throws Exception {
 		Map<String, Model> modules = readModules();
-		Model report = modules.get(REPORT_MODULE);
-		assertNotNull("The module is not part of the build.", report);
-		Profile profile = report.getProfiles().stream()
-			.filter(candidate -> REPORT_PROFILE.equals(candidate.getId()))
-			.findFirst()
-			.orElseThrow();
+		Profile profile = reportProfile(modules);
 
 		Set<String> missing = new TreeSet<>(modules.keySet());
 		missing.remove(REPORT_MODULE);
@@ -77,6 +72,34 @@ public class TestDependencyReportModule {
 		}
 		assertEquals("Add a dependency on each of these modules to the profile '" + REPORT_PROFILE + "' of '"
 			+ REPORT_MODULE + "'.", Set.of(), missing);
+	}
+
+	/**
+	 * Each module the profile of the report module depends on is part of the build.
+	 *
+	 * <p>
+	 * Otherwise, the release fails, because Maven cannot resolve the dependency on a module that is
+	 * not built.
+	 * </p>
+	 */
+	@Test
+	public void testNoUnknownModules() throws Exception {
+		Map<String, Model> modules = readModules();
+		Profile profile = reportProfile(modules);
+
+		Set<String> unknown = new TreeSet<>(dependencies(profile));
+		unknown.removeAll(modules.keySet());
+		assertEquals("Remove the dependencies on these modules from the profile '" + REPORT_PROFILE + "' of '"
+			+ REPORT_MODULE + "', they are not part of the build.", Set.of(), unknown);
+	}
+
+	private static Profile reportProfile(Map<String, Model> modules) {
+		Model report = modules.get(REPORT_MODULE);
+		assertNotNull("The module is not part of the build.", report);
+		return report.getProfiles().stream()
+			.filter(candidate -> REPORT_PROFILE.equals(candidate.getId()))
+			.findFirst()
+			.orElseThrow();
 	}
 
 	/**

@@ -276,6 +276,31 @@ describe('the wheel', () => {
     expect(reported).toEqual([time(12, 30)]);
   });
 
+  it('goes on from the entry the band is on its way to, not from where the band is', () => {
+    // A scroll that takes its time: the band stays where it is while it is asked to move.
+    Element.prototype.scrollTo = function scrollTo(this: Element, options?: ScrollToOptions | number) {
+      scrolled.push(options as ScrollToOptions);
+    };
+    draw(time(14, 30));
+
+    wheel('Minutes', 120);
+    expect(shown('Minutes')[2]).toBe('30');
+    wheel('Minutes', 120);
+    // The second notch starts where the first one led to.
+    expect(shown('Minutes')[2]).toBe('31');
+    expect(middle()).toEqual(['14', '32']);
+
+    // A small step in between loses none of the notches.
+    wheel('Minutes', 8);
+    expect(shown('Minutes')[2]).toBe('32');
+    expect(band('Minutes').scrollTop % ENTRY_HEIGHT).toBe(8);
+    act(() => band('Minutes').dispatchEvent(new Event('scroll')) as unknown as void);
+    expect(middle()).toEqual(['14', '32']);
+
+    rest();
+    expect(reported).toEqual([time(14, 32)]);
+  });
+
   it('goes on behind the last entry with the first one, and leaves zooming to the browser', () => {
     draw(time(23, 59));
 

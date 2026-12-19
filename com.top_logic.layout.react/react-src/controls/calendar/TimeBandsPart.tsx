@@ -170,6 +170,9 @@ const Band: React.FC<{
     first.current = around(first.current + entries, length);
     arrange(band);
     band.scrollTop -= entries * height;
+    if (goalTop.current !== null) {
+      goalTop.current -= entries * height;
+    }
   };
 
   /** Turns the tape of a band the user moves, before its middle reaches an end. */
@@ -185,6 +188,8 @@ const Band: React.FC<{
 
   // The entry the band moves to by itself, `null` while the user moves it freely.
   const goal = useRef<number | null>(null);
+  // How far the band is scrolled once it has arrived there, `null` while the user moves it freely.
+  const goalTop = useRef<number | null>(null);
   // Whether the entry the band comes to rest on is a choice of the user.
   const choosing = useRef(false);
   // Whether the user holds the band: it does not come to rest meanwhile.
@@ -204,6 +209,7 @@ const Band: React.FC<{
     clearTimeout(timer.current);
     const free = goal.current === null;
     goal.current = null;
+    goalTop.current = null;
     setTouched(false);
     const band = bandRef.current;
     if (free) {
@@ -249,6 +255,7 @@ const Band: React.FC<{
       first.current = cyclic ? around(index - middle, length) : 0;
       currentRef.current = index;
       setShown(index);
+      goalTop.current = null;
       if (band !== null) {
         arrange(band);
         band.scrollTop = (cyclic ? middle : index) * entryHeight(band);
@@ -276,6 +283,7 @@ const Band: React.FC<{
     }
     show(place);
     const top = place * height;
+    goalTop.current = top;
     if (Math.abs(band.scrollTop - top) <= EPSILON) {
       return;
     }
@@ -286,10 +294,25 @@ const Band: React.FC<{
     }
   };
 
+  /**
+   * Puts a band that is on its way to an entry there at once.
+   *
+   * <p>Whatever moves the band on starts from the entry it was sent to, not from where it happens to
+   * be: a quick row of steps neither falls behind, each one starting the movement anew, nor loses the
+   * steps not yet shown.</p>
+   */
+  const arrive = () => {
+    const band = bandRef.current;
+    if (band !== null && goal.current !== null && goalTop.current !== null) {
+      band.scrollTop = goalTop.current;
+    }
+  };
+
   /** Moves the band on to the given entry, which is the choice once the band stands still. */
   const goTo = (index: number, direction = 0) => {
     if (index !== currentRef.current) {
       choosing.current = true;
+      arrive();
       moveTo(index, true, direction);
     }
   };
@@ -309,6 +332,7 @@ const Band: React.FC<{
   /** Lets the user move the band freely. */
   const release = () => {
     goal.current = null;
+    goalTop.current = null;
     choosing.current = true;
   };
 
@@ -369,6 +393,7 @@ const Band: React.FC<{
       // A notch of a wheel is one entry, however far the browser would scroll for it.
       stepBy(Math.sign(event.deltaY));
     } else {
+      arrive();
       scrollBy(band, event.deltaY);
       settleSoon();
     }
@@ -387,6 +412,7 @@ const Band: React.FC<{
   const handleTouchStart = () => {
     held.current = true;
     goal.current = null;
+    goalTop.current = null;
     clearTimeout(timer.current);
     setTouched(true);
   };

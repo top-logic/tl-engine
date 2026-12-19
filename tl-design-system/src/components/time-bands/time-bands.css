@@ -37,7 +37,9 @@
 /* Die Einträge liegen in der Reihenfolge untereinander, die TimeBandsPart ihnen gibt (order): So legt es die Einträge
    eines endlosen Bandes von einem Ende an das andere. Der Innenabstand von zwei Einträgen bringt bei einem Band mit Enden
    auch den ersten und den letzten Eintrag in die Mitte. Die Maske blendet das Band zu seinen Rändern hin aus; ihre Farbe
-   zählt nicht, nur ihre Deckung. Das Rollen am Ende läuft nicht in das Popover weiter. */
+   zählt nicht, nur ihre Deckung. Das Rollen am Ende läuft nicht in das Popover weiter. Das Band verankert seine
+   Rollposition nicht an einem Eintrag (overflow-anchor): Das Umlegen der Einträge gleicht TimeBandsPart selbst aus, der
+   Browser würde es ein zweites Mal ausgleichen. */
 .tl-time-bands__band {
   position: relative;
   display: flex;
@@ -50,6 +52,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none;
   scrollbar-width: none;
   mask-image: linear-gradient(to bottom, transparent, var(--tl-surface-base) calc(2 * var(--tl-size-control)),
     var(--tl-surface-base) calc(3 * var(--tl-size-control)), transparent);

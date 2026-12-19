@@ -272,3 +272,13 @@ round trip.
   so that its updates are consistent with the display.
 - **A control the client never received cannot be addressed.** IDs are known to the client only
   through serialization; a control created but not put into any rendered state is not registered.
+- **Do not dispose a subtree from inside the notification of a channel its controls listen to.**
+  `ViewChannel.set()` notifies a snapshot of its listeners. A control that rebuilds its children in
+  a value listener and calls `cleanupTree()` on the old subtree at once lets the disposed children
+  still run their listeners on a torn-down control (no update queue, no model scope). Collect the
+  old subtree and dispose it after `set()` has returned.
+- **The acting user belongs to the window, not to the HTTP session.** One session can hold windows
+  of different users, so `TLSessionContext.getOriginalUser()` is not "the user of a request".
+  Deliver user-dependent content through a window-bound route - `react-api/data` with a
+  `DataProvider`, or a `ContentHandler` of the window - never through a default sub-session of the
+  session.

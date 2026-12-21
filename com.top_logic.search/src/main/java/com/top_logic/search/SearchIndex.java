@@ -8,6 +8,7 @@ package com.top_logic.search;
 import java.io.IOException;
 import java.nio.file.Path;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLObject;
@@ -58,8 +59,9 @@ public final class SearchIndex {
 	 *        What it holds.
 	 * @param embedder
 	 *        The embedder, or <code>null</code> for words only. <code>null</code> while the
-	 *        configuration names an embedder means that it could not be created: then the existing
-	 *        index serves and is kept, and no new one is built.
+	 *        configuration names an embedder means that there is no entry of that name or that it
+	 *        could not be created: then the existing index serves and is kept, and no new one is
+	 *        built.
 	 * @param root
 	 *        Its directory.
 	 * @param kb
@@ -73,7 +75,7 @@ public final class SearchIndex {
 		_sync = new IndexSync(new IndexSync.Settings(kb, root,
 			() -> IndexedClasses.of(ModelService.getApplicationModel(), security::isInternal),
 			ChunkingConfig.chunker(config.getChunking()), config.getChunking().getMaxTextChars(), embedder,
-			config.getEmbedder() != null && embedder == null, types -> fingerprint(config, types, embedder),
+			!StringServices.isEmpty(config.getEmbedder()) && embedder == null, types -> fingerprint(config, types, embedder),
 			config.getBatchSize(), config.getRevisionSlice(), config.getBuildStepMillis()));
 		_search = new IndexSearch(_sync, embedder, kb, config.getMaxCandidates(), config.getMinSimilarity());
 	}

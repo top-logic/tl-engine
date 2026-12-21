@@ -5,7 +5,10 @@
  */
 package com.top_logic.search;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -15,39 +18,147 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.config.ConfigurationDescriptor;
+import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.search.embed.AbstractEmbedder;
+import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.embed.EmbeddingException;
+import com.top_logic.search.embed.HashingEmbedder;
 
 /**
- * An embedder that cannot be created leaves the index searching words only, and the application
+ * The embedder of the {@link SearchIndexService} is the entry of
+ * {@link SearchIndexConfig#getEmbedders()} that {@link SearchIndexConfig#getEmbedder()} names; one
+ * that is not there or cannot be created leaves the index searching words only, and the application
  * starts.
  */
 public class TestSearchIndexServiceEmbedder extends TestCase {
+
+	/** The embedder named by {@link SearchIndexConfig#getEmbedder()} is created and used. */
+	public void testSelectedByName() throws Exception {
+		SearchIndexService service = service(read(SHIPPED.formatted("hashing")));
+
+		assertNull(service.embedderProblem(), service.embedderProblem());
+		Embedder embedder = service.embedder();
+		assertTrue(String.valueOf(embedder), embedder instanceof HashingEmbedder);
+		assertEquals("shipped", embedder.modelId());
+		assertEquals(8, embedder.dimensions());
+	}
+
+	/**
+	 * Only the selected entry is created: an entry that cannot be created, or that is incomplete
+	 * because its variables are not set, does not matter as long as another one is selected.
+	 */
+	public void testUnselectedEntriesAreNotCreated() throws Exception {
+		SearchIndexService service = service(read(SHIPPED.formatted("hashing")));
+
+		assertNull(service.embedderProblem(), service.embedderProblem());
+		assertEquals(Set.of("hashing", "missing", "remote"), service.getConfig().getEmbedders().keySet());
+	}
+
+	/** Without a name the index searches words only, and that is no problem. */
+	public void testEmptyNameMeansWordsOnly() throws Exception {
+		SearchIndexService service = service(read(SHIPPED.formatted("")));
+
+		assertNull(service.embedder());
+		assertNull(service.embedderProblem(), service.embedderProblem());
+	}
+
+	/** A name that is not configured leaves words only and is named in the status. */
+	public void testUnknownName() throws Exception {
+		SearchIndexService service = service(read(SHIPPED.formatted("nowhere")));
+
+		assertNull(service.embedder());
+		String problem = service.embedderProblem();
+		assertNotNull("The service must say why it searches words only.", problem);
+		assertTrue(problem, problem.contains("'nowhere'"));
+	}
+
+	/**
+	 * An application's entry with the name of a shipped one is merged into it, an entry with
+	 * another name is added.
+	 */
+	public void testApplicationEntryMergesIntoShippedOne() throws Exception {
+		SearchIndexService.Config<?> config = read(SHIPPED.formatted("hashing"), """
+			<service embedder="own">
+				<embedders>
+					<embedder name="hashing" model="application"/>
+					<embedder class="com.top_logic.search.embed.HashingEmbedder" dimensions="4" name="own"/>
+				</embedders>
+			</service>
+			""");
+
+		Embedder.Config<?> merged = config.getEmbedders().get("hashing");
+		assertEquals(HashingEmbedder.class, merged.getImplementationClass());
+		assertEquals("application", ((HashingEmbedder.Config<?>) merged).getModel());
+		assertEquals(8, ((HashingEmbedder.Config<?>) merged).getDimensions());
+		assertEquals(Set.of("hashing", "missing", "remote", "own"), config.getEmbedders().keySet());
+
+		SearchIndexService service = service(config);
+		assertNull(service.embedderProblem(), service.embedderProblem());
+		assertEquals(4, service.embedder().dimensions());
+	}
 
 	/**
 	 * A native library that does not load - ONNX Runtime on a musl image, say - is an {@link Error},
 	 * not an exception.
 	 */
 	public void testNativeLibraryThatDoesNotLoad() {
-		SearchIndexService service = new SearchIndexService(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
-			config(NativeLessEmbedder.class));
+		SearchIndexService service = service(config(NativeLessEmbedder.class));
 
+		assertNull(service.embedder());
 		String problem = service.embedderProblem();
 		assertNotNull("The service must say why it searches words only.", problem);
 		assertTrue(problem, problem.contains("libnative-less.so"));
 	}
 
 	/** A model whose files are not there is refused with an exception. */
-	public void testModelThatIsNotThere() {
-		SearchIndexService service = new SearchIndexService(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
-			config(MissingModelEmbedder.class));
+	public void testModelThatIsNotThere() throws Exception {
+		SearchIndexService service = service(read(SHIPPED.formatted("missing")));
 
+		assertNull(service.embedder());
 		String problem = service.embedderProblem();
 		assertNotNull("The service must say why it searches words only.", problem);
+		assertTrue(problem, problem.contains("'missing'"));
 		assertTrue(problem, problem.contains("model.onnx"));
+	}
+
+	/**
+	 * Embedders as a module ships them: one that works, one whose model is not there, and a remote
+	 * one whose variables are not set. The name of the selected one is filled in.
+	 */
+	private static final String SHIPPED = """
+		<service class="com.top_logic.search.SearchIndexService" embedder="%s">
+			<embedders>
+				<embedder class="com.top_logic.search.embed.HashingEmbedder" dimensions="8" model="shipped"
+					name="hashing"/>
+				<embedder class="com.top_logic.search.TestSearchIndexServiceEmbedder$MissingModelEmbedder"
+					dimensions="8" name="missing"/>
+				<embedder class="com.top_logic.search.embed.OpenAiCompatibleEmbedder" base-url="" model=""
+					dimensions="768" name="remote">
+					<api-key name="tl_search_test_unset_api_key"/>
+				</embedder>
+			</embedders>
+		</service>
+		""";
+
+	private static SearchIndexService service(SearchIndexService.Config<?> config) {
+		return new SearchIndexService(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+	}
+
+	/**
+	 * Reads the configuration of the service from the given layers, each one overlaying the ones
+	 * before as the configuration of a module overlays the modules it depends on.
+	 */
+	private static SearchIndexService.Config<?> read(String... layers) throws Exception {
+		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(SearchIndexService.Config.class);
+		ConfigurationReader reader = new ConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+			Collections.singletonMap("service", descriptor));
+		reader.setSources(Arrays.stream(layers).map(CharacterContents::newContent).toList());
+		return (SearchIndexService.Config<?>) reader.read();
 	}
 
 	@SuppressWarnings({ "unchecked", "rawtypes" })
@@ -56,7 +167,9 @@ public class TestSearchIndexServiceEmbedder extends TestCase {
 		AbstractEmbedder.Config embedderConfig = TypedConfiguration.newConfigItem(AbstractEmbedder.Config.class);
 		embedderConfig.setImplementationClass(embedder);
 		embedderConfig.update(embedderConfig.descriptor().getProperty(AbstractEmbedder.Config.DIMENSIONS), 8);
-		config.update(config.descriptor().getProperty(SearchIndexConfig.EMBEDDER), embedderConfig);
+		embedderConfig.update(embedderConfig.descriptor().getProperty(AbstractEmbedder.Config.NAME_ATTRIBUTE), "test");
+		config.getEmbedders().put("test", embedderConfig);
+		config.update(config.descriptor().getProperty(SearchIndexConfig.EMBEDDER), "test");
 		return config;
 	}
 

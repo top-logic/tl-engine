@@ -5,10 +5,13 @@
  */
 package com.top_logic.search;
 
+import java.util.Map;
+
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
@@ -28,6 +31,9 @@ public interface SearchIndexConfig extends ConfigurationItem {
 
 	/** Configuration name of {@link #getLocation()}. */
 	String LOCATION = "location";
+
+	/** Configuration name of {@link #getEmbedders()}. */
+	String EMBEDDERS = "embedders";
 
 	/** Configuration name of {@link #getEmbedder()}. */
 	String EMBEDDER = "embedder";
@@ -66,13 +72,33 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	String getLocation();
 
 	/**
-	 * How texts are turned into vectors; none for an index of words only.
+	 * The embedders the index can use, by name; {@link #getEmbedder()} selects one of them.
+	 *
+	 * <p>
+	 * A module ships entries here, an application adds its own: an entry with the name of a shipped
+	 * one is merged into it, an entry with another name is added. Only the selected entry is
+	 * created.
+	 * </p>
+	 *
+	 * @see #EMBEDDERS
+	 */
+	@Name(EMBEDDERS)
+	@EntryTag("embedder")
+	@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
+	Map<String, Embedder.Config<?>> getEmbedders();
+
+	/**
+	 * The name of the entry of {@link #getEmbedders()} that turns texts into vectors.
+	 *
+	 * <p>
+	 * Empty for an index of words only. A name that is not in {@link #getEmbedders()} is an error
+	 * in the log; the index then searches words only, and the application starts.
+	 * </p>
 	 *
 	 * @see #EMBEDDER
 	 */
 	@Name(EMBEDDER)
-	@Nullable
-	PolymorphicConfiguration<? extends Embedder> getEmbedder();
+	String getEmbedder();
 
 	/**
 	 * How texts are cut into chunks.

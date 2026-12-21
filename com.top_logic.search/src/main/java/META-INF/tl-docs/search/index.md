@@ -1,5 +1,5 @@
 ---
-description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their options, the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, embedder, chunking, min-similarity, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder), generations and rebuild (also after a change of the model), and the status and rebuild in the React administration (tl-search-view).
+description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their options, the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_embed_api_key, tl_search_model_dir, chunking, min-similarity, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder), generations and rebuild (also after a change of the model), and the status and rebuild in the React administration (tl-search-view).
 ---
 
 # The search index
@@ -176,18 +176,25 @@ the query.
 ## Configuration
 
 The configuration of the service is technical; the module configures the service with its defaults.
+An operator chooses the embedder by environment variable, an application tunes the shipped entries or
+adds its own.
 
 ```xml
 <config service-class="com.top_logic.search.SearchIndexService">
-	<instance class="com.top_logic.search.SearchIndexService">
-		<embedder class="com.top_logic.search.embed.OpenAiCompatibleEmbedder"
-			base-url="https://embed.example.com"
-			model="my-embedding-model"
-			dimensions="768"
-			query-prefix="query: "
-		>
-			<api-key name="my_embed_api_key"/>
-		</embedder>
+	<instance class="com.top_logic.search.SearchIndexService"
+		embedder="%SEARCH_EMBEDDER%"
+	>
+		<embedders>
+			<embedder class="com.top_logic.search.embed.OpenAiCompatibleEmbedder"
+				base-url="%SEARCH_EMBED_URL%"
+				dimensions="%SEARCH_EMBED_DIMENSIONS%"
+				model="%SEARCH_EMBED_MODEL%"
+				name="remote"
+				query-prefix="query: "
+			>
+				<api-key name="tl_search_embed_api_key"/>
+			</embedder>
+		</embedders>
 		<chunking max-chars="1200" overlap-sentences="1" page-marker="^\[p\.(\d+)\]$"/>
 	</instance>
 </config>
@@ -196,38 +203,58 @@ The configuration of the service is technical; the module configures the service
 | Setting | Meaning |
 |---|---|
 | `location` | Directory of the index, default `%VAR_PATH%/tl-search`. Holds the text of every indexed object: protect it like the database files. |
-| `embedder` | How texts become vectors. None: the index searches words only. |
+| `embedders` | The embedders the index can use, each `<embedder>` with a `name`. An entry an application gives with the name of a shipped one is merged into it (`<embedder name="remote" timeout-seconds="120"/>`), an entry of another name is added. Only the selected entry is created. |
+| `embedder` | The name of the entry of `embedders` that turns texts into vectors. Empty: the index searches words only. A name that is not in `embedders` is an error in the log and in the status (`embedderProblem` of `searchStatus()`); the index then searches words only, and the application starts. |
 | `chunking` | `max-chars` (default 1200), `overlap-sentences` (1), `page-marker` (a regular expression for a line that starts a page, the page number as group 1), `max-text-chars` (2,000,000 per text). |
 | `min-similarity` | The lowest cosine to the query that finds a chunk by meaning (default 0: off). Without it, a query that nothing means still gets the nearest, unrelated chunks. It depends on the model: measure related and unrelated texts of the application and set it between. |
 | `max-candidates` | How many chunks each side reads in one round of a search (2000). It bounds the work of a round, not the depth of a search. |
 | `batch-size`, `revision-slice`, `build-step-millis` | Worker tuning: objects per batch (64), revisions per commit (1000), length of a build step (10 s). |
 
+### Environment variables
+
+| Variable | Alias | Default | Meaning |
+|---|---|---|---|
+| `tl_search_embedder` | `%SEARCH_EMBEDDER%` | empty; `onnx` with `tl-ai-index-onnx` | The name of the embedder: `remote`, `onnx` or the name of an entry of the application. Empty for words only. |
+| `tl_search_embed_url` | `%SEARCH_EMBED_URL%` | `http://localhost:8080` | Address of the OpenAI-compatible endpoint of `remote`. |
+| `tl_search_embed_model` | `%SEARCH_EMBED_MODEL%` | `Snowflake/snowflake-arctic-embed-m-v2.0` | Model name the endpoint of `remote` knows the model by. |
+| `tl_search_embed_dimensions` | `%SEARCH_EMBED_DIMENSIONS%` | `768` | Number of dimensions of the vectors of `remote`. |
+| `tl_search_embed_api_key` | - | none | The plain API key of `remote`, a named secret; without it the requests carry no key. |
+| `tl_search_model_dir` | `%SEARCH_MODEL_DIR%` | `%VAR_PATH%/models/snowflake-arctic-embed-m-v2.0` | Directory of the model files of `onnx` (module `tl-ai-index-onnx`). |
+
+`tl-ai-index-onnx` defines `%SEARCH_EMBEDDER%` again with the default `onnx`: an application that contains
+it runs the in-process model, unless `tl_search_embedder` names another embedder or is set empty. An
+alias defined in the configuration of a module loaded later overrides the definition of a module it
+depends on.
+
 ### Embedders
 
-- `OpenAiCompatibleEmbedder` - `POST <base-url>/v1/embeddings`, one batch per request, retried on
-  network errors, 429 and 5xx. vLLM, text-embeddings-inference, the server of llama.cpp and Ollama serve
-  this route. `send-dimensions="true"` asks the server to cut the vector. The key is sent as
-  `Authorization: Bearer`; best as `<api-key name="my_embed_api_key"/>`, naming the variable that
-  holds the plain key. The attribute form `api-key="..."` is an encrypted key, or one with the prefix
-  `unencrypted:` written without a space after the colon. Instead of a key, `<credentials>` take any
-  `CredentialProvider`, e.g. an OAuth2 access token; configuring both is an error. A request rejected
-  with 401 is repeated once with fresh credentials.
-- `OnnxEmbedder` (module `tl-ai-index-onnx`) - runs the model in the application's JVM on the CPU, see
-  [below](#the-in-process-model).
-- Every embedder has `dimensions` (mandatory; fewer than the model's own cut a Matryoshka-trained
-  vector and normalize it again), `query-prefix`, `passage-prefix` and `batch-size`. The prefixes per
-  model: e5 `query: ` / `passage: `; arctic-embed v2 `query: ` / none.
+- `OpenAiCompatibleEmbedder` (entry `remote` of `tl-search`) - `POST <base-url>/v1/embeddings`, one
+  batch per request, retried on network errors, 429 and 5xx. vLLM, text-embeddings-inference, the
+  server of llama.cpp and Ollama serve this route. `send-dimensions="true"` asks the server to cut the
+  vector. The key is sent as `Authorization: Bearer`; best as `<api-key name="my_embed_api_key"/>`,
+  naming the variable that holds the plain key. The attribute form `api-key="..."` is an encrypted key,
+  or one with the prefix `unencrypted:` written without a space after the colon. Instead of a key,
+  `<credentials>` take any `CredentialProvider`, e.g. an OAuth2 access token; configuring both is an
+  error. A request rejected with 401 is repeated once with fresh credentials.
+- `OnnxEmbedder` (entry `onnx` of module `tl-ai-index-onnx`) - runs the model in the application's JVM
+  on the CPU, see [below](#the-in-process-model).
+- Every embedder has `name` (mandatory, its key in `embedders`), `dimensions` (mandatory; fewer than the
+  model's own cut a Matryoshka-trained vector and normalize it again), `query-prefix`, `passage-prefix`
+  and `batch-size`. The prefixes per model: e5 `query: ` / `passage: `; arctic-embed v2 `query: ` /
+  none.
 
 ### The in-process model
 
+The entry `onnx` that `tl-ai-index-onnx` ships:
+
 ```xml
 <embedder class="com.top_logic.ai.index.onnx.OnnxEmbedder"
-	model-dir="%VAR_PATH%/models/snowflake-arctic-embed-m-v2.0"
-	model-file="model_int8.onnx"
-	pooling="CLS"
 	dimensions="768"
+	model-dir="%SEARCH_MODEL_DIR%"
+	model-file="model_int8.onnx"
+	name="onnx"
+	pooling="CLS"
 	query-prefix="query: "
-	threads="4"
 />
 ```
 

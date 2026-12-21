@@ -11,7 +11,6 @@ import java.util.List;
 
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
@@ -40,7 +39,7 @@ public abstract class AbstractEmbedder<C extends AbstractEmbedder.Config<?>> ext
 	 * @param <I>
 	 *        The embedder type.
 	 */
-	public interface Config<I extends AbstractEmbedder<?>> extends PolymorphicConfiguration<I> {
+	public interface Config<I extends AbstractEmbedder<?>> extends Embedder.Config<I> {
 
 		/** Configuration name of {@link #getQueryPrefix()}. */
 		String QUERY_PREFIX = "query-prefix";

@@ -3,5 +3,9 @@
 <!-- Main configuration file -->
 <root>
 	<alias>
+		<entry name="%SEARCH_EMBEDDER%" value="${env:tl_search_embedder:}" comment="Name of the embedder of the search index (remote, or onnx with tl-ai-index-onnx); empty for an index of words only."/>
+		<entry name="%SEARCH_EMBED_URL%" value="${env:tl_search_embed_url:http://localhost:8080}" comment="Address of the OpenAI-compatible embedding endpoint of the embedder remote."/>
+		<entry name="%SEARCH_EMBED_MODEL%" value="${env:tl_search_embed_model:Snowflake/snowflake-arctic-embed-m-v2.0}" comment="Model name the endpoint of the embedder remote knows the model by."/>
+		<entry name="%SEARCH_EMBED_DIMENSIONS%" value="${env:tl_search_embed_dimensions:768}" comment="Number of dimensions of the vectors of the embedder remote."/>
 	</alias>
 </root>

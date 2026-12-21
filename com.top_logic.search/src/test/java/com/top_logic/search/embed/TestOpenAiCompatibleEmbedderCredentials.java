@@ -186,14 +186,19 @@ public class TestOpenAiCompatibleEmbedderCredentials extends TestCase {
 					<config service-class="com.top_logic.search.SearchIndexService"
 						config:override="true"
 					>
-						<instance class="com.top_logic.search.SearchIndexService">
-							<embedder class="com.top_logic.search.embed.OpenAiCompatibleEmbedder"
-								base-url="https://embed.example.eu"
-								dimensions="4"
-								model="m"
-							>
-								<api-key name="%s"/>
-							</embedder>
+						<instance class="com.top_logic.search.SearchIndexService"
+							embedder="remote"
+						>
+							<embedders>
+								<embedder class="com.top_logic.search.embed.OpenAiCompatibleEmbedder"
+									base-url="https://embed.example.eu"
+									dimensions="4"
+									model="m"
+									name="remote"
+								>
+									<api-key name="%s"/>
+								</embedder>
+							</embedders>
 						</instance>
 					</config>
 				</services>
@@ -229,7 +234,7 @@ public class TestOpenAiCompatibleEmbedderCredentials extends TestCase {
 		String type = OpenAiCompatibleEmbedder.class.getName();
 		String xml = "<embedder xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + type + "$Config'"
-			+ " class='" + type + "' base-url='http://127.0.0.1:" + _server.getAddress().getPort() + "'"
+			+ " name='test' class='" + type + "' base-url='http://127.0.0.1:" + _server.getAddress().getPort() + "'"
 			+ " model='m' dimensions='2' retry-delay-millis='1' "
 			+ attributes + ">" + content + "</embedder>";
 		Object config = TypedConfiguration.parse(CharacterContents.newContent(xml));

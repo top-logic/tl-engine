@@ -7,8 +7,9 @@ are described in the article `search/index` of `tl-search`.
 
 ## Switching it on
 
-Depend on `tl-ai-index` (it brings `tl-search`), configure the embedder of `SearchIndexService` as the
-article describes, and give an agent the tools `index.search` and `index.similar`.
+Depend on `tl-ai-index` (it brings `tl-search`), choose the embedder of `SearchIndexService` with the
+environment variable `tl_search_embedder` as the article describes (with `tl-ai-index-onnx` the in-process
+embedder `onnx` is the default), and give an agent the tools `index.search` and `index.similar`.
 
 ## The tools
 

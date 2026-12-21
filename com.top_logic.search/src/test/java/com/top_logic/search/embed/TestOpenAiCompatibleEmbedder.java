@@ -135,7 +135,7 @@ public class TestOpenAiCompatibleEmbedder extends TestCase {
 	 * were trained with {@code "query: "}, not {@code "query:"}.
 	 */
 	public void testPrefixesFromXmlKeepTheirSpace() throws Exception {
-		String xml = "<embedder class=\"" + OpenAiCompatibleEmbedder.class.getName() + "\" base-url=\"http://127.0.0.1:"
+		String xml = "<embedder name=\"test\" class=\"" + OpenAiCompatibleEmbedder.class.getName() + "\" base-url=\"http://127.0.0.1:"
 			+ _server.getAddress().getPort() + "\" model=\"m\" dimensions=\"4\" query-prefix=\"query: \""
 			+ " passage-prefix=\"passage: \"/>";
 		ConfigurationReader reader = new ConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,

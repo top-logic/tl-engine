@@ -147,7 +147,7 @@ public class TestOpenAiCompatibleEmbedderClientTLS extends TestCase {
 		String type = OpenAiCompatibleEmbedder.class.getName();
 		String xml = "<embedder xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + type + "$Config'"
-			+ " class='" + type + "' base-url='https://" + TLSTestMaterial.LOOPBACK + ":"
+			+ " name='test' class='" + type + "' base-url='https://" + TLSTestMaterial.LOOPBACK + ":"
 			+ _https.getAddress().getPort() + "'"
 			+ " model='m' dimensions='2' retries='0' retry-delay-millis='1'>"
 			+ "<" + ClientTLSConfig.TLS + " class='" + SecretClientTLS.class.getName() + "'>"

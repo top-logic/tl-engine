@@ -180,10 +180,12 @@ public class TestSearchIndexServiceShutdown extends BasicTestCase {
 			embedder.setImplementationClass(type);
 		}
 		embedder.update(embedder.descriptor().getProperty(AbstractEmbedder.Config.DIMENSIONS), DIMENSIONS);
+		embedder.update(embedder.descriptor().getProperty(AbstractEmbedder.Config.NAME_ATTRIBUTE), "test");
 
 		SearchIndexService.Config<?> config = TypedConfiguration.newConfigItem(SearchIndexService.Config.class);
 		config.update(config.descriptor().getProperty(SearchIndexConfig.LOCATION), location);
-		config.update(config.descriptor().getProperty(SearchIndexConfig.EMBEDDER), embedder);
+		config.getEmbedders().put("test", embedder);
+		config.update(config.descriptor().getProperty(SearchIndexConfig.EMBEDDER), "test");
 		return config;
 	}
 

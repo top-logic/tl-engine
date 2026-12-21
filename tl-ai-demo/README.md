@@ -241,8 +241,9 @@ whose text shares no word with the question: the index compares meanings, not on
 
 `WEB-INF/conf/ai-index.config.xml`, on in `metaConf.txt`, indexes the names and descriptions of
 events and sessions and gives Albert the tools. The meaning side runs `snowflake-arctic-embed-m-v2.0`
-in the JVM; put `model_int8.onnx` and `tokenizer.json` into `tmp/app-data/var/models/snowflake-arctic-embed-m-v2.0`
-or into the directory named by the environment variable `tl_ai_index_model_dir`. Without them the demo
+in the JVM, the embedder `onnx` that `tl-ai-index-onnx` ships and makes the default (environment variable
+`tl_search_embedder`); put `model_int8.onnx` and `tokenizer.json` into `tmp/app-data/var/models/snowflake-arctic-embed-m-v2.0`
+or into the directory named by the environment variable `tl_search_model_dir`. Without them the demo
 starts all the same and the index searches words only.
 
 ## The MCP endpoint

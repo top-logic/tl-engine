@@ -7,6 +7,9 @@ package com.top_logic.search.embed;
 
 import java.util.List;
 
+import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+
 /**
  * Turns texts into vectors whose dot product says how close their meanings are.
  *
@@ -24,6 +27,22 @@ import java.util.List;
  * @see AbstractEmbedder
  */
 public interface Embedder extends AutoCloseable {
+
+	/**
+	 * Configuration of an {@link Embedder}.
+	 *
+	 * <p>
+	 * Its name is the key of the entry in
+	 * {@link com.top_logic.search.SearchIndexConfig#getEmbedders()}, which
+	 * {@link com.top_logic.search.SearchIndexConfig#getEmbedder()} selects.
+	 * </p>
+	 *
+	 * @param <I>
+	 *        The embedder type.
+	 */
+	interface Config<I extends Embedder> extends PolymorphicConfiguration<I>, NamedConfigMandatory {
+		// Only the name and the implementation class.
+	}
 
 	/**
 	 * The name of the model, as stored with each vector.

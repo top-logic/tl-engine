@@ -71,8 +71,10 @@ public class TestIndexSync extends BasicTestCase {
 
 	/** {@link #CONFIG} with an embedder. */
 	private static final String WITH_EMBEDDER = """
-		<index batch-size="16">
-			<embedder class="com.top_logic.search.embed.HashingEmbedder" dimensions="32"/>
+		<index batch-size="16" embedder="hashing">
+			<embedders>
+				<embedder class="com.top_logic.search.embed.HashingEmbedder" dimensions="32" name="hashing"/>
+			</embedders>
 		</index>
 		""";
 

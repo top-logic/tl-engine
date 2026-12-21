@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
@@ -66,26 +67,44 @@ public class SearchIndexService extends ConfiguredManagedClass<SearchIndexServic
 	 * Creates the service from configuration.
 	 *
 	 * <p>
-	 * An embedder that cannot be created - an in-process model whose files are not installed, or
-	 * whose native library does not load on this system - leaves the index searching words only,
-	 * and says why in its status and in the log. The application starts either way.
+	 * Only the entry of {@link SearchIndexConfig#getEmbedders()} that
+	 * {@link SearchIndexConfig#getEmbedder()} names is created. A name that is not there, or an
+	 * embedder that cannot be created - an in-process model whose files are not installed, or whose
+	 * native library does not load on this system - leaves the index searching words only, and says
+	 * why in its status and in the log. The application starts either way.
 	 * </p>
 	 */
 	public SearchIndexService(InstantiationContext context, Config<?> config) {
 		super(context, config);
 		Embedder embedder = null;
 		String problem = null;
-		if (config.getEmbedder() != null) {
-			try {
-				embedder = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config.getEmbedder());
-			} catch (RuntimeException | LinkageError ex) {
-				// A native library that does not load is a LinkageError, not an exception.
-				problem = "The embedder cannot be created, the index searches words only: " + ExceptionUtil.reason(ex);
-				Logger.error(problem, ex, SearchIndexService.class);
+		String name = config.getEmbedder();
+		if (!StringServices.isEmpty(name)) {
+			Embedder.Config<?> embedderConfig = config.getEmbedders().get(name);
+			if (embedderConfig == null) {
+				problem = "There is no embedder '" + name + "', the index searches words only. Configured embedders: "
+					+ config.getEmbedders().keySet() + ".";
+				Logger.error(problem, SearchIndexService.class);
+			} else {
+				try {
+					embedder = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(embedderConfig);
+				} catch (RuntimeException | LinkageError ex) {
+					// A native library that does not load is a LinkageError, not an exception.
+					problem = "The embedder '" + name + "' cannot be created, the index searches words only: "
+						+ ExceptionUtil.reason(ex);
+					Logger.error(problem, ex, SearchIndexService.class);
+				}
 			}
 		}
 		_embedder = embedder;
 		_embedderProblem = problem;
+	}
+
+	/**
+	 * The embedder the index uses, or <code>null</code> for words only. Package-visible for testing.
+	 */
+	Embedder embedder() {
+		return _embedder;
 	}
 
 	/**

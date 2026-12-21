@@ -881,6 +881,14 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	options: DropdownSelectStateJson.Option[];
 
 	/**
+	 * The groups the {@link DropdownSelectStateJson.options} are shown in, in the order they are shown in. Each option
+	 * names its group by {@link DropdownSelectStateJson.Option.group}; the options of a group stand next to each other in
+	 * {@link DropdownSelectStateJson.options}, the groups following each other in this order. Absent or empty for a field
+	 * whose options are not grouped. Sent together with {@link DropdownSelectStateJson.options}.
+	 */
+	groups: DropdownSelectStateJson.OptionGroup[];
+
+	/**
 	 * Whether {@link DropdownSelectStateJson.options} is up to date.
 	 */
 	optionsLoaded: boolean;
@@ -1001,6 +1009,23 @@ export namespace DropdownSelectStateJson {
 		 * Only set on the chosen options of a field that is not editable.
 		 */
 		link: boolean;
+
+		/**
+		 * The index of the group the option stands in, in {@link DropdownSelectStateJson.groups}. Only
+		 * set on the {@link DropdownSelectStateJson.options} of a field whose options are grouped.
+		 */
+		group: number;
+	}
+
+	/**
+	 * A group of options shown under a common heading.
+	 */
+	export interface OptionGroup {
+		/**
+		 * The heading of the group. Absent for the group of the options that belong to no group,
+		 * which is always the last one and is shown without heading.
+		 */
+		label: string;
 	}
 }
 

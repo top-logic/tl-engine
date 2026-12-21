@@ -932,6 +932,23 @@ message DropdownSelectState extends FieldState {
 		 * Only set on the chosen options of a field that is not editable.
 		 */
 		bool link;
+
+		/**
+		 * The index of the group the option stands in, in {@link DropdownSelectState#groups}. Only
+		 * set on the {@link DropdownSelectState#options} of a field whose options are grouped.
+		 */
+		int group;
+	}
+
+	/**
+	 * A group of options shown under a common heading.
+	 */
+	message OptionGroup {
+		/**
+		 * The heading of the group. Absent for the group of the options that belong to no group,
+		 * which is always the last one and is shown without heading.
+		 */
+		string label;
 	}
 
 	/**
@@ -951,6 +968,14 @@ message DropdownSelectState extends FieldState {
 	 * on demand asks for them with the command {@code loadOptions}.
 	 */
 	repeated Option options;
+
+	/**
+	 * The groups the {@link #options} are shown in, in the order they are shown in. Each option
+	 * names its group by {@link Option#group}; the options of a group stand next to each other in
+	 * {@link #options}, the groups following each other in this order. Absent or empty for a field
+	 * whose options are not grouped. Sent together with {@link #options}.
+	 */
+	repeated OptionGroup groups;
 
 	/**
 	 * Whether {@link #options} is up to date.

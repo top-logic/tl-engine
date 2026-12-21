@@ -87,6 +87,11 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
+ * The options can be {@link #setGroupBy(Function) shown in groups} under a common heading, in
+ * every shape.
+ * </p>
+ *
+ * <p>
  * A field that only displays its value offers each selected object as a link to the place the
  * application displays it at, so a reference read in a form or a table cell leads to what it refers
  * to.
@@ -150,6 +155,13 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	private final Orientation _orientation;
 
 	private boolean _filter = true;
+
+	/**
+	 * Computes the group value of an option, {@code null} while the options are not grouped.
+	 *
+	 * @see #setGroupBy(Function)
+	 */
+	private Function<Object, ?> _groupOf;
 
 	/**
 	 * Converts a text the user entered into the value it stands for, {@code null} while the field
@@ -433,6 +445,42 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	}
 
 	/**
+	 * Whether the options are shown in groups.
+	 *
+	 * @see #setGroupBy(Function)
+	 */
+	public boolean hasGroups() {
+		return _groupOf != null;
+	}
+
+	/**
+	 * Sets how the options are divided into groups shown under a common heading.
+	 *
+	 * <p>
+	 * The given function computes for an option the value of its group, see {@link OptionGroups}:
+	 * the heading of a group is the label of its value, the options without group value form the
+	 * last group, which has no heading. Within a group, the options keep their order. The groups
+	 * are sorted by their headings where the options are sorted by their labels, and follow the
+	 * order of their first option otherwise. The groups are computed anew with every build of the
+	 * option list, so they follow the options.
+	 * </p>
+	 *
+	 * <p>
+	 * The client receives the options of a group next to each other, each naming its group by
+	 * {@link com.top_logic.layout.react.state.DropdownSelectState.Option#GROUP__PROP}, an index into
+	 * the {@link DropdownSelectState#GROUPS__PROP groups} sent with the options.
+	 * </p>
+	 *
+	 * @param groupOf
+	 *        Computes the group value of an option. {@code null} to show the options without
+	 *        groups.
+	 */
+	public void setGroupBy(Function<Object, ?> groupOf) {
+		_groupOf = groupOf;
+		invalidateOptions();
+	}
+
+	/**
 	 * Whether the user may enter a text that is no option, which then becomes the value of the
 	 * field.
 	 *
@@ -613,16 +661,22 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * @return The descriptors of the options, {@code null} if the list is not
 	 *         {@link #_optionsRequested requested} or cannot be built.
 	 */
-	private List<Map<String, Object>> describeOptions() {
+	private OptionList describeOptions() {
 		if (!_optionsRequested) {
 			return null;
 		}
 		try {
 			List<?> options = sortedOptions();
+			List<OptionGroups.Group> groups = null;
+			if (_groupOf != null) {
+				groups = OptionGroups.group(options, _groupOf, OptionGroups.headings(),
+					OptionGroups.sortsByLabel(_optionComparator));
+				options = OptionGroups.options(groups);
+			}
 			List<Object> indexed = new ArrayList<>(options);
 			indexed.addAll(selection());
 			_optionIds.setObjects(indexed);
-			return buildOptionDescriptors(options);
+			return buildOptionList(options, groups);
 		} catch (Exception ex) {
 			Logger.error("Failed to load the options of a select field.", ex, this);
 			return null;
@@ -633,13 +687,16 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * Sends the given option list to the client together with the value, or tells the client without
 	 * a list that the one it holds is outdated.
 	 */
-	private void showOptions(List<Map<String, Object>> descriptors) {
-		if (descriptors == null) {
+	private void showOptions(OptionList optionList) {
+		if (optionList == null) {
 			setOptionsLoaded(false);
 			return;
 		}
 		Object tx = beginUpdate();
-		putState(DropdownSelectState.OPTIONS__PROP, descriptors);
+		putState(DropdownSelectState.OPTIONS__PROP, optionList.options());
+		if (optionList.groups() != null || getState(DropdownSelectState.GROUPS__PROP) != null) {
+			putState(DropdownSelectState.GROUPS__PROP, optionList.groups());
+		}
 		setOptionsLoaded(true);
 		updateValueState();
 		commitUpdate(tx);
@@ -1158,16 +1215,53 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	}
 
 	/**
-	 * Builds the descriptors of the given options, each under its id in {@link #_optionIds}.
+	 * The option list as it is sent to the client.
+	 *
+	 * @param options
+	 *        The descriptors of the options, see {@link DropdownSelectState#OPTIONS__PROP}.
+	 * @param groups
+	 *        The descriptors of the groups, see {@link DropdownSelectState#GROUPS__PROP};
+	 *        {@code null} where the options are not grouped.
 	 */
-	private List<Map<String, Object>> buildOptionDescriptors(List<?> options) {
+	private record OptionList(List<Map<String, Object>> options, List<Map<String, Object>> groups) {
+		// Pure data.
+	}
+
+	/**
+	 * Builds the descriptors of the given options, each under its id in {@link #_optionIds}, and of
+	 * the groups they stand in.
+	 *
+	 * @param options
+	 *        The options in the order they are sent in, the options of a group next to each other.
+	 * @param groups
+	 *        The groups of the given options, {@code null} where the options are not grouped.
+	 */
+	private OptionList buildOptionList(List<?> options, List<OptionGroups.Group> groups) {
 		List<Map<String, Object>> descriptors = new ArrayList<>(options.size());
 		ResourceProvider resourceProvider = toResourceProvider(_labelProvider);
 
-		for (Object option : options) {
-			descriptors.add(describe(_optionIds.add(option), option, resourceProvider));
+		if (groups == null) {
+			for (Object option : options) {
+				descriptors.add(describe(_optionIds.add(option), option, resourceProvider));
+			}
+			return new OptionList(descriptors, null);
 		}
-		return descriptors;
+
+		List<Map<String, Object>> groupDescriptors = new ArrayList<>(groups.size());
+		for (OptionGroups.Group group : groups) {
+			Integer index = Integer.valueOf(groupDescriptors.size());
+			Map<String, Object> groupDescriptor = new HashMap<>();
+			if (group.heading() != null) {
+				groupDescriptor.put(DropdownSelectState.OptionGroup.LABEL__PROP, group.heading());
+			}
+			groupDescriptors.add(groupDescriptor);
+			for (Object option : group.options()) {
+				Map<String, Object> descriptor = describe(_optionIds.add(option), option, resourceProvider);
+				descriptor.put(DropdownSelectState.Option.GROUP__PROP, index);
+				descriptors.add(descriptor);
+			}
+		}
+		return new OptionList(descriptors, groupDescriptors);
 	}
 
 	/**

@@ -6,7 +6,9 @@
 package test.com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -22,6 +24,7 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.SimpleSelectFieldModel;
@@ -40,6 +43,8 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.form.SelectControlProvider;
+import com.top_logic.model.search.expr.ReadDenied;
+import com.top_logic.model.search.expr.config.SearchBuilder;
 
 /**
  * Tests for {@link SelectControlProvider} - the shape the options of a select field are offered in,
@@ -75,6 +80,22 @@ public class TestSelectControlProvider extends TestCase {
 
 	/** {@link #FRUITS} sorted by {@link #CONTROL_LABELS}. */
 	private static final List<String> FRUITS_BY_CONTROL_LABEL = List.of("A pear", "B fig", "C apple");
+
+	/**
+	 * Options of which {@link #colorGroup(Object)} puts some in the group {@link #BRIGHT}, some in
+	 * the group {@link #DARK}, and one in no group, in an order that is neither alphabetical nor
+	 * grouped.
+	 */
+	private static final List<String> COLORS = List.of("red", "blue", "white", "yellow", "green");
+
+	/** Heading of the group of {@code red} and {@code yellow}. */
+	private static final String BRIGHT = "bright";
+
+	/** Heading of the group of {@code blue} and {@code green}. */
+	private static final String DARK = "dark";
+
+	/** Reference to {@link #colorGroup(Object)} as value of the group-by property. */
+	private static final String COLOR_GROUP = TestSelectControlProvider.class.getName() + "#colorGroup";
 
 	/** The state key telling the client whether it holds the option list. */
 	private static final String OPTIONS_LOADED = "optionsLoaded";
@@ -309,6 +330,214 @@ public class TestSelectControlProvider extends TestCase {
 	}
 
 	/**
+	 * Grouped options as given are sent group by group, the groups in the order of their first
+	 * option, each option naming its group, the options without group last in a group without
+	 * heading.
+	 */
+	public void testOptionsAreSentInGroupsInTheOrderOfTheirFirstOption() throws Exception {
+		SelectControlProvider provider = instantiate(groupConfig(SelectDisplay.CHIPS, null, COLOR_GROUP));
+		assertTrue(provider.hasGroups());
+
+		ReactDropdownSelectControl control = colors(provider, null);
+
+		assertTrue(control.hasGroups());
+		assertEquals(List.of("red", "yellow", "blue", "green", "white"), offered(control));
+		assertEquals(Arrays.asList(BRIGHT, DARK, null), groups(control));
+		assertEquals(List.of(0, 0, 1, 1, 2), optionGroups(control));
+	}
+
+	/** Where the options are sorted by label, the groups are sorted by their headings. */
+	public void testGroupsAreSortedByHeadingWhereTheOptionsAreSortedByLabel() throws Exception {
+		SelectControlProvider provider =
+			instantiate(groupConfig(SelectDisplay.CHIPS, OptionOrder.BY_LABEL, COLOR_GROUP));
+
+		ReactDropdownSelectControl control = colors(provider, null);
+
+		assertEquals(Arrays.asList(BRIGHT, DARK, null), groups(control));
+		assertEquals(List.of("red", "yellow", "blue", "green", "white"), offered(control));
+		assertEquals(List.of(0, 0, 1, 1, 2), optionGroups(control));
+	}
+
+	/**
+	 * Where the options are sorted by another order than their labels, the groups follow the first
+	 * option of each group in that order.
+	 */
+	public void testGroupsFollowAnOrderNotByLabel() throws Exception {
+		SelectControlProvider provider = instantiate(groupConfig(SelectDisplay.CHIPS, null, COLOR_GROUP));
+
+		ReactDropdownSelectControl control = colors(provider, Comparator.naturalOrder());
+
+		assertEquals(Arrays.asList(DARK, BRIGHT, null), groups(control));
+		assertEquals(List.of("blue", "green", "red", "yellow", "white"), offered(control));
+	}
+
+	/** A list that opens on demand receives the groups with the options it asks for. */
+	public void testADropdownReceivesTheGroupsWithItsOptions() throws Exception {
+		SelectControlProvider provider = instantiate(groupConfig(SelectDisplay.DROPDOWN, null, COLOR_GROUP));
+		ReactDropdownSelectControl control = colors(provider, null);
+		assertNull(control.scriptingScalarState().get(DropdownSelectState.GROUPS__PROP));
+
+		control.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
+
+		assertEquals(List.of("red", "yellow", "blue", "green", "white"), offered(control));
+		assertEquals(Arrays.asList(BRIGHT, DARK, null), groups(control));
+	}
+
+	/** Without a group function, the options are sent as they are, without groups. */
+	public void testWithoutGroupByTheOptionsHaveNoGroups() throws Exception {
+		SelectControlProvider provider = instantiate(groupConfig(SelectDisplay.CHIPS, null, null));
+		assertFalse(provider.hasGroups());
+
+		ReactDropdownSelectControl control = colors(provider, null);
+
+		assertFalse(control.hasGroups());
+		assertEquals(COLORS, offered(control));
+		assertNull(control.scriptingScalarState().get(DropdownSelectState.GROUPS__PROP));
+		assertFalse(state(control).contains(quoted(DropdownSelectState.GROUPS__PROP)));
+		assertFalse(state(control).contains(quoted(DropdownSelectState.Option.GROUP__PROP)));
+	}
+
+	/**
+	 * A group function written as TL-Script groups the options.
+	 *
+	 * <p>
+	 * Runs in the system context: the script is compiled against the application model, which
+	 * reads the knowledge base.
+	 * </p>
+	 */
+	public void testAScriptGroupsTheOptions() throws Throwable {
+		ThreadContext.<Void, Throwable, Exception> inSystemContext(TestSelectControlProvider.class, () -> {
+			checkScriptGroupsTheOptions();
+			return null;
+		});
+	}
+
+	private void checkScriptGroupsTheOptions() throws Exception {
+		SelectControlProvider.Config config = groupConfig(SelectDisplay.CHIPS, null,
+			"option -> $option == 'red' || $option == 'yellow' ? '" + BRIGHT + "' : null");
+		assertNotNull(config.getGroupBy());
+
+		ReactDropdownSelectControl control = colors(instantiate(config), null);
+
+		assertEquals(List.of("red", "yellow", "blue", "white", "green"), offered(control));
+		assertEquals(Arrays.asList(BRIGHT, null), groups(control));
+	}
+
+	/**
+	 * The preview of grouped values writes each group after its heading, the groups in the order
+	 * of the options, the values without group last.
+	 */
+	public void testThePreviewWritesTheValuesInGroups() throws Exception {
+		List<String> values = List.of("white", "green", "red", "blue");
+		FieldSpec field = FieldSpec.of(String.class, LABEL);
+
+		assertEquals("white, green, red, blue",
+			instantiate(groupConfig(SelectDisplay.CHIPS, null, null)).previewText(field, values));
+		assertEquals(DARK + ": green, blue; " + BRIGHT + ": red; white",
+			instantiate(groupConfig(SelectDisplay.CHIPS, null, COLOR_GROUP)).previewText(field, values));
+		assertEquals(BRIGHT + ": red; " + DARK + ": blue, green; white",
+			instantiate(groupConfig(SelectDisplay.CHIPS, OptionOrder.BY_LABEL, COLOR_GROUP))
+				.previewText(field, values));
+		assertEquals(BRIGHT + ": red",
+			instantiate(groupConfig(SelectDisplay.CHIPS, null, COLOR_GROUP)).previewText(field, "red"));
+		assertEquals("red",
+			instantiate(groupConfig(SelectDisplay.CHIPS, null, null)).previewText(field, "red"));
+	}
+
+	/**
+	 * An option whose group the user may not read stands in the group without heading, in the
+	 * options as in the preview, instead of aborting them.
+	 */
+	public void testAnOptionWithDeniedGroupStandsInTheGroupWithoutHeading() throws Exception {
+		SelectControlProvider provider = instantiate(
+			groupConfig(SelectDisplay.CHIPS, null, TestSelectControlProvider.class.getName() + "#deniedRedGroup"));
+
+		ReactDropdownSelectControl control = colors(provider, null);
+
+		assertEquals(List.of("blue", "green", "yellow", "red", "white"), offered(control));
+		assertEquals(Arrays.asList(DARK, BRIGHT, null), groups(control));
+		assertEquals(DARK + ": blue; " + BRIGHT + ": yellow; red, white",
+			provider.previewText(FieldSpec.of(String.class, LABEL), List.of("red", "blue", "yellow", "white")));
+	}
+
+	/**
+	 * The group of a color as {@link #colorGroup(Object)}, but denying the read of the group of
+	 * red.
+	 */
+	public static Object deniedRedGroup(Object option) {
+		if ("red".equals(option)) {
+			throw ReadDenied.INSTANCE;
+		}
+		return colorGroup(option);
+	}
+
+	/**
+	 * The group of a color of {@link #COLORS}: {@link #BRIGHT} for red and yellow, {@link #DARK}
+	 * for blue and green, none for the others.
+	 */
+	public static Object colorGroup(Object option) {
+		switch ((String) option) {
+			case "red":
+			case "yellow":
+				return BRIGHT;
+			case "blue":
+			case "green":
+				return DARK;
+			default:
+				return null;
+		}
+	}
+
+	/**
+	 * The configuration of a provider offering its options in the given shape and order, grouped
+	 * by the given function.
+	 *
+	 * @param order
+	 *        The order of the options, {@code null} for the one of the field.
+	 * @param groupBy
+	 *        The group function, {@code null} for no groups.
+	 */
+	private static SelectControlProvider.Config groupConfig(SelectDisplay display, OptionOrder order,
+			String groupBy) throws Exception {
+		return readConfig("<input-control "
+			+ SelectControlProvider.Config.DISPLAY + "='" + display.getExternalName() + "'"
+			+ (order == null ? "" : " " + SelectControlProvider.Config.ORDER + "='" + order.getExternalName() + "'")
+			+ (groupBy == null ? "" : " " + SelectControlProvider.Config.GROUP_BY + "=\"" + groupBy + "\"")
+			+ "/>");
+	}
+
+	/**
+	 * The control the given provider builds for a field picked from {@link #COLORS} that asks for
+	 * the given order of its options.
+	 */
+	private ReactDropdownSelectControl colors(SelectControlProvider provider, Comparator<?> fieldOrder) {
+		FieldSpec field = FieldSpec.of(String.class, LABEL).setOptionOrder(fieldOrder);
+		SimpleSelectFieldModel model = new SimpleSelectFieldModel(null, COLORS, true);
+
+		return (ReactDropdownSelectControl) provider.createControl(_context, field, model);
+	}
+
+	/** The headings of the groups the given control hands to its client, in the order handed over. */
+	private static List<String> groups(ReactDropdownSelectControl control) {
+		List<?> groups = (List<?>) control.scriptingScalarState().get(DropdownSelectState.GROUPS__PROP);
+		assertNotNull("The client is handed the groups.", groups);
+		List<String> result = new ArrayList<>();
+		for (Object group : groups) {
+			result.add((String) ((Map<?, ?>) group).get(DropdownSelectState.OptionGroup.LABEL__PROP));
+		}
+		return result;
+	}
+
+	/** The groups the options the given control hands to its client name, in the order handed over. */
+	private static List<Object> optionGroups(ReactDropdownSelectControl control) {
+		List<Object> result = new ArrayList<>();
+		for (Object option : (List<?>) control.scriptingScalarState().get(OPTION_LIST)) {
+			result.add(((Map<?, ?>) option).get(DropdownSelectState.Option.GROUP__PROP));
+		}
+		return result;
+	}
+
+	/**
 	 * The configuration of a provider offering its options as chips labeled by {@link ControlLabels},
 	 * in the given order or the one of the field if {@code null} is given.
 	 */
@@ -491,13 +720,14 @@ public class TestSelectControlProvider extends TestCase {
 
 	/**
 	 * Test suite requiring the {@link LabelProviderService} the options are labelled and imaged by,
-	 * and the {@link ModelResolver} naming an option in what a headless interface reads, started on a
-	 * knowledge base these services depend on.
+	 * the {@link ModelResolver} naming an option in what a headless interface reads, and the
+	 * {@link SearchBuilder} compiling a group function written as TL-Script, started on a knowledge
+	 * base these services depend on.
 	 */
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(TestSelectControlProvider.class,
 			ServiceTestSetup.createStarterFactoryForModules(LabelProviderService.Module.INSTANCE,
-				ModelResolver.Module.INSTANCE));
+				ModelResolver.Module.INSTANCE, SearchBuilder.Module.INSTANCE));
 	}
 
 }

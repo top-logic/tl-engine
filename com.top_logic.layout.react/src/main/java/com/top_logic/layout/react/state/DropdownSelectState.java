@@ -168,6 +168,9 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 		/** @see #isLink() */
 		String LINK__PROP = "link";
 
+		/** @see #getGroup() */
+		String GROUP__PROP = "group";
+
 		/**
 		 * The ID of the option, by which the client names it to the server.
 		 */
@@ -222,9 +225,57 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 		 */
 		com.top_logic.layout.react.state.DropdownSelectState.Option setLink(boolean value);
 
+		/**
+		 * The index of the group the option stands in, in {@link DropdownSelectState#getGroups()}. Only
+		 * set on the {@link DropdownSelectState#getOptions()} of a field whose options are grouped.
+		 */
+		int getGroup();
+
+		/**
+		 * @see #getGroup()
+		 */
+		com.top_logic.layout.react.state.DropdownSelectState.Option setGroup(int value);
+
 		/** Reads a new instance from the given reader. */
 		static com.top_logic.layout.react.state.DropdownSelectState.Option readOption(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 			com.top_logic.layout.react.state.impl.DropdownSelectState_Impl.Option_Impl result = new com.top_logic.layout.react.state.impl.DropdownSelectState_Impl.Option_Impl();
+			result.readContent(in);
+			return result;
+		}
+
+	}
+	/**
+	 * A group of options shown under a common heading.
+	 */
+	public interface OptionGroup extends de.haumacher.msgbuf.data.DataObject {
+
+		/**
+		 * Creates a {@link com.top_logic.layout.react.state.DropdownSelectState.OptionGroup} instance.
+		 */
+		static com.top_logic.layout.react.state.DropdownSelectState.OptionGroup create() {
+			return new com.top_logic.layout.react.state.impl.DropdownSelectState_Impl.OptionGroup_Impl();
+		}
+
+		/** Identifier for the {@link com.top_logic.layout.react.state.DropdownSelectState.OptionGroup} type in JSON format. */
+		String OPTION_GROUP__TYPE = "OptionGroup";
+
+		/** @see #getLabel() */
+		String LABEL__PROP = "label";
+
+		/**
+		 * The heading of the group. Absent for the group of the options that belong to no group,
+		 * which is always the last one and is shown without heading.
+		 */
+		String getLabel();
+
+		/**
+		 * @see #getLabel()
+		 */
+		com.top_logic.layout.react.state.DropdownSelectState.OptionGroup setLabel(String value);
+
+		/** Reads a new instance from the given reader. */
+		static com.top_logic.layout.react.state.DropdownSelectState.OptionGroup readOptionGroup(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
+			com.top_logic.layout.react.state.impl.DropdownSelectState_Impl.OptionGroup_Impl result = new com.top_logic.layout.react.state.impl.DropdownSelectState_Impl.OptionGroup_Impl();
 			result.readContent(in);
 			return result;
 		}
@@ -249,6 +300,9 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 
 	/** @see #getOptions() */
 	String OPTIONS__PROP = "options";
+
+	/** @see #getGroups() */
+	String GROUPS__PROP = "groups";
 
 	/** @see #isOptionsLoaded() */
 	String OPTIONS_LOADED__PROP = "optionsLoaded";
@@ -313,6 +367,29 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	 * Removes a value from the {@link #getOptions()} list.
 	 */
 	void removeOption(com.top_logic.layout.react.state.DropdownSelectState.Option value);
+
+	/**
+	 * The groups the {@link #getOptions()} are shown in, in the order they are shown in. Each option
+	 * names its group by {@link Option#getGroup()}; the options of a group stand next to each other in
+	 * {@link #getOptions()}, the groups following each other in this order. Absent or empty for a field
+	 * whose options are not grouped. Sent together with {@link #getOptions()}.
+	 */
+	java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> getGroups();
+
+	/**
+	 * @see #getGroups()
+	 */
+	com.top_logic.layout.react.state.DropdownSelectState setGroups(java.util.List<? extends com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> value);
+
+	/**
+	 * Adds a value to the {@link #getGroups()} list.
+	 */
+	com.top_logic.layout.react.state.DropdownSelectState addGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value);
+
+	/**
+	 * Removes a value from the {@link #getGroups()} list.
+	 */
+	void removeGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value);
 
 	/**
 	 * Whether {@link #getOptions()} is up to date.

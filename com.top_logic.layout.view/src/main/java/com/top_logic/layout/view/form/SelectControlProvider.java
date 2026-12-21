@@ -43,6 +43,7 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.select.OptionGroups;
 import com.top_logic.layout.react.control.select.OptionOrder;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.select.SelectDisplay;
@@ -63,6 +64,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.ClassificationDisplay;
 import com.top_logic.model.annotate.ui.ReferenceDisplay;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.providers.OptionsByExpression;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
@@ -104,6 +106,11 @@ import com.top_logic.util.error.TopLogicException;
  * keyword named by the text, say.
  * </p>
  *
+ * <p>
+ * The options can be {@link Config#getGroupBy() shown in groups} under a common heading, in every
+ * shape.
+ * </p>
+ *
  * @implNote What the field asks for is read from {@link FieldSpec#getSelectDisplay()},
  *           {@link FieldSpec#getSelectOrientation()}, {@link FieldSpec#getOptionOrder()} and
  *           {@link FieldSpec#getOptionLabels()}.
@@ -137,6 +144,9 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 
 		/** Configuration name for {@link #getFreeEntry()}. */
 		String FREE_ENTRY = "free-entry";
+
+		/** Configuration name for {@link #getGroupBy()}. */
+		String GROUP_BY = "group-by";
 
 		@Override
 		@ClassDefault(SelectControlProvider.class)
@@ -279,6 +289,64 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		 */
 		@Name(FREE_ENTRY)
 		FreeEntryConfig getFreeEntry();
+
+		/**
+		 * The function dividing the options into groups shown under a common heading, or nothing
+		 * to show the options without groups.
+		 *
+		 * <p>
+		 * A long list of options is easier to scan where related options stand together under a
+		 * heading - the classifiers of several enumerations under the name of their enumeration,
+		 * the employees under the name of their department. The function computes for an option
+		 * the value of its group, e.g. as TL-Script:
+		 * </p>
+		 *
+		 * <pre>
+		 * option -&gt; $option.get(`tl.model:TLClassifier#owner`)
+		 * </pre>
+		 *
+		 * <p>
+		 * Options with the same value form one group, headed by the label of the value: a
+		 * translated text, the name of an enumeration, the label of an object. Options for which
+		 * the function computes nothing form the last group, which has no heading. An option whose
+		 * group the user may not read stands in the group without heading as well.
+		 * </p>
+		 *
+		 * <p>
+		 * Within a group, the options keep the {@link #getOrder() order} they are offered in. The
+		 * groups are sorted by their headings where the options are sorted by their labels;
+		 * otherwise, a group stands where its first option stands among the options. Where the
+		 * options change - an options expression reading other values of the form, say -, the
+		 * groups are computed anew with them.
+		 * </p>
+		 *
+		 * <p>
+		 * Every shape of the {@link #getDisplay() display} shows the groups. A field displaying
+		 * its values as text, in the cell of a table, say, writes the values of each group after
+		 * the heading of the group.
+		 * </p>
+		 */
+		@Name(GROUP_BY)
+		@Nullable
+		PolymorphicConfiguration<? extends OptionGroup> getGroupBy();
+
+		/**
+		 * Computation of the group an option of a {@link SelectControlProvider} is shown in.
+		 */
+		@FunctionalInterface
+		interface OptionGroup {
+
+			/**
+			 * The value of the group the given option is shown in.
+			 *
+			 * @param option
+			 *        The option to group.
+			 * @return The value of the group, shown by its label as heading of the group.
+			 *         {@code null} for an option that belongs to no group.
+			 */
+			Object getGroup(Object option);
+
+		}
 	}
 
 	/**
@@ -378,6 +446,18 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		}
 	}
 
+	/**
+	 * Separates the groups of values in the {@link #previewText(FieldSpec, Object) preview} of a
+	 * field whose options are grouped.
+	 */
+	public static final String GROUP_SEPARATOR = "; ";
+
+	/**
+	 * Separates the heading of a group from its values in the
+	 * {@link #previewText(FieldSpec, Object) preview} of a field whose options are grouped.
+	 */
+	public static final String GROUP_HEADING_SEPARATOR = ": ";
+
 	private final OptionProvider _optionProvider;
 
 	private final SelectDisplay _display;
@@ -414,6 +494,17 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 	private final List<InputRef> _createInputs;
 
 	/**
+	 * The compiled {@link Config#getGroupBy()} function, {@code null} for none.
+	 */
+	private final Config.OptionGroup _groupBy;
+
+	/**
+	 * The group of an option by {@link #_groupBy}, {@code null} for an option whose group the
+	 * current user may not read; {@code null} without {@link #_groupBy}.
+	 */
+	private final Function<Object, Object> _groupOf;
+
+	/**
 	 * Creates a {@link SelectControlProvider} without a configured option source (options are
 	 * derived from the attribute), offering them in the shape and the order each field asks for.
 	 */
@@ -427,6 +518,8 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		_freeEntry = null;
 		_create = null;
 		_createInputs = List.of();
+		_groupBy = null;
+		_groupOf = null;
 	}
 
 	/**
@@ -452,6 +545,9 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 			_createInputs = _create == null ? List.of()
 				: InputScript.inputs(freeEntry, freeEntry.descriptor().getProperty(FreeEntryConfig.CREATE));
 		}
+		Config.OptionGroup groupBy = context.getInstance(config.getGroupBy());
+		_groupBy = groupBy;
+		_groupOf = groupBy == null ? null : option -> ReadDenied.orElse(() -> groupBy.getGroup(option), null);
 	}
 
 	/**
@@ -499,6 +595,13 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 	}
 
 	/**
+	 * Whether the options are shown in groups, see {@link Config#getGroupBy()}.
+	 */
+	public boolean hasGroups() {
+		return _groupBy != null;
+	}
+
+	/**
 	 * A selection is made on one control, however many options it accepts.
 	 *
 	 * <p>
@@ -539,6 +642,9 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 			optionOrder, valueOrder, field.isOrdered(), display, orientation);
 		if (!_filter) {
 			control.setFilter(false);
+		}
+		if (_groupOf != null) {
+			control.setGroupBy(_groupOf);
 		}
 		if (display == SelectDisplay.DROPDOWN) {
 			Function<String, Object> textToValue = textToValue(context, field, model);
@@ -582,6 +688,15 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 	/**
 	 * The labels of the chosen values separated by commas, as the control created here displays
 	 * them.
+	 *
+	 * <p>
+	 * Where the options are {@link Config#getGroupBy() grouped}, the values are written group by
+	 * group: the heading of a group, followed by {@link #GROUP_HEADING_SEPARATOR} and the values of
+	 * the group separated by commas. The groups are separated by {@link #GROUP_SEPARATOR} and
+	 * ordered like the groups of the options: by their headings where the options are sorted by
+	 * their labels, otherwise by the first value of each group among the sorted values. The values
+	 * belonging to no group come last, without heading.
+	 * </p>
 	 */
 	@Override
 	public String previewText(FieldSpec field, Object value) {
@@ -591,14 +706,34 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		LabelProvider optionLabels = _optionLabels != null ? _optionLabels : field.getOptionLabels();
 		LabelProvider labels =
 			MaskedValues.labels(optionLabels == null ? MetaLabelProvider.INSTANCE : optionLabels);
-		if (value instanceof Collection<?> values) {
+		List<?> values;
+		if (value instanceof Collection<?> collection) {
 			Comparator<?> order = field.isOrdered() ? null
 				: valueOrder(field.getValueOrder(), field.getOptionOrder(), field.getOptionLabels());
-			return ReactFieldControlProvider
-				.firstLine(new CollectionLabelProvider(labels, FieldControlRegistry.PREVIEW_SEPARATOR)
-					.getLabel(ValueOrder.sorted(values, order)));
+			values = ValueOrder.sorted(collection, order);
+		} else if (_groupOf != null) {
+			values = List.of(value);
+		} else {
+			return ReactFieldControlProvider.firstLine(labels.getLabel(value));
 		}
-		return ReactFieldControlProvider.firstLine(labels.getLabel(value));
+		CollectionLabelProvider valueList = new CollectionLabelProvider(labels, FieldControlRegistry.PREVIEW_SEPARATOR);
+		if (_groupOf == null) {
+			return ReactFieldControlProvider.firstLine(valueList.getLabel(values));
+		}
+		Comparator<?> optionOrder = _order == null ? field.getOptionOrder() : AttributeOptions.comparator(_order);
+		List<OptionGroups.Group> groups = OptionGroups.group(values, _groupOf, OptionGroups.headings(),
+			OptionGroups.sortsByLabel(optionOrder));
+		StringBuilder result = new StringBuilder();
+		for (OptionGroups.Group group : groups) {
+			if (result.length() > 0) {
+				result.append(GROUP_SEPARATOR);
+			}
+			if (group.heading() != null) {
+				result.append(group.heading()).append(GROUP_HEADING_SEPARATOR);
+			}
+			result.append(valueList.getLabel(group.options()));
+		}
+		return ReactFieldControlProvider.firstLine(result.toString());
 	}
 
 	/**

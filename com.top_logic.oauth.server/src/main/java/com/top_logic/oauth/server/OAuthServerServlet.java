@@ -354,7 +354,7 @@ public class OAuthServerServlet extends HttpServlet {
 		try {
 			OAuthClientInfo client = ThreadContext.inSystemContext(OAuthServerServlet.class,
 				() -> server.resolveClient(clientId.getValue()));
-			return RedirectUris.matches(client.redirectUris(), redirectUri);
+			return server.isRegisteredRedirect(client, redirectUri);
 		} catch (OAuthException ex) {
 			return false;
 		}

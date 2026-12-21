@@ -34,8 +34,8 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_AUTHORIZATION_WITHOUT_TLS__URL;
 
 	/**
-	 * @en The redirect URI "{0}" is not an absolute URI with a host.
-	 * @de Die Redirect-URI "{0}" ist keine absolute URI mit Host.
+	 * @en The redirect URI "{0}" is not an absolute URI in which a "/" follows the scheme.
+	 * @de Die Redirect-URI "{0}" ist keine absolute URI, in der auf das Schema ein "/" folgt.
 	 */
 	public static ResKey1 ERROR_REDIRECT_URI_NOT_ABSOLUTE__URI;
 
@@ -47,10 +47,20 @@ public class I18NConstants extends I18NConstantsBase {
 
 	/**
 	 * @en The redirect URI "{0}" is neither an https URI nor an http URI of the loopback interface.
-	 * @de Die Redirect-URI "{0}" ist weder eine https-URI noch eine http-URI der Loopback-
-	 *     Schnittstelle.
+	 * @de Die Redirect-URI "{0}" ist weder eine https-URI noch eine http-URI der
+	 *     Loopback-Schnittstelle.
 	 */
 	public static ResKey1 ERROR_REDIRECT_URI_NOT_HTTPS__URI;
+
+	/**
+	 * @en The redirect URI "{0}" is neither an https URI, nor an http URI of the loopback
+	 *     interface, nor a URI of an app with a private scheme (a reverse domain name such as
+	 *     com.example.app, followed by a path starting with "/").
+	 * @de Die Redirect-URI "{0}" ist weder eine https-URI noch eine http-URI der
+	 *     Loopback-Schnittstelle noch eine URI einer App mit privatem Schema (ein umgekehrter
+	 *     Domainname wie com.example.app, gefolgt von einem Pfad, der mit "/" beginnt).
+	 */
+	public static ResKey1 ERROR_REDIRECT_URI_NOT_ALLOWED__URI;
 
 	/**
 	 * @en The redirect URI "{0}" is not registered for the client "{1}".

@@ -140,6 +140,9 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 	/** The redirect URI of the test clients, on the loopback interface. */
 	protected static final URI REDIRECT_URI = URI.create("http://127.0.0.1:33418/callback");
 
+	/** A redirect URI with the private-use scheme of a native app. */
+	protected static final URI APP_REDIRECT_URI = URI.create("com.example.app:/cb");
+
 	/** The path of the protected resource the tokens are for. */
 	protected static final String RESOURCE_PATH = "/mcp";
 

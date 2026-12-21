@@ -16,15 +16,18 @@ import com.top_logic.basic.util.ResKey;
  * registered one.
  *
  * <p>
- * A redirect URI is an absolute <code>https</code> URI, or an <code>http</code> URI of the
- * loopback interface (<code>localhost</code>, <code>127.0.0.1</code>, <code>[::1]</code>) for a
- * native application (RFC 8252, section 7.3). It has no fragment.
+ * A redirect URI is an absolute <code>https</code> URI with a host, or an <code>http</code> URI
+ * of the loopback interface (<code>localhost</code>, <code>127.0.0.1</code>, <code>[::1]</code>)
+ * for a native application (RFC 8252, section 7.3). Where allowed, it may also be a URI with a
+ * private-use scheme of a native application (RFC 8252, section 7.1), see
+ * {@link #isPrivateUse(URI)}. It has no fragment.
  * </p>
  *
  * <p>
  * A request matches a registered URI only if both are the same string, except for a loopback URI:
  * there the port is ignored, because a native client opens an ephemeral port at the time of the
- * request (RFC 8252, section 7.3; OAuth 2.1, section 8.4.2).
+ * request (RFC 8252, section 7.3; OAuth 2.1, section 8.4.2). A URI with a private-use scheme
+ * matches only as the same string (RFC 8252, section 8.4).
  * </p>
  */
 public final class RedirectUris {
@@ -48,45 +51,85 @@ public final class RedirectUris {
 		// Static utility.
 	}
 
+	/** The character a private-use scheme contains at least once, see {@link #isPrivateUse(URI)}. */
+	public static final char DOMAIN_SEPARATOR = '.';
+
+	/** The prefix of the path of a URI with a private-use scheme, see {@link #isPrivateUse(URI)}. */
+	public static final String PATH_START = "/";
+
 	/**
 	 * Why {@code uri} cannot be registered as redirect URI.
 	 *
+	 * @param uri
+	 *        The redirect URI a client registers.
+	 * @param privateUseSchemes
+	 *        Whether a URI with a private-use scheme ({@link #isPrivateUse(URI)}) is accepted.
 	 * @return The reason, or <code>null</code> if it can.
 	 */
-	public static ResKey checkRegistered(URI uri) {
-		if (uri == null || !uri.isAbsolute() || uri.isOpaque() || uri.getHost() == null) {
+	public static ResKey checkRegistered(URI uri, boolean privateUseSchemes) {
+		if (uri == null || !uri.isAbsolute() || uri.isOpaque()) {
 			return I18NConstants.ERROR_REDIRECT_URI_NOT_ABSOLUTE__URI.fill(String.valueOf(uri));
 		}
 		if (uri.getRawFragment() != null) {
 			return I18NConstants.ERROR_REDIRECT_URI_WITH_FRAGMENT__URI.fill(uri.toString());
 		}
 		String scheme = uri.getScheme().toLowerCase();
-		if (HTTPS.equals(scheme)) {
+		if (HTTPS.equals(scheme) && uri.getHost() != null) {
 			return null;
 		}
 		if (HTTP.equals(scheme) && isLoopback(uri)) {
 			return null;
 		}
-		return I18NConstants.ERROR_REDIRECT_URI_NOT_HTTPS__URI.fill(uri.toString());
+		if (!privateUseSchemes) {
+			return I18NConstants.ERROR_REDIRECT_URI_NOT_HTTPS__URI.fill(uri.toString());
+		}
+		if (isPrivateUse(uri)) {
+			return null;
+		}
+		return I18NConstants.ERROR_REDIRECT_URI_NOT_ALLOWED__URI.fill(uri.toString());
 	}
 
 	/**
 	 * The first reason why one of {@code uris} cannot be registered.
 	 *
+	 * @param uris
+	 *        The redirect URIs a client registers.
+	 * @param privateUseSchemes
+	 *        Whether a URI with a private-use scheme ({@link #isPrivateUse(URI)}) is accepted.
 	 * @return The reason, or <code>null</code> if all of them can be registered and there is at
 	 *         least one.
 	 */
-	public static ResKey checkRegistered(Collection<URI> uris) {
+	public static ResKey checkRegistered(Collection<URI> uris, boolean privateUseSchemes) {
 		if (uris == null || uris.isEmpty()) {
 			return I18NConstants.ERROR_NO_REDIRECT_URI;
 		}
 		for (URI uri : uris) {
-			ResKey problem = checkRegistered(uri);
+			ResKey problem = checkRegistered(uri, privateUseSchemes);
 			if (problem != null) {
 				return problem;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Whether {@code uri} is a redirect URI with a private-use scheme of a native application
+	 * (RFC 8252, section 7.1), e.g. <code>com.example.app:/cb</code>.
+	 *
+	 * <p>
+	 * Such a URI is absolute and hierarchical, its scheme contains at least one
+	 * {@link #DOMAIN_SEPARATOR} (a reverse domain name the application owns), and its path starts
+	 * with {@link #PATH_START}. It needs no authority. The rule excludes every scheme of the web
+	 * (<code>http</code>, <code>https</code>, <code>javascript</code>, <code>data</code>,
+	 * <code>file</code>, ...), since none of them contains a {@link #DOMAIN_SEPARATOR}.
+	 * </p>
+	 */
+	public static boolean isPrivateUse(URI uri) {
+		if (uri == null || !uri.isAbsolute() || uri.isOpaque()) {
+			return false;
+		}
+		String path = uri.getRawPath();
+		return uri.getScheme().indexOf(DOMAIN_SEPARATOR) >= 0 && path != null && path.startsWith(PATH_START);
 	}
 
 	/**

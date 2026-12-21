@@ -248,6 +248,11 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		String CLIENT_ID_METADATA_DOCUMENTS = "client-id-metadata-documents";
 
 		/**
+		 * Configuration name of {@link #getPrivateUseRedirectSchemes()}.
+		 */
+		String PRIVATE_USE_REDIRECT_SCHEMES = "private-use-redirect-schemes";
+
+		/**
 		 * Configuration name of {@link #getClientMetadataFetcher()}.
 		 */
 		String CLIENT_METADATA_FETCHER = "client-metadata-fetcher";
@@ -346,6 +351,27 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		@Name(CLIENT_ID_METADATA_DOCUMENTS)
 		@BooleanDefault(true)
 		boolean getClientIdMetadataDocuments();
+
+		/**
+		 * Whether a client may use a redirect URI with a private-use scheme of a native application
+		 * (RFC 8252, section 7.1), e.g. <code>com.example.app:/cb</code>, see
+		 * {@link RedirectUris#isPrivateUse(java.net.URI)}.
+		 *
+		 * <p>
+		 * Such a URI is compared with the registered one as the same string. Another application
+		 * on the device may claim the same scheme; the code it might intercept is useless without
+		 * the PKCE verifier the server requires (RFC 8252, section 8.1).
+		 * </p>
+		 *
+		 * <p>
+		 * Switched off, a registration or client ID metadata document with such a URI is refused,
+		 * and so is an authorization request of a client registered before with such a URI.
+		 * </p>
+		 */
+		@Name(PRIVATE_USE_REDIRECT_SCHEMES)
+		@Label("Redirect URIs with a private scheme")
+		@BooleanDefault(true)
+		boolean getPrivateUseRedirectSchemes();
 
 		/**
 		 * How a client ID metadata document is retrieved.
@@ -784,7 +810,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 *
 	 * @return The reason, or <code>null</code> if it does.
 	 */
-	private static ResKey checkPublicClient(ClientMetadata metadata) {
+	private ResKey checkPublicClient(ClientMetadata metadata) {
 		ClientAuthenticationMethod authMethod = metadata.getTokenEndpointAuthMethod();
 		if (authMethod != null && !ClientAuthenticationMethod.NONE.equals(authMethod)) {
 			return I18NConstants.ERROR_ONLY_PUBLIC_CLIENTS__METHOD.fill(authMethod.getValue());
@@ -797,7 +823,23 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (responseTypes != null && !responseTypes.contains(ResponseType.CODE)) {
 			return I18NConstants.ERROR_UNSUPPORTED_RESPONSE_TYPES__TYPES.fill(responseTypes.toString());
 		}
-		return RedirectUris.checkRegistered(metadata.getRedirectionURIs());
+		return checkRedirectUris(metadata);
+	}
+
+	private ResKey checkRedirectUris(ClientMetadata metadata) {
+		return RedirectUris.checkRegistered(metadata.getRedirectionURIs(), getConfig().getPrivateUseRedirectSchemes());
+	}
+
+	/**
+	 * Whether {@code redirectUri} of an authorization request may be used for {@code client}: it
+	 * {@link RedirectUris#matches(Collection, URI) matches} one the client registered, and it has
+	 * no private-use scheme while {@link Config#getPrivateUseRedirectSchemes()} is switched off.
+	 */
+	public boolean isRegisteredRedirect(OAuthClientInfo client, URI redirectUri) {
+		if (!getConfig().getPrivateUseRedirectSchemes() && RedirectUris.isPrivateUse(redirectUri)) {
+			return false;
+		}
+		return RedirectUris.matches(client.redirectUris(), redirectUri);
 	}
 
 	/**
@@ -826,7 +868,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 * <code>none</code> (and set to it if missing), the grant types (if given) contain
 	 * {@link GrantType#AUTHORIZATION_CODE}, the response types (if given) contain
 	 * {@link ResponseType#CODE}, and every redirect URI satisfies
-	 * {@link RedirectUris#checkRegistered(URI)}.
+	 * {@link RedirectUris#checkRegistered(URI, boolean)}, a private-use scheme only while
+	 * {@link Config#getPrivateUseRedirectSchemes()} is switched on.
 	 * </p>
 	 *
 	 * <p>
@@ -843,7 +886,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (metadata.getTokenEndpointAuthMethod() == null) {
 			metadata.setTokenEndpointAuthMethod(ClientAuthenticationMethod.NONE);
 		}
-		ResKey redirectProblem = RedirectUris.checkRegistered(metadata.getRedirectionURIs());
+		ResKey redirectProblem = checkRedirectUris(metadata);
 		if (redirectProblem != null) {
 			return registrationError(RegistrationError.INVALID_REDIRECT_URI, redirectProblem);
 		}
@@ -890,7 +933,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 *
 	 * <p>
 	 * Required: a known client, a <code>redirect_uri</code> matching one the client registered
-	 * ({@link RedirectUris#matches(java.util.Collection, URI)}), <code>response_type=code</code>, a
+	 * ({@link #isRegisteredRedirect(OAuthClientInfo, URI)}), <code>response_type=code</code>, a
 	 * PKCE challenge with method <code>S256</code>, and exactly one <code>resource</code> of this
 	 * application ({@link #isProtectedResource(URI, DiscoveryContext)}).
 	 * </p>
@@ -913,7 +956,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (redirectUri == null) {
 			throw new OAuthException(OAuth2Error.INVALID_REQUEST, I18NConstants.ERROR_NO_REDIRECT_URI);
 		}
-		if (!RedirectUris.matches(client.redirectUris(), redirectUri)) {
+		if (!isRegisteredRedirect(client, redirectUri)) {
 			throw new OAuthException(OAuth2Error.INVALID_REQUEST,
 				I18NConstants.ERROR_REDIRECT_URI_NOT_REGISTERED__URI_CLIENT.fill(redirectUri.toString(),
 					client.clientId()));

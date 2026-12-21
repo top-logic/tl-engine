@@ -290,6 +290,82 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 	}
 
 	/**
+	 * Allowing a request of a native app sends the code and the unchanged state of the client to
+	 * the redirect URI with the private-use scheme of the app; denying sends
+	 * <code>access_denied</code> and the state there.
+	 */
+	public void testPrivateUseRedirectApproveAndDeny() throws Exception {
+		String clientId = register(APP_REDIRECT_URI);
+		URI resource = resource(RESOURCE_PATH);
+		CodeVerifier verifier = new CodeVerifier();
+		// The client carries its own data through the sign-in in the state, of any length.
+		State state = new State("{\"screen\":\"orders/42\",\"filler\":\"" + "x".repeat(2000) + "\"}");
+		String pending = pendingId(get(authorizePath(request(clientId, APP_REDIRECT_URI, verifier, resource, state,
+			CodeChallengeMethod.S256))));
+
+		URI answer = server().approve(pending, root(), List.of());
+		assertTrue(answer.toString(), answer.toString().startsWith(APP_REDIRECT_URI + "?"));
+		AuthorizationSuccessResponse success = AuthorizationResponse.parse(answer).toSuccessResponse();
+		assertEquals(APP_REDIRECT_URI, success.getRedirectionURI());
+		assertEquals(state, success.getState());
+		TokenResponse tokens =
+			exchange(success.getAuthorizationCode().getValue(), clientId, APP_REDIRECT_URI, verifier, resource);
+		assertTrue(String.valueOf(tokens), tokens.indicatesSuccess());
+
+		String denied = pendingId(get(authorizePath(request(clientId, APP_REDIRECT_URI, new CodeVerifier(),
+			resource, state, CodeChallengeMethod.S256))));
+		URI refusal = server().deny(denied);
+		assertTrue(refusal.toString(), refusal.toString().startsWith(APP_REDIRECT_URI + "?"));
+		AuthorizationErrorResponse error = AuthorizationResponse.parse(refusal).toErrorResponse();
+		assertEquals(OAuth2Error.ACCESS_DENIED.getCode(), error.getErrorObject().getCode());
+		assertEquals(state, error.getState());
+	}
+
+	/**
+	 * A request of a native app without PKCE challenge is sent back to the redirect URI with the
+	 * private-use scheme of the app, with the error and the state.
+	 */
+	public void testPrivateUseRedirectMissingCodeChallenge() throws Exception {
+		String clientId = register(APP_REDIRECT_URI);
+		State state = new State();
+		AuthorizationRequest request = new AuthorizationRequest.Builder(ResponseType.CODE, new ClientID(clientId))
+			.redirectionURI(APP_REDIRECT_URI)
+			.resource(resource(RESOURCE_PATH))
+			.state(state)
+			.build();
+
+		AuthorizationErrorResponse error = errorResponse(get(authorizePath(request)), APP_REDIRECT_URI);
+		assertEquals(OAuth2Error.INVALID_REQUEST.getCode(), error.getErrorObject().getCode());
+		assertEquals(state, error.getState());
+	}
+
+	/**
+	 * A redirect URI with a private-use scheme the client did not register is told the person,
+	 * never redirected to.
+	 */
+	public void testPrivateUseRedirectUnregisteredShowsPage() throws Exception {
+		String clientId = register(APP_REDIRECT_URI);
+		URI other = URI.create("com.example.app:/other");
+
+		String path = authorizePath(request(clientId, other, new CodeVerifier(), resource(RESOURCE_PATH),
+			new State(), CodeChallengeMethod.S256));
+
+		assertEquals(other.toString(), assertRefusalPage(get(path), AuthorizationRefusal.UNREGISTERED_REDIRECT_URI));
+
+		OAuthAuthorizationServer.Config config = server().getConfig();
+		PropertyDescriptor property = config.descriptor().getProperty(OAuthAuthorizationServer.Config.REFUSAL_PAGE);
+		Object refusalPage = config.value(property);
+		config.update(property, null);
+		try {
+			WebResponse response = get(path);
+			assertEquals(response.getText(), 400, response.getResponseCode());
+			assertNull(response.getHeaderField(LOCATION_HEADER));
+		} finally {
+			config.update(property, refusalPage);
+		}
+	}
+
+	/**
 	 * Only a logged-in person can allow a request.
 	 */
 	public void testApproveNeedsPerson() throws Exception {
@@ -415,10 +491,18 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 	}
 
 	private static AuthorizationErrorResponse errorResponse(WebResponse response) throws Exception {
+		return errorResponse(response, REDIRECT_URI);
+	}
+
+	/**
+	 * The error the given answer sends to the given redirect URI.
+	 */
+	private static AuthorizationErrorResponse errorResponse(WebResponse response, URI redirectUri)
+			throws Exception {
 		assertEquals(response.getText(), 302, response.getResponseCode());
-		URI location = URI.create(response.getHeaderField(LOCATION_HEADER));
-		assertEquals(REDIRECT_URI.getHost(), location.getHost());
-		assertEquals(REDIRECT_URI.getPath(), location.getPath());
+		String header = response.getHeaderField(LOCATION_HEADER);
+		assertTrue(header, header.startsWith(redirectUri + "?"));
+		URI location = URI.create(header);
 		AuthorizationResponse parsed = AuthorizationResponse.parse(location);
 		assertFalse(parsed.indicatesSuccess());
 		return parsed.toErrorResponse();

@@ -20,6 +20,8 @@ import java.util.concurrent.TimeUnit;
 
 import junit.framework.Test;
 
+import net.minidev.json.JSONObject;
+
 import com.meterware.httpunit.WebResponse;
 import com.nimbusds.oauth2.sdk.AuthorizationCode;
 import com.nimbusds.oauth2.sdk.AuthorizationCodeGrant;
@@ -51,6 +53,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.oauth.server.OAuthAuthorizationServer;
 import com.top_logic.oauth.server.OAuthClientInfo;
 import com.top_logic.oauth.server.OAuthException;
+import com.top_logic.oauth.server.RedirectUris;
 import com.top_logic.oauth.server.model.OAuthClient;
 import com.top_logic.oauth.server.model.TlOauthServerFactory;
 
@@ -59,6 +62,9 @@ import com.top_logic.oauth.server.model.TlOauthServerFactory;
  * registration, client ID metadata documents, the code exchange and refresh token rotation.
  */
 public class TestOAuthAuthorizationServer extends AbstractOAuthServerTest {
+
+	/** The member of the client metadata (RFC 7591) listing the redirect URIs. */
+	private static final String REDIRECT_URIS_PARAMETER = "redirect_uris";
 
 	/**
 	 * The client ID of a client described by a metadata document.
@@ -128,6 +134,84 @@ public class TestOAuthAuthorizationServer extends AbstractOAuthServerTest {
 		ClientRegistrationErrorResponse error =
 			ClientRegistrationErrorResponse.parse(httpResponse(response));
 		assertEquals(RegistrationError.INVALID_REDIRECT_URI.getCode(), error.getErrorObject().getCode());
+	}
+
+	/**
+	 * A native app registers a redirect URI with its private-use scheme and completes the code flow
+	 * with it.
+	 */
+	public void testPrivateUseRedirectSignsIn() throws Exception {
+		String clientId = register(APP_REDIRECT_URI);
+		assertEquals(Set.of(APP_REDIRECT_URI), server().resolveClient(clientId).redirectUris());
+
+		URI resource = resource(RESOURCE_PATH);
+		CodeVerifier verifier = new CodeVerifier();
+		String code = authorize(clientId, APP_REDIRECT_URI, verifier, resource);
+		TokenResponse response = exchange(code, clientId, APP_REDIRECT_URI, verifier, resource);
+		assertTrue(String.valueOf(response), response.indicatesSuccess());
+	}
+
+	/**
+	 * A redirect URI with a scheme that is no reverse domain name, without path starting with
+	 * <code>/</code>, or with a fragment is refused.
+	 */
+	public void testRegistrationRefusesInvalidPrivateUseRedirect() throws Exception {
+		for (String uri : List.of("myapp:/cb", "com.example.app:cb")) {
+			assertRedirectUriRefused(uri, postRegistration(URI.create(uri)));
+		}
+		// The client library refuses to build metadata with these, so they are sent as raw JSON.
+		for (String uri : List.of("javascript:alert(1)", "com.example.app:/cb#x")) {
+			JSONObject metadata = clientMetadata(APP_REDIRECT_URI).toJSONObject();
+			metadata.put(REDIRECT_URIS_PARAMETER, List.of(uri));
+			assertRedirectUriRefused(uri,
+				post(OAuthAuthorizationServer.REGISTRATION_PATH, metadata.toJSONString(), JSON_MEDIA_TYPE));
+		}
+		for (String uri : List.of("myapp:/cb", "com.example.app:cb", "javascript:alert(1)", "com.example.app:/cb#x",
+			"data:text/html,x", "file:/etc/passwd")) {
+			assertNotNull(uri, RedirectUris.checkRegistered(URI.create(uri), true));
+		}
+	}
+
+	private static void assertRedirectUriRefused(String uri, WebResponse response) throws Exception {
+		assertEquals(uri + ": " + response.getText(), 400, response.getResponseCode());
+		ClientRegistrationErrorResponse error = ClientRegistrationErrorResponse.parse(httpResponse(response));
+		assertEquals(uri, RegistrationError.INVALID_REDIRECT_URI.getCode(), error.getErrorObject().getCode());
+	}
+
+	/**
+	 * A redirect URI with a private-use scheme matches only as the same string: another path, a
+	 * query, or another port is refused without redirect.
+	 */
+	public void testPrivateUseRedirectMatchesExactly() throws Exception {
+		URI withAuthority = URI.create("com.example.app://localhost/cb");
+		String clientId = register(APP_REDIRECT_URI, withAuthority);
+
+		for (String other : List.of("com.example.app:/other", "com.example.app:/cb?x=1", "com.example.app:/cb/",
+			"com.example.app://localhost:1234/cb")) {
+			OAuthException ex = assertOAuthError(OAuth2Error.INVALID_REQUEST,
+				() -> authorize(clientId, URI.create(other), new CodeVerifier(), resource(RESOURCE_PATH)));
+			assertFalse(other, ex.isRedirectable());
+		}
+		assertNotNull(authorize(clientId, withAuthority, new CodeVerifier(), resource(RESOURCE_PATH)));
+	}
+
+	/**
+	 * A client ID metadata document may list a redirect URI with a private-use scheme, which matches
+	 * only as the same string.
+	 */
+	public void testMetadataDocumentClientWithPrivateUseRedirect() throws Exception {
+		String clientId = documentClientId();
+		publishDocument(clientId, clientId, APP_REDIRECT_URI);
+
+		URI resource = resource(RESOURCE_PATH);
+		CodeVerifier verifier = new CodeVerifier();
+		String code = authorize(clientId, APP_REDIRECT_URI, verifier, resource);
+		TokenResponse response = exchange(code, clientId, APP_REDIRECT_URI, verifier, resource);
+		assertTrue(String.valueOf(response), response.indicatesSuccess());
+
+		OAuthException ex = assertOAuthError(OAuth2Error.INVALID_REQUEST,
+			() -> authorize(clientId, URI.create("com.example.app:/other"), new CodeVerifier(), resource));
+		assertFalse(ex.isRedirectable());
 	}
 
 	/**

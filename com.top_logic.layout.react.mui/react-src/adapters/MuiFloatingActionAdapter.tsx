@@ -1,6 +1,6 @@
 import {
   React, useTLState, useChildStates, useChildCommand, useFloatingAnchor, useOverlayClearance, useKeyboardBinding,
-  buttonPartAttributes, rootClassName, createPortal, ThemeIcon, TOOLTIP_ATTR, useCloseOnOutsidePress,
+  buttonPartAttributes, buttonKeyHint, tooltipWithKey, ariaKeyShortcuts, rootClassName, createPortal, ThemeIcon, TOOLTIP_ATTR, useCloseOnOutsidePress,
   useStandaloneKeyboardScope,
 } from 'tl-react-bridge';
 import type { TLCellProps, FloatingActionStateJson, ButtonStateJson, ChildControlJson, FloatingEdge } from 'tl-react-bridge';
@@ -59,6 +59,16 @@ const EXTENDED_ICON_SX: SxProps<Theme> = { display: 'inline-flex', mr: 1 };
 
 /** The state of an action, as far as the adapter reads it. */
 type ActionState = Partial<ButtonStateJson>;
+
+/**
+ * The tooltip of an action of the speed dial: its tooltip, else its label, followed by the key it
+ * shows (see buttonKeyHint), as the tooltip of a button (buttonPartAttributes).
+ */
+function speedDialTooltip(state: ActionState): string {
+  const text = state.tooltip ?? state.label ?? '';
+  const key = buttonKeyHint(state);
+  return key === null ? text : tooltipWithKey(text, key);
+}
 
 /**
  * Binds the keyboard gesture of an action (ButtonStateJson.keyGesture) in the enclosing keyboard
@@ -187,12 +197,13 @@ const MuiFloatingActionAdapter: React.FC<TLCellProps> = ({ controlId }) => {
                 id: action.id,
                 disabled: action.state.disabled === true,
                 'aria-label': action.state.label,
+                'aria-keyshortcuts': action.state.keyGesture ? ariaKeyShortcuts(action.state.keyGesture) : undefined,
                 onClick: () => {
                   press(action.id);
                   setOpen(false);
                 },
               },
-              tooltip: { title: action.state.tooltip ?? action.state.label ?? '' },
+              tooltip: { title: speedDialTooltip(action.state) },
             }}
           />
         ))}
@@ -210,6 +221,8 @@ const MuiFloatingActionAdapter: React.FC<TLCellProps> = ({ controlId }) => {
       display: showIcon ? mode : 'label-only',
       appearance: 'primary',
       tooltip: action.state.tooltip,
+      keyGesture: action.state.keyGesture,
+      keyHint: action.state.keyHint,
     });
     content = (
       <Fab

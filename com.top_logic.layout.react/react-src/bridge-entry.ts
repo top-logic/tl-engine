@@ -32,7 +32,7 @@ export type { TLTypingField, TLTypingFieldOptions } from './bridge/tl-react-brid
 // Safari reports after the end of the composition: a control's own key handler leaves such a key alone.
 export { isCompositionKey } from './bridge/keyboard-dispatcher';
 // The display of a key gesture (tooltip, menu entry, aria-keyshortcuts), `Ctrl` being the command key of the platform.
-export { formatGesture, ariaKeyShortcuts, useFormatGesture, KEY_NAME_TEXTS } from './bridge/gesture-format';
+export { formatGesture, ariaKeyShortcuts, useFormatGesture, useKeyNames, KEY_NAME_TEXTS } from './bridge/gesture-format';
 export { isApplePlatform, isCommandKeyHeld } from './bridge/platform';
 export type { CommandModifiers } from './bridge/platform';
 export { useUncontrolledFieldSync } from './bridge/uncontrolled-field';
@@ -64,7 +64,7 @@ export { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useEscapeClose
 export type { MenuProps, MenuPagesOptions, MenuPages } from './bridge/menu';
 export { ButtonDefaults, useButtonDefaults, menuItemProps } from './bridge/button-defaults';
 export type { ButtonAppearance, ButtonDefaultsValue } from './bridge/button-defaults';
-export { registerPart, replacePart, usePart, buttonPartAttributes, buttonLinkAttributes } from './bridge/parts';
+export { registerPart, replacePart, usePart, buttonPartAttributes, buttonLinkAttributes, buttonKeyHint, tooltipWithKey } from './bridge/parts';
 export { badgePartProps, badgeName, labelWithBadge } from './bridge/parts';
 export { StateBadge } from './bridge/StateBadge';
 export type {

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Keyboard shortcuts of commands: the key of a command (key="...") is shown in the tooltip of its
+	button, beside the label of its menu entry, and announced as aria-keyshortcuts.
+	
+	The toolbar of the panel holds a labelled button with F2, a button showing its icon alone with
+	Ctrl+S (the command key on a Mac) and, in the menu of the clique "more", an entry with F8. Each
+	command reports its name in a snackbar; the keys trigger them wherever the focus is, F8 also
+	while the menu is closed.
+	
+	The dialog opened by the button in the panel has a single button, which answers Enter by
+	convention. Such a key is not shown in the tooltip.
+-->
+<view>
+	<panel with-inset="true">
+		<title>
+			<en>Keyboard shortcuts</en>
+			<de>Tastenkürzel</de>
+		</title>
+		<commands>
+			<generic-command key="F2"
+				image="css:bi bi-pencil"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Edit</en>
+					<de>Bearbeiten</de>
+				</label>
+				<notify expr="#('Edit triggered.'@en, 'Bearbeiten ausgelöst.'@de)"/>
+			</generic-command>
+			<generic-command key="Ctrl+S"
+				display="icon-only"
+				image="css:bi bi-floppy"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Save</en>
+					<de>Speichern</de>
+				</label>
+				<notify expr="#('Save triggered.'@en, 'Speichern ausgelöst.'@de)"/>
+			</generic-command>
+			<generic-command key="F8"
+				clique="more"
+				image="css:bi bi-archive"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Archive</en>
+					<de>Archivieren</de>
+				</label>
+				<notify expr="#('Archive triggered.'@en, 'Archivieren ausgelöst.'@de)"/>
+			</generic-command>
+		</commands>
+
+		<text>
+			<label>
+				<en>The buttons of the toolbar show their key in the tooltip, the entry of the menu beside its label. F2, Ctrl+S (Cmd+S on a Mac) and F8 trigger the commands, F8 also while the menu is closed.</en>
+				<de>Die Knöpfe der Werkzeugleiste zeigen ihre Taste im Tooltip, der Eintrag des Menüs neben seiner Beschriftung. F2, Strg+S (Befehlstaste+S auf dem Mac) und F8 lösen die Kommandos aus, F8 auch bei geschlossenem Menü.</de>
+			</label>
+		</text>
+		<stack direction="row">
+			<button>
+				<action class="com.top_logic.layout.view.command.GenericViewCommand"
+					image="css:bi bi-window-stack"
+				>
+					<label>
+						<en>Open dialog</en>
+						<de>Dialog öffnen</de>
+					</label>
+					<open-dialog dialog-view="demo/commands-dialog.view.xml"/>
+				</action>
+			</button>
+		</stack>
+	</panel>
+</view>

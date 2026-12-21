@@ -201,6 +201,7 @@ public class TestControlStateSchema extends TestCase {
 		button.setImage(null);
 		button.setTooltip("tooltip");
 		button.setKeyGesture(KeyStroke.ENTER);
+		button.setKeyHint(true);
 		button.setDisplayMode(ButtonDisplayMode.ICON_LABEL);
 		button.setCssClasses("a b");
 		button.setAppearance(ButtonAppearance.PRIMARY);

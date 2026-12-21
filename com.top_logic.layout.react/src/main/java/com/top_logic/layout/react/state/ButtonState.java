@@ -299,6 +299,9 @@ public interface ButtonState extends com.top_logic.layout.react.state.ControlSta
 	/** @see #getKeyGesture() */
 	String KEY_GESTURE__PROP = "keyGesture";
 
+	/** @see #isKeyHint() */
+	String KEY_HINT__PROP = "keyHint";
+
 	/** @see #getBadge() */
 	String BADGE__PROP = "badge";
 
@@ -450,6 +453,18 @@ public interface ButtonState extends com.top_logic.layout.react.state.ControlSta
 	 * @see #getKeyGesture()
 	 */
 	com.top_logic.layout.react.state.ButtonState setKeyGesture(String value);
+
+	/**
+	 * Whether the button shows its {@link #getKeyGesture()} to the user: in its tooltip, and in its menu
+	 * entry. Only a key configured for the command is shown, not a key a button gets by convention
+	 * (Enter for the default button of a dialog).
+	 */
+	boolean isKeyHint();
+
+	/**
+	 * @see #isKeyHint()
+	 */
+	com.top_logic.layout.react.state.ButtonState setKeyHint(boolean value);
 
 	/**
 	 * The badge of the button. Absent: none. Beside a visible label it is visible text of the

@@ -9,7 +9,7 @@
  * "Ctrl+S"), joined by `+`.</p>
  */
 
-import { useI18N } from './i18n';
+import { cachedTranslations, useI18N } from './i18n';
 import { parseGesture } from './keyboard-dispatcher';
 import { isApplePlatform } from './platform';
 
@@ -99,12 +99,17 @@ function keyName(name: string, names: Readonly<Record<string, string>>): string 
 /**
  * The text that shows a key gesture to the user.
  *
+ * <p>Without the names of the keys, it takes the translations that have arrived (see
+ * {@link cachedTranslations}); a component showing the result renders again when they arrive by
+ * {@link useKeyNames}.</p>
+ *
  * @param gesture The gesture as written in a binding, e.g. `Ctrl+S`, `F2`, `ENTER`.
  * @param names The translations of {@link KEY_NAME_TEXTS} in the language of the user interface;
  *     a name without translation is shown in English.
  * @returns "Strg+Umschalt+S" (German), "Ctrl+Shift+S" (English), "⇧⌘S" (Apple platform).
  */
-export function formatGesture(gesture: string, names: Readonly<Record<string, string>> = KEY_NAME_TEXTS): string {
+export function formatGesture(gesture: string,
+    names: Readonly<Record<string, string>> = cachedTranslations(KEY_NAME_TEXTS as Record<string, string>)): string {
   const parsed = parseGesture(gesture);
   if (isApplePlatform()) {
     return (parsed.alt ? APPLE_MODIFIER_SYMBOLS.alt : '')
@@ -157,10 +162,18 @@ export function ariaKeyShortcuts(gesture: string): string {
 }
 
 /**
+ * The names of the keys in the language of the user interface, the argument `names` of
+ * {@link formatGesture}. The component calling it renders again when the translations arrive.
+ */
+export function useKeyNames(): Readonly<Record<string, string>> {
+  return useI18N(KEY_NAME_TEXTS as Record<string, string>);
+}
+
+/**
  * The function that shows a key gesture to the user in the language of the user interface: the
- * {@link formatGesture} with the translated names of the keys.
+ * {@link formatGesture} with the translated names of the keys ({@link useKeyNames}).
  */
 export function useFormatGesture(): (gesture: string) => string {
-  const names = useI18N(KEY_NAME_TEXTS as Record<string, string>);
+  const names = useKeyNames();
   return (gesture: string) => formatGesture(gesture, names);
 }

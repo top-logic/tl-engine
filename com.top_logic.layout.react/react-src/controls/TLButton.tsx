@@ -1,4 +1,4 @@
-import { React, useTLState, useGuardedCommand, useKeyboardBinding, rootClassName, usePart, leavePage } from 'tl-react-bridge';
+import { React, useTLState, useGuardedCommand, useKeyboardBinding, useKeyNames, rootClassName, usePart, leavePage } from 'tl-react-bridge';
 import type { TLCellProps, ButtonStateJson, ButtonAppearance, ButtonPartProps, buttonPartAttributes, ThemeIcon } from 'tl-react-bridge';
 import { useButtonPresentation } from './button/useButtonPresentation';
 
@@ -123,6 +123,9 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
   });
 
   const Button = usePart('Button');
+  // The part shows the key in the language of the user interface (buttonKeyHint); the button renders
+  // again when the names of the keys arrive.
+  useKeyNames();
 
   // A hidden button renders nothing: its empty wrapper (e.g. a toolbar item) can then collapse,
   // so the visible buttons stay flush with the toolbar edge. The keyboard binding above stays
@@ -144,6 +147,8 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
       checked={state.toggle === true ? resolvedActive : undefined}
       disabled={resolvedDisabled}
       tooltip={tooltip}
+      keyGesture={keyGesture || undefined}
+      keyHint={state.keyHint === true}
       badge={state.badge}
       className={rootClassName(state, cssClasses)}
       onClick={handleClick}

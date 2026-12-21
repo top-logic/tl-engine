@@ -42,6 +42,7 @@ import com.nimbusds.oauth2.sdk.OAuth2Error;
 import com.nimbusds.oauth2.sdk.ResponseType;
 import com.nimbusds.oauth2.sdk.TokenRequest;
 import com.nimbusds.oauth2.sdk.TokenResponse;
+import com.nimbusds.oauth2.sdk.TokenRevocationRequest;
 import com.nimbusds.oauth2.sdk.as.AuthorizationServerMetadata;
 import com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod;
 import com.nimbusds.oauth2.sdk.client.ClientInformationResponse;
@@ -53,6 +54,7 @@ import com.nimbusds.oauth2.sdk.id.ClientID;
 import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod;
 import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
 import com.nimbusds.oauth2.sdk.token.Tokens;
+import com.nimbusds.oauth2.sdk.token.TypelessToken;
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 import com.nimbusds.oauth2.sdk.util.URLUtils;
 
@@ -167,7 +169,8 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 		ServletRunner runner = new ServletRunner();
 		for (String path : new String[] { OAuthAuthorizationServer.METADATA_PATH,
 			OAuthAuthorizationServer.OPENID_CONFIGURATION_PATH, OAuthAuthorizationServer.AUTHORIZATION_PATH,
-			OAuthAuthorizationServer.TOKEN_PATH, OAuthAuthorizationServer.REGISTRATION_PATH }) {
+			OAuthAuthorizationServer.TOKEN_PATH, OAuthAuthorizationServer.REGISTRATION_PATH,
+			OAuthAuthorizationServer.REVOCATION_PATH }) {
 			runner.registerServlet(path, OAuthServerServlet.class.getName());
 		}
 		runner.registerServlet(ProtectedResources.METADATA_PATH + "/*", OAuthServerServlet.class.getName());
@@ -210,6 +213,22 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 	}
 
 	/**
+	 * Sends the given request of the client library, with its headers, to the given
+	 * context-relative path.
+	 */
+	protected WebResponse post(String path, HTTPRequest httpRequest) throws Exception {
+		WebRequest request = new PostMethodWebRequest(BASE_URL + path,
+			new ByteArrayInputStream(httpRequest.getBody().getBytes(StandardCharsets.UTF_8)),
+			httpRequest.getEntityContentType().toString());
+		for (Map.Entry<String, List<String>> header : httpRequest.getHeaderMap().entrySet()) {
+			for (String value : header.getValue()) {
+				request.setHeaderField(header.getKey(), value);
+			}
+		}
+		return _client.getResponse(request);
+	}
+
+	/**
 	 * The metadata the server publishes.
 	 */
 	protected AuthorizationServerMetadata metadata() throws Exception {
@@ -244,6 +263,16 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 			URI resource) throws Exception {
 		return token(new AuthorizationCodeGrant(new AuthorizationCode(code), redirectUri, verifier), clientId,
 			resource);
+	}
+
+	/**
+	 * Asks the revocation endpoint to revoke the given token on behalf of the given client.
+	 */
+	protected WebResponse revoke(String token, String clientId) throws Exception {
+		TokenRevocationRequest request = new TokenRevocationRequest(
+			URI.create(BASE_URL + OAuthAuthorizationServer.REVOCATION_PATH), new ClientID(clientId),
+			new TypelessToken(token));
+		return post(OAuthAuthorizationServer.REVOCATION_PATH, request.toHTTPRequest().getBody(), FORM_MEDIA_TYPE);
 	}
 
 	/**

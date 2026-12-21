@@ -360,6 +360,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey TX_REVOKE;
 
 	/**
+	 * @en The authorization could not be revoked. Try again later.
+	 * @de Die Autorisierung konnte nicht widerrufen werden. Versuchen Sie es später erneut.
+	 */
+	public static ResKey ERROR_REVOCATION_FAILED;
+
+	/**
 	 * @en OAuth authorization server
 	 * @de OAuth-Autorisierungsserver
 	 */

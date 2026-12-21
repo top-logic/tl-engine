@@ -7,6 +7,7 @@ package com.top_logic.ai.chat.view;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import junit.framework.Test;
@@ -22,12 +23,14 @@ import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.ConversationSnapshot;
 import com.top_logic.ai.chat.api.messages.DraftAttachmentDto;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
+import com.top_logic.ai.chat.history.ChatScriptFunctions;
 import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.InitializedViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -37,6 +40,7 @@ import com.top_logic.util.Resources;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.model.ModelService;
+import com.top_logic.model.listen.ModelScope;
 
 /**
  * What the chat controls hold for the message being written, before it is sent: its text
@@ -53,6 +57,8 @@ import com.top_logic.util.model.ModelService;
 public class TestChatDraftCommands extends BasicTestCase {
 
 	private static final byte[] PNG = { (byte) 0x89, 'P', 'N', 'G' };
+
+	private static final String RELOAD_INPUT = "reloadInput";
 
 	private static Person anna;
 
@@ -361,6 +367,48 @@ public class TestChatDraftCommands extends BasicTestCase {
 			assertEquals("bericht.pdf", snapshot.getDraftAttachments().get(0).getFileName());
 		} finally {
 			conversation.cleanupTree();
+		}
+	}
+
+	/**
+	 * A reload of the page detaches the window's tree and attaches it again: the channel the shell
+	 * declares with {@code init="chatNew()"} keeps the new conversation it holds, so the conversation
+	 * comes back with the unsent text of the account instead of being replaced by another new one.
+	 */
+	public void testAReloadKeepsTheNewConversationAndItsText() throws Exception {
+		InitializedViewChannel input = new InitializedViewChannel(RELOAD_INPUT);
+		_driver.inWindow(() -> {
+			input.bind(List.of(), args -> ChatScriptFunctions.newChat(null, null), Set.of());
+			return null;
+		});
+		_driver.registerChannel(RELOAD_INPUT, input);
+		ModelScope scope = _driver.modelScope();
+		ChatCommandDriver.Conversation conversation =
+			_driver.conversation(anna, "input='" + RELOAD_INPUT + "'", "");
+		try {
+			_driver.inWindow(() -> {
+				input.attach(scope);
+				return null;
+			});
+			Object shown = input.get();
+			String key = conversation.snapshot().getKey();
+			_driver.command(conversation, ChatControl.CMD_SET_DRAFT, Map.of(ChatControl.ARG_TEXT, "Noch offen"));
+
+			_driver.inWindow(() -> {
+				conversation.detach();
+				input.detach();
+				input.attach(scope);
+				conversation.attach();
+				return null;
+			});
+
+			assertSame("The reload keeps the new conversation.", shown, input.get());
+			ConversationSnapshot snapshot = conversation.snapshot();
+			assertEquals(key, snapshot.getKey());
+			assertEquals("Noch offen", snapshot.getDraft());
+		} finally {
+			conversation.cleanupTree();
+			input.release();
 		}
 	}
 

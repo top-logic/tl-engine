@@ -39,6 +39,13 @@ import com.top_logic.model.listen.ModelScope;
  * </p>
  *
  * <p>
+ * A function without inputs and observed types reads nothing that could change, so it is computed
+ * once, when the channel is bound, and an attach leaves the channel as it is. This keeps the
+ * object such a function creates - a new, not yet stored object a page works on - across a detach
+ * and an attach, which is what the reload of a page does to the tree it displays.
+ * </p>
+ *
+ * <p>
  * A fill asks no veto listener: a fill caused by an input is asked before the input is written,
  * through a {@link VetoForwarder} from every input to this channel, and a fill caused by a stored
  * object reflects a change that already happened.
@@ -161,6 +168,9 @@ public class InitializedViewChannel extends DefaultViewChannel {
 	 * was last filled with.
 	 */
 	private void refresh() {
+		if (!_binding.readsChanges()) {
+			return;
+		}
 		Object initValue = computeInit();
 		if (!Objects.equals(initValue, _initValue)) {
 			_initValue = initValue;

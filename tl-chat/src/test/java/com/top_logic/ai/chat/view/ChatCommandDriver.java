@@ -35,6 +35,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.model.listen.ModelScope;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -354,6 +355,11 @@ public final class ChatCommandDriver {
 			_view.registerChannel(WINDOW_INPUT, _windowInput);
 		}
 		return _windowInput;
+	}
+
+	/** The scope the model listeners of the driver's window register on. */
+	public ModelScope modelScope() {
+		return _registry.getOrCreateModelScope(_window);
 	}
 
 	/**

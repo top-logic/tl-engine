@@ -163,8 +163,7 @@ public class TestChildCompaction extends TestCase {
 			.execute((args, context) -> ToolResult.of("Page " + args.get("page") + ": " + PAGE)).build());
 		tools.freeze();
 		AgentParams params = new AgentParams(MODEL, "worker", AgentParams.DEFAULT_MAX_TURNS,
-			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS).withModel(MODEL, AgentParams.DEFAULT_MAX_OUTPUT_TOKENS,
-				CONTEXT_WINDOW, Map.of());
+			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS).withModel(MODEL, CONTEXT_WINDOW, Map.of());
 		return new AgentLoop(params, provider, tools);
 	}
 

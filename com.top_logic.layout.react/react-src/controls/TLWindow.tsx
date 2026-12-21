@@ -396,7 +396,7 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   const maximizeLabel = maximized ? i18n['js.window.restore'] : i18n['js.window.maximize'];
 
   return (
-    <KeyboardScopeProvider modal>
+    <KeyboardScopeProvider modal label={title}>
       {closable && <EscapeToClose onClose={handleClose} />}
       <div
         id={controlId}

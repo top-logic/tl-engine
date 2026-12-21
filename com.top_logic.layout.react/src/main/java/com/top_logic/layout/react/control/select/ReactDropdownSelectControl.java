@@ -486,7 +486,9 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * </p>
 	 */
 	private static ResKey emptyOptionLabel(SelectDisplay display) {
-		return display == SelectDisplay.RADIO ? I18NConstants.VALUE_NONE : I18NConstants.JS_DROPDOWN_SELECT_EMPTY;
+		return display == SelectDisplay.RADIO
+			? com.top_logic.layout.form.I18NConstants.VALUE_NONE
+			: I18NConstants.JS_DROPDOWN_SELECT_EMPTY;
 	}
 
 	/**
@@ -862,7 +864,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	protected void showFallbackText(String fallbackText) {
 		super.showFallbackText(fallbackText);
 		putState(DropdownSelectState.EMPTY_OPTION_LABEL__PROP, _display == SelectDisplay.RADIO
-			? Resources.getInstance().getString(I18NConstants.VALUE_INHERITED__VALUE.fill(fallbackText))
+			? Resources.getInstance()
+				.getString(com.top_logic.layout.form.I18NConstants.VALUE_INHERITED__VALUE.fill(fallbackText))
 			: fallbackText);
 	}
 

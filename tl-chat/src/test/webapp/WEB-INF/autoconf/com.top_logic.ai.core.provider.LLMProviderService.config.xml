@@ -34,9 +34,13 @@
 						models="test-assigned-model, test-other-model"
 						name="anthropic"
 					>
-						<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
-							value="test-key-never-used"
-						/>
+						<authentication>
+							<api-key>
+								<secret class="test.com.top_logic.basic.credential.FixedSecretSource"
+									value="test-key-never-used"
+								/>
+							</api-key>
+						</authentication>
 					</provider>
 					<provider class="com.top_logic.ai.chat.layout.ScriptedModel"
 						models="test-scripted-model"
@@ -46,10 +50,14 @@
 						models="test-gated-model"
 						name="gated"
 					>
-						<api-key name="test_chat_gated_api_key"/>
+						<authentication>
+							<api-key>
+								<secret name="test_chat_gated_api_key"/>
+							</api-key>
+						</authentication>
 					</provider>
 				</providers>
-				<model-catalog fetch-remote-catalog="false">
+				<model-catalog>
 					<model-overrides>
 						<model name="test-scripted-model"
 							context-window="200000"

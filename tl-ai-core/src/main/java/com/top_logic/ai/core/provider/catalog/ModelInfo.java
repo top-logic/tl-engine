@@ -43,7 +43,8 @@ public record ModelInfo(
 	 * Token limits for a model.
 	 *
 	 * @param contextWindow maximum input context in tokens
-	 * @param maxOutput     maximum output tokens per response
+	 * @param maxOutput     maximum output tokens per response,
+	 *                      {@link com.top_logic.ai.core.provider.OutputLimit#NONE} if not known
 	 * @param maxInput      explicit input token limit (0 if unspecified)
 	 */
 	public record ModelLimits(int contextWindow, int maxOutput, int maxInput) {}

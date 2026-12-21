@@ -392,9 +392,10 @@
 				<!--
 					Which models exist and how to reach them.
 
-					The four public providers are configured here. Each reads its API key from the
-					secret store, by the secret name in <api-key> - by default the environment variable
-					or system property of that name, holding the plain key - and takes its models from
+					The four public providers are configured here. Each authenticates with the API key of
+					the <api-key> entry of its <authentication>, read from the secret store by the
+					secret name - by default the environment variable or system property of that name,
+					holding the plain key - and takes its models from
 					the variable tl_<provider>_models (comma separated, through the aliases of
 					tl-ai-core.conf.xml, which also give the models used when it is not set). The variable
 					tl_<provider>_pdf_input (file or convert) says how the provider sends a PDF; without
@@ -409,15 +410,18 @@
 					An application changes a provider in its own configuration of this service: the
 					providers are keyed by name, so an entry <provider name="openai" models="..."/> merges
 					into the one here, and an entry of another name is added. <providers
-					config:override="true"> replaces the whole list by the application's own.
+					config:override="true"> replaces the whole list by the application's own. The
+					entries of an <authentication> an application gives such a provider are added to
+					the API key here; <authentication config:override="true"> replaces them, e.g. by
+					the token of a gateway or a client certificate (developer article ai/providers).
 
 					The metadata of a model models.dev does not know goes into
 					<model-catalog><model-overrides>, where a run goes when its model cannot answer into
 					<failover>. The catalog element switches the catalog on: the copy of models.dev
-					bundled with the release. Only with fetch-remote-catalog="true" (alias
-					%AI_FETCH_MODEL_CATALOG%, variable tl_ai_fetch_model_catalog, default false) is the
-					current catalog loaded in the background from its catalog-url
-					(https://models.dev/api.json); that request must be allowed by the operation.
+					bundled with the release, until an administrator updates it in the view "AI models"
+					from its catalog-url (https://models.dev/api.json); that request must be allowed by
+					the operation. The updated catalog is stored in the database and applies from then
+					on, also after a restart.
 				-->
 				<providers>
 					<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
@@ -426,31 +430,47 @@
 						pdf-input="%ANTHROPIC_PDF_INPUT%"
 						tool-loading="%ANTHROPIC_TOOL_LOADING%"
 					>
-						<api-key name="tl_anthropic_api_key"/>
+						<authentication>
+							<api-key>
+								<secret name="tl_anthropic_api_key"/>
+							</api-key>
+						</authentication>
 					</provider>
 					<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig"
 						models="%OPENAI_MODELS%"
 						name="openai"
 						pdf-input="%OPENAI_PDF_INPUT%"
 					>
-						<api-key name="tl_openai_api_key"/>
+						<authentication>
+							<api-key>
+								<secret name="tl_openai_api_key"/>
+							</api-key>
+						</authentication>
 					</provider>
 					<provider class="com.top_logic.ai.core.provider.mistral.MistralProviderConfig"
 						models="%MISTRAL_MODELS%"
 						name="mistral"
 						pdf-input="%MISTRAL_PDF_INPUT%"
 					>
-						<api-key name="tl_mistral_api_key"/>
+						<authentication>
+							<api-key>
+								<secret name="tl_mistral_api_key"/>
+							</api-key>
+						</authentication>
 					</provider>
 					<provider class="com.top_logic.ai.core.provider.xai.XAIProviderConfig"
 						models="%XAI_MODELS%"
 						name="xai"
 						pdf-input="%XAI_PDF_INPUT%"
 					>
-						<api-key name="tl_xai_api_key"/>
+						<authentication>
+							<api-key>
+								<secret name="tl_xai_api_key"/>
+							</api-key>
+						</authentication>
 					</provider>
 				</providers>
-				<model-catalog fetch-remote-catalog="%AI_FETCH_MODEL_CATALOG%"/>
+				<model-catalog/>
 			</instance>
 		</config>
 

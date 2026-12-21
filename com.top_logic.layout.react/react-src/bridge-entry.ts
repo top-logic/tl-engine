@@ -31,6 +31,14 @@ export type { TLTypingField, TLTypingFieldOptions } from './bridge/tl-react-brid
 // Whether a key belongs to an input method composition, including the Enter that ends it, which
 // Safari reports after the end of the composition: a control's own key handler leaves such a key alone.
 export { isCompositionKey } from './bridge/keyboard-dispatcher';
+// The display of a key gesture (tooltip, menu entry, aria-keyshortcuts), `Ctrl` being the command key of the platform.
+export { formatGesture, ariaKeyShortcuts, useFormatGesture, useKeyNames, KEY_NAME_TEXTS } from './bridge/gesture-format';
+export { isApplePlatform, isCommandKeyHeld } from './bridge/platform';
+// The overview of the keyboard shortcuts of the page.
+export { showShortcuts, closeShortcuts } from './bridge/shortcuts';
+export { activeShortcuts, addBinding, globalScope } from './bridge/keyboard-dispatcher';
+export type { ActiveShortcut, ShortcutGroup, BindingDescription } from './bridge/keyboard-dispatcher';
+export type { CommandModifiers } from './bridge/platform';
 export { useUncontrolledFieldSync } from './bridge/uncontrolled-field';
 export type { UncontrolledFieldSync, UncontrolledFieldSyncOptions } from './bridge/uncontrolled-field';
 export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable, nextFocusable } from './bridge/focus-trap';
@@ -60,7 +68,7 @@ export { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useEscapeClose
 export type { MenuProps, MenuPagesOptions, MenuPages } from './bridge/menu';
 export { ButtonDefaults, useButtonDefaults, menuItemProps } from './bridge/button-defaults';
 export type { ButtonAppearance, ButtonDefaultsValue } from './bridge/button-defaults';
-export { registerPart, replacePart, usePart, buttonPartAttributes, buttonLinkAttributes } from './bridge/parts';
+export { registerPart, replacePart, usePart, buttonPartAttributes, buttonLinkAttributes, buttonKeyHint, tooltipWithKey } from './bridge/parts';
 export { badgePartProps, badgeName, labelWithBadge } from './bridge/parts';
 export { StateBadge } from './bridge/StateBadge';
 export type {
@@ -326,6 +334,14 @@ if (document.readyState === 'loading') {
 // Install the single document-level keyboard-gesture dispatcher.
 import { initKeyboardDispatcher } from './bridge/keyboard-dispatcher';
 initKeyboardDispatcher();
+
+// Initialize the overview of the keyboard shortcuts, opened by `?` and from the user menu.
+import { initShortcutsOverview } from './bridge/shortcuts-overview';
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', () => initShortcutsOverview(), { once: true });
+} else {
+  initShortcutsOverview();
+}
 
 // Initialize the "select view" picker (cross-window pick mode for the View Designer).
 import { initElementPicker } from './bridge/element-picker';

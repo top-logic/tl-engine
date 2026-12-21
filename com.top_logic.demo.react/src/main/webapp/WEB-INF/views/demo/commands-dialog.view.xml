@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A dialog with a single button (commands-demo.view.xml): the button answers Enter by convention.
+	The key is bound and announced as aria-keyshortcuts, but not shown in the tooltip, which a
+	configured key would be.
+-->
+<view>
+	<window width="420px">
+		<title>
+			<en>Dialog with a single button</en>
+			<de>Dialog mit einem einzigen Knopf</de>
+		</title>
+		<inset>
+			<text>
+				<label>
+					<en>Enter presses the button below. Its tooltip does not name the key.</en>
+					<de>Eingabe drückt den Knopf unten. Sein Tooltip nennt die Taste nicht.</de>
+				</label>
+			</text>
+		</inset>
+		<commands>
+			<generic-command
+				image="css:bi bi-check-lg"
+				placement="BUTTON_BAR"
+			>
+				<label>
+					<en>Done</en>
+					<de>Fertig</de>
+				</label>
+				<close-dialog/>
+			</generic-command>
+		</commands>
+	</window>
+</view>

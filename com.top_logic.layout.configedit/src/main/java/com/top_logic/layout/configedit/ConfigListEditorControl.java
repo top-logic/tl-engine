@@ -770,6 +770,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		}
 		ConfigurationItem replacement = (ConfigurationItem) _choices.mapping().toSelection(selected);
 		PolymorphicOptions.carryOver(oldItem, replacement);
+		PolymorphicOptions.withDefaults(replacement);
 
 		if (pending != null) {
 			_pending.replaceEntry(pending, replacement);
@@ -841,8 +842,17 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 * the preselected type must not lead into a refusal. Where every option's key is taken, the
 	 * default option stays.
 	 * </p>
+	 *
+	 * <p>
+	 * The entry is created with the defaults of its mandatory polymorphic properties, see
+	 * {@link PolymorphicOptions#withDefaults(ConfigurationItem)}.
+	 * </p>
 	 */
 	private ConfigurationItem newEntry() {
+		return PolymorphicOptions.withDefaults(newEntryOfType());
+	}
+
+	private ConfigurationItem newEntryOfType() {
 		if (!_choices.hasOptions()) {
 			return _value.newElement();
 		}

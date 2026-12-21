@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -19,6 +20,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import junit.framework.Test;
+
+import net.minidev.json.JSONObject;
 
 import com.meterware.httpunit.WebResponse;
 import com.nimbusds.oauth2.sdk.AuthorizationCode;
@@ -29,9 +32,13 @@ import com.nimbusds.oauth2.sdk.OAuth2Error;
 import com.nimbusds.oauth2.sdk.RefreshTokenGrant;
 import com.nimbusds.oauth2.sdk.ResponseType;
 import com.nimbusds.oauth2.sdk.TokenRequest;
+import com.nimbusds.oauth2.sdk.TokenErrorResponse;
 import com.nimbusds.oauth2.sdk.TokenResponse;
+import com.nimbusds.oauth2.sdk.TokenRevocationRequest;
 import com.nimbusds.oauth2.sdk.as.AuthorizationServerMetadata;
 import com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod;
+import com.nimbusds.oauth2.sdk.auth.ClientSecretBasic;
+import com.nimbusds.oauth2.sdk.auth.Secret;
 import com.nimbusds.oauth2.sdk.client.ClientInformation;
 import com.nimbusds.oauth2.sdk.client.ClientInformationResponse;
 import com.nimbusds.oauth2.sdk.client.ClientMetadata;
@@ -43,7 +50,9 @@ import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
 import com.nimbusds.oauth2.sdk.token.BearerTokenError;
 import com.nimbusds.oauth2.sdk.token.RefreshToken;
 import com.nimbusds.oauth2.sdk.token.Tokens;
+import com.nimbusds.oauth2.sdk.token.TypelessToken;
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
+import com.nimbusds.oauth2.sdk.util.URLUtils;
 
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -51,7 +60,10 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.oauth.server.OAuthAuthorizationServer;
 import com.top_logic.oauth.server.OAuthClientInfo;
 import com.top_logic.oauth.server.OAuthException;
+import com.top_logic.oauth.server.OAuthServerServlet;
+import com.top_logic.oauth.server.RedirectUris;
 import com.top_logic.oauth.server.model.OAuthClient;
+import com.top_logic.oauth.server.model.OAuthGrant;
 import com.top_logic.oauth.server.model.TlOauthServerFactory;
 
 /**
@@ -59,6 +71,9 @@ import com.top_logic.oauth.server.model.TlOauthServerFactory;
  * registration, client ID metadata documents, the code exchange and refresh token rotation.
  */
 public class TestOAuthAuthorizationServer extends AbstractOAuthServerTest {
+
+	/** The member of the client metadata (RFC 7591) listing the redirect URIs. */
+	private static final String REDIRECT_URIS_PARAMETER = "redirect_uris";
 
 	/**
 	 * The client ID of a client described by a metadata document.
@@ -89,6 +104,10 @@ public class TestOAuthAuthorizationServer extends AbstractOAuthServerTest {
 		assertEquals(List.of(ClientAuthenticationMethod.NONE), metadata.getTokenEndpointAuthMethods());
 		assertEquals(Boolean.TRUE,
 			metadata.getCustomParameter(OAuthAuthorizationServer.CLIENT_ID_METADATA_DOCUMENT_SUPPORTED));
+		assertTrue(metadata.supportsAuthorizationResponseIssuerParam());
+		assertEquals(issuer + OAuthAuthorizationServer.REVOCATION_PATH,
+			metadata.getRevocationEndpointURI().toString());
+		assertEquals(List.of(ClientAuthenticationMethod.NONE), metadata.getRevocationEndpointAuthMethods());
 	}
 
 	/**
@@ -128,6 +147,84 @@ public class TestOAuthAuthorizationServer extends AbstractOAuthServerTest {
 		ClientRegistrationErrorResponse error =
 			ClientRegistrationErrorResponse.parse(httpResponse(response));
 		assertEquals(RegistrationError.INVALID_REDIRECT_URI.getCode(), error.getErrorObject().getCode());
+	}
+
+	/**
+	 * A native app registers a redirect URI with its private-use scheme and completes the code flow
+	 * with it.
+	 */
+	public void testPrivateUseRedirectSignsIn() throws Exception {
+		String clientId = register(APP_REDIRECT_URI);
+		assertEquals(Set.of(APP_REDIRECT_URI), server().resolveClient(clientId).redirectUris());
+
+		URI resource = resource(RESOURCE_PATH);
+		CodeVerifier verifier = new CodeVerifier();
+		String code = authorize(clientId, APP_REDIRECT_URI, verifier, resource);
+		TokenResponse response = exchange(code, clientId, APP_REDIRECT_URI, verifier, resource);
+		assertTrue(String.valueOf(response), response.indicatesSuccess());
+	}
+
+	/**
+	 * A redirect URI with a scheme that is no reverse domain name, without path starting with
+	 * <code>/</code>, or with a fragment is refused.
+	 */
+	public void testRegistrationRefusesInvalidPrivateUseRedirect() throws Exception {
+		for (String uri : List.of("myapp:/cb", "com.example.app:cb")) {
+			assertRedirectUriRefused(uri, postRegistration(URI.create(uri)));
+		}
+		// The client library refuses to build metadata with these, so they are sent as raw JSON.
+		for (String uri : List.of("javascript:alert(1)", "com.example.app:/cb#x")) {
+			JSONObject metadata = clientMetadata(APP_REDIRECT_URI).toJSONObject();
+			metadata.put(REDIRECT_URIS_PARAMETER, List.of(uri));
+			assertRedirectUriRefused(uri,
+				post(OAuthAuthorizationServer.REGISTRATION_PATH, metadata.toJSONString(), JSON_MEDIA_TYPE));
+		}
+		for (String uri : List.of("myapp:/cb", "com.example.app:cb", "javascript:alert(1)", "com.example.app:/cb#x",
+			"data:text/html,x", "file:/etc/passwd")) {
+			assertNotNull(uri, RedirectUris.checkRegistered(URI.create(uri), true));
+		}
+	}
+
+	private static void assertRedirectUriRefused(String uri, WebResponse response) throws Exception {
+		assertEquals(uri + ": " + response.getText(), 400, response.getResponseCode());
+		ClientRegistrationErrorResponse error = ClientRegistrationErrorResponse.parse(httpResponse(response));
+		assertEquals(uri, RegistrationError.INVALID_REDIRECT_URI.getCode(), error.getErrorObject().getCode());
+	}
+
+	/**
+	 * A redirect URI with a private-use scheme matches only as the same string: another path, a
+	 * query, or another port is refused without redirect.
+	 */
+	public void testPrivateUseRedirectMatchesExactly() throws Exception {
+		URI withAuthority = URI.create("com.example.app://localhost/cb");
+		String clientId = register(APP_REDIRECT_URI, withAuthority);
+
+		for (String other : List.of("com.example.app:/other", "com.example.app:/cb?x=1", "com.example.app:/cb/",
+			"com.example.app://localhost:1234/cb")) {
+			OAuthException ex = assertOAuthError(OAuth2Error.INVALID_REQUEST,
+				() -> authorize(clientId, URI.create(other), new CodeVerifier(), resource(RESOURCE_PATH)));
+			assertFalse(other, ex.isRedirectable());
+		}
+		assertNotNull(authorize(clientId, withAuthority, new CodeVerifier(), resource(RESOURCE_PATH)));
+	}
+
+	/**
+	 * A client ID metadata document may list a redirect URI with a private-use scheme, which matches
+	 * only as the same string.
+	 */
+	public void testMetadataDocumentClientWithPrivateUseRedirect() throws Exception {
+		String clientId = documentClientId();
+		publishDocument(clientId, clientId, APP_REDIRECT_URI);
+
+		URI resource = resource(RESOURCE_PATH);
+		CodeVerifier verifier = new CodeVerifier();
+		String code = authorize(clientId, APP_REDIRECT_URI, verifier, resource);
+		TokenResponse response = exchange(code, clientId, APP_REDIRECT_URI, verifier, resource);
+		assertTrue(String.valueOf(response), response.indicatesSuccess());
+
+		OAuthException ex = assertOAuthError(OAuth2Error.INVALID_REQUEST,
+			() -> authorize(clientId, URI.create("com.example.app:/other"), new CodeVerifier(), resource));
+		assertFalse(ex.isRedirectable());
 	}
 
 	/**
@@ -368,6 +465,152 @@ public class TestOAuthAuthorizationServer extends AbstractOAuthServerTest {
 		expireToken(tokens.getRefreshToken().getValue());
 
 		assertTokenError(OAuth2Error.INVALID_GRANT, token(new RefreshTokenGrant(tokens.getRefreshToken()), clientId, null));
+	}
+
+	/**
+	 * Revoking with the access token ends the whole grant: neither the access token nor the refresh
+	 * token is accepted any more, and the grant is gone.
+	 */
+	public void testRevokeWithAccessToken() throws Exception {
+		String clientId = register(REDIRECT_URI);
+		Tokens tokens = signIn(clientId);
+		OAuthGrant grant = grantOf(tokens.getAccessToken().getValue());
+
+		assertRevocationAnswered(revoke(tokens.getAccessToken().getValue(), clientId), tokens);
+
+		assertRevoked(clientId, tokens, grant);
+	}
+
+	/**
+	 * Revoking with the refresh token ends the whole grant as well.
+	 */
+	public void testRevokeWithRefreshToken() throws Exception {
+		String clientId = register(REDIRECT_URI);
+		Tokens tokens = signIn(clientId);
+		OAuthGrant grant = grantOf(tokens.getAccessToken().getValue());
+
+		assertRevocationAnswered(revoke(tokens.getRefreshToken().getValue(), clientId), tokens);
+
+		assertRevoked(clientId, tokens, grant);
+	}
+
+	/**
+	 * A client signing out with an expired access token, the last one it holds, ends its grant.
+	 */
+	public void testRevokeWithExpiredAccessToken() throws Exception {
+		String clientId = register(REDIRECT_URI);
+		Tokens tokens = signIn(clientId);
+		OAuthGrant grant = grantOf(tokens.getAccessToken().getValue());
+		expireToken(tokens.getAccessToken().getValue());
+
+		assertRevocationAnswered(revoke(tokens.getAccessToken().getValue(), clientId), tokens);
+
+		assertRevoked(clientId, tokens, grant);
+	}
+
+	/**
+	 * A client cannot revoke the grant of another client: the answer is the same, but the token
+	 * stays valid.
+	 */
+	public void testRevokeTokenOfOtherClient() throws Exception {
+		String clientId = register(REDIRECT_URI);
+		String otherClientId = register(REDIRECT_URI);
+		Tokens tokens = signIn(clientId);
+
+		assertRevocationAnswered(revoke(tokens.getAccessToken().getValue(), otherClientId), tokens);
+		assertRevocationAnswered(revoke(tokens.getRefreshToken().getValue(), otherClientId), tokens);
+
+		assertStillValid(clientId, tokens);
+	}
+
+	/**
+	 * A request naming a valid token but no client revokes nothing.
+	 */
+	public void testRevokeWithoutClientId() throws Exception {
+		String clientId = register(REDIRECT_URI);
+		Tokens tokens = signIn(clientId);
+
+		WebResponse response = post(OAuthAuthorizationServer.REVOCATION_PATH, URLUtils.serializeParameters(
+			Map.of(OAuthServerServlet.TOKEN_PARAMETER, List.of(tokens.getAccessToken().getValue()))),
+			FORM_MEDIA_TYPE);
+
+		assertRevocationAnswered(response, tokens);
+		assertStillValid(clientId, tokens);
+	}
+
+	/**
+	 * An unknown token is answered as if it had been revoked.
+	 */
+	public void testRevokeUnknownToken() throws Exception {
+		String clientId = register(REDIRECT_URI);
+
+		for (String token : List.of(OAuthAuthorizationServer.ACCESS_TOKEN_PREFIX + "unknown",
+			OAuthAuthorizationServer.REFRESH_TOKEN_PREFIX + "unknown", "garbage")) {
+			WebResponse response = revoke(token, clientId);
+			assertEquals(token, 200, response.getResponseCode());
+			assertEquals(token, "", response.getText());
+		}
+	}
+
+	/**
+	 * A request authenticating the client is refused, since this server has only public clients,
+	 * and the token stays valid.
+	 */
+	public void testRevokeWithClientAuthentication() throws Exception {
+		String clientId = register(REDIRECT_URI);
+		Tokens tokens = signIn(clientId);
+
+		TokenRevocationRequest request = new TokenRevocationRequest(tokenEndpoint().resolve(
+			OAuthAuthorizationServer.REVOCATION_PATH),
+			new ClientSecretBasic(new ClientID(clientId), new Secret("not-a-secret")),
+			new TypelessToken(tokens.getAccessToken().getValue()));
+		WebResponse response = post(OAuthAuthorizationServer.REVOCATION_PATH, request.toHTTPRequest());
+
+		assertEquals(response.getText(), 401, response.getResponseCode());
+		assertEquals(OAuth2Error.INVALID_CLIENT.getCode(),
+			TokenErrorResponse.parse(httpResponse(response)).getErrorObject().getCode());
+		assertStillValid(clientId, tokens);
+	}
+
+	/**
+	 * A request without token is refused.
+	 */
+	public void testRevokeWithoutToken() throws Exception {
+		String clientId = register(REDIRECT_URI);
+
+		WebResponse response = post(OAuthAuthorizationServer.REVOCATION_PATH, URLUtils.serializeParameters(
+			Map.of(OAuthServerServlet.CLIENT_ID_PARAMETER, List.of(clientId))), FORM_MEDIA_TYPE);
+
+		assertEquals(response.getText(), 400, response.getResponseCode());
+		assertEquals(OAuth2Error.INVALID_REQUEST.getCode(),
+			TokenErrorResponse.parse(httpResponse(response)).getErrorObject().getCode());
+	}
+
+	/**
+	 * The answer of the revocation endpoint is <code>200</code> without body, and names none of the
+	 * tokens.
+	 */
+	private static void assertRevocationAnswered(WebResponse response, Tokens tokens) throws Exception {
+		assertEquals(response.getText(), 200, response.getResponseCode());
+		assertEquals("", response.getText());
+		assertFalse(response.getText().contains(tokens.getAccessToken().getValue()));
+		assertFalse(response.getText().contains(tokens.getRefreshToken().getValue()));
+	}
+
+	private void assertRevoked(String clientId, Tokens tokens, OAuthGrant grant) throws Exception {
+		String resource = resource(RESOURCE_PATH).toString();
+		assertOAuthError(BearerTokenError.INVALID_TOKEN,
+			() -> server().authenticate(tokens.getAccessToken().getValue(), resource));
+		assertTokenError(OAuth2Error.INVALID_GRANT,
+			token(new RefreshTokenGrant(tokens.getRefreshToken()), clientId, null));
+		assertFalse("The grant is deleted.", grant.tValid());
+	}
+
+	private void assertStillValid(String clientId, Tokens tokens) throws Exception {
+		String resource = resource(RESOURCE_PATH).toString();
+		assertNotNull(server().authenticate(tokens.getAccessToken().getValue(), resource));
+		TokenResponse refreshed = token(new RefreshTokenGrant(tokens.getRefreshToken()), clientId, null);
+		assertTrue(String.valueOf(refreshed), refreshed.indicatesSuccess());
 	}
 
 	/**

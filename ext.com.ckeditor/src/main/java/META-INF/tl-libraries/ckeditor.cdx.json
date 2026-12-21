@@ -35,37 +35,6 @@
       "components": [
         {
           "type": "library",
-          "bom-ref": "pkg:npm/codemirror@5.2.0",
-          "authors": [
-            {
-              "name": "Marijn Haverbeke"
-            }
-          ],
-          "name": "codemirror",
-          "version": "5.2.0",
-          "description": "In-browser code editing made bearable",
-          "licenses": [
-            {
-              "license": {
-                "id": "MIT"
-              }
-            }
-          ],
-          "copyright": "Copyright (C) 2014 by Marijn Haverbeke and others",
-          "purl": "pkg:npm/codemirror@5.2.0",
-          "externalReferences": [
-            {
-              "type": "website",
-              "url": "https://codemirror.net/"
-            },
-            {
-              "type": "vcs",
-              "url": "https://github.com/codemirror/codemirror5"
-            }
-          ]
-        },
-        {
-          "type": "library",
           "bom-ref": "pkg:npm/css.escape@1.5.1",
           "authors": [
             {
@@ -133,75 +102,6 @@
             {
               "name": "toplogic:undetermined",
               "value": "Version: neither vendor/promise.js nor LICENSE.md of CKEditor names it."
-            }
-          ]
-        },
-        {
-          "type": "library",
-          "bom-ref": "pkg:npm/picomodal",
-          "authors": [
-            {
-              "name": "James Frasca"
-            }
-          ],
-          "name": "picomodal",
-          "description": "Modal dialogs of the CKEditor samples, contained in samples/js/sf.js.",
-          "licenses": [
-            {
-              "license": {
-                "id": "MIT"
-              }
-            }
-          ],
-          "copyright": "Copyright (c) 2012 James Frasca",
-          "purl": "pkg:npm/picomodal",
-          "externalReferences": [
-            {
-              "type": "website",
-              "url": "https://github.com/Nycto/PicoModal"
-            },
-            {
-              "type": "vcs",
-              "url": "https://github.com/Nycto/PicoModal"
-            }
-          ],
-          "properties": [
-            {
-              "name": "toplogic:undetermined",
-              "value": "Version: neither samples/js/sf.js nor LICENSE.md of CKEditor names it."
-            }
-          ]
-        },
-        {
-          "type": "library",
-          "bom-ref": "pkg:github/FortAwesome/Font-Awesome",
-          "authors": [
-            {
-              "name": "Dave Gandy"
-            }
-          ],
-          "name": "Font Awesome subset of Fontello",
-          "description": "Icons of the toolbar configurator of the CKEditor samples.",
-          "licenses": [
-            {
-              "license": {
-                "id": "OFL-1.1",
-                "url": "http://scripts.sil.org/OFL"
-              }
-            }
-          ],
-          "copyright": "Copyright (C) 2012 by Dave Gandy",
-          "purl": "pkg:github/FortAwesome/Font-Awesome",
-          "externalReferences": [
-            {
-              "type": "website",
-              "url": "http://fortawesome.github.com/Font-Awesome/"
-            }
-          ],
-          "properties": [
-            {
-              "name": "toplogic:undetermined",
-              "value": "Version: not named in samples/toolbarconfigurator/font. LICENSE.txt in the same folder names the license \"SIL\", which the README of Font Awesome 3 specifies as the SIL Open Font License at http://scripts.sil.org/OFL."
             }
           ]
         },

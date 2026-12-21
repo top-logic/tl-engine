@@ -1,5 +1,5 @@
 ---
-description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), toolbar groups (command cliques), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
+description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), toolbar groups (command cliques), the key of a command (key: shown in the tooltip and the menu entry, keyHint, aria-keyshortcuts, Ctrl as the command key on the Mac, the Option key, the Shift rule for punctuation, keys typed into text fields) and the overview of the keyboard shortcuts (?, <show-shortcuts/>, ShowShortcutsEvent, the global scope, useKeyboardBinding with a description, KeyboardScopeProvider label, activeShortcuts), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
 order: 50
 ---
 
@@ -258,6 +258,68 @@ A command whose effect can be in force - a button that opens and closes a panel,
 	</execute-script>
 </generic-command>
 ```
+
+## Keys: `key` and the overview of the keyboard shortcuts
+
+A command runs on a key with `key` (`ViewCommand.Config#getKey`): a key, optionally after modifiers joined by `+`, e.g. `F2`, `Ctrl+S`, `Shift+ArrowDown`, `Ctrl+Enter`, `Delete`. The modifiers are `Ctrl`, `Alt`, `Shift` and `Meta`; a key is a character or a key name of the browser (`Enter`, `Escape`, `Space`, `ArrowUp`, `Home`, `PageDown`, `F1` to `F12`, ...), in any case. The key holds where the button of the command stands: on the page, in its dialog or window while it is open, in a table while the table has the focus. It holds while its button is drawn and enabled: the buttons in the body and the button bar of a minimized panel are not drawn and hold no key, while the commands of the toolbar in its head stay visible and usable, and so do their keys. Without `key`, a dialog gives its single or primary button `Enter` and its cancel action `Escape`.
+
+**Two commands with the same key.** The keys are asked from the innermost area outward - an open dialog, a table with the focus, the page - and the first area binding the key runs it; an open dialog or window keeps every key from the page behind it. Within one area, the command whose button was drawn last runs. While it is disabled or hidden, it passes the key on to the command with the same key drawn before it in the same area, and only when none of them runs, to the area around it. The overview of the keyboard shortcuts lists the command that would run.
+
+**Keys the browser keeps.** The browser and the operating system handle some keys before the page sees them, so a command cannot use them: `Ctrl+W`, `Ctrl+T` and `Ctrl+N` (closing a tab, opening a tab or a window; on a Mac ⌘W, ⌘T, ⌘N), ⌘Q on a Mac, and depending on the browser `F11` (full screen) and `F12` (developer tools). `F5` and `Ctrl+R` reach the page, but a command on them takes the reload away from the user. A key that a focused control answers itself - the arrow keys and Enter in an open menu or dropdown list, the keys of an input method while it composes a word - runs no command either.
+
+```xml
+<generic-command key="Ctrl+S" image="css:bi bi-floppy" display="icon-only">
+	<label><en>Save</en><de>Speichern</de></label>
+	...
+</generic-command>
+```
+
+**The key is shown.** The tooltip of the button names the key after its text - "Save (Ctrl+S)", also at a button with a visible label - and an entry of a menu (a command of the `more` clique, an entry of the user menu) shows it at the end of its line. Assistive technology reads it from `aria-keyshortcuts`. Only the command's own `key` is shown: the server marks the button with `keyHint` (`ReactButtonControl#setKeyHint`, a property of the button's state beside `keyGesture`), so the `Enter` and `Escape` a dialog derives work without being written at its buttons.
+
+**`Ctrl` is the command key of the platform.** On a Mac (also an iPhone or iPad), `Ctrl` in a key means ⌘, and a key with `Meta` is the same key. The Control key of the Mac triggers no command: its combinations belong to the system and the text fields there. The controls keep it where the Mac convention is Control (Ctrl+Space opening the suggestions of a field). The display follows the platform: elsewhere the key names are translated ("Strg+Umschalt+S" in German), on a Mac they are the symbols of the system in its order (⌥⇧⌘S, ↩, ⎋, ⌫, ↑).
+
+**Alt is the Option key (⌥) on a Mac.** With a letter or a digit, ⌥ types a special character there (⌥S gives "ß"), so the key is taken from the position of the key on the keyboard: `Alt+S` runs at ⌥S. The position is the one of a US keyboard: on a keyboard where letters sit elsewhere, the key labelled differently runs it - on a German keyboard `Alt+Z` runs at ⌥ and the key labelled Y, on a French one `Alt+A` at ⌥ and the key labelled Q. A key whose letter matters on every keyboard uses `Ctrl` instead.
+
+**Shift is no part of a punctuation key.** For a character that is neither a letter nor a digit, the character already says whether Shift was held: `?` and `Shift+?` are the same key, and on most keyboards `?` takes Shift. A key is written as the character it types, `?`, `/`, `+`. With a letter or a digit, Shift counts: `Shift+A` and `A` are two keys.
+
+**The keys of a field stay with the field.** While the focus is in a text field (also a field for a number, a date or a time), a multi-line text or a rich-text editor (an element editable in place), these keys run no command:
+
+- a key typing a character without `Ctrl`, `Meta` or `Alt` - a letter, a digit, a punctuation character -, which is typed; in a native select it picks the option starting with it;
+- the arrow keys, `Home`, `End`, `PageUp` and `PageDown`, `Delete`, `Backspace` and `Space`, also with a modifier (`Shift+ArrowDown` extends the selection of the text, `Ctrl+Backspace` deletes a word);
+- `Ctrl+A` (⌘A on a Mac), which selects the text of the field;
+- in a multi-line text or a rich-text editor, `Enter` without `Ctrl` or `Meta`, which starts a new line; `Ctrl+Enter` runs its command from there.
+
+On a focused button, `Enter` presses that button. Function keys, `Enter` in a single-line field, `Escape` and the other keys with `Ctrl`, `Meta` or `Alt` run their commands from a field, e.g. `F2` or `Ctrl+S` while the user writes. A command that should work from a field therefore uses such a key; a single letter works only outside a field.
+
+### The overview of the keyboard shortcuts
+
+`?` opens a dialog listing the keys that are in force where the user is, with what they do; the entry "Keyboard shortcuts" of the user menu and the action `<show-shortcuts/>` (`ShowShortcutsAction`, which sends `ShowShortcutsEvent` to the browser) open it as well. A chain running without a window opens nothing and goes on with its value.
+
+```xml
+<generic-command image="css:bi bi-keyboard">
+	<label><en>Keyboard shortcuts</en><de>Tastenkürzel</de></label>
+	<show-shortcuts/>
+</generic-command>
+```
+
+The overview groups the keys by the area they hold in, innermost first: a dialog or window that is open, a table with the focus, then the page, and last the keys holding everywhere. An open dialog hides the keys of the page behind it, so the overview opened in a dialog lists only the keys of the dialog. A command is listed by its label, without one by its tooltip, and only while it is enabled and shown; a key covered by the same key of an inner area is listed only there. The keys of one area doing the same - Shift with each arrow key extending the selection of a table - stand in one row. Escape, the close buttons and a press beside the dialog close it.
+
+`?` is a key of the global scope: the keys there hold on every surface of the page, also in a modal dialog, which keeps every other key of the page from running. The dispatcher asks the global scope after all others, so a binding of the same key on the page or in a dialog wins.
+
+### Keys of a control (React)
+
+A control binds a key with `useKeyboardBinding(gesture, handler, describe?)` of `tl-react-bridge` in the keyboard scope around it - the page, or the `KeyboardScopeProvider` of a dialog, a window or a table. The handler answers `false` to decline the key, which then goes to the scope outside. `describe` names what the key does for the overview of the keyboard shortcuts: it answers the name in the language of the user interface, or `null` while the key is not in force (the key is then listed by the scope outside, as it would run there). A binding without `describe` is not listed. A scope names its group by the `label` of its `KeyboardScopeProvider` (the title of a window, "Table"); `modal` makes it hide the scopes behind it.
+
+```tsx
+const i18n = useI18N(I18N_KEYS);
+useKeyboardBinding('Ctrl+D', () => {
+  if (disabled) return false;
+  duplicate();
+  return true;
+}, () => (disabled ? null : i18n[KEY_DUPLICATE]));
+```
+
+`EscapeToClose` of `tl-react-bridge` binds Escape of a dialog, named "Close". A key holding on every surface is bound in the global scope: `addBinding(globalScope(), gesture, handler, describe)`. `activeShortcuts()` returns the keys in force with their names, `showShortcuts()` opens the overview.
 
 ## Floating actions: `<floating-action>`
 

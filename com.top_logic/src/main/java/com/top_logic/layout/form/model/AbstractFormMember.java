@@ -474,7 +474,7 @@ public abstract class AbstractFormMember extends PropertyObservableBase implemen
 			return this.tooltip;
 		}
 
-		return this.getResources().getStringResource("tooltip", null);
+		return getOptionalResource("tooltip");
 	}
     
 	@Override
@@ -492,7 +492,20 @@ public abstract class AbstractFormMember extends PropertyObservableBase implemen
 			return this.tooltipCaption;
 		}
 		
-		return this.getResources().getStringResource(TOOLTIP_CAPTION_SUFFIX, null);
+		return getOptionalResource(TOOLTIP_CAPTION_SUFFIX);
+	}
+
+	/**
+	 * The text with the given key in the {@link #getResources() resources} of this member.
+	 *
+	 * @return <code>null</code>, if there is no such text. A member without parent has no texts,
+	 *         unless it has {@link #setResources(ResourceView) resources} of its own.
+	 */
+	private String getOptionalResource(String key) {
+		if (lazyResources == null && parent == null) {
+			return null;
+		}
+		return getResources().getStringResource(key, null);
 	}
 	
 	@Override

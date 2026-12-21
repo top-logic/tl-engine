@@ -15,6 +15,7 @@ import java.util.List;
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.ai.core.limits.BudgetAllowance;
+import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractProviderStreamTest;
 import com.top_logic.ai.core.provider.ProviderException;
@@ -69,6 +70,32 @@ public class TestOpenAIStreamContract extends AbstractProviderStreamTest {
 		BudgetAllowance allowance = BudgetAllowance.of(1000);
 		allowance.record(usage, null);
 		assertEquals(27, allowance.spentTokens());
+	}
+
+	/**
+	 * An incomplete response ends at the output limit only if it says so; one the content filter
+	 * stopped keeps that reason, so that the run does not name the output limit for it.
+	 */
+	public void testIncompleteReason() throws Exception {
+		assertEquals(AssistantMessage.FINISH_MAX_TOKENS, finishReasonOfIncomplete("{\"reason\":\"max_output_tokens\"}"));
+		assertEquals("content_filter", finishReasonOfIncomplete("{\"reason\":\"content_filter\"}"));
+		assertEquals("Without details, the limit is what ends a response early.",
+			AssistantMessage.FINISH_MAX_TOKENS, finishReasonOfIncomplete(null));
+	}
+
+	private String finishReasonOfIncomplete(String details) throws Exception {
+		String sse = ""
+			+ "event: message\n"
+			+ "data: {\"type\":\"response.incomplete\",\"response\":{\"id\":\"resp_01\","
+			+ "\"status\":\"incomplete\""
+			+ (details == null ? "" : ",\"incomplete_details\":" + details)
+			+ "}}\n\n";
+		for (StreamEvent event : parseStream(new ByteArrayInputStream(sse.getBytes(StandardCharsets.UTF_8)))) {
+			if (event instanceof StreamEvent.MessageComplete complete) {
+				return complete.finishReason();
+			}
+		}
+		throw new AssertionError("No completion parsed from: " + sse);
 	}
 
 	@Override

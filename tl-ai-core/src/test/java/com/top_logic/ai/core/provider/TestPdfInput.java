@@ -498,13 +498,13 @@ public class TestPdfInput extends TestCase {
 			throws ConfigurationException {
 		return parse(OpenAICompatibleProviderConfig.Config.class, OpenAICompatibleProviderConfig.class,
 			"chat", attributes + " models='" + model + "'",
-			FixedSecretSource.element(OpenAICompatibleProviderConfig.Config.API_KEY, "key"));
+			FixedSecretSource.apiKeyAuthentication("key"));
 	}
 
 	private LLMProviderConfig.Config anthropicConfig(String attributes) throws ConfigurationException {
 		return parse(AnthropicProviderConfig.Config.class, AnthropicProviderConfig.class, "anthropic",
 			attributes + " models='" + MODEL + "'",
-			FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "key"));
+			FixedSecretSource.apiKeyAuthentication("key"));
 	}
 
 	private LLMProviderConfig.Config parse(Class<?> configInterface, Class<?> implementation, String name,
@@ -525,7 +525,6 @@ public class TestPdfInput extends TestCase {
 				LLMProviderService.Config.class);
 		result.getProviders().put(provider.getName(), provider);
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		set(catalog, ModelCatalogConfig.FETCH_REMOTE_CATALOG, Boolean.FALSE);
 		ModelCatalogEntry.OverrideConfig override =
 			TypedConfiguration.newConfigItem(ModelCatalogEntry.OverrideConfig.class);
 		set(override, ModelCatalogEntry.OverrideConfig.NAME_ATTRIBUTE, textOnly);

@@ -281,7 +281,6 @@ public class TestLLMProviderServiceShutdown extends TestCase {
 		LLMProviderConfig.Config provider = providerConfig();
 		config.getProviders().put(provider.getName(), provider);
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		catalog.update(catalog.descriptor().getProperty(ModelCatalogConfig.FETCH_REMOTE_CATALOG), Boolean.FALSE);
 		config.update(config.descriptor().getProperty(LLMProviderService.Config.MODEL_CATALOG), catalog);
 		return LLMProviderServiceFixture.start(new DefaultInstantiationContext(TestLLMProviderServiceShutdown.class),
 			config);

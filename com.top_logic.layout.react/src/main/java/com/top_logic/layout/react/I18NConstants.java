@@ -1123,18 +1123,6 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.shortcuts.everywhere")
 	public static ResKey JS_SHORTCUTS_EVERYWHERE;
 
-	/**
-	 * @en Key
-	 */
-	@CustomKey("js.shortcuts.key")
-	public static ResKey JS_SHORTCUTS_KEY;
-
-	/**
-	 * @en Command
-	 */
-	@CustomKey("js.shortcuts.command")
-	public static ResKey JS_SHORTCUTS_COMMAND;
-
 	// -- Names of the keys of a table in the overview of the keyboard shortcuts --
 
 	/**

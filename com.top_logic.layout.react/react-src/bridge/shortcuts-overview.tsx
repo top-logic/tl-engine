@@ -5,7 +5,13 @@
  *
  * <p>`?` opens it (a binding of the {@link globalScope global scope}, so also from a dialog; in a
  * text field `?` is typed), as do the entry "Keyboard shortcuts" of the user menu and
- * {@link showShortcuts}. Escape, the close button and a press beside the dialog close it.</p>
+ * {@link showShortcuts}. Escape, the close buttons and a press beside the dialog close it. The focus
+ * starts on the close button of the footer, the primary button of the dialog, as in a window without
+ * fields.</p>
+ *
+ * <p>The keys of all groups stand in one table (design system component `shortcuts`), so that the
+ * columns line up across the groups; each group is a row group named by its heading row. The keys of
+ * a scope with the same description form one row ({@link activeShortcuts}).</p>
  *
  * <p>The dialog is a React root of its own, wrapped like every root of the bridge (see
  * {@link wrapRoot}), drawn with the classes of the dialog of the design system and the part
@@ -31,6 +37,9 @@ const HOST_ID = 'tl-shortcuts-host';
 /** ID of the title of the dialog, its accessible name. */
 const TITLE_ID = 'tl-shortcuts-title';
 
+/** Prefix of the IDs of the headings of the groups, followed by the ID of the group's scope. */
+const GROUP_ID_PREFIX = 'tl-shortcuts-group-';
+
 /** I18N key of the title of the overview, also the name of {@link SHORTCUTS_GESTURE} in it. */
 const KEY_TITLE = 'js.shortcuts.title';
 
@@ -46,12 +55,6 @@ const KEY_PAGE = 'js.shortcuts.page';
 /** I18N key of the heading of the keys holding everywhere (the global scope). */
 const KEY_EVERYWHERE = 'js.shortcuts.everywhere';
 
-/** I18N key of the heading of the column of the keys. */
-const KEY_COLUMN_KEY = 'js.shortcuts.key';
-
-/** I18N key of the heading of the column of what the keys do. */
-const KEY_COLUMN_COMMAND = 'js.shortcuts.command';
-
 /** Texts of the overview; the server translates them (I18NConstants). */
 const I18N_KEYS = {
   [KEY_TITLE]: 'Keyboard shortcuts',
@@ -59,8 +62,6 @@ const I18N_KEYS = {
   [KEY_NONE]: 'There are no keyboard shortcuts on this page.',
   [KEY_PAGE]: 'Page',
   [KEY_EVERYWHERE]: 'Everywhere',
-  [KEY_COLUMN_KEY]: 'Key',
-  [KEY_COLUMN_COMMAND]: 'Command',
 };
 
 /** The element the overview is rendered into, once {@link initShortcutsOverview} ran. */
@@ -77,13 +78,51 @@ function groupHeading(group: ShortcutGroup, i18n: Record<string, string>): strin
   return group.scope.label?.() || undefined;
 }
 
+/** The table of the given groups of keys. */
+const ShortcutsTable: React.FC<{ groups: readonly ShortcutGroup[]; i18n: Record<string, string> }> = (
+  { groups, i18n }) => {
+  const formatGesture = useFormatGesture();
+  return (
+    <table className="tl-shortcuts tl-type-body" aria-label={i18n[KEY_TITLE]}>
+      {groups.map(group => {
+        const headingId = GROUP_ID_PREFIX + group.scope.id;
+        return (
+          <tbody key={group.scope.id} aria-labelledby={headingId}>
+            <tr>
+              <th id={headingId} className="tl-shortcuts__group tl-type-body-strong" colSpan={2} scope="colgroup">
+                {groupHeading(group, i18n)}
+              </th>
+            </tr>
+            {group.shortcuts.map(shortcut => (
+              <tr key={shortcut.label} className="tl-shortcuts__row">
+                <th className="tl-shortcuts__keys tl-type-body" scope="row">
+                  <span className="tl-shortcuts__key-list">
+                    {shortcut.gestures.map((gesture, index) => (
+                      <React.Fragment key={gesture}>
+                        {index > 0 && ', '}
+                        <span className="tl-shortcuts__key">{formatGesture(gesture)}</span>
+                      </React.Fragment>
+                    ))}
+                  </span>
+                </th>
+                <td className="tl-shortcuts__command">{shortcut.label}</td>
+              </tr>
+            ))}
+          </tbody>
+        );
+      })}
+    </table>
+  );
+};
+
 /** The dialog listing the given keys. */
 const ShortcutsDialog: React.FC<{ groups: readonly ShortcutGroup[] }> = ({ groups }) => {
   const i18n = useI18N(I18N_KEYS);
-  const formatGesture = useFormatGesture();
   const Button = usePart('Button');
   const surfaceRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(true, surfaceRef);
+  // The focus starts on the close button of the footer, not on the surface.
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useFocusTrap(true, surfaceRef, () => closeRef.current);
   return (
     // Modal: the keys of the page stay dormant while the overview is open; Escape closes it.
     <KeyboardScopeProvider modal label={i18n[KEY_TITLE]}>
@@ -113,32 +152,14 @@ const ShortcutsDialog: React.FC<{ groups: readonly ShortcutGroup[] }> = ({ group
             />
           </div>
           <div className="tl-dialog__body">
-            <div className="tl-inset tl-prose">
-              {groups.length === 0 ? <p>{i18n[KEY_NONE]}</p> : groups.map(group => {
-                const heading = groupHeading(group, i18n);
-                return (
-                  <section key={group.scope.id} aria-label={heading}>
-                    {heading && <h3>{heading}</h3>}
-                    <table>
-                      <thead>
-                        <tr>
-                          <th scope="col">{i18n[KEY_COLUMN_KEY]}</th>
-                          <th scope="col">{i18n[KEY_COLUMN_COMMAND]}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {group.shortcuts.map(shortcut => (
-                          <tr key={shortcut.gesture}>
-                            <td><kbd>{formatGesture(shortcut.gesture)}</kbd></td>
-                            <td>{shortcut.label}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </section>
-                );
-              })}
+            <div className="tl-inset">
+              {groups.length === 0
+                ? <p className="tl-type-body">{i18n[KEY_NONE]}</p>
+                : <ShortcutsTable groups={groups} i18n={i18n} />}
             </div>
+          </div>
+          <div className="tl-button-bar">
+            <Button ref={closeRef} label={i18n[KEY_CLOSE]} display="label-only" appearance="primary" onClick={closeShortcuts} />
           </div>
         </div>
       </div>

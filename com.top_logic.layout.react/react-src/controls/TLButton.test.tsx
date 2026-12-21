@@ -122,7 +122,7 @@ describe('TLButton', () => {
 /** The keys of the page as the overview of the keyboard shortcuts lists them. */
 function pageShortcuts(): string[] {
   const page = activeShortcuts().find(group => group.scope === pageScope());
-  return page ? page.shortcuts.map(shortcut => `${shortcut.gesture}=${shortcut.label}`) : [];
+  return page ? page.shortcuts.map(shortcut => `${shortcut.gestures.join(',')}=${shortcut.label}`) : [];
 }
 
 describe('TLButton with a key', () => {

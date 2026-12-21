@@ -36,7 +36,7 @@ export { formatGesture, ariaKeyShortcuts, useFormatGesture, useKeyNames, KEY_NAM
 export { isApplePlatform, isCommandKeyHeld } from './bridge/platform';
 // The overview of the keyboard shortcuts of the page.
 export { showShortcuts, closeShortcuts } from './bridge/shortcuts';
-export { activeShortcuts, globalScope } from './bridge/keyboard-dispatcher';
+export { activeShortcuts, addBinding, globalScope } from './bridge/keyboard-dispatcher';
 export type { ActiveShortcut, ShortcutGroup, BindingDescription } from './bridge/keyboard-dispatcher';
 export type { CommandModifiers } from './bridge/platform';
 export { useUncontrolledFieldSync } from './bridge/uncontrolled-field';

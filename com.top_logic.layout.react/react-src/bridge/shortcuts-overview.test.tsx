@@ -13,8 +13,6 @@ const TRANSLATIONS: Record<string, string> = {
   'js.shortcuts.everywhere': 'Everywhere',
   'js.shortcuts.close': 'Close',
   'js.shortcuts.none': 'There are no keyboard shortcuts on this page.',
-  'js.shortcuts.key': 'Key',
-  'js.shortcuts.command': 'Command',
   'js.dialog.close': 'Close',
 };
 
@@ -66,12 +64,12 @@ function dialog(): HTMLElement | null {
   return document.querySelector('#tl-shortcuts-host [role="dialog"]');
 }
 
-/** The rows of the dialog as key-command pairs, per heading. */
+/** The rows of the dialog as keys-command pairs, per group heading. */
 function rows(): Array<[string, string[]]> {
-  return Array.from(dialog()!.querySelectorAll('section')).map(section => [
-    section.querySelector('h3')?.textContent ?? '',
-    Array.from(section.querySelectorAll('tbody tr')).map(tr =>
-      Array.from(tr.querySelectorAll('td')).map(td => td.textContent).join('=')),
+  return Array.from(dialog()!.querySelectorAll('tbody')).map(group => [
+    document.getElementById(group.getAttribute('aria-labelledby')!)!.textContent ?? '',
+    Array.from(group.querySelectorAll('.tl-shortcuts__row')).map(row =>
+      `${row.querySelector('th')!.textContent}=${row.querySelector('td')!.textContent}`),
   ]);
 }
 
@@ -155,7 +153,33 @@ describe('the overview of the keyboard shortcuts', () => {
     expect(groups.map(group => group.scope === globalScope() ? 'global' : group.scope.label?.())).toEqual([
       'Keyboard shortcuts', 'global',
     ]);
-    expect(groups[0].shortcuts).toEqual([{ gesture: 'Escape', label: 'Close' }]);
+    expect(groups[0].shortcuts).toEqual([{ gestures: ['Escape'], label: 'Close' }]);
+  });
+
+  it('lists all groups in one table, the keys of one command in one row', async () => {
+    const { addBinding, pageScope, formatGesture } = await load();
+    const removers = [
+      addBinding(pageScope(), 'Shift+ArrowUp', () => true, () => 'Extend'),
+      addBinding(pageScope(), 'Shift+ArrowDown', () => true, () => 'Extend'),
+    ];
+
+    press('?');
+    await settle();
+
+    expect(dialog()!.querySelectorAll('table')).toHaveLength(1);
+    expect(rows()[0]).toEqual(
+      ['Page', [`${formatGesture('Shift+ArrowUp')}, ${formatGesture('Shift+ArrowDown')}=Extend`]]);
+    removers.forEach(remove => remove());
+  });
+
+  it('starts the focus on the close button of the footer, not on the surface', async () => {
+    await load();
+
+    press('?');
+    await settle();
+
+    expect(document.activeElement?.closest('.tl-button-bar')).not.toBeNull();
+    expect(document.activeElement?.textContent).toBe('Close');
   });
 
   it('closes with its close button', async () => {

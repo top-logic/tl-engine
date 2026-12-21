@@ -500,11 +500,16 @@ export function dispatchKeydown(e: KeyboardEvent): void {
   }
 }
 
-/** A key of the overview of the keyboard shortcuts, see {@link activeShortcuts}. */
+/**
+ * A command of the overview of the keyboard shortcuts with its keys, see {@link activeShortcuts}.
+ */
 export interface ActiveShortcut {
-  /** The gesture in canonical form (see {@link normalizeGesture}), e.g. `Ctrl+S`. */
-  readonly gesture: string;
-  /** What the key does, see {@link BindingDescription}. */
+  /**
+   * The keys running the command, in canonical form (see {@link normalizeGesture}), e.g. `Ctrl+S`:
+   * the keys of a scope with the same description, in the order they were first bound.
+   */
+  readonly gestures: readonly string[];
+  /** What the keys do, see {@link BindingDescription}. */
   readonly label: string;
 }
 
@@ -512,7 +517,7 @@ export interface ActiveShortcut {
 export interface ShortcutGroup {
   /** The scope the keys are bound in. */
   readonly scope: KeyboardScope;
-  /** The keys, in the order their gestures were first bound in the scope. */
+  /** The commands, in the order their first key was first bound in the scope. */
   readonly shortcuts: readonly ActiveShortcut[];
 }
 
@@ -527,7 +532,8 @@ export interface ShortcutGroup {
  * key is listed once, by the binding that would run: a binding answering no name
  * ({@link BindingDescription}) declines its key, which then belongs to the next scope outward; a
  * binding without description is not listed and leaves its key to the scopes outward as well. A
- * scope without listed keys is left out.</p>
+ * scope without listed keys is left out. The keys of a scope with the same description form one
+ * command, e.g. Shift with each arrow key extending the selection.</p>
  */
 export function activeShortcuts(): ShortcutGroup[] {
   const groups: ShortcutGroup[] = [];
@@ -548,7 +554,8 @@ export function activeShortcuts(): ShortcutGroup[] {
 
 /** Adds the group of the listed keys of the given scope not taken by an inner scope, if any. */
 function collectShortcuts(scope: KeyboardScope, taken: Set<string>, groups: ShortcutGroup[]): void {
-  const shortcuts: ActiveShortcut[] = [];
+  // The keys of each description, in the order of the descriptions' first keys.
+  const byLabel = new Map<string, string[]>();
   for (const [gesture, bindings] of scope.bindings) {
     if (taken.has(gesture) || bindings.length === 0) {
       continue;
@@ -556,11 +563,16 @@ function collectShortcuts(scope: KeyboardScope, taken: Set<string>, groups: Shor
     const label = bindings[bindings.length - 1].describe?.();
     if (label) {
       taken.add(gesture);
-      shortcuts.push({ gesture, label });
+      const gestures = byLabel.get(label);
+      if (gestures) {
+        gestures.push(gesture);
+      } else {
+        byLabel.set(label, [gesture]);
+      }
     }
   }
-  if (shortcuts.length > 0) {
-    groups.push({ scope, shortcuts });
+  if (byLabel.size > 0) {
+    groups.push({ scope, shortcuts: Array.from(byLabel, ([label, gestures]) => ({ gestures, label })) });
   }
 }
 

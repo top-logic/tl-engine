@@ -554,7 +554,7 @@ describe('the global scope and the overview of the keys in force', () => {
   function overview(): Array<[string, string[]]> {
     return activeShortcuts().map(group => [
       group.scope === globalScope() ? 'global' : group.scope === pageScope() ? 'page' : 'scope' + group.scope.id,
-      group.shortcuts.map(s => `${s.gesture}=${s.label}`),
+      group.shortcuts.map(s => `${s.gestures.join(',')}=${s.label}`),
     ]);
   }
 
@@ -611,6 +611,20 @@ describe('the global scope and the overview of the keys in force', () => {
     bind(table, 'F2', () => false, () => null);
 
     expect(overview()).toEqual([['page', ['F2=Edit']]]);
+  });
+
+  it('lists the keys of a scope with the same description as one command, in the order they were bound', () => {
+    bind(pageScope(), 'Shift+ArrowUp', () => true, () => 'Extend');
+    bind(pageScope(), 'F2', () => true, () => 'Edit');
+    bind(pageScope(), 'Shift+ArrowDown', () => true, () => 'Extend');
+    const table = scope();
+    // The same description in another scope is a command of its own.
+    bind(table, 'Shift+Home', () => true, () => 'Extend');
+
+    expect(overview()).toEqual([
+      ['scope' + table.id, ['Shift+Home=Extend']],
+      ['page', ['Shift+ArrowUp,Shift+ArrowDown=Extend', 'F2=Edit']],
+    ]);
   });
 
   it('lists only the bound last of the bindings of a key in a scope', () => {

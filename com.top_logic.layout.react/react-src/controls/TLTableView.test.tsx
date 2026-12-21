@@ -965,7 +965,7 @@ describe('an input kept in its cell while the table is updated', () => {
 describe('the keys of a table in the overview of the keyboard shortcuts', () => {
   /** The keys the overview lists for the table, with their names. */
   function tableShortcuts(): string[] | undefined {
-    return activeShortcuts().find(group => group.scope.label?.() === 'Table')?.shortcuts.map(s => s.gesture);
+    return activeShortcuts().find(group => group.scope.label?.() === 'Table')?.shortcuts.map(s => s.gestures.join(','));
   }
 
   afterEach(() => {
@@ -988,6 +988,11 @@ describe('the keys of a table in the overview of the keyboard shortcuts', () => 
 
     act(() => document.querySelector<HTMLElement>(`#${TABLE_ID} [role="grid"]`)!.focus());
 
-    expect(tableShortcuts()).toEqual(expect.arrayContaining(['Shift+ArrowDown', 'Ctrl+ArrowDown', 'Ctrl+A']));
+    // The keys of one command form one entry, in the order they are bound.
+    expect(tableShortcuts()).toEqual(expect.arrayContaining([
+      'Shift+ArrowUp,Shift+ArrowDown,Shift+Home,Shift+End,Shift+PageUp,Shift+PageDown',
+      'Ctrl+ArrowUp,Ctrl+ArrowDown',
+      'Ctrl+A',
+    ]));
   });
 });

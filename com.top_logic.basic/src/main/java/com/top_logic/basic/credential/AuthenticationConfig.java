@@ -10,6 +10,7 @@ import java.util.List;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 
 /**
  * Configuration mixin of a consumer of an external service that takes its authentication as one
@@ -56,8 +57,13 @@ public interface AuthenticationConfig extends ConfigurationItem {
 	 * in their order, a client certificate secures the connection. At most one entry may be a
 	 * client certificate. If empty, the requests are sent without authentication.
 	 * </p>
+	 *
+	 * <p>
+	 * A new entry is an {@link ApiKey}, the usual case.
+	 * </p>
 	 */
 	@Name(AUTHENTICATION)
+	@ImplementationClassDefault(ApiKey.class)
 	List<PolymorphicConfiguration<? extends Authentication>> getAuthentication();
 
 }

@@ -284,6 +284,14 @@ _client = HttpClients.newBuilder(authentication.tls()).build();
 
 `Resolved.isAvailable()` tells whether the credentials and the client TLS material are available, see [a consumer of an HTTP service](#a-consumer-of-an-http-service) for their use per request.
 
+In the editor, a new entry starts as `<api-key>` (`@ImplementationClassDefault` of the property). The configuration of a consumer in a module that sees `com.top_logic` re-declares the property with the option function `AuthenticationImplementations`, which offers all entry types except `NoCredentials` - an empty list already means no authentication:
+
+```java
+@Override
+@Options(fun = AuthenticationImplementations.class)
+List<PolymorphicConfiguration<? extends Authentication>> getAuthentication();
+```
+
 ## A consumer of an HTTP service
 
 An own consumer declares `credentials` and, if its service takes a static key in a known header, the `api-key` shorthand:

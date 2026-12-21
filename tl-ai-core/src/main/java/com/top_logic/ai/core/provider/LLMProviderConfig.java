@@ -31,6 +31,8 @@ import com.top_logic.basic.credential.Authentications;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.values.edit.AuthenticationImplementations;
+import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
 
 /**
@@ -164,6 +166,7 @@ public interface LLMProviderConfig {
 		 * </p>
 		 */
 		@Override
+		@Options(fun = AuthenticationImplementations.class)
 		List<PolymorphicConfiguration<? extends Authentication>> getAuthentication();
 
 		/**

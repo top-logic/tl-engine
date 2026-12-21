@@ -106,6 +106,31 @@ public class TestAuthentications extends AbstractTypedConfigurationTestCase {
 		assertEquals(Collections.singletonMap("x-api-key", "s3cr3t"), authenticate(resolved));
 	}
 
+	public void testDefaultEntryIsApiKey() throws ConfigurationException {
+		Config config = read("<config><authentication>"
+			+ "<entry>" + FixedSecretSource.element("secret", "s3cr3t") + "</entry>"
+			+ "</authentication></config>");
+
+		assertTrue(config.getAuthentication().get(0) instanceof ApiKey.Config);
+		Authentications.Resolved resolved =
+			Authentications.create(context, OWNER, config.getAuthentication(), "x-api-key", null);
+		assertEquals(Collections.singletonMap("x-api-key", "s3cr3t"), authenticate(resolved));
+	}
+
+	public void testDefaultEntryKeepsTaggedEntries() throws ConfigurationException {
+		Config config = read("<config><authentication>"
+			+ "<" + TestingClientTLS.Config.TAG_NAME + "/>"
+			+ "<" + HeaderCredentials.Config.TAG_NAME + " header='X-Gateway'>"
+			+ FixedSecretSource.element("secret", "gw")
+			+ "</" + HeaderCredentials.Config.TAG_NAME + ">"
+			+ apiKey(FixedSecretSource.element("secret", "key"))
+			+ "</authentication></config>");
+
+		assertTrue(config.getAuthentication().get(0) instanceof TestingClientTLS.Config);
+		assertTrue(config.getAuthentication().get(1) instanceof HeaderCredentials.Config);
+		assertTrue(config.getAuthentication().get(2) instanceof ApiKey.Config);
+	}
+
 	public void testApiKeyAndHeader() throws ConfigurationException {
 		Authentications.Resolved resolved = create("<config><authentication>"
 			+ apiKey(FixedSecretSource.element("secret", "key"))

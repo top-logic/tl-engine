@@ -20,11 +20,17 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.AuthenticationConfig;
+import com.top_logic.basic.credential.BasicCredentials;
+import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.configedit.ConfigPropertyOptions;
 import com.top_logic.layout.configedit.PolymorphicOptions;
+import com.top_logic.layout.form.values.Fields;
+import com.top_logic.layout.form.values.ImplOptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.annotate.AccessRightsConfig;
@@ -171,6 +177,37 @@ public class TestConfigPropertyOptions extends TestCase {
 		assertEquals(Set.of(AccessGrant.class.getName(), AccessRevoke.class.getName()),
 			choices.options().stream().map(PolymorphicOptions::keyFor).collect(Collectors.toSet()));
 		assertEquals(AccessGrant.class.getName(), PolymorphicOptions.keyFor(choices.newOption()));
+	}
+
+	/**
+	 * A new entry of a polymorphic collection is created as the
+	 * {@link com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault} of the
+	 * collection property, not as whichever implementation the type index lists first.
+	 */
+	public void testNewEntryFollowsTheImplementationClassDefault() {
+		AuthenticationConfig config = TypedConfiguration.newConfigItem(AuthenticationConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(AuthenticationConfig.AUTHENTICATION);
+
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
+
+		List<String> keys = choices.options().stream().map(PolymorphicOptions::keyFor).collect(Collectors.toList());
+		assertTrue(keys.contains(ApiKey.class.getName()));
+		assertTrue(keys.contains(HeaderCredentials.class.getName()));
+		assertEquals(ApiKey.class.getName(), PolymorphicOptions.keyFor(choices.newOption()));
+	}
+
+	/**
+	 * A declared default that is not among the options, e.g. because it is hidden, is no default:
+	 * a new entry is created as the first option instead of a type the user is not offered.
+	 */
+	public void testDefaultNotAmongTheOptions() {
+		List<Class<?>> options = List.of(HeaderCredentials.class, BasicCredentials.class);
+
+		assertNull(Fields.withDefault(options, ApiKey.class).getDefaultValue());
+		assertEquals(BasicCredentials.class, Fields.withDefault(options, BasicCredentials.class).getDefaultValue());
+		assertEquals(HeaderCredentials.class,
+			new PolymorphicOptions.Choices(List.of(HeaderCredentials.class, BasicCredentials.class),
+				ImplOptionMapping.INSTANCE, ApiKey.class).newOption());
 	}
 
 	public static Test suite() {

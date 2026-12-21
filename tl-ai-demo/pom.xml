@@ -14,10 +14,6 @@
   <description>Demo application of the AI modules: chat, MCP server, A2A, living views, hybrid search and AI-powered business logic.</description>
   <url>https://github.com/top-logic/tl-engine/</url>
 
-  <properties>
-    <dependency-check.skip>true</dependency-check.skip>
-  </properties>
-
   <dependencies>
     <!-- Chat, MCP server, A2A and Living Views (agents build and change the demo's views; see views-demo.config.xml). -->
     <dependency>

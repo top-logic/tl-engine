@@ -557,23 +557,6 @@
 				</configuration>
 			</plugin>
 
-			<!-- Check for well-known vulnerabilities. -->
-			<!-- 
-				Can be executed with `mvn dependency-check:check` in a certain module, or with 
-				`dependency-check:aggregate` from the parent for all modules.
-			-->
-			<plugin>
-			    <groupId>org.owasp</groupId>
-			    <artifactId>dependency-check-maven</artifactId>
-			    <version>12.2.2</version>
-		        <configuration>
-	                <format>ALL</format>
-	                <skipProvidedScope>true</skipProvidedScope>
-	                <suppressionFile>http://tl/trac/wiki/DependencyCheckSuppressions?format=txt</suppressionFile>
-	                <suppressionFileServerId>tl-trac</suppressionFileServerId>
-					<nvdApiServerId>nvd-api-key</nvdApiServerId>
-		        </configuration>
-			</plugin>
 			
 			<plugin>
 			    <groupId>org.basepom.maven</groupId>

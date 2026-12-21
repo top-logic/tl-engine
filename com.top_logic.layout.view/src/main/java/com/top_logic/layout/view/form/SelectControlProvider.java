@@ -326,9 +326,10 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		 * Every shape of the {@link #getDisplay() display} shows the groups. A field that only
 		 * displays its value shows the values of each group after the heading of the group, also
 		 * where it displays them as text, in the cell of a table, say. A shape showing every option
-		 * in groups does not fit a single line and is opened in a dialog from a compact display,
-		 * see {@link SelectControlProvider#isLarge(FieldSpec)}.
+		 * in groups does not fit a single line and is opened in a dialog from a compact display.
 		 * </p>
+		 *
+		 * @see SelectControlProvider#isLarge(FieldSpec)
 		 */
 		@Name(GROUP_BY)
 		@Nullable

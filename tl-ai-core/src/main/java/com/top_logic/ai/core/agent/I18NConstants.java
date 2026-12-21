@@ -139,6 +139,19 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey RUN_STOPPED_OUTPUT_LIMIT;
 
 	/**
+	 * Notice appended to an answer that was cut off because the conversation and the answer fill the
+	 * context window of the model.
+	 *
+	 * @see AgentResult#contextWindowFull()
+	 *
+	 * @en The answer is incomplete: the conversation fills the context window of the model. Start a
+	 *     new conversation or choose a model with a larger context window.
+	 * @de Die Antwort ist unvollständig: Das Gespräch füllt das Kontextfenster des Modells. Beginnen
+	 *     Sie ein neues Gespräch oder wählen Sie ein Modell mit größerem Kontextfenster.
+	 */
+	public static ResKey RUN_STOPPED_CONTEXT_WINDOW;
+
+	/**
 	 * Notice appended to the answer of a run that reached its turn limit, see
 	 * {@link StopReason#MAX_TURNS}.
 	 *

@@ -18,7 +18,6 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.util.Utils;
-import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.mig.html.ElementUpdate;
 import com.top_logic.mig.html.ListModelBuilder;
 import com.top_logic.mig.html.layout.LayoutComponent;
@@ -210,7 +209,7 @@ public class ReferenceListModelBuilder<C extends ReferenceListModelBuilder.Confi
 	}
 
 	private Collection<? extends TLObject> getOwners(TLObject element) {
-		return AttributeOperations.getReferers(element, getReference());
+		return element.tReferers((TLReference) getReference());
 	}
 
 }

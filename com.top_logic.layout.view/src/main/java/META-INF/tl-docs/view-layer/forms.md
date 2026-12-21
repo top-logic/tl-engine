@@ -1044,6 +1044,8 @@ The storage attribute must be able to hold "no value". A `tl.core:Boolean` canno
 
 The inherited value follows the form: it is computed over the values entered there and recomputed when an attribute it reads changes, also through a derived fallback attribute. While an explicit value is entered, the field offers a reset button beside the input, which removes the explicit value - also for an input that has no empty state of its own, like a checkbox or a slider. The container of the field carries the `css-explicit` or `css-fallback` class of the storage. A field that is not editable shows the value in force, explicit or inherited.
 
+Outside of a form, the value of the attribute is the explicit value or, without one, the inherited value. A reference with a `<fallback-storage>` is navigated backwards through both: `referers()` finds the objects whose explicit value contains the object and the objects without explicit value whose fallback value contains it. A role rule navigating such a reference is recomputed when the storage attribute or the fallback attribute changes, see [role sources](doc:access-configuration#role-sources-which-roles-a-user-holds-on-an-object).
+
 The demo ticket has a `publicStatus`, a status selected from the ticket states whose fallback is the `status` of the ticket:
 
 ```xml

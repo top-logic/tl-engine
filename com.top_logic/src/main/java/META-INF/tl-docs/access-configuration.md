@@ -962,6 +962,12 @@ Roles on an object come from three sources, all collected by `ElementAccessManag
 - A rule's `<step attribute="…" inverse="true|false"/>` elements form the navigation path from the
   object to the role holder (role rule) or to the role parent: `inverse="false"` follows the
   attribute value, `inverse="true"` the objects referencing the object through the attribute.
+  `inverse="true"` needs a reference that can be navigated backwards, see
+  `TLReference.supportsReferers()` (the TL-Script function `referersSupported()`). A step over a
+  reference with `<fallback-storage>` navigates its value in force in both directions: the explicit
+  value, or the fallback value where no explicit value is set. The rule is recomputed when the
+  storage attribute or the fallback attribute changes; a computed fallback attribute does not report
+  its changes and is rejected in a rule path like a computed reference.
 - The engine ships the role parent rule `FolderForDocument`: a `tl.folder:Document` inherits the
   roles of the folder owning it, navigating `tl.folder:WebFolder#ownedContent` backwards (the
   inverse reference is `tl.folder:Document#folder`). A folder merely linking the document passes
@@ -1158,8 +1164,10 @@ had in its revision.
   context of a role assignment.
 - **Storage of the anchor reference.** Store a reference used as anchor in a link table (the
   default of a reference without a column of its own). A historic reference in a column of its own
-  has no index, and one stored in generic attribute tables cannot be navigated backwards at all;
-  the coverage check reports both.
+  has no index, and one stored in flex attributes by a `<historic-storage>` cannot be navigated
+  backwards at all (`referersSupported()` answers `false`; the migration processor
+  `MoveHistoricReferenceToColumn` moves its values to columns of their own); the coverage check
+  reports both.
 - **Cost.** Roles on historic versions and roles of rules navigating a historic reference in
   forward direction are not kept in the security storage. They are computed when access is checked
   and kept for the current interaction only.

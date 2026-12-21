@@ -21,51 +21,36 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.LabelPosition;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
+import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.field.FieldSpec;
-import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.RowSetBinding;
-import com.top_logic.layout.view.form.TLObjectOverlay;
+import com.top_logic.layout.view.form.RowSetEditSession;
+import com.top_logic.layout.view.form.RowSetEditor;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 
 /**
- * {@link AbstractCompositionControl} showing the parts of a composition as one multi-select field
- * per category, see {@link DemoSelectionPerCategoryElement}.
+ * {@link ReactStackControl} showing the parts of a composition as one multi-select field per
+ * category, see {@link DemoSelectionPerCategoryElement}.
  *
  * <p>
- * The fields stand side by side in a wrapping row (the client component {@value #REACT_MODULE}).
- * Each field is a select field of its own, whose value is the values of the part of its category.
+ * The fields stand side by side in a wrapping row. The parts are edited by a {@link RowSetEditor},
+ * which this control is the presentation of. Each field is a select field of its own, whose value is the values of the part of its category.
  * An input in a field changes the parts in the edit session of the form; a change of the parts -
  * by the form's cancel, a save, or a script writing into the session - is shown in the fields.
  * While the form is edited, the fields are built again when the categories offered for the edited
  * object change.
  * </p>
  */
-public class DemoSelectionPerCategoryControl extends AbstractCompositionControl {
-
-	/** The client component arranging the fields. */
-	private static final String REACT_MODULE = "TLStack";
-
-	/** State key of the direction the fields are arranged in. */
-	private static final String DIRECTION = "direction";
-
-	/** State key of the gap between the fields. */
-	private static final String GAP = "gap";
-
-	/** State key of the alignment of the fields across the row. */
-	private static final String ALIGN = "align";
-
-	/** State key telling whether the row of fields wraps onto further lines. */
-	private static final String WRAP = "wrap";
-
-	/** State key of the displayed fields. */
-	private static final String CHILDREN = "children";
+public class DemoSelectionPerCategoryControl extends ReactStackControl {
 
 	private final ReactContext _context;
+
+	private final RowSetEditor _editor;
 
 	private final String _keyName;
 
@@ -84,17 +69,11 @@ public class DemoSelectionPerCategoryControl extends AbstractCompositionControl 
 	/** Whether the {@link #_fields} were built for changing the parts. */
 	private boolean _builtEditable;
 
-	/** The buffer of the edited object whose changes are observed, {@code null} if none. */
-	private TLObjectOverlay _observedOwner;
-
 	/**
 	 * Whether the values of the {@link #_fields} are being set from the parts, so that the change
 	 * is no input.
 	 */
 	private boolean _updating;
-
-	private final TLObjectOverlay.ValueChangeListener _ownerListener =
-		(overlay, part, oldValue, newValue) -> onOwnerChanged();
 
 	/**
 	 * Creates a {@link DemoSelectionPerCategoryControl}.
@@ -119,29 +98,44 @@ public class DemoSelectionPerCategoryControl extends AbstractCompositionControl 
 	public DemoSelectionPerCategoryControl(ReactContext context, FormModel formModel, RowSetBinding binding,
 			String keyName, String valuesName, DemoSelectionPerCategoryElement.Keys keys,
 			DemoSelectionPerCategoryElement.Options options) {
-		super(context, formModel, binding, REACT_MODULE);
+		super(context, StackDirection.ROW, StackGap.LOOSE, StackAlign.START, true, List.of());
 		_context = context;
+		_editor = new RowSetEditor(this, new Presentation(), formModel, binding);
 		_keyName = keyName;
 		_valuesName = valuesName;
 		_keys = keys;
 		_options = options;
-		putState(DIRECTION, "row");
-		putState(GAP, "loose");
-		putState(ALIGN, "start");
-		putState(WRAP, Boolean.TRUE);
-		putState(CHILDREN, List.of());
 	}
 
-	@Override
-	protected void buildContent(List<? extends TLObject> rows, boolean editMode) {
-		observeOwner(null);
-		disposeFields();
+	/**
+	 * Builds the fields of the parts the form object has now.
+	 *
+	 * <p>
+	 * Must be called after construction, see {@link RowSetEditor#init()}.
+	 * </p>
+	 */
+	public void init() {
+		_editor.init();
+	}
 
-		TLObject owner = ownerObject();
+	/**
+	 * Builds the fields for the given parts, disposing the fields shown before.
+	 */
+	private void buildContent(List<? extends TLObject> rows, boolean editMode) {
+		List<CategoryField> previous = new ArrayList<>(_fields);
+		_fields.clear();
+		buildFields(rows, editMode);
+		for (CategoryField field : previous) {
+			field.chrome().cleanupTree();
+		}
+	}
+
+	private void buildFields(List<? extends TLObject> rows, boolean editMode) {
+		TLObject owner = _editor.ownerObject();
 		TLClass rowType = rowType(owner);
 		if (rowType == null) {
 			_builtKeys = List.of();
-			putState(CHILDREN, List.of());
+			setChildren(List.of());
 			return;
 		}
 		TLStructuredTypePart keyPart = rowType.getPartOrFail(_keyName);
@@ -156,38 +150,21 @@ public class DemoSelectionPerCategoryControl extends AbstractCompositionControl 
 			_fields.add(field);
 			chromes.add(field.chrome());
 		}
-		putState(CHILDREN, chromes);
-
-		if (editMode && owner instanceof TLObjectOverlay overlay) {
-			observeOwner(overlay);
-		}
+		setChildren(chromes);
 	}
 
-	@Override
-	protected void refreshRows() {
-		if (session() == null) {
+	/**
+	 * Shows the parts of the running edit session in the fields.
+	 */
+	private void refreshRows() {
+		RowSetEditSession session = _editor.session();
+		if (session == null) {
 			return;
 		}
-		List<TLObject> rows = session().currentRows();
+		List<TLObject> rows = session.currentRows();
 		for (CategoryField field : _fields) {
 			field.show(valuesOf(rows, field.key(), field.keyPart(), field.valuesPart()));
 		}
-	}
-
-	@Override
-	protected void valueWritten(TLObject buffer, TLStructuredTypePart part) {
-		refreshRows();
-	}
-
-	@Override
-	protected void rowChanged(TLObject row, Collection<TLStructuredTypePart> parts) {
-		refreshRows();
-	}
-
-	@Override
-	protected void onCleanup() {
-		observeOwner(null);
-		super.onCleanup();
 	}
 
 	/**
@@ -195,14 +172,14 @@ public class DemoSelectionPerCategoryControl extends AbstractCompositionControl 
 	 * holds no such composition.
 	 */
 	private TLClass rowType(TLObject owner) {
-		TLStructuredTypePart composition = compositionPart();
+		TLStructuredTypePart composition = _editor.compositionPart();
 		if (owner == null || composition == null) {
 			return null;
 		}
 		if (owner.tType().getPart(composition.getName()) == null) {
 			return null;
 		}
-		return binding().getRowType();
+		return _editor.binding().getRowType();
 	}
 
 	/**
@@ -263,20 +240,21 @@ public class DemoSelectionPerCategoryControl extends AbstractCompositionControl 
 	 * </p>
 	 */
 	private void takeInput(CategoryField field, Object newValue) {
-		if (!isEditable()) {
+		RowSetEditSession session = _editor.session();
+		if (!_editor.isEditable()) {
 			return;
 		}
 		List<?> chosen = CollectionUtil.asList(newValue);
 		TLStructuredTypePart keyPart = field.keyPart();
 		TLStructuredTypePart valuesPart = field.valuesPart();
-		TLObject row = rowOf(session().currentRows(), field.key(), keyPart);
+		TLObject row = rowOf(session.currentRows(), field.key(), keyPart);
 		if (chosen.isEmpty()) {
 			if (row != null) {
-				removeRow(row);
+				_editor.removeRow(row);
 			}
 		} else if (row == null) {
 			Object stored = storedValue(valuesPart, chosen);
-			TLObject created = addRow(part -> {
+			TLObject created = _editor.addRow(part -> {
 				part.tUpdate(keyPart, field.key());
 				part.tUpdate(valuesPart, stored);
 			});
@@ -285,7 +263,7 @@ public class DemoSelectionPerCategoryControl extends AbstractCompositionControl 
 				refreshRows();
 			}
 		} else {
-			TLObject buffer = session().editObject(row);
+			TLObject buffer = session.editObject(row);
 			if (buffer != null) {
 				buffer.tUpdate(valuesPart, storedValue(valuesPart, chosen));
 			}
@@ -300,39 +278,59 @@ public class DemoSelectionPerCategoryControl extends AbstractCompositionControl 
 	}
 
 	/**
-	 * Builds the fields again when the categories offered for the edited object change.
+	 * Builds the fields again if the categories offered for the edited object changed.
+	 *
+	 * @return Whether the fields were built again.
 	 */
-	private void onOwnerChanged() {
-		if (isDisposed() || session() == null) {
-			return;
+	private boolean rebuildForKeys() {
+		RowSetEditSession session = _editor.session();
+		if (isDisposed() || session == null) {
+			return false;
 		}
-		TLObject owner = ownerObject();
+		TLObject owner = _editor.ownerObject();
 		TLClass rowType = rowType(owner);
 		if (rowType == null) {
-			return;
+			return false;
 		}
 		List<?> keys = keys(owner, rowType.getPartOrFail(_keyName));
 		if (keys.equals(_builtKeys)) {
-			return;
+			return false;
 		}
-		buildContent(session().currentRows(), _builtEditable);
+		buildContent(session.currentRows(), _builtEditable);
+		return true;
 	}
 
-	private void observeOwner(TLObjectOverlay owner) {
-		if (_observedOwner != null) {
-			_observedOwner.removeValueChangeListener(_ownerListener);
-		}
-		_observedOwner = owner;
-		if (owner != null) {
-			owner.addValueChangeListener(_ownerListener);
-		}
-	}
+	/**
+	 * The fields as the presentation of the parts the {@link RowSetEditor} edits.
+	 */
+	private final class Presentation implements RowSetEditor.Presentation {
 
-	private void disposeFields() {
-		for (CategoryField field : _fields) {
-			field.chrome().cleanupTree();
+		@Override
+		public void buildContent(List<? extends TLObject> rows, boolean editMode) {
+			DemoSelectionPerCategoryControl.this.buildContent(rows, editMode);
 		}
-		_fields.clear();
+
+		@Override
+		public void refreshRows() {
+			DemoSelectionPerCategoryControl.this.refreshRows();
+		}
+
+		/**
+		 * Builds the fields again when a value of the edited object changes the categories offered
+		 * for it, shows the parts anew otherwise.
+		 */
+		@Override
+		public void valueWritten(TLObject buffer, TLStructuredTypePart part) {
+			if (buffer == _editor.ownerObject() && rebuildForKeys()) {
+				return;
+			}
+			DemoSelectionPerCategoryControl.this.refreshRows();
+		}
+
+		@Override
+		public void rowChanged(TLObject row, Collection<TLStructuredTypePart> parts) {
+			DemoSelectionPerCategoryControl.this.refreshRows();
+		}
 	}
 
 	/**
@@ -414,7 +412,7 @@ public class DemoSelectionPerCategoryControl extends AbstractCompositionControl 
 
 		@Override
 		public void onEditabilityChanged(FieldModel source, boolean editable) {
-			// The editability follows the session, see buildContent().
+			// The editability follows the session, see buildContent(List, boolean).
 		}
 
 		@Override

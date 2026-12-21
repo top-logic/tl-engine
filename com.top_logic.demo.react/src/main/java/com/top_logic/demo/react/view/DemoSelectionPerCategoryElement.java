@@ -19,16 +19,16 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.AttributeRowSetBinding;
 import com.top_logic.layout.view.form.FormModel;
+import com.top_logic.layout.view.form.RowSetEditor;
 
 /**
  * {@link UIElement} presenting the parts of a composition as one multi-selection per category.
  *
  * <p>
- * Shows that an application builds its own presentation of a composition on the public base
- * {@link AbstractCompositionControl}: each part of the {@link Config#getAttribute() composition}
+ * Shows that an application builds its own presentation of a composition with the public
+ * {@link RowSetEditor}, which edits the parts while the presentation shows them: each part of the {@link Config#getAttribute() composition}
  * stands for one category - its {@link Config#getKey() key} - and holds the options chosen in that
  * category - its {@link Config#getValues() values}. Instead of a table of the parts, the element
  * shows one multi-select field per category, labelled with the category, offering the options of

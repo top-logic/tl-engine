@@ -9,8 +9,8 @@
 	demo/attribute-view/product-features.view.xml, which shows them with the element
 	<demo-selection-per-category> of the demo module (DemoSelectionPerCategoryElement): one
 	multi-selection per category the product offers, instead of the table of the parts. The element's
-	control extends the public base class AbstractCompositionControl, which edits the parts in the edit
-	session of the form: choosing the first option of a category creates its part, taking back the last
+	control is a stack of fields that leaves the editing of the parts to the public class RowSetEditor,
+	which edits them in the edit session of the form: choosing the first option of a category creates its part, taking back the last
 	one removes it, and save and cancel of the form store or discard the parts. The categories of the
 	product are a plain field of the form; a change of them while the form is edited shows the
 	selections of the categories chosen.

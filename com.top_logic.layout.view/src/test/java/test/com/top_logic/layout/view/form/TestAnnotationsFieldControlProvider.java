@@ -25,10 +25,15 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.gui.ThemeFactory;
+import com.top_logic.layout.configedit.ConfigTypeChoice;
 import com.top_logic.layout.configedit.PolymorphicOptions;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
+import com.top_logic.layout.form.model.SelectFieldModel;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
@@ -143,19 +148,29 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 		return null;
 	}
 
-	/** The button that adds an annotation. */
-	private ReactButtonControl addButton(ReactControl editor) {
+	/** The button offering the types of annotation to add. */
+	private static ReactDropdownSelectControl addButton(ReactControl editor) {
 		for (ReactControl child : editor.displayedChildren()) {
-			if (child instanceof ReactButtonControl button
-				&& String.valueOf(button.scriptingScalarState().get("label")).startsWith("+")) {
-				return button;
+			if (ConfigTypeChoice.CHOOSE_BUTTON_NAME.equals(child.scriptingName())) {
+				return (ReactDropdownSelectControl) child;
 			}
-			ReactButtonControl found = addButton(child);
+			ReactDropdownSelectControl found = addButton(child);
 			if (found != null) {
 				return found;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Picks the first type the given button offers, as the client does: it opens the list and
+	 * sends the id of the option as the new value.
+	 */
+	static void pickFirst(ReactDropdownSelectControl add) {
+		add.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Collections.emptyMap());
+		Object first = ((SelectFieldModel) add.getFieldModel()).getOptions().get(0);
+		add.executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED,
+			Map.of(FieldValueArguments.VALUE, List.of(add.objectIdentities().idOf(first))));
 	}
 
 	/**
@@ -167,12 +182,12 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 		FieldModel model = new AbstractFieldModel(new ArrayList<>());
 
 		ReactControl editor = AnnotationsFieldControlProvider.createControl(_context, model, () -> container);
-		ReactButtonControl add = addButton(editor);
+		ReactDropdownSelectControl add = addButton(editor);
 		assertNotNull("An annotation list must offer a way to add one.", add);
 
 		// Without options this would ask the collection for an element of its declared type, which
 		// is the abstract TLModuleAnnotation - nothing TypedConfiguration can instantiate.
-		TopLogicException result = CommandFailures.outcome(() -> add.executeCommand("click", Collections.emptyMap()));
+		TopLogicException result = CommandFailures.outcome(() -> pickFirst(add));
 
 		assertNull("Adding an annotation must not fail: " + result, result);
 	}
@@ -371,9 +386,9 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 			built.add(fresh);
 			return fresh;
 		});
-		ReactButtonControl add = addButton(holder);
+		ReactDropdownSelectControl add = addButton(holder);
 		assertNotNull(add);
-		add.executeCommand("click", Collections.emptyMap());
+		pickFirst(add);
 
 		// A new entry is pending until confirmed, and the container is still empty while it is - so
 		// only confirming changes the field's value, which is what could restart the editor.

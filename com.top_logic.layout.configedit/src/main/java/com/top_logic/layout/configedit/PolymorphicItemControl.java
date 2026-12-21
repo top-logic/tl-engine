@@ -12,28 +12,36 @@ import java.util.function.BiFunction;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
-import com.top_logic.layout.LabelProvider;
-import com.top_logic.layout.form.model.AbstractFieldModel;
-import com.top_logic.layout.form.model.FieldModel;
-import com.top_logic.layout.form.model.FieldModelListener;
-import com.top_logic.layout.form.values.ScriptImplOptionMapping;
+import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.ButtonDisplayMode;
+import com.top_logic.layout.react.control.button.ButtonSize;
+import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
-import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
-import com.top_logic.layout.react.field.FixedOptionsFieldModel;
 import com.top_logic.util.Resources;
 
 /**
- * A control that renders a type selector dropdown and a nested {@link ConfigEditorControl} for
- * polymorphic {@link PolymorphicConfiguration} ITEM properties.
+ * A control for a polymorphic {@link PolymorphicConfiguration} ITEM property: it creates the value
+ * from one of the options of the property, shows the type the value was created as, and edits the
+ * value in a nested {@link ConfigEditorControl}.
  *
  * <p>
- * Extends {@link ReactFormGroupControl} to render as a collapsible form group. The type selector is
- * the first child, and the nested config editor (if a type is selected) is the second child. When
- * the user selects a different type, the control creates a new configuration instance (through
- * {@link PolymorphicOptions}) and rebuilds the nested editor.
+ * Extends {@link ReactFormGroupControl} to render as a collapsible form group. While the property
+ * has no value, the group offers to create it in a field for the type: a button listing the options
+ * where there is more than one (see
+ * {@link ConfigTypeChoice#createButton(ReactContext, String, java.util.function.Consumer)}), a plain
+ * button creating the value of the only option otherwise. Once set, the value keeps the type it was
+ * created as: the type is displayed as the first field of the nested editor, and the header offers
+ * to remove the value, after which the options are offered again.
+ * </p>
+ *
+ * <p>
+ * The field for the type is the field of the property in the {@link ConfigFieldIndex}: a
+ * {@link ConfigValidation} finding about the property - a mandatory one left empty - is drawn
+ * there, as at any other field.
  * </p>
  */
 public class PolymorphicItemControl extends ReactFormGroupControl {
@@ -48,35 +56,30 @@ public class PolymorphicItemControl extends ReactFormGroupControl {
 
 	private final PolymorphicOptions.Choices _choices;
 
-	private final AbstractFieldModel _typeModel;
-
 	private ConfigEditorControl _nestedEditor;
+
+	/**
+	 * The field offering to create the value while there is none, {@code null} otherwise.
+	 */
+	private ReactFormFieldChromeControl _createField;
+
+	/**
+	 * The model of {@link #_createField}, registered in {@link #_index} for the property.
+	 */
+	private ConfigFieldModel _createModel;
 
 	private final ConfigFieldIndex _index;
 
-	private final FieldModelListener _typeChangeListener;
-
 	/**
-	 * Whether the type selector accepts a change - see {@link ConfigEditorControl#_editable}, which
-	 * this mirrors and which threads it here through {@link ConfigEditorControl#createPolymorphicGroup}.
-	 * The selector is still rendered while {@code false} (via {@link AbstractFieldModel#setEditable(boolean)},
-	 * the same mechanism {@link ReactFormFieldControl} already applies to a plain field), so the
-	 * currently chosen type stays legible to the reader - only picking a different one is refused,
-	 * both by the disabled client control and, since {@link ReactDropdownSelectControl} extends
-	 * {@link ReactFormFieldControl}, by {@link ReactFormFieldControl#acceptsClientValue()} on the
-	 * server should a stale or forged client message arrive anyway.
+	 * Whether the value may be created and removed - see {@link ConfigEditorControl#_editable},
+	 * which this mirrors and which threads it here through
+	 * {@link ConfigEditorControl#createPolymorphicGroup}. While {@code false}, the header offers no
+	 * action at all, and the type of the value is still displayed.
 	 */
 	private final boolean _editable;
 
 	/**
-	 * The {@link ReactFormFieldChromeControl#scriptingName() scripting name} of a type selector,
-	 * independent of the language its label is shown in.
-	 */
-	public static final String TYPE_SELECTOR_NAME = "type";
-
-	/**
-	 * Creates a {@link PolymorphicItemControl}, deciding whether the type selector accepts a
-	 * change.
+	 * Creates a {@link PolymorphicItemControl}.
 	 *
 	 * @param context
 	 *        The React context.
@@ -89,10 +92,10 @@ public class PolymorphicItemControl extends ReactFormGroupControl {
 	 * @param editorFactory
 	 *        Factory for creating nested editors (allows test subclass propagation).
 	 * @param editable
-	 *        Whether the type selector accepts a change - see {@link #_editable}.
+	 *        Whether the value may be created and removed - see {@link #_editable}.
 	 * @param index
 	 *        The {@link ConfigFieldIndex} to {@link ConfigFieldIndex#reportChange() report} a
-	 *        change of the type to.
+	 *        change of the value to.
 	 */
 	public PolymorphicItemControl(ReactContext context, String label, ConfigurationItem parentConfig,
 			PropertyDescriptor property,
@@ -107,140 +110,149 @@ public class PolymorphicItemControl extends ReactFormGroupControl {
 		_index = index;
 		_choices = PolymorphicOptions.compute(parentConfig, property);
 
-		ConfigurationItem currentValue = (ConfigurationItem) parentConfig.value(property);
-		List<Object> rawOptions = _choices.options();
-		List<String> keys = new ArrayList<>(rawOptions.size());
-		for (Object option : rawOptions) {
-			keys.add(PolymorphicOptions.keyFor(option));
-		}
-		String currentKey = PolymorphicOptions.keyForItem(rawOptions, _choices.mapping(), currentValue);
-		_typeModel = new AbstractFieldModel(currentKey);
-		_typeModel.setMandatory(property.isMandatory());
-		boolean nullable = property.isNullable();
-		_typeModel.setNullable(nullable);
-		_typeModel.setEditable(_editable);
-
-		LabelProvider labelProvider = PolymorphicOptions.keyLabelProvider(rawOptions, _choices.mapping());
-
-		if (showsSelector(_choices, currentValue, nullable)) {
-			ReactDropdownSelectControl typeSelect = new ReactDropdownSelectControl(context,
-				new FixedOptionsFieldModel(_typeModel, keys), labelProvider,
-				PolymorphicOptions.keyOrder(rawOptions, _choices.mapping(), labelProvider), false);
-			ReactFormFieldChromeControl typeChrome = new ReactFormFieldChromeControl(context,
-				Resources.getInstance().getString(I18NConstants.TYPE_SELECTOR), property.isMandatory(), false, null,
-				null, null, false, true, typeSelect);
-			typeChrome.setAgentName(TYPE_SELECTOR_NAME);
-			addChild(typeChrome);
-		}
-
-		if (currentValue != null) {
-			_nestedEditor = editorFactory.apply(context, currentValue);
-			addChild(_nestedEditor);
-		}
-
-		_typeChangeListener = new FieldModelListener() {
-			@Override
-			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-				onTypeChanged(PolymorphicOptions.optionForKey(_choices.options(), (String) newValue));
-			}
-
-			@Override
-			public void onEditabilityChanged(FieldModel source, boolean editable) {
-				// Ignored.
-			}
-
-			@Override
-			public void onValidationChanged(FieldModel source) {
-				// Ignored.
-			}
-		};
-		_typeModel.addListener(_typeChangeListener);
+		build();
+		addCleanupAction(this::removeCreateField);
 	}
 
 	/**
-	 * Whether the type selector is shown for the given choices.
-	 *
-	 * <p>
-	 * The selector is left out only where it would offer nothing: a single option that is already
-	 * chosen and cannot be removed. It is shown for every other property: one with several options,
-	 * a nullable one (the selector removes the value), one without a value (the selector is the only
-	 * way to create it - also for a mandatory property), and one that accepts a script or a
-	 * static method as implementation (the selector tells whether the value is implemented by a
-	 * Java class, by a static method or as script, also where that is the only option).
-	 * </p>
-	 *
-	 * @param choices
-	 *        The options of the property.
-	 * @param currentValue
-	 *        The value of the property.
-	 * @param nullable
-	 *        Whether the property can be set to {@code null}.
-	 */
-	public static boolean showsSelector(PolymorphicOptions.Choices choices, Object currentValue,
-			boolean nullable) {
-		if (!choices.hasOptions()) {
-			return false;
-		}
-		return choices.options().size() > 1 || nullable || currentValue == null
-			|| choices.mapping() instanceof ScriptImplOptionMapping;
-	}
-
-	/**
-	 * The property whose value this control chooses and edits.
+	 * The property whose value this control creates and edits.
 	 */
 	public PropertyDescriptor getProperty() {
 		return _property;
 	}
 
 	/**
-	 * The field holding the key of the selected type, see {@link PolymorphicOptions#keyFor(Object)}.
-	 */
-	public FieldModel getTypeModel() {
-		return _typeModel;
-	}
-
-	/**
-	 * The nested editor, or {@code null} if no type is selected.
+	 * The nested editor, or {@code null} if the property has no value.
 	 */
 	public ConfigEditorControl getNestedEditor() {
 		return _nestedEditor;
 	}
 
-	private void onTypeChanged(Object selected) {
-		ConfigurationItem oldConfig = (ConfigurationItem) _parentConfig.value(_property);
+	/**
+	 * Builds the header actions and the body for the current value of the property.
+	 */
+	private void build() {
+		ConfigurationItem value = (ConfigurationItem) _parentConfig.value(_property);
+		setHeaderActions(headerActions(value));
 
+		if (value == null) {
+			ReactControl create = createControl();
+			if (create != null) {
+				_createModel = new ConfigFieldModel(_parentConfig, _property);
+				_index.register(_parentConfig, _property, _createModel);
+				_createField = new ReactFormFieldChromeControl(_context,
+					Resources.getInstance().getString(I18NConstants.TYPE), create);
+				_createField.setRequired(_createModel.isMandatory());
+				_createField.setFieldModel(_createModel);
+				addChild(_createField);
+			}
+		} else {
+			_nestedEditor = _editorFactory.apply(_context, value);
+			if (_choices.showsType()) {
+				_nestedEditor.addLeadingField(ConfigTypeChoice.createTypeDisplay(_context, _choices.typeLabel(value),
+				_choices.typeTooltip(value)));
+			}
+			addChild(_nestedEditor);
+		}
+	}
+
+	/**
+	 * The actions the header offers for the given value: removing it - none while there is no
+	 * value or while not {@link #_editable}.
+	 */
+	private List<ReactControl> headerActions(ConfigurationItem value) {
+		List<ReactControl> result = new ArrayList<>();
+		if (!_editable || !_choices.hasOptions() || value == null) {
+			return result;
+		}
+		// Also for a mandatory property: the options are offered again, and the property is missing
+		// until one is picked, see ConfigValidation.
+		result.add(iconButton(Resources.getInstance().getString(I18NConstants.REMOVE_VALUE),
+			Icons.CONFIG_LIST_REMOVE, this::removeValue));
+		return result;
+	}
+
+	/**
+	 * The control creating the value: the button listing the options, or a plain button for the
+	 * only one - {@code null} while not {@link #_editable} or without options.
+	 */
+	private ReactControl createControl() {
+		if (!_editable || !_choices.hasOptions()) {
+			return null;
+		}
+		String label = Resources.getInstance()
+			.getString(I18NConstants.SET_VALUE__PROPERTY.fill(Labels.propertyLabel(_property, false)));
+		ConfigTypeChoice choice = ConfigTypeChoice.of(_choices);
+		if (!choice.isUnique()) {
+			return choice.createButton(_context, label, this::setValue);
+		}
+		if (choice.choices().isEmpty()) {
+			return null;
+		}
+		return iconButton(label, Icons.CONFIG_LIST_ADD, () -> setValue(choice.single()));
+	}
+
+	/**
+	 * The field offering to create the value, {@code null} while the property has a value or none
+	 * can be created.
+	 */
+	public ReactFormFieldChromeControl getCreateField() {
+		return _createField;
+	}
+
+	private ReactButtonControl iconButton(String label, ThemeImage image,
+			Runnable action) {
+		ReactButtonControl result = new ReactButtonControl(_context, label, ctx -> action.run());
+		result.setImage(image);
+		result.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
+		result.setSize(ButtonSize.SMALL);
+		return result;
+	}
+
+	/**
+	 * Sets the property to a value created from the given option.
+	 */
+	private void setValue(Object option) {
+		_parentConfig.update(_property, _choices.create(option));
+		rebuild();
+		// The first field of the created value is where the user goes on.
+		requestFocus();
+	}
+
+	/**
+	 * Removes the value of the property, so that the options are offered again.
+	 */
+	private void removeValue() {
+		_parentConfig.update(_property, null);
+		rebuild();
+		// The user emptied the property: what is missing now is shown right away, as at a field the
+		// user cleared.
+		if (_createModel != null) {
+			_createModel.setRevealed(true);
+		}
+	}
+
+	private void removeCreateField() {
+		if (_createField != null) {
+			_index.unregister(_parentConfig, _property);
+			_createModel.detach();
+			_createField.cleanupTree();
+			getChildren().remove(_createField);
+			_createField = null;
+			_createModel = null;
+		}
+	}
+
+	private void rebuild() {
+		removeCreateField();
 		if (_nestedEditor != null) {
 			_nestedEditor.cleanupTree();
 			getChildren().remove(_nestedEditor);
 			_nestedEditor = null;
 		}
-
-		if (selected == null) {
-			_parentConfig.update(_property, null);
-			putState("children", getChildren());
-			reportChange();
-			return;
-		}
-
-		ConfigurationItem newConfig = (ConfigurationItem) _choices.mapping().toSelection(selected);
-		if (oldConfig != null) {
-			PolymorphicOptions.carryOver(oldConfig, newConfig);
-		}
-		_parentConfig.update(_property, newConfig);
-
-		_nestedEditor = _editorFactory.apply(_context, newConfig);
-		addChild(_nestedEditor);
+		build();
 		putState("children", getChildren());
-		reportChange();
-	}
-
-	private void reportChange() {
 		_index.reportChange();
 	}
 
-	@Override
-	protected void cleanupChildren() {
-		_typeModel.removeListener(_typeChangeListener);
-		super.cleanupChildren();
-	}
 }

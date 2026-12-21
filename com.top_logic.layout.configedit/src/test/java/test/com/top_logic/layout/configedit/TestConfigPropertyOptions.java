@@ -8,7 +8,6 @@ package test.com.top_logic.layout.configedit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -158,19 +157,17 @@ public class TestConfigPropertyOptions extends TestCase {
 	 * Suite requiring {@link TypeIndex}: the option resolution looks up specializations.
 	 */
 	/**
-	 * A new entry of a polymorphic collection is created as the default the option function names:
-	 * {@link com.top_logic.layout.form.values.edit.AllInAppImplementations} names the type of the
-	 * highest in-app priority, so an access right is created as a grant, not as a revoke.
+	 * The options of a polymorphic collection whose element type offers its in-app implementations
+	 * are these implementations, see
+	 * {@link com.top_logic.layout.form.values.edit.AllInAppImplementations}.
 	 */
-	public void testNewEntryFollowsTheDefaultOfTheOptions() {
+	public void testPolymorphicOptionsAreTheInAppImplementations() {
 		TLClassAccessRights config = TypedConfiguration.newConfigItem(TLClassAccessRights.class);
 		PropertyDescriptor property = config.descriptor().getProperty(AccessRightsConfig.GRANTS);
 
 		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
 
-		assertEquals(Set.of(AccessGrant.class.getName(), AccessRevoke.class.getName()),
-			choices.options().stream().map(PolymorphicOptions::keyFor).collect(Collectors.toSet()));
-		assertEquals(AccessGrant.class.getName(), PolymorphicOptions.keyFor(choices.newOption()));
+		assertEquals(Set.of(AccessGrant.class, AccessRevoke.class), Set.copyOf(choices.options()));
 	}
 
 	public static Test suite() {

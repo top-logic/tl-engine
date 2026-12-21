@@ -31,8 +31,7 @@ import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.io.binary.DirectDownload;
-import com.top_logic.dob.attr.storage.AttributeValueEquality;
-import com.top_logic.dob.attr.storage.AttributeValueSet;
+import com.top_logic.dob.attr.storage.BinaryColumnsStorage;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.AssociationStorageDescriptor;
@@ -80,7 +79,8 @@ import com.top_logic.model.v5.AssociationCachePreload;
  *           definition in column {@link #META_ATTRIBUTE_ATTRIBUTE_NAME}. The position of the file
  *           within the value is stored in {@link #SORT_ORDER_ATTRIBUTE_NAME}, the file with its
  *           name, content type and size in {@link #DATA_ATTRIBUTE_NAME}.
- *           Whether two files are the same is decided by {@link AttributeValueEquality}.
+ *           Whether a file is stored in a row is decided by
+ *           {@link BinaryColumnsStorage#sameStoredValue(Object, Object)}.
  *           The default tables are {@link #TABLE} and, for owners stored in an unversioned table,
  *           {@link #UNVERSIONED_TABLE}. The table is described by {@link #getStorageDescriptors()}.
  *
@@ -194,7 +194,7 @@ public class BinaryCollectionStorage<C extends BinaryCollectionStorage.Config<?>
 
 	@Override
 	public Collection<BinaryData> getAttributeValue(TLObject owner, TLStructuredTypePart attribute) {
-		Collection<BinaryData> result = attribute.isOrdered() ? new ArrayList<>() : new AttributeValueSet<>();
+		Collection<BinaryData> result = attribute.isOrdered() ? new ArrayList<>() : new LinkedHashSet<>();
 		for (KnowledgeItem row : rows(owner)) {
 			result.add(new StoredBinaryData(row));
 		}
@@ -268,13 +268,13 @@ public class BinaryCollectionStorage<C extends BinaryCollectionStorage.Config<?>
 	 * of the given rows is kept.
 	 */
 	private static Collection<?> withoutDuplicates(Collection<?> files, Set<KnowledgeItem> rows) {
-		Set<Object> stored = new AttributeValueSet<>();
+		Set<Object> stored = new LinkedHashSet<>();
 		for (Object file : files) {
 			if (isBackedBy(file, rows)) {
 				stored.add(file);
 			}
 		}
-		Set<Object> result = new AttributeValueSet<>();
+		Set<Object> result = new LinkedHashSet<>();
 		for (Object file : files) {
 			if (isBackedBy(file, rows) || !stored.contains(file)) {
 				result.add(file);
@@ -292,7 +292,7 @@ public class BinaryCollectionStorage<C extends BinaryCollectionStorage.Config<?>
 	 */
 	private static KnowledgeItem findRow(Collection<KnowledgeItem> rows, Object file) {
 		for (KnowledgeItem row : rows) {
-			if (AttributeValueEquality.INSTANCE.equals(new StoredBinaryData(row), file)) {
+			if (BinaryColumnsStorage.sameStoredValue(new StoredBinaryData(row), file)) {
 				return row;
 			}
 		}

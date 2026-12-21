@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -56,8 +57,6 @@ import com.top_logic.ai.core.tools.refusal.ApplicationRefusals;
 import com.top_logic.ai.core.tools.refusal.messages.MandatoryAttributes;
 import com.top_logic.ai.core.tools.refusal.messages.Reason;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
-import com.top_logic.dob.attr.storage.AttributeValueEquality;
-import com.top_logic.dob.attr.storage.AttributeValueSet;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
@@ -1228,7 +1227,7 @@ public class ObjectEditTool {
 	/** A value as it stood, detached from the object's live collection. */
 	private static Object snapshot(Object value) {
 		if (value instanceof Set<?> set) {
-			return new AttributeValueSet<>(set);
+			return new LinkedHashSet<>(set);
 		}
 		if (value instanceof Collection<?> collection) {
 			return new ArrayList<>(collection);
@@ -1239,7 +1238,7 @@ public class ObjectEditTool {
 	/** The elements of a stored value that the run sees, detached like a {@link #snapshot(Object)}. */
 	private static Object seenPart(Object stored, Predicate<Object> seen) {
 		if (stored instanceof Collection<?> elements) {
-			Collection<Object> result = stored instanceof Set<?> ? new AttributeValueSet<>() : new ArrayList<>();
+			Collection<Object> result = stored instanceof Set<?> ? new LinkedHashSet<>() : new ArrayList<>();
 			for (Object element : elements) {
 				if (seen.test(element)) {
 					result.add(element);
@@ -1284,9 +1283,7 @@ public class ObjectEditTool {
 	 * Whether two values of an attribute are the same for the model.
 	 *
 	 * <p>
-	 * The elements are compared as the storage does it, see {@link AttributeValueEquality}. In
-	 * addition, the order is ignored if one of the values has none, and an empty collection is no
-	 * value.
+	 * The order is ignored if one of the values has none, and an empty collection is no value.
 	 * </p>
 	 */
 	private static boolean sameValue(Object stored, Object given) {
@@ -1296,11 +1293,11 @@ public class ObjectEditTool {
 			}
 			if (given instanceof Collection<?> now) {
 				return stored instanceof Set<?> || given instanceof Set<?>
-					? AttributeValueEquality.INSTANCE.equals(new AttributeValueSet<>(old), new AttributeValueSet<>(now))
-					: AttributeValueEquality.INSTANCE.equals(new ArrayList<>(old), new ArrayList<>(now));
+					? new LinkedHashSet<>(old).equals(new LinkedHashSet<>(now))
+					: new ArrayList<>(old).equals(new ArrayList<>(now));
 			}
 		}
-		return AttributeValueEquality.INSTANCE.equals(stored, given);
+		return Objects.equals(stored, given);
 	}
 
 	private static Denied denied(String operation, TLObject target) {

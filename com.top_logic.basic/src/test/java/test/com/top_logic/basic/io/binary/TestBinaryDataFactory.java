@@ -56,8 +56,10 @@ public class TestBinaryDataFactory extends TestCase {
     }
     
     public void testHashCode() throws IOException {
-    	assertEquals(0, new TestingBinaryData(42, 0, true).hashCode());
-    	assertEquals(8 | 1 | 16 | (2 | 32) << 8 | (4 | 64) << 16 | (8 | 128) <<24, BinaryDataFactory.createBinaryData(new ByteArrayInputStream(new byte[] {1, 2, 4, 8, 16, 32, 64, (byte) 128}), 8).hashCode());
+		TestingBinaryData empty = new TestingBinaryData(42, 0, true);
+		assertEquals(empty.getName().hashCode(), empty.hashCode());
+		int contentHash = 8 | 1 | 16 | (2 | 32) << 8 | (4 | 64) << 16 | (8 | 128) << 24;
+		assertEquals(31 * contentHash + BinaryData.NO_NAME.hashCode(), BinaryDataFactory.createBinaryData(new ByteArrayInputStream(new byte[] {1, 2, 4, 8, 16, 32, 64, (byte) 128}), 8).hashCode());
     }
     
     public void testChunkedLarge() throws IOException {

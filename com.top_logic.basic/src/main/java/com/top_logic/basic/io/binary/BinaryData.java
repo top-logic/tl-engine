@@ -36,14 +36,14 @@ import com.top_logic.basic.io.StreamUtilities;
 public interface BinaryData extends BinaryDataSource, BinaryContent {
 
 	/**
-	 * The hash code of {@link BinaryData} is based on size and contents as
-	 * follows:
+	 * The hash code of {@link BinaryData} is based on size, contents and name as follows:
 	 * 
 	 * <p>
-	 * The hash code of a {@link BinaryData} is defined to be the
-	 * {@link Long#hashCode()} of {@link #getSize()} combined with binary
-	 * xor with the hash code of the first 256 bytes of the {@link #getStream()
-	 * stream contents}.
+	 * The hash code of the content is the {@link Long#hashCode()} of {@link #getSize()} combined
+	 * with binary xor with the hash code of the first 256 bytes of the {@link #getStream() stream
+	 * contents}. It is multiplied by 31 and added to the {@link String#hashCode()} of the
+	 * {@link AbstractBinaryData#normalizedName(String) name}. The content type does not count, since
+	 * a content type guessed from the name may only be known later.
 	 * </p>
 	 * 
 	 * <p>
@@ -63,14 +63,21 @@ public interface BinaryData extends BinaryDataSource, BinaryContent {
 	public int hashCode();
 
 	/**
-	 * Equality of {@link BinaryData} must be based upon contents.
+	 * Equality of {@link BinaryData} is based upon name, content type and contents.
+	 * 
+	 * <p>
+	 * A file with the same content but another name or content type is another file. A missing name
+	 * (<code>null</code>, empty or {@link #NO_NAME}) and a missing content type (<code>null</code>,
+	 * empty or {@link #CONTENT_TYPE_OCTET_STREAM}) are each the same.
+	 * </p>
 	 * 
 	 * @param obj
 	 *        The other object to compare with.
-	 * @return Whether the other object is also instance of {@link BinaryData}
-	 *         and has the same contents as this instance.
+	 * @return Whether the other object is also instance of {@link BinaryData} and has the same name,
+	 *         the same content type and the same contents as this instance.
 	 *         
 	 * @see AbstractBinaryData#equalsBinaryData(BinaryData, Object)
+	 * @see AbstractBinaryData#equalsContent(BinaryData, BinaryData)
 	 */
 	@Override
 	public boolean equals(Object obj);

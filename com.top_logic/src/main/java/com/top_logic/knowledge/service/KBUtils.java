@@ -39,7 +39,6 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.MetaObject;
-import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.identifier.DefaultObjectKey;
@@ -66,6 +65,7 @@ import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.service.db2.DBObjectKey;
 import com.top_logic.knowledge.service.db2.MOKnowledgeItem;
 import com.top_logic.model.TLObject;
+import com.top_logic.util.Utils;
 
 /**
  * Utilities for abstracting features not declared at the {@link KnowledgeBase}
@@ -383,8 +383,7 @@ public class KBUtils {
             for (int i = 0; i < attributes1.length; i++) {
                 String attribute = attributes1[i];
                 if (!KA_SYSTEM_ATTRIBUTES.contains(attribute) &&
-					!AttributeValueEquality.INSTANCE.equals(aKA1.getAttributeValue(attribute),
-						aKA2.getAttributeValue(attribute))) {
+                    !Utils.equals(aKA1.getAttributeValue(attribute), aKA2.getAttributeValue(attribute))) {
                     return false;
                 }
             }

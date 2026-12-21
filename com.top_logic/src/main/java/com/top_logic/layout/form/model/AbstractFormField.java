@@ -18,7 +18,6 @@ import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.InlineList;
-import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.KeyEvent;
 import com.top_logic.layout.KeyEventDispatcher;
@@ -850,7 +849,7 @@ public abstract class AbstractFormField extends AbstractFormMember implements Fo
 		// is inactive.
     	assert listensForUpdate() : "!listensForUpdate()";
     	
-		if (! AttributeValueEquality.INSTANCE.equals(_rawValue, newRawValue)) {
+    	if (! Utils.equals(_rawValue, newRawValue)) {
     		processInput(newRawValue, false);
     	}
     }
@@ -1006,7 +1005,7 @@ public abstract class AbstractFormField extends AbstractFormMember implements Fo
 				throw ex;
 			}
 			
-			if (!AttributeValueEquality.INSTANCE.equals(_rawValue, newRawValue)) {
+			if (!Utils.equals(_rawValue, newRawValue)) {
 				// A value listener has updated the value in a recursive call. Do not revert its
 				// changes.
 				return;
@@ -1175,7 +1174,7 @@ public abstract class AbstractFormField extends AbstractFormMember implements Fo
 	private final Object storeValue(Object newValue, boolean programmaticUpdate) throws VetoException {
 		Object oldValue = this._value;
 
-		if (AttributeValueEquality.INSTANCE.equals(oldValue, newValue)) {
+		if (Utils.equals(oldValue, newValue)) {
 			return VALUE_UNCHANGED;
 		}
 
@@ -1211,7 +1210,7 @@ public abstract class AbstractFormField extends AbstractFormMember implements Fo
 
 	/** Informs listeners about a changed raw value. */
 	protected void fireRawValue(Object oldRawValue, Object newRawValue, boolean programmaticUpdate) {
-		if (!AttributeValueEquality.INSTANCE.equals(oldRawValue, newRawValue)) {
+		if (!Utils.equals(oldRawValue, newRawValue)) {
 			firePropertyChanged(FormField.VALUE_PROPERTY, selfAsField(), oldRawValue, newRawValue);
 		}
 	}
@@ -1315,7 +1314,7 @@ public abstract class AbstractFormField extends AbstractFormMember implements Fo
 		Object currentValue = this._value;
 		Object currentDefault = getDefaultValue();
 
-		return !AttributeValueEquality.INSTANCE.equals(currentDefault, currentValue);
+		return !CollectionUtil.equals(currentDefault, currentValue);
     }
     
     @Override

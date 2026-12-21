@@ -11,6 +11,7 @@ import java.io.InputStream;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.io.StreamUtilities;
+import com.top_logic.basic.io.blob.BlobBinaryData;
 
 /**
  * Base class for {@link BinaryData} implementations that provides generic
@@ -19,9 +20,9 @@ import com.top_logic.basic.io.StreamUtilities;
  *
  * <p>
  * Extend this class whenever binary content can be offered as an {@link InputStream}. Hand-written
- * or anonymous {@link BinaryData} implementations typically violate the content-based
- * {@link BinaryData#equals(Object)} and {@link BinaryData#hashCode()} contract that this class
- * guarantees.
+ * or anonymous {@link BinaryData} implementations typically violate the
+ * {@link BinaryData#equals(Object)} and {@link BinaryData#hashCode()} contract (name, content type
+ * and content) that this class guarantees.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -48,6 +49,10 @@ public abstract class AbstractBinaryData implements BinaryData {
 	 * @return The hash code of the given {@link BinaryData}.
 	 */
 	public static int hashCodeBinaryData(BinaryData binary) {
+		return 31 * hashCodeContent(binary) + normalizedName(binary.getName()).hashCode();
+	}
+
+	private static int hashCodeContent(BinaryData binary) {
 		long size = binary.getSize();
 		int result = (int) (size ^ (size >>> 32));
 		
@@ -76,14 +81,19 @@ public abstract class AbstractBinaryData implements BinaryData {
 	 * General implementation of equals for {@link BinaryData} as defined by
 	 * {@link BinaryData#equals(Object)}.
 	 * 
+	 * <p>
+	 * Name and content type are compared first, so that the content is only read for files with the
+	 * same name and content type.
+	 * </p>
+	 * 
 	 * @param self
 	 *        The {@link BinaryData} to compare with the other given
 	 *        {@link BinaryData} instance.
 	 * @param other
 	 *        The other {@link BinaryData} instance to compare with the first.
 	 * 
-	 * @return Whether both given {@link BinaryData} instances have equal
-	 *         contents.
+	 * @return Whether both given {@link BinaryData} instances have the same name, the same content
+	 *         type and equal contents.
 	 */
 	public static boolean equalsBinaryData(BinaryData self, Object other) {
 		if (self == other) {
@@ -94,15 +104,40 @@ public abstract class AbstractBinaryData implements BinaryData {
 		}
 		
 		BinaryData otherData = (BinaryData) other;
+		if (!normalizedName(self.getName()).equals(normalizedName(otherData.getName()))) {
+			return false;
+		}
+		if (!nonNullContentType(self.getContentType()).equals(nonNullContentType(otherData.getContentType()))) {
+			return false;
+		}
+		return equalsContent(self, otherData);
+	}
+
+	/**
+	 * Whether the given {@link BinaryData} have equal contents, regardless of their names and content
+	 * types.
+	 * 
+	 * <p>
+	 * Two {@link BlobBinaryData} are compared by their hashes without reading their content. All
+	 * other cases compare sizes, if both are known, and then the content.
+	 * </p>
+	 */
+	public static boolean equalsContent(BinaryData self, BinaryData other) {
+		if (self == other) {
+			return true;
+		}
+		if (self instanceof BlobBinaryData selfBlob && other instanceof BlobBinaryData otherBlob) {
+			return selfBlob.sameContent(otherBlob);
+		}
 
 		long selfSize = self.getSize();
-		long otherSize = otherData.getSize();
+		long otherSize = other.getSize();
 		if (selfSize > 0 && otherSize > 0 && selfSize != otherSize) {
 		    return false;
 		}
 		
 		try {
-			try (InputStream in1 = self.getStream(); InputStream in2 = otherData.getStream()) {
+			try (InputStream in1 = self.getStream(); InputStream in2 = other.getStream()) {
 				return StreamUtilities.equalsStreamContents(in1, in2);
 			}
 		} catch (IOException e) {
@@ -112,10 +147,23 @@ public abstract class AbstractBinaryData implements BinaryData {
 	}
 
 	/**
+	 * The given name, or {@link #NO_NAME}, if the given value was <code>null</code> or empty.
+	 * 
+	 * <p>
+	 * A file without name has the name {@link #NO_NAME} or, depending on where it comes from, an
+	 * empty name or <code>null</code>. All these forms are the same name for
+	 * {@link #equalsBinaryData(BinaryData, Object)}.
+	 * </p>
+	 */
+	public static String normalizedName(String name) {
+		return StringServices.isEmpty(name) ? NO_NAME : name;
+	}
+
+	/**
 	 * The given content type, or {@link #CONTENT_TYPE_OCTET_STREAM}, if the given value was
 	 * <code>null</code> or empty.
 	 */
-	protected static String nonNullContentType(String contentType) {
+	public static String nonNullContentType(String contentType) {
 		return StringServices.isEmpty(contentType) ? CONTENT_TYPE_OCTET_STREAM : contentType;
 	}
 

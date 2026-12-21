@@ -1795,6 +1795,12 @@ public class RowSetEditSession implements FormParticipant {
 	 * owner is created within the owner; the object of a row of a query has no container.
 	 * </p>
 	 *
+	 * <p>
+	 * Adding a row is an input in the row set: from then on, the {@link #fieldModel() field model of
+	 * the row set} shows the errors of the constraints of the row set, e.g. a maximum number of rows,
+	 * without waiting for the save, see {@link #removeRows(Collection)}.
+	 * </p>
+	 *
 	 * @param type
 	 *        The type of the new row, one of the {@link #createTypes() types offered for new rows}.
 	 * @param initializer
@@ -1869,6 +1875,8 @@ public class RowSetEditSession implements FormParticipant {
 		List<TLObject> currentList = new ArrayList<>(_fieldModel.getCurrentList());
 		currentList.add(row);
 		_fieldModel.setValue(currentList);
+		// A change of the rows is an input in the row set: its errors are shown from now on.
+		_fieldModel.setRevealed(true);
 
 		membershipChanged(currentList);
 		return row;
@@ -1917,6 +1925,12 @@ public class RowSetEditSession implements FormParticipant {
 	 * than stored into objects the same save deletes.
 	 * </p>
 	 *
+	 * <p>
+	 * Removing rows is an input in the row set, as adding one is: from then on, the
+	 * {@link #fieldModel() field model of the row set} shows the errors of the constraints of the
+	 * row set, e.g. a minimum number of rows, without waiting for the save.
+	 * </p>
+	 *
 	 * @param rowObjects
 	 *        The row objects (the overlays they are edited in) to remove; objects that are no rows are
 	 *        skipped.
@@ -1948,6 +1962,8 @@ public class RowSetEditSession implements FormParticipant {
 			return;
 		}
 		_fieldModel.setValue(currentList);
+		// A change of the rows is an input in the row set: its errors are shown from now on.
+		_fieldModel.setRevealed(true);
 		for (CompositionRowModel removedModel : removedModels) {
 			dropRowModel(removedModel);
 		}

@@ -430,7 +430,9 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * A group of radio buttons takes the room of all its options and does not fit the row of a
 	 * table, so a cell offers the options of a value chosen from options in a list that opens on
 	 * demand, even where the model annotations ask for radio buttons. A display configured
-	 * explicitly for the control still wins, as for every other field.
+	 * explicitly for the control still wins, as for every other field, and lays its options out in
+	 * the direction the model annotations state: radio buttons side by side fit the row, radio
+	 * buttons one below the other open in a dialog, see the next paragraph.
 	 * </p>
 	 *
 	 * <p>
@@ -446,8 +448,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @return The given description, adapted.
 	 */
 	public static FieldSpec cellSpec(FieldSpec field) {
-		return field.setSelectDisplay(SelectDisplay.DROPDOWN).setSelectOrientation(Orientation.VERTICAL)
-			.setCompact(true);
+		return field.setSelectDisplay(SelectDisplay.DROPDOWN).setCompact(true);
 	}
 
 	/**

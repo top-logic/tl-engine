@@ -47,6 +47,13 @@ import com.top_logic.search.text.IndexTextBuffer;
  * name, also when it has several values or is derived, and whether or not it is relevant for the
  * full text. A search filters by it only for a reader who may read the attribute.
  * </p>
+ *
+ * <p>
+ * An attribute deleted after the {@link IndexedClass} was created is no longer one of its
+ * attributes: its value is not indexed and a search neither shows nor filters by it, while the
+ * other attributes of the object stay indexed. The index computes its indexed classes anew after a
+ * commit that changes the model, see {@link IndexedClasses}.
+ * </p>
  */
 public final class IndexedClass {
 
@@ -177,28 +184,36 @@ public final class IndexedClass {
 	 * {@link FullTexts#getFullTextParts(com.top_logic.model.TLStructuredType)}.
 	 */
 	public Collection<TLStructuredTypePart> parts() {
-		return _parts.values();
+		return alive(_parts.values());
 	}
 
 	/**
 	 * The indexed attribute of the given name, or <code>null</code>.
 	 */
 	public TLStructuredTypePart part(String name) {
-		return _parts.get(name);
+		return alive(_parts.get(name));
 	}
 
 	/**
 	 * The attributes a search filters by, in the order of {@link TLClass#getAllParts()}.
 	 */
 	public Collection<TLStructuredTypePart> filters() {
-		return _filters.values();
+		return alive(_filters.values());
 	}
 
 	/**
 	 * The filter attribute of the given name, or <code>null</code> when the class has none.
 	 */
 	public TLStructuredTypePart filter(String name) {
-		return _filters.get(name);
+		return alive(_filters.get(name));
+	}
+
+	private static TLStructuredTypePart alive(TLStructuredTypePart part) {
+		return part == null || !part.tValid() ? null : part;
+	}
+
+	private static List<TLStructuredTypePart> alive(Collection<TLStructuredTypePart> parts) {
+		return parts.stream().filter(TLStructuredTypePart::tValid).toList();
 	}
 
 	/**
@@ -212,7 +227,7 @@ public final class IndexedClass {
 	public Content content(TLObject object, Chunker chunker, int maxTextChars) {
 		String label = MetaLabelProvider.INSTANCE.getLabel(object);
 		List<PendingChunk> chunks = new ArrayList<>();
-		for (TLStructuredTypePart part : _parts.values()) {
+		for (TLStructuredTypePart part : parts()) {
 			boolean embedded = isEmbedded(part);
 			String text = text(object, part, maxTextChars);
 			for (Chunker.Chunk chunk : chunker.chunk(text)) {
@@ -222,7 +237,7 @@ public final class IndexedClass {
 			}
 		}
 		Map<String, List<String>> keywords = new LinkedHashMap<>();
-		for (TLStructuredTypePart filter : _filters.values()) {
+		for (TLStructuredTypePart filter : filters()) {
 			keywords.put(filter.getName(), KeywordValues.of(value(object, filter)));
 		}
 		return new Content(typeNames(object), keywords, chunks);

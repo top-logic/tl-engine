@@ -27,7 +27,6 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.search.ObjectIds;
 import com.top_logic.search.content.IndexedClass;
-import com.top_logic.search.content.IndexedClasses;
 import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.embed.EmbeddingException;
 import com.top_logic.search.lucene.AllWords;
@@ -93,8 +92,6 @@ public final class IndexSearch {
 
 	private final IndexSync _sync;
 
-	private final IndexedClasses _types;
-
 	private final Embedder _embedder;
 
 	private final KnowledgeBase _kb;
@@ -112,10 +109,9 @@ public final class IndexSearch {
 	/**
 	 * Creates an {@link IndexSearch}.
 	 */
-	public IndexSearch(IndexSync sync, IndexedClasses types, Embedder embedder, KnowledgeBase kb, int maxCandidates,
+	public IndexSearch(IndexSync sync, Embedder embedder, KnowledgeBase kb, int maxCandidates,
 			float minSimilarity) {
 		_sync = sync;
-		_types = types;
 		_embedder = embedder;
 		_kb = kb;
 		_maxCandidates = maxCandidates;
@@ -333,7 +329,7 @@ public final class IndexSearch {
 			if (object == null) {
 				continue;
 			}
-			IndexedClass type = _types.forObject(object);
+			IndexedClass type = _sync.types().forObject(object);
 			if (type != null && everyWordReadable(object, type, entry.getValue(), security)) {
 				result.add(entry.getKey());
 			}
@@ -353,7 +349,7 @@ public final class IndexSearch {
 
 	private List<StoredChunk> readableChunks(IndexSearcher searcher, TLObject object, String id, SearchSecurity security)
 			throws IOException {
-		IndexedClass type = _types.forObject(object);
+		IndexedClass type = _sync.types().forObject(object);
 		List<StoredChunk> result = new ArrayList<>();
 		if (type == null) {
 			return result;
@@ -420,7 +416,7 @@ public final class IndexSearch {
 	private IndexFilter filter(SearchRequest request) {
 		Set<String> types = new LinkedHashSet<>(request.types());
 		if (types.isEmpty()) {
-			types.addAll(_types.names());
+			types.addAll(_sync.types().names());
 		}
 		if (types.isEmpty()) {
 			return null;
@@ -500,7 +496,7 @@ public final class IndexSearch {
 		if (object == null) {
 			return null;
 		}
-		IndexedClass type = _types.forObject(object);
+		IndexedClass type = _sync.types().forObject(object);
 		StoredChunk chunk = candidate.chunk();
 		if (type == null || !mayRead(object, type, chunk.attribute(), security)) {
 			return null;

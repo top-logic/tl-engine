@@ -23,13 +23,19 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModelPart;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.search.ObjectIds;
 import com.top_logic.search.SearchIndex;
 import com.top_logic.search.SearchIndexConfig;
+import com.top_logic.search.content.IndexedClass;
 import com.top_logic.search.embed.HashingEmbedder;
 import com.top_logic.search.lucene.Generations;
 import com.top_logic.search.lucene.HybridSearch;
@@ -38,14 +44,15 @@ import com.top_logic.search.lucene.IndexFixture;
 import com.top_logic.search.lucene.IndexGeneration;
 import com.top_logic.search.lucene.Rrf;
 import com.top_logic.search.lucene.StoredChunk;
+import com.top_logic.search.text.Chunker;
 import com.top_logic.util.model.ModelService;
 
 /**
  * The index follows the knowledge base by its history: creates, updates, deletes and changes of a
  * link table reach it, a stop and a crash are caught up from the watermark, a lost history and a
  * changed configuration build a new generation - without embedding unchanged texts again -, a
- * generation of another database is not used, and the worker holds one batch of objects however
- * many there are.
+ * change of the model is followed by a new generation, a generation of another database is not
+ * used, and the worker holds one batch of objects however many there are.
  */
 public class TestIndexSync extends BasicTestCase {
 
@@ -68,6 +75,9 @@ public class TestIndexSync extends BasicTestCase {
 			<embedder class="com.top_logic.search.embed.HashingEmbedder" dimensions="32"/>
 		</index>
 		""";
+
+	/** A module the tests of model changes create and delete again. */
+	private static final String DYNAMIC_MODULE = "test.searchindex.dynamic";
 
 	private Path _dir;
 
@@ -277,6 +287,86 @@ public class TestIndexSync extends BasicTestCase {
 	}
 
 	/**
+	 * A commit that adds an indexed class to the model builds a new generation that holds its
+	 * objects; deleting one of its attributes builds a new generation again, in which the objects of
+	 * the class are indexed by their other attributes, also when they change afterwards.
+	 */
+	public void testModelChangeBuildsANewGeneration() throws IOException {
+		SearchIndex index = start(CONFIG, HashingEmbedder.create(32));
+		await(index);
+		String before = index.sync().fingerprint();
+		TLModule module = createNotes(Map.of("title", "tl.core:String", "body", "tl.core:String"));
+		List<TLObject> notes = new ArrayList<>();
+		try {
+			TLClass noteType = (TLClass) module.getType("Note");
+			String withNotes = awaitModel(index, before);
+			assertNotNull(index.types().forClass(noteType));
+			int generation = generations();
+			TLObject note = note(noteType, Map.of("title", "Omicron title", "body", "Omicron body"));
+			notes.add(note);
+			awaitSwitch(index);
+			assertEquals(List.of("Omicron body"), texts(index, note, "body"));
+
+			committed(() -> {
+				deletePart(noteType.getPart("body"));
+				return null;
+			});
+			awaitModel(index, withNotes);
+			awaitSwitch(index);
+			assertTrue("A new generation serves.", generations() > generation);
+			assertEquals(List.of(), texts(index, note, "body"));
+			assertEquals(List.of("Omicron title"), texts(index, note, "title"));
+
+			committed(() -> {
+				update(note, Map.of("title", "Omicron changed title"));
+				return null;
+			});
+			TLObject later = note(noteType, Map.of("title", "Omicron later title"));
+			notes.add(later);
+			await(index);
+			assertEquals(List.of("Omicron changed title"), texts(index, note, "title"));
+			assertEquals(List.of("Omicron later title"), texts(index, later, "title"));
+		} finally {
+			deleteModule(module, notes);
+		}
+	}
+
+	/**
+	 * Indexed classes computed before an attribute was deleted leave the attribute out instead of
+	 * failing on it: the other attributes of an object still give its chunks.
+	 */
+	public void testDeletedAttributeIsSkipped() throws IOException {
+		SearchIndex index = start(CONFIG, HashingEmbedder.create(32));
+		await(index);
+		String before = index.sync().fingerprint();
+		TLModule module = createNotes(
+			Map.of("title", "tl.core:String", "body", "tl.core:String", "flag", "tl.core:Boolean"));
+		List<TLObject> notes = new ArrayList<>();
+		try {
+			TLClass noteType = (TLClass) module.getType("Note");
+			awaitModel(index, before);
+			IndexedClass stale = index.types().forClass(noteType);
+			assertNotNull(stale.part("body"));
+			assertNotNull(stale.filter("flag"));
+			TLObject note = note(noteType, Map.of("title", "Pi title", "body", "Pi body", "flag", Boolean.TRUE));
+			notes.add(note);
+			committed(() -> {
+				deletePart(noteType.getPart("body"));
+				deletePart(noteType.getPart("flag"));
+				return null;
+			});
+
+			assertNull(stale.part("body"));
+			assertNull(stale.filter("flag"));
+			IndexedClass.Content content = stale.content(note, Chunker.of(1000, 0), 10_000);
+			assertEquals(List.of("Pi title"), content.chunks().stream().map(chunk -> chunk.chunk().text()).toList());
+			assertFalse(content.keywords().containsKey("flag"));
+		} finally {
+			deleteModule(module, notes);
+		}
+	}
+
+	/**
 	 * An embedder that cannot be created keeps the index of its model: it serves and follows the
 	 * commits with words only, and when the embedder is back only the chunks changed meanwhile are
 	 * embedded.
@@ -436,6 +526,72 @@ public class TestIndexSync extends BasicTestCase {
 		} finally {
 			IndexFixture.deleteRecursively(dir);
 		}
+	}
+
+	/**
+	 * Waits until the index has computed the indexed classes of a changed model.
+	 *
+	 * @param previous
+	 *        The fingerprint before the change.
+	 * @return The new fingerprint.
+	 */
+	private static String awaitModel(SearchIndex index, String previous) {
+		long deadline = System.currentTimeMillis() + WAIT;
+		while (previous.equals(index.sync().fingerprint()) && System.currentTimeMillis() < deadline) {
+			index.awaitProgress(100);
+		}
+		String fingerprint = index.sync().fingerprint();
+		assertFalse("The index follows the change of the model.", previous.equals(fingerprint));
+		return fingerprint;
+	}
+
+	/**
+	 * Deletes the given objects and then the given module of the model.
+	 */
+	private static void deleteModule(TLModule module, List<TLObject> objects) {
+		committed(() -> {
+			for (TLObject object : objects) {
+				if (object.tValid()) {
+					object.tDelete();
+				}
+			}
+			deletePart(module);
+			return null;
+		});
+	}
+
+	private static void deletePart(TLModelPart part) {
+		try {
+			TLModelUtil.deleteRecursive(part);
+		} catch (KnowledgeBaseException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	/**
+	 * Creates the module {@link #DYNAMIC_MODULE} with an indexed class {@code Note} having the given
+	 * attributes.
+	 */
+	private static TLModule createNotes(Map<String, String> attributes) {
+		return committed(() -> {
+			TLModule result = TLModelUtil.addModule(ModelService.getApplicationModel(), DYNAMIC_MODULE);
+			TLClass note = TLModelUtil.addClass(result, "Note");
+			for (Map.Entry<String, String> attribute : attributes.entrySet()) {
+				TLModelUtil.addProperty(note, attribute.getKey(), TLModelUtil.findType(attribute.getValue()));
+			}
+			return result;
+		});
+	}
+
+	/**
+	 * Creates a note with the given values.
+	 */
+	private static TLObject note(TLClass type, Map<String, Object> values) {
+		return committed(() -> {
+			TLObject result = ModelService.getInstance().getFactory().createObject(type, null);
+			update(result, values);
+			return result;
+		});
 	}
 
 	private SearchIndex start(String xml, HashingEmbedder embedder) throws IOException {

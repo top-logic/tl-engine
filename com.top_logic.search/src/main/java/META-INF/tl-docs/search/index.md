@@ -1,5 +1,5 @@
 ---
-description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their options, the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, embedder, chunking, min-similarity, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder), generations and rebuild, and the status and rebuild in the React administration (tl-search-view).
+description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their options, the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, embedder, chunking, min-similarity, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder), generations and rebuild (also after a change of the model), and the status and rebuild in the React administration (tl-search-view).
 ---
 
 # The search index
@@ -285,6 +285,12 @@ normal work. The worker runs in a system interaction with low thread priority.
   catches up with the history and replaces the old one. Vectors of texts that did not change are taken
   over, so a change of the analysis embeds nothing. While the new generation is built, the old one
   serves and follows the commits.
+- **Model changes.** A commit that changes the model - a class, an attribute, an annotation such as
+  `<fulltext-relevant>` - makes the worker compute the indexed classes anew before its next step, on
+  every node, since each node reads the commits. When the fingerprint changes, a new generation is built
+  as above; until it serves, the old one answers and follows the commits with the new indexed classes.
+  An attribute deleted in the meantime is left out of the objects indexed before the worker has caught
+  up: the other attributes of the object are still indexed.
 - **Rebuild.** `SearchIndex.rebuild()` builds a new generation of the same configuration the same way,
   e.g. after a defect of the index; a stop continues it at the next start.
 - **Embedder not available.** When the configured embedder cannot be created (model files missing,

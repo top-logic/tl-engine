@@ -31,7 +31,9 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * The index holds the objects of the classes the application model marks as searchable, see
  * {@link IndexedClasses}; the classes the access configuration declares internal are left out,
- * see {@link SecurityConfigurationService#isInternal(com.top_logic.model.TLClass)}.
+ * see {@link SecurityConfigurationService#isInternal(com.top_logic.model.TLClass)}. A commit that
+ * changes the model makes the index compute its indexed classes anew; when that changes what the
+ * index holds, it builds itself anew, see {@link IndexSync}.
  * </p>
  *
  * <p>
@@ -44,8 +46,6 @@ public final class SearchIndex {
 	private final SearchIndexConfig _config;
 
 	private final Embedder _embedder;
-
-	private final IndexedClasses _types;
 
 	private final IndexSync _sync;
 
@@ -70,13 +70,12 @@ public final class SearchIndex {
 		_config = config;
 		_embedder = embedder;
 		SecurityConfigurationService security = SecurityConfigurationService.Module.INSTANCE.getImplementationInstance();
-		_types = IndexedClasses.of(ModelService.getApplicationModel(), security::isInternal);
-		_sync = new IndexSync(new IndexSync.Settings(kb, root, _types, ChunkingConfig.chunker(config.getChunking()),
-			config.getChunking().getMaxTextChars(), embedder, config.getEmbedder() != null && embedder == null,
-			fingerprint(config, _types, embedder), config.getBatchSize(), config.getRevisionSlice(),
-			config.getBuildStepMillis()));
-		_search = new IndexSearch(_sync, _types, embedder, kb,
-			config.getMaxCandidates(), config.getMinSimilarity());
+		_sync = new IndexSync(new IndexSync.Settings(kb, root,
+			() -> IndexedClasses.of(ModelService.getApplicationModel(), security::isInternal),
+			ChunkingConfig.chunker(config.getChunking()), config.getChunking().getMaxTextChars(), embedder,
+			config.getEmbedder() != null && embedder == null, types -> fingerprint(config, types, embedder),
+			config.getBatchSize(), config.getRevisionSlice(), config.getBuildStepMillis()));
+		_search = new IndexSearch(_sync, embedder, kb, config.getMaxCandidates(), config.getMinSimilarity());
 	}
 
 	/**
@@ -117,10 +116,10 @@ public final class SearchIndex {
 	}
 
 	/**
-	 * The indexed classes.
+	 * The indexed classes of the current model.
 	 */
 	public IndexedClasses types() {
-		return _types;
+		return _sync.types();
 	}
 
 	/**

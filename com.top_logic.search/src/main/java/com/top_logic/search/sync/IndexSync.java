@@ -14,10 +14,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.knowledge.event.HasModelPartChanged;
 import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
@@ -54,6 +57,15 @@ import com.top_logic.search.text.Chunker;
  * model - until the new one has caught up, then the new one serves and the old one is deleted. A
  * build reuses the old generation's vectors of unchanged texts, so a change of the analysis or of
  * the indexed classes embeds only the texts that are new.
+ * </p>
+ *
+ * <h2>Model changes</h2>
+ *
+ * <p>
+ * A commit that changes the model - a class, an attribute, an annotation - makes the worker compute
+ * the indexed classes anew before its next step. When that changes the fingerprint, a new generation
+ * is built as above, while the current one goes on serving and following the commits with the new
+ * indexed classes. A build that was started for an outdated fingerprint is dropped and started anew.
  * </p>
  *
  * <h2>Threads</h2>
@@ -118,7 +130,8 @@ public final class IndexSync {
 	 * @param root
 	 *        The directory of the generations.
 	 * @param types
-	 *        The indexed classes.
+	 *        Computes the indexed classes from the current model: when the sync is created, and
+	 *        again after each commit that changes the model.
 	 * @param chunker
 	 *        How texts are cut.
 	 * @param maxTextChars
@@ -130,7 +143,7 @@ public final class IndexSync {
 	 *        generation serves and catches up with words only, instead of a new build that deletes
 	 *        its vectors.
 	 * @param fingerprint
-	 *        The fingerprint of the configuration.
+	 *        The fingerprint of the configuration with the given indexed classes.
 	 * @param batchSize
 	 *        Objects per batch.
 	 * @param revisionSlice
@@ -138,9 +151,28 @@ public final class IndexSync {
 	 * @param buildMillis
 	 *        How long one step of a build works before the worker commits and looks at the history.
 	 */
-	public record Settings(KnowledgeBase kb, Path root, IndexedClasses types, Chunker chunker, int maxTextChars,
-			Embedder embedder, boolean embedderUnavailable, String fingerprint, int batchSize, int revisionSlice,
-			long buildMillis) {
+	public record Settings(KnowledgeBase kb, Path root, Supplier<IndexedClasses> types, Chunker chunker,
+			int maxTextChars, Embedder embedder, boolean embedderUnavailable,
+			Function<IndexedClasses, String> fingerprint, int batchSize, int revisionSlice, long buildMillis) {
+		// A plain carrier.
+	}
+
+	/**
+	 * What the index holds of the model at a time, and the workers that read it.
+	 *
+	 * @param types
+	 *        The indexed classes.
+	 * @param fingerprint
+	 *        The fingerprint of the configuration with these classes.
+	 * @param collector
+	 *        Reads the changes of their objects from the history.
+	 * @param indexer
+	 *        Indexes their objects with the configured embedder.
+	 * @param wordsIndexer
+	 *        Indexes their objects without vectors.
+	 */
+	private record Content(IndexedClasses types, String fingerprint, ChangeCollector collector,
+			ObjectIndexer indexer, ObjectIndexer wordsIndexer) {
 		// A plain carrier.
 	}
 
@@ -193,12 +225,6 @@ public final class IndexSync {
 
 	private final Generations _generations;
 
-	private final ChangeCollector _collector;
-
-	private final ObjectIndexer _indexer;
-
-	private final ObjectIndexer _wordsIndexer;
-
 	private final String _model;
 
 	private final ReentrantReadWriteLock _switch = new ReentrantReadWriteLock();
@@ -208,6 +234,11 @@ public final class IndexSync {
 	private final Object _progress = new Object();
 
 	private final UpdateListener _listener = this::notifyUpdate;
+
+	private volatile Content _content;
+
+	/** A commit changed the model, so the indexed classes are computed anew. */
+	private volatile boolean _modelChanged;
 
 	private volatile Gen _serving;
 
@@ -244,12 +275,29 @@ public final class IndexSync {
 	public IndexSync(Settings settings) {
 		_settings = settings;
 		_generations = new Generations(settings.root());
-		_collector = new ChangeCollector(settings.kb(), settings.types());
-		_indexer = new ObjectIndexer(settings.kb(), settings.types(), settings.chunker(), settings.maxTextChars(),
-			settings.embedder());
-		_wordsIndexer = new ObjectIndexer(settings.kb(), settings.types(), settings.chunker(),
-			settings.maxTextChars(), null);
 		_model = settings.embedder() == null ? "" : settings.embedder().fingerprint();
+		_content = content(settings.types().get());
+	}
+
+	private Content content(IndexedClasses types) {
+		return new Content(types, _settings.fingerprint().apply(types), new ChangeCollector(_settings.kb(), types),
+			new ObjectIndexer(_settings.kb(), types, _settings.chunker(), _settings.maxTextChars(),
+				_settings.embedder()),
+			new ObjectIndexer(_settings.kb(), types, _settings.chunker(), _settings.maxTextChars(), null));
+	}
+
+	/**
+	 * The indexed classes of the current model.
+	 */
+	public IndexedClasses types() {
+		return _content.types();
+	}
+
+	/**
+	 * The fingerprint of the configuration with the indexed classes of the current model.
+	 */
+	public String fingerprint() {
+		return _content.fingerprint();
 	}
 
 	/**
@@ -332,7 +380,7 @@ public final class IndexSync {
 					+ " was written for another database, it is not used.", IndexSync.class);
 				continue;
 			}
-			boolean same = _settings.fingerprint().equals(data.get(IndexGeneration.FINGERPRINT))
+			boolean same = _content.fingerprint().equals(data.get(IndexGeneration.FINGERPRINT))
 				&& !data.containsKey(VECTORS_MISSING);
 			if (built && same && matching == null) {
 				matching = number;
@@ -493,6 +541,9 @@ public final class IndexSync {
 	private void notifyUpdate(KnowledgeBase sender, UpdateEvent event) {
 		try {
 			_head = Math.max(_head, event.getCommitNumber());
+			if (!_modelChanged && HasModelPartChanged.INSTANCE.hasModelPartChanged(event.getChanges())) {
+				_modelChanged = true;
+			}
 			wake();
 		} catch (Throwable ex) {
 			// A listener that throws fails the committer's call although the data is saved.
@@ -577,6 +628,15 @@ public final class IndexSync {
 		long head = history.getSessionRevision();
 		_head = Math.max(_head, head);
 		boolean worked = false;
+		if (_modelChanged) {
+			_modelChanged = false;
+			try {
+				worked = followModel();
+			} catch (IOException | RuntimeException ex) {
+				_modelChanged = true;
+				throw ex;
+			}
+		}
 		if (_rebuildRequested) {
 			if (_building == null) {
 				int number = _generations.next();
@@ -606,6 +666,46 @@ public final class IndexSync {
 					worked = true;
 				}
 			}
+		}
+		return worked;
+	}
+
+	/**
+	 * Computes the indexed classes of the current model; a changed fingerprint drops a build for an
+	 * outdated one and starts a build of a new generation, unless the serving one already has it.
+	 *
+	 * @return Whether a build was dropped or started.
+	 */
+	private boolean followModel() throws IOException {
+		Content previous = _content;
+		Content next = content(_settings.types().get());
+		_content = next;
+		String fingerprint = next.fingerprint();
+		if (fingerprint.equals(previous.fingerprint())) {
+			return false;
+		}
+		boolean worked = false;
+		Gen building = _building;
+		String buildFingerprint = building == null ? null : building.data().get(IndexGeneration.FINGERPRINT);
+		if (buildFingerprint != null && !buildFingerprint.equals(fingerprint)) {
+			// A build that has not stamped a fingerprint yet takes the new one when it starts.
+			_building = null;
+			close(building);
+			_generations.delete(building.number());
+			worked = true;
+		}
+		Gen serving = _serving;
+		if (_building == null
+			&& (serving == null || !fingerprint.equals(serving.data().get(IndexGeneration.FINGERPRINT)))) {
+			int number = _generations.next();
+			_building = new Gen(number, IndexGeneration.open(_generations.path(number)));
+			worked = true;
+		}
+		if (worked) {
+			Logger.info("The indexed classes of the model changed, " + (_building == null
+				? "the serving generation of the index " + _settings.root() + " holds them."
+				: "building index generation " + _building.number() + " in " + _settings.root() + "."),
+				IndexSync.class);
 		}
 		return worked;
 	}
@@ -647,14 +747,15 @@ public final class IndexSync {
 			return false;
 		}
 		long target = Math.min(head, watermark + _settings.revisionSlice());
-		Set<ObjectKey> changed = _collector.changed(watermark, target);
+		Content content = _content;
+		Set<ObjectKey> changed = content.collector().changed(watermark, target);
 		Map<String, String> data = new HashMap<>(gen.data());
 		boolean ownModel = _model.equals(data.get(IndexGeneration.EMBEDDING_MODEL));
 		if (!changed.isEmpty() && !ownModel) {
 			// The serving generation of another model: its vectors must not be mixed with this one's.
 			data.put(VECTORS_MISSING, "true");
 		}
-		indexAll(gen, ownModel ? _indexer : _wordsIndexer, reuse, new ArrayList<>(changed), head);
+		indexAll(gen, ownModel ? content.indexer() : content.wordsIndexer(), reuse, new ArrayList<>(changed), head);
 		data.put(IndexGeneration.WATERMARK, Long.toString(target));
 		commit(gen, data);
 		return true;
@@ -663,11 +764,12 @@ public final class IndexSync {
 	private void build(Gen gen, long head) throws IOException, EmbeddingException {
 		Map<String, String> data = new HashMap<>(gen.data());
 		Path keys = gen.index().path().resolve(BuildKeys.FILE);
+		Content content = _content;
 		if (!data.containsKey(BUILD_REVISION) || !Files.exists(keys)) {
 			gen.index().deleteAll();
-			long total = BuildKeys.write(keys, _settings.types());
+			long total = BuildKeys.write(keys, content.types());
 			data = new HashMap<>();
-			data.put(IndexGeneration.FINGERPRINT, _settings.fingerprint());
+			data.put(IndexGeneration.FINGERPRINT, content.fingerprint());
 			data.put(IndexGeneration.EMBEDDING_MODEL, _model);
 			data.put(BUILD_REVISION, Long.toString(head));
 			data.put(BUILD_OFFSET, "0");
@@ -687,7 +789,7 @@ public final class IndexSync {
 			for (String id : batch.ids()) {
 				objects.add(ObjectKey.fromStringObjectKey(_settings.kb().getMORepository(), id));
 			}
-			indexBatch(_indexer, gen.index(), reuse, objects, head);
+			indexBatch(content.indexer(), gen.index(), reuse, objects, head);
 			offset = batch.next();
 			done += batch.ids().size();
 			end = batch.end();

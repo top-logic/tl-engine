@@ -34,6 +34,11 @@ import com.top_logic.model.util.TLModelUtil;
  * excluded, e.g. because the access configuration declares it internal. A class or module is taken
  * out of the index with the annotation {@link TLFullTextRelevant} set to <code>false</code>.
  * </p>
+ *
+ * <p>
+ * The classes are a snapshot of the model. The index computes them anew after each commit that
+ * changes the model, see {@link com.top_logic.search.sync.IndexSync}.
+ * </p>
  */
 public final class IndexedClasses {
 

@@ -32,7 +32,7 @@ A configuration that names the service `com.top_logic.ai.core.provider.LLMServic
 - `vertex/` - Google Vertex AI, for Claude (publisher `anthropic`), see [Claude on Google Vertex AI](#claude-on-google-vertex-ai),
 - `chatcompletions/` and `local/` - OpenAI-compatible chat-completions endpoints, for local models and custom providers with a configurable base URL.
 
-All use the Java `HttpClient` and msgbuf JSON (`AbstractStreamingProvider`, `SSEReader`, `StreamHandler`). A provider's models are discovered from its endpoint (`ModelDiscoveryHelper`) or listed in its `models` attribute. The model catalog (`<model-catalog/>`) supplies model metadata - context window, output limit, prices, see [the model catalog](#the-model-catalog). Each provider authenticates its requests through one `CredentialProvider` held by `AbstractStreamingProvider` and used by `ModelDiscoveryHelper`: the configured `<credentials>`, else its `api-key` (a `SecretSource`, usually the name of the secret) in the header of its API, else none. On HTTP 401 the provider calls `invalidate()` and repeats the request once - nothing has been streamed at that point. See [the chapter introduction](doc:ai#configuring-the-llm-providers) for the environment variables and examples.
+All use the Java `HttpClient` and msgbuf JSON (`AbstractStreamingProvider`, `SSEReader`, `StreamHandler`). A provider's models are discovered from its endpoint (`ModelDiscoveryHelper`) or listed in its `models` attribute. The model catalog (`<model-catalog/>`) supplies model metadata - context window, output limit, prices, see [the model catalog](#the-model-catalog). Each provider takes its authentication as one list `<authentication>` (`AuthenticationConfig`, instantiated by `LLMProviderConfig.createAuthentication` through `Authentications.create`, see [the authentication list](doc:credentials/credential-providers#the-authentication-list)): an `<api-key>` entry is sent in the header of its API, every other entry in its own header, a `<client-tls>` entry secures the connection; an empty list sends no credentials. The credentials of all entries form one `CredentialProvider` held by `AbstractStreamingProvider` and used by `ModelDiscoveryHelper`, the client TLS configures their HTTP client. On HTTP 401 the provider calls `invalidate()` and repeats the request once - nothing has been streamed at that point. See [the chapter introduction](doc:ai#configuring-the-llm-providers) for the environment variables and examples.
 
 The catalog looks a model up in the entries of its provider's `catalog-provider-id` under the model name, then under the name with the suffix `@default` - the form in which models.dev lists the models of some providers (`claude-sonnet-5-5@default` on `google-vertex`). An entry under the plain name takes precedence; either way the metadata is stored under the configured model name. A provider without a `catalog-provider-id` (or with an empty one) gets no catalog data.
 
@@ -94,7 +94,11 @@ How a run that reaches a limit ends - the stop reason `OUTPUT_LIMIT`, also for a
 	base-url="https://bedrock-runtime.eu-central-1.amazonaws.com"
 	models="eu.anthropic.claude-opus-5-5,eu.anthropic.claude-sonnet-5-5"
 >
-	<api-key name="tl_bedrock_api_key"/>
+	<authentication>
+		<api-key>
+			<secret name="tl_bedrock_api_key"/>
+		</api-key>
+	</authentication>
 </provider>
 ```
 
@@ -117,7 +121,11 @@ The default `catalog-provider-id` is `amazon-bedrock`, under which models.dev li
 	tool-choice="auto"
 	models="claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5"
 >
-	<api-key name="tl_vertex_api_key"/>
+	<authentication>
+		<api-key>
+			<secret name="tl_vertex_api_key"/>
+		</api-key>
+	</authentication>
 </provider>
 ```
 
@@ -126,7 +134,7 @@ The default `catalog-provider-id` is `amazon-bedrock`, under which models.dev li
 | `project` | - (mandatory) | the Google Cloud project |
 | `location` | `global` | `global`, a multi-region (`us`, `eu`) or a region (`europe-west4`) |
 | `base-url` | - | everything before `/projects/...`, including the API version, e.g. `https://gw.example.com/v1` for a gateway in front of Vertex AI. Without it, it follows from `location` with `/v1`: `https://aiplatform.googleapis.com/v1` for `global`, `https://aiplatform.{location}.rep.googleapis.com/v1` for `us` and `eu`, `https://{location}-aiplatform.googleapis.com/v1` for a region |
-| `api-key` / `credentials` | - | the key as `Authorization: Bearer`, or a `CredentialProvider`; a Google sign-in (service account, application default credentials) is not built in |
+| `<authentication>` | - | an `<api-key>` entry as `Authorization: Bearer`, or other entries such as a token provider; a Google sign-in (service account, application default credentials) is not built in |
 | `models` | - | the model names |
 | `catalog-provider-id` | `google-vertex` | where the catalog looks the models up |
 | `anthropic-version` | `vertex-2023-10-16` | the `anthropic_version` in the body of a Claude request |
@@ -181,7 +189,11 @@ Whether a tool shows a PDF to the model (`ModelPerception#support(Modality)`, us
 	pdf-input="convert"
 	pdf-max-pages="40"
 >
-	<api-key name="tl_anthropic_gateway_api_key"/>
+	<authentication>
+		<api-key>
+			<secret name="tl_anthropic_gateway_api_key"/>
+		</api-key>
+	</authentication>
 </provider>
 ```
 
@@ -206,7 +218,11 @@ The attribute `tool-loading` of an `anthropic` or `vertex` provider entry sets t
 	models="claude-opus-5-5"
 	tool-loading="append"
 >
-	<api-key name="tl_anthropic_gateway_api_key"/>
+	<authentication>
+		<api-key>
+			<secret name="tl_anthropic_gateway_api_key"/>
+		</api-key>
+	</authentication>
 </provider>
 ```
 
@@ -224,14 +240,22 @@ Every setting that selects a model takes a **model reference** (`ModelRef`, conf
   		name="anthropic"
   		models="claude-opus-5-5"
   	>
-  		<api-key name="tl_anthropic_api_key"/>
+  		<authentication>
+  			<api-key>
+  				<secret name="tl_anthropic_api_key"/>
+  			</api-key>
+  		</authentication>
   	</provider>
   	<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
   		name="anthropic-eu"
   		base-url="https://gateway-eu.example.com"
   		models="claude-opus-5-5"
   	>
-  		<api-key name="tl_anthropic_eu_api_key"/>
+  		<authentication>
+  			<api-key>
+  				<secret name="tl_anthropic_eu_api_key"/>
+  			</api-key>
+  		</authentication>
   	</provider>
   </providers>
   ```
@@ -322,7 +346,7 @@ Releases of `tl-ai` before its split configured everything an agent run reads on
 | `<user-memory>` | `AgentPolicyService` `<user-memory>` |
 | `<environment user-preferences / max-preferences-length>` | `AgentPolicyService` `user-preferences`, `max-preferences-length` |
 
-Write one file per service, named as the service editor names it (`WEB-INF/autoconf/<service class>.config.xml`) and **without** `config:override`: every map of the four services is keyed and merges by key, so the application's file adds to what `tl-ai-core` ships. Name a provider's key as a secret (`<api-key name="tl_anthropic_api_key"/>`); `tl-ai-core` defines no alias for a key ([migration](doc:credentials/migration#aliases-referencing-a-key)).
+Write one file per service, named as the service editor names it (`WEB-INF/autoconf/<service class>.config.xml`) and **without** `config:override`: every map of the four services is keyed and merges by key, so the application's file adds to what `tl-ai-core` ships. Name a provider's key as a secret in an `<api-key>` entry of its `<authentication>` (`<secret name="tl_anthropic_api_key"/>`); `tl-ai-core` defines no alias for a key ([migration](doc:credentials/migration#aliases-referencing-a-key)).
 
 | Java API of `LLMService` | now |
 |---|---|

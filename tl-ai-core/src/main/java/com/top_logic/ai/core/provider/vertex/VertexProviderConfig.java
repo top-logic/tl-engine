@@ -16,7 +16,6 @@ import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
-import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
@@ -27,10 +26,9 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.Authentications;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
-import com.top_logic.basic.credential.SecretSource;
-import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.provider.ApiFamilies;
 import com.top_logic.ai.core.provider.I18NConstants;
 import com.top_logic.ai.core.provider.LLMProvider;
@@ -60,8 +58,8 @@ import com.top_logic.ai.core.provider.anthropic.ToolLoadingConfig;
  * </p>
  *
  * <p>
- * Requests are authenticated with the {@link Config#getApiKey() API key} as bearer token, or with
- * the configured {@link Config#getCredentials() credentials}.
+ * Requests are authenticated as {@link Config#getAuthentication() configured}: an API key entry is
+ * sent as bearer token, the other entries define their header themselves.
  * </p>
  */
 @Label("Google Vertex AI")
@@ -108,8 +106,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		Config.PROJECT,
 		Config.LOCATION,
 		LLMProviderConfig.Config.BASE_URL,
-		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
+		LLMProviderConfig.Config.AUTHENTICATION,
 		LLMProviderConfig.Config.MODELS,
 		Config.MODEL_SETTINGS,
 		Config.TOOL_CHOICE,
@@ -128,9 +125,6 @@ public class VertexProviderConfig implements LLMProviderConfig {
 
 		/** Configuration property name for {@link #getLocation()}. */
 		String LOCATION = "location";
-
-		/** Configuration property name for {@link #getApiKey()}. */
-		String API_KEY = "api-key";
 
 		/** Configuration property name for {@link #getAnthropicVersion()}. */
 		String ANTHROPIC_VERSION = "anthropic-version";
@@ -171,22 +165,6 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		 */
 		@Override
 		String getBaseUrl();
-
-		/**
-		 * The API key forwarded as {@code Authorization: Bearer}.
-		 *
-		 * <p>
-		 * May be {@code null} for endpoints that use a different authentication mechanism, see
-		 * {@link #getCredentials()}.
-		 * </p>
-		 */
-		@Name(API_KEY)
-		@Nullable
-		@Format(SecretSourceFormat.class)
-		PolymorphicConfiguration<? extends SecretSource> getApiKey();
-
-		/** @see #getApiKey() */
-		void setApiKey(PolymorphicConfiguration<? extends SecretSource> value);
 
 		@Override
 		@StringDefault(DEFAULT_CATALOG_PROVIDER_ID)
@@ -264,9 +242,10 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	@CalledByReflection
 	public VertexProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
-		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(),
+		Authentications.Resolved authentication = LLMProviderConfig.createAuthentication(context, config,
 			CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
-		_tls = context.getInstance(config.getTls());
+		_credentials = authentication.credentials();
+		_tls = authentication.tls();
 		_publishers = publishers(config);
 	}
 

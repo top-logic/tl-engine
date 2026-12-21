@@ -15,6 +15,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
@@ -45,7 +46,7 @@ public class TestXAIProviderConfig extends TestCase {
 	/** */
 	public void testChatCompletionsProtocolCreatesChatCompletionsProvider() {
 		XAIProviderConfig.Config config = TypedConfiguration.newConfigItem(XAIProviderConfig.Config.class);
-		config.setApiKey(FixedSecretSource.config("test-key"));
+		config.getAuthentication().add(ApiKey.config(FixedSecretSource.config("test-key")));
 		config.setProtocol(XAIProviderConfig.Protocol.CHAT_COMPLETIONS);
 
 		XAIProviderConfig providerConfig =
@@ -58,7 +59,7 @@ public class TestXAIProviderConfig extends TestCase {
 	/** */
 	public void testResponsesProtocolCreatesOpenAIResponsesProvider() {
 		XAIProviderConfig.Config config = TypedConfiguration.newConfigItem(XAIProviderConfig.Config.class);
-		config.setApiKey(FixedSecretSource.config("test-key"));
+		config.getAuthentication().add(ApiKey.config(FixedSecretSource.config("test-key")));
 		config.setProtocol(XAIProviderConfig.Protocol.RESPONSES);
 
 		XAIProviderConfig providerConfig =
@@ -71,7 +72,7 @@ public class TestXAIProviderConfig extends TestCase {
 	/** */
 	public void testDefaultProtocolIsChatCompletions() {
 		XAIProviderConfig.Config config = TypedConfiguration.newConfigItem(XAIProviderConfig.Config.class);
-		config.setApiKey(FixedSecretSource.config("test-key"));
+		config.getAuthentication().add(ApiKey.config(FixedSecretSource.config("test-key")));
 		// Protocol not set — default should apply.
 
 		XAIProviderConfig providerConfig =

@@ -58,7 +58,11 @@ A local model behind an OpenAI-compatible server is declared as a provider of `L
 				models="qwen3-32b"
 				name="local"
 			>
-				<api-key name="tl_local_api_key"/>
+				<authentication>
+					<api-key>
+						<secret name="tl_local_api_key"/>
+					</api-key>
+				</authentication>
 			</provider>
 		</providers>
 		<model-catalog>

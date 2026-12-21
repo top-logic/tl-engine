@@ -22,6 +22,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Ref;
+import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.basic.func.GenericFunction;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
@@ -414,7 +415,7 @@ public class TestProviderRouting extends TestCase {
 		result.setName(name);
 		set(result, LLMProviderConfig.Config.BASE_URL, baseUrl);
 		set(result, LLMProviderConfig.Config.MODELS, List.of(models));
-		set(result, AnthropicProviderConfig.Config.API_KEY, FixedSecretSource.config("test"));
+		result.getAuthentication().add(ApiKey.config(FixedSecretSource.config("test")));
 		return result;
 	}
 

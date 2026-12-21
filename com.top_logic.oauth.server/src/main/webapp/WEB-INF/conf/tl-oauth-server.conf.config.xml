@@ -23,7 +23,9 @@
 			all settings.
 		-->
 		<config service-class="com.top_logic.oauth.server.OAuthAuthorizationServer">
-			<instance class="com.top_logic.oauth.server.OAuthAuthorizationServer"/>
+			<instance class="com.top_logic.oauth.server.OAuthAuthorizationServer"
+				private-use-redirect-schemes="%OAUTH_PRIVATE_USE_REDIRECT_SCHEMES%"
+			/>
 		</config>
 
 		<!-- Removes expired codes and tokens, unusable grants and unused registered clients. -->

@@ -2,7 +2,23 @@
 
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
-		<!-- No service configuration for tests. -->
+		<!-- Permissions for com.top_logic.service.openapi.server.authentication.accesstoken.TestAccessTokenAuthentication. -->
+		<config service-class="com.top_logic.element.accesstoken.AccessTokenPermissions">
+			<instance>
+				<permissions>
+					<permission name="my-endpoint:submit"
+						label="test.accesstoken.permission.my-endpoint.submit"
+					/>
+					<permission name="my-endpoint:admin"
+						implies="my-endpoint:submit"
+						label="test.accesstoken.permission.my-endpoint.admin"
+					/>
+					<permission name="other:read"
+						label="test.accesstoken.permission.other.read"
+					/>
+				</permissions>
+			</instance>
+		</config>
 	</services>
 
 	<configs>

@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.core.access;
+package com.top_logic.service.openapi.server.authentication.accesstoken;
 
 import java.util.Collection;
 import java.util.List;
@@ -11,12 +11,9 @@ import java.util.List;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.annotation.Derived;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.basic.func.misc.AlwaysFalse;
 import com.top_logic.element.accesstoken.AccessTokens;
-import com.top_logic.layout.view.ViewServlet;
 import com.top_logic.service.openapi.common.authentication.SecretConfiguration;
 import com.top_logic.service.openapi.common.document.SecuritySchemeObject;
 import com.top_logic.service.openapi.common.util.OpenAPIConfigs;
@@ -31,8 +28,12 @@ import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentica
  * <p>
  * The tokens are not configured: each person creates their own in the application, and the request
  * acts as that person. So this scheme needs no secret - configuring it is the whole decision to
- * accept personal access tokens. See {@link AccessTokens} for the format and the storage, and
- * the developer article {@code ai/security/mcp-endpoint} for how to switch it on.
+ * accept personal access tokens. See {@link AccessTokens} for the format and the storage.
+ * </p>
+ *
+ * <p>
+ * Only a token with a permission for the endpoint is accepted, see
+ * {@link Config#getScopePrefix()}.
  * </p>
  */
 @Label("Personal access token")
@@ -49,15 +50,8 @@ public class AccessTokenAuthentication extends AbstractConfiguredInstance<Access
 	 * Configuration options for {@link AccessTokenAuthentication}.
 	 */
 	@TagName("personal-access-token-authentication")
-	public interface Config<I extends AccessTokenAuthentication> extends ServerAuthentication.Config<I> {
-
-		/**
-		 * Never: the tokens are created by the persons they belong to, not configured.
-		 */
-		@Override
-		@Derived(fun = AlwaysFalse.class, args = {})
-		boolean isSeparateSecretNeeded();
-
+	public interface Config<I extends AccessTokenAuthentication> extends AccessTokenSchemeConfig<I> {
+		// Pure sum interface.
 	}
 
 	/**
@@ -80,7 +74,7 @@ public class AccessTokenAuthentication extends AbstractConfiguredInstance<Access
 	public EndpointCredential endpointCredential() {
 		return new EndpointCredential(I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN,
 			EndpointCredential.AUTHORIZATION_HEADER, I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_VALUE,
-			context -> I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_OBTAIN__URL.fill(context.url(ViewServlet.ROOT_PATH)));
+			context -> I18NConstants.CREDENTIAL_PERSONAL_ACCESS_TOKEN_OBTAIN);
 	}
 
 	/**
@@ -105,7 +99,7 @@ public class AccessTokenAuthentication extends AbstractConfiguredInstance<Access
 
 	@Override
 	public Authenticator createAuthenticator(List<? extends SecretConfiguration> availableSecrets) {
-		return new AccessTokenAuthenticator();
+		return new AccessTokenAuthenticator(getConfig().getScopePrefix());
 	}
 
 }

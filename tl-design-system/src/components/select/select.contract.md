@@ -23,7 +23,8 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier. Aus `ReactDropd
 | `compact` | boolean | Wenig Platz, etwa eine Tabellenzelle. Bei `multiSelect` bleibt das Feld eine Zeile hoch: die Wurzel zeigt die Werte als einen Text, der mit Ellipse endet (`tl-select__values--line`), die Wert-Chips stehen im Popup über dem Suchfeld (`tl-select__chosen`), wo alle zu erreichen sind. |
 | `customOrder` | boolean | Die Wahl behält ihre Reihenfolge: Wert-Chips lassen sich ziehen und mit der Tastatur verschieben (`tl-select__drag-handle`). Sonst sortiert der Server. |
 | `emptyOptionLabel` | string | Beschriftung für „nichts gewählt“: Platzhalter der Wurzel. |
-| `display` | string, optional | Fehlt bei `TLDropdownSelect`; `chips` bzw. `segmented` wählen die anderen Formen. |
+| `display` | string, optional | Fehlt bei der Liste, die sich am Feld öffnet; `button` zeichnet statt des Feldes einen Knopf nur mit Icon, der dieselbe Liste öffnet (unten); `chips` bzw. `segmented` wählen die anderen Formen. |
+| `buttonImage` | string, optional | Nur bei `display: button`: kodiertes ThemeImage des Knopfs. Fehlt es, zeigt der Knopf das Icon zum Hinzufügen (Plus). |
 | `editable` | boolean | `false`: kein Combobox, sondern der Lesewert `tl-field-value` (unten). |
 | `mandatory` | boolean | Pflichtfeld: `aria-required="true"` an der Wurzel. |
 | `hasError` | boolean | Fehler: `aria-invalid="true"` an der Wurzel. |
@@ -51,6 +52,15 @@ Entfernen-Knopf darin. Er ist passiv bis auf diesen Knopf — nicht der wählbar
 **Knöpfe und Popup:** Wert-Chip entfernen und Leeren sind `tl-button tl-button--ghost tl-button--sm tl-button--icon`
 mit `aria-label` (`button.contract.md`); das Popup trägt `tl-popover tl-select__popup`
 (`popover.contract.md`) — Fläche, Ebene und Lage kommen aus `tl-popover`.
+
+**Knopf (`display: button`):** statt der Wurzel `tl-field tl-select` ein Knopf nur mit Icon (Part
+`Button`, `display="icon-only"`), `label` ist Tooltip und zugänglicher Name, dazu
+`aria-haspopup="listbox"` und offen `aria-expanded="true"`. Der Knopf zeigt den Wert nie: die Wahl einer
+Option ist die Aktion, für die er steht; der Server setzt den Wert danach zurück. Er öffnet dasselbe
+Popup wie das Feld, am Knopf verankert und so breit, wie sein Inhalt braucht, mindestens
+`--tl-size-popover-min` (aus `tl-popover`). Suche, Tastatur, Markieren und freie Eingabe wie beim
+Feld; der Fokus kehrt nach Wahl oder `Escape` zum Knopf zurück. Bei `editable: false` oder `disabled`
+ist der Knopf inaktiv.
 
 ## Aktionen
 

@@ -1,8 +1,9 @@
 import {
   BACKGROUND_COMMAND, React, useTLCommand, useFieldLabelProps, fieldInputId, rootClassName, anchoredOverlayOf, useI18N, usePart,
   OptionValues, labelMatches, optionTooltipProps, useListMarking, markGestureOf, usePointerMoved, isCompositionKey, ThemeIcon, ICON_CONFIRM,
+  ICON_ADD, useButtonDefaults, useTLState, usePopover, useMergeRefs, useCloseOnOutsidePress, createPortal,
 } from 'tl-react-bridge';
-import type { TLCellProps, ColorRole } from 'tl-react-bridge';
+import type { TLCellProps, ColorRole, DropdownSelectStateJson } from 'tl-react-bridge';
 import Autocomplete, { createFilterOptions } from '@mui/material/Autocomplete';
 import type {
   AutocompleteChangeReason, AutocompleteCloseReason, AutocompleteHighlightChangeReason, AutocompleteInputChangeReason,
@@ -10,13 +11,14 @@ import type {
 } from '@mui/material/useAutocomplete';
 import Paper from '@mui/material/Paper';
 import type { PaperProps } from '@mui/material/Paper';
+import type { PopperProps } from '@mui/material/Popper';
 import Typography from '@mui/material/Typography';
 import TextField from '@mui/material/TextField';
 import { OptionContent, useChoice } from './choice';
 import type { OptionDescriptor } from './choice';
 import { FIELD_ROOT_STYLE, fieldAriaProps, fieldColor, showsValueOnly } from './field';
 
-const { createContext, useContext, useEffect, useMemo, useRef, useState } = React;
+const { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } = React;
 
 /** Command asking the server for the options, answered by a state with optionsLoaded set. */
 const CMD_LOAD_OPTIONS = 'loadOptions';
@@ -30,8 +32,16 @@ const KEY_USE_TEXT = 'js.dropdownSelect.useText';
 /** The key of the line counting the marked options, `{0}` standing for their number. */
 const KEY_MARKED = 'js.dropdownSelect.marked';
 
+/** The key of the placeholder and name of the input filtering the options. */
+const KEY_FILTER = 'js.dropdownSelect.filterPlaceholder';
+
 /** The texts of the field, by key, with their English defaults. */
-const I18N_KEYS = { [KEY_REMOVE_CHIP]: 'Remove {0}', [KEY_USE_TEXT]: 'Use "{0}"', [KEY_MARKED]: '{0} marked' };
+const I18N_KEYS = {
+  [KEY_REMOVE_CHIP]: 'Remove {0}', [KEY_USE_TEXT]: 'Use "{0}"', [KEY_MARKED]: '{0} marked', [KEY_FILTER]: 'Filter\u2026',
+};
+
+/** The value of `display` asking for a button that opens the list instead of a field showing the value. */
+const DISPLAY_BUTTON = 'button';
 
 /** The size class of the design system for the check mark of a marked option. */
 const ICON_CLASS = 'tl-icon-sm';
@@ -88,6 +98,171 @@ const defaultFilter = createFilterOptions<ListOption>();
 /** Whether two options name the same object; a typed text (free solo value) names none. */
 function sameOption(option: ListOption, value: ListOption | string): boolean {
   return typeof value !== 'string' && option.value === value.value;
+}
+
+/**
+ * The surface the button of the shape `button` opens: MUI's paper, placed by the bridge's popover
+ * placement at the button, in the layer of the design system's popovers, at least as wide as a popover.
+ */
+const BUTTON_SURFACE_SX = {
+  zIndex: 'var(--tl-layer-popover)', minWidth: 'var(--tl-size-popover-min)', p: 1, outline: 'none',
+} as const;
+
+/**
+ * The list of the `Autocomplete` in the surface of the button: in the flow of the surface, with no
+ * popper and no width of its own - the props placing a popper at its anchor are left out.
+ */
+function InlineList({ className, role, children }: PopperProps) {
+  return <div className={className} role={role}>{children as React.ReactNode}</div>;
+}
+
+/**
+ * The shape `button` of a choice field (`display`): a button showing only an icon (`buttonImage`,
+ * else the icon for adding an entry), drawn by the part `Button` with the field's label as its tooltip
+ * and accessible name. It never shows the value; picking an option is the action the button stands
+ * for, which the server carries out on the value.
+ *
+ * <p>The button opens a surface below it (the bridge's popover placement, MUI's paper) holding an
+ * `Autocomplete` whose list stands open in the surface, its input focused: typing filters the options,
+ * the arrow keys move MUI's highlight, Enter or a click picks. While the options are not loaded,
+ * opening sends `loadOptions` and the list shows MUI's loading state. A field choosing one option
+ * sends the picked option as its value and closes the surface; a field choosing several adds it and
+ * keeps the surface open. A field accepting free entry takes a typed text as the field does (Enter,
+ * the entry taking the text). Escape closes the surface and returns the focus to the button; a press
+ * outside closes it. A field that is not editable or disabled disables the button.</p>
+ *
+ * <p>Not reproduced: marking several options and taking them together.</p>
+ */
+function MuiSelectButton({ controlId }: TLCellProps) {
+  const { state, value, options, choose, add, enterText } = useChoice();
+  const sendCommand = useTLCommand();
+  const labelProps = useFieldLabelProps(controlId, controlId);
+  const defaults = useButtonDefaults();
+  const i18n = useI18N(I18N_KEYS);
+  const Button = usePart('Button');
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLElement | null>(null);
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const { setFloating, style } = usePopover({ open, anchor: buttonRef.current });
+  const setSurface = useMergeRefs<HTMLDivElement>([surfaceRef, setFloating]);
+
+  const multiSelect = state.multiSelect === true;
+  const freeEntry = state.freeEntry === true;
+  const optionsLoaded = state.optionsLoaded === true;
+  const disabled = state.disabled === true || state.editable === false;
+  const inputId = fieldInputId(controlId);
+
+  useCloseOnOutsidePress(open, [buttonRef, surfaceRef], () => setOpen(false));
+
+  // The open list asks for its options while it has none: on opening, and when the server drops them
+  // while the list stands open.
+  useEffect(() => {
+    if (open && !optionsLoaded) {
+      sendCommand(CMD_LOAD_OPTIONS, {}, BACKGROUND_COMMAND);
+    }
+  }, [open, optionsLoaded, sendCommand]);
+
+  /** Closes the surface and returns the focus to the button. */
+  const close = useCallback(() => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  }, []);
+
+  if (state.hidden === true) {
+    return null;
+  }
+
+  // A field choosing several lists only the options not chosen yet.
+  const listed: ListOption[] = multiSelect
+    ? options.filter(option => !value.some(chosen => chosen.value === option.value))
+    : options;
+
+  /** The options the typed text leaves, followed by the entry taking the text, where offered. */
+  const filterOptions = (candidates: ListOption[], filterState: FilterOptionsState<ListOption>) => {
+    const filtered = defaultFilter(candidates, filterState);
+    const text = filterState.inputValue.trim();
+    if (freeEntry && optionsLoaded && text !== ''
+      && !options.some(option => labelMatches(option, text)) && !value.some(option => labelMatches(option, text))) {
+      filtered.push({ value: ENTRY_KEY, label: i18n[KEY_USE_TEXT].replace('{0}', text), entryText: text });
+    }
+    return filtered;
+  };
+
+  const handleChange = (_event: React.SyntheticEvent, picked: ListOption | string | null) => {
+    if (picked === null) return;
+    if (typeof picked === 'string' || picked.entryText !== undefined) {
+      enterText(typeof picked === 'string' ? picked : picked.entryText!);
+    } else if (multiSelect) {
+      add([picked]);
+    } else {
+      choose([picked]);
+    }
+    if (!multiSelect) close();
+  };
+
+  const handleClose = (_event: React.SyntheticEvent, reason: AutocompleteCloseReason) => {
+    if (reason === 'escape') close();
+  };
+
+  const surface = open ? (
+    <Paper ref={setSurface} elevation={8} style={style} sx={BUTTON_SURFACE_SX} {...anchoredOverlayOf(controlId)}>
+      <Autocomplete<ListOption, false, false, boolean>
+        id={inputId}
+        open
+        value={null}
+        options={optionsLoaded ? listed : []}
+        loading={!optionsLoaded}
+        onChange={handleChange}
+        onClose={handleClose}
+        disablePortal
+        disableListWrap
+        freeSolo={freeEntry}
+        filterOptions={filterOptions}
+        isOptionEqualToValue={sameOption}
+        getOptionLabel={option => (typeof option === 'string' ? option : option.entryText ?? option.label)}
+        getOptionKey={option => (typeof option === 'string' ? option : option.value)}
+        renderOption={({ key, ...props }, option) => (
+          <li key={key} {...props} {...(option.entryText === undefined ? optionTooltipProps(option) : {})}>
+            <OptionContent option={option} />
+          </li>
+        )}
+        size="small"
+        slots={{ popper: InlineList }}
+        renderInput={params => (
+          <TextField
+            {...params}
+            autoFocus
+            placeholder={i18n[KEY_FILTER]}
+            slotProps={{
+              ...params.slotProps,
+              htmlInput: { ...params.slotProps.htmlInput, ...labelProps, 'aria-label': i18n[KEY_FILTER] },
+            }}
+          />
+        )}
+      />
+    </Paper>
+  ) : null;
+
+  return (
+    <>
+      <Button
+        ref={buttonRef}
+        id={controlId}
+        label={state.label || undefined}
+        image={state.buttonImage || ICON_ADD}
+        display="icon-only"
+        appearance={defaults.appearance ?? 'secondary'}
+        small={state.compact === true}
+        disabled={disabled}
+        className={rootClassName(state) || undefined}
+        {...labelProps}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen(!open && !disabled)}
+      />
+      {surface && createPortal(surface, document.body)}
+    </>
+  );
 }
 
 /**
@@ -152,8 +327,17 @@ function sameOption(option: ListOption, value: ListOption | string): boolean {
  * cannot be dragged, the order is the one in which the options were chosen -, and a list without
  * filter input (noFilter), whose type-ahead the `Autocomplete` does not offer: it always filters.
  * Not used: label, errorMessage, tooltip, placeholder, nullable, submitOnEnter, orientation.</p>
+ *
+ * <p>The shape `button` (display) is drawn by {@link MuiSelectButton}: a button opening the same
+ * searchable list.</p>
  */
-const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
+const MuiDropdownSelectAdapter: React.FC<TLCellProps> = (props) => {
+  const state = useTLState<Partial<DropdownSelectStateJson>>();
+  return state.display === DISPLAY_BUTTON ? <MuiSelectButton {...props} /> : <MuiDropdownSelectField {...props} />;
+};
+
+/** The shape of a choice field that shows the value in a field, its options in a list opening below it. */
+const MuiDropdownSelectField: React.FC<TLCellProps> = ({ controlId }) => {
   const { state, value, options, choose, add, rejectedText, enterText, goto } = useChoice();
   const sendCommand = useTLCommand();
   const inputId = fieldInputId(controlId);

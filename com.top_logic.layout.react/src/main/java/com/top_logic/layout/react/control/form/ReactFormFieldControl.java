@@ -414,6 +414,24 @@ public class ReactFormFieldControl extends ReactControl {
 	}
 
 	/**
+	 * Sets the label of the field.
+	 *
+	 * <p>
+	 * A field whose model is a {@link FormFieldAdapter} takes the label of the form field when it is
+	 * created; this sets it for a field without one, or replaces it. A field drawn without a label of
+	 * its own beside it is named by it: a field showing only a button, such as a select in the shape
+	 * {@link com.top_logic.layout.react.control.select.SelectDisplay#BUTTON}, uses it as the tooltip
+	 * and accessible name of the button.
+	 * </p>
+	 *
+	 * @param label
+	 *        The label, {@code null} for none.
+	 */
+	public void setLabel(String label) {
+		putState(FieldState.LABEL__PROP, label);
+	}
+
+	/**
 	 * Updates the placeholder shown while the field is empty (edit mode).
 	 *
 	 * <p>

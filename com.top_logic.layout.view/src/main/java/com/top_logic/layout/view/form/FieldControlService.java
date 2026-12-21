@@ -120,7 +120,7 @@ import com.top_logic.util.model.ModelService;
  * <li>Built-in fallback based on {@link com.top_logic.model.TLPrimitive.Kind}: e.g. the files of a
  * multi-valued binary value as file chips. A value of a class or an enumeration has no fallback: it
  * is chosen from options by a select, and the parts of a composition are edited in the table of
- * the parts (see {@link com.top_logic.layout.view.element.CompositionTableElement}), never by a
+ * the parts (see {@link com.top_logic.layout.view.element.AttributeTableElement}), never by a
  * text input.</li>
  * </ol>
  *

@@ -162,7 +162,7 @@
 						input="project"
 						with-inset="true"
 					>
-						<composition-table attribute="deliverables">
+						<attribute-table attribute="deliverables">
 							<columns>
 								<column attribute="name"/>
 								<computed-column name="kind"
@@ -177,7 +177,7 @@
 								<column attribute="estimate"/>
 								<column attribute="estimateReaders"/>
 							</columns>
-						</composition-table>
+						</attribute-table>
 					</form>
 				</panel>
 			</pane>
@@ -194,12 +194,12 @@
 						<field attribute="name"/>
 						<field attribute="estimate"/>
 						<field attribute="estimateReaders"/>
-						<composition-table attribute="sections">
+						<attribute-table attribute="sections">
 							<columns>
 								<column attribute="name"/>
 								<column attribute="text"/>
 							</columns>
-						</composition-table>
+						</attribute-table>
 					</form>
 				</panel>
 			</pane>

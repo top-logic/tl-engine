@@ -31,7 +31,7 @@ import com.top_logic.model.annotate.util.TLAnnotations;
  * details and ended with its name would read backwards.</li>
  * <li><b>A composition is a table, not a value.</b> The engine's {@code <field>} has no view of a
  * composition and prints its parts as text; the form shows each - and each computed list of objects,
- * which is usually a selection of such parts - as a {@code <composition-table>} below the fields, and a table that chooses its own columns leaves compositions and other
+ * which is usually a selection of such parts - as an {@code <attribute-table>} below the fields, and a table that chooses its own columns leaves compositions and other
  * multi-valued attributes to the column selection - and long text, which a column cuts to one
  * line.</li>
  * </ul>
@@ -116,7 +116,7 @@ public final class PaneLayouts {
 	}
 
 	/**
-	 * The columns of a table that must name its columns - a {@code <composition-table>} derives
+	 * The columns of a table that must name its columns - an {@code <attribute-table>} derives
 	 * none: the main properties of the type, otherwise the ones {@link #chosenColumns} picks.
 	 */
 	public static List<String> columns(TLStructuredType type) {

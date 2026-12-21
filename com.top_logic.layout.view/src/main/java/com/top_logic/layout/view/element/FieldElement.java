@@ -59,7 +59,7 @@ import com.top_logic.model.util.TLModelUtil;
  *
  * <p>
  * The field of a composition is the table of its parts, the same table a
- * {@link CompositionTableElement <code>&lt;composition-table&gt;</code>} without column declaration
+ * {@link AttributeTableElement <code>&lt;attribute-table&gt;</code>} without column declaration
  * shows, in a group titled with the label of the composition; inside the view of the composition,
  * the table alone. The field follows the display mode of the composition as any field does. An
  * input control chosen for the composition - by the field or by a {@link TLInputControl}
@@ -276,7 +276,7 @@ public class FieldElement implements UIElement {
 				attribute);
 			tableContext.setFormModel(viewOnly);
 		}
-		ReactControl table = (ReactControl) tableContext.createControl(CompositionTableElement.forAttribute(attribute));
+		ReactControl table = (ReactControl) tableContext.createControl(AttributeTableElement.forAttribute(attribute));
 		table.setCssClass(_config.getCssClass());
 		return table;
 	}

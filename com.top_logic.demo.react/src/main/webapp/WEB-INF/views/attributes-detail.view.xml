@@ -190,12 +190,12 @@
 					<en>Checks</en>
 					<de>Prüfungen</de>
 				</label>
-				<composition-table attribute="checks">
+				<attribute-table attribute="checks">
 					<columns>
 						<column attribute="name"/>
 						<column attribute="done"/>
 					</columns>
-				</composition-table>
+				</attribute-table>
 				<field attribute="openChecks"/>
 			</group>
 			<group
@@ -208,7 +208,7 @@
 				</label>
 				<field attribute="partsHidden"/>
 				<!-- Marks the parts with an amount above 100. -->
-				<composition-table
+				<attribute-table
 					attribute="parts"
 					row-role="$row.get(`demo.react:DemoPart#amount`) > 100 ? 'warning' : null"
 				>
@@ -217,7 +217,7 @@
 						<column attribute="amount"/>
 						<column attribute="parts"/>
 					</columns>
-				</composition-table>
+				</attribute-table>
 			</group>
 			<commands>
 				<generic-command placement="BUTTON_BAR">

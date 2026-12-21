@@ -87,12 +87,12 @@
 			<field attribute="related"/>
 			<field attribute="prerequisites"/>
 			<field attribute="workSequence"/>
-			<composition-table attribute="checks">
+			<attribute-table attribute="checks">
 				<columns>
 					<column attribute="name"/>
 					<column attribute="done"/>
 				</columns>
-			</composition-table>
+			</attribute-table>
 			<commands>
 				<generic-command
 					inputs="model"

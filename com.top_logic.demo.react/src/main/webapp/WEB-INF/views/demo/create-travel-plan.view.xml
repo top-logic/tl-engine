@@ -23,7 +23,7 @@
 			with-inset="true"
 		>
 			<field attribute="name"/>
-			<composition-table attribute="trips">
+			<attribute-table attribute="trips">
 				<columns>
 					<column attribute="name"/>
 					<column
@@ -35,7 +35,7 @@
 						width="220"
 					/>
 				</columns>
-			</composition-table>
+			</attribute-table>
 			<commands>
 				<generic-command
 					inputs="model"

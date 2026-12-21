@@ -43,7 +43,7 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.element.CompositionTableElement;
+import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.element.FieldElement;
 import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.element.FormElement;
@@ -69,7 +69,7 @@ import com.top_logic.table.TableView;
 
 /**
  * Tests the field of a composition without view of its own: the table of its parts, the same
- * table a {@link CompositionTableElement <code>&lt;composition-table&gt;</code>} without column
+ * table an {@link AttributeTableElement <code>&lt;attribute-table&gt;</code>} without column
  * declaration shows.
  *
  * <p>
@@ -290,14 +290,14 @@ public class TestCompositionField extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A <code>&lt;composition-table&gt;</code> inside <code>&lt;object-fields&gt;</code> shows
+	 * An <code>&lt;attribute-table&gt;</code> inside <code>&lt;object-fields&gt;</code> shows
 	 * the parts of the referenced object.
 	 */
-	public void testCompositionTableInObjectFields() throws Exception {
+	public void testAttributeTableInObjectFields() throws Exception {
 		TLObject cart = newCart("cart", "first", "second");
 		_input.set(newShop(cart));
-		FormControl form = display(objectFields("<" + CompositionTableElement.Config.TAG_NAME + " "
-			+ CompositionTableElement.Config.ATTRIBUTE + "='" + ENTRIES + "'/>"));
+		FormControl form = display(objectFields("<" + AttributeTableElement.Config.TAG_NAME + " "
+			+ AttributeTableElement.Config.ATTRIBUTE + "='" + ENTRIES + "'/>"));
 
 		RowSetTableControl table = find(form, RowSetTableControl.class);
 		assertNotNull(table);

@@ -42,7 +42,7 @@ import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.WriteChannelAction;
 import com.top_logic.layout.view.element.AbstractTableElement;
-import com.top_logic.layout.view.element.CompositionTableElement;
+import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.element.ContentControls;
 import com.top_logic.layout.view.element.FieldElement;
 import com.top_logic.layout.view.element.FormElement;
@@ -517,21 +517,21 @@ final class PresentationPane {
 
 	/**
 	 * The table a form shows an attribute as that {@link PaneLayouts#isTable is one}: the engine's
-	 * {@code <composition-table>}, which reads the attribute's value whether it is stored or
+	 * {@code <attribute-table>}, which reads the attribute's value whether it is stored or
 	 * computed, in a closed group of its own when the attribute is {@link CollapsedDisplay collapsed}.
 	 */
 	static PolymorphicConfiguration<? extends UIElement> table(TLStructuredTypePart part) {
 		boolean collapsed = CollapsedDisplay.isCollapsed(part);
-		CompositionTableElement.Config table = TypedConfiguration.newConfigItem(CompositionTableElement.Config.class);
+		AttributeTableElement.Config table = TypedConfiguration.newConfigItem(AttributeTableElement.Config.class);
 		if (collapsed) {
 			// The group names the composition; the stylesheet hides the table's own title.
 			set(table, UIElement.Config.CSS_CLASS, GROUPED_TABLE);
 		}
-		set(table, CompositionTableElement.Config.ATTRIBUTE, part.getName());
+		set(table, AttributeTableElement.Config.ATTRIBUTE, part.getName());
 		if (part.getType() instanceof TLStructuredType partType) {
 			List<String> columns = PaneLayouts.columns(partType);
 			if (!columns.isEmpty()) {
-				set(table, CompositionTableElement.Config.COLUMNS, columnsConfig(columns));
+				set(table, AttributeTableElement.Config.COLUMNS, columnsConfig(columns));
 			}
 		}
 		if (!collapsed) {

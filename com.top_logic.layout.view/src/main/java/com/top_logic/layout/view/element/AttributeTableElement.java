@@ -39,11 +39,11 @@ import com.top_logic.layout.view.table.RowRoleConfig;
 import com.top_logic.model.annotate.ui.ValueColor;
 
 /**
- * Declarative {@link UIElement} that creates a {@link RowSetTableControl} for an inline
- * composition table within a form.
+ * Declarative {@link UIElement} that creates a {@link RowSetTableControl} showing the values of a
+ * reference attribute as a table within a form.
  *
  * <p>
- * Must be nested inside a {@link FormElement}. Parses a {@code <composition-table>} configuration
+ * Must be nested inside a {@link FormElement}. Parses an {@code <attribute-table>} configuration
  * element with an {@code attribute} reference and an optional {@code <columns>} child containing
  * {@code <column>} elements. Without columns, the table shows the
  * {@link ColumnDeclarations#mainColumns(com.top_logic.model.TLStructuredType) main columns} of the
@@ -65,13 +65,13 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * </p>
  *
  * <pre>
- * &lt;composition-table attribute="items"&gt;
+ * &lt;attribute-table attribute="items"&gt;
  *     &lt;columns&gt;
  *         &lt;column attribute="name"/&gt;
  *         &lt;column attribute="quantity"/&gt;
  *         &lt;column attribute="unitPrice" readonly="true"/&gt;
  *     &lt;/columns&gt;
- * &lt;/composition-table&gt;
+ * &lt;/attribute-table&gt;
  * </pre>
  *
  * <p>
@@ -84,20 +84,20 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * @see #forAttribute(String)
  */
 @InApp
-public class CompositionTableElement implements UIElement {
+public class AttributeTableElement implements UIElement {
 
 	/**
-	 * Configuration for {@link CompositionTableElement}.
+	 * Configuration for {@link AttributeTableElement}.
 	 */
 	@TagName(Config.TAG_NAME)
 	@TypeIcon("css:bi bi-table")
 	public interface Config extends UIElement.Config, RowClassConfig, RowRoleConfig, RowAsConfig {
 
 		/** Tag name of the element in a view configuration. */
-		String TAG_NAME = "composition-table";
+		String TAG_NAME = "attribute-table";
 
 		@Override
-		@ClassDefault(CompositionTableElement.class)
+		@ClassDefault(AttributeTableElement.class)
 		Class<? extends UIElement> getImplementationClass();
 
 		/** Configuration name for {@link #getAttribute()}. */
@@ -110,7 +110,7 @@ public class CompositionTableElement implements UIElement {
 		String DETAIL_DIALOG = "detail-dialog";
 
 		/**
-		 * The name of the composition reference attribute on the parent object.
+		 * The name of the reference attribute on the parent object.
 		 */
 		@Name(ATTRIBUTE)
 		@Mandatory
@@ -142,7 +142,7 @@ public class CompositionTableElement implements UIElement {
 	}
 
 	/**
-	 * Configuration for the detail dialog opened from a composition table row.
+	 * Configuration for the detail dialog opened from a row of an attribute table.
 	 */
 	@TagName("detail-dialog")
 	public interface DetailDialogConfig extends ConfigurationItem {
@@ -197,10 +197,10 @@ public class CompositionTableElement implements UIElement {
 	private final RowFunction<ValueColor> _rowRole;
 
 	/**
-	 * Creates a new {@link CompositionTableElement} from configuration.
+	 * Creates a new {@link AttributeTableElement} from configuration.
 	 */
 	@CalledByReflection
-	public CompositionTableElement(InstantiationContext context, Config config) {
+	public AttributeTableElement(InstantiationContext context, Config config) {
 		_config = config;
 		_columns = ColumnDeclarations.instantiate(context, config.getColumns());
 		_rowClass = RowFunction.rowClass(context, config);
@@ -208,16 +208,16 @@ public class CompositionTableElement implements UIElement {
 	}
 
 	/**
-	 * The table of the parts of the given composition, as a <code>&lt;composition-table&gt;</code>
+	 * The table of the parts of the given composition, as an <code>&lt;attribute-table&gt;</code>
 	 * declaring nothing but the attribute shows it: in the main columns of the type of the parts.
 	 *
 	 * @param attribute
 	 *        The name of the composition on the object of the enclosing form model.
 	 */
-	public static CompositionTableElement forAttribute(String attribute) {
+	public static AttributeTableElement forAttribute(String attribute) {
 		Config config = TypedConfiguration.newConfigItem(Config.class);
 		config.setAttribute(attribute);
-		return new CompositionTableElement(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+		return new AttributeTableElement(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 	}
 
 	@Override
@@ -225,7 +225,7 @@ public class CompositionTableElement implements UIElement {
 		FormModel formModel = context.getFormModel();
 		if (formModel == null) {
 			throw new IllegalStateException(
-				"CompositionTableElement must be nested inside a FormElement. No FormModel found in ViewContext.");
+				"AttributeTableElement must be nested inside a FormElement. No FormModel found in ViewContext.");
 		}
 
 		String attribute = _config.getAttribute();

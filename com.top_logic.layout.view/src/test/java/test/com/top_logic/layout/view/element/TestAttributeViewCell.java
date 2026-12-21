@@ -135,10 +135,10 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 
 	private static final String INPUT = "item";
 
-	private static final String OWNERS_TABLE = "<form input='" + INPUT + "'><composition-table attribute='" + OWNERS
+	private static final String OWNERS_TABLE = "<form input='" + INPUT + "'><attribute-table attribute='" + OWNERS
 		+ "'><columns><column attribute='" + NAME + "'/><column attribute='" + NOTE + "'/><column attribute='"
 		+ FIXED + "'/><column attribute='" + PARTS + "'/><column attribute='" + PLAIN_PARTS
-		+ "'/><column attribute='" + CONTACT + "'/></columns></composition-table></form>";
+		+ "'/><column attribute='" + CONTACT + "'/></columns></attribute-table></form>";
 
 	/** The view the columns of {@link #COLUMN_VIEW_TABLE} name among their own annotations. */
 	private static final String COLUMN_VIEW = "test/attribute-view/column.view.xml";
@@ -148,9 +148,9 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 	 * <code>note</code> (an attribute with an attribute view of its own) name the {@link #COLUMN_VIEW}
 	 * among their annotations, and whose column <code>remark</code> declares no annotations.
 	 */
-	private static final String COLUMN_VIEW_TABLE = "<form input='" + INPUT + "'><composition-table attribute='"
+	private static final String COLUMN_VIEW_TABLE = "<form input='" + INPUT + "'><attribute-table attribute='"
 		+ OWNERS + "'><columns>" + columnWithView(PLAIN) + columnWithView(NOTE) + "<column attribute='" + REMARK
-		+ "'/></columns></composition-table></form>";
+		+ "'/></columns></attribute-table></form>";
 
 	private static final String TRACKED = "tracked";
 
@@ -165,10 +165,10 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 	 * owner to the channel {@link #SELF}, and the column <code>plain</code> naming a view with a self
 	 * channel of its own among its annotations.
 	 */
-	private static final String SELF_TABLE = "<form input='" + INPUT + "'><composition-table attribute='" + OWNERS
+	private static final String SELF_TABLE = "<form input='" + INPUT + "'><attribute-table attribute='" + OWNERS
 		+ "'><columns><column attribute='" + NAME + "'/><column attribute='" + TRACKED + "'/><column attribute='"
 		+ PLAIN + "'><annotations><attribute-view view='" + SELF_VIEW + "' self-channel='" + SELF
-		+ "'/></annotations></column></columns></composition-table></form>";
+		+ "'/></annotations></column></columns></attribute-table></form>";
 
 	private RecordingDialogManager _dialogs;
 

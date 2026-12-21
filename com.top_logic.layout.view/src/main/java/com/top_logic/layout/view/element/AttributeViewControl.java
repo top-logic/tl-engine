@@ -44,7 +44,7 @@ import com.top_logic.util.Resources;
  * {@link ReferenceElement#of(com.top_logic.layout.view.form.EmbeddedViewAnnotation)}, which shows a
  * placeholder for a view file that cannot be loaded and binds the self channel of the annotation),
  * optionally framed by a group titled with the label of the attribute. A composition without {@link TLAttributeView} is shown in the same
- * way by the table of its parts, see {@link CompositionTableElement#forAttribute(String)}, unless an
+ * way by the table of its parts, see {@link AttributeTableElement#forAttribute(String)}, unless an
  * input control is chosen for it - by the place of use or by a {@link TLInputControl} annotation.
  * Otherwise - and while the form shows no object - the default content is shown, e.g. the input of
  * the attribute. The default content stays when the form shows an object of another type whose
@@ -56,7 +56,7 @@ import com.top_logic.util.Resources;
  * form's object. Inside it, the attribute is
  * {@link #isInsideAttributeView(ViewContext, FormModel, String) marked}, so that an element showing the same attribute does not repeat what the place of use
  * shows: a <code>&lt;field&gt;</code> shows the input without label instead of embedding the view
- * again, a <code>&lt;composition-table&gt;</code> shows no title.
+ * again, an <code>&lt;attribute-table&gt;</code> shows no title.
  * </p>
  *
  * <p>
@@ -189,7 +189,7 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	 * view, of a dialog, or the decoration of the view embedding it without frame. An element
 	 * showing the attribute itself does not name it again: a <code>&lt;field&gt;</code> shows the
 	 * input of the attribute without its label instead of embedding the view again, a
-	 * <code>&lt;composition-table&gt;</code> shows no title.
+	 * <code>&lt;attribute-table&gt;</code> shows no title.
 	 * </p>
 	 *
 	 * <p>
@@ -363,7 +363,7 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	 * </p>
 	 */
 	private UIElement partsElement(TLStructuredTypePart part) {
-		CompositionTableElement table = CompositionTableElement.forAttribute(_attribute);
+		AttributeTableElement table = AttributeTableElement.forAttribute(_attribute);
 		return framed(part, (context, fullLine) -> (ReactControl) context.createControl(table));
 	}
 

@@ -58,17 +58,17 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * @en Detail
 	 */
-	public static ResKey COMPOSITION_TABLE_DETAIL;
+	public static ResKey ATTRIBUTE_TABLE_DETAIL;
 
 	/**
 	 * @en Delete
 	 */
-	public static ResKey COMPOSITION_TABLE_DELETE;
+	public static ResKey ATTRIBUTE_TABLE_DELETE;
 
 	/**
 	 * @en Add
 	 */
-	public static ResKey COMPOSITION_TABLE_ADD;
+	public static ResKey ATTRIBUTE_TABLE_ADD;
 
 	/**
 	 * @en Delete selected

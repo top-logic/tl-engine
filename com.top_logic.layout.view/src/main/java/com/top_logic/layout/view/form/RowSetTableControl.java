@@ -66,7 +66,7 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.TypeChoice;
-import com.top_logic.layout.view.element.CompositionTableElement;
+import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.model.TableFilterBinding;
@@ -210,7 +210,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	private boolean _titled = true;
 
-	private CompositionTableElement.DetailDialogConfig _detailDialogConfig;
+	private AttributeTableElement.DetailDialogConfig _detailDialogConfig;
 
 	private ViewStateStore _store;
 
@@ -539,15 +539,15 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	private void initState() {
 		_addRowCommand = SimpleCommandModel.create(COMMAND_ADD_ROW,
-			Resources.getInstance().getString(I18NConstants.COMPOSITION_TABLE_ADD), this::addRowOfChosenType)
-			.setImage(Icons.COMPOSITION_TABLE_ADD)
+			Resources.getInstance().getString(I18NConstants.ATTRIBUTE_TABLE_ADD), this::addRowOfChosenType)
+			.setImage(Icons.ATTRIBUTE_TABLE_ADD)
 			.setPlacement(CommandPlacement.TOOLBAR)
 			.setVisible(this::offersRowCreation)
 			.setExecutable(() -> !createTypes().isEmpty());
 		_removeSelectedRowsCommand = SimpleCommandModel.create(COMMAND_REMOVE_SELECTED_ROWS,
 			Resources.getInstance().getString(I18NConstants.TABLE_REMOVE_SELECTED_ROWS),
 			context -> removeSelectedRows())
-			.setImage(Icons.COMPOSITION_TABLE_DELETE)
+			.setImage(Icons.ATTRIBUTE_TABLE_DELETE)
 			.setPlacement(CommandPlacement.TOOLBAR)
 			.setVisible(this::offersSelectedRowsRemoval)
 			.setExecutable(() -> offersSelectedRowsRemoval() && !_selectedKeys.isEmpty() && selectionRemovable());
@@ -661,7 +661,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * Configures the detail dialog opened from each row's detail button. Without it, no detail
 	 * column is shown.
 	 */
-	public void setDetailDialog(CompositionTableElement.DetailDialogConfig detailDialogConfig) {
+	public void setDetailDialog(AttributeTableElement.DetailDialogConfig detailDialogConfig) {
 		_detailDialogConfig = detailDialogConfig;
 	}
 
@@ -2113,11 +2113,11 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	private ReactButtonControl createDetailButton(ReactContext ctx, Object rowObject) {
-		String label = Resources.getInstance().getString(I18NConstants.COMPOSITION_TABLE_DETAIL);
+		String label = Resources.getInstance().getString(I18NConstants.ATTRIBUTE_TABLE_DETAIL);
 		ReactButtonControl button = new ReactButtonControl(ctx, label, context -> {
 			openDetailDialog(rowObject);
 		});
-		button.setImage(Icons.COMPOSITION_TABLE_DETAIL);
+		button.setImage(Icons.ATTRIBUTE_TABLE_DETAIL);
 		button.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
 		button.setAppearance(ButtonAppearance.GHOST);
 		button.setSize(ButtonSize.SMALL);
@@ -2845,13 +2845,13 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	private ReactButtonControl createDeleteButton(ReactContext ctx, Object rowObject) {
-		String label = Resources.getInstance().getString(I18NConstants.COMPOSITION_TABLE_DELETE);
+		String label = Resources.getInstance().getString(I18NConstants.ATTRIBUTE_TABLE_DELETE);
 		ReactButtonControl button = new ReactButtonControl(ctx, label, context -> {
 			if (rowObject instanceof TLObject row) {
 				removeRow(row);
 			}
 		});
-		button.setImage(Icons.COMPOSITION_TABLE_DELETE);
+		button.setImage(Icons.ATTRIBUTE_TABLE_DELETE);
 		button.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
 		button.setAppearance(ButtonAppearance.GHOST);
 		button.setSize(ButtonSize.SMALL);

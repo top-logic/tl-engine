@@ -36,14 +36,14 @@
 				</label>
 				<view-ref view="demo/model-views/table-cells.view.xml"/>
 			</tab>
-			<tab id="composition-table-cells"
+			<tab id="attribute-table-cells"
 				icon="css:bi bi-map"
 			>
 				<label>
 					<en>In composition tables</en>
 					<de>In Kompositionstabellen</de>
 				</label>
-				<view-ref view="demo/model-views/composition-table-cells.view.xml"/>
+				<view-ref view="demo/model-views/attribute-table-cells.view.xml"/>
 			</tab>
 			<tab id="default-composition-field"
 				icon="css:bi bi-list-nested"

@@ -591,7 +591,8 @@
 					<!--
 						Classifiers of several enumerations, offered from the enumerations chosen in
 						"classifierSources" and shown in one block per enumeration: the groups follow the
-						choice of the enumerations while the form is edited.
+						choice of the enumerations while the form is edited, and a value listener removes the
+						chosen classifiers of an enumeration that is no longer chosen.
 					-->
 					<reference name="classifierSources"
 						kind="forwards"
@@ -602,6 +603,14 @@
 							<options>
 								<options-by-expression function="x -> [`demo.react:Priority`, `demo.react:Phase`]"/>
 							</options>
+							<value-listeners>
+								<listener>
+									<value-changed><![CDATA[demo -> attribute -> oldValue -> newValue ->
+  $demo.set(`demo.react:Demo#classifiers`,
+    $demo.get(`demo.react:Demo#classifiers`)
+      .filter(c -> $newValue.containsElement($c.get(`tl.model:TLClassifier#owner`))))]]></value-changed>
+								</listener>
+							</value-listeners>
 						</annotations>
 					</reference>
 					<reference name="classifiers"

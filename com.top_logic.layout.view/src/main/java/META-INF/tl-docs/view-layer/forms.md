@@ -330,7 +330,10 @@ annotation of the attribute, which then holds wherever the attribute is shown:
   taking a typed text (`<free-entry>`) follows all groups.
 - **The groups follow the options.** The groups are computed with every build of the option list, so
   an options expression reading other values of the form (`options-by-expression` with `self`) moves
-  the blocks and headings while the user edits.
+  the blocks and headings while the user edits. The chosen values stay as they are when their options
+  disappear; a [`<value-listeners>`](#reacting-to-a-field-change-value-listeners) annotation on the
+  attribute the options depend on removes them, as the demo does for the classifiers of an
+  enumeration that is no longer chosen.
 - **Read-only and in a table cell.** A field that only displays its value - a read-only form, a
   read-only table cell - shows the chosen values group by group, in the order of the groups of the
   options: the heading of a group, `: `, its values separated by commas, the values without group

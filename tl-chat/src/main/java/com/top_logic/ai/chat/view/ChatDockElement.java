@@ -27,12 +27,17 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.react.reveal.ChildRevealer;
+import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelNotificationScope;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.element.ContentControls;
 import com.top_logic.layout.view.element.WithBadge;
+import com.top_logic.layout.view.navigation.RevealPath;
+import com.top_logic.layout.view.navigation.RevealRegistry;
 
 /**
  * Declarative {@code <chat-dock/>} element: a floating launcher that opens the chat over the page.
@@ -90,12 +95,30 @@ import com.top_logic.layout.view.element.WithBadge;
  * </p>
  *
  * <p>
+ * <b>Displaying something the dock holds opens the dock.</b> The content is a place of the window
+ * like a tab or a sidebar item, but one shown on top of the page ({@link ChildGroup#overlay()}): a
+ * command that displays an object whose view lives in the dock - with {@code <show-object>} or
+ * {@code <show-view>} - opens the panel and leaves the page the user is on as it is. A view mounted
+ * both in the dock and as a page of its own opens in the dock, unless the command is on that page.
+ * </p>
+ *
+ * <p>
  * <b>TEMPORARY FORK.</b> Nothing about a floating launcher is chat-specific except its busy dot.
  * <b>Upstream target:</b> a generic {@code <dock>} shell in {@code tl-layout-view} that hosts any
  * element, leaving {@code tl-chat} the busy dot only.
  * </p>
  */
 public class ChatDockElement implements UIElement {
+
+	/**
+	 * The key under which the dock addresses its content, see {@link ChildGroup#key()}.
+	 *
+	 * <p>
+	 * Displaying something that lives in the content of a dock opens the dock on top of the page,
+	 * see {@link ChildGroup#overlay()}.
+	 * </p>
+	 */
+	public static final String CONTENT_KEY = "content";
 
 	/** Configuration for {@link ChatDockElement}. */
 	@TagName("chat-dock")
@@ -335,7 +358,30 @@ public class ChatDockElement implements UIElement {
 	}
 
 	@Override
+	public List<ChildGroup> getChildGroups() {
+		return List.of(ChildGroup.overlay(CONTENT_KEY, _content));
+	}
+
+	@Override
 	public IReactControl createControl(ViewContext context) {
-		return new ChatDockControl(context, _config, _content);
+		RevealPath here = RevealPath.of(context);
+		ViewContext contentContext = context.childContext(CONTENT_KEY)
+			.withChildSlotPath(CONTENT_KEY)
+			.withScope(RevealPath.class, here.append(this, CONTENT_KEY));
+		ChatDockControl dock = new ChatDockControl(context, contentContext, _config, _content);
+
+		RevealRegistry registry = context.getRevealRegistry();
+		if (registry != null) {
+			ChildRevealer revealer = key -> {
+				if (!CONTENT_KEY.equals(key)) {
+					throw new IllegalArgumentException("A chat dock has no content '" + key + "'.");
+				}
+				// Never from inside a channel notification, whose pending listeners may still read
+				// what the conversations inside offer.
+				ChannelNotificationScope.current().afterNotification(() -> dock.setPanelOpen(true));
+			};
+			dock.addCleanupAction(registry.registerContainer(this, here, revealer));
+		}
+		return dock;
 	}
 }

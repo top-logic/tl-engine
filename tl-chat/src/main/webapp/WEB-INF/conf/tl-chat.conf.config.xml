@@ -92,6 +92,23 @@
 			</instance>
 		</config>
 		<!--
+			A conversation is displayed on the chat page: a command of any view shows one with
+			<show-object>, and a conversation in a table or a form is a link to it. Where an
+			application mounts the page in a <chat-dock>, the dock opens on top of the page the user
+			is on; from the chat page itself, the page shows it.
+		-->
+		<config service-class="com.top_logic.layout.view.navigation.DisplayTargetService">
+			<instance>
+				<targets>
+					<target type="tl.ai.execution:AgentSession">
+						<show view="tl-chat/albert.view.xml">
+							<bind channel="chatSession"/>
+						</show>
+					</target>
+				</targets>
+			</instance>
+		</config>
+		<!--
 			The "present" tool: the agent puts model objects onto a channel of the page it is on.
 			Registered here rather than in tl-ai-core because it needs the view layer - a channel
 			only exists in a rendered window. Every application that depends on tl-chat therefore

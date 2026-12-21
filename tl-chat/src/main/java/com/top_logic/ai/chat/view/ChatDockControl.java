@@ -142,12 +142,16 @@ public class ChatDockControl extends ChatControl {
 	 *
 	 * @param context
 	 *        The view context of the dock element.
+	 * @param contentContext
+	 *        The view context the content is created in, see
+	 *        {@link ChatDockElement#CONTENT_KEY}.
 	 * @param config
 	 *        The dock's configuration.
 	 * @param content
 	 *        The elements the panel shows; empty for a dock that opens onto nothing.
 	 */
-	public ChatDockControl(ViewContext context, Config config, List<UIElement> content) {
+	public ChatDockControl(ViewContext context, ViewContext contentContext, Config config,
+			List<UIElement> content) {
 		// The dock's own chat-id, or "default": a <chat> nested inside cannot hand one up, so unlike
 		// every other chat element this one is normally configured rather than inheriting.
 		super(context, blankToDefault(config.getReactElement(), "TLChatDock"),
@@ -187,9 +191,8 @@ public class ChatDockControl extends ChatControl {
 		if (!content.isEmpty()) {
 			// Scoped, so a <chat-conversation/> in here knows it is the dock's own: it does not make the
 			// dock stand down for itself, and it offers the agent something only while the dock is open.
-			putState(STATE_CONTENT, ContentControls.toControl(content, context.childContext(STATE_CONTENT)
-				.withChildSlotPath(STATE_CONTENT)
-				.withScope(ChatDockScope.class, _scope)));
+			putState(STATE_CONTENT,
+				ContentControls.toControl(content, contentContext.withScope(ChatDockScope.class, _scope)));
 		}
 	}
 

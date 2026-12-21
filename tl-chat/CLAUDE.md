@@ -1247,9 +1247,13 @@ mounts applies what stands on the channel (`onAttach`), which is what makes the 
 from the dock to the page and back.
 
 So there is no engine gap for the dock case: a dock in `<app-shell><footer>` reaches the shell's
-channels with no binding at all, and a page reaches them with one `<bind>` per `<view-ref>`. What the
-engine has no answer for is *opening* the dock from the page - that is a second channel and a dock
-element that follows one, not a channel-scope question.
+channels with no binding at all, and a page reaches them with one `<bind>` per `<view-ref>`. Opening the
+dock from the page is no channel question either: the dock's content is a reveal place shown on top
+of the page (`ChatDockElement.CONTENT_KEY`, `ChildGroup.overlay`), so a `<show-object>` or
+`<show-view>` whose view lives in the dock opens it (`setPanelOpen`, which also writes the
+`open-channel`). `tl-chat.conf.config.xml` declares `tl-chat/albert.view.xml` as the display target
+of `tl.ai.execution:AgentSession` (binding `chatSession`); from another page the dock wins, from the
+chat page itself the page (`TestChatDockReveal`).
 
 #### Configuring `<chat-conversation>` - easy vs advanced
 

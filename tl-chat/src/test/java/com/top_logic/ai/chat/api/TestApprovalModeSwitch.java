@@ -26,7 +26,7 @@ import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.ChatConversationControl;
@@ -67,7 +67,8 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 
 	private ChatConversationControl _conversation;
 
-	private TaskProgressTracker _window;
+	private ConversationRuntime _runtime;
+
 
 	private TLObject _chat;
 
@@ -84,12 +85,12 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 
 		// The window the commands come from.
-		_driver = new ChatCommandDriver("approvalWindow", "approval-" + getName());
+		_driver = new ChatCommandDriver("approvalWindow");
 		_conversation = _driver.conversation(anna);
-		_window = ChatCommandDriver.tracker(_conversation);
+		_runtime = ConversationRuntimes.of(_chat);
 
 		// A turn ran with auto-approve on, and was saved with it.
-		ranATurn(_window, ApprovalMode.AUTO_APPROVE);
+		ranATurn(ApprovalMode.AUTO_APPROVE);
 	}
 
 	@Override
@@ -110,17 +111,14 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 	}
 
 	/**
-	 * A window that opened the chat before the switch was turned off still holds the old mode in its
-	 * tracker. Saving its settings - after a turn, or moving to another chat - must not turn
-	 * auto-approve back on.
+	 * A window that opened the chat before the switch was turned off saves the chat's settings when
+	 * it leaves the chat. That must not turn auto-approve back on.
 	 */
 	public void testAnOlderWindowDoesNotTurnItBackOn() throws Exception {
-		TaskProgressTracker older = new TaskProgressTracker();
-		older.setActiveSessionId(id(), anna);
-		assertEquals(ApprovalMode.AUTO_APPROVE, older.getApprovalMode());
+		assertEquals(ApprovalMode.AUTO_APPROVE, _runtime.chatState(anna).approvalMode());
 
 		switchTo(ApprovalMode.MANUAL, anna);
-		older.getSessionManager().persistActiveSession();
+		_runtime.persistSettings(anna);
 
 		assertEquals(ApprovalMode.MANUAL, modeANewWindowOpens());
 	}
@@ -130,16 +128,13 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 	 * not go on claiming a mode its runs no longer have, and its next request reads the chat again.
 	 */
 	public void testAWindowShowingTheChatIsTold() throws Exception {
-		TaskProgressTracker other = new TaskProgressTracker();
-		other.setActiveSessionId(id(), anna);
-		Listening handler = listen(other, anna);
+		Listening handler = listen(_runtime, anna);
 
 		switchTo(ApprovalMode.MANUAL, anna);
 
 		assertEquals(List.of(ApprovalMode.MANUAL), handler._modes);
-		other.setActiveSessionId(id(), anna);
 		assertEquals("Its next request runs with the mode the chat now has.",
-			ApprovalMode.MANUAL, other.getApprovalMode());
+			ApprovalMode.MANUAL, _runtime.chatState(anna).approvalMode());
 	}
 
 	/**
@@ -148,12 +143,10 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 	 * while the chat's runs approve by themselves.
 	 */
 	public void testOpeningAChatAnswersItsMode() throws Exception {
-		TaskProgressTracker newWindow = new TaskProgressTracker();
-		assertEquals(ApprovalMode.MANUAL, newWindow.getApprovalMode());
 
-		// What the open does - the selectSession command of a chat control - and what is read then.
-		assertTrue(newWindow.getSessionManager().switchSession(id(), anna));
-		String opened = DtoMapper.toJson(ChatTranscripts.sessionDetail(newWindow, anna, id()));
+
+		// What a control showing the chat reads.
+		String opened = DtoMapper.toJson(ChatTranscripts.sessionDetail(_runtime, anna, id()));
 
 		assertTrue("The chat is opened with the mode it stores: " + opened,
 			opened.contains("\"approvalMode\":\"AUTO_APPROVE\""));
@@ -164,13 +157,12 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 	 * was started with - which is another window's copy when another window started it (#943).
 	 */
 	public void testARunStartedInAnotherWindowTakesTheSwitch() throws Exception {
-		TaskProgressTracker runWindow = new TaskProgressTracker();
-		runWindow.setActiveSessionId(id(), anna);
+
 		AIProcessingState run = new AIProcessingState();
 		String taskId = UUID.randomUUID().toString();
 		run.setCurrentTaskId(taskId);
 		run.setSessionId(id());
-		run.setChatState(runWindow.activeChat());
+		run.setChatState(_runtime.chatState(anna));
 		run.startProcessing();
 		PendingInteractionRegistry.register(taskId, anna, ConversationRuntimes.of(run.getSessionId()), run);
 		try {
@@ -201,20 +193,17 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 	 * {@code TestChatRunAccess#testAChatIsCreatedWithTheModeItsSendNames}).
 	 */
 	public void testANewChatStartsManual() throws Exception {
-		assertEquals(ApprovalMode.AUTO_APPROVE, _window.getApprovalMode());
+		assertEquals(ApprovalMode.AUTO_APPROVE, _runtime.chatState(anna).approvalMode());
 
 		TLObject created = ChatHistoryService.createSession("Neu", anna);
 		HistoryUtils.updateSessionRevision();
-		_window.setActiveSessionId(idOf(created), anna);
-		assertEquals(ApprovalMode.MANUAL, _window.getApprovalMode());
-
-		_window.getSessionManager().persistActiveSession();
+		ConversationRuntime fresh = ConversationRuntimes.of(created);
+		assertEquals(ApprovalMode.MANUAL, fresh.chatState(anna).approvalMode());
+		fresh.persistSettings(anna);
 		HistoryUtils.updateSessionRevision();
 		assertEquals("Saving the window leaves the new chat manual.", ApprovalMode.MANUAL,
 			AgentExecutionStore.approvalModeOf((AgentSession) created));
-		TaskProgressTracker fresh = new TaskProgressTracker();
-		fresh.setActiveSessionId(idOf(created), anna);
-		assertEquals(ApprovalMode.MANUAL, fresh.getApprovalMode());
+
 	}
 
 	/**
@@ -239,27 +228,24 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 		_driver.command(_conversation, ChatControl.CMD_SEND, Map.of(ChatControl.ARG_TEXT, "Hallo",
 			ChatControl.ARG_SESSION_ID, id(), ChatControl.ARG_APPROVAL_MODE, ApprovalMode.MANUAL.name()));
 
-		assertEquals(ApprovalMode.MANUAL, _window.getApprovalMode());
+		assertEquals(ApprovalMode.MANUAL, _runtime.chatState(anna).approvalMode());
 		assertEquals(ApprovalMode.MANUAL, modeANewWindowOpens());
 	}
 
 	// --- Fixture ---
 
-	private void ranATurn(TaskProgressTracker window, ApprovalMode mode) {
-		window.setActiveSessionId(id(), anna);
+	private void ranATurn(ApprovalMode mode) {
 		// What a send naming the mode does (ApprovalChoice.applyToChat): the window's copy and the
 		// stored chat take it.
-		window.setApprovalMode(mode);
+		_runtime.chatState(anna).setApprovalMode(mode);
 		ChatHistoryService.setApprovalMode(_chat, mode);
-		window.getSessionManager().persistActiveSession();
+		_runtime.persistSettings(anna);
 		HistoryUtils.updateSessionRevision();
 	}
 
 	private ApprovalMode modeANewWindowOpens() {
 		HistoryUtils.updateSessionRevision();
-		TaskProgressTracker fresh = new TaskProgressTracker();
-		fresh.setActiveSessionId(id(), anna);
-		return fresh.getApprovalMode();
+		return AgentExecutionStore.approvalModeOf((AgentSession) _chat);
 	}
 
 	/** The status the switch to the given mode of the test's chat, turned by the given account, got. */
@@ -279,9 +265,9 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 			.get(ChatStatusReply.STATUS__PROP);
 	}
 
-	private Listening listen(TaskProgressTracker tracker, Person account) {
-		Listening handler = new Listening(tracker, account);
-		Observers.register(handler);
+	private Listening listen(ConversationRuntime runtime, Person account) {
+		Listening handler = new Listening(account);
+		Observers.register(runtime, handler);
 		_handlers.add(handler);
 		return handler;
 	}
@@ -297,20 +283,14 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 	/** A chat UI of another window, recording the modes it is told. */
 	private static final class Listening implements ChatEventHandler {
 
-		private final TaskProgressTracker _tracker;
+
 
 		private final Person _account;
 
 		final List<ApprovalMode> _modes = new ArrayList<>();
 
-		Listening(TaskProgressTracker tracker, Person account) {
-			_tracker = tracker;
+		Listening(Person account) {
 			_account = account;
-		}
-
-		@Override
-		public TaskProgressTracker getTracker() {
-			return _tracker;
 		}
 
 		@Override

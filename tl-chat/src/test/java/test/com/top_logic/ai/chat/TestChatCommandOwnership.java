@@ -148,7 +148,7 @@ public class TestChatCommandOwnership extends BasicTestCase {
 	 * it in a window nobody is signed in to.
 	 */
 	private String command(Person caller, String name, Map<String, Object> arguments) throws Exception {
-		ChatCommandDriver driver = new ChatCommandDriver("ownershipWindow", "ownership-" + getName());
+		ChatCommandDriver driver = new ChatCommandDriver("ownershipWindow");
 		ChatConversationControl conversation = driver.conversation(caller == null ? ben : caller);
 		try {
 			driver.actAs(caller);

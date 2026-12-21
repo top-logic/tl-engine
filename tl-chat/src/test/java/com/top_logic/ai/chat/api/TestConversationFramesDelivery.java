@@ -26,7 +26,9 @@ import com.top_logic.ai.chat.api.messages.SignInDto;
 import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatThreads;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ChatRuns;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.thread.ThreadContext;
@@ -58,7 +60,7 @@ public class TestConversationFramesDelivery extends TestCase {
 	/** Generous enough for the handler's 50ms flush cycle on a loaded machine. */
 	private static final long FLUSH_TIMEOUT_MS = 5000;
 
-	private TaskProgressTracker _tracker;
+	private ConversationRuntime _runtime;
 
 	private StringWriter _wire;
 
@@ -69,15 +71,15 @@ public class TestConversationFramesDelivery extends TestCase {
 
 	@Override
 	protected void setUp() {
-		_tracker = new TaskProgressTracker();
+		_runtime = ConversationRuntimes.detached();
 		_wire = new StringWriter();
-		_handler = newHandler(_tracker, Locale.ENGLISH);
+		_handler = newHandler(_runtime, Locale.ENGLISH);
 		_handler.start();
 	}
 
 	/** An encoder that writes its batches into {@link #_patches} and {@link #_wire}. */
-	private ConversationFrames newHandler(TaskProgressTracker tracker, Locale locale) {
-		return new ConversationFrames(tracker, null, locale, null, frames -> {
+	private ConversationFrames newHandler(ConversationRuntime runtime, Locale locale) {
+		return new ConversationFrames(runtime, null, locale, null, frames -> {
 			String patch = "{\"frames\":[" + String.join(",", frames) + "]}";
 			synchronized (_patches) {
 				_patches.add(patch);
@@ -95,13 +97,13 @@ public class TestConversationFramesDelivery extends TestCase {
 	}
 
 	/**
-	 * A started encoder is the one {@link ChatProcessor} resolves for its tracker, and the events
+	 * A started encoder is one {@link ChatProcessor} resolves for its conversation, and the events
 	 * routed to it that way - streaming text, a tool call, an approval, the run lifecycle - reach
 	 * the wire as frames, in their order.
 	 */
 	public void testAgentEventsReachTheWire() throws InterruptedException {
-		ChatEventHandler resolved = Observers.find(_tracker);
-		assertSame("ChatProcessor must resolve the started encoder for its tracker.",
+		ChatEventHandler resolved = Observers.find(_runtime);
+		assertSame("ChatProcessor must resolve the started encoder for its conversation.",
 			_handler, resolved);
 
 		for (AgentEvent event : List.of(
@@ -133,7 +135,7 @@ public class TestConversationFramesDelivery extends TestCase {
 	 * recognizes one it shows already, its number, its message and the mark.
 	 */
 	public void testRunStartedCarriesTheTurn() throws InterruptedException {
-		Observers.find(_tracker).onRunStarted(
+		Observers.find(_runtime).onRunStarted(
 			new AgentEvent.RunStarted("run1", 0, Instant.now(), "claude-opus-5"),
 			new ChatEventHandler.AnsweredTurn("turn-7", "Other", 2, true, true));
 
@@ -148,7 +150,7 @@ public class TestConversationFramesDelivery extends TestCase {
 
 	/** The end-of-run notification reaches the wire. */
 	public void testMessageCompleteReachesTheWire() throws InterruptedException {
-		Observers.find(_tracker).sendMessageComplete(MessageCompleteEvent.create()
+		Observers.find(_runtime).sendMessageComplete(MessageCompleteEvent.create()
 			.setContentHtml("<p>done</p>")
 			.setContentText("done"));
 
@@ -165,7 +167,7 @@ public class TestConversationFramesDelivery extends TestCase {
 	 * </p>
 	 */
 	public void testMessageCompleteDoesNotOvertakeTheDeltas() throws InterruptedException {
-		ChatEventHandler resolved = Observers.find(_tracker);
+		ChatEventHandler resolved = Observers.find(_runtime);
 		resolved.onEvent(new AgentEvent.TextDelta("run1", 1, Instant.now(), "Die Hauptstadt ist"));
 		resolved.onEvent(new AgentEvent.TextDelta("run1", 1, Instant.now(), " L"));
 		resolved.sendMessageComplete(MessageCompleteEvent.create()
@@ -177,7 +179,7 @@ public class TestConversationFramesDelivery extends TestCase {
 
 	/** A provider error keeps its place in the stream too. */
 	public void testProviderErrorKeepsItsPlace() throws InterruptedException {
-		ChatEventHandler resolved = Observers.find(_tracker);
+		ChatEventHandler resolved = Observers.find(_runtime);
 		resolved.onEvent(new AgentEvent.TextDelta("run1", 1, Instant.now(), "Teil"));
 		resolved.sendProviderError(ProviderErrorEvent.create()
 			.setKind("OVERLOADED")
@@ -195,7 +197,7 @@ public class TestConversationFramesDelivery extends TestCase {
 			.fill("mistral-medium-latest", "mistral", ResKey.text("tl_mistral_api_key"));
 		AgentEvent.ProviderError error = new AgentEvent.ProviderError("run1", 1, Instant.now(),
 			ProviderException.Kind.NO_CREDENTIALS.name(), "logged text", reason);
-		ChatEventHandler resolved = Observers.find(_tracker);
+		ChatEventHandler resolved = Observers.find(_runtime);
 		ThreadContext.inSystemContext(TestConversationFramesDelivery.class, () -> {
 			ThreadContextManager.getSubSession().setCurrentLocale(Locale.GERMAN);
 			resolved.onEvent(error);
@@ -226,12 +228,13 @@ public class TestConversationFramesDelivery extends TestCase {
 		assertFalse("A thread without a user must not read German, or this test proves nothing.",
 			"Veranstaltungen".equals(Resources.getInstance().getString(service)));
 
-		TaskProgressTracker tracker = new TaskProgressTracker();
+		ConversationRuntime runtime = ConversationRuntimes.detached();
 		UserInteractionStore store = new UserInteractionStore();
 		ChatProcessor.AIProcessingState run = new ChatProcessor.AIProcessingState();
+		run.setCurrentTaskId("run1");
 		run.setUserInteractionStore(store);
-		tracker.addProcessingState("run1", run);
-		ConversationFrames window = newHandler(tracker, Locale.GERMAN);
+		ChatRuns.add(runtime, run);
+		ConversationFrames window = newHandler(runtime, Locale.GERMAN);
 		window.start();
 		try {
 			store.createSignInRequest(
@@ -281,8 +284,8 @@ public class TestConversationFramesDelivery extends TestCase {
 		_handler.stop();
 		int written = _wire.toString().length();
 
-		assertNull("A stopped handler must not be resolved for its tracker.",
-			Observers.find(_tracker));
+		assertNull("A stopped handler must not be resolved for its conversation.",
+			Observers.find(_runtime));
 		_handler.sendMessageComplete(MessageCompleteEvent.create().setContentText("late"));
 		Thread.sleep(3 * 50);
 		assertEquals("A stopped handler must not write to its window any more.",

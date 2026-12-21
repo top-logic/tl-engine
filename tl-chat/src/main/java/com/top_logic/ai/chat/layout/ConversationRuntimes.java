@@ -10,6 +10,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.tool.api.AICategory;
@@ -21,6 +22,7 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.TLObject;
 
 /**
  * The {@link ConversationRuntime}s of the process, one per stored conversation in use.
@@ -83,6 +85,9 @@ public class ConversationRuntimes extends ConfiguredManagedClass<ConversationRun
 	 * service is not started. Guarded by <code>this</code>.
 	 */
 	private Map<String, ConversationRuntime> _runtimes;
+
+	/** The runtimes of the transient sessions in use, by identity of the session object. */
+	private final Map<TLObject, ConversationRuntime> _transient = new WeakHashMap<>();
 
 	/**
 	 * Creates a {@link ConversationRuntimes} from configuration.
@@ -166,6 +171,55 @@ public class ConversationRuntimes extends ConfiguredManagedClass<ConversationRun
 	}
 
 	/**
+	 * The runtime of the conversation the given session is, created on first use.
+	 *
+	 * <p>
+	 * A stored session is found by its id ({@link #of(String)}). A {@link TLObject#tTransient()
+	 * transient} one - a new conversation that its first message stores - has a runtime of its own as
+	 * long as the session object is in use: every view element showing that object shows the same
+	 * conversation, with its drafts and settings.
+	 * </p>
+	 *
+	 * <p>
+	 * Asks nothing about the caller's rights, like {@link #of(String)}.
+	 * </p>
+	 *
+	 * @param session
+	 *        The session; <code>null</code> gives <code>null</code>.
+	 */
+	public static ConversationRuntime of(TLObject session) {
+		if (session == null) {
+			return null;
+		}
+		if (session.tTransient()) {
+			return getInstance().transientRuntime(session);
+		}
+		return of(session.tHandle().getObjectName().toExternalForm());
+	}
+
+	/**
+	 * Hands what the runtime of a new conversation holds to the stored session its first message
+	 * created: the drafts and files of every account and the settings of the conversation.
+	 *
+	 * <p>
+	 * The transient session keeps its runtime, now empty, as long as it is in use.
+	 * </p>
+	 *
+	 * @param draft
+	 *        The runtime of the transient session.
+	 * @param stored
+	 *        The runtime of the stored session.
+	 * @param account
+	 *        The account whose first message stored the session.
+	 */
+	public static void promote(ConversationRuntime draft, ConversationRuntime stored, Person account) {
+		if (draft == null || stored == null || draft == stored) {
+			return;
+		}
+		draft.handOverTo(stored, account);
+	}
+
+	/**
 	 * Drops the runtime of a conversation that was deleted.
 	 *
 	 * @param sessionId
@@ -211,6 +265,12 @@ public class ConversationRuntimes extends ConfiguredManagedClass<ConversationRun
 			runtime.close();
 		}
 		return result;
+	}
+
+	private ConversationRuntime transientRuntime(TLObject session) {
+		synchronized (_transient) {
+			return _transient.computeIfAbsent(session, key -> new ConversationRuntime(null));
+		}
 	}
 
 	private synchronized ConversationRuntime existing(String sessionId) {

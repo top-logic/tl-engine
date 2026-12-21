@@ -19,8 +19,10 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.messages.AttachmentUploadReply;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
+import com.top_logic.ai.chat.api.messages.ConversationSnapshot;
 import com.top_logic.ai.chat.api.messages.DraftAttachmentDto;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -37,9 +39,16 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.model.ModelService;
 
 /**
- * What the chat controls hold for the message being written, before it is sent: the files attached
- * to it ({@link ChatControl#handleUpload}, {@link ChatControl#CMD_REMOVE_ATTACHMENT}) and what the
- * page states about the situation ({@link ChatViewBinding#facts()}).
+ * What the chat controls hold for the message being written, before it is sent: its text
+ * ({@link ChatControl#CMD_SET_DRAFT}), the files attached to it ({@link ChatControl#handleUpload},
+ * {@link ChatControl#CMD_REMOVE_ATTACHMENT}) and what the page states about the situation
+ * ({@link ChatWindowOffers#facts()}).
+ *
+ * <p>
+ * Text and files belong to the conversation and the account ({@link ConversationRuntime#draft(Person)},
+ * {@link ConversationRuntime#attachments(Person)}), not to the control that shows them: a control
+ * built again on the same conversation shows them, another account sees its own.
+ * </p>
  */
 public class TestChatDraftCommands extends BasicTestCase {
 
@@ -55,7 +64,7 @@ public class TestChatDraftCommands extends BasicTestCase {
 		if (anna == null) {
 			anna = TestPerson.createPerson("anna-writing-a-message");
 		}
-		_driver = new ChatCommandDriver("draftWindow", "draft-" + getName());
+		_driver = new ChatCommandDriver("draftWindow");
 	}
 
 	@Override
@@ -71,7 +80,7 @@ public class TestChatDraftCommands extends BasicTestCase {
 			Map<String, Object> reply = _driver.upload(conversation, "bild.png", "image/png", PNG);
 
 			assertEquals("Nothing was refused: " + reply, List.of(), reply.get(AttachmentUploadReply.REASON__PROP));
-			List<?> shown = shown(conversation, ChatViewBinding.NEW_CONVERSATION);
+			List<?> shown = shown(conversation);
 			assertEquals(1, shown.size());
 			DraftAttachmentDto file = (DraftAttachmentDto) shown.get(0);
 			assertEquals("bild.png", file.getFileName());
@@ -161,7 +170,7 @@ public class TestChatDraftCommands extends BasicTestCase {
 			_driver.command(conversation, ChatControl.CMD_REMOVE_ATTACHMENT,
 				Map.of(ChatControl.ARG_ATTACHMENT_ID, first));
 
-			List<?> shown = shown(conversation, ChatViewBinding.NEW_CONVERSATION);
+			List<?> shown = shown(conversation);
 			assertEquals(1, shown.size());
 			assertEquals("zwei.png", ((DraftAttachmentDto) shown.get(0)).getFileName());
 		} finally {
@@ -178,7 +187,7 @@ public class TestChatDraftCommands extends BasicTestCase {
 
 			assertEquals(ChatControl.STATUS_ERROR, reply.get(ChatSendReply.STATUS__PROP));
 			assertNull(reply.get(ChatSendReply.SESSION_ID__PROP));
-			assertNull(ChatCommandDriver.tracker(conversation).getActiveSessionId());
+			assertNull(ChatCommandDriver.shownSessionId(conversation));
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -191,7 +200,7 @@ public class TestChatDraftCommands extends BasicTestCase {
 	public void testTheFactsAreThePagesWhileItIsDisplayed() throws Exception {
 		ChatCommandDriver.Conversation conversation = _driver.conversation(anna,
 			"<context><fact name='Application' stable='true'><value>\"Demo\"</value></fact></context>");
-		ChatViewBinding binding = conversation.binding();
+		ChatWindowOffers binding = conversation.offers();
 		try {
 			assertEquals(List.of(new EnvironmentFact("Application", "Demo", true)), binding.facts());
 			assertNull("The browser is not handed the facts to carry back.", conversation.state("contextFacts"));
@@ -212,7 +221,7 @@ public class TestChatDraftCommands extends BasicTestCase {
 			+ "<fact name='Application' stable='true'><value>\"Demo\"</value></fact>"
 			+ "</context>");
 		try {
-			assertEquals(List.of(new EnvironmentFact("Application", "Demo", true)), conversation.binding().facts());
+			assertEquals(List.of(new EnvironmentFact("Application", "Demo", true)), conversation.offers().facts());
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -239,24 +248,125 @@ public class TestChatDraftCommands extends BasicTestCase {
 				+ "<context><fact name='Application' stable='true'><value>\"Demo\"</value></fact></context>");
 		try {
 			assertEquals("Precondition: the selection is a fact while it can be read.", 2,
-				conversation.binding().facts().size());
+				conversation.offers().facts().size());
 
 			broken.set(true);
 
-			assertEquals(List.of(new EnvironmentFact("Application", "Demo", true)), conversation.binding().facts());
+			assertEquals(List.of(new EnvironmentFact("Application", "Demo", true)), conversation.offers().facts());
+		} finally {
+			conversation.cleanupTree();
+		}
+	}
+
+	/** The text the {@code setDraft} command reports is the account's unsent text of the conversation. */
+	public void testTheCommandStoresTheText() throws Exception {
+		ChatCommandDriver.Conversation conversation = _driver.conversation(anna);
+		try {
+			_driver.command(conversation, ChatControl.CMD_SET_DRAFT, Map.of(ChatControl.ARG_TEXT, "Halb geschrieben"));
+
+			assertEquals("Halb geschrieben", ChatCommandDriver.runtime(conversation).draft(anna));
+			assertEquals("Halb geschrieben", conversation.snapshot().getDraft());
 		} finally {
 			conversation.cleanupTree();
 		}
 	}
 
 	/**
-	 * The files the state of the given control shows for the given chat session, an empty list for
-	 * a session without files.
+	 * A text reported for another conversation than the one the control shows now - a report that
+	 * crossed a switch of the conversation - is ignored; one naming the conversation shown is stored.
 	 */
-	static List<?> shown(ChatCommandDriver.Conversation conversation, String sessionId) {
-		Map<?, ?> all = (Map<?, ?>) conversation.state(ChatControl.STATE_DRAFT_ATTACHMENTS);
-		List<?> files = (List<?>) all.get(sessionId);
-		return files == null ? List.of() : files;
+	public void testATextForAnotherConversationIsIgnored() throws Exception {
+		ChatCommandDriver.Conversation conversation = _driver.conversation(anna);
+		try {
+			ConversationRuntime runtime = ChatCommandDriver.runtime(conversation);
+			_driver.command(conversation, ChatControl.CMD_SET_DRAFT,
+				Map.of(ChatControl.ARG_TEXT, "Für den Chat davor", ChatControl.ARG_KEY, "transient:another"));
+			assertEquals("", runtime.draft(anna));
+
+			_driver.command(conversation, ChatControl.CMD_SET_DRAFT,
+				Map.of(ChatControl.ARG_TEXT, "Für diesen Chat", ChatControl.ARG_KEY, runtime.key()));
+			assertEquals("Für diesen Chat", runtime.draft(anna));
+		} finally {
+			conversation.cleanupTree();
+		}
+	}
+
+	/**
+	 * A control built again on the same conversation - a view switch, a login, a page that builds
+	 * its tree anew - shows the unsent text and the attached files of the account.
+	 */
+	public void testARebuiltControlGetsTextAndFilesBack() throws Exception {
+		ChatCommandDriver.Conversation first = _driver.window(anna);
+		_driver.command(first, ChatControl.CMD_SET_DRAFT, Map.of(ChatControl.ARG_TEXT, "Bitte prüfen"));
+		_driver.upload(first, "bild.png", "image/png", PNG);
+		first.cleanupTree();
+
+		ChatCommandDriver.Conversation again = _driver.window(anna);
+		try {
+			assertNotSame(first, again);
+			ConversationSnapshot snapshot = again.snapshot();
+			assertEquals("Bitte prüfen", snapshot.getDraft());
+			assertEquals(1, snapshot.getDraftAttachments().size());
+			assertEquals("bild.png", snapshot.getDraftAttachments().get(0).getFileName());
+		} finally {
+			again.cleanupTree();
+		}
+	}
+
+	/** The same conversation keeps the unsent text of each account apart. */
+	public void testEveryAccountHasItsOwnText() throws Exception {
+		Person ben = TestPerson.createPerson("ben-writing-another-message");
+		ChatCommandDriver.Conversation annas = _driver.window(anna);
+		_driver.command(annas, ChatControl.CMD_SET_DRAFT, Map.of(ChatControl.ARG_TEXT, "Annas Entwurf"));
+		annas.cleanupTree();
+
+		ChatCommandDriver.Conversation bens = _driver.window(ben);
+		try {
+			assertSame("Both show one conversation.", ChatCommandDriver.runtime(annas),
+				ChatCommandDriver.runtime(bens));
+			assertEquals("", bens.snapshot().getDraft());
+
+			_driver.command(bens, ChatControl.CMD_SET_DRAFT, Map.of(ChatControl.ARG_TEXT, "Bens Entwurf"));
+
+			assertEquals("Bens Entwurf", bens.snapshot().getDraft());
+			assertEquals("Annas Entwurf", ChatCommandDriver.runtime(bens).draft(anna));
+		} finally {
+			bens.cleanupTree();
+		}
+	}
+
+	/**
+	 * A control that is taken off the screen and displayed again - a tab switched away from and
+	 * back - shows the unsent text and the files it had, and writes its conversation state anew,
+	 * because what the browser kept of it may be older.
+	 */
+	public void testARemountedControlGetsTextAndFilesBack() throws Exception {
+		ChatCommandDriver.Conversation conversation = _driver.window(anna);
+		try {
+			_driver.command(conversation, ChatControl.CMD_SET_DRAFT, Map.of(ChatControl.ARG_TEXT, "Noch offen"));
+			_driver.upload(conversation, "bericht.pdf", "application/pdf", PNG);
+			conversation.clearWritten();
+
+			_driver.inWindow(() -> {
+				conversation.detach();
+				conversation.attach();
+				return null;
+			});
+
+			assertEquals("The remount writes the conversation state.", 1,
+				conversation.written(ChatControl.STATE_CONVERSATION).size());
+			ConversationSnapshot snapshot = conversation.snapshot();
+			assertEquals("Noch offen", snapshot.getDraft());
+			assertEquals(1, snapshot.getDraftAttachments().size());
+			assertEquals("bericht.pdf", snapshot.getDraftAttachments().get(0).getFileName());
+		} finally {
+			conversation.cleanupTree();
+		}
+	}
+
+	/** The files the full state of the given control shows for the conversation it shows. */
+	static List<?> shown(ChatCommandDriver.Conversation conversation) {
+		return conversation.snapshot().getDraftAttachments();
 	}
 
 	/** The model, a login and the services a chat control reads. */

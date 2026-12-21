@@ -11,12 +11,12 @@ import {
   DOCK_HEIGHT,
   DOCK_SAVED_HEIGHT,
   DOCK_SAVED_WIDTH,
+  DOCK_SHOWN_OUTSIDE,
   DOCK_WIDTH,
   launcherMark,
   readDockState,
   TLChatDock,
 } from './chat-dock'
-import { chatStore, type ChatBootstrap } from './chat-store'
 
 afterEach(() => resetTLBridge())
 
@@ -26,7 +26,7 @@ const CHAT = { controlId: 'c2', module: 'TLStack', state: {} }
 /** The state a `<chat-dock/>` control writes. */
 function dockState(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    chatId: 'dock-test',
+    controlId: 'dock-test',
     authenticated: true,
     language: 'en',
     icon: 'css:bi bi-stars',
@@ -41,26 +41,8 @@ function dockState(overrides: Record<string, unknown> = {}): Record<string, unkn
 function render(state: Record<string, unknown>): string {
   setTLState(state)
   return renderToStaticMarkup(
-    React.createElement(TLChatDock, { controlId: state.chatId as string, state }),
+    React.createElement(TLChatDock, { controlId: state.controlId as string, state }),
   )
-}
-
-/**
- * A store of another element of the given chat - the page's conversation, say -, through which a
- * test tells what that element does.
- */
-function seedChat(chatId: string, boot: Partial<ChatBootstrap> = {}) {
-  const store = chatStore(chatId, {
-    authenticated: true,
-    userName: 'User',
-    welcomeName: '',
-    language: 'en',
-    traceMode: 'summary',
-    autoApprove: false,
-    ...boot,
-  })
-  const release = store.subscribe(() => undefined)
-  return { store, release }
 }
 
 describe('readDockState', () => {
@@ -69,6 +51,7 @@ describe('readDockState', () => {
       icon: 'css:bi bi-stars',
       label: 'Albert',
       open: false,
+      shownOutside: false,
       badge: null,
       width: null,
       height: null,
@@ -83,6 +66,11 @@ describe('readDockState', () => {
     expect(read.width).toBe('60%')
     expect(read.height).toBe('600px')
     expect(read.saved).toEqual({ width: 900, height: 500 })
+  })
+
+  it('takes from the server whether a page shows the conversation of the dock', () => {
+    expect(readDockState({ [DOCK_SHOWN_OUTSIDE]: true }).shownOutside).toBe(true)
+    expect(readDockState({ [DOCK_SHOWN_OUTSIDE]: false }).shownOutside).toBe(false)
   })
 
   it('takes the panel state from dockOpen', () => {
@@ -103,6 +91,7 @@ describe('readDockState', () => {
       icon: '',
       label: '',
       open: false,
+      shownOutside: false,
       badge: null,
       width: null,
       height: null,
@@ -166,8 +155,8 @@ describe('the rendered dock', () => {
    *
    * The conversation's event stream and its transcript live in the elements inside the panel, and
    * the store drops a chat when its last element leaves - so a dock that unmounted its panel would
-   * hand the user a new, empty chat on every open. That the content is then mounted inside it, from
-   * the second commit on, is what `chat-dock-mount.test.tsx` shows in a live DOM.
+   * hand the user a new, empty chat on every open. That the content is then mounted inside it is
+   * what `chat-dock-mount.test.tsx` shows in a live DOM.
    */
   it('keeps the panel mounted and hides it while the dock is closed', () => {
     const html = render(dockState())
@@ -179,13 +168,13 @@ describe('the rendered dock', () => {
     expect(html).toMatch(/^<div id="dock-test" class="tl-chat-dock appDock"/)
   })
 
-  /** On the first commit the dock cannot know yet whether the page shows its conversation. */
-  it('mounts nothing of its content on the first commit', () => {
-    expect(render(dockState({ chatId: 'dock-first-commit' }))).not.toContain('data-module')
+  /** Whether the page shows its conversation is the server's state, known with the first render. */
+  it('mounts its content with the first render', () => {
+    expect(render(dockState({ controlId: 'dock-first-commit' }))).toContain('data-module="TLStack"')
   })
 
   it('shows the panel and the close wording while the dock is open', () => {
-    const html = render(dockState({ dockOpen: true, chatId: 'dock-open' }))
+    const html = render(dockState({ dockOpen: true, controlId: 'dock-open' }))
     expect(html).toContain('class="tl-chat-dock is-open"')
     expect(html).toContain('aria-expanded="true"')
     expect(html).toContain('aria-label="Close Albert"')
@@ -193,7 +182,7 @@ describe('the rendered dock', () => {
   })
 
   it('names the assistant itself when the application configured no label', () => {
-    expect(render(dockState({ label: '', chatId: 'dock-unnamed' }))).toContain(
+    expect(render(dockState({ label: '', controlId: 'dock-unnamed' }))).toContain(
       'aria-label="Open Assistant"',
     )
   })
@@ -201,49 +190,42 @@ describe('the rendered dock', () => {
   /** The badge the server sends stands on the launcher of a closed dock, not beside the open panel. */
   it('shows the badge of the server on the launcher of a closed dock', () => {
     const badge = { content: '4', label: 'New' }
-    const html = render(dockState({ chatId: 'dock-badge', [DOCK_BADGE]: badge }))
+    const html = render(dockState({ controlId: 'dock-badge', [DOCK_BADGE]: badge }))
     expect(html).toContain('aria-label="Open Albert, New: 4"')
     expect(html).toContain('<tl-badge data-content="4" data-label="New" data-alone="true"></tl-badge>')
 
-    const open = render(dockState({ chatId: 'dock-badge', [DOCK_BADGE]: badge, dockOpen: true }))
+    const open = render(dockState({ controlId: 'dock-badge', [DOCK_BADGE]: badge, dockOpen: true }))
     expect(open).not.toContain('tl-badge')
-    expect(render(dockState({ chatId: 'dock-badge' }))).not.toContain('tl-badge')
+    expect(render(dockState({ controlId: 'dock-badge' }))).not.toContain('tl-badge')
   })
 
   /** A launcher onto a chat the servlet refuses every call of is an invitation to a dead end. */
   it('offers nothing at all in a session that is not signed in', () => {
-    const html = render(dockState({ authenticated: false, chatId: 'dock-signed-out' }))
+    const html = render(dockState({ authenticated: false, controlId: 'dock-signed-out' }))
     expect(html).toContain('is-stood-down')
     expect(html).not.toContain('data-module')
     expect(html).not.toContain('<button')
   })
 
   /**
-   * The other case where a dock must not appear: the page is showing this very conversation.
-   *
-   * Two views of one conversation give its draft channel two composers. The content is unmounted
-   * rather than hidden, so the conversation inside the dock stops competing with the page's.
+   * The other case where a dock must not appear: the page is showing this very conversation, as the
+   * server says. The content is unmounted rather than hidden, so the conversation inside the dock
+   * stops offering anything beside the page's.
    */
-  it('stands down entirely while a page shows its conversation', () => {
-    const { store, release } = seedChat('dock-stand-down')
-    const onPage = store.actions.registerConversation(false)
-
-    const html = render(dockState({ chatId: 'dock-stand-down' }))
+  it('stands down entirely while the server says a page shows its conversation', () => {
+    const html = render(dockState({ controlId: 'dock-stand-down', [DOCK_SHOWN_OUTSIDE]: true }))
     expect(html).toContain('is-stood-down')
     expect(html).not.toContain('<button')
     expect(html).not.toContain('data-module')
 
     // The page's conversation goes away (the user navigated): the dock comes back with it.
-    onPage()
-    const back = render(dockState({ chatId: 'dock-stand-down' }))
+    const back = render(dockState({ controlId: 'dock-stand-down', [DOCK_SHOWN_OUTSIDE]: false }))
     expect(back).not.toContain('is-stood-down')
-
-    release()
   })
 
   /** The dock is a frame; a dock with nothing in it is a configuration, not a crash. */
   it('renders an empty panel when nothing is configured inside', () => {
-    const html = render(dockState({ content: undefined, chatId: 'dock-empty' }))
+    const html = render(dockState({ content: undefined, controlId: 'dock-empty' }))
     expect(html).toContain('class="tl-chat-dock__body"')
     expect(html).not.toContain('data-module')
   })

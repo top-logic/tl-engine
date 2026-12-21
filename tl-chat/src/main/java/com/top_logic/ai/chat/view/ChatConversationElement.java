@@ -74,9 +74,10 @@ import com.top_logic.ai.core.tools.parameters.DeclaredParameters;
  * Merges what used to be the separate {@code <chat-thread/>} and {@code <chat-composer/>} elements.
  * Transcript and input almost always sit together, so they are one placeable box; a session list (a
  * {@code <data-list>} of {@code AgentSession}s) and a rail ({@code <side-rail>}) stay separate
- * because those genuinely want independent placement. Several chat elements on one page join the
- * same conversation through {@code chat-id}. The {@code input} channel carries the open
- * {@code AgentSession}; the optional {@code busy} channel is written {@code true} while the agent
+ * because those genuinely want independent placement. The {@code input} channel carries the open
+ * {@code AgentSession}: every chat element whose {@code input} is the same channel shows the same
+ * conversation, and a command that writes the channel - or shows a conversation with
+ * {@code <show-object/>} - opens it there. The optional {@code busy} channel is written {@code true} while the agent
  * works, so a host can disable its own commands.
  * </p>
  *
@@ -106,12 +107,12 @@ import com.top_logic.ai.core.tools.parameters.DeclaredParameters;
  * </p>
  *
  * <p>
- * Three more carry the composer's unsent text: {@code draft} is the text itself, two-way;
- * {@code reference} turns a written model object into one atomic reference token inside it; and
- * {@code quote} does the same for a passage <em>of</em> an object, which only the viewer that showed
- * it can name. Together they are what lets a button anywhere on the page put a question into the
- * chat without a line of code - an {@code <execute-script>} that builds the sentence or the passage
- * and a {@code <write-channel>} that writes it.
+ * The composer's unsent text belongs to the conversation and the account, on the server: every
+ * place of the account that shows the conversation shows it, also after a reload. A command puts a
+ * question into a chat with {@code chatNew(subject, text)}, whose text stands unsent in the new
+ * chat's composer, and shows the chat. Two channels put tokens into the text: {@code reference}
+ * turns a written model object into one atomic reference token, and {@code quote} does the same for
+ * a passage <em>of</em> an object, which only the viewer that showed it can name.
  * </p>
  */
 public class ChatConversationElement implements UIElement {
@@ -150,13 +151,6 @@ public class ChatConversationElement implements UIElement {
 	/** Configuration for {@link ChatConversationElement}. */
 	@TagName("chat-conversation")
 	public interface Config extends UIElement.Config {
-
-		/**
-		 * Configuration property name for {@link #getChatId()}.
-		 *
-		 * @see #getChatId()
-		 */
-		String CHAT_ID = "chat-id";
 
 		/**
 		 * Configuration property name for {@link #getInput()}.
@@ -241,13 +235,6 @@ public class ChatConversationElement implements UIElement {
 		 * @see #getAgentCommands()
 		 */
 		String AGENT_COMMANDS = "agent-commands";
-
-		/**
-		 * Configuration property name for {@link #getDraft()}.
-		 *
-		 * @see #getDraft()
-		 */
-		String DRAFT = "draft";
 
 		/**
 		 * Configuration property name for {@link #getReference()}.
@@ -402,20 +389,6 @@ public class ChatConversationElement implements UIElement {
 		@Override
 		@Hidden
 		String getPersonalizationKey();
-
-		/**
-		 * Which conversation this element shows, when it must not be the one the enclosing
-		 * {@code <chat>} names.
-		 *
-		 * Leave it empty: an element inside a {@code <chat>} shows that chat, and an element outside
-		 * every {@code <chat>} shows {@code default}, so the pieces of one page find each other
-		 * without being told. Set it only to break out of the enclosing chat, e.g. for a second
-		 * conversation beside the first.
-		 */
-		@Name(CHAT_ID)
-		@Label("Chat id")
-		@Nullable
-		String getChatId();
 
 		/**
 		 * Channel holding the open {@code AgentSession}. The conversation shows the chat the channel
@@ -801,27 +774,6 @@ public class ChatConversationElement implements UIElement {
 		List<PolymorphicConfiguration<? extends ViewCommand>> getCommands();
 
 		/**
-		 * Optional two-way channel holding the text standing in the composer, unsent.
-		 *
-		 * <p>
-		 * The composer reports what the user has typed - when they pause, when the field loses the
-		 * focus, and just before a send - and follows a write from outside: the written text replaces
-		 * the draft, the composer takes the focus and the caret goes to the end. The user still
-		 * presses send, so a host that writes a question can be read before it goes.
-		 * </p>
-		 *
-		 * <p>
-		 * An empty write clears the draft; {@code null} says nothing and leaves the composer alone,
-		 * which is what an unwritten channel holds.
-		 * </p>
-		 */
-		@Name(DRAFT)
-		@Label("Draft")
-		@Format(ChannelRefFormat.class)
-		@Nullable
-		ChannelRef getDraft();
-
-		/**
 		 * Optional input channel: a model object written to it becomes one atomic reference token in
 		 * the draft, exactly as picking it from the {@code @} menu would.
 		 *
@@ -829,13 +781,12 @@ public class ChatConversationElement implements UIElement {
 		 * The token carries the object's label and its stable id, and the quoted text a nested
 		 * {@code <mention>}'s {@code text} expression computes - without a {@code <mention>} the label
 		 * is the quoted text as well, because the element has nothing else to say about the object.
-		 * The token lands at the caret, so a host can write a sentence to {@link #getDraft() draft}
-		 * and a reference into it.
+		 * The token lands at the caret, in the text the user is writing.
 		 * </p>
 		 *
 		 * <p>
-		 * This channel is read, never written: the composer does not report its tokens back, because
-		 * the draft they sit in is what {@link #getDraft() draft} already carries.
+		 * This channel is read, never written: the tokens are part of the unsent text of the
+		 * conversation.
 		 * </p>
 		 */
 		@Name(REFERENCE)
@@ -1089,8 +1040,8 @@ public class ChatConversationElement implements UIElement {
 		 *
 		 * <p>
 		 * A click fills the composer; it does not send. The user reads the sentence and presses
-		 * send - the same rule {@link #getDraft() draft}, {@link #getReference() reference} and
-		 * {@link #getQuote() quote} follow, and the reason a card may put a long, precise question
+		 * send - the same rule {@link #getReference() reference}, {@link #getQuote() quote} and a
+		 * text given to {@code chatNew} follow, and the reason a card may put a long, precise question
 		 * there that nobody would type.
 		 * </p>
 		 *
@@ -1607,9 +1558,8 @@ public class ChatConversationElement implements UIElement {
 	 * </p>
 	 *
 	 * <p>
-	 * Clicking one writes the evaluated text into the composer, exactly as a host writing the
-	 * {@link Config#getDraft() draft} channel does, and the composer reports it back onto that
-	 * channel. Nothing is sent.
+	 * Clicking one writes the evaluated text into the composer, which is then the unsent text of the
+	 * conversation. Nothing is sent.
 	 * </p>
 	 */
 	@TagName("prompts")

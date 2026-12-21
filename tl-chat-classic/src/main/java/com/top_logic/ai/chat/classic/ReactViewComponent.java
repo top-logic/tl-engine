@@ -119,7 +119,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 
 		/**
 		 * What connects channels of the {@link #getView() view} with state of the window outside of
-		 * the view, e.g. {@code <follow-chat>}.
+		 * the view, e.g. {@code <model-channel>}.
 		 *
 		 * <p>
 		 * A binding is in effect from the first display of the view on, also while the component is
@@ -315,7 +315,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 
 		// The channels of the view exist now. Disposed with the tree, whoever disposes it.
 		for (ViewBinding binding : _viewBindings) {
-			root.addCleanupAction(binding.bind(contentContext.get())::dispose);
+			root.addCleanupAction(binding.bind(this, contentContext.get())::dispose);
 		}
 		return root;
 	}

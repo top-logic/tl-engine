@@ -57,6 +57,7 @@ import com.top_logic.ai.chat.api.messages.ChatStatusReply;
 import com.top_logic.ai.chat.api.messages.SignInStartReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
+import com.top_logic.ai.chat.layout.ChatRuns;
 import com.top_logic.ai.chat.layout.ChatWindowsInteractionListener;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
@@ -263,7 +264,7 @@ public class TestChatSignIn extends BasicTestCase {
 		run.setCurrentTaskId(_taskId);
 		run.setSessionId(chatId());
 		run.setUserInteractionStore(_store);
-		_windowA.tracker().addProcessingState(_taskId, run);
+		ChatRuns.add(ConversationRuntimes.of(chatId()), run);
 		_card = _store.createSignInRequest(new SignInRequest(SERVER, ResKey.text("Test service"), null,
 			SignInRequest.METHOD_TOKEN, ResKey.text("Assistant")), "Assistant wants to use Test service.", "Sign-in");
 		PendingInteractionRegistry.register(_taskId, anna, ConversationRuntimes.of(run.getSessionId()), run);
@@ -272,6 +273,7 @@ public class TestChatSignIn extends BasicTestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		PendingInteractionRegistry.unregister(_taskId);
+		ConversationRuntimes.of(chatId()).removeRun(_taskId);
 		for (Watching watching : _watching) {
 			watching.close();
 		}
@@ -1021,7 +1023,7 @@ public class TestChatSignIn extends BasicTestCase {
 
 	/** A chat UI of Anna in the given window that records which requests it was told are answered. */
 	private Watching watching(Window window) {
-		Watching watching = TestChatPendingInteraction.watch(window.tracker(), anna, chatId());
+		Watching watching = TestChatPendingInteraction.watch(anna, chatId());
 		_watching.add(watching);
 		return watching;
 	}

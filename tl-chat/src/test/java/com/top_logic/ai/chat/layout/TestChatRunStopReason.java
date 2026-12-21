@@ -101,14 +101,12 @@ public class TestChatRunStopReason extends BasicTestCase {
 	private AIProcessingState runToEnd(String title, String agent) throws Exception {
 		AgentSession session = (AgentSession) ChatHistoryService.createSession(title, _owner);
 		HistoryUtils.updateSessionRevision();
-		TaskProgressTracker window = new TaskProgressTracker();
-		window.claim(_owner);
-		assertTrue(window.setActiveSessionId(session.tHandle().getObjectName().toExternalForm(), _owner));
+		ConversationRuntime runtime = ConversationRuntimes.of(session);
 
-		SendResult sent = ChatProcessor.sendMessage(window, TLContextManager.getSubSession(),
+		SendResult sent = ChatProcessor.sendMessage(runtime, RunOrigin.window(TLContextManager.getSubSession(), _owner),
 			_owner.getName(), "Work on it.", null, new ChatRunOptions(agent, null, false, List.of()));
 		assertNotNull("The send was refused.", sent.getTaskId());
-		AIProcessingState run = window.getProcessingState(sent.getTaskId());
+		AIProcessingState run = runtime.run(sent.getTaskId());
 		run._backgroundTask.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		assertFalse("The run did not end.", run.isProcessing());
 		return run;

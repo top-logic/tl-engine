@@ -8,12 +8,12 @@ package com.top_logic.ai.chat.api;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.basic.listener.Registration;
 
 /**
- * Lets a test handler observe the conversation of its window, as a started {@link ConversationFrames}
- * does, and looks up the handler a window's conversation tells.
+ * Lets a test handler observe a conversation, as a started {@link ConversationFrames} does, and
+ * looks up the handler of a chat control that observes one.
  */
 public final class Observers {
 
@@ -24,17 +24,17 @@ public final class Observers {
 	}
 
 	/**
-	 * Lets the given handler observe the conversation its window shows, and the one it shows next
-	 * ({@link TaskProgressTracker#observe(ChatEventHandler)}).
+	 * Lets the given handler observe the conversation of the given runtime
+	 * ({@link ConversationRuntime#addHandler(ChatEventHandler)}).
 	 */
-	public static void register(ChatEventHandler handler) {
-		Registration before = OBSERVING.put(handler, handler.getTracker().observe(handler));
+	public static void register(ConversationRuntime runtime, ChatEventHandler handler) {
+		Registration before = OBSERVING.put(handler, runtime.addHandler(handler));
 		if (before != null) {
 			before.dispose();
 		}
 	}
 
-	/** Ends what {@link #register(ChatEventHandler)} started; a no-op for a handler not observing. */
+	/** Ends what {@link #register(ConversationRuntime, ChatEventHandler)} started; a no-op otherwise. */
 	public static void unregister(ChatEventHandler handler) {
 		Registration registration = OBSERVING.remove(handler);
 		if (registration != null) {
@@ -43,13 +43,16 @@ public final class Observers {
 	}
 
 	/**
-	 * The handler of the given window that the conversation the window shows tells what its runs do,
-	 * <code>null</code> for none.
+	 * The {@link ConversationFrames} of a chat control that observes the conversation of the given
+	 * runtime, <code>null</code> for none.
 	 */
-	public static ChatEventHandler find(TaskProgressTracker window) {
-		for (ChatEventHandler handler : window.runtime().handlers()) {
-			if (handler.getTracker() == window) {
-				return handler;
+	public static ConversationFrames find(ConversationRuntime runtime) {
+		if (runtime == null) {
+			return null;
+		}
+		for (ChatEventHandler handler : runtime.handlers()) {
+			if (handler instanceof ConversationFrames frames) {
+				return frames;
 			}
 		}
 		return null;

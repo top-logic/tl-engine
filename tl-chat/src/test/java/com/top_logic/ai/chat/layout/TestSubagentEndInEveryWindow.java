@@ -59,11 +59,8 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 
 	private static Person owner;
 
-	/** The window the lead turn was started in. */
-	private TaskProgressTracker _windowA;
-
-	/** A second window that opened the chat while the subagent was at work. */
-	private TaskProgressTracker _windowB;
+	/** The conversation, shared by every window that shows it. */
+	private ConversationRuntime _runtime;
 
 	private ConversationLogListener _listener;
 
@@ -83,11 +80,10 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 		_chat = chat.tHandle().getObjectName().toExternalForm();
 
-		_windowA = new TaskProgressTracker();
-		assertTrue(_windowA.getSessionManager().switchSession(_chat, owner));
-		ConversationLog log = _windowA.getSessionManager().getOrCreateConversationLog();
+		_runtime = ConversationRuntimes.of(_chat);
+		ConversationLog log = _runtime.chatState(owner).log();
 		_listener = new ConversationLogListener(log);
-		_listener.setParentListener(ChatProcessor.streamForwarder(ConversationRuntimes.of(_chat), _windowA.activeChat(), owner, _listener));
+		_listener.setParentListener(ChatProcessor.streamForwarder(_runtime, _runtime.chatState(owner), owner, _listener));
 
 		// The lead's run: it starts a subagent and ends, writing its transcript, while the subagent
 		// works on.
@@ -104,11 +100,9 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 			ConversationLogSerializer.toDtos(List.of(turn)));
 		HistoryUtils.updateSessionRevision();
 
-		_windowB = new TaskProgressTracker();
-		assertTrue(_windowB.getSessionManager().switchSession(_chat, owner));
-		assertEquals(Part.SubagentStatus.RUNNING, subagentPart(_windowB).status());
-		_watcherB = new Watcher(_windowB, owner);
-		Observers.register(_watcherB);
+		assertEquals(Part.SubagentStatus.RUNNING, subagentPart(storedLog()).status());
+		_watcherB = new Watcher(owner);
+		Observers.register(_runtime, _watcherB);
 	}
 
 	@Override
@@ -117,24 +111,24 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 		super.tearDown();
 	}
 
-	/** A window opened after the end reads it from the database. */
-	public void testANewWindowSeesTheEnd() {
+	/** The end is stored: a conversation read anew from the database shows it. */
+	public void testTheEndIsStored() {
 		subagentFinished();
 
-		TaskProgressTracker windowC = new TaskProgressTracker();
-		assertTrue(windowC.getSessionManager().switchSession(_chat, owner));
-		Part.SubagentPart part = subagentPart(windowC);
+		Part.SubagentPart part = subagentPart(storedLog());
 		assertEquals(Part.SubagentStatus.DONE, part.status());
 		assertEquals("Anmeldungen: 12", part.summary());
 		assertEquals("Its transcript can be opened.", "child-run-1", part.childRunId());
 	}
 
-	/** A window that had the chat open shows the end with its next request. */
-	public void testAnOpenWindowSeesTheEnd() {
+	/** The conversation in memory, which every window showing it reads, shows the end. */
+	public void testTheConversationInMemorySeesTheEnd() {
+		ConversationLog before = _runtime.chatState(owner).log();
+
 		subagentFinished();
 
-		assertTrue(_windowB.getSessionManager().switchSession(_chat, owner));
-		assertEquals(Part.SubagentStatus.DONE, subagentPart(_windowB).status());
+		assertSame(before, _runtime.chatState(owner).log());
+		assertEquals(Part.SubagentStatus.DONE, subagentPart(before).status());
 	}
 
 	/** A window showing the chat is told at once, with where the subagent's card stands. */
@@ -159,17 +153,6 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 
 		assertEquals(1, _watcherB._running.size());
 		assertEquals("sa-2", _watcherB._running.get(0).subagentId());
-	}
-
-	/** The window that started it holds the very log the end was written into, and keeps it. */
-	public void testTheStartingWindowKeepsItsCopy() {
-		ConversationLog before = _windowA.getSessionManager().getOrCreateConversationLog();
-
-		subagentFinished();
-
-		assertTrue(_windowA.getSessionManager().switchSession(_chat, owner));
-		assertSame(before, _windowA.getSessionManager().getOrCreateConversationLog());
-		assertEquals(Part.SubagentStatus.DONE, subagentPart(_windowA).status());
 	}
 
 	/**
@@ -214,9 +197,14 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 	}
 
-	private static Part.SubagentPart subagentPart(TaskProgressTracker window) {
+	/** The log of the lead's run as the database holds it. */
+	private ConversationLog storedLog() {
+		return ConversationLogSerializer.fromDtos(AgentExecutionStore.getInstance().readTurns(_lead));
+	}
+
+	private static Part.SubagentPart subagentPart(ConversationLog log) {
 		List<Part.SubagentPart> found = new ArrayList<>();
-		for (Turn turn : window.getSessionManager().getOrCreateConversationLog().turns()) {
+		for (Turn turn : log.turns()) {
 			for (Part part : turn.assistantParts()) {
 				if (part instanceof Part.SubagentPart subagent) {
 					found.add(subagent);
@@ -230,7 +218,7 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 	/** A chat UI of a window, noting the subagent ends it is told about. */
 	private static final class Watcher implements ChatEventHandler {
 
-		private final TaskProgressTracker _window;
+
 
 		private final Person _account;
 
@@ -238,14 +226,8 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 
 		final List<AgentEvent.SubagentRunning> _running = new ArrayList<>();
 
-		Watcher(TaskProgressTracker window, Person account) {
-			_window = window;
+		Watcher(Person account) {
 			_account = account;
-		}
-
-		@Override
-		public TaskProgressTracker getTracker() {
-			return _window;
 		}
 
 		@Override

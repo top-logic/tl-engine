@@ -126,9 +126,9 @@ public class TestChatThreads extends TestCase {
 	 * started, does not observe its conversation, and starts no worker.
 	 */
 	public void testFramesWithoutServiceAreNotStarted() throws Exception {
-		TaskProgressTracker tracker = new TaskProgressTracker();
+		ConversationRuntime runtime = ConversationRuntimes.detached();
 
-		ConversationFrames running = new ConversationFrames(tracker, null, Locale.ENGLISH, null, frames -> true);
+		ConversationFrames running = new ConversationFrames(runtime, null, Locale.ENGLISH, null, frames -> true);
 		try {
 			assertTrue("With the service, the encoder starts.", running.start());
 			assertTrue(running.isActive());
@@ -138,10 +138,10 @@ public class TestChatThreads extends TestCase {
 
 		ModuleUtil.INSTANCE.shutDown(ChatThreads.Module.INSTANCE);
 
-		ConversationFrames refused = new ConversationFrames(tracker, null, Locale.ENGLISH, null, frames -> true);
+		ConversationFrames refused = new ConversationFrames(runtime, null, Locale.ENGLISH, null, frames -> true);
 		assertFalse(refused.start());
 		assertFalse(refused.isActive());
-		assertNull(Observers.find(tracker));
+		assertNull(Observers.find(runtime));
 		LiveThreads.withPrefix(ChatThreads.STREAM_THREAD_PREFIX)
 			.assertNoneStartedSince("A refused encoder starts no worker", Collections.emptySet());
 	}

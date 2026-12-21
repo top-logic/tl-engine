@@ -1,11 +1,10 @@
 import { BACKGROUND_REPORT, React, rootClassName, TLChild, usePart, useTLCommand, useTLState } from 'tl-react-bridge'
 import type { TLCellProps } from 'tl-react-bridge'
 import type { ApprovalRequest, InteractionRequest } from './types'
-import { chatIdOf, readBootstrap, useChat } from './chat-store'
+import { readBootstrap, useChat } from './chat-store'
 import { STATE_CONVERSATION } from './conversation-frames'
 import { Composer, plusMenuVisible } from './composer'
 import { conversationTotals } from './context-usage'
-import { createDraftReporter } from './draft'
 import type { ComposerApi, ReferenceCandidate } from './extensions'
 import { bundle } from './i18n'
 import { agentLabel } from './models'
@@ -151,32 +150,22 @@ export const STATE_READ_ONLY = 'readOnly'
 
 /**
  * Whether the conversation is shown read-only: the server says the account may not change the
- * conversation it has selected ({@link STATE_READ_ONLY} for the chat in `selected`, empty for a new
- * conversation the account may not begin), and that conversation is the one shown.
- *
- * Asking for the conversation shown as well keeps a store that has just left a read-only chat for
- * another one, or for a new conversation, from hiding the composer until the server has heard of
- * the switch.
+ * conversation its control shows ({@link STATE_READ_ONLY}), or may not begin the new one. The state
+ * comes with the snapshot of that conversation, which is what the store shows.
  */
-export function readOnlyConversation(state: Record<string, unknown>, sessionId: string | null | undefined): boolean {
-  const selected = typeof state.selected === 'string' ? state.selected : ''
-  return state[STATE_READ_ONLY] === true && selected === (sessionId ?? '')
+export function readOnlyConversation(state: Record<string, unknown>): boolean {
+  return state[STATE_READ_ONLY] === true
 }
 
 /**
  * State entry of a `<chat-conversation/>` control: whether its channel holds no conversation at all,
- * not even a new one. Must match `SessionSelection.NONE_CHOSEN`.
+ * not even a new one. Must match `ChatConversationControl.STATE_NONE_CHOSEN`.
  */
 export const STATE_NONE_CHOSEN = 'noneChosen'
 
-/**
- * Whether the element shows no conversation, only the invitation to choose one.
- *
- * As for {@link readOnlyConversation}, the store must show no chat either: one it has just opened or
- * created is shown while the server has not heard of it yet.
- */
-export function noConversation(state: Record<string, unknown>, sessionId: string | null | undefined): boolean {
-  return state[STATE_NONE_CHOSEN] === true && !sessionId
+/** Whether the element shows no conversation, only the invitation to choose one. */
+export function noConversation(state: Record<string, unknown>): boolean {
+  return state[STATE_NONE_CHOSEN] === true
 }
 
 /**
@@ -205,33 +194,6 @@ export function promptCardsVisible(sessionId: unknown, messageCount: number): bo
  */
 export function channelName(raw: unknown): string | undefined {
   return typeof raw === 'string' ? raw : undefined
-}
-
-/**
- * What the chat has to do to show what the `input` channel holds.
- *
- * `wasSelected` is `undefined` on the first run after the element mounted: it has not seen the
- * channel yet. `holdsChat` says whether the store of the `chat-id` shows a chat or is opening one.
- *
- * - `select`: the channel names a session. The store decides whether that is news: it ignores the
- *   chat it already shows or is opening, and lets anything else supersede an opening in flight.
- * - `new`: the channel was emptied - by a write, or by the host refusing the session this store
- *   reported (`corrected`). Also when no session has landed yet: one may be on its way, and it must
- *   not arrive after the channel said "none" (#577). And when the element mounts on an empty
- *   channel while the store holds a chat: the store outlives the element, so it still holds the
- *   chat an earlier element showed - of another subject, possibly - and the channel says "none".
- * - `keep`: an empty channel that has always been empty, or one the element mounted on while the
- *   store holds no chat; there is nothing to follow.
- */
-function followSelection(
-  selected: string,
-  wasSelected: string | undefined,
-  corrected: boolean,
-  holdsChat: boolean,
-): 'select' | 'new' | 'keep' {
-  if (selected) return 'select'
-  if (wasSelected === undefined) return holdsChat ? 'new' : 'keep'
-  return wasSelected || corrected ? 'new' : 'keep'
 }
 
 /**
@@ -283,7 +245,7 @@ export function sameServers(a: string[], b: string[]): boolean {
  * That is where the classic chat put its own example prompts - under "How can I help you today?",
  * over the field - and it is where they belong: the eye reads the greeting, the offer, and then the
  * place to type. A click fills the composer and nothing else - the user reads the sentence and
- * presses send, which is the same rule the `draft`, `reference` and `quote` channels follow.
+ * presses send, which is the same rule the `reference` and `quote` channels follow.
  * `setDraft` focuses the field and puts the caret behind the text, so a user who wants to add a word
  * is already there.
  */
@@ -317,8 +279,9 @@ function PromptCards({
 /**
  * The transcript and the prompt field as one view element.
  *
- * It joins the chat through {@code chat-id}. The {@code input} channel selects the session. A
- * configured {@code busy} channel is written while the agent works. Every picker can be switched off;
+ * Its control shows the session on its {@code input} channel, and the element follows what the
+ * control shows through the snapshots of its state. A configured {@code busy} channel is written
+ * while the agent works. Every picker can be switched off;
  * sending still works. The commands the view configures for the conversation stand at the end of the
  * head of the transcript.
  *
@@ -326,21 +289,15 @@ function PromptCards({
  * two-way channels: a write from outside is applied as if the user had picked it, and what the user
  * picks is reported back with one {@code publishTurnSettings} command.
  *
- * The {@code draft} channel carries the unsent text the same way, and {@code reference} puts a
- * written model object into it as one atomic token. A host that writes both has put a question into
- * the chat; pressing send is still the user's.
+ * The unsent text is the server's, one per account and conversation: the composer reports it, and
+ * shows what the account wrote in another place. {@code reference} and {@code quote} put a written
+ * model object or passage into it as one atomic token; pressing send is still the user's.
  */
 export function TLChatConversation({ controlId }: TLCellProps) {
   const state = useTLState()
   const command = useTLCommand()
   const boot = useMemo(() => readBootstrap(state), [state])
-  const chatId = chatIdOf(state, controlId)
-  const { chat, actions, runs, chosenSession, standsInForUnopened } = useChat(
-    controlId,
-    chatId,
-    boot,
-    state[STATE_CONVERSATION],
-  )
+  const { chat, actions, runs } = useChat(controlId, boot, state[STATE_CONVERSATION])
   const labels = useMemo(() => bundle(chat.language), [chat.language])
   // Where this conversation's requests go. Memoised, because the composer is `React.memo`d and a
   // fresh object on every render would defeat that.
@@ -350,8 +307,6 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     () => gateComposerControls(readComposerControls(state), chat.features),
     [state, chat.features],
   )
-  const selected = typeof state.selected === 'string' ? state.selected : ''
-  const corrections = typeof state.selectedCorrections === 'number' ? state.selectedCorrections : 0
   const placeholder = typeof state.placeholder === 'string' ? state.placeholder : ''
   // Keyed on the string, not on the state: a fresh form object on every state change would
   // re-render the memoised transcript for nothing.
@@ -375,92 +330,14 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     [state.referenceCandidates, state.referenceSource],
   )
 
-  // Tell the chat a conversation is on the page. A `<chat-dock/>` asks for this: it must not open a
-  // second copy of the conversation the page is already showing, which would give one draft channel
-  // two composers. Its own nested conversation does not count -
-  // `insideDock` says which is which, and comes from the view context rather than from the React tree.
-  const insideDock = state.insideDock === true
-  useEffect(() => actions.registerConversation(insideDock), [actions, insideDock])
-
   // The first questions this page offers, shown on a new chat alone. Their texts were evaluated on
   // the server, so a click is purely local: it writes the composer, which then reports the draft
-  // onto the `draft` channel the way a typed sentence does.
+  // the way a typed sentence does.
   const promptCards = useMemo(() => readPromptCards(state.prompts), [state.prompts])
   const onPickPrompt = useCallback((text: string) => actions.setDraft(text), [actions])
 
-  // Follow the selection channel. A non-empty value selects that session. An empty one is a chat that
-  // is not stored yet, or none at all (`noneChosen`): either way the store leaves the chat it shows
-  // for a fresh, empty conversation, and a chat still on its way is dropped. A value that has always
-  // been empty changes nothing.
-  //
-  // Mounting on an empty value means a fresh conversation as well, as long as the store holds a chat. The
-  // store of a `chat-id` outlives its elements - a tab bar builds the active tab only, a `<switch>`
-  // builds its current case - so an element built anew finds the chat the last one showed, which
-  // may be the chat of another subject. Whether the store holds one is read when the effect runs,
-  // not followed: the effect must not run when the store moves (see below).
-  //
-  // A correction is the other way to an empty channel: the host refused the session this store
-  // reported - the one this window still had open from another page, typically - and left the
-  // channel empty, which it already was. `selected` does not change then, so the count is what
-  // says the refused session has to go (#576).
-  //
-  // It runs when the channel moves, never when the store does. The store moves first whenever it
-  // opens a chat itself - a pick from the chat list, a first send - and reports it; until the
-  // channel answers, `selected` still names the chat that was left. Following it then opened that
-  // chat again, the report of it went out, and the channel's answer to the first report asked for
-  // the other one: the transcript switched between two conversations every few milliseconds, for as
-  // long as the page was open (#576).
-  //
-  // The channel is the whole of the selection, also over a reload of the page: the server keeps it.
-  // Which chat is active in the window on the server is no selection. A command that starts a chat
-  // opens it here by writing it onto the channel.
-
-  // `undefined` until the first run: the element has not seen the channel yet.
-  const prevSelected = useRef<string | undefined>(undefined)
-  const prevCorrections = useRef(corrections)
-  useEffect(() => {
-    const wasSelected = prevSelected.current
-    const corrected = prevCorrections.current !== corrections
-    prevSelected.current = selected
-    prevCorrections.current = corrections
-    const follow = followSelection(selected, wasSelected, corrected, chosenSession() !== null)
-    if (follow === 'select') {
-      actions.selectSession(selected).catch(() => {
-        // The conversation says itself that the chat could not be opened.
-      })
-    } else if (follow === 'new') {
-      actions.newChat()
-    }
-  }, [selected, corrections, actions, chosenSession])
-
-  // Write-back: publish the store's own session onto the channel (two-way), so a session list
-  // highlights it after the store creates one on first send or the user opens one from the list.
-  //
-  // It starts from "no chat" rather than from nothing. An element mounts with an empty store while
-  // the chat its channel names is still loading, and reporting that emptiness cleared the channel
-  // the host had just set - the host then answered the clear, and the page showed whatever it
-  // answered with until the load came back (#576). An empty report means "the chat was left", so it
-  // is only sent after a chat was reported.
-  //
-  // A report states what the element shows, and a chat the store is leaving is not reported. An
-  // element renders the chat the store still holds when it mounts, and follows its channel in its
-  // first effects, just above: an empty channel leaves that chat at once, one that names another chat
-  // starts opening that one. Reporting the chat left behind would write a chat of another subject
-  // over what the view has put onto the channel. Once the other chat is open, it is reported. If it
-  // cannot be opened, the new conversation shown in its place is no report either: the channel keeps
-  // naming the chat the view chose, until the user starts a chat here.
-  const published = useRef<string | null>('')
-  useEffect(() => {
-    const id = chat.sessionId ?? ''
-    if (published.current === id) return
-    if ((chosenSession() ?? '') !== id) return
-    if (id === '' && standsInForUnopened()) return
-    published.current = id
-    void command('publishSession', { id }, BACKGROUND_REPORT)
-  }, [chat.sessionId, command, chosenSession, standsInForUnopened])
-
-  // The reports of the store's state to the channels (the session, the busy state, the turn
-  // settings, the draft) run in the background: the user does not wait for them. They are about this
+  // The reports of the store's state to the channels (the busy state, the turn settings) run in the
+  // background: the user does not wait for them. They are about this
   // element, so one that reaches the server after the element has left the display is dropped there.
   useEffect(() => {
     void command('setBusy', { busy: chat.busy }, BACKGROUND_REPORT)
@@ -530,48 +407,9 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     void command('publishTurnSettings', settings, BACKGROUND_REPORT)
   }, [chat.agent, chat.model, chat.effort, chat.mcp, command])
 
-  // The draft channel, in both directions.
-  //
-  // Out: the composer's text, but not on the keystroke - a channel write is a round trip, so an
-  // ordinary report waits for the pause, while blur and send report at once (`createDraftReporter`).
-  // In: a *write* replaces the draft, focuses the composer and puts the caret at the end. What
-  // comes back from the control is mostly this element's own report travelling the loop, so what
-  // was last published is remembered and recognised - otherwise an echo that arrives two keystrokes
-  // later would put the composer back where it was two keystrokes ago.
-  const publishedDraft = useRef<string | null>(null)
-  const reporter = useMemo(
-    () =>
-      createDraftReporter((text) => {
-        publishedDraft.current = text
-        void command('publishDraft', { text }, BACKGROUND_REPORT)
-      }),
-    [command],
-  )
-  useEffect(() => reporter.cancel, [reporter])
-  // The store keeps what the composer reports as the draft of the chat on screen; a switch to
-  // another chat puts that chat's draft into the composer, which then reports it here like typed text.
-  const onDraft = useCallback(
-    (text: string, settled: boolean) => {
-      actions.noteDraft(text)
-      if (settled) reporter.flush(text)
-      else reporter.report(text)
-    },
-    [reporter, actions],
-  )
-  const channelDraft = channelName(state.draftText)
-  const wroteDraft = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    const written = wroteDraft.current !== channelDraft
-    wroteDraft.current = channelDraft
-    if (!written || channelDraft === undefined) return
-    if (channelDraft === publishedDraft.current) return
-    publishedDraft.current = channelDraft
-    actions.setDraft(channelDraft)
-  }, [channelDraft, actions])
-
   // The reference channel: an object written to it becomes one atomic token at the caret, exactly
-  // as picking it from the "@" menu does. In only - the token is part of the draft the channel
-  // above already carries.
+  // as picking it from the "@" menu does. In only - the token is part of the draft the composer
+  // reports.
   const reference = useMemo(() => tokenWrite(state.referenceWrite), [state.referenceWrite])
   const insertedReference = useRef<number | null>(null)
   useEffect(() => {
@@ -624,7 +462,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   // with its attachments, the prompt cards that fill it, the approval and question cards and the stop
   // button, editing, regenerating, rating, and writing to or stopping a subagent. The server refuses
   // all of these anyway; not offering them is what tells the reader why.
-  const readOnly = readOnlyConversation(state, chat.sessionId)
+  const readOnly = readOnlyConversation(state)
 
   if (!chat.authenticated) {
     return (
@@ -637,7 +475,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     )
   }
 
-  if (noConversation(state, chat.sessionId)) {
+  if (noConversation(state)) {
     return (
       <div id={controlId} className={rootClassName(state, 'tl-chat-conversation')}>
         <div className="stage is-empty">
@@ -755,7 +593,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
             onAttach={actions.attach}
             onRemoveAttachment={actions.removeAttachment}
             onStop={actions.stop}
-            onDraft={onDraft}
+            onDraft={actions.reportDraft}
             placeholder={placeholder || undefined}
             extraMenuItems={extraMenuItems}
             referenceCandidates={referenceCandidates}

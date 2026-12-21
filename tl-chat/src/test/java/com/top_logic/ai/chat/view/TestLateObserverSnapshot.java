@@ -5,7 +5,6 @@
  */
 package com.top_logic.ai.chat.view;
 
-import java.util.Map;
 import java.util.UUID;
 
 import junit.framework.Test;
@@ -17,12 +16,11 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.messages.ConversationSnapshot;
-import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ChatRuns;
 import com.top_logic.ai.chat.view.ChatCommandDriver.Conversation;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -31,6 +29,7 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.model.ModelService;
@@ -61,7 +60,7 @@ public class TestLateObserverSnapshot extends BasicTestCase {
 		if (alice == null) {
 			alice = TestPerson.createPerson("late-observer-alice");
 		}
-		_driver = new ChatCommandDriver("late-window-" + getName(), "late-" + getName());
+		_driver = new ChatCommandDriver("late-window-" + getName());
 	}
 
 	@Override
@@ -79,10 +78,10 @@ public class TestLateObserverSnapshot extends BasicTestCase {
 	public void testALateControlFindsTheRunInItsSnapshot() throws Exception {
 		Conversation first = _driver.window(alice);
 		String chatId = openChat(first, "Läuft gerade");
-		runIn(ChatCommandDriver.tracker(first), chatId);
+		runIn(chatId);
 
 		Conversation late = _driver.window(alice);
-		assertSame("Both show one conversation.", first.binding(), late.binding());
+		assertSame("Both show one conversation.", ChatCommandDriver.runtime(first), ChatCommandDriver.runtime(late));
 		ConversationSnapshot snapshot = late.snapshot();
 
 		assertEquals(chatId, snapshot.getSessionId());
@@ -98,7 +97,7 @@ public class TestLateObserverSnapshot extends BasicTestCase {
 	public void testASnapshotTakenLaterShowsTheRunEnded() throws Exception {
 		Conversation conversation = _driver.window(alice);
 		String chatId = openChat(conversation, "Fertig");
-		AIProcessingState run = runIn(ChatCommandDriver.tracker(conversation), chatId);
+		AIProcessingState run = runIn(chatId);
 		assertTrue(conversation.snapshot().getRunState().isProcessing());
 
 		run.completeSuccessfully();
@@ -110,24 +109,23 @@ public class TestLateObserverSnapshot extends BasicTestCase {
 	}
 
 	private String openChat(Conversation conversation, String title) {
-		Person owner = ChatCommandDriver.tracker(conversation).getAccount();
-		String chatId = ChatHistoryService.createSession(title, owner).tHandle().getObjectName().toExternalForm();
+		TLObject chat = ChatHistoryService.createSession(title, conversation.account());
 		HistoryUtils.updateSessionRevision();
-		Map<String, Object> reply = _driver.command(conversation, ChatControl.CMD_SELECT_SESSION,
-			Map.of(ChatControl.ARG_SESSION_ID, chatId));
-		assertEquals(Boolean.TRUE, reply.get(SessionOpenReply.OPENED__PROP));
+		_driver.open(conversation, chat);
+		String chatId = chat.tHandle().getObjectName().toExternalForm();
+		assertEquals(chatId, ChatCommandDriver.shownSessionId(conversation));
 		return chatId;
 	}
 
-	/** A run of the given chat in the given window, registered as {@code ChatProcessor} does. */
-	private AIProcessingState runIn(TaskProgressTracker window, String chatId) {
+	/** A run of the given chat, registered as {@code ChatProcessor} does. */
+	private AIProcessingState runIn(String chatId) {
 		_taskId = UUID.randomUUID().toString();
 		AIProcessingState state = new AIProcessingState();
 		state.setCurrentTaskId(_taskId);
 		state.setSessionId(chatId);
 		state.setUserInteractionStore(new UserInteractionStore());
 		state.startProcessing();
-		window.addProcessingState(_taskId, state);
+		ChatRuns.add(ConversationRuntimes.of(chatId), state);
 		_run = state;
 		return state;
 	}

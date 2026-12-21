@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.chat.view;
+package com.top_logic.ai.chat.layout;
 
 import java.util.ArrayList;
 import java.util.Base64;
@@ -16,6 +16,7 @@ import com.top_logic.ai.chat.api.messages.AttachmentDto;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.api.messages.DraftAttachmentDto;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.message.ImageContent;
 
 /**
@@ -23,18 +24,18 @@ import com.top_logic.ai.core.message.ImageContent;
  * message is sent.
  *
  * <p>
- * A file reaches the server as an upload to a chat control ({@link ChatControl#handleUpload}) and
+ * A file reaches the server as an upload to a chat control ({@link com.top_logic.ai.chat.view.ChatControl#handleUpload}) and
  * waits here; the browser shows what {@link #list()} says and names a file by its id only to take
- * it off the message again ({@link ChatControl#CMD_REMOVE_ATTACHMENT}). The send takes the files
+ * it off the message again ({@link com.top_logic.ai.chat.view.ChatControl#CMD_REMOVE_ATTACHMENT}). The send takes the files
  * that are here when it starts ({@link #entries()}) and removes exactly those once the message has
  * gone ({@link #removeAll(Collection)}), so a file attached while the send was on its way stays for
  * the next message.
  * </p>
  *
  * <p>
- * One per chat session of a conversation of a window, see {@link ChatViewBinding#attachments(String)}:
- * switching the conversation to another chat shows that chat's files, and the files of the chat
- * that was left wait for it.
+ * One per account and conversation, see {@link ConversationRuntime#attachments(Person)}: every
+ * place of the account that shows the conversation shows its files, and the files of a chat that
+ * was left wait for it.
  * </p>
  *
  * <p>

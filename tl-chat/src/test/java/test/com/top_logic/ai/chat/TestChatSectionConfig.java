@@ -20,12 +20,11 @@ import com.top_logic.basic.io.character.CharacterContents;
  */
 public class TestChatSectionConfig extends TestCase {
 
-	/** It joins the default chat and counts nothing until a badge channel is named. */
+	/** It names no conversation of its own and counts nothing until a badge channel is named. */
 	public void testDefaults() {
 		ChatSourcesElement.Config sources =
 			TypedConfiguration.newConfigItem(ChatSourcesElement.Config.class);
-		assertNull("No id of its own: the enclosing <chat> names it, else it is the default chat.",
-			sources.getChatId());
+		assertNull("The conversation it shows is the page's to name.", sources.getInput());
 		assertNull(sources.getBadge());
 		assertEquals("TLChatSources", sources.getReactElement());
 	}
@@ -36,8 +35,8 @@ public class TestChatSectionConfig extends TestCase {
 			CharacterContents.newContent("<chat-sources"
 				+ " xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 				+ " config:interface='" + ChatSourcesElement.Config.class.getName() + "'"
-				+ " chat-id='grouped' badge='sourcesBadge'/>"));
-		assertEquals("grouped", config.getChatId());
+				+ " input='grouped' badge='sourcesBadge'/>"));
+		assertEquals("grouped", config.getInput().getChannelName());
 		assertNotNull(config.getBadge());
 	}
 
@@ -47,8 +46,8 @@ public class TestChatSectionConfig extends TestCase {
 			CharacterContents.newContent("<chat-sources"
 				+ " xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 				+ " config:interface='" + ChatSourcesElement.Config.class.getName() + "'"
-				+ " chat-id='grouped'/>"));
-		assertEquals("grouped", config.getChatId());
+				+ " input='grouped'/>"));
+		assertEquals("grouped", config.getInput().getChannelName());
 		assertNull(config.getBadge());
 	}
 

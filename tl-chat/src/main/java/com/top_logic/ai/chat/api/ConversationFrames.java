@@ -54,7 +54,9 @@ import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ChatState;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
+import com.top_logic.ai.chat.api.messages.DraftEvent;
 import com.top_logic.ai.tool.api.json.JsonEscape;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.listener.Registration;
@@ -91,10 +93,10 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * </p>
  *
  * <p>
- * A control observes the conversation while it is displayed: {@link #start()} registers this
- * encoder with the runtime of the conversation the control's window shows
- * ({@link TaskProgressTracker#observe(ChatEventHandler)}), which moves it along whenever the window
- * shows another conversation, and {@link #stop()} ends that. The registration is what makes the
+ * A control observes the conversation it shows while it is displayed: {@link #start()} registers
+ * this encoder with the runtime of the conversation
+ * ({@link ConversationRuntime#addHandler(ChatEventHandler)}), and {@link #stop()} ends that; a
+ * control that shows another conversation starts another encoder. The registration is what makes the
  * window one that shows the conversation, which waking a lead for subagent news and marking a
  * result seen go by. Frames the sink cannot deliver - the control is not rendered yet - are kept
  * for the next cycle, at most {@link #MAX_UNDELIVERED}; the full state of the control carries what
@@ -103,7 +105,7 @@ import de.haumacher.msgbuf.json.JsonWriter;
  *
  * <p>
  * A control that shows only part of a run - whether it works, what it cited - names the frames it
- * reads ({@link #ConversationFrames(TaskProgressTracker, Person, Locale, Set, FrameSink) events});
+ * reads ({@link #ConversationFrames(ConversationRuntime, Person, Locale, Set, FrameSink) events});
  * the others are not delivered to it.
  * </p>
  *
@@ -144,6 +146,18 @@ public class ConversationFrames implements ChatEventHandler {
 	/** Name of the frame that says where a send's run waits for a free worker, see {@link #sendRunWaiting}. */
 	public static final String RUN_WAITING = "run_waiting";
 
+	/**
+	 * Name of the frame of the text and files the account has not sent yet, after the text changed in
+	 * another place, see {@link #sendDraft(DraftEvent, boolean)}.
+	 */
+	public static final String DRAFT = "draft";
+
+	/**
+	 * Name of the frame of the text and files the account has not sent yet, after the files changed;
+	 * its text is not applied, see {@link #sendDraft(DraftEvent, boolean)}.
+	 */
+	public static final String DRAFT_FILES = "draft_files";
+
 	/** Name of the frame of an approval or a question that waits for the user. */
 	static final String USER_INTERACTION = "user_interaction";
 
@@ -175,7 +189,18 @@ public class ConversationFrames implements ChatEventHandler {
 		boolean deliver(List<String> frames);
 	}
 
-	private final TaskProgressTracker _tracker;
+	private final ConversationRuntime _runtime;
+
+	/** Told when another chat UI starts or stops observing the conversation; may be <code>null</code>. */
+	private volatile Runnable _observersListener;
+
+	/**
+	 * The browser window in which this encoder's control shows the conversation outside a
+	 * {@code <chat-dock>}, <code>null</code> for a control in a dock or one that shows no transcript.
+	 *
+	 * @see #shownOutsideDockIn(Object)
+	 */
+	private volatile Object _outsideDockWindow;
 
 	/** The signed-in account the control acts for; may be <code>null</code>. */
 	private final Person _account;
@@ -255,8 +280,8 @@ public class ConversationFrames implements ChatEventHandler {
 	/**
 	 * Creates a {@link ConversationFrames} for one chat control of a browser window.
 	 *
-	 * @param tracker
-	 *        The chat of the control's window.
+	 * @param runtime
+	 *        The conversation the control shows.
 	 * @param account
 	 *        The signed-in account the control acts for; what makes the window one of the account's
 	 *        when another of them answers a request. May be <code>null</code>.
@@ -268,9 +293,9 @@ public class ConversationFrames implements ChatEventHandler {
 	 * @param sink
 	 *        Where the frames go.
 	 */
-	public ConversationFrames(TaskProgressTracker tracker, Person account, Locale locale, Set<String> events,
+	public ConversationFrames(ConversationRuntime runtime, Person account, Locale locale, Set<String> events,
 			FrameSink sink) {
-		_tracker = tracker;
+		_runtime = runtime;
 		_account = account;
 		_locale = locale;
 		_events = events;
@@ -338,9 +363,54 @@ public class ConversationFrames implements ChatEventHandler {
 		}
 	}
 
+	/** The conversation this encoder observes. */
+	public ConversationRuntime getRuntime() {
+		return _runtime;
+	}
+
+	/**
+	 * Sets what is told when another chat UI starts or stops observing the conversation.
+	 *
+	 * @param listener
+	 *        Called on the thread of the change; must not block. <code>null</code> for nothing.
+	 */
+	public void setObserversListener(Runnable listener) {
+		_observersListener = listener;
+	}
+
+	/**
+	 * Marks this encoder as the one of a control that shows the conversation outside a
+	 * {@code <chat-dock>} in the given browser window: a dock of that window that holds the same
+	 * conversation stands down while it is observed so.
+	 *
+	 * @param window
+	 *        The sub-session of the window, <code>null</code> for none.
+	 */
+	public void shownOutsideDockIn(Object window) {
+		_outsideDockWindow = window;
+	}
+
+	/**
+	 * Whether this encoder's control shows the conversation outside a {@code <chat-dock>} in the
+	 * given browser window.
+	 *
+	 * @see #shownOutsideDockIn(Object)
+	 */
+	public boolean isShownOutsideDockIn(Object window) {
+		return window != null && window == _outsideDockWindow && !_closed.get();
+	}
+
 	@Override
-	public TaskProgressTracker getTracker() {
-		return _tracker;
+	public void observersChanged() {
+		Runnable listener = _observersListener;
+		if (listener != null && !_closed.get()) {
+			listener.run();
+		}
+	}
+
+	@Override
+	public void sendDraft(DraftEvent event, boolean textChanged) {
+		enqueue(textChanged ? DRAFT : DRAFT_FILES, DtoMapper.toJson(event));
 	}
 
 	@Override
@@ -365,8 +435,7 @@ public class ConversationFrames implements ChatEventHandler {
 			return notStarted("the chat threads are not running.");
 		}
 
-		// Among the observers of the conversation the window shows, and of the next one it shows.
-		_observation = _tracker.observe(this);
+		_observation = _runtime.addHandler(this);
 
 		try {
 			_flushTask = threads.streams().scheduleWithFixedDelay(
@@ -422,7 +491,7 @@ public class ConversationFrames implements ChatEventHandler {
 		}
 		if (event instanceof AgentEvent.RunStarted) {
 			// On the thread of the run, which can ask what answers the conversation.
-			_runContextWindow = backendContextWindow(_tracker);
+			_runContextWindow = backendContextWindow(_runtime, _account);
 		}
 		_eventQueue.add(event);
 	}
@@ -432,7 +501,7 @@ public class ConversationFrames implements ChatEventHandler {
 		if (_closed.get()) {
 			return;
 		}
-		_runContextWindow = backendContextWindow(_tracker);
+		_runContextWindow = backendContextWindow(_runtime, _account);
 		_eventQueue.add(new RunStart(started, turn));
 	}
 
@@ -464,15 +533,14 @@ public class ConversationFrames implements ChatEventHandler {
 	}
 
 	/**
-	 * The context window a {@link ConversationBackend} answering the chat the given window shows reports,
-	 * {@code null} for a chat the framework's agent answers, whose window is that of its memory.
+	 * The context window a {@link ConversationBackend} answering the given chat reports, {@code null}
+	 * for a chat the framework's agent answers, whose window is that of its memory.
 	 */
-	static Integer backendContextWindow(TaskProgressTracker tracker) {
-		if (tracker == null) {
+	static Integer backendContextWindow(ConversationRuntime runtime, Person owner) {
+		if (runtime == null) {
 			return null;
 		}
-		String sessionId = tracker.getActiveSessionId();
-		Person owner = tracker.getSessionOwner();
+		String sessionId = runtime.sessionId();
 		if (sessionId == null || owner == null) {
 			return null;
 		}
@@ -500,7 +568,7 @@ public class ConversationFrames implements ChatEventHandler {
 	 */
 	@Override
 	public void onTextDelta(AgentEvent.TextDelta delta, long end) {
-		String sessionId = _tracker == null ? null : _tracker.getActiveSessionId();
+		String sessionId = _runtime == null ? null : _runtime.sessionId();
 		enqueue("text_delta", DtoMapper.toJson(TextDeltaEvent.create()
 			.setText(delta.text())
 			.setEnd(end)
@@ -875,11 +943,11 @@ public class ConversationFrames implements ChatEventHandler {
 		// run's ask-user prompts must not appear in the foreground chat. A control that starts to
 		// observe re-emits this session's still-pending interactions (its emitted-id set is fresh),
 		// so nothing is lost.
-		String sessionId = _tracker.getActiveSessionId();
+		String sessionId = _runtime.sessionId();
 		// The run of the conversation, whichever window of this account started it: this window
 		// streams it too (issue #544), and a question it asks is as much this window's to answer as
 		// an approval is (#393). What a run of another account asks is that account's to answer.
-		ChatProcessor.AIProcessingState procState = _tracker.getProcessingStateForSession(sessionId);
+		ChatProcessor.AIProcessingState procState = _runtime.run();
 		if (procState != null && procState.getAccount() != null && !procState.getAccount().equals(_account)) {
 			procState = null;
 		}
@@ -974,7 +1042,7 @@ public class ConversationFrames implements ChatEventHandler {
 	}
 
 	private int usedTokens() {
-		com.top_logic.ai.core.memory.ConversationMemory memory = _tracker.getConversationMemory();
+		com.top_logic.ai.core.memory.ConversationMemory memory = memory();
 		return memory == null ? 0 : memory.estimateTokens();
 	}
 
@@ -983,15 +1051,20 @@ public class ConversationFrames implements ChatEventHandler {
 		if (backendWindow != null) {
 			return backendWindow.intValue();
 		}
-		com.top_logic.ai.core.memory.ConversationMemory memory = _tracker.getConversationMemory();
+		com.top_logic.ai.core.memory.ConversationMemory memory = memory();
 		return memory == null ? 0 : memory.contextWindowTokens();
+	}
+
+	private com.top_logic.ai.core.memory.ConversationMemory memory() {
+		ChatState chat = _runtime == null ? null : _runtime.loadedChatState();
+		return chat == null ? null : chat.memory();
 	}
 
 	// ---- Test seams (package-visible) ----
 
 	/**
 	 * Creates an encoder whose {@link #sendEvent(String, String)} forwards event names to the given
-	 * consumer instead of delivering them. The tracker and the sink are unused by the code paths
+	 * consumer instead of delivering them. The runtime and the sink are unused by the code paths
 	 * exercised via {@link #onEventForTest(AgentEvent)}.
 	 */
 	static ConversationFrames recordingForTest(Consumer<String> eventNameSink) {

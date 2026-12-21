@@ -19,9 +19,10 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.api.ConversationFrames;
 import com.top_logic.ai.chat.api.Observers;
+import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.base.accesscontrol.SessionService;
@@ -34,6 +35,8 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.util.TLContextManager;
@@ -62,8 +65,8 @@ public class TestChatControlObservesConversation extends BasicTestCase {
 
 	private DefaultViewContext _view;
 
-	/** A chat id of its own per test: the bindings hang on the test thread's sub-session. */
-	private String _chatId;
+	/** The channel of the conversation the controls of a test show. */
+	private static final String INPUT = "observedSession";
 
 	@Override
 	protected void setUp() throws Exception {
@@ -72,7 +75,9 @@ public class TestChatControlObservesConversation extends BasicTestCase {
 		_registry = new ReactWindowRegistry("observe-session");
 		_queue = _registry.getOrCreateQueue(WINDOW);
 		_view = new DefaultViewContext(new DefaultReactContext("/app", WINDOW, _queue, _registry));
-		_chatId = "observe-" + getName();
+		ViewChannel input = new DefaultViewChannel(INPUT);
+		input.set(ChatHistoryService.newDraft(null, null));
+		_view.registerChannel(INPUT, input);
 	}
 
 	/**
@@ -84,7 +89,7 @@ public class TestChatControlObservesConversation extends BasicTestCase {
 		conversation.write(new TagWriter());
 		conversation.attach();
 		try {
-			ChatEventHandler observer = observer(conversation.binding().tracker());
+			ChatEventHandler observer = observer(ChatCommandDriver.runtime(conversation));
 			int before = _queue.pendingEventCount();
 
 			observer.onEvent(new AgentEvent.RunStarted("run1", 0, Instant.now(), "model"));
@@ -105,19 +110,19 @@ public class TestChatControlObservesConversation extends BasicTestCase {
 	public void testObservesWhileDisplayed() throws Exception {
 		ChatConversationControl conversation = conversation();
 		conversation.attach();
-		TaskProgressTracker tracker = conversation.binding().tracker();
+		ConversationRuntime runtime = ChatCommandDriver.runtime(conversation);
 		try {
-			assertNotNull(observer(tracker));
+			assertNotNull(observer(runtime));
 
 			conversation.detach();
-			assertNull("A control that is not displayed observes nothing.", Observers.find(tracker));
+			assertNull("A control that is not displayed observes nothing.", Observers.find(runtime));
 
 			conversation.attach();
-			assertNotNull("Displayed again, it observes again.", Observers.find(tracker));
+			assertNotNull("Displayed again, it observes again.", Observers.find(runtime));
 		} finally {
 			conversation.cleanupTree();
 		}
-		assertNull("A disposed control observes nothing.", Observers.find(tracker));
+		assertNull("A disposed control observes nothing.", Observers.find(runtime));
 	}
 
 	/** A control that was never written has no element in the browser: its frames are kept back. */
@@ -126,7 +131,7 @@ public class TestChatControlObservesConversation extends BasicTestCase {
 		conversation.attach();
 		try {
 			int before = _queue.pendingEventCount();
-			observer(conversation.binding().tracker())
+			observer(ChatCommandDriver.runtime(conversation))
 				.onEvent(new AgentEvent.RunStarted("run1", 0, Instant.now(), "model"));
 			Thread.sleep(3 * 50);
 			assertEquals(before, _queue.pendingEventCount());
@@ -146,12 +151,12 @@ public class TestChatControlObservesConversation extends BasicTestCase {
 		page.attach();
 		dock.attach();
 		try {
-			assertSame("Both show one conversation.", page.binding(), dock.binding());
-			TaskProgressTracker tracker = page.binding().tracker();
-			assertEquals(2, observers(tracker));
+			assertSame("Both show one conversation.", ChatCommandDriver.runtime(page), ChatCommandDriver.runtime(dock));
+			ConversationRuntime runtime = ChatCommandDriver.runtime(page);
+			assertEquals(2, observers(runtime));
 
 			page.detach();
-			assertEquals("The dock still observes.", 1, observers(tracker));
+			assertEquals("The dock still observes.", 1, observers(runtime));
 		} finally {
 			page.cleanupTree();
 			dock.cleanupTree();
@@ -191,7 +196,7 @@ public class TestChatControlObservesConversation extends BasicTestCase {
 		dock.write(new TagWriter());
 		dock.attach();
 		try {
-			ChatEventHandler observer = observer(dock.binding().tracker());
+			ChatEventHandler observer = observer(ChatCommandDriver.runtime(dock));
 			observer.onEvent(new AgentEvent.TurnStarted("run1", 1, Instant.now()));
 			Thread.sleep(3 * 50);
 			assertEquals("A turn is nothing the launcher shows.", 0, dock.snapshot().getSeq());
@@ -203,16 +208,16 @@ public class TestChatControlObservesConversation extends BasicTestCase {
 		}
 	}
 
-	private static ChatEventHandler observer(TaskProgressTracker tracker) {
-		ChatEventHandler handler = Observers.find(tracker);
+	private static ChatEventHandler observer(ConversationRuntime runtime) {
+		ChatEventHandler handler = Observers.find(runtime);
 		assertTrue("The control observes its conversation: " + handler, handler instanceof ConversationFrames);
 		return handler;
 	}
 
-	private static int observers(TaskProgressTracker tracker) {
+	private static int observers(ConversationRuntime runtime) {
 		int result = 0;
-		for (ChatEventHandler handler : tracker.runtime().handlers()) {
-			if (handler.getTracker() == tracker) {
+		for (ChatEventHandler handler : runtime.handlers()) {
+			if (handler instanceof ConversationFrames) {
 				result++;
 			}
 		}
@@ -231,14 +236,14 @@ public class TestChatControlObservesConversation extends BasicTestCase {
 		return new ChatConversationControl(_view, (ChatConversationElement.Config) TypedConfiguration.parse(
 			CharacterContents.newContent("<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 				+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'"
-				+ " chat-id='" + _chatId + "' " + ChatCommandDriver.ownInput(_view) + "/>")));
+				+ " input='" + INPUT + "'/>")));
 	}
 
 	private ChatDockControl dock() throws Exception {
 		ChatDockElement.Config config = (ChatDockElement.Config) TypedConfiguration.parse(
 			CharacterContents.newContent("<chat-dock xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 				+ " config:interface='" + ChatDockElement.Config.class.getName() + "'"
-				+ " chat-id='" + _chatId + "'/>"));
+				+ " input='" + INPUT + "'/>"));
 		return (ChatDockControl) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config)
 			.createControl(_view);
 	}

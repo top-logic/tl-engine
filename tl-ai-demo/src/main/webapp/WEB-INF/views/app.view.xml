@@ -29,12 +29,13 @@
 		-->
 		<channel name="pageSelection"/>
 		<!--
-			The chat composer's unsent text, declared at the top so that two *different* pages can
-			reach it (Issue #440). Every <view-ref> gets its own channel namespace, so a page sees a
-			channel of the enclosing view only where a <bind> hands it over - which is what the two
-			nav items below do. See "Writing a channel across a view boundary" in tl-chat/CLAUDE.md.
+			The open chat, shared by the Albert page and the chat in the dock, so that both show the same
+			conversation. Every <view-ref> gets its own channel namespace, so the chat page sees this
+			channel only where a <bind> hands it over - which the Albert item and the dock below do.
 		-->
-		<channel name="chatDraft"/>
+		<channel name="chatSession"
+			init="chatNew()"
+		/>
 		<!--
 			What is new in the rail of the chat in the dock, the badge of the launcher, and whether the
 			dock is open: bound into the chat page, so that its rail counts nothing as seen while the
@@ -104,14 +105,13 @@
 						</label>
 						<visibility expr="!currentUser().accountIsAnonymous()"/>
 						<!--
-							The chat page declares a "chatDraft" of its own, so it also works standalone;
-							this binding hands it *this* view's channel instead, which is the one the
-							Events and Invoices pages below write.
+							The chat page declares a "chatSession" of its own, so it also works standalone;
+							this binding hands it *this* view's channel instead, which the dock shows too.
 						-->
 						<view-ref view="tl-chat/albert.view.xml">
 							<bind
-								channel="chatDraft"
-								to="chatDraft"
+								channel="chatSession"
+								to="chatSession"
 							/>
 						</view-ref>
 					</nav-item>
@@ -119,8 +119,8 @@
 					<!--
 						The event-management domain, one page per kind of thing the user looks for.
 						Each page tells the dock's conversation what it has open with a <feed-window-channel>
-						in its detail view (Issue #928); the Events and Invoices pages also write the
-						chat's draft with their "Ask about this" command (Issue #440). Venues is a tile
+						in its detail view (Issue #928); the Events and Invoices pages also start a chat with a
+						question about the selected object with their "Ask about this" command. Venues is a tile
 						stack: a double-click opens a venue as a frame over the list.
 					-->
 					<nav-item id="events"
@@ -130,12 +130,7 @@
 							<en>Events</en>
 							<de>Veranstaltungen</de>
 						</label>
-						<view-ref view="tl-ai-demo/events/events.view.xml">
-							<bind
-								channel="chatDraft"
-								to="chatDraft"
-							/>
-						</view-ref>
+						<view-ref view="tl-ai-demo/events/events.view.xml"/>
 					</nav-item>
 
 					<nav-item id="venues"
@@ -161,12 +156,7 @@
 							<de>Rechnungen</de>
 						</label>
 						<access-control operation="ShowInvoices"/>
-						<view-ref view="tl-ai-demo/invoices/invoices.view.xml">
-							<bind
-								channel="chatDraft"
-								to="chatDraft"
-							/>
-						</view-ref>
+						<view-ref view="tl-ai-demo/invoices/invoices.view.xml"/>
 					</nav-item>
 
 					<!--
@@ -210,15 +200,12 @@
 			
 			Three things about this are worth reading twice.
 			
-			The dock CONTAINS the chat page, so - unlike every other chat element - it cannot inherit
-			a chat id: a chat scope reaches descendants only. Neither the dock nor the page names one,
-			so both join the default conversation. A dock on another chat id writes it on the dock and
-			on the <chat> inside, and the two must agree.
+			The dock and the chat page inside it show the shell's "chatSession", as the Albert page
+			does: this is the SAME conversation, reachable from every other page without leaving it.
+			The dock's "input" is that channel too, for its busy dot.
 			
-			The default conversation is the Albert page's own: this is the SAME conversation,
-			reachable from every other page without leaving it. On the Albert page itself there is
-			nothing for the dock to open, so it hides, and an open dock closes - showing it there would
-			put two composers on one draft channel.
+			While the Albert page shows the dock's conversation, there is nothing for the dock to
+			open, so it hides.
 			
 			A conversation in a closed dock offers the agent nothing - no channel to present on, no
 			page command, no facts - although the closed panel keeps it, hidden. What the agent
@@ -240,6 +227,7 @@
 					<chat-dock
 						badge="albertBadge"
 						icon="css:bi bi-stars"
+						input="chatSession"
 						open-channel="albertOpen"
 					>
 						<label>
@@ -248,16 +236,16 @@
 						</label>
 						<!--
 							The chat page tl-chat ships, with this demo's overlay, as on the Albert item. Its
-							"chatDraft" is the shell's own, so "Dazu fragen" on the page behind the dock puts
-							its question here (#440); its "pageSelection" is the shell's, so the conversation
+							"chatSession" is the shell's own, so a chat that "Dazu fragen" on the page behind
+							the dock starts and shows opens here; its "pageSelection" is the shell's, so the conversation
 							states what that page has open. Its "railBadge" is the launcher's badge, and its
 							"chatShown" follows the dock, so that what comes in while the dock is closed stays
 							new.
 						-->
 						<view-ref view="tl-chat/albert.view.xml">
 							<bind
-								channel="chatDraft"
-								to="chatDraft"
+								channel="chatSession"
+								to="chatSession"
 							/>
 							<bind
 								channel="pageSelection"

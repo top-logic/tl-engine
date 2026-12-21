@@ -18,7 +18,10 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.view.ChatCommandDriver;
+import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.tool.api.CancellationToken;
+import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -29,6 +32,10 @@ import com.top_logic.ai.core.agent.subagent.SubagentJobStatus;
 import com.top_logic.ai.core.agent.subagent.SubagentResult;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -37,8 +44,8 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * What listens to a chat's subagent registry - the waker and the register of its questions - is the
- * {@link ConversationRuntime} of the chat, which holds no window. A window that started a subagent
- * is therefore not kept in memory as long as the registry is.
+ * {@link ConversationRuntime} of the chat, which holds no window. A chat control that showed the chat
+ * while a subagent was started is therefore not kept in memory as long as the registry is.
  * </p>
  */
 public class TestClosedWindowIsReleased extends BasicTestCase {
@@ -68,11 +75,17 @@ public class TestClosedWindowIsReleased extends BasicTestCase {
 
 	/** The window goes while its subagent works: the window can be collected, the subagent goes on. */
 	public void testAClosedWindowCanBeCollected() throws Exception {
-		TaskProgressTracker window = new TaskProgressTracker();
-		SubagentJob job = spawnIn(window);
-		WeakReference<TaskProgressTracker> ref = new WeakReference<>(window);
+		ChatCommandDriver driver = new ChatCommandDriver("closedWindow-" + getName());
+		ChatControl window = driver.window(owner);
+		driver.open(window, ChatHistoryService.findAnySessionById(chat));
+		SubagentJob job = spawnIn();
+		WeakReference<ChatControl> ref = new WeakReference<>(window);
 
+		// The window is closed.
+		window.cleanupTree();
+		driver.close();
 		window = null;
+		driver = null;
 
 		assertTrue("Nothing may hold the closed window's chat any more.", collected(ref));
 		assertEquals("Its subagent works on.", SubagentJobStatus.RUNNING, job.status());
@@ -82,8 +95,7 @@ public class TestClosedWindowIsReleased extends BasicTestCase {
 
 	/** A deleted conversation stops listening to its subagents. */
 	public void testADeletedConversationStopsListening() throws Exception {
-		TaskProgressTracker window = new TaskProgressTracker();
-		spawnIn(window);
+		spawnIn();
 		ConversationRuntime runtime = ConversationRuntimes.of(chat);
 
 		ConversationRuntimes.deleted(chat);
@@ -94,10 +106,9 @@ public class TestClosedWindowIsReleased extends BasicTestCase {
 			runtime.subagentWaker());
 	}
 
-	/** Spawns a blocking subagent in the window's chat. */
-	private SubagentJob spawnIn(TaskProgressTracker tracker) throws InterruptedException {
-		assertTrue(tracker.getSessionManager().switchSession(chat, owner));
-		SubagentJobRegistry registry = tracker.getActiveSubagentRegistry();
+	/** Spawns a blocking subagent in the chat. */
+	private SubagentJob spawnIn() throws InterruptedException {
+		SubagentJobRegistry registry = ConversationRuntimes.of(chat).subagentRegistry(owner);
 		assertNotNull("The conversation listens to its subagents.",
 			ConversationRuntimes.of(chat).subagentWaker());
 		SubagentJob job = registry.register("worker", "task", new CancellationToken());
@@ -130,7 +141,13 @@ public class TestClosedWindowIsReleased extends BasicTestCase {
 				new TestSuite(TestClosedWindowIsReleased.class),
 				ModelService.Module.INSTANCE,
 				SchedulerService.Module.INSTANCE,
+				AccessManager.Module.INSTANCE,
+				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
-				ConversationRuntimes.Module.INSTANCE));
+				ConversationRuntimes.Module.INSTANCE,
+				ColumnProviderService.Module.INSTANCE,
+				FieldControlService.Module.INSTANCE,
+				SessionService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

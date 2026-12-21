@@ -101,14 +101,12 @@ public class TestChatRunSubject extends BasicTestCase {
 		TLContextManager.inPersonContext(user, () -> {
 			TLObject chat = ChatHistoryService.createSession("About it", user, ApprovalMode.AUTO_APPROVE, subject);
 			HistoryUtils.updateSessionRevision();
-			TaskProgressTracker tracker = new TaskProgressTracker();
-			tracker.claim(user);
-			assertTrue(tracker.setActiveSessionId(chat.tHandle().getObjectName().toExternalForm(), user));
+			ConversationRuntime runtime = ConversationRuntimes.of(chat);
 			try {
-				ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(), user.getName(),
+				ChatProcessor.sendMessage(runtime, RunOrigin.window(TLContextManager.getSubSession(), user), user.getName(),
 					"Which tickets are still open here?", null, new ChatRunOptions(AGENT, null, false, List.of()));
 				long end = System.currentTimeMillis() + TIMEOUT_MILLIS;
-				while (ChatProcessor.isProcessing(tracker)) {
+				while (runtime.isBusy()) {
 					assertTrue("The run did not end in time.", System.currentTimeMillis() < end);
 					Thread.sleep(50);
 				}

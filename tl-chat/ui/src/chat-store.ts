@@ -1,4 +1,5 @@
 import {
+  BACKGROUND_REPORT,
   isPageLeaving,
   React,
   subscribe as subscribePatches,
@@ -22,22 +23,24 @@ import {
   delegationEnd,
   sendSubagentMessage,
   type SubagentMessageStatus,
+  ARG_TEXT,
   BusyError,
+  CMD_SET_DRAFT,
+  ARG_KEY,
   deleteSession,
   editSend as editSendTurn,
   ForbiddenError,
+  FRAME_DRAFT,
+  FRAME_DRAFT_FILES,
   RefusedError,
   TurnError,
   loadRunState,
   loadSession,
   loadSubagentTranscript,
-  NoReplyError,
-  openSession,
   FRAME_RUN_WAITING,
   rateAnswer,
   readCapabilities,
-  readAttachmentLists,
-  NEW_CONVERSATION,
+  readDraftEvent,
   readPromptImproved,
   readSessions,
   regenerate as regenerateTurn,
@@ -49,7 +52,6 @@ import {
   signIn,
   startPromptImprovement,
   startSignIn,
-  STATE_DRAFT_ATTACHMENTS,
   readRunWaiting,
   turnsJsonToMessages,
   userMessageId,
@@ -80,6 +82,7 @@ import {
   type ConversationSnapshot,
   type Frame,
 } from './conversation-frames'
+import { createDraftReporter, type DraftReporter } from './draft'
 import type { ComposerApi } from './extensions'
 import type { ReferenceToken } from './reference'
 import { bundle, providerErrorText, toLanguage, type Language } from './i18n'
@@ -370,8 +373,6 @@ export interface ChatBootstrap {
   capabilities?: unknown
   /** The account's chats, as the element's control state carries them (read with `readSessions`). */
   sessions?: unknown
-  /** The files attached per chat, as the control state carries them (`readAttachmentLists`). */
-  draftAttachments?: unknown
   /**
    * What a new conversation offers, as a conversation's control state carries it under
    * {@link STATE_SUBJECT_FEATURES} (read with `readFeatures`); absent from every other element.
@@ -392,7 +393,6 @@ export function readBootstrap(state: Record<string, unknown>): ChatBootstrap {
     // As the state holds them: the store reads them only when the server sent new ones.
     capabilities: state.capabilities,
     sessions: state.sessions,
-    draftAttachments: state[STATE_DRAFT_ATTACHMENTS],
     subjectFeatures: state[STATE_SUBJECT_FEATURES],
   }
 }
@@ -429,11 +429,10 @@ const RUN_SCOPED_EVENTS = new Set([
 /**
  * Whether a frame belongs to the conversation this store is showing.
  *
- * The frames of a control are those of its conversation: the control observes the conversation
- * its window's `TaskProgressTracker` - one active session, one processing state - shows. So a frame
- * arriving here is already this conversation's, and what is left for this
- * guard is the frame that names a session other than the one the store has open: a run of this
- * conversation the user has since moved away from.
+ * The frames of a control are those of the conversation it shows. So a frame arriving here is
+ * already this conversation's, and what is left for this guard is the frame that names a session
+ * other than the one the store has open: one the control delivered before the snapshot of the
+ * conversation it switched to reached the store.
  *
  * A frame that names no session at all is delivered: most of them name none, so this is a guard
  * that tightens by itself as the server learns to stamp them.
@@ -443,18 +442,6 @@ export function eventBelongsToChat(name: string, raw: unknown, sessionId: string
   const named = frameData<{ sessionId?: unknown }>(raw, {}).sessionId
   if (typeof named !== 'string' || !named) return true
   return named === sessionId
-}
-
-/**
- * The conversation a chat element shows.
- *
- * `chat-id` names the conversation: the slot in which the text of a send the page was reloaded
- * over waits, and the count of conversations outside a dock. An element that hands down none falls
- * back to the control's own id, so two chats in one window stay two chats.
- */
-export function chatIdOf(state: Record<string, unknown>, controlId: string): string {
-  const configured = typeof state.chatId === 'string' ? state.chatId.trim() : ''
-  return configured || controlId
 }
 
 /** Everything one chat shows, as one immutable snapshot. */
@@ -538,41 +525,20 @@ export interface ChatState {
   noticeTone: NoticeTone
 
   /**
-   * How many `<chat-conversation/>` elements of this chat are mounted **outside** a
-   * `<chat-dock/>`.
-   *
-   * What a dock asks before it shows itself. Not a transport question any more - a window carries
-   * as many conversations as it shows - but a question about *this* one: two composers on one draft
-   * channel are the same conversation shown twice. The
-   * page's conversation wins; it is the one the user navigated to.
-   */
-  conversationsOutsideDock: number
-
-  /**
-   * The files attached to the messages being written, per chat session id (`NEW_CONVERSATION` for
-   * the chat the next send creates), as the chat controls state them: the files wait on the server,
+   * The files the account has attached to the message being written in the conversation on screen,
+   * as the snapshot and the draft frames of the control state them: the files wait on the server,
    * which the send takes them from.
-   */
-  attachmentLists: Record<string, DraftAttachment[]>
-
-  /**
-   * The files attached to the message being written in the chat on screen: the entry of
-   * {@link attachmentLists} for {@link sessionId}. Derived.
    */
   draftAttachments: DraftAttachment[]
 }
 
-/**
- * What belongs to one conversation and to no other: its subagents, its tasks, the user's feedback
- * on its answers and the notice strip about it.
- *
- * Opening, starting and deleting a chat all empty this at once. Each used to list the fields itself,
- * and the lists drifted apart - a deleted chat's notice stayed up, and no switch dropped the previous
- * run's subagent budget.
- */
-/** The files of a chat with none attached; one instance, so the derived state stays the same. */
+/** The files of a conversation with none attached; one instance, so the state stays the same. */
 const NO_ATTACHMENTS: DraftAttachment[] = Object.freeze([]) as unknown as DraftAttachment[]
 
+/**
+ * What belongs to one conversation and to no other: its subagents, its tasks, the user's feedback
+ * on its answers and the notice strip about it. A switch to another conversation empties it at once.
+ */
 const EMPTY_CONVERSATION: Pick<
   ChatState,
   | 'subagents'
@@ -617,16 +583,9 @@ export interface ChatActions {
    */
   showNotice(text: string, detail?: string, options?: { tone?: NoticeTone; sticky?: boolean }): void
   /**
-   * Opens a chat. Asking for the chat the window already shows, or is already opening, changes
-   * nothing; any other chat supersedes whatever was being opened, so the latest choice is the one
-   * the window ends up showing.
-   *
-   * Fails when the server refuses the chat or its transcript cannot be read: the conversation is a
-   * new one then, with a notice saying so. Not a failure is that the element that asked has left the
-   * display, or that another chat was chosen meanwhile.
+   * Deletes a chat of the account. When it is the one on screen, the server shows a new
+   * conversation in its place, which reaches the store as a snapshot.
    */
-  selectSession(id: string): Promise<void>
-  newChat(): void
   deleteSession(id: string): Promise<void>
   /** Sends a turn, with the files attached to it ({@link ChatState.draftAttachments}). */
   send(text: string, options?: SendOptions): Promise<boolean>
@@ -686,22 +645,15 @@ export interface ChatActions {
   /** Reads the subagents of the chat anew - their costs, and the budget they spend from. */
   refreshSubagents(): Promise<void>
   loadSubagentTranscript(id: string, runId?: string): Promise<ChatMessage[]>
-  /**
-   * Announces a mounted `<chat-conversation/>`; the returned function unregisters it again.
-   *
-   * `insideDock` is what the element's control read from its view context, so a dock's own
-   * conversation does not count against the dock itself. Counted rather than flagged, because React
-   * remounts an effect on the same component in development.
-   */
-  registerConversation(insideDock: boolean): () => void
   bindComposer(api: ComposerApi | null): void
   /**
-   * What the composer reports of its text: kept as the draft of the chat on screen, which the
-   * composer shows again when the user comes back to that chat.
+   * What the composer reports of its text, told to the server as the account's unsent text in the
+   * conversation on screen ({@link CMD_SET_DRAFT}): after a typing pause, or at once when `settled` -
+   * on blur, and before and after a send.
    */
-  noteDraft(text: string): void
+  reportDraft(text: string, settled: boolean): void
   insertReference(token: ReferenceToken): void
-  /** Replaces the draft of the chat on screen, focuses the composer and puts the caret at the end. */
+  /** Replaces the draft of the conversation on screen, focuses the composer and puts the caret at the end. */
   setDraft(text: string): void
 }
 
@@ -869,13 +821,30 @@ export class ChatStore {
   private sentAwaitingRun = false
 
   /**
-   * The chat being opened while its transcript is on its way, with the deltas that arrive before
-   * it: they cannot be placed until the snapshot says where it ends.
+   * The user's message of the send whose run has not started yet ({@link sentAwaitingRun}), as it
+   * stands on screen; `null` for an edit, which replaces a turn rather than adding one.
+   *
+   * A snapshot that arrives meanwhile replaces the transcript; while the turn of the send is not
+   * recorded in it yet, the message stays after it.
+   */
+  private pendingMessage: ChatMessage | null = null
+
+  /**
+   * The first send of a conversation not stored yet, until the store shows the chat it created:
+   * the key of the conversation it was sent from, and the id of the chat once the answer named it.
+   *
+   * The server writes the chat it created onto the element's channel before the run starts, and the
+   * snapshot of that chat and the answer to the send arrive in either order. A switch to that chat
+   * goes on with what this store shows of the send - its message, the run, the composer's text -
+   * rather than starting over.
+   */
+  private firstSend: { fromKey: string | null; sessionId: string | null } | null = null
+
+  /**
+   * The conversation being read again while its transcript is on its way, with the deltas that
+   * arrive before it: they cannot be placed until the snapshot says where it ends.
    */
   private opening: { sessionId: string; held: { text: string; end: number }[] } | null = null
-
-  /** See {@link standsInForUnopened}. */
-  private unopened = false
 
   /** Whether the line now on screen must survive the next run start. */
   private noticeSticky = false
@@ -886,15 +855,16 @@ export class ChatStore {
   private waitingNotice = false
 
   /**
-   * Counts the choices of which chat this window shows - every `selectSession` and `newChat`.
-   *
-   * Opening a chat waits for its transcript, and the choice may have changed by the time it
-   * arrives. Only the latest choice may take effect: an earlier one that completed late put its
-   * chat back on screen, the write-back reported it onto the `input` channel, and the channel then
-   * asked for the chat that had just been left - two openings chasing each other, the transcript
-   * switching between two conversations every few milliseconds without end (#576).
+   * Counts the switches to another conversation. Reading a conversation again waits for its
+   * transcript, which must not land on the conversation switched to meanwhile.
    */
   private choice = 0
+
+  /**
+   * The key of the conversation on screen (`ConversationSnapshot#key`); `null` before the first
+   * snapshot. A snapshot of another key switches the store to that conversation.
+   */
+  private key: string | null = null
 
   /**
    * The person's last position of the auto-approve switch, in whichever chat they set it.
@@ -913,9 +883,6 @@ export class ChatStore {
    */
   readonly runs: RunStore = createRunStore()
 
-  /** Stops following {@link conversationsOutsideDock}, while the store is live. */
-  private unwatchPresence: (() => void) | null = null
-
   /**
    * Writes this chat's run snapshot, and mirrors it onto the module-level {@link runStore}.
    *
@@ -931,20 +898,22 @@ export class ChatStore {
   private composerApi: ComposerApi | null = null
 
   /**
-   * The text standing unsent in each chat this store has shown, by session id
-   * ({@link NEW_CONVERSATION} for the chat the next send creates). Only non-empty drafts are kept.
+   * The text standing unsent in the conversation on screen, as far as this store knows it: what the
+   * snapshot and the draft frames said, and what the composer reported since.
    *
-   * The draft belongs to the chat, not to the place that shows it: switching to another chat puts
-   * that chat's text into the composer, and switching back brings the first chat's text back. Not
-   * stored anywhere: the drafts live as long as this store, i.e. as long as the chat is on the page;
-   * a send the page is reloaded over is what `keepUnsent` keeps.
+   * The server holds the unsent text, one per account and conversation; this is what a composer that
+   * mounts again is given.
    */
-  private readonly drafts = new Map<string, string>()
+  private draftText = ''
 
-  /** The key of {@link drafts} the composer's text belongs to: the chat on screen. */
-  private draftKey: string = NEW_CONVERSATION
+  /** Tells the server the composer's text, see {@link ChatActions.reportDraft}. */
+  private readonly draftReporter: DraftReporter = createDraftReporter((text) => {
+    const args: Record<string, unknown> = { [ARG_TEXT]: text }
+    if (this.key !== null) args[ARG_KEY] = this.key
+    void this.command(CMD_SET_DRAFT, args, BACKGROUND_REPORT)
+  })
 
-  /** The composer the drafts were last restored into; a composer that mounts anew gets its chat's text. */
+  /** The composer the draft was last given to; a composer that mounts anew gets it. */
   private draftComposer: ComposerApi | null = null
 
   /**
@@ -977,21 +946,16 @@ export class ChatStore {
   /** The control of the element, whose patches bring the frames. */
   private readonly controlId: string
 
-  /** The `chat-id` of the conversation, under which the text of a send the page was reloaded over waits. */
-  private readonly chatId: string
-
   /** The numbers of the batches of frames this store has seen. */
   private readonly sequence = new FrameSequence()
 
   /**
    * @param controlId The control of the element.
    * @param boot What the element's control state says before anything is asked.
-   * @param chatId The conversation's `chat-id`.
    * @param conversation The snapshot of the conversation the control state carries.
    */
-  constructor(controlId: string, boot: ChatBootstrap, chatId: string = controlId, conversation?: unknown) {
+  constructor(controlId: string, boot: ChatBootstrap, conversation?: unknown) {
     this.controlId = controlId
-    this.chatId = chatId
     if (boot.subjectFeatures != null) this.newFeatures = readFeatures(boot.subjectFeatures)
     this.approvalChoice = boot.autoApprove
     this.snapshot = this.derive({
@@ -1022,30 +986,15 @@ export class ChatStore {
       busy: false,
       regenerating: false,
       ...this.emptyConversation(),
-      conversationsOutsideDock: OUTSIDE_DOCK.get(chatId) ?? 0,
-      attachmentLists: {},
       draftAttachments: NO_ATTACHMENTS,
     })
     this.effects = this.declareEffects()
     this.actions = this.declareActions()
     this.takeLists(boot.capabilities, boot.sessions)
-    this.takeAttachments(boot.draftAttachments)
     if (conversation !== undefined) this.takeSnapshot(conversation)
   }
 
   getState = (): ChatState => this.snapshot
-
-  /**
-   * The chat the latest choice of this window leads to: the one being opened, or else the one on
-   * screen; `null` for a new conversation.
-   */
-  chosenSession = (): string | null => this.opening?.sessionId ?? this.state.sessionId
-
-  /**
-   * Whether the new conversation on screen stands in for a chat that could not be opened. The
-   * selection still names that chat, and nobody chose to leave it.
-   */
-  standsInForUnopened = (): boolean => this.unopened
 
   /**
    * Joins an element: `listener` hears every change, `command`, `dataUrl` and `upload` are how the
@@ -1056,10 +1005,7 @@ export class ChatStore {
     const link: ElementLink | null = command ? { command, dataUrl, upload } : null
     if (link) this.links.push(link)
     this.refs += 1
-    if (this.refs === 1) {
-      this.live = true
-      this.watchPresence()
-    }
+    if (this.refs === 1) this.live = true
     let released = false
     return () => {
       if (released) return
@@ -1131,37 +1077,123 @@ export class ChatStore {
 
   /**
    * Takes the snapshot of the conversation the control's full state carries: on mounting, and with
-   * every full state the control sends afterwards - a re-render, the full state after a reconnect.
+   * every full state the control sends afterwards - a re-render, the full state after a reconnect,
+   * and every change of the conversation the control shows.
    *
-   * Shown only when it is news: the first one, and one taken after batches of frames this store did
-   * not get. One taken before the batches the store has applied is what the store shows already.
-   * The chat the element's selection names decides which chat is shown, so a snapshot of another
-   * chat than the one on screen, and one that arrives while a chat is being opened, shows nothing.
+   * A snapshot of another conversation than the one on screen ({@link ConversationSnapshot.key})
+   * switches the store to it, whatever its number: that is how the element follows its channel - a
+   * pick in a list, a command writing the channel, the chat a first send created, the new
+   * conversation the server shows after the one on screen was deleted. A snapshot of the
+   * conversation on screen is shown only when it is news: one taken after batches of frames this
+   * store did not get. One taken before the batches the store has applied is what the store shows
+   * already.
    */
   takeSnapshot = (raw: unknown): void => {
     const snapshot = readSnapshot(raw)
-    if (!snapshot || !this.sequence.takeSnapshot(snapshot.seq)) return
+    if (!snapshot) return
+    if (snapshot.key !== this.key) {
+      const ahead = this.sequence.restart(snapshot.seq)
+      this.switchTo(snapshot)
+      if (ahead) void this.resync()
+      return
+    }
+    if (!this.sequence.takeSnapshot(snapshot.seq)) return
     this.showSnapshot(snapshot)
   }
 
+  /**
+   * Whether the given snapshot shows the chat the pending first send of this store created
+   * ({@link firstSend}).
+   */
+  private showsFirstSend(snapshot: ConversationSnapshot): boolean {
+    const send = this.firstSend
+    if (!send || !snapshot.sessionId) return false
+    return send.sessionId !== null ? snapshot.sessionId === send.sessionId : this.key === send.fromKey
+  }
+
+  /**
+   * Shows the conversation of the given snapshot in place of the one on screen: its transcript (none
+   * for a conversation not stored yet), its run, the account's unsent text and files.
+   *
+   * The chat the pending first send of this store created is no new start: the message of the send,
+   * the run, the notice of the send and the composer's text stay what this store shows of them, the transcript of the
+   * snapshot recognizes the turn by its id.
+   */
+  private switchTo(snapshot: ConversationSnapshot): void {
+    const adopted = this.showsFirstSend(snapshot)
+    this.key = snapshot.key
+    this.choice += 1
+    this.opening = null
+    this.assistantId = null
+    this.lastAssistantId = null
+    this.runId = null
+    this.streamMark = null
+    this.watching = false
+    this.firstSend = null
+    if (!adopted) {
+      this.noticeSticky = false
+      this.sentAwaitingRun = false
+      this.pendingMessage = null
+    }
+    const id = snapshot.sessionId || null
+    this.patch({
+      sessionId: id,
+      ...this.emptyConversation(),
+      // What the send said - why a kept chat was not sent into, say - is about the send, not about
+      // the conversation the server shows for it.
+      ...(adopted ? { notice: this.state.notice, noticeDetail: this.state.noticeDetail, noticeTone: this.state.noticeTone } : {}),
+      busy: adopted ? this.state.busy : false,
+      regenerating: false,
+      draftAttachments: snapshot.draftAttachments,
+      // A conversation not stored yet starts with the person's last choice, never with a reset: a
+      // person who has switched auto-approve on is not asked again because they started another one.
+      ...(id === null ? { autoApprove: this.approvalChoice } : {}),
+      messages:
+        adopted && !snapshot.transcript ? this.state.messages : chatReducer(this.state.messages, { type: 'RESET' }),
+    })
+    // The model does not change with the conversation, so its window survives; only what the
+    // previous conversation measured is dropped.
+    this.setRun((s) => ({ ...EMPTY_RUN, busy: adopted && s.busy, model: s.model, contextWindow: s.contextWindow }))
+    if (id !== null && snapshot.transcript) {
+      this.showOpened(id, snapshot.transcript, snapshot.runState)
+    } else if (snapshot.runState) {
+      // An element that shows no transcript - the dock's launcher - only follows the run.
+      this.applyRunState(snapshot.runState)
+    }
+    if (!adopted) this.showDraft(snapshot.draft)
+  }
+
+  /**
+   * Shows a snapshot of the conversation on screen that is newer than what the store holds: after a
+   * reconnect, say. The composer keeps its text, which may be newer than what the server holds.
+   */
   private showSnapshot(snapshot: ConversationSnapshot): void {
+    this.patch({ draftAttachments: snapshot.draftAttachments })
     const id = snapshot.sessionId || null
     if (id === null || this.opening) return
-    if (this.state.sessionId !== null && this.state.sessionId !== id) return
     if (snapshot.transcript) {
       this.showOpened(id, snapshot.transcript, snapshot.runState)
       return
     }
-    // An element that shows no transcript - the dock's launcher - only follows the run.
-    this.patch({ sessionId: id })
     if (snapshot.runState) this.applyRunState(snapshot.runState)
+  }
+
+  /**
+   * Puts the account's unsent text of the conversation on screen into the composer, without taking
+   * the focus: a switch the user made in a list or a host made by a command, or a text written in
+   * another place, must not pull the caret into the field. The server holds the text already.
+   */
+  private showDraft(text: string): void {
+    this.draftText = text
+    this.draftReporter.assume(text)
+    this.composerApi?.restoreDraft(text)
   }
 
   /**
    * Reads the conversation on screen again, after a batch of frames went by that this store did not
    * get: the transcript, and the run's state.
    *
-   * Like the open of a chat, without asking the server to open it: frames arriving meanwhile are
+   * Like a switch to it, without a snapshot: frames arriving meanwhile are
    * held, and applied after the transcript from where it ends. Best effort - a failure leaves what
    * is on screen, and the next full state of the control brings the conversation along.
    */
@@ -1202,24 +1234,12 @@ export class ChatStore {
     return { ...EMPTY_CONVERSATION, features: this.newFeatures }
   }
 
-  /** Takes the files attached per chat, when an element's control state brings new ones. */
-  takeAttachments = (raw: unknown): void => {
-    const lists = readAttachmentLists(raw)
-    if (lists && JSON.stringify(lists) !== JSON.stringify(this.state.attachmentLists)) {
-      this.patch({ attachmentLists: lists })
+  /** Takes the given files off the message being written, before the server's frame says so. */
+  private dropAttachments(gone: Set<string>): void {
+    const left = this.state.draftAttachments.filter((file) => !gone.has(file.id))
+    if (left.length !== this.state.draftAttachments.length) {
+      this.patch({ draftAttachments: left.length > 0 ? left : NO_ATTACHMENTS })
     }
-  }
-
-  /** Takes the given files off the list of the given chat, before the server's state says so. */
-  private dropAttachments(sessionId: string | null, gone: Set<string>): void {
-    const key = sessionId ?? NEW_CONVERSATION
-    const files = this.state.attachmentLists[key]
-    if (!files) return
-    const left = files.filter((file) => !gone.has(file.id))
-    const lists = { ...this.state.attachmentLists }
-    if (left.length > 0) lists[key] = left
-    else delete lists[key]
-    this.patch({ attachmentLists: lists })
   }
 
   /**
@@ -1248,8 +1268,7 @@ export class ChatStore {
     const sessionTitle =
       base.sessions.find((session) => session.id === base.sessionId)?.title ||
       bundle(base.language).newChat
-    const draftAttachments = base.attachmentLists[base.sessionId ?? NEW_CONVERSATION] ?? NO_ATTACHMENTS
-    return { ...base, offeredModels, effortLevels, sources, latestSources, sessionTitle, draftAttachments }
+    return { ...base, offeredModels, effortLevels, sources, latestSources, sessionTitle }
   }
 
   private patch(next: Partial<ChatState>): void {
@@ -1258,66 +1277,8 @@ export class ChatStore {
       return
     }
     this.snapshot = merged
-    if (merged.sessionId !== null) this.unopened = false
     this.listeners.forEach((listener) => listener())
-    const draftKey = merged.sessionId ?? NEW_CONVERSATION
-    if (draftKey !== this.draftKey) this.showDraftOf(draftKey)
     this.schedule()
-  }
-
-  /**
-   * Puts the draft of the chat now on screen into the composer, without taking the focus: the text
-   * of the chat that was left is in {@link drafts} already, as the composer reported it.
-   */
-  private showDraftOf(key: string): void {
-    this.draftKey = key
-    this.composerApi?.restoreDraft(this.drafts.get(key) ?? '')
-  }
-
-  /** Records the composer's text as the draft of the chat on screen. */
-  private keepDraft(text: string): void {
-    if (text) this.drafts.set(this.draftKey, text)
-    else this.drafts.delete(this.draftKey)
-  }
-
-  /**
-   * The chat the first send of a new conversation created takes over its draft: the composer still
-   * holds the text that went, and empties it once the send is through.
-   */
-  private carryNewDraft(sessionId: string): void {
-    const text = this.drafts.get(NEW_CONVERSATION)
-    this.drafts.delete(NEW_CONVERSATION)
-    if (text) this.drafts.set(sessionId, text)
-    if (this.draftKey === NEW_CONVERSATION) this.draftKey = sessionId
-  }
-
-  /**
-   * Opens the chat a failed first send left behind, as choosing it in the list opens it; the draft
-   * of the new conversation goes with it, as with a first send that went through.
-   */
-  private async openKeptChat(sessionId: string): Promise<void> {
-    this.carryNewDraft(sessionId)
-    this.patch({ sessions: withSession(this.state.sessions, { id: sessionId, title: '' }) })
-    try {
-      await this.actions.selectSession(sessionId)
-    } catch {
-      // The chat is in the list, and the message is taken back below; the notice the caller shows
-      // says that it was not sent.
-    }
-    if (this.unopened) this.takeBackNewDraft(sessionId)
-  }
-
-  /**
-   * The new conversation on screen takes back the draft that {@link carryNewDraft} gave to the chat
-   * of its first send, as that chat could not be opened. What the user has typed here since stays, and
-   * the draft then stays with that chat.
-   */
-  private takeBackNewDraft(sessionId: string): void {
-    const text = this.drafts.get(sessionId)
-    if (!text || this.drafts.has(NEW_CONVERSATION)) return
-    this.drafts.delete(sessionId)
-    this.drafts.set(NEW_CONVERSATION, text)
-    this.showDraftOf(NEW_CONVERSATION)
   }
 
   private get state(): ChatState {
@@ -1353,14 +1314,6 @@ export class ChatStore {
     }
   }
 
-  /** Follows how many conversations of this chat are mounted outside a dock. */
-  private watchPresence(): void {
-    const update = () => this.patch({ conversationsOutsideDock: OUTSIDE_DOCK.get(this.chatId) ?? 0 })
-    PRESENCE_LISTENERS.add(update)
-    this.unwatchPresence = () => PRESENCE_LISTENERS.delete(update)
-    update()
-  }
-
   /**
    * The element has left: the store stops listening to its control.
    *
@@ -1373,8 +1326,7 @@ export class ChatStore {
     this.live = false
     // The composer is left to `bindComposer`: a composer that goes unbinds itself, and an element
     // built in the same commit as the one that left has bound its own before this runs.
-    this.unwatchPresence?.()
-    this.unwatchPresence = null
+    this.draftReporter.cancel()
     for (const effect of this.effects) {
       effect.cleanup?.()
       effect.cleanup = undefined
@@ -1457,10 +1409,11 @@ export class ChatStore {
     {
       const on = (name: string, fn: (e: Frame) => void) =>
         handlers.set(name, (frame: Frame) => {
-          // A frame naming a session other than the open one is a run this conversation has since
-          // moved away from - see `eventBelongsToChat`. While a chat is being opened, that chat is
-          // the open one: its run's frames are the ones that matter, and the old chat's are not.
-          if (!eventBelongsToChat(name, frame.data, this.chosenSession())) return
+          // A frame naming a session other than the open one belongs to a conversation this element
+          // has since moved away from - see `eventBelongsToChat`. While the first send of a new
+          // conversation waits for the chat it created, the frames of that chat are this one's.
+          const awaitsChat = this.state.sessionId === null && this.firstSend !== null
+          if (!awaitsChat && !eventBelongsToChat(name, frame.data, this.state.sessionId)) return
           fn(frame)
         })
 
@@ -1492,6 +1445,7 @@ export class ChatStore {
         const joined = this.watching && this.openingOf(turnId) !== undefined
         const sentHere = this.sentAwaitingRun
         this.sentAwaitingRun = false
+        this.pendingMessage = null
         this.patch({ busy: true })
         this.clearWaitingNotice()
         this.clearNoticeOnRunStart()
@@ -1608,6 +1562,17 @@ export class ChatStore {
       on('task_update', (e) => {
         const data = frameData<{ tasksJson?: string }>(e.data, {})
         this.patch({ tasks: parseTasksJson(data.tasksJson) })
+      })
+      on(FRAME_DRAFT, (e) => {
+        // The account changed its unsent text in another place showing the conversation.
+        const draft = readDraftEvent(e.data)
+        this.showDraft(draft.text)
+        this.patch({ draftAttachments: draft.attachments })
+      })
+      on(FRAME_DRAFT_FILES, (e) => {
+        // The files changed - here or in another place. The text stays: the composer may hold text
+        // newer than what the server holds.
+        this.patch({ draftAttachments: readDraftEvent(e.data).attachments })
       })
       on('approval_mode', (e) => {
         // The frame names the mode of the chat the server holds open for this window. A new chat
@@ -2086,7 +2051,7 @@ export class ChatStore {
   private openTurn(turnId: string, userText: string, turnNumber: number, edited: boolean): void {
     const messages = this.state.messages
     const opening = this.openingOf(turnId)
-    // While another chat is being opened, the messages are still those of the chat before.
+    // While the conversation is read again, the messages are still those of the snapshot before.
     const replaced =
       turnNumber > 0 && !this.opening ? groupTurns(messages).find((turn) => turn.index === turnNumber - 1) : undefined
     if (replaced) {
@@ -2146,10 +2111,9 @@ export class ChatStore {
    * progress list is empty, the composer is idle and the open card - an approval, or a question the
    * agent asked - is gone, while the agent is still parked on it. The run state says whether the run
    * is working, what it has got through, what is waiting for this user and which subagents the run
-   * has; the snapshot in the control's full state carries it, the open of a chat answers with it
-   * ({@link openSession}), and the control's data route answers it again
-   * ({@link refreshSubagents}). A state of another chat than the one on screen - the window has
-   * moved on, or is still opening one - is not this chat's.
+   * has; the snapshot in the control's full state carries it, and the control's data route answers
+   * it again ({@link refreshSubagents}). A state of another chat than the one on screen - the element
+   * has moved on, or is reading it again - is not this chat's.
    *
    * A state read on its own is newer than every card on screen: a card it lists as waiting is open
    * again, also one the window had closed. The state that comes with a transcript is read before the
@@ -2364,8 +2328,11 @@ export class ChatStore {
     }
     // Kept for the reloaded page, should the page be reloaded under the user's hands because the
     // server no longer knows it: the command then never answers here.
-    keepUnsent(this.chatId, text)
+    const unsentKey = this.key ?? ''
+    keepUnsent(unsentKey, text)
     this.sentAwaitingRun = true
+    this.pendingMessage = edit ? null : this.state.messages.find((m) => m.id === messageId) ?? null
+    if (!edit && !active) this.firstSend = { fromKey: this.key, sessionId: null }
     let answer: TurnAnswer
     try {
       answer = edit
@@ -2373,7 +2340,8 @@ export class ChatStore {
         : await sendMessage(this.command, request)
     } catch (err) {
       this.sentAwaitingRun = false
-      if (!isPageLeaving()) takeUnsent(this.chatId)
+      this.pendingMessage = null
+      if (!isPageLeaving()) takeUnsent(unsentKey)
       if (edit) {
         this.dispatch({ type: 'REPLACE', messages: before })
         this.patch({ feedback })
@@ -2383,10 +2351,16 @@ export class ChatStore {
       this.patch({ busy: wasBusy })
       this.setRun((s) => ({ ...s, busy: wasBusy }))
       // A first message whose send created a chat and failed only afterwards leaves that chat open,
-      // with its subject: the window shows it, and the message stays in the composer to be sent
-      // again into it. Opened before the notice, which opening a chat clears.
+      // with its subject: the server shows it on the element's channel, and the message stays in the
+      // composer to be sent again into it.
       const kept = !edit && !active && err instanceof TurnError ? err.sessionId : ''
-      if (kept) await this.openKeptChat(kept)
+      if (kept) {
+        this.patch({ sessions: withSession(this.state.sessions, { id: kept, title: '' }) })
+        if (this.state.sessionId === kept) this.firstSend = null
+        else if (this.firstSend) this.firstSend = { ...this.firstSend, sessionId: kept }
+      } else {
+        this.firstSend = null
+      }
       // A refusal is not a failure: the server wrote a sentence for this user saying what they
       // may not use, and it reads as information rather than as something that went wrong.
       // A RefusedError says the same thing about a ceiling that will pass, so it is not sticky -
@@ -2404,16 +2378,18 @@ export class ChatStore {
       }
       return false
     }
-    takeUnsent(this.chatId)
+    takeUnsent(unsentKey)
     const sessionId = answer.sessionId || active
     if (!active && sessionId) {
       // The chat this send created: in the list at once, with the title the server gave it; the
-      // server's list follows with the command's model events. The draft goes with it.
-      this.carryNewDraft(sessionId)
-      this.patch({
-        sessionId,
-        sessions: withSession(this.state.sessions, { id: sessionId, title: answer.title }),
-      })
+      // server's list follows with the command's model events. Shown at once when its snapshot is
+      // still on its way; that snapshot then is one of the conversation on screen.
+      if (this.firstSend && this.state.sessionId === null && this.key === this.firstSend.fromKey) {
+        this.key = sessionId
+        this.patch({ sessionId })
+      }
+      this.firstSend = null
+      this.patch({ sessions: withSession(this.state.sessions, { id: sessionId, title: answer.title }) })
     }
     // The send is where a new chat learns who answers it.
     if (answer.features && this.state.sessionId === sessionId) {
@@ -2421,10 +2397,9 @@ export class ChatStore {
       if (!sameFeatures(features, this.state.features)) this.patch({ features })
     }
     if (sent.length > 0) {
-      // The server took them off with the send; until its state says so, the composer must not
-      // show them either. They were the files of the chat the send named - none for a chat it
-      // created.
-      this.dropAttachments(active, new Set(sent.map((file) => file.id)))
+      // The server took them off with the send; until its frame says so, the composer must not
+      // show them either.
+      this.dropAttachments(new Set(sent.map((file) => file.id)))
     }
     // Dropping the edited turn is what editing always does; saying so only helps when answers
     // the user could still see went with it. Sticky: the run start that follows used to clear the
@@ -2433,68 +2408,6 @@ export class ChatStore {
       this.showNotice(labels.laterTurnsRemoved(answer.removedTurns - 1), '', { tone: 'info', sticky: true })
     }
     return true
-  }
-
-  /** Shows a conversation that has no chat yet. */
-  private showNewConversation(): void {
-    this.opening = null
-    this.assistantId = null
-    this.runId = null
-    this.noticeSticky = false
-    this.patch({
-      sessionId: null,
-      // A new chat starts with the person's last choice, never with a reset: a person who has
-      // switched auto-approve on is not asked again because they started another chat.
-      autoApprove: this.approvalChoice,
-      ...this.emptyConversation(),
-      messages: chatReducer(this.snapshot.messages, { type: 'RESET' }),
-      busy: false,
-    })
-    this.setRun((s) => ({ ...EMPTY_RUN, model: s.model, contextWindow: s.contextWindow }))
-  }
-
-  /**
-   * Gives up the chat being opened, and leaves the one that was on screen before: the selection names
-   * another chat than that, and a message typed now must not go to it.
-   */
-  private leaveUnopened(): void {
-    this.unopened = true
-    this.showNewConversation()
-  }
-
-  /**
-   * Opens a chat on the server and reads its transcript, for the given {@link choice}.
-   *
-   * The element the requests go through may leave the display meanwhile, while another one takes its
-   * place - a view that is built anew. The new element asks for the same chat and finds it being
-   * opened, so it relies on this opening, which therefore goes on through the new element.
-   *
-   * When the chat cannot be opened, the conversation is a new one afterwards ({@link leaveUnopened}).
-   *
-   * @returns `null` when another chat was chosen, which then is what the window shows, or when the
-   *   server gave no reply, as for an element that has left the display.
-   * @throws when the server refuses the chat, or its transcript cannot be read.
-   */
-  private async fetchSession(
-    id: string,
-    choice: number,
-  ): Promise<{ detail: SessionDetail; runState: RunState | undefined } | null> {
-    for (;;) {
-      const link = this.link()
-      try {
-        // The chat becomes the conversation's on the server first: the transcript is read from it.
-        const runState = await openSession(this.command, id)
-        return { detail: await loadSession(this.dataUrl(), id), runState }
-      } catch (error) {
-        if (choice !== this.choice) return null
-        if (this.links.length > 0 && this.link() !== link) continue
-        this.leaveUnopened()
-        const left = link !== null && !this.links.includes(link)
-        if (left || error instanceof NoReplyError) return null
-        this.showNotice(this.labels.chatOpenFailed)
-        throw error
-      }
-    }
   }
 
   /**
@@ -2506,7 +2419,10 @@ export class ChatStore {
     this.patch({
       sessionId: id,
       sessions: withTitle(this.state.sessions, id, detail.title),
-      messages: turnsJsonToMessages(detail.turnsJson, detail.runs, this.labels.attachmentOnly),
+      messages: this.withPendingMessage(
+        turnsJsonToMessages(detail.turnsJson, detail.runs, this.labels.attachmentOnly),
+        Boolean(detail.inFlight),
+      ),
       feedback: detail.feedback ?? [],
       features: readFeatures(detail.features),
       ...(detail.lastEffort ? { effort: detail.lastEffort } : {}),
@@ -2529,64 +2445,28 @@ export class ChatStore {
     if (runState) this.applyRunState(runState, { inFlight: Boolean(detail.inFlight) })
   }
 
+  /**
+   * The given transcript with the message of this store's send whose run has not started yet
+   * ({@link pendingMessage}) after it, while the transcript has not recorded the turn of the send:
+   * its last message is not a user's, and no run is in flight. A recorded turn is the user's message
+   * the transcript ends with, named by the turn's id; the texts are never compared.
+   */
+  private withPendingMessage(messages: ChatMessage[], inFlight: boolean): ChatMessage[] {
+    const pending = this.pendingMessage
+    if (!pending || !this.sentAwaitingRun || inFlight) return messages
+    if (messages[messages.length - 1]?.type === 'user') return messages
+    return [...messages, pending]
+  }
+
   private declareActions(): ChatActions {
     return {
       dispatch: this.dispatch,
       showNotice: this.showNotice,
 
-      selectSession: async (id: string) => {
-        // Asking for the chat the latest choice leads to again must not start a second opening,
-        // which could only land late (#577).
-        if (id === this.chosenSession()) return
-        const choice = ++this.choice
-        this.assistantId = null
-        this.runId = null
-        this.streamMark = null
-        this.watching = false
-        this.sentAwaitingRun = false
-        this.patch({ busy: false, ...this.emptyConversation() })
-        this.noticeSticky = false
-        // The model does not change when the chat does, so its window survives the reset; only what
-        // the previous conversation measured is dropped.
-        this.setRun((s) => ({ ...EMPTY_RUN, model: s.model, contextWindow: s.contextWindow }))
-        this.opening = { sessionId: id, held: [] }
-        const opened = await this.fetchSession(id, choice)
-        // Another chat was chosen while this one loaded: that choice is what the window shows.
-        if (opened === null || choice !== this.choice) return
-        const { detail, runState } = opened
-        this.showOpened(id, detail, runState)
-      },
-
-      /**
-       * Starts a new chat.
-       *
-       * Nothing is created here. A chat with no message in it has no title anyone could give it and
-       * nothing to show in the chat list, so the session is created by the first send, which is also the
-       * first moment a title is knowable. That makes "new chat" while an empty one is already open a
-       * no-op for free, and leaves no empty rows behind.
-       */
-      newChat: () => {
-        this.choice += 1
-        this.unopened = false
-        this.showNewConversation()
-      },
-
       deleteSession: async (id: string) => {
         await deleteSession(this.command, id)
         // The server sends the list without it; until then the list must not show it either.
         this.patch({ sessions: withoutSession(this.state.sessions, id) })
-        if (this.state.sessionId === id) {
-          this.noticeSticky = false
-          this.patch({
-            sessionId: null,
-            autoApprove: this.approvalChoice,
-            ...this.emptyConversation(),
-            messages: chatReducer(this.snapshot.messages, { type: 'RESET' }),
-          })
-          this.setRun((s) => ({ ...EMPTY_RUN, model: s.model, contextWindow: s.contextWindow }))
-        }
-        // Nothing will be sent into a deleted chat any more.
-        this.drafts.delete(id)
       },
 
       /**
@@ -2718,9 +2598,8 @@ export class ChatStore {
       },
 
       removeAttachment: (id: string) => {
-        const sessionId = this.state.sessionId
-        this.dropAttachments(sessionId, new Set([id]))
-        void removeAttachment(this.command, id, sessionId)
+        this.dropAttachments(new Set([id]))
+        void removeAttachment(this.command, id, this.state.sessionId)
       },
 
       selectTraceMode: (mode: TraceMode) => {
@@ -2815,47 +2694,43 @@ export class ChatStore {
 
       loadSubagentTranscript: (id: string, runId?: string) => loadSubagentTranscript(this.dataUrl(), id, runId),
 
-      registerConversation: (insideDock: boolean) => {
-        if (insideDock) return () => undefined
-        changePresence(this.chatId, 1)
-        let released = false
-        return () => {
-          if (released) return
-          released = true
-          changePresence(this.chatId, -1)
-        }
-      },
-
       bindComposer: (api) => {
         this.composerApi = api
         // The element binds its composer on every render; only a composer that is new - one that
-        // mounted again, e.g. a dock's - is given its chat's draft.
+        // mounted again, e.g. a dock's - is given the draft of the conversation on screen.
         if (!api || api === this.draftComposer) return
         this.draftComposer = api
         if (!this.composerBound) {
           this.composerBound = true
           // A message the last page could not send because its window was gone: the reload is what
           // brought this composer, and the user's text goes back where they left it.
-          const unsent = takeUnsent(this.chatId)
+          const unsent = takeUnsent(this.key ?? '')
           if (unsent) {
             api.setDraft(unsent)
             return
           }
         }
-        const kept = this.drafts.get(this.draftKey)
-        if (kept) api.restoreDraft(kept)
+        if (this.draftText) api.restoreDraft(this.draftText)
       },
 
-      noteDraft: (text) => this.keepDraft(text),
+      reportDraft: (text, settled) => {
+        this.draftText = text
+        if (settled) this.draftReporter.flush(text)
+        else this.draftReporter.report(text)
+      },
 
       insertReference: (token) => {
         this.composerApi?.insertReference(token)
       },
 
       setDraft: (text) => {
-        // The draft of the chat on screen, also while no composer is mounted to show it.
-        this.keepDraft(text)
-        this.composerApi?.setDraft(text)
+        // The composer reports what it shows now; while none is mounted, the server is told here.
+        if (this.composerApi) {
+          this.composerApi.setDraft(text)
+        } else {
+          this.draftText = text
+          this.draftReporter.flush(text)
+        }
       },
     }
   }
@@ -2869,30 +2744,10 @@ function sameField(next: ChatState, previous: ChatState, key: keyof ChatState): 
 }
 
 /**
- * How many `<chat-conversation/>` elements are mounted outside a `<chat-dock/>`, per `chat-id`.
- *
- * Module-scoped on purpose: `tl-chat-ui.js` and `tl-chat-seams.js` are shims over one
- * `tl-chat-shared.js`, so every chat element on the page - whatever bundle entry mounted it - sees
- * this same map. A dock stands down while its chat has such a conversation.
- */
-const OUTSIDE_DOCK = new Map<string, number>()
-
-/** The live stores following {@link OUTSIDE_DOCK}. */
-const PRESENCE_LISTENERS = new Set<() => void>()
-
-/** Counts a conversation of the given chat outside a dock in or out. */
-function changePresence(chatId: string, delta: number): void {
-  const count = Math.max(0, (OUTSIDE_DOCK.get(chatId) ?? 0) + delta)
-  if (count === 0) OUTSIDE_DOCK.delete(chatId)
-  else OUTSIDE_DOCK.set(chatId, count)
-  for (const listener of [...PRESENCE_LISTENERS]) listener()
-}
-
-/**
  * A store for the element of the given control. Exported for tests; components use {@link useChat}.
  */
-export function chatStore(controlId: string, boot: ChatBootstrap, chatId: string = controlId, conversation?: unknown): ChatStore {
-  return new ChatStore(controlId, boot, chatId, conversation)
+export function chatStore(controlId: string, boot: ChatBootstrap, conversation?: unknown): ChatStore {
+  return new ChatStore(controlId, boot, conversation)
 }
 
 /** What a chat element sees and may do. */
@@ -2901,10 +2756,6 @@ export interface ChatHandle {
   actions: ChatActions
   /** This chat's run snapshot - what the context ring beside its composer reads. */
   runs: RunStore
-  /** See {@link ChatStore.chosenSession}: read when asked, so asking re-renders nothing. */
-  chosenSession(): string | null
-  /** See {@link ChatStore.standsInForUnopened}. */
-  standsInForUnopened(): boolean
 }
 
 /**
@@ -2914,13 +2765,12 @@ export interface ChatHandle {
  * the store listens to the patches of that control and sends its commands through it.
  *
  * @param controlId The control the bridge mounted the component for.
- * @param chatId The conversation's `chat-id`.
  * @param boot What the element's control state says.
  * @param conversation The snapshot of the conversation the control state carries.
  */
-export function useChat(controlId: string, chatId: string, boot: ChatBootstrap, conversation?: unknown): ChatHandle {
+export function useChat(controlId: string, boot: ChatBootstrap, conversation?: unknown): ChatHandle {
   // The bootstrap and the snapshot seed the store; later ones arrive as patches of the control.
-  const store = useMemo(() => chatStore(controlId, boot, chatId, conversation), [controlId])
+  const store = useMemo(() => chatStore(controlId, boot, conversation), [controlId])
   // The element's own control is how the store reaches the server through this element.
   const command = useTLCommand()
   const dataUrl = useTLDataUrl()
@@ -2938,13 +2788,6 @@ export function useChat(controlId: string, chatId: string, boot: ChatBootstrap, 
   )
   // The state's own values: they change only when the server sends new ones.
   useEffect(() => store.takeLists(boot.capabilities, boot.sessions), [store, boot.capabilities, boot.sessions])
-  useEffect(() => store.takeAttachments(boot.draftAttachments), [store, boot.draftAttachments])
   useEffect(() => store.takeSubjectFeatures(boot.subjectFeatures), [store, boot.subjectFeatures])
-  return {
-    chat,
-    actions: store.actions,
-    runs: store.runs,
-    chosenSession: store.chosenSession,
-    standsInForUnopened: store.standsInForUnopened,
-  }
+  return { chat, actions: store.actions, runs: store.runs }
 }

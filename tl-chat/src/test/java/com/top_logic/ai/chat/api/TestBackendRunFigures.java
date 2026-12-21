@@ -30,7 +30,8 @@ import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
+import com.top_logic.ai.chat.layout.RunOrigin;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
@@ -80,7 +81,7 @@ public class TestBackendRunFigures extends BasicTestCase {
 
 	private AgentSession _session;
 
-	private TaskProgressTracker _window;
+	private ConversationRuntime _runtime;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -92,9 +93,7 @@ public class TestBackendRunFigures extends BasicTestCase {
 		_subject = ChatHistoryService.createSession("What the figures are about", _owner);
 		_session = (AgentSession) ChatHistoryService.createSession("Figures", _owner, ApprovalMode.MANUAL, _subject);
 		HistoryUtils.updateSessionRevision();
-		_window = new TaskProgressTracker();
-		_window.claim(_owner);
-		assertTrue(_window.setActiveSessionId(_session.tHandle().getObjectName().toExternalForm(), _owner));
+		_runtime = ConversationRuntimes.of(_session);
 	}
 
 	@Override
@@ -109,13 +108,13 @@ public class TestBackendRunFigures extends BasicTestCase {
 	 * reports none; a chat of the framework's agent against its memory.
 	 */
 	public void testContextWindowOfABackend() {
-		assertNull("The framework's agent answers.", ConversationFrames.backendContextWindow(_window));
+		assertNull("The framework's agent answers.", ConversationFrames.backendContextWindow(_runtime, _owner));
 
 		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(0, USAGE, COST) : null);
-		assertEquals(Integer.valueOf(0), ConversationFrames.backendContextWindow(_window));
+		assertEquals(Integer.valueOf(0), ConversationFrames.backendContextWindow(_runtime, _owner));
 
 		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(200_000, USAGE, COST) : null);
-		assertEquals(Integer.valueOf(200_000), ConversationFrames.backendContextWindow(_window));
+		assertEquals(Integer.valueOf(200_000), ConversationFrames.backendContextWindow(_runtime, _owner));
 	}
 
 	/** The cost a run reported is read back with the turn the run ended with. */
@@ -191,7 +190,8 @@ public class TestBackendRunFigures extends BasicTestCase {
 	}
 
 	private Map<String, RecordedRun> sendAndReadBack() throws InterruptedException {
-		ChatProcessor.SendResult sent = ChatProcessor.sendMessage(_window, TLContextManager.getSubSession(),
+		ChatProcessor.SendResult sent = ChatProcessor.sendMessage(_runtime,
+			RunOrigin.window(TLContextManager.getSubSession(), _owner),
 			_owner.getName(), "What does it cost?", null, ChatProcessor.ChatRunOptions.DEFAULT);
 		assertNotNull("The send was refused.", sent.getTaskId());
 		long deadline = System.currentTimeMillis() + TIMEOUT_MILLIS;
@@ -199,7 +199,7 @@ public class TestBackendRunFigures extends BasicTestCase {
 			HistoryUtils.updateSessionRevision();
 			Map<String, RecordedRun> runs = ChatHistoryService.recordedRuns(_session);
 			if (!runs.isEmpty() && runs.values().iterator().next().endedAt() != null
-				&& !ChatProcessor.isProcessing(_window)) {
+				&& !_runtime.isBusy()) {
 				return runs;
 			}
 			assertTrue("No run was recorded.", System.currentTimeMillis() < deadline);

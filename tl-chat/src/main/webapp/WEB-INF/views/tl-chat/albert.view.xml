@@ -3,12 +3,12 @@
 <!--
 	The chat page of the assistant Albert, shipped for every React application that depends on
 	tl-chat. An application shows it with one sidebar item in its app.view.xml overlay:
-
-	  <nav-item id="albert" icon="css:bi bi-chat-dots">
-	    <label><en>Albert</en><de>Albert</de></label>
-	    <view-ref view="tl-chat/albert.view.xml"/>
-	  </nav-item>
-
+	
+	<nav-item id="albert" icon="css:bi bi-chat-dots">
+	<label><en>Albert</en><de>Albert</de></label>
+	<view-ref view="tl-chat/albert.view.xml"/>
+	</nav-item>
+	
 	The page is generic: it knows nothing of the application. On the left the chats of the logged-in
 	account, grouped by the day of their last change, with "New chat" and, per row, rename and delete.
 	In the middle the conversation. On the right a <side-rail>, open at the first visit, with the plan
@@ -16,85 +16,92 @@
 	it remembers about the account; while the agent presents something - a table, a chart, a form or a
 	document - or the user opens an object from it, the rail shows that in place of these sections. The button at the head of the transcript opens and
 	closes the rail and counts what is new in it.
-
+	
 	The list and the conversation are a master and its detail (<adaptive-detail>): side by side in a
 	wide window, where the panel of the list minimizes to a strip; on a phone one after the other, with
 	a link from the conversation back to the list. The user drags the widths of the list and the rail,
 	and they are remembered. A minimized list or a closed rail shrinks to its strip, and the
 	conversation takes the room. Where the conversation is narrow, the rail keeps only its strip and
 	opens as a drawer over it.
-
+	
 	A chat is about the object open in the pane ("paneItem"): the first message of a new chat writes
 	that object as the subject of the chat. While the pane shows an object that is the subject of chats
 	of the account, the chat list shows only these chats (and the open one); otherwise it shows all
 	chats of the account.
-
+	
 	The lists of chats and memories navigate from the logged-in account back to the objects it owns:
 	currentUser().referers(...) over the reference "owner". So a list reads the objects of this account
 	only, however many accounts there are, and returns only what the account may see. The rights
 	of an account on its own chats and memories are shipped by tl-ai-core
 	(tl-ai-core.chatSecurity.config.xml, role AiChatOwner); the application writes nothing for them.
-
+	
 	The pane needs three parts together, or "show me all X as a table" breaks: the channel
 	"paneObject", present="paneObject" on <chat-conversation> (the only channel the agent may write)
 	and <presentation-pane input="paneObject"> in the section "presented" of the rail (what displays
 	it). <selection channel="selected"> tells the agent which object the user has open: the one in the
 	pane, else the one of "pageSelection".
-
-	The page uses the default chat id, so a <chat-dock> without chat-id in the footer of the
-	application shell shows the same conversation as this page. Such a dock embeds this page:
-
-	  <window-channels channels="pageSelection"/>
-	  <chat-dock icon="css:bi bi-stars" badge="albertBadge" open-channel="albertOpen">
-	    <label><en>Albert</en><de>Albert</de></label>
-	    <view-ref view="tl-chat/albert.view.xml">
-	      <bind channel="chatDraft" to="chatDraft"/>
-	      <bind channel="pageSelection" to="pageSelection"/>
-	      <bind channel="railBadge" to="albertBadge"/>
-	      <bind channel="chatShown" to="albertOpen"/>
-	    </view-ref>
-	  </chat-dock>
-
-	The shell declares "albertBadge" and "albertOpen" as well: the launcher counts what is new in the
-	rail, and the rail counts nothing as seen while the dock is closed.
-
+	
+	Which chat the page shows is its channel "chatSession". A <chat-dock> in the footer of the
+	application shell embeds this page and shows the same conversation as the page in the sidebar when
+	the shell binds one channel of its own over "chatSession" of both:
+	
+	<window-channels channels="pageSelection"/>
+	<chat-dock input="chatSession" icon="css:bi bi-stars" badge="albertBadge" open-channel="albertOpen">
+	<label><en>Albert</en><de>Albert</de></label>
+	<view-ref view="tl-chat/albert.view.xml">
+	<bind channel="chatSession" to="chatSession"/>
+	<bind channel="pageSelection" to="pageSelection"/>
+	<bind channel="railBadge" to="albertBadge"/>
+	<bind channel="chatShown" to="albertOpen"/>
+	</view-ref>
+	</chat-dock>
+	
+	The shell declares "chatSession" (init="chatNew()"), "albertBadge" and "albertOpen" as well: the
+	launcher shows whether the agent works in the shell's chat, counts what is new in the rail, and the
+	rail counts nothing as seen while the dock is closed.
+	
 	The shell declares "pageSelection", <window-channels> publishes it to the whole browser window,
-	and the pages write it with <feed-window-channel channel="pageSelection" inputs="...">. A conversation in a closed dock offers the agent nothing;
-	the dock hides itself while a page shows the same conversation, and closes when one appears.
-
+	and the pages write it with <feed-window-channel channel="pageSelection" inputs="...">. A
+	conversation in a closed dock offers the agent nothing; the dock hides itself while a page of the
+	window shows its conversation.
+	
+	A command of any page starts a chat with chatNew(subject, text) - the text stands unsent in the
+	composer - or chatStart(subject, text) - the text is sent at once - and shows it with
+	<show-object/>: tl-chat declares this page as the place of a tl.ai.execution:AgentSession, from
+	another page the dock opens with it.
+	
 	An embedding view binds the channels of the page with <view-ref><bind channel="..." to="..."/>:
-
-	  - "chatDraft", "chatReference", "chatQuote": the text in the composer, an object the composer
-	    inserts as a reference, and a passage of an object it inserts as a quote. A command of another
-	    page writes them to put a question into this composer;
-	  - "paneObject": what the pane in the rail shows;
-	  - "pageSelection": what the page behind a dock has open;
-	  - "railOpen": whether the rail is open, "railBadge": what is new in it, "chatShown": whether
-	    the page is on screen (false while a dock around it is closed).
-
+	
+	- "chatSession": the open chat, shared by every place that is to show the same chat;
+	- "chatReference", "chatQuote": an object the composer inserts as a reference, and a passage of
+	an object it inserts as a quote. A command of another page writes them;
+	- "paneObject": what the pane in the rail shows;
+	- "pageSelection": what the page behind a dock has open;
+	- "railOpen": whether the rail is open, "railBadge": what is new in it, "chatShown": whether
+	the page is on screen (false while a dock around it is closed).
+	
 	An application changes the page with a same-path overlay (WEB-INF/views/tl-chat/albert.view.xml
 	of its own module, see the developer article view-layer/overlays). The ids to address:
-
-	  - "albert": the <chat> (attribute chat-id);
-	  - "chatMasterDetail": the <adaptive-detail> inside the <chat>, with the list of chats as
-	    <selector> and the rest of the page as <detail>;
-	  - "chatList": the <panel> around the list of chats (its <commands>), and "chats": the list itself
-	    (its <row-commands>, <group-by>);
-	  - "chatSplit": the <split-panel> in the <detail>, with the panes "conversationPane" and
-	    "railPane". A pane added by an overlay places further content beside them (config:position,
-	    config:reference);
-	  - "conversation": the <chat-conversation> (<placeholder>, <prompts>, <controls>, <actions>,
-	    <context>, <mention>, <agent-commands>, agent);
-	  - "rail": the <side-rail>. Its sections are addressed by their name: "presented", "progress",
-	    "sources", "documents", "memories". A <section> with a new name is added; config:position="after"
-	    config:reference="sources" places it after "sources". A <section> with a shipped name changes
-	    that section, config:operation="remove" removes it. A section of its own that is to give way
-	    to what is presented carries the same visibility as the shipped ones,
-	    isEmpty($paneObject) || $paneDetached == true: the pane can be opened in a browser window of
-	    its own ("paneDetached"), and the rail shows its other sections meanwhile;
-	  - "tasks": the list of the agent's plan in the section "progress";
-	  - "memories": the list of the memories in the section of the same name.
-
+	
+	- "chatMasterDetail": the <adaptive-detail> that is the page, with the list of chats as
+	<selector> and the rest of the page as <detail>;
+	- "chatList": the <panel> around the list of chats (its <commands>), and "chats": the list itself
+	(its <row-commands>, <group-by>);
+	- "chatSplit": the <split-panel> in the <detail>, with the panes "conversationPane" and
+	"railPane". A pane added by an overlay places further content beside them (config:position,
+	config:reference);
+	- "conversation": the <chat-conversation> (<placeholder>, <prompts>, <controls>, <actions>,
+	<context>, <mention>, <agent-commands>, agent);
+	- "rail": the <side-rail>. Its sections are addressed by their name: "presented", "progress",
+	"sources", "documents", "memories". A <section> with a new name is added; config:position="after"
+	config:reference="sources" places it after "sources". A <section> with a shipped name changes
+	that section, config:operation="remove" removes it. A section of its own that is to give way
+	to what is presented carries the same visibility as the shipped ones,
+	isEmpty($paneObject) || $paneDetached == true: the pane can be opened in a browser window of
+	its own ("paneDetached"), and the rail shows its other sections meanwhile;
+	- "tasks": the list of the agent's plan in the section "progress";
+	- "memories": the list of the memories in the section of the same name.
+	
 	The developer article ai/adding-albert describes the steps around this page.
 -->
 <view>
@@ -142,11 +149,10 @@
 		<channel name="railBadge"/>
 		<channel name="chatShown"/>
 		<!--
-			The composer's unsent text, the object a command puts into it as a reference token, and the
-			passage of an object a command quotes into it. Declared here so that the page works on its
-			own; an embedding view binds its own channels over them.
+			The object a command puts into the composer as a reference token, and the passage of an object
+			a command quotes into it. Declared here so that the page works on its own; an embedding view
+			binds its own channels over them.
 		-->
-		<channel name="chatDraft"/>
 		<channel name="chatReference"/>
 		<channel name="chatQuote"/>
 		<!--
@@ -164,69 +170,68 @@
 			<expr><![CDATA[ifElse(isEmpty($paneObject), $pageSelection, $paneObject)]]></expr>
 		</derived-channel>
 	</channels>
-	<chat id="albert">
-		<adaptive-detail id="chatMasterDetail"
-			selection="chatSession"
+	<adaptive-detail id="chatMasterDetail"
+		selection="chatSession"
+	>
+		<home-label>
+			<en>Chats</en>
+			<de>Chats</de>
+		</home-label>
+		<selector
+			min-size="200"
+			size="264"
+			unit="px"
 		>
-			<home-label>
-				<en>Chats</en>
-				<de>Chats</de>
-			</home-label>
-			<selector
-				min-size="200"
-				size="264"
-				unit="px"
-			>
-				<!--
-					The chat list and the conversation share the "chatSession" channel: the list writes the
-					chat the user selects, the conversation writes back the chat the first message stores.
-					"New chat" writes a new one. The panel minimizes to a strip, and the split panel remembers
-					this and the width the user gives it.
-				-->
-				<panel id="chatList">
-					<title>
-						<en>Chats</en>
-						<de>Chats</de>
-					</title>
-					<commands>
-						<generic-command
-							image="css:bi bi-plus-lg"
-							inputs="chatSession"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>New chat</en>
-								<de>Neuer Chat</de>
-							</label>
-							<executability>
-								<disabled-if>
-									<expr><![CDATA[if($chatSession.transient(), #("This is a new chat already."@en, "Dies ist bereits ein neuer Chat."@de), null)]]></expr>
-								</disabled-if>
-							</executability>
-							<execute-script function="chatNew()">
-								<with-result>
-									<write-channel name="chatSession"/>
-								</with-result>
-							</execute-script>
-						</generic-command>
-					</commands>
-					<data-list id="chats"
-						css-class="tl-chat-sessions"
-						observed-types="tl.ai.execution:AgentSession, tl.ai.execution:AgentExecution, tl.ai.execution:InteractionRequest"
-						row-actions="hover"
-						row-channel="session"
-						search="true"
-						selection="chatSession"
+			<!--
+				The chat list and the conversation share the "chatSession" channel: the list writes the
+				chat the user selects, the conversation writes back the chat the first message stores.
+				"New chat" writes a new one. The panel minimizes to a strip, and the split panel remembers
+				this and the width the user gives it.
+			-->
+			<panel id="chatList">
+				<title>
+					<en>Chats</en>
+					<de>Chats</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						inputs="chatSession"
+						placement="TOOLBAR"
 					>
-						<empty-text>
-							<en>No chats yet</en>
-							<de>Noch keine Chats</de>
-						</empty-text>
-						<!--
-							isDateEqual and isDateGreater compare dates, not calendars: the calendar is only for the
-							day arithmetic, and each bound goes back to a date with toDate().
-						-->
-						<group-by><![CDATA[s -> {
+						<label>
+							<en>New chat</en>
+							<de>Neuer Chat</de>
+						</label>
+						<executability>
+							<disabled-if>
+								<expr><![CDATA[if($chatSession.transient(), #("This is a new chat already."@en, "Dies ist bereits ein neuer Chat."@de), null)]]></expr>
+							</disabled-if>
+						</executability>
+						<execute-script function="chatNew()">
+							<with-result>
+								<write-channel name="chatSession"/>
+							</with-result>
+						</execute-script>
+					</generic-command>
+				</commands>
+				<data-list id="chats"
+					css-class="tl-chat-sessions"
+					observed-types="tl.ai.execution:AgentSession, tl.ai.execution:AgentExecution, tl.ai.execution:InteractionRequest"
+					row-actions="hover"
+					row-channel="session"
+					search="true"
+					selection="chatSession"
+				>
+					<empty-text>
+						<en>No chats yet</en>
+						<de>Noch keine Chats</de>
+					</empty-text>
+					<!--
+						isDateEqual and isDateGreater compare dates, not calendars: the calendar is only for the
+						day arithmetic, and each bound goes back to a date with toDate().
+					-->
+					<group-by><![CDATA[s -> {
 							d = $s.get(`tl.ai.execution:AgentSession#lastUpdated`);
 							t = today().toSystemCalendar();
 							switch {
@@ -236,15 +241,15 @@
 								default: #("Older"@en, "Älter"@de);
 							}
 						}]]></group-by>
-						<lines>
-							<line attribute="title"/>
-							<!--
-								What goes on in the chat while the user looks elsewhere: something waits for them, a
-								subagent finished since they last had the chat open, or an agent works there. The
-								list observes executions and interaction requests so that the line follows.
-							-->
-							<line emphasis="secondary">
-								<value><![CDATA[s -> {
+					<lines>
+						<line attribute="title"/>
+						<!--
+							What goes on in the chat while the user looks elsewhere: something waits for them, a
+							subagent finished since they last had the chat open, or an agent works there. The
+							list observes executions and interaction requests so that the line follows.
+						-->
+						<line emphasis="secondary">
+							<value><![CDATA[s -> {
 									activity = chatActivity($s);
 									switch {
 										$activity == "waiting": #("Waiting for you"@en, "Wartet auf dich"@de);
@@ -253,9 +258,9 @@
 										default: null;
 									}
 								}]]></value>
-							</line>
-						</lines>
-						<row-css-class><![CDATA[s -> {
+						</line>
+					</lines>
+					<row-css-class><![CDATA[s -> {
 							activity = chatActivity($s);
 							switch {
 								$activity == "waiting": "is-waiting";
@@ -264,97 +269,98 @@
 								default: null;
 							}
 						}]]></row-css-class>
-						<!--
-							Both commands write through the aiSession* functions, not the attribute: they check that
-							the chat is the user's, update lastUpdated (the group of the chat in this list) and
-							notify a second browser tab.
-						-->
-						<row-commands>
-							<generic-command
-								image="css:bi bi-pencil"
-								inputs="session"
-							>
-								<label>
-									<en>Rename</en>
-									<de>Umbenennen</de>
-								</label>
-								<open-dialog close-on-backdrop="false"
-									bind-input-to="model"
-									dialog-view="tl-chat/rename-chat.view.xml"
-								/>
-							</generic-command>
-							<generic-command
-								clique="delete"
-								image="css:bi bi-trash"
-								inputs="session"
-							>
-								<label>
-									<en>Delete</en>
-									<de>Löschen</de>
-								</label>
-								<!-- A chat that is still being answered is not one anyone means to throw away. -->
-								<executability>
-									<visible-if>
-										<expr><![CDATA[isEmpty($session)
+					<!--
+						Both commands write through the aiSession* functions, not the attribute: they check that
+						the chat is the user's, update lastUpdated (the group of the chat in this list) and
+						notify a second browser tab.
+					-->
+					<row-commands>
+						<generic-command
+							image="css:bi bi-pencil"
+							inputs="session"
+						>
+							<label>
+								<en>Rename</en>
+								<de>Umbenennen</de>
+							</label>
+							<open-dialog
+								bind-input-to="model"
+								close-on-backdrop="false"
+								dialog-view="tl-chat/rename-chat.view.xml"
+							/>
+						</generic-command>
+						<generic-command
+							clique="delete"
+							image="css:bi bi-trash"
+							inputs="session"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<!-- A chat that is still being answered is not one anyone means to throw away. -->
+							<executability>
+								<visible-if>
+									<expr><![CDATA[isEmpty($session)
 											|| $session.referers(`tl.ai.execution:AgentExecution#session`)
 												.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`)
 													== `tl.ai.execution:ExecutionStatus#RUNNING`)
 												.isEmpty()]]></expr>
-									</visible-if>
-								</executability>
-								<confirm>
-									<cancel-label>
-										<en>Keep</en>
-										<de>Behalten</de>
-									</cancel-label>
-									<confirm-label>
-										<en>Delete</en>
-										<de>Löschen</de>
-									</confirm-label>
-									<title>
-										<en>Delete chat</en>
-										<de>Chat löschen</de>
-									</title>
-									<expr><![CDATA[{
+								</visible-if>
+							</executability>
+							<confirm>
+								<cancel-label>
+									<en>Keep</en>
+									<de>Behalten</de>
+								</cancel-label>
+								<confirm-label>
+									<en>Delete</en>
+									<de>Löschen</de>
+								</confirm-label>
+								<title>
+									<en>Delete chat</en>
+									<de>Chat löschen</de>
+								</title>
+								<expr><![CDATA[{
 										title = $session.get(`tl.ai.execution:AgentSession#title`);
 										{
 											"en": "Delete “" + $title + "”? This cannot be undone.",
 											"de": "„" + $title + "“ löschen? Das kann nicht rückgängig gemacht werden."
 										}.internationalize();
 									}]]></expr>
-								</confirm>
-								<!-- A new chat takes the place of the open one only when that is the deleted chat. -->
-								<execute-script>
-									<inputs>
-										<input
-											as="open"
-											channel="chatSession"
-										/>
-									</inputs>
-									<function><![CDATA[{
+							</confirm>
+							<!-- A new chat takes the place of the open one only when that is the deleted chat. -->
+							<execute-script>
+								<inputs>
+									<input
+										as="open"
+										channel="chatSession"
+									/>
+								</inputs>
+								<function><![CDATA[{
 										aiSessionDelete($session);
 										ifElse($session == $open, chatNew(), $open);
 									}]]></function>
-									<with-result>
-										<write-channel name="chatSession"/>
-									</with-result>
-								</execute-script>
-							</generic-command>
-						</row-commands>
-						<!--
-							With an object open in the pane, the chats about that object, and the open chat. With no
-							object open, or an object that is the subject of no chat (for example something the agent
-							presented), all chats of the account. The open chat stays in the list while it is open; a new
-							chat is in no list before its first message.
-
-							The rows start with the chats that refer to the account as their owner, and ask these for
-							their subject: the chats of the account are necessary for the fallback.
-						-->
-						<inputs>
-							<input channel="paneItem"/>
-							<input channel="chatSession"/>
-						</inputs>
-						<rows><![CDATA[object -> open -> {
+								<with-result>
+									<write-channel name="chatSession"/>
+								</with-result>
+							</execute-script>
+						</generic-command>
+					</row-commands>
+					<!--
+						With an object open in the pane, the chats about that object, and the open chat. With no
+						object open, or an object that is the subject of no chat (for example something the agent
+						presented), all chats of the account. The open chat stays in the list while it is open; a new
+						chat is in no list before its first message.
+						
+						The rows start with the chats that refer to the account as their owner, and ask these for
+						their subject: the chats of the account are necessary for the fallback.
+					-->
+					<inputs>
+						<input channel="paneItem"/>
+						<input channel="chatSession"/>
+					</inputs>
+					<rows><![CDATA[object -> open -> {
 							chats = currentUser().referers(`tl.ai.execution:AgentSession#owner`)
 								.filter(s -> $s.get(`tl.ai.execution:AgentSession#kind`) == `tl.ai.execution:SessionKind#CHAT`);
 							about = ifElse(isEmpty($object), list(),
@@ -365,292 +371,302 @@
 									$about.filter(s -> $s != $open).union(list($open))))
 								.sort((s -> $s.get(`tl.ai.execution:AgentSession#lastUpdated`)).comparator().desc());
 						}]]></rows>
-					</data-list>
-				</panel>
-			</selector>
-			<detail
-				min-size="320"
-				size="100"
+				</data-list>
+			</panel>
+		</selector>
+		<detail
+			min-size="320"
+			size="100"
+		>
+			<split-panel id="chatSplit"
+				orientation="horizontal"
+				resizable="true"
 			>
-				<split-panel id="chatSplit"
-					orientation="horizontal"
-					resizable="true"
-				>
-					<panes>
-						<pane id="conversationPane"
-							size="100"
-							unit="%"
-						>
-							<!-- The panel bounds the conversation's height, so the transcript scrolls inside it. -->
-							<panel fill="true">
-								<!--
-									`present` names the one channel of this view the agent may write: "show me all X as a
-									table" ends as that table in the pane in the rail, in one tool call.
-
-									`subject`: a chat this element creates (the first message of a new chat) is about the
-									object open in the pane. The chat list above is scoped by it.
-
-									`draft`, `reference` and `quote` connect the composer to the channels of the same names,
-									so that a command can put a question into it. The user sends it.
-								-->
-								<chat-conversation id="conversation"
-									draft="chatDraft"
-									input="chatSession"
-									present="paneObject"
-									prompt-improver-agent="TL_PromptImprover"
-									quote="chatQuote"
-									reference="chatReference"
-									subject="paneItem"
-								>
-									<actions rate="true"/>
-									<!-- The button that opens and closes the rail, pressed while it is open, with what is new in it as its badge. -->
-									<commands>
-										<generic-command
-											active-expr="$railOpen"
-											badge="railBadge"
-											image="css:bi bi-layout-sidebar-reverse"
-											inputs="railOpen"
-										>
-											<label>
-												<en>Side rail</en>
-												<de>Seitenleiste</de>
-											</label>
-											<execute-script function="!$railOpen">
-												<with-result>
-													<write-channel name="railOpen"/>
-												</with-result>
-											</execute-script>
-										</generic-command>
-									</commands>
-									<controls
-										attachments="true"
-										auto-approve="true"
-										enter-hint="true"
-										model-picker="true"
-										thinking="true"
-									/>
-									<!--
-										Which object the user has open - in the pane, else on the page behind the dock: its
-										label, type and identifier.
-									-->
-									<selection name="Open object"
-										channel="selected"
-									/>
-								</chat-conversation>
-							</panel>
-						</pane>
-						<pane id="railPane"
-							size="300"
-							unit="px"
-						>
+				<panes>
+					<pane id="conversationPane"
+						size="100"
+						unit="%"
+					>
+						<!-- The panel bounds the conversation's height, so the transcript scrolls inside it. -->
+						<panel fill="true">
 							<!--
-								While "paneObject" holds something, the rail shows it in place of its other sections: a table,
-								a chart or a form, for any type. A row clicked in a table opens that object's form, and the
-								pane's "back" returns to the table as it was. Closed, its pane shrinks to the strip. Below 70 rem
-								of width, the rail keeps only its strip and opens as a drawer over the conversation, which
-								spans the area beside the strip in a small area. The width of the pane is the user's, and the section
-								"presented" widens the pane to 420 px while it is shown.
+								`present` names the one channel of this view the agent may write: "show me all X as a
+								table" ends as that table in the pane in the rail, in one tool call.
+								
+								`subject`: a chat this element creates (the first message of a new chat) is about the
+								object open in the pane. The chat list above is scoped by it.
+								
+								`draft`, `reference` and `quote` connect the composer to the channels of the same names,
+								so that a command can put a question into it. The user sends it.
 							-->
-							<side-rail id="rail"
-								badge-channel="railBadge"
-								drawer-below="70"
-								open-channel="railOpen"
-								shown="chatShown"
-								side="right"
-								width="300"
+							<chat-conversation id="conversation"
+								input="chatSession"
+								present="paneObject"
+								prompt-improver-agent="TL_PromptImprover"
+								quote="chatQuote"
+								reference="chatReference"
+								subject="paneItem"
 							>
-								<section name="presented"
-									header="false"
-									icon="css:bi bi-easel"
-									reveal="true"
-									width="420"
-								>
-									<label>
-										<en>Presented</en>
-										<de>Angezeigt</de>
-									</label>
-									<visibility
-										expr="!isEmpty($paneObject) &amp;&amp; $paneDetached != true"
-										inputs="paneObject, paneDetached"
-									/>
-									<presentation-pane
-										detachable="true"
-										detached="paneDetached"
-										input="paneObject"
-									/>
-								</section>
-								<section name="progress"
-									badge="progressBadge"
-									icon="css:bi bi-list-check"
-								>
-									<label>
-										<en>Progress</en>
-										<de>Fortschritt</de>
-									</label>
-									<visibility
-										expr="isEmpty($paneObject) || $paneDetached == true"
-										inputs="paneObject, paneDetached"
-									/>
-									<!-- The agent's plan: the AgentTask objects the run of the open chat writes. -->
-									<data-list id="tasks"
-										count="progressBadge"
-										observed-types="tl.ai.execution:AgentTask"
-										search="false"
+								<actions rate="true"/>
+								<!-- The button that opens and closes the rail, pressed while it is open, with what is new in it as its badge. -->
+								<commands>
+									<generic-command
+										active-expr="$railOpen"
+										badge="railBadge"
+										image="css:bi bi-layout-sidebar-reverse"
+										inputs="railOpen"
 									>
-										<row-css-class><![CDATA[t -> switch {
+										<label>
+											<en>Side rail</en>
+											<de>Seitenleiste</de>
+										</label>
+										<execute-script function="!$railOpen">
+											<with-result>
+												<write-channel name="railOpen"/>
+											</with-result>
+										</execute-script>
+									</generic-command>
+								</commands>
+								<controls
+									attachments="true"
+									auto-approve="true"
+									enter-hint="true"
+									model-picker="true"
+									thinking="true"
+								/>
+								<!--
+									Which object the user has open - in the pane, else on the page behind the dock: its
+									label, type and identifier.
+								-->
+								<selection name="Open object"
+									channel="selected"
+								/>
+							</chat-conversation>
+						</panel>
+					</pane>
+					<pane id="railPane"
+						size="300"
+						unit="px"
+					>
+						<!--
+							While "paneObject" holds something, the rail shows it in place of its other sections: a table,
+							a chart or a form, for any type. A row clicked in a table opens that object's form, and the
+							pane's "back" returns to the table as it was. Closed, its pane shrinks to the strip. Below 70 rem
+							of width, the rail keeps only its strip and opens as a drawer over the conversation, which
+							spans the area beside the strip in a small area. The width of the pane is the user's, and the section
+							"presented" widens the pane to 420 px while it is shown.
+						-->
+						<side-rail id="rail"
+							badge-channel="railBadge"
+							drawer-below="70"
+							open-channel="railOpen"
+							shown="chatShown"
+							side="right"
+							width="300"
+						>
+							<section name="presented"
+								header="false"
+								icon="css:bi bi-easel"
+								reveal="true"
+								width="420"
+							>
+								<label>
+									<en>Presented</en>
+									<de>Angezeigt</de>
+								</label>
+								<visibility
+									expr="!isEmpty($paneObject) &amp;&amp; $paneDetached != true"
+									inputs="paneObject, paneDetached"
+								/>
+								<presentation-pane
+									detachable="true"
+									detached="paneDetached"
+									input="paneObject"
+								/>
+							</section>
+							<section name="progress"
+								badge="progressBadge"
+								icon="css:bi bi-list-check"
+							>
+								<label>
+									<en>Progress</en>
+									<de>Fortschritt</de>
+								</label>
+								<visibility
+									expr="isEmpty($paneObject) || $paneDetached == true"
+									inputs="paneObject, paneDetached"
+								/>
+								<!-- The agent's plan: the AgentTask objects the run of the open chat writes. -->
+								<data-list id="tasks"
+									count="progressBadge"
+									observed-types="tl.ai.execution:AgentTask"
+									search="false"
+								>
+									<row-css-class><![CDATA[t -> switch {
 											$t.get(`tl.ai.execution:AgentTask#status`) == "completed": "is-done";
 											$t.get(`tl.ai.execution:AgentTask#status`) == "in_progress": "is-running";
 											default: "is-pending";
 										}]]></row-css-class>
-										<empty-text>
-											<en>Nothing planned yet</en>
-											<de>Noch nichts geplant</de>
-										</empty-text>
-										<!-- The inputs of a data-list are the positional arguments of its rows function. -->
-										<inputs>
-											<input channel="chatSession"/>
-										</inputs>
-										<lines>
-											<line attribute="subject"/>
-											<line emphasis="secondary">
-												<value><![CDATA[t -> switch {
+									<empty-text>
+										<en>Nothing planned yet</en>
+										<de>Noch nichts geplant</de>
+									</empty-text>
+									<!-- The inputs of a data-list are the positional arguments of its rows function. -->
+									<inputs>
+										<input channel="chatSession"/>
+									</inputs>
+									<lines>
+										<line attribute="subject"/>
+										<line emphasis="secondary">
+											<value><![CDATA[t -> switch {
 													$t.get(`tl.ai.execution:AgentTask#status`) == "completed": #("Done"@en, "Erledigt"@de);
 													$t.get(`tl.ai.execution:AgentTask#status`) == "in_progress": #("In progress"@en, "Läuft"@de);
 													default: #("Pending"@en, "Offen"@de);
 												}]]></value>
-											</line>
-										</lines>
-										<rows><![CDATA[session -> ifElse(isEmpty($session), list(),
+										</line>
+									</lines>
+									<rows><![CDATA[session -> ifElse(isEmpty($session), list(),
 											$session.referers(`tl.ai.execution:AgentTask#session`)
 												.sort((t -> $t.get(`tl.ai.execution:AgentTask#ordinal`)).comparator()))]]></rows>
-									</data-list>
-								</section>
-								<section name="sources"
+								</data-list>
+							</section>
+							<section name="sources"
+								badge="sourcesBadge"
+								icon="css:bi bi-quote"
+								open="false"
+							>
+								<label>
+									<en>Sources</en>
+									<de>Quellen</de>
+								</label>
+								<visibility
+									expr="isEmpty($paneObject) || $paneDetached == true"
+									inputs="paneObject, paneDetached"
+								/>
+								<chat-sources
 									badge="sourcesBadge"
-									icon="css:bi bi-quote"
-									open="false"
-								>
-									<label>
-										<en>Sources</en>
-										<de>Quellen</de>
-									</label>
-									<visibility
-										expr="isEmpty($paneObject) || $paneDetached == true"
-										inputs="paneObject, paneDetached"
+									input="chatSession"
+								/>
+							</section>
+							<!--
+								The documents the agent created in the open chat (tl-chat/chat-documents.view.xml, shared
+								with the classic tab). A row opens the document in the pane, section "presented", which then
+								has the column to itself like every other pane object. The section takes the height of its
+								list, at most 240 px.
+							-->
+							<section name="documents"
+								badge="documentsBadge"
+								icon="css:bi bi-file-earmark-text"
+								max-height="240"
+							>
+								<label>
+									<en>Documents</en>
+									<de>Dokumente</de>
+								</label>
+								<visibility
+									expr="isEmpty($paneObject)"
+									inputs="paneObject"
+								/>
+								<view-ref view="tl-chat/chat-documents.view.xml">
+									<bind
+										channel="chatSession"
+										to="chatSession"
 									/>
-									<chat-sources badge="sourcesBadge"/>
-								</section>
-								<!--
-									The documents the agent created in the open chat (tl-chat/chat-documents.view.xml, shared
-									with the classic tab). A row opens the document in the pane, section "presented", which then
-									has the column to itself like every other pane object. The section takes the height of its
-									list, at most 240 px.
-								-->
-								<section name="documents"
-									badge="documentsBadge"
-									icon="css:bi bi-file-earmark-text"
-									max-height="240"
-								>
-									<label>
-										<en>Documents</en>
-										<de>Dokumente</de>
-									</label>
-									<visibility
-										expr="isEmpty($paneObject)"
-										inputs="paneObject"
+									<bind
+										channel="paneObject"
+										to="paneObject"
 									/>
-									<view-ref view="tl-chat/chat-documents.view.xml">
-										<bind channel="chatSession" to="chatSession"/>
-										<bind channel="paneObject" to="paneObject"/>
-										<bind channel="documentsBadge" to="documentsBadge"/>
-									</view-ref>
-								</section>
-								<!--
-									What the agent keeps about this account. The rows are the memories that refer to the
-									account as their owner, and "Forget" goes through aiMemoryDelete, which refuses a memory
-									of another account.
-								-->
-								<section name="memories"
-									badge="memoriesBadge"
-									icon="css:bi bi-bookmark-heart"
-									open="false"
-								>
-									<label>
-										<en>Memory</en>
-										<de>Gedächtnis</de>
-									</label>
-									<visibility
-										expr="isEmpty($paneObject) || $paneDetached == true"
-										inputs="paneObject, paneDetached"
+									<bind
+										channel="documentsBadge"
+										to="documentsBadge"
 									/>
-									<data-list id="memories"
-										count="memoriesBadge"
-										observed-types="tl.ai.execution:UserMemory"
-										row-actions="hover"
-										row-channel="memory"
-										search="false"
-									>
-										<empty-text>
-											<en>Nothing remembered yet</en>
-											<de>Noch nichts gemerkt</de>
-										</empty-text>
-										<lines>
-											<line attribute="text"/>
-											<line emphasis="secondary">
-												<value><![CDATA[m -> {
+								</view-ref>
+							</section>
+							<!--
+								What the agent keeps about this account. The rows are the memories that refer to the
+								account as their owner, and "Forget" goes through aiMemoryDelete, which refuses a memory
+								of another account.
+							-->
+							<section name="memories"
+								badge="memoriesBadge"
+								icon="css:bi bi-bookmark-heart"
+								open="false"
+							>
+								<label>
+									<en>Memory</en>
+									<de>Gedächtnis</de>
+								</label>
+								<visibility
+									expr="isEmpty($paneObject) || $paneDetached == true"
+									inputs="paneObject, paneDetached"
+								/>
+								<data-list id="memories"
+									count="memoriesBadge"
+									observed-types="tl.ai.execution:UserMemory"
+									row-actions="hover"
+									row-channel="memory"
+									search="false"
+								>
+									<empty-text>
+										<en>Nothing remembered yet</en>
+										<de>Noch nichts gemerkt</de>
+									</empty-text>
+									<lines>
+										<line attribute="text"/>
+										<line emphasis="secondary">
+											<value><![CDATA[m -> {
 													kind = $m.get(`tl.ai.execution:UserMemory#kind`);
 													created = $m.get(`tl.ai.execution:UserMemory#createdAt`);
 													ifElse(isEmpty($kind), "", $kind.label())
 														+ ifElse(isEmpty($created), "",
 															" - " + dateFormat("yyyy-MM-dd").format($created));
 												}]]></value>
-											</line>
-										</lines>
-										<row-commands>
-											<generic-command
-												clique="delete"
-												image="css:bi bi-trash"
-												inputs="memory"
-											>
-												<label>
+										</line>
+									</lines>
+									<row-commands>
+										<generic-command
+											clique="delete"
+											image="css:bi bi-trash"
+											inputs="memory"
+										>
+											<label>
+												<en>Forget</en>
+												<de>Vergessen</de>
+											</label>
+											<confirm>
+												<cancel-label>
+													<en>Keep</en>
+													<de>Behalten</de>
+												</cancel-label>
+												<confirm-label>
 													<en>Forget</en>
 													<de>Vergessen</de>
-												</label>
-												<confirm>
-													<cancel-label>
-														<en>Keep</en>
-														<de>Behalten</de>
-													</cancel-label>
-													<confirm-label>
-														<en>Forget</en>
-														<de>Vergessen</de>
-													</confirm-label>
-													<title>
-														<en>Forget this</en>
-														<de>Das vergessen</de>
-													</title>
-													<expr><![CDATA[{
+												</confirm-label>
+												<title>
+													<en>Forget this</en>
+													<de>Das vergessen</de>
+												</title>
+												<expr><![CDATA[{
 														text = $memory.get(`tl.ai.execution:UserMemory#text`);
 														{
 															"en": "Forget “" + $text + "”? Albert will no longer know it.",
 															"de": "„" + $text + "“ vergessen? Albert weiß es dann nicht mehr."
 														}.internationalize();
 													}]]></expr>
-												</confirm>
-												<execute-script>
-													<function><![CDATA[aiMemoryDelete($memory)]]></function>
-												</execute-script>
-											</generic-command>
-										</row-commands>
-										<rows><![CDATA[currentUser().referers(`tl.ai.execution:UserMemory#owner`)
+											</confirm>
+											<execute-script>
+												<function><![CDATA[aiMemoryDelete($memory)]]></function>
+											</execute-script>
+										</generic-command>
+									</row-commands>
+									<rows><![CDATA[currentUser().referers(`tl.ai.execution:UserMemory#owner`)
 											.sort((m -> $m.get(`tl.ai.execution:UserMemory#createdAt`)).comparator().desc())]]></rows>
-									</data-list>
-								</section>
-							</side-rail>
-						</pane>
-					</panes>
-				</split-panel>
-			</detail>
-		</adaptive-detail>
-	</chat>
+								</data-list>
+							</section>
+						</side-rail>
+					</pane>
+				</panes>
+			</split-panel>
+		</detail>
+	</adaptive-detail>
 </view>

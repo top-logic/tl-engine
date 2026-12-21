@@ -18,8 +18,6 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
-import com.top_logic.basic.col.LazyTypedAnnotatable;
-import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
@@ -38,16 +36,14 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * The element offers its channel to its chat while it is displayed
- * ({@link ChatViewBinding#offerSubject(ViewChannel)}); the send creating a conversation reads it
- * there ({@link ChatViewBinding#subject()}) and creates the conversation
+ * ({@link ChatWindowOffers#offerSubject(ViewChannel)}); the send creating a conversation reads it
+ * there ({@link ChatWindowOffers#subject()}) and creates the conversation
  * with it ({@link ChatHistoryService#createSession(String, Person, ApprovalMode, TLObject)}), before
  * the first message is sent. Together they are the page's promise: a conversation started beside a
  * project is found again from that project, and nothing else is moved there.
  * </p>
  */
 public class TestChatConversationSubject extends BasicTestCase {
-
-	private static final String CHAT = "subject-chat";
 
 	private static Person user;
 
@@ -63,20 +59,20 @@ public class TestChatConversationSubject extends BasicTestCase {
 	public void testAnObjectIsTheSubject() {
 		TLObject project = session("a project stands in for the host's object");
 
-		assertSame(project, ChatViewBinding.singleObject(project));
+		assertSame(project, ChatControl.singleObject(project));
 	}
 
 	/** A one-row selection names one object, which is what a selection channel usually holds. */
 	public void testASingleSelectionIsTheObject() {
 		TLObject project = session("the only selected row");
 
-		assertSame(project, ChatViewBinding.singleObject(List.of(project)));
+		assertSame(project, ChatControl.singleObject(List.of(project)));
 	}
 
 	/** Nothing on the channel means the page was showing nothing, which stamps nothing. */
 	public void testAnEmptyChannelStampsNothing() {
-		assertNull(ChatViewBinding.singleObject(null));
-		assertNull(ChatViewBinding.singleObject(List.of()));
+		assertNull(ChatControl.singleObject(null));
+		assertNull(ChatControl.singleObject(List.of()));
 	}
 
 	/** Several objects name no single thing the conversation could be about. */
@@ -84,13 +80,13 @@ public class TestChatConversationSubject extends BasicTestCase {
 		TLObject one = session("first of a multi-selection");
 		TLObject two = session("second of a multi-selection");
 
-		assertNull(ChatViewBinding.singleObject(List.of(one, two)));
+		assertNull(ChatControl.singleObject(List.of(one, two)));
 	}
 
 	/** Anything that is not a model object is not a subject either. */
 	public void testANonObjectStampsNothing() {
-		assertNull(ChatViewBinding.singleObject("Project 4711"));
-		assertNull(ChatViewBinding.singleObject(List.of("Project 4711")));
+		assertNull(ChatControl.singleObject("Project 4711"));
+		assertNull(ChatControl.singleObject(List.of("Project 4711")));
 	}
 
 	/**
@@ -100,25 +96,24 @@ public class TestChatConversationSubject extends BasicTestCase {
 	public void testTheChatOffersWhatItsElementShows() {
 		TLObject first = session("shown first");
 		TLObject second = session("shown later");
-		TypedAnnotatable window = new LazyTypedAnnotatable();
-		ChatViewBinding binding = ChatViewBinding.bind(window, CHAT);
-		ChatViewBinding other = ChatViewBinding.bind(window, "other");
+		ChatWindowOffers offers = new ChatWindowOffers(user);
+		ChatWindowOffers other = new ChatWindowOffers(user);
 		ViewChannel channel = new DefaultViewChannel("project");
 
-		assertNull("No element offers a subject.", binding.subject());
+		assertNull("No element offers a subject.", offers.subject());
 
-		binding.offerSubject(channel);
-		assertNull("The page shows nothing.", binding.subject());
+		offers.offerSubject(channel);
+		assertNull("The page shows nothing.", offers.subject());
 		channel.set(first);
-		assertSame(first, binding.subject());
+		assertSame(first, offers.subject());
 		channel.set(second);
-		assertSame(second, binding.subject());
-		assertNull("Another chat of the window is about nothing.", other.subject());
+		assertSame(second, offers.subject());
+		assertNull("Another chat control of the window is about nothing.", other.subject());
 
-		binding.withdrawSubject(new DefaultViewChannel("another element's"));
-		assertSame("Another element's withdrawal is not this one's.", second, binding.subject());
-		binding.withdrawSubject(channel);
-		assertNull(binding.subject());
+		offers.withdrawSubject(new DefaultViewChannel("another element's"));
+		assertSame("Another element's withdrawal is not this one's.", second, offers.subject());
+		offers.withdrawSubject(channel);
+		assertNull(offers.subject());
 	}
 
 	/**
@@ -128,13 +123,13 @@ public class TestChatConversationSubject extends BasicTestCase {
 	public void testATransientObjectIsNoSubject() {
 		TLObject stored = session("type of the transient row");
 		TLObject row = TransientObjectFactory.INSTANCE.createObject((TLClass) stored.tType(), null);
-		ChatViewBinding binding = ChatViewBinding.bind(new LazyTypedAnnotatable(), CHAT);
+		ChatWindowOffers offers = new ChatWindowOffers(user);
 		ViewChannel channel = new DefaultViewChannel("project");
-		binding.offerSubject(channel);
+		offers.offerSubject(channel);
 
 		channel.set(row);
 
-		assertNull(binding.subject());
+		assertNull(offers.subject());
 	}
 
 	/**
@@ -143,14 +138,13 @@ public class TestChatConversationSubject extends BasicTestCase {
 	 */
 	public void testTheCreatedConversationIsWhatAScopedListFinds() {
 		TLObject project = session("the object this page is about");
-		TypedAnnotatable window = new LazyTypedAnnotatable();
 		ViewChannel channel = new DefaultViewChannel("project");
 		channel.set(project);
-		ChatViewBinding binding = ChatViewBinding.bind(window, CHAT);
-		binding.offerSubject(channel);
+		ChatWindowOffers offers = new ChatWindowOffers(user);
+		offers.offerSubject(channel);
 
 		AgentSession stamped = (AgentSession) ChatHistoryService.createSession("about that object", user,
-			ApprovalMode.MANUAL, binding.subject());
+			ApprovalMode.MANUAL, offers.subject());
 		AgentSession unstamped = (AgentSession) ChatHistoryService.createSession("about nothing", user,
 			ApprovalMode.MANUAL, null);
 		HistoryUtils.updateSessionRevision();

@@ -23,17 +23,14 @@ import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.ChatSessionDto;
 import com.top_logic.ai.chat.history.ChatHistoryService;
-import com.top_logic.ai.chat.layout.ChatProcessor;
-import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.ChatConversationControl;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
-import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -131,9 +128,7 @@ public class TestChatRunAccess extends BasicTestCase {
 			annasChat = ChatHistoryService.createSession("Annas Chat", anna);
 		}
 
-		TLSubSessionContext subSession = TLContextManager.getSubSession();
-		assertNotNull("The test needs a sub-session to hang the tracker on.", subSession);
-		ChatSessionRegistry.register(subSession, null, new TaskProgressTracker());
+
 	}
 
 	/** Precondition: the fixture this test reasons about actually reached the application. */
@@ -322,7 +317,7 @@ public class TestChatRunAccess extends BasicTestCase {
 	 * the conversation then shows that chat.
 	 */
 	public void testAFirstSendCreatesItsChat() throws Exception {
-		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow", "run-access-" + getName());
+		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow");
 		ChatConversationControl conversation = driver.conversation(anna);
 		try {
 			Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND,
@@ -331,7 +326,7 @@ public class TestChatRunAccess extends BasicTestCase {
 			assertEquals(reply.toString(), ChatControl.STATUS_PROCESSING, reply.get(ChatSendReply.STATUS__PROP));
 			String created = (String) reply.get(ChatSendReply.SESSION_ID__PROP);
 			assertNotNull(reply.toString(), created);
-			assertEquals(created, ChatCommandDriver.tracker(conversation).getActiveSessionId());
+			assertEquals(created, ChatCommandDriver.shownSessionId(conversation));
 			assertEquals("Ein neuer Chat " + getName(), reply.get(ChatSendReply.TITLE__PROP));
 			assertEquals(List.of("Ein neuer Chat " + getName()), titled("Ein neuer Chat " + getName()));
 		} finally {
@@ -346,7 +341,7 @@ public class TestChatRunAccess extends BasicTestCase {
 	 * with the send that creates the chat: the chat stores it at once.
 	 */
 	public void testAChatIsCreatedWithTheModeItsSendNames() throws Exception {
-		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow", "run-access-" + getName());
+		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow");
 		ChatConversationControl conversation = driver.conversation(anna);
 		try {
 			Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND, Map.of(
@@ -355,9 +350,8 @@ public class TestChatRunAccess extends BasicTestCase {
 			assertNotNull(reply.toString(), created);
 			HistoryUtils.updateSessionRevision();
 
-			TaskProgressTracker fresh = new TaskProgressTracker();
-			fresh.setActiveSessionId(created, anna);
-			assertEquals(ApprovalMode.AUTO_APPROVE, fresh.getApprovalMode());
+			assertEquals(ApprovalMode.AUTO_APPROVE,
+				AgentExecutionStore.approvalModeOf((AgentSession) ChatHistoryService.findAnySessionById(created)));
 		} finally {
 			awaitRunEnd(conversation);
 			conversation.cleanupTree();
@@ -384,7 +378,7 @@ public class TestChatRunAccess extends BasicTestCase {
 	 * written, not even a chat that is taken back afterwards.
 	 */
 	public void testARefusedFirstSendCreatesNoChat() throws Exception {
-		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow", "run-access-" + getName());
+		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow");
 		ChatConversationControl conversation = driver.conversation(anna);
 		try {
 			long before = PersistencyLayer.getKnowledgeBase().getHistoryManager().getLastRevision();
@@ -395,7 +389,7 @@ public class TestChatRunAccess extends BasicTestCase {
 			assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, reply.get(ChatSendReply.STATUS__PROP));
 			assertEquals("A refused first send must not write anything: " + reply, before,
 				PersistencyLayer.getKnowledgeBase().getHistoryManager().getLastRevision());
-			assertNull(ChatCommandDriver.tracker(conversation).getActiveSessionId());
+			assertNull(ChatCommandDriver.shownSessionId(conversation));
 		} finally {
 			conversation.cleanupTree();
 			driver.close();
@@ -562,8 +556,7 @@ public class TestChatRunAccess extends BasicTestCase {
 	 *        The reader's language, or {@code null} for the account's own.
 	 */
 	private String capabilities(Locale locale) throws Exception {
-		TaskProgressTracker tracker = ChatSessionRegistry.tracker(TLContextManager.getSubSession(), null);
-		String improver = tracker == null ? null : tracker.getPromptImproverAgentName();
+		String improver = null;
 		if (locale == null) {
 			return DtoMapper.toJson(ChatCapabilities.build(anna, improver));
 		}
@@ -601,9 +594,8 @@ public class TestChatRunAccess extends BasicTestCase {
 	 * </p>
 	 */
 	private static void awaitRunEnd(ChatConversationControl conversation) throws InterruptedException {
-		TaskProgressTracker tracker = ChatCommandDriver.tracker(conversation);
 		long deadline = System.currentTimeMillis() + RUN_END_TIMEOUT_MILLIS;
-		while (ChatProcessor.isProcessing(tracker)) {
+		while (ChatCommandDriver.runtime(conversation) != null && ChatCommandDriver.runtime(conversation).isBusy()) {
 			assertTrue("The run did not end.", System.currentTimeMillis() < deadline);
 			Thread.sleep(20);
 		}
@@ -625,7 +617,7 @@ public class TestChatRunAccess extends BasicTestCase {
 	private Reply command(Person caller, String name, String body) throws Exception {
 		@SuppressWarnings("unchecked")
 		Map<String, Object> arguments = (Map<String, Object>) JSON.fromString(body);
-		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow", "run-access-" + getName());
+		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow");
 		ChatConversationControl conversation = driver.conversation(caller);
 		try {
 			Map<String, Object> reply = driver.command(conversation, name, arguments);

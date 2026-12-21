@@ -78,7 +78,7 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 		ScriptedBackend.install(subject -> null,
 			subjectType -> subjectType.equals(claimedType) ? ATTACHMENTS_ONLY : null);
 
-		_driver = new ChatCommandDriver("subjectFeaturesWindow", "subject-features-" + getName());
+		_driver = new ChatCommandDriver("subjectFeaturesWindow");
 		_subject = new DefaultViewChannel(SUBJECT);
 		_driver.registerChannel(SUBJECT, _subject);
 	}

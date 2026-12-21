@@ -115,7 +115,7 @@ public class TestChatWaitingNotice extends BasicTestCase {
 			assertEquals(second._sessionId, waiting.get(0).getSessionId());
 			assertTrue(waiting.get(0).getText(), waiting.get(0).getText().contains("1"));
 			assertEquals("A window that connects now finds the notice in its run state.", 1,
-				RunStateFrame.of(second._tracker, _owner).getWaiting().getPosition());
+				RunStateFrame.of(second._runtime, _owner).getWaiting().getPosition());
 			assertFalse("The waiting run has not started.", second._seen.contains(STARTED));
 
 			releaseFirst.countDown();
@@ -157,7 +157,7 @@ public class TestChatWaitingNotice extends BasicTestCase {
 			ChatProcessor.AIProcessingState secondRun = second.send();
 			assertEquals(1, second.waiting().size());
 
-			second._tracker.cancelRun(secondRun);
+			second._runtime.cancelRun(secondRun);
 			List<RunWaitingEvent> waiting = second.waiting();
 			assertEquals("The stop took the notice down: " + second._seen, 2, waiting.size());
 			assertEquals(0, waiting.get(1).getPosition());
@@ -207,7 +207,7 @@ public class TestChatWaitingNotice extends BasicTestCase {
 	/** A window showing one chat, with its event stream recording what this test asks about. */
 	private final class Window implements ChatEventHandler {
 
-		final TaskProgressTracker _tracker = new TaskProgressTracker();
+		final ConversationRuntime _runtime;
 
 		final String _sessionId;
 
@@ -216,16 +216,16 @@ public class TestChatWaitingNotice extends BasicTestCase {
 
 		Window(String sessionId) {
 			_sessionId = sessionId;
-			_tracker.claim(_owner);
-			assertTrue(_tracker.setActiveSessionId(sessionId, _owner));
-			Observers.register(this);
+			_runtime = ConversationRuntimes.of(sessionId);
+			Observers.register(_runtime, this);
 		}
 
 		ChatProcessor.AIProcessingState send() {
-			ChatProcessor.SendResult sent = ChatProcessor.sendMessage(_tracker, TLContextManager.getSubSession(),
+			ChatProcessor.SendResult sent = ChatProcessor.sendMessage(_runtime,
+				RunOrigin.window(TLContextManager.getSubSession(), _owner),
 				_owner.getName(), "Go.", null, new ChatProcessor.ChatRunOptions(AGENT, null, false, List.of()));
 			assertNotNull("The send was refused.", sent.getTaskId());
-			return _tracker.getProcessingState(sent.getTaskId());
+			return _runtime.run(sent.getTaskId());
 		}
 
 		List<RunWaitingEvent> waiting() {
@@ -236,10 +236,7 @@ public class TestChatWaitingNotice extends BasicTestCase {
 			Observers.unregister(this);
 		}
 
-		@Override
-		public TaskProgressTracker getTracker() {
-			return _tracker;
-		}
+
 
 		@Override
 		public Person getAccount() {

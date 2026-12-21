@@ -46,9 +46,8 @@ import com.top_logic.util.model.ModelService;
  * it displayed: the registrations of one conversation are those of the place the user sees it in.
  *
  * <p>
- * The dock and a page show the same conversation (the default chat id), each with a channel of its
- * own under the name {@link #PANE}, the way a dock embedding the shipped chat page and that page
- * have.
+ * The dock and a page each offer a channel of their own under the name {@link #PANE}, the way a
+ * dock embedding the shipped chat page and that page have.
  * </p>
  */
 public class TestChatDockContent extends BasicTestCase {
@@ -169,7 +168,7 @@ public class TestChatDockContent extends BasicTestCase {
 		assertEquals("A conversation in a closed dock offers nothing.", Set.of(), presentableNames());
 
 		_page.attach();
-		assertSame("The page is where the agent presents.", _pageChannel, binding().presentable(PANE));
+		assertSame("The page is where the agent presents.", _pageChannel, ChatWindowOffers.presentable(subSession(), PANE, account()));
 
 		_page.detach();
 		assertEquals("A closed dock on another page offers nothing either.", Set.of(), presentableNames());
@@ -184,7 +183,7 @@ public class TestChatDockContent extends BasicTestCase {
 
 		_dock.setOpen(Map.of(ChatDockControl.ARG_OPEN, Boolean.TRUE));
 		assertTrue(_dock.isOpen());
-		assertSame("The open dock is where the agent presents.", _dockChannel, binding().presentable(PANE));
+		assertSame("The open dock is where the agent presents.", _dockChannel, ChatWindowOffers.presentable(subSession(), PANE, account()));
 
 		_dock.setOpen(Map.of(ChatDockControl.ARG_OPEN, Boolean.FALSE));
 		assertFalse(_dock.isOpen());
@@ -192,7 +191,7 @@ public class TestChatDockContent extends BasicTestCase {
 		assertEquals("Closing the dock withdraws what its conversation offers.", Set.of(), presentableNames());
 
 		_dock.setOpen(Map.of(ChatDockControl.ARG_OPEN, Boolean.TRUE));
-		assertSame("Opened again.", _dockChannel, binding().presentable(PANE));
+		assertSame("Opened again.", _dockChannel, ChatWindowOffers.presentable(subSession(), PANE, account()));
 
 		_dock.detach();
 		assertEquals("An open dock that is not displayed offers nothing.", Set.of(), presentableNames());
@@ -207,12 +206,13 @@ public class TestChatDockContent extends BasicTestCase {
 		return (ChatConversationControl) children.get(0);
 	}
 
-	private static ChatViewBinding binding() {
-		return ChatViewBinding.bind(subSession(), ChatScope.DEFAULT_CHAT_ID);
+	/** The account the conversations were built for, whose offers a run of that account reads. */
+	private static Person account() {
+		return PersonManager.getManager().getRoot();
 	}
 
 	private static Set<String> presentableNames() {
-		return ChatViewBinding.presentableNames(subSession(), null);
+		return ChatWindowOffers.presentableNames(subSession(), account());
 	}
 
 	private static ConfigurationItem parse(String xml) throws Exception {

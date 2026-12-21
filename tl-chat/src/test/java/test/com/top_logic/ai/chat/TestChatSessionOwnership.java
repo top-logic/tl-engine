@@ -16,7 +16,6 @@ import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.view.SecurityCheckedTestCase;
 import com.top_logic.ai.chat.layout.ChatProcessor;
-import com.top_logic.ai.chat.layout.ChatSessionManager;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -97,37 +96,6 @@ public class TestChatSessionOwnership extends SecurityCheckedTestCase {
 		assertNull(ChatHistoryService.findAccessibleSession(id(annasChat), null, SimpleBoundCommandGroup.READ));
 		assertNull(ChatHistoryService.findAccessibleSession(null, anna, SimpleBoundCommandGroup.READ));
 		assertNull(ChatHistoryService.findAccessibleSession("", anna, SimpleBoundCommandGroup.READ));
-	}
-
-	/**
-	 * The exploit, at the level it was exploited.
-	 *
-	 * <p>
-	 * The send handed the session ID it was given to the session manager, which loaded the
-	 * conversation into the caller's memory - that is how ben read anna's chat back out of the
-	 * model. The manager now refuses, so even a handler that forgot to ask leaves the caller with
-	 * the session they had.
-	 * </p>
-	 */
-	public void testSwitchingToAnotherUsersChatIsRefused() {
-		ChatSessionManager manager = new ChatSessionManager();
-
-		assertFalse("Ben must not be able to open Anna's chat.",
-			manager.switchSession(id(annasChat), ben));
-		assertNull("Nothing was activated.", manager.getActiveSessionId());
-		assertNull(manager.getActiveOwner());
-
-		assertFalse("Nor may an unauthenticated caller.", manager.switchSession(id(annasChat), null));
-		assertNull(manager.getActiveSessionId());
-	}
-
-	/** The owner's switch works, and records whose session is active. */
-	public void testSwitchingToOwnChatWorks() {
-		ChatSessionManager manager = new ChatSessionManager();
-
-		assertTrue(manager.switchSession(id(annasChat), anna));
-		assertEquals(id(annasChat), manager.getActiveSessionId());
-		assertEquals(anna, manager.getActiveOwner());
 	}
 
 	/**

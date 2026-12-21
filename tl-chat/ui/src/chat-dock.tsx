@@ -18,7 +18,7 @@ import {
   viewportLength,
 } from 'tl-react-bridge'
 import type { BadgeJson, ResizeEdge, ResizeSize, TLCellProps } from 'tl-react-bridge'
-import { chatIdOf, readBootstrap, useChat } from './chat-store'
+import { readBootstrap, useChat } from './chat-store'
 import { STATE_CONVERSATION } from './conversation-frames'
 import { bundle } from './i18n'
 
@@ -50,6 +50,12 @@ export const ARG_HEIGHT = 'height'
 
 /** Forgets the size the user gave the panel. Must match `ChatDockControl.CMD_RESET_SIZE`. */
 export const CMD_RESET_SIZE = 'resetSize'
+
+/**
+ * State key: whether a `<chat-conversation>` outside the dock shows the dock's conversation in the
+ * same window, which makes the dock stand down. Must match `ChatDockControl.STATE_SHOWN_OUTSIDE`.
+ */
+export const DOCK_SHOWN_OUTSIDE = 'shownOutside'
 
 /** State key of the configured width, e.g. `800px` or `60%`. Must match `ChatDockControl.STATE_WIDTH`. */
 export const DOCK_WIDTH = 'dockWidth'
@@ -97,6 +103,11 @@ export interface DockState {
    */
   open: boolean
   /**
+   * Whether a `<chat-conversation>` outside the dock shows the dock's conversation in the same
+   * window; the server decides it.
+   */
+  shownOutside: boolean
+  /**
    * The badge of the closed launcher, e.g. what the sections of a side rail in the panel count
    * beyond what the user has seen; `null` for none.
    */
@@ -118,6 +129,7 @@ export function readDockState(state: Record<string, unknown>): DockState {
     icon: typeof state.icon === 'string' ? state.icon : '',
     label: typeof state.label === 'string' ? state.label.trim() : '',
     open: state.dockOpen === true,
+    shownOutside: state[DOCK_SHOWN_OUTSIDE] === true,
     badge: badge && typeof badge === 'object' ? (badge as Partial<BadgeJson>) : null,
     width: typeof state[DOCK_WIDTH] === 'string' ? (state[DOCK_WIDTH] as string) : null,
     height: typeof state[DOCK_HEIGHT] === 'string' ? (state[DOCK_HEIGHT] as string) : null,
@@ -241,17 +253,18 @@ export function launcherMark(
  * double click on a grip returns to the configured size ({@link CMD_RESET_SIZE}). A compact display
  * has no grips.
  *
- * **A dock steps aside for a page that shows its conversation.** Not for the transport any more -
- * a window carries as many conversations as it shows - but because these two are the *same* one:
- * two composers on one draft channel overwrite each other's text. While a `<chat-conversation/>` of this chat id is mounted
- * outside a dock, this element therefore renders nothing at all: no panel, no launcher, and its
- * content is unmounted rather than hidden. A dock that is open when such a page appears closes, so
- * that its conversation stops offering the agent anything on the server as well.
+ * **A dock steps aside for a page that shows its conversation.** The page's conversation is the
+ * one the user navigated to, and a second view of the same conversation in the dock says nothing
+ * new. The server decides it ({@link DOCK_SHOWN_OUTSIDE}): while a `<chat-conversation/>` outside a
+ * dock shows the dock's conversation in the same window, this element renders nothing at all: no
+ * panel, no launcher, and its content is unmounted rather than hidden. A dock that is open when such
+ * a page appears closes, so that its conversation stops offering the agent anything on the server as
+ * well.
  */
 export function TLChatDock({ controlId }: TLCellProps) {
   const state = useTLState()
   const boot = useMemo(() => readBootstrap(state), [state])
-  const { chat } = useChat(controlId, chatIdOf(state, controlId), boot, state[STATE_CONVERSATION])
+  const { chat } = useChat(controlId, boot, state[STATE_CONVERSATION])
   const labels = useMemo(() => bundle(chat.language), [chat.language])
   const dock = useMemo(() => readDockState(state), [state])
   const content = state.content ?? null
@@ -268,16 +281,6 @@ export function TLChatDock({ controlId }: TLCellProps) {
     [command],
   )
 
-  /*
-   * The content from the second commit on, not the first.
-   *
-   * On the first commit this dock cannot know yet whether the page shows its conversation: a
-   * `<chat-conversation/>` announces itself from an effect, which runs after that commit. Mounting
-   * the content meanwhile would build a second copy of the page's conversation only to unmount it a
-   * moment later. One commit later the answer is in.
-   */
-  const [settled, setSettled] = useState(false)
-  useEffect(() => setSettled(true), [])
   const panelRef = useRef<HTMLDivElement | null>(null)
   const launcherRef = useRef<HTMLElement | null>(null)
   const Button = usePart('Button')
@@ -337,7 +340,7 @@ export function TLChatDock({ controlId }: TLCellProps) {
 
   // A page that starts showing this conversation closes an open dock: the dock stands down, and
   // its conversation must stop offering the agent its pane, the page's is the one shown.
-  const standsDown = chat.conversationsOutsideDock > 0
+  const standsDown = dock.shownOutside
   useEffect(() => {
     if (standsDown && open) setOpen(false)
   }, [standsDown, open, setOpen])
@@ -378,7 +381,7 @@ export function TLChatDock({ controlId }: TLCellProps) {
           <EscapeToClose onClose={close} />
           <div className="tl-chat-dock__body">
             <FillBarrier>
-              {content != null && settled ? <TLChild control={content} /> : null}
+              {content != null ? <TLChild control={content} /> : null}
             </FillBarrier>
           </div>
         </KeyboardScopeProvider>

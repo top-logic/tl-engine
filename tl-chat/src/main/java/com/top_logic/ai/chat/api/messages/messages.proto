@@ -1354,6 +1354,18 @@ message ConversationSnapshot {
 	/** The id of the chat; empty for a conversation that is not stored yet. */
 	string sessionId;
 
+	/**
+	 * What names the conversation for the browser: the id of the chat, or a key of its own for a
+	 * conversation that is not stored yet; empty while the control shows no conversation.
+	 */
+	string key;
+
+	/** The text the account has written in the conversation and not sent yet. */
+	string draft;
+
+	/** The files the account has attached in the conversation and not sent yet. */
+	repeated DraftAttachmentDto draftAttachments;
+
 	/** The number of the last batch of frames delivered to the control before the snapshot was taken. */
 	long seq;
 
@@ -1365,23 +1377,15 @@ message ConversationSnapshot {
 }
 
 /**
- * Reply to the command of {@code ChatControl} that opens a chat of the account in the window's
- * conversation.
+ * The {@code draft} frame: the text and the files the account has not sent yet in the conversation,
+ * changed in another place that shows it.
  */
-message SessionOpenReply {
-	/** Whether the chat was opened. */
-	boolean opened;
+message DraftEvent {
+	/** The unsent text. */
+	string text;
 
-	/**
-	 * The opened chat's run state; absent for a chat that was not opened.
-	 *
-	 * <p>
-	 * The browser applies it once the transcript it belongs to is on screen, which is after the
-	 * command has been answered.
-	 * </p>
-	 */
-	@Nullable
-	RunStateEvent runState;
+	/** The unsent files. */
+	repeated DraftAttachmentDto attachments;
 }
 
 /**

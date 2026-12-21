@@ -21,7 +21,8 @@ import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ChatRuns;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -41,9 +42,8 @@ import com.top_logic.util.model.ModelService;
  * #466).
  *
  * <p>
- * A reload leaves the run parked on the question but the window that drew the card gone, and the
- * stream re-emits a pending question only into the window whose run it is. What the new window has
- * is the {@code run_state} frame ({@link RunStateFrame}), and the persisted
+ * A reload leaves the run parked on the question but the card that showed it gone, and the frames
+ * of the run replay nothing. What the reloaded page has is the {@code run_state} frame ({@link RunStateFrame}), and the persisted
  * {@code InteractionRequest} row it reads does not record whether a choice takes one answer or
  * several: {@code header}, {@code prompt} and the
  * options JSON are written down, {@code multiSelect} is not. A card rebuilt from the row alone
@@ -72,8 +72,8 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 
 	private static AgentExecution execution;
 
-	/** The window the page was reloaded into, showing Mia's chat, with no run of its own. */
-	private TaskProgressTracker _reloaded;
+	/** Mia's chat, which the reloaded page shows. */
+	private ConversationRuntime _reloaded;
 
 	/** The run's interaction store, holding the question the agent thread is parked on. */
 	private UserInteractionStore _store;
@@ -104,19 +104,17 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 		_run.setSessionId(chatId());
 		_run.setUserInteractionStore(_store);
 
-		TaskProgressTracker windowThatAsked = new TaskProgressTracker();
-		windowThatAsked.addProcessingState(_taskId, _run);
+		ChatRuns.add(ConversationRuntimes.of(chatId()), _run);
 		PendingInteractionRegistry.register(_taskId, mia, ConversationRuntimes.of(_run.getSessionId()), _run);
 
-		// The page has been reloaded: the frame is built for a new window with no run of its own,
-		// which has opened the chat.
-		_reloaded = new TaskProgressTracker();
-		assertTrue(_reloaded.getSessionManager().switchSession(chatId(), mia));
+		// The page has been reloaded: the frame is built anew for the chat it shows.
+		_reloaded = ConversationRuntimes.of(chatId());
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
 		PendingInteractionRegistry.unregister(_taskId);
+		ConversationRuntimes.of(chatId()).removeRun(_taskId);
 		super.tearDown();
 	}
 

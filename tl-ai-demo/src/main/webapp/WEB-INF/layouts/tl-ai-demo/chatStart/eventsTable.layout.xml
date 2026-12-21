@@ -23,7 +23,7 @@
 			<button id="ID_e9c812db_f953_45f2_8ae5_410a5ab7f6ac"
 				class="com.top_logic.model.search.providers.CommandHandlerByExpression"
 				image="css:fas fa-comments"
-				operation="x -> chatStart(&quot;classic&quot;, $x, &quot;Give me a short overview of this event.&quot;)"
+				operation="x -> chatStart(subject: $x, text: &quot;Give me a short overview of this event.&quot;)"
 				target="selection(self())"
 			>
 				<resourceKey key="dynamic.95511706-31ea-4b2b-a92b-77b7d58f098a">
@@ -32,7 +32,8 @@
 				</resourceKey>
 				<postCreateActions>
 					<showComponent>
-						<global-target name="tl-chat/chat/tabLayout.layout.xml#TabLayout"/>
+						<input/>
+						<global-target name="tl-chat/chat/agent.xml#AgentContent"/>
 					</showComponent>
 				</postCreateActions>
 			</button>

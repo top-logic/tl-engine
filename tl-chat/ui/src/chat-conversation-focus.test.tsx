@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { TLChatConversation } from './chat-conversation'
+import { CMD_SET_DRAFT } from './api'
+import { STATE_CONVERSATION } from './conversation-frames'
 import { storeOf } from '../test/chat-handles'
 import { answerCommands, resetTLBridge, setTLState, tlCommands } from '../test/tl-react-bridge'
 import { eventually } from '../test/eventually'
@@ -17,7 +19,7 @@ vi.mock('./chat-store', async (original) =>
  * A `<focus>` naming a `<chat-conversation>` puts the cursor into its composer (#30701): the bridge
  * answers the focus request of the control with the element the conversation marks as its focus
  * target, not with the first focusable element of the conversation. The draft the composer holds
- * (#30552) stays as it is, the caret behind its text.
+ * stays as it is, the caret behind its text.
  *
  * Mounted in a live DOM, because what is asserted is the focus, the caret and the editor's text. The
  * request is answered by the bridge's own code, as for a control rendered on the page.
@@ -26,20 +28,20 @@ vi.mock('./chat-store', async (original) =>
 let root: Root | null = null
 let container: HTMLElement | null = null
 let serial = 0
-let chatId = ''
+let controlId = ''
 
 /** Somewhere else on the page the user is working when the command focuses the chat. */
 let elsewhere: HTMLInputElement | null = null
 
-function render(extra: Record<string, unknown>): void {
-  setTLState({ chatId, authenticated: true, language: 'de', ...extra })
-  root!.render(React.createElement(TLChatConversation, { controlId: 'c1', state: {} }))
-}
-
 /** Shows the given chat, and waits until its composer is there. */
 async function show(sessionId: string): Promise<void> {
-  render({ selected: sessionId })
-  await eventually(() => expect(storeOf('c1').getState().sessionId).toBe(sessionId))
+  setTLState({
+    authenticated: true,
+    language: 'de',
+    [STATE_CONVERSATION]: { key: sessionId, sessionId, seq: 0, transcript: { id: sessionId, turnsJson: '', title: sessionId } },
+  })
+  root!.render(React.createElement(TLChatConversation, { controlId, state: {} }))
+  await eventually(() => expect(storeOf(controlId).getState().sessionId).toBe(sessionId))
   await eventually(() => expect(field()).toBeTruthy())
 }
 
@@ -77,21 +79,18 @@ function type(text: string): void {
   el.dispatchEvent(new window.InputEvent('input', { bubbles: true, data: text }))
 }
 
-/** The texts the element reported onto the `draft` channel, in order. */
+/** The texts the element reported to the server, in order. */
 function draftReports(): unknown[] {
   return tlCommands()
-    .filter((command) => command.name === 'publishDraft')
+    .filter((command) => command.name === CMD_SET_DRAFT)
     .map((command) => command.args?.text)
 }
 
 beforeEach(() => {
   resetTLBridge()
-  chatId = `focus-${++serial}`
-  answerCommands(async (name) => (name === 'selectSession' ? { success: true, opened: true } : { success: true }))
-  globalThis.fetch = vi.fn(async (url: string) => {
-    const id = /key=session%2F([^&]+)/.exec(url)?.[1]
-    return { ok: true, status: 200, json: async () => (id ? { id, turnsJson: '', title: id } : {}) }
-  }) as unknown as typeof fetch
+  controlId = `focus-${++serial}`
+  answerCommands(async () => ({ success: true }))
+  globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })) as unknown as typeof fetch
   // jsdom lays nothing out; every element counts as shown.
   vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList)
   container = document.createElement('div')

@@ -13,13 +13,12 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
-import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.api.ConversationFrames;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.view.ChatCommandDriver.Conversation;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.base.accesscontrol.SessionService;
@@ -27,6 +26,7 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.model.ModelService;
@@ -48,7 +48,7 @@ public class TestConversationPromotion extends BasicTestCase {
 		if (alice == null) {
 			alice = TestPerson.createPerson("promotion-alice");
 		}
-		_driver = new ChatCommandDriver("promotion-window-" + getName(), "promotion-" + getName());
+		_driver = new ChatCommandDriver("promotion-window-" + getName());
 	}
 
 	@Override
@@ -57,33 +57,35 @@ public class TestConversationPromotion extends BasicTestCase {
 		super.tearDown();
 	}
 
-	/** The observer of the new conversation is an observer of the chat its first message creates. */
+	/**
+	 * The control of a new conversation observes the chat its first message creates, and the unsent
+	 * text of the account goes along with the conversation.
+	 */
 	public void testTheObserverFollowsTheChatTheFirstSendCreates() throws Exception {
 		Conversation conversation = _driver.window(alice);
-		TaskProgressTracker tracker = ChatCommandDriver.tracker(conversation);
-		assertNull("A new conversation: no chat yet.", tracker.getActiveSessionId());
-		ChatEventHandler observer = observerIn(tracker.runtime(), tracker);
-		assertTrue("The control observes the conversation not stored yet.", observer instanceof ConversationFrames);
+		ConversationRuntime draft = ChatCommandDriver.runtime(conversation);
+		assertNull("A new conversation: no chat yet.", draft.sessionId());
+		assertTrue("The control observes the conversation not stored yet.",
+			Observers.find(draft) instanceof ConversationFrames);
+		draft.setDraft(alice, "Erste Nachricht", null);
 
 		// What the first send does before the run starts.
-		String chatId = ChatHistoryService.createSession("Erste Nachricht", alice).tHandle().getObjectName()
-			.toExternalForm();
+		TLObject chat = ChatHistoryService.createSession("Erste Nachricht", alice);
 		HistoryUtils.updateSessionRevision();
-		assertTrue(tracker.adoptActiveSessionId(chatId, alice));
+		ConversationRuntime stored = ConversationRuntimes.of(chat);
+		ConversationRuntimes.promote(draft, stored, alice);
+		_driver.inWindow(() -> {
+			_driver.windowInput().set(chat);
+			return null;
+		});
 
-		ConversationRuntime stored = ConversationRuntimes.of(chatId);
-		assertSame("The observer went along with the conversation.", observer, observerIn(stored, tracker));
+		assertSame(stored, ChatCommandDriver.runtime(conversation));
+		assertNotNull("The control observes the stored chat.", Observers.find(stored));
+		assertNull("It no longer observes the conversation it began as.", Observers.find(draft));
+		assertEquals("The unsent text went along.", "Erste Nachricht", conversation.snapshot().getDraft());
+
 		conversation.cleanupTree();
-		assertNull("A disposed control observes nothing.", observerIn(stored, tracker));
-	}
-
-	private static ChatEventHandler observerIn(ConversationRuntime runtime, TaskProgressTracker tracker) {
-		for (ChatEventHandler handler : runtime.handlers()) {
-			if (handler.getTracker() == tracker) {
-				return handler;
-			}
-		}
-		return null;
+		assertNull("A disposed control observes nothing.", Observers.find(stored));
 	}
 
 	/** Test suite. */

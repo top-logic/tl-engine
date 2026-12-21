@@ -46,8 +46,6 @@ public class TestWakeStaysInItsChat extends BasicTestCase {
 
 	private static String chatB;
 
-	private TaskProgressTracker _window;
-
 	private Handler _handler;
 
 	@Override
@@ -59,13 +57,10 @@ public class TestWakeStaysInItsChat extends BasicTestCase {
 			chatB = idOf(ChatHistoryService.createSession("B", owner));
 			HistoryUtils.updateSessionRevision();
 		}
-		_window = new TaskProgressTracker();
-		_window.claim(owner);
 		ConversationRuntimes.of(chatA).setLastSend(new ChatProcessor.LastSend(
-			new WeakReference<>(TLContextManager.getSubSession()), new WeakReference<>(_window), owner,
+			new WeakReference<>(TLContextManager.getSubSession()), owner,
 			ChatProcessor.ChatRunOptions.DEFAULT, List.of(), chatA, null));
-		_handler = new Handler(_window);
-		Observers.register(_handler);
+		_handler = new Handler();
 	}
 
 	@Override
@@ -86,43 +81,36 @@ public class TestWakeStaysInItsChat extends BasicTestCase {
 	 * A, so no turn is started for it, and chat B gets none either - the news waits for A.
 	 */
 	public void testNoTurnForAChatNobodyShows() {
-		ChatSessionManager chats = _window.getSessionManager();
-		assertTrue(chats.switchSession(chatB, owner));
-		ConversationLog logB = chats.getOrCreateConversationLog();
+		ConversationRuntime b = ConversationRuntimes.of(chatB);
+		Observers.register(b, _handler);
+		ConversationLog logB = b.chatState(owner).log();
 		int turnsOfB = logB.turns().size();
 
 		boolean started = ChatProcessor.sendWake(ConversationRuntimes.of(chatA));
-
 		assertFalse("A turn of chat A is not started while no window shows it.", started);
-		assertNull("Nothing runs for chat A.", _window.getProcessingStateForSession(chatA));
+		assertNull("Nothing runs for chat A.", ConversationRuntimes.of(chatA).run());
 		assertEquals("Chat B got no turn.", turnsOfB, logB.turns().size());
 	}
 
-	/** While the window shows the chat, the turn starts in it, in the log the window shows. */
+	/** While a window shows the chat, the turn starts in it, in the log of the chat. */
 	public void testTheTurnRunsInItsChat() {
-		ChatSessionManager chats = _window.getSessionManager();
-		assertTrue(chats.switchSession(chatA, owner));
-		ConversationLog logA = chats.getOrCreateConversationLog();
+		ConversationRuntime a = ConversationRuntimes.of(chatA);
+		Observers.register(a, _handler);
+		ConversationLog logA = a.chatState(owner).log();
 
-		assertTrue(ChatProcessor.sendWake(ConversationRuntimes.of(chatA)));
-
-		ChatProcessor.AIProcessingState wake = _window.getProcessingStateForSession(chatA);
+		assertTrue(ChatProcessor.sendWake(a));
+		ChatProcessor.AIProcessingState wake = a.run();
 		assertNotNull(wake);
 		assertSame(logA, wake.getConversationLog());
-		assertSame(ConversationRuntimes.of(chatA), wake.getRuntime());
+		assertSame(a, wake.getRuntime());
 	}
 
-	/** A run of chat A reads chat A's subagents, also after the window switched to chat B. */
+	/** A run of chat A reads chat A's subagents, whatever else a window shows. */
 	public void testARunReadsTheSubagentsOfItsOwnChat() {
-		ChatSessionManager chats = _window.getSessionManager();
-		assertTrue(chats.switchSession(chatA, owner));
-		SubagentJobRegistry ofA = chats.getActiveSubagentRegistry();
-		assertTrue(chats.switchSession(chatB, owner));
-		SubagentJobRegistry ofB = chats.getActiveSubagentRegistry();
+		SubagentJobRegistry ofA = ConversationRuntimes.of(chatA).subagentRegistry(owner);
+		SubagentJobRegistry ofB = ConversationRuntimes.of(chatB).subagentRegistry(owner);
 		assertNotSame(ofA, ofB);
-
 		assertSame(ofA, ConversationRuntimes.of(chatA).subagentRegistry(owner));
-		assertSame(ofB, ConversationRuntimes.of(chatB).subagentRegistry(owner));
 	}
 
 	private static String idOf(TLObject session) {
@@ -131,17 +119,6 @@ public class TestWakeStaysInItsChat extends BasicTestCase {
 
 	/** The window's open event stream; a lead turn is started only for a window somebody watches. */
 	private static final class Handler implements ChatEventHandler {
-
-		private final TaskProgressTracker _window;
-
-		Handler(TaskProgressTracker window) {
-			_window = window;
-		}
-
-		@Override
-		public TaskProgressTracker getTracker() {
-			return _window;
-		}
 
 		@Override
 		public Person getAccount() {

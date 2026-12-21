@@ -28,7 +28,6 @@ import com.top_logic.ai.chat.api.messages.AttachmentUploadReply;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse;
 import com.top_logic.ai.chat.api.messages.ConversationFeaturesDto;
-import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.BackendTurn;
@@ -39,7 +38,7 @@ import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.ChatConversationControl;
@@ -106,7 +105,8 @@ public class TestChatBackendFeatures extends BasicTestCase {
 
 	private ChatCommandDriver.Conversation _conversation;
 
-	private TaskProgressTracker _window;
+	/** The conversation of {@link #_chat}. */
+	private ConversationRuntime _window;
 
 	private TLObject _subject;
 
@@ -124,9 +124,9 @@ public class TestChatBackendFeatures extends BasicTestCase {
 		_chat = (AgentSession) ChatHistoryService.createSession("Backend " + getName(), anna, ApprovalMode.MANUAL,
 			_subject);
 		HistoryUtils.updateSessionRevision();
-		_driver = new ChatCommandDriver("backendWindow", "backend-" + getName());
+		_driver = new ChatCommandDriver("backendWindow");
 		_conversation = _driver.conversation(anna);
-		_window = ChatCommandDriver.tracker(_conversation);
+		_window = ConversationRuntimes.of(_chat);
 	}
 
 	@Override
@@ -435,7 +435,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 	/** Waits until no run of the test's chat is in flight, so that none outlives its test. */
 	private void awaitIdle() throws InterruptedException {
 		long deadline = System.currentTimeMillis() + TIMEOUT_MILLIS;
-		while (_window.hasActiveProcessingStateFor(id())) {
+		while (_window.isBusy()) {
 			assertTrue("The run did not end.", System.currentTimeMillis() < deadline);
 			Thread.sleep(20);
 		}
@@ -477,8 +477,8 @@ public class TestChatBackendFeatures extends BasicTestCase {
 
 	/** Opens the given chat in the conversation, as a pick from the chat list does. */
 	private void select(String sessionId) {
-		Map<String, Object> reply = command(ChatControl.CMD_SELECT_SESSION, Map.of(ChatControl.ARG_SESSION_ID, sessionId));
-		assertEquals(reply.toString(), Boolean.TRUE, reply.get(SessionOpenReply.OPENED__PROP));
+		_driver.open(_conversation, ChatHistoryService.findAnySessionById(sessionId));
+		assertEquals(sessionId, ChatCommandDriver.shownSessionId(_conversation));
 	}
 
 	private Map<String, Object> command(String name, Map<String, Object> arguments) {

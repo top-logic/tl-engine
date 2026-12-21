@@ -22,7 +22,6 @@ import com.top_logic.ai.chat.api.messages.ChatCapabilitiesResponse;
 import com.top_logic.ai.chat.api.messages.ChatSessionDto;
 import com.top_logic.ai.chat.api.messages.RunStateEvent;
 import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
-import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.base.accesscontrol.SessionService;
@@ -55,15 +54,15 @@ import com.top_logic.util.model.ModelService;
 import de.haumacher.msgbuf.data.DataObject;
 
 /**
- * The chats of the account as the chat controls serve them: opening one
- * ({@link ChatControl#CMD_SELECT_SESSION}), deleting one ({@link ChatControl#CMD_DELETE_SESSION}),
+ * The chats of the account as the chat controls serve them: opening one (writing the control's
+ * {@code input} channel), deleting one ({@link ChatControl#CMD_DELETE_SESSION}),
  * reading a transcript, a screenshot or an archived web page
  * ({@link ChatControl#getDownloadData(String)}), and the list and the catalogue a conversation
  * writes with every render.
  *
  * <p>
- * Every one of them takes a chat id from the browser, so every one of them is asked here for a chat
- * of another account - and answers exactly as for an id that names nothing, so that the answer says
+ * Every one of them takes a chat from the page or a chat id from the browser, so every one of them is
+ * asked here for a chat of another account - and answers exactly as for an id that names nothing, so that the answer says
  * nothing about which ids exist.
  * </p>
  */
@@ -82,8 +81,7 @@ public class TestChatSessionCommands extends SecurityCheckedTestCase {
 
 	private DefaultViewContext _view;
 
-	/** A chat id of its own per test: the bindings hang on the test thread's sub-session. */
-	private String _chatId;
+
 
 	private Person _previousPerson;
 
@@ -118,7 +116,7 @@ public class TestChatSessionCommands extends SecurityCheckedTestCase {
 		_registry = new ReactWindowRegistry("sessions-session");
 		SSEUpdateQueue queue = _registry.getOrCreateQueue(WINDOW);
 		_view = new DefaultViewContext(new DefaultReactContext("/app", WINDOW, queue, _registry));
-		_chatId = "sessions-" + getName();
+
 	}
 
 	@Override
@@ -131,27 +129,25 @@ public class TestChatSessionCommands extends SecurityCheckedTestCase {
 	public void testTheOwnerOpensTheirChat() throws Exception {
 		Probe conversation = conversation(anna);
 		try {
-			SessionOpenReply reply = (SessionOpenReply) command(conversation, ChatControl.CMD_SELECT_SESSION, id());
+			open(conversation, annasChat);
 
-			assertTrue(reply.isOpened());
-			assertEquals(id(), conversation.binding().tracker().getActiveSessionId());
-			RunStateEvent runState = reply.getRunState();
-			assertNotNull("The open answers with the chat's run state.", runState);
+			assertEquals(id(), ChatCommandDriver.shownSessionId(conversation));
+			RunStateEvent runState = conversation.snapshot().getRunState();
+			assertNotNull("The full state carries the chat's run state.", runState);
 			assertEquals(id(), runState.getSessionId());
 		} finally {
 			conversation.cleanupTree();
 		}
 	}
 
-	/** Opening another account's chat is refused, and the conversation keeps what it had. */
+	/** Another account's chat on the channel counts as none: the conversation shows no chat. */
 	public void testOpeningAnotherAccountsChatIsRefused() throws Exception {
 		Probe conversation = conversation(ben);
 		try {
-			SessionOpenReply reply = (SessionOpenReply) command(conversation, ChatControl.CMD_SELECT_SESSION, id());
+			open(conversation, annasChat);
 
-			assertFalse(reply.isOpened());
-			assertNull(reply.getRunState());
-			assertNull(conversation.binding().tracker().getActiveSessionId());
+			assertNull(ChatCommandDriver.shownSessionId(conversation));
+			assertEquals("", conversation.snapshot().getSessionId());
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -161,7 +157,7 @@ public class TestChatSessionCommands extends SecurityCheckedTestCase {
 	public void testTheOwnerReadsTheTranscript() throws Exception {
 		Probe conversation = conversation(anna);
 		try {
-			command(conversation, ChatControl.CMD_SELECT_SESSION, id());
+			open(conversation, annasChat);
 
 			String body = read(conversation.getDownloadData(sessionKey(id())));
 
@@ -300,13 +296,11 @@ public class TestChatSessionCommands extends SecurityCheckedTestCase {
 		}
 	}
 
-	/** Every chat control answers the commands that open and delete a chat, as it does the stream ones. */
+	/** Every chat control answers the command that deletes a chat. */
 	public void testEveryChatControlAnswersTheSessionCommands() throws Exception {
 		Probe conversation = conversation(anna);
 		try {
-			for (String command : new String[] { ChatControl.CMD_SELECT_SESSION, ChatControl.CMD_DELETE_SESSION }) {
-				assertTrue(command, conversation.commandNames().contains(command));
-			}
+			assertTrue(conversation.commandNames().contains(ChatControl.CMD_DELETE_SESSION));
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -330,13 +324,20 @@ public class TestChatSessionCommands extends SecurityCheckedTestCase {
 		}
 	}
 
+	/** Opens the given chat in the given conversation, as a pick in the chat list does. */
+	private void open(ChatConversationControl conversation, TLObject chat) {
+		try (Interaction interaction = _registry.beginInteraction()) {
+			conversation.input().set(chat);
+		}
+	}
+
 	/** A conversation rendered for the given account. */
 	private Probe conversation(Person person) throws Exception {
 		TLContextManager.getSubSession().setPerson(person);
 		Probe probe = new Probe(_view, (ChatConversationElement.Config) TypedConfiguration.parse(
 			CharacterContents.newContent("<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 				+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'"
-				+ " chat-id='" + _chatId + "-" + person.getName() + "' " + ChatCommandDriver.ownInput(_view) + "/>")));
+				+ " " + ChatCommandDriver.ownInput(_view) + "/>")));
 		probe.attach();
 		return probe;
 	}

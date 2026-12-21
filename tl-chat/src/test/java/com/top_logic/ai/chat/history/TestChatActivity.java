@@ -18,7 +18,6 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
@@ -106,8 +105,8 @@ public class TestChatActivity extends BasicTestCase {
 
 		assertEquals(ChatScriptFunctions.NEWS, ChatScriptFunctions.activity(_chat));
 
-		TaskProgressTracker window = new TaskProgressTracker();
-		assertTrue(window.getSessionManager().switchSession(id(), owner));
+		// What a chat control does when it begins to show the chat.
+		ChatHistoryService.markSeen(_chat);
 		HistoryUtils.updateSessionRevision();
 		assertNull("Opening the chat is seeing it.", ChatScriptFunctions.activity(_chat));
 	}

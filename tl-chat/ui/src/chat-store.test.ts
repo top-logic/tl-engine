@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  chatIdOf,
   chatStore,
   eventBelongsToChat,
   readBootstrap,
@@ -21,6 +20,7 @@ import {
   ARG_ATTACHMENT_ID,
   ARG_SESSION_ID,
   ARG_SUBAGENT_ID,
+  ARG_KEY,
   ARG_TEXT,
   CMD_CANCEL,
   CMD_CANCEL_PROMPT_IMPROVEMENT,
@@ -31,22 +31,21 @@ import {
   CMD_EDIT_SEND,
   CMD_REGENERATE,
   CMD_REMOVE_ATTACHMENT,
-  CMD_SELECT_SESSION,
   CMD_SEND,
+  CMD_SET_DRAFT,
   FIELD_CANCELLED,
   FIELD_DELETED,
   FIELD_MESSAGE_ID,
-  FIELD_OPENED,
   FIELD_REASON,
   FIELD_REMOVED_TURNS,
-  FIELD_RUN_STATE,
   FIELD_SESSION_ID,
   FIELD_STATUS,
   FIELD_TEXT,
   FIELD_TITLE,
+  FRAME_DRAFT,
+  FRAME_DRAFT_FILES,
   FRAME_RUN_WAITING,
   RefusedError,
-  STATE_DRAFT_ATTACHMENTS,
   STATUS_BUSY,
   STATUS_FORBIDDEN,
   STATUS_OK,
@@ -56,6 +55,7 @@ import {
 } from './api'
 import type { ChatCommand } from './api'
 import { STATE_CONVERSATION, STATE_PROMPT_IMPROVED } from './conversation-frames'
+import { DRAFT_PAUSE } from './draft'
 import {
   emitPatch,
   isSubscribed,
@@ -136,9 +136,6 @@ let runStateFrame: (() => Record<string, unknown>) | null = null
 /** Held to make the run state of the data route arrive late, so a frame can arrive before it. */
 let runStateGate: Promise<void> = Promise.resolve()
 
-/** Whether an open is refused, as the server refuses a chat of another account. */
-let refuseOpen = false
-
 /** The chats the store deleted, in order. */
 let deleted: string[] = []
 
@@ -149,10 +146,6 @@ let deleted: string[] = []
 function control(conversation = 'chat'): ChatCommand {
   return async (name: string, args?: Record<string, unknown>): Promise<CommandResponse | undefined> => {
     commands.push({ conversation, name, args: { ...(args ?? {}) } })
-    if (name === CMD_SELECT_SESSION) {
-      const frame = runStateFrame?.()
-      return { success: true, [FIELD_OPENED]: !refuseOpen, ...(frame ? { [FIELD_RUN_STATE]: frame } : {}) }
-    }
     if (name === CMD_CANCEL) {
       cancelBodies.push({ ...(args ?? {}) })
       return { success: true, [FIELD_CANCELLED]: true }
@@ -274,7 +267,6 @@ beforeEach(() => {
   improveAnswer = null
   runStateFrame = null
   runStateGate = Promise.resolve()
-  refuseOpen = false
   deleted = []
   const globals = globalThis as unknown as Record<string, unknown>
   globals.window = {
@@ -302,6 +294,51 @@ beforeEach(() => {
 afterEach(() => {
   expect(streams.filter((stream) => !stream.closed)).toEqual([])
 })
+
+/** The stream of the control the given store listens to. */
+function streamOf(store: ReturnType<typeof chatStore>): FakeStream {
+  const controlId = (store as unknown as { controlId: string }).controlId
+  const stream = [...streams].reverse().find((candidate) => candidate.conversation === controlId)
+  if (!stream) throw new Error(`store ${controlId} does not listen`)
+  return stream
+}
+
+/**
+ * Shows the given chat in the store's element, as the server does when the control's `input`
+ * channel names it: the control writes the snapshot of the chat - its transcript, as the data route
+ * answers it, and its run state. The read of the transcript is the server's, not the store's, so it
+ * is not among {@link requested}.
+ */
+async function show(store: ReturnType<typeof chatStore>, sessionId: string, extra: Record<string, unknown> = {}): Promise<void> {
+  const stream = streamOf(store)
+  const before = requested.length
+  const response = await (globalThis.fetch as unknown as (url: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>)(
+    `${DATA_URL}&${SESSION_DATA}${encodeURIComponent(sessionId)}`,
+  )
+  requested.splice(before)
+  if (!response.ok) throw new Error(`chat ${sessionId} cannot be read`)
+  const transcript = await response.json()
+  const runState = runStateFrame?.()
+  stream.snapshot({ key: sessionId, sessionId, seq: stream.lastSeq, transcript, ...(runState ? { runState } : {}), ...extra })
+  await settle()
+}
+
+/** Shows a new conversation in the store's element, as the server does after a delete or "new chat". */
+async function showNew(store: ReturnType<typeof chatStore>, key = 't:neu', extra: Record<string, unknown> = {}): Promise<void> {
+  const stream = streamOf(store)
+  stream.snapshot({ key, sessionId: '', seq: stream.lastSeq, ...extra })
+  await settle()
+}
+
+/** A file the account attached, as the server lists it. */
+function attached(id: string, fileName: string, mimeType: string, size: number): Record<string, unknown> {
+  return { id, fileName, mimeType, size }
+}
+
+/** Tells the store's element that the files of the account changed, as the server does. */
+function filesChanged(store: ReturnType<typeof chatStore>, files: Record<string, unknown>[], text = ''): void {
+  streamOf(store).emit(FRAME_DRAFT_FILES, { text, attachments: files })
+}
 
 /** A recorded turn of a transcript as the server serialises it: the user's text and the answer. */
 function recordedTurn(id: string, turnNumber: number, question: string, answer: string): Record<string, unknown> {
@@ -375,8 +412,8 @@ describe('the frames of a store', () => {
   })
 
   it('gives two elements of one conversation a store each, fed by its own control', async () => {
-    const page = chatStore('page', BOOT, 'chat')
-    const dock = chatStore('dock', BOOT, 'chat')
+    const page = chatStore('page', BOOT)
+    const dock = chatStore('dock', BOOT)
     expect(dock).not.toBe(page)
     const releasePage = page.subscribe(() => undefined, control('page'), DATA_URL)
     const releaseDock = dock.subscribe(() => undefined, control('dock'), DATA_URL)
@@ -416,7 +453,7 @@ describe('the frames of a store', () => {
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    streams[0].snapshot({ sessionId: 's1', seq: 0, transcript: { id: 's1', turnsJson: '' } })
+    streams[0].snapshot({ key: 's1', sessionId: 's1', seq: 0, transcript: { id: 's1', turnsJson: '' } })
     expect(store.getState().sessionId).toBe('s1')
     await settle()
     requested = []
@@ -445,7 +482,8 @@ describe('the frames of a store', () => {
   })
 
   it('shows the conversation of the first snapshot, and of a later one only when it is newer', async () => {
-    const store = chatStore('alpha', BOOT, 'alpha', {
+    const store = chatStore('alpha', BOOT, {
+      key: 's1',
       sessionId: 's1',
       seq: 3,
       transcript: { id: 's1', turnsJson: JSON.stringify([recordedTurn('t1', 1, 'Frage', 'Antwort')]) },
@@ -460,6 +498,7 @@ describe('the frames of a store', () => {
     // A full state taken before the batch the store applied shows what the store has already.
     emitPatch('alpha', { frames: { seq: 4, frames: [{ event: 'run_started', data: { runId: 'r2', sessionId: 's1' } }] } })
     streams[0].snapshot({
+      key: 's1',
       sessionId: 's1',
       seq: 4,
       transcript: { id: 's1', turnsJson: JSON.stringify([recordedTurn('t1', 1, 'Frage', 'Veraltet')]) },
@@ -468,6 +507,7 @@ describe('the frames of a store', () => {
 
     // One taken after batches the store did not get - after a reconnect - is the conversation now.
     streams[0].snapshot({
+      key: 's1',
       sessionId: 's1',
       seq: 9,
       transcript: {
@@ -486,41 +526,14 @@ describe('the frames of a store', () => {
   })
 
   it('follows the run of a snapshot without a transcript, as the dock launcher does', async () => {
-    const store = chatStore('dock', BOOT, 'chat', {
+    const store = chatStore('dock', BOOT, {
+      key: 's1',
       sessionId: 's1',
       seq: 0,
       runState: { sessionId: 's1', processing: true, tasksJson: '' },
     })
     expect(store.getState().sessionId).toBe('s1')
     expect(store.getState().busy).toBe(true)
-  })
-
-  /** A configured `chat-id` is what later elements use to find each other. */
-  it('prefers a configured chat id over the control id', () => {
-    expect(chatIdOf({ chatId: 'beratung' }, 'control-7')).toBe('beratung')
-    expect(chatIdOf({ chatId: '  ' }, 'control-7')).toBe('control-7')
-    expect(chatIdOf({}, 'control-7')).toBe('control-7')
-  })
-
-  it('counts the conversations of a chat outside a dock for every store of that chat', async () => {
-    const page = chatStore('page', BOOT, 'chat')
-    const dock = chatStore('dock', BOOT, 'chat')
-    const other = chatStore('other', BOOT, 'beratung')
-    const releasePage = page.subscribe(() => undefined, control('page'), DATA_URL)
-    const releaseDock = dock.subscribe(() => undefined, control('dock'), DATA_URL)
-    const releaseOther = other.subscribe(() => undefined, control('other'), DATA_URL)
-
-    const unregister = page.actions.registerConversation(false)
-    expect(dock.getState().conversationsOutsideDock).toBe(1)
-    expect(other.getState().conversationsOutsideDock).toBe(0)
-
-    unregister()
-    expect(dock.getState().conversationsOutsideDock).toBe(0)
-
-    await settle()
-    releasePage()
-    releaseDock()
-    releaseOther()
   })
 })
 
@@ -654,7 +667,6 @@ describe('sending', () => {
 
     expect(turnCommands).toEqual([CMD_SEND])
     expect(sentBodies[0][ARG_SESSION_ID]).toBe('')
-    expect(commands.map((command) => command.name)).not.toContain(CMD_SELECT_SESSION)
     expect(store.getState().sessionId).toBe('s1')
     expect(store.getState().sessions.map((session) => session.title)).toEqual(['Titel: Wie viele Rechnungen sind offen?'])
 
@@ -811,7 +823,7 @@ describe('sending', () => {
     release()
   })
 
-  it('shows the files the control state lists, and sends a message with them once they arrived', async () => {
+  it('shows the files the server lists, and sends a message with them once they arrived', async () => {
     let arrive: () => void = () => undefined
     answerUploads(
       () =>
@@ -821,6 +833,8 @@ describe('sending', () => {
     )
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
+    store.attach(BOOT)
+    await settle()
 
     const attaching = store.actions.attach([file('bild.png', 'image/png')])
     const sending = store.actions.send('Was zeigt das Bild?')
@@ -828,11 +842,7 @@ describe('sending', () => {
     // The send waits for the file on its way.
     expect(turnCommands).toEqual([])
 
-    store.takeAttachments(
-      readBootstrap({
-        [STATE_DRAFT_ATTACHMENTS]: { '': [{ id: 'f1', fileName: 'bild.png', mimeType: 'image/png', size: 4 }] },
-      }).draftAttachments,
-    )
+    filesChanged(store, [attached('f1', 'bild.png', 'image/png', 4)])
     expect(store.getState().draftAttachments.map((f) => f.fileName)).toEqual(['bild.png'])
     arrive()
     await attaching
@@ -849,10 +859,12 @@ describe('sending', () => {
     answerUploads(async () => ({ success: true, [FIELD_REASON]: [] }))
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
+    store.attach(BOOT)
+    await settle()
     store.takeSubjectFeatures({
       attachments: { ...IMAGES_AND_PDF, maxFiles: 3, maxFileSize: 100, maxMessageSize: 150 },
     })
-    store.takeAttachments({ '': [{ id: 'f1', fileName: 'a.pdf', mimeType: 'application/pdf', size: 90 }] })
+    filesChanged(store, [attached('f1', 'a.pdf', 'application/pdf', 90)])
 
     const refused = await store.actions.attach([
       file('gross.png', 'image/png', 101),
@@ -896,7 +908,9 @@ describe('sending', () => {
   it('takes a file off the message through the command', async () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
-    store.takeAttachments({ '': [{ id: 'f1', fileName: 'a.pdf', mimeType: 'application/pdf', size: 4 }] })
+    store.attach(BOOT)
+    await settle()
+    filesChanged(store, [attached('f1', 'a.pdf', 'application/pdf', 4)])
 
     store.actions.removeAttachment('f1')
 
@@ -908,18 +922,21 @@ describe('sending', () => {
     release()
   })
 
-  it('shows the files of the chat on screen, and attaches in that chat', async () => {
-    const store = chatStore('alpha', BOOT)
-    const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
-    store.takeAttachments({
-      s1: [{ id: 'f1', fileName: 'a.png', mimeType: 'image/png', size: 4 }],
-      '': [{ id: 'f2', fileName: 'neu.png', mimeType: 'image/png', size: 4 }],
+  it('shows the files of the conversation on screen, and attaches in that conversation', async () => {
+    const store = chatStore('alpha', BOOT, {
+      key: 't:neu',
+      sessionId: '',
+      seq: 0,
+      draftAttachments: [attached('f2', 'neu.png', 'image/png', 4)],
     })
+    const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
+    store.attach(BOOT)
+    await settle()
     expect(store.getState().draftAttachments.map((f) => f.fileName)).toEqual(['neu.png'])
     await store.actions.attach([file('noch.png', 'image/png')])
     expect(uploadForms[0].get('sessionId')).toBe('')
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1', { draftAttachments: [attached('f1', 'a.png', 'image/png', 4)] })
     expect(store.getState().draftAttachments.map((f) => f.fileName)).toEqual(['a.png'])
     await store.actions.attach([file('b.png', 'image/png')])
     expect(uploadForms[1].get('sessionId')).toBe('s1')
@@ -931,7 +948,7 @@ describe('sending', () => {
       [ARG_SESSION_ID]: 's1',
     })
 
-    store.actions.newChat()
+    await showNew(store, 't:neu', { draftAttachments: [attached('f2', 'neu.png', 'image/png', 4)] })
     expect(store.getState().draftAttachments.map((f) => f.fileName)).toEqual(['neu.png'])
 
     await settle()
@@ -1887,36 +1904,6 @@ describe('the stream', () => {
   })
 })
 
-describe('the conversations of a chat', () => {
-  /**
-   * The dock asks this before it shows itself at all.
-   *
-   * A dock offering a second view of the conversation the page already shows would give one draft
-   * channel two composers. Its own nested conversation must not
-   * be what makes it hide, which is what `insideDock` says.
-   */
-  it('counts the conversations mounted outside a dock, and only those', () => {
-    const store = chatStore('alpha', BOOT)
-    const release = store.subscribe(() => undefined, control(), DATA_URL)
-    expect(store.getState().conversationsOutsideDock).toBe(0)
-
-    const inDock = store.actions.registerConversation(true)
-    expect(store.getState().conversationsOutsideDock).toBe(0)
-
-    const onPage = store.actions.registerConversation(false)
-    expect(store.getState().conversationsOutsideDock).toBe(1)
-
-    onPage()
-    expect(store.getState().conversationsOutsideDock).toBe(0)
-    // Idempotent: a second release must not count below zero.
-    onPage()
-    inDock()
-    expect(store.getState().conversationsOutsideDock).toBe(0)
-
-    release()
-  })
-})
-
 describe('the bootstrap', () => {
   it('is what the control put into its state', () => {
     expect(
@@ -1987,9 +1974,9 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
-    expect(commands.map((command) => command.name)).toEqual([CMD_SELECT_SESSION])
+    expect(commands.map((command) => command.name)).toEqual([])
     expect(requested.filter((url) => /\/chat\/(updates|interactions|subagents)\b/.test(url))).toEqual([])
 
     release()
@@ -2007,7 +1994,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     expect(store.getState().busy).toBe(true)
     expect(store.getState().tasks.map((task) => task.subject)).toEqual(['Rechnungen lesen'])
@@ -2032,7 +2019,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const cards = store.getState().messages.filter((m) => m.type === 'interaction_request')
     expect(cards).toHaveLength(1)
@@ -2062,7 +2049,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const approvals = store.getState().messages.filter((m) => m.type === 'approval_request')
     expect(approvals).toHaveLength(1)
@@ -2085,12 +2072,12 @@ describe('recovering a run on boot', () => {
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     runStateFrame = () => ({ sessionId: 's1', subagents: [{ subagentId: 'sa-9', status: 'DONE', cost: 0.25 }] })
 
     await store.actions.refreshSubagents()
 
-    expect(commands.map((command) => command.name)).toEqual([CMD_SELECT_SESSION])
+    expect(commands.map((command) => command.name)).toEqual([])
     expect(requested.filter((url) => url.includes(RUN_STATE_DATA))).toHaveLength(1)
     expect(store.getState().subagents).toMatchObject([{ subagentId: 'sa-9', cost: 0.25 }])
 
@@ -2124,7 +2111,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     expect(store.getState().subagents.map((item) => item.subagentId)).toEqual(['sa-3'])
     expect(store.getState().subagentBudget).toMatchObject({ tokens: 1000 })
@@ -2148,7 +2135,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     expect(store.getState().messages.filter((m) => m.type === 'approval_request')).toHaveLength(0)
     expect(store.getState().messages.filter((m) => m.type === 'interaction_request')).toHaveLength(0)
 
@@ -2165,7 +2152,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     expect(store.getState().busy).toBe(false)
     expect(store.getState().messages.filter((m) => m.type === 'approval_request')).toHaveLength(0)
 
@@ -2198,7 +2185,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const cards = store.getState().messages.filter((m) => m.type === 'interaction_request')
     expect(cards).toHaveLength(1)
@@ -2234,7 +2221,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const card = store
       .getState()
@@ -2261,7 +2248,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const card = store
       .getState()
@@ -2272,11 +2259,7 @@ describe('recovering a run on boot', () => {
   })
 
   /** The stream and the run state both report the same question; the user must see one card. */
-  it('does not double a question the stream delivered while the run state was on its way', async () => {
-    let openFeed: () => void = () => undefined
-    runStateGate = new Promise<void>((resolve) => {
-      openFeed = resolve
-    })
+  it('does not double a question the snapshot and the stream both deliver', async () => {
     waiting = [
       {
         requestId: 'q4',
@@ -2293,8 +2276,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    const selecting = store.actions.selectSession('s1')
-    await settle()
+    await show(store, 's1')
     streams[0].emit('user_interaction', {
       requestId: 'q4',
       question: 'Soll ich fortfahren?',
@@ -2302,8 +2284,6 @@ describe('recovering a run on boot', () => {
       options: [{ label: 'Ja' }],
       multiSelect: true,
     })
-    openFeed()
-    await selecting
 
     expect(store.getState().messages.filter((m) => m.type === 'interaction_request')).toHaveLength(1)
 
@@ -2311,11 +2291,7 @@ describe('recovering a run on boot', () => {
   })
 
   /** The stream and the run state both report the same approval; the user must see one card. */
-  it('does not double a card the stream delivered while the run state was on its way', async () => {
-    let openFeed: () => void = () => undefined
-    runStateGate = new Promise<void>((resolve) => {
-      openFeed = resolve
-    })
+  it('does not double a card the snapshot and the stream both deliver', async () => {
     waiting = [
       {
         requestId: 'r5',
@@ -2330,15 +2306,12 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    const selecting = store.actions.selectSession('s1')
-    await settle()
+    await show(store, 's1')
     streams[0].emit('approval_required', {
       approvalRequestId: 'r5',
       toolName: 'writeInvoice',
       argsJson: '{}',
     })
-    openFeed()
-    await selecting
 
     expect(store.getState().messages.filter((m) => m.type === 'approval_request')).toHaveLength(1)
 
@@ -2362,7 +2335,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const card = store
       .getState()
@@ -2390,7 +2363,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     expect(store.getState().messages.find((m) => m.id === 'r9')).toMatchObject({
       summary: 'Löscht den Beleg "RE-42".',
@@ -2420,7 +2393,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     const shown = store
       .getState()
       .messages.find((m) => m.type === 'approval_request' && m.approvalRequestId === 'r7')
@@ -2504,7 +2477,7 @@ describe('recovering a run on boot', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     expect(store.getState().busy).toBe(false)
     expect(store.getState().tasks).toEqual([])
@@ -2704,10 +2677,11 @@ describe('the composer seam', () => {
 })
 
 /**
- * The unsent text belongs to the chat it was written in, not to the place that shows the chat
- * (#30552): a switch puts the other chat's text into the composer, without taking the focus.
+ * The unsent text belongs to the conversation and the account, and the server holds it: the
+ * composer reports it, a switch shows what the snapshot of the conversation switched to carries,
+ * and a text written in another place arrives as a frame - all without taking the focus.
  */
-describe('a draft per chat', () => {
+describe('the unsent text of a conversation', () => {
   /** A composer that reports what it shows, as the mounted one does through `onDraft`. */
   function composer(store: ReturnType<typeof chatStore>) {
     const shown = { text: '', restored: [] as string[], written: [] as string[], focused: 0 }
@@ -2717,12 +2691,12 @@ describe('a draft per chat', () => {
         shown.written.push(text)
         shown.focused += 1
         shown.text = text
-        store.actions.noteDraft(text)
+        store.actions.reportDraft(text, false)
       },
       restoreDraft: (text) => {
         shown.restored.push(text)
         shown.text = text
-        store.actions.noteDraft(text)
+        store.actions.reportDraft(text, false)
       },
       focus: () => {
         shown.focused += 1
@@ -2734,139 +2708,187 @@ describe('a draft per chat', () => {
   /** The user types: the composer reports its new text. */
   function type(store: ReturnType<typeof chatStore>, shown: { text: string }, text: string) {
     shown.text = text
-    store.actions.noteDraft(text)
+    store.actions.reportDraft(text, false)
   }
 
-  it('shows the text of the chat on screen, and brings the text of a chat back', async () => {
-    const store = chatStore('alpha', BOOT)
-    const release = store.subscribe(() => undefined, control(), DATA_URL)
-    const shown = composer(store)
-    await store.actions.selectSession('a')
-    type(store, shown, 'Frage zu A')
+  /** The texts the store reported to the server, in order. */
+  function reports(): unknown[] {
+    return commands.filter((command) => command.name === CMD_SET_DRAFT).map((command) => command.args[ARG_TEXT])
+  }
 
-    await store.actions.selectSession('b')
+  /** Waits clearly longer than the typing pause after which a report goes out. */
+  function afterPause(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, DRAFT_PAUSE + 100))
+  }
+
+  async function mounted(conversation?: Record<string, unknown>) {
+    const store = chatStore('alpha', BOOT, conversation)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    return { store, release }
+  }
+
+  it('is reported after a typing pause, at once when it settles, and once', async () => {
+    const { store, release } = await mounted()
+    const shown = composer(store)
+
+    type(store, shown, 'Fra')
+    type(store, shown, 'Frage')
+    expect(reports()).toEqual([])
+    await afterPause()
+    expect(reports()).toEqual(['Frage'])
+
+    // A blur, and the moment before a send, do not wait; the same text again says nothing.
+    store.actions.reportDraft('Frage?', true)
+    store.actions.reportDraft('Frage?', true)
+    expect(reports()).toEqual(['Frage', 'Frage?'])
+
+    release()
+  })
+
+  it('names the conversation the text was written in', async () => {
+    const { store, release } = await mounted()
+    const shown = composer(store)
+    await show(store, 'a')
+
+    type(store, shown, 'Frage zu A')
+    store.actions.reportDraft('Frage zu A', true)
+
+    const sent = commands.filter((command) => command.name === CMD_SET_DRAFT)
+    expect(sent[sent.length - 1]?.args[ARG_KEY]).toBe('a')
+
+    release()
+  })
+
+  it('shows the text of the conversation switched to, without the focus and without reporting it back', async () => {
+    const { store, release } = await mounted()
+    const shown = composer(store)
+    await show(store, 'a', { draft: 'Frage zu A' })
+    expect(shown.text).toBe('Frage zu A')
+
+    await show(store, 'b')
     expect(shown.text).toBe('')
 
-    await store.actions.selectSession('a')
+    await show(store, 'a', { draft: 'Frage zu A' })
     expect(shown.text).toBe('Frage zu A')
     expect(shown.focused).toBe(0)
     expect(shown.written).toEqual([])
+    await afterPause()
+    expect(reports()).toEqual([])
 
-    await settle()
     release()
   })
 
-  it('writes a draft from outside into the chat on screen only', async () => {
-    const store = chatStore('alpha', BOOT)
-    const release = store.subscribe(() => undefined, control(), DATA_URL)
+  it('does not carry a pending report of the conversation left into the one switched to', async () => {
+    const { store, release } = await mounted()
     const shown = composer(store)
-    await store.actions.selectSession('a')
+    await show(store, 'a')
     type(store, shown, 'Frage zu A')
-    await store.actions.selectSession('b')
+
+    await show(store, 'b', { draft: 'Zu B' })
+    await afterPause()
+
+    expect(reports()).toEqual([])
+    expect(shown.text).toBe('Zu B')
+
+    release()
+  })
+
+  it('shows what the account wrote in another place, with its files, and does not report it back', async () => {
+    const { store, release } = await mounted()
+    const shown = composer(store)
+    await show(store, 'a')
+
+    streamOf(store).emit(FRAME_DRAFT, { text: 'Von dort', attachments: [attached('f1', 'plan.png', 'image/png', 4)] })
+
+    expect(shown.text).toBe('Von dort')
+    expect(shown.focused).toBe(0)
+    expect(store.getState().draftAttachments.map((f) => f.fileName)).toEqual(['plan.png'])
+    await afterPause()
+    expect(reports()).toEqual([])
+
+    release()
+  })
+
+  it('takes a change of the files alone without touching the text', async () => {
+    const { store, release } = await mounted()
+    const shown = composer(store)
+    await show(store, 'a')
+    type(store, shown, 'Noch nicht gemeldet')
+    const restored = shown.restored.length
+
+    filesChanged(store, [attached('f1', 'plan.png', 'image/png', 4)], 'Alt')
+
+    expect(shown.text).toBe('Noch nicht gemeldet')
+    expect(shown.restored).toHaveLength(restored)
+    expect(store.getState().draftAttachments.map((f) => f.fileName)).toEqual(['plan.png'])
+
+    release()
+  })
+
+  it('writes a text from outside into the composer, which reports it', async () => {
+    const { store, release } = await mounted()
+    const shown = composer(store)
+    await show(store, 'b')
 
     store.actions.setDraft('Bitte erkläre B.')
-    expect(shown.text).toBe('Bitte erkläre B.')
 
-    await store.actions.selectSession('a')
-    expect(shown.text).toBe('Frage zu A')
-    await store.actions.selectSession('b')
     expect(shown.text).toBe('Bitte erkläre B.')
+    await afterPause()
+    expect(reports()).toEqual(['Bitte erkläre B.'])
 
-    await settle()
     release()
   })
 
-  it('gives a new chat a draft of its own, which the first send hands to the chat it creates', async () => {
-    const store = chatStore('alpha', BOOT)
-    const release = store.subscribe(() => undefined, control(), DATA_URL)
-    const shown = composer(store)
-    await store.actions.selectSession('a')
-    type(store, shown, 'Frage zu A')
+  it('reports a text written from outside while no composer is mounted', async () => {
+    const { store, release } = await mounted()
+    await show(store, 'b')
 
-    store.actions.newChat()
-    expect(shown.text).toBe('')
-    type(store, shown, 'Neue Frage')
+    store.actions.setDraft('Bitte erkläre B.')
 
-    expect(await store.actions.send('Neue Frage')).toBe(true)
-    expect(store.getState().sessionId).toBe('s1')
-    // Nothing was put into the composer for the chat the send created: it holds the sent text.
-    expect(shown.restored).toEqual(['', ''])
-    // The composer empties itself once the send is through.
-    type(store, shown, '')
+    expect(reports()).toEqual(['Bitte erkläre B.'])
+    // The composer that mounts next shows it.
+    expect(composer(store).restored).toEqual(['Bitte erkläre B.'])
 
-    store.actions.newChat()
-    expect(shown.text).toBe('')
-    await store.actions.selectSession('a')
-    expect(shown.text).toBe('Frage zu A')
-
-    await settle()
     release()
   })
 
-  it('keeps the draft of a new chat whose first send is refused', async () => {
-    turnAnswer = async () => ({ success: true, [FIELD_STATUS]: STATUS_FORBIDDEN, [FIELD_REASON]: 'Nicht erlaubt.' })
-    const store = chatStore('alpha', BOOT)
-    const release = store.subscribe(() => undefined, control(), DATA_URL)
+  it('keeps the text of a first send the server kept the chat of, without a second copy', async () => {
+    // The server created the chat and its subject, and the send failed only afterwards: it shows the
+    // kept chat, which carries the text of the new conversation.
+    turnAnswer = async () => {
+      turnAnswer = null
+      return { success: true, [FIELD_STATUS]: STATUS_REJECTED, [FIELD_REASON]: 'Gerade nicht.', [FIELD_SESSION_ID]: 'kept' }
+    }
+    const { store, release } = await mounted({ key: 't:neu', sessionId: '', seq: 0 })
     const shown = composer(store)
     type(store, shown, 'Neue Frage')
 
     expect(await store.actions.send('Neue Frage')).toBe(false)
-    await store.actions.selectSession('a')
-    expect(shown.text).toBe('')
+    expect(store.getState().sessions.map((session) => session.id)).toEqual(['kept'])
+    await show(store, 'kept', {
+      draft: 'Neue Frage',
+      draftAttachments: [attached('f1', 'plan.png', 'image/png', 4)],
+    })
 
-    store.actions.newChat()
+    expect(store.getState().sessionId).toBe('kept')
+    expect(store.getState().messages).toEqual([])
+    expect(store.getState().notice).toBe('Gerade nicht.')
     expect(shown.text).toBe('Neue Frage')
+    expect(store.getState().draftAttachments.map((f) => f.fileName)).toEqual(['plan.png'])
 
-    await settle()
+    // Sent again, the message goes into the kept chat.
+    expect(await store.actions.send('Neue Frage')).toBe(true)
+    expect(sentBodies[1][ARG_SESSION_ID]).toBe('kept')
+
     release()
   })
 
-  for (const status of [STATUS_FORBIDDEN, STATUS_REJECTED]) {
-    it(`opens the chat a first send kept although it was not sent (${status}), with the draft`, async () => {
-      // The server created the chat and its subject, and the send failed only afterwards.
-      turnAnswer = async () => {
-        turnAnswer = null
-        return { success: true, [FIELD_STATUS]: status, [FIELD_REASON]: 'Gerade nicht.', [FIELD_SESSION_ID]: 'kept' }
-      }
-      const store = chatStore('alpha', BOOT)
-      const release = store.subscribe(() => undefined, control(), DATA_URL)
-      const shown = composer(store)
-      type(store, shown, 'Neue Frage')
-
-      expect(await store.actions.send('Neue Frage')).toBe(false)
-
-      expect(store.getState().sessionId).toBe('kept')
-      expect(store.getState().sessions.map((session) => session.id)).toEqual(['kept'])
-      expect(commands.find((command) => command.name === CMD_SELECT_SESSION)?.args).toEqual({
-        [ARG_SESSION_ID]: 'kept',
-      })
-      expect(requested.some((url) => url.includes(SESSION_DATA + 'kept'))).toBe(true)
-      expect(store.getState().messages).toEqual([])
-      expect(store.getState().notice).toBe('Gerade nicht.')
-      expect(shown.text).toBe('Neue Frage')
-      // The server moved the files of the message to the kept chat.
-      store.takeAttachments({ kept: [{ id: 'f1', fileName: 'plan.png', mimeType: 'image/png', size: 4 }] })
-      expect(store.getState().draftAttachments.map((f) => f.fileName)).toEqual(['plan.png'])
-
-      store.actions.newChat()
-      expect(shown.text).toBe('')
-
-      // Sent again, the message goes into the kept chat.
-      await store.actions.selectSession('kept')
-      expect(shown.text).toBe('Neue Frage')
-      expect(await store.actions.send('Neue Frage')).toBe(true)
-      expect(sentBodies[1][ARG_SESSION_ID]).toBe('kept')
-
-      await settle()
-      release()
-    })
-  }
-
-  it('gives a composer that mounts again the draft of the chat on screen', async () => {
-    const store = chatStore('alpha', BOOT)
-    const release = store.subscribe(() => undefined, control(), DATA_URL)
+  it('gives a composer that mounts again the text of the conversation on screen', async () => {
+    const { store, release } = await mounted()
     const first = composer(store)
-    await store.actions.selectSession('a')
+    await show(store, 'a')
     type(store, first, 'Frage zu A')
     store.actions.bindComposer(null)
 
@@ -2875,7 +2897,159 @@ describe('a draft per chat', () => {
     expect(again.restored).toEqual(['Frage zu A'])
     expect(again.focused).toBe(0)
 
+    release()
+  })
+
+  it('gives the composer of an element that mounts anew the text its snapshot carries', async () => {
+    const { store, release } = await mounted({ key: 'a', sessionId: 'a', seq: 0, draft: 'Vom Server', transcript: { id: 'a', turnsJson: '' } })
+
+    expect(composer(store).restored).toEqual(['Vom Server'])
+    await afterPause()
+    expect(reports()).toEqual([])
+
+    release()
+  })
+})
+
+/**
+ * The element shows the conversation its control shows: a snapshot of another conversation switches
+ * it, whatever its number. The first send of a new conversation creates the chat, and its snapshot
+ * and the send's reply arrive in either order - neither may lose or double the message or the run.
+ */
+describe('the conversation the control shows', () => {
+  async function mounted(conversation: Record<string, unknown>) {
+    const store = chatStore('alpha', BOOT, conversation)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
     await settle()
+    return { store, release }
+  }
+
+  /** The transcript of the created chat, holding the turn of the first send. */
+  function created(question: string): Record<string, unknown> {
+    return {
+      id: 's1',
+      turnsJson: JSON.stringify([
+        { id: 'turn-1', turnNumber: 1, timestamp: 1000, userParts: [{ id: 'u', type: 'text', timestamp: 1000, textData: { text: question } }] },
+      ]),
+    }
+  }
+
+  function userTexts(store: ReturnType<typeof chatStore>): string[] {
+    return store
+      .getState()
+      .messages.filter((message) => message.type === 'user')
+      .map((message) => String((message as { text?: string }).text))
+  }
+
+  it('switches from a stored chat to another one, whatever the number of the snapshot', async () => {
+    const { store, release } = await mounted({
+      key: 'a',
+      sessionId: 'a',
+      seq: 0,
+      transcript: { id: 'a', turnsJson: JSON.stringify([recordedTurn('ta', 1, 'Frage A', 'Antwort A')]) },
+    })
+    streamOf(store).emit('run_started', { runId: 'r1', sessionId: 'a' })
+    streamOf(store).emit('run_completed', { sessionId: 'a' })
+
+    // A control that was built again counts its batches from the start.
+    streamOf(store).snapshot({
+      key: 'b',
+      sessionId: 'b',
+      seq: 0,
+      transcript: { id: 'b', turnsJson: JSON.stringify([recordedTurn('tb', 1, 'Frage B', 'Antwort B')]) },
+    })
+
+    expect(store.getState().sessionId).toBe('b')
+    expect(texts(store)).toEqual(['Frage B', 'Antwort B'])
+    expect(store.getState().busy).toBe(false)
+
+    release()
+  })
+
+  it('switches to a new conversation the server shows after the chat on screen was deleted', async () => {
+    const { store, release } = await mounted({
+      key: 'a',
+      sessionId: 'a',
+      seq: 0,
+      transcript: { id: 'a', turnsJson: JSON.stringify([recordedTurn('ta', 1, 'Frage A', 'Antwort A')]) },
+    })
+
+    await store.actions.deleteSession('a')
+    expect(deleted).toEqual(['a'])
+    await showNew(store, 't:neu')
+
+    expect(store.getState().sessionId).toBeNull()
+    expect(store.getState().messages).toEqual([])
+    expect(store.getState().autoApprove).toBe(BOOT.autoApprove)
+
+    release()
+  })
+
+  it('keeps the message and the run of a first send whose snapshot arrives before the reply', async () => {
+    let reply: (answer: CommandResponse) => void = () => undefined
+    turnAnswer = () => new Promise((resolve) => (reply = resolve))
+    const { store, release } = await mounted({ key: 't:neu', sessionId: '', seq: 0 })
+
+    const sending = store.actions.send('Erste Frage')
+    await settle()
+    expect(userTexts(store)).toEqual(['Erste Frage'])
+
+    // The server wrote the created chat to the channel before the run started.
+    streamOf(store).snapshot({ key: 's1', sessionId: 's1', seq: 0, transcript: created('Erste Frage') })
+    expect(store.getState().sessionId).toBe('s1')
+    expect(userTexts(store)).toEqual(['Erste Frage'])
+    expect(store.getState().busy).toBe(true)
+
+    reply({ success: true, [FIELD_STATUS]: STATUS_PROCESSING, [FIELD_SESSION_ID]: 's1', [FIELD_TITLE]: 'Erste Frage' })
+    expect(await sending).toBe(true)
+    streamOf(store).emit('run_started', { runId: 'r1', sessionId: 's1', turnId: 'turn-1', userText: 'Erste Frage', turnNumber: 1 })
+    streamOf(store).emit('turn_started', { runId: 'r1' })
+    streamOf(store).emit('text_delta', { runId: 'r1', text: 'Antwort' })
+
+    expect(store.getState().sessionId).toBe('s1')
+    expect(texts(store)).toEqual(['Erste Frage', 'Antwort'])
+    expect(store.getState().busy).toBe(true)
+    expect(store.getState().sessions.map((session) => session.id)).toEqual(['s1'])
+
+    release()
+  })
+
+  it('keeps the message and the run of a first send whose reply arrives before the snapshot', async () => {
+    const { store, release } = await mounted({ key: 't:neu', sessionId: '', seq: 0 })
+
+    expect(await store.actions.send('Erste Frage')).toBe(true)
+    expect(store.getState().sessionId).toBe('s1')
+    expect(userTexts(store)).toEqual(['Erste Frage'])
+
+    streamOf(store).snapshot({ key: 's1', sessionId: 's1', seq: 0, transcript: created('Erste Frage') })
+    streamOf(store).emit('run_started', { runId: 'r1', sessionId: 's1', turnId: 'turn-1', userText: 'Erste Frage', turnNumber: 1 })
+    streamOf(store).emit('turn_started', { runId: 'r1' })
+    streamOf(store).emit('text_delta', { runId: 'r1', text: 'Antwort' })
+
+    expect(store.getState().sessionId).toBe('s1')
+    expect(texts(store)).toEqual(['Erste Frage', 'Antwort'])
+    expect(store.getState().busy).toBe(true)
+
+    release()
+  })
+
+  it('takes the run started before the snapshot of the created chat arrived', async () => {
+    let reply: (answer: CommandResponse) => void = () => undefined
+    turnAnswer = () => new Promise((resolve) => (reply = resolve))
+    const { store, release } = await mounted({ key: 't:neu', sessionId: '', seq: 0 })
+
+    const sending = store.actions.send('Erste Frage')
+    await settle()
+    // The run of the created chat starts while the element still shows the new conversation.
+    streamOf(store).emit('run_started', { runId: 'r1', sessionId: 's1', turnId: 'turn-1', userText: 'Erste Frage', turnNumber: 1 })
+    reply({ success: true, [FIELD_STATUS]: STATUS_PROCESSING, [FIELD_SESSION_ID]: 's1', [FIELD_TITLE]: 'Erste Frage' })
+    expect(await sending).toBe(true)
+    streamOf(store).snapshot({ key: 's1', sessionId: 's1', seq: streamOf(store).lastSeq, transcript: created('Erste Frage') })
+
+    expect(userTexts(store)).toEqual(['Erste Frage'])
+    expect(store.getState().busy).toBe(true)
+
     release()
   })
 })
@@ -3093,7 +3267,7 @@ describe('a window opened while the run is in flight', () => {
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const turns = groupTurns(store.getState().messages)
     expect(turns.map((turn) => turn.user?.text)).toEqual(['Erste', bundle(BOOT.language).attachmentOnly, 'Dritte'])
@@ -3117,7 +3291,7 @@ describe('a window opened while the run is in flight', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const kinds = store.getState().messages.map((m) => m.type)
     expect(kinds.indexOf('user')).toBe(0)
@@ -3136,7 +3310,7 @@ describe('a window opened while the run is in flight', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const answer = store.getState().messages.find((m) => m.type === 'assistant_text')
     expect(answer).toMatchObject({ isStreaming: true })
@@ -3168,7 +3342,7 @@ describe('a window opened while the run is in flight', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const approvals = store.getState().messages.filter((m) => m.type === 'approval_request')
     expect(approvals).toHaveLength(1)
@@ -3223,7 +3397,7 @@ describe('a window opened while the run is in flight', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const approval = store.getState().messages.find((m) => m.type === 'approval_request')
     expect(approval).toMatchObject({ toolMode: 'DATA_WRITE', outcome: 'APPROVED_FOR_SESSION' })
@@ -3245,27 +3419,40 @@ describe('a window opened while the run is in flight', () => {
   ])
 
   /**
-   * The snapshot and the stream travel on different connections, so a window joining mid-run gets
-   * deltas that are already in its snapshot, deltas that arrive before it, and one that straddles
-   * its end. Each piece of text is shown exactly once (#544).
+   * Reads the chat on screen again, as after a batch that went by unheard, and holds the transcript
+   * back until the returned function lets it go.
    */
-  it('joins the stream where the snapshot ends, without a gap or an overlap', async () => {
-    turnsJson = WRITING
-    inFlight = { streamedChars: 15 }
+  async function rereadHeld(store: ReturnType<typeof chatStore>): Promise<() => Promise<void>> {
     let release = () => undefined as void
     gate = new Promise((resolve) => (release = resolve))
+    streamOf(store).skip()
+    streamOf(store).emit('run_waiting', { sessionId: 's1' })
+    await settle()
+    return async () => {
+      release()
+      await settle()
+    }
+  }
+
+  /**
+   * The transcript and the stream travel on different connections, so a window reading the chat
+   * mid-run gets deltas that are already in its transcript, deltas that arrive before it, and one
+   * that straddles its end. Each piece of text is shown exactly once (#544).
+   */
+  it('joins the stream where the transcript ends, without a gap or an overlap', async () => {
+    turnsJson = WRITING
+    inFlight = { streamedChars: 15 }
     const store = chatStore('alpha', BOOT)
     const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
+    await show(store, 's1')
 
-    const opened = store.actions.selectSession('s1')
-    await settle()
-    // Before the snapshot is here: one delta it already holds, and one it does not.
+    const release = await rereadHeld(store)
+    // Before the transcript is here: one delta it already holds, and one it does not.
     streams[0].emit('text_delta', { text: 'das ', end: 15, sessionId: 's1' })
     streams[0].emit('text_delta', { text: 'ge', end: 17, sessionId: 's1' })
-    release()
-    await opened
+    await release()
     // After it: one that overlaps what was placed, and one that is wholly new.
     streams[0].emit('text_delta', { text: 'gerade', end: 21, sessionId: 's1' })
     streams[0].emit('text_delta', { text: '!', end: 22, sessionId: 's1' })
@@ -3317,7 +3504,7 @@ describe('a window opened while the run is in flight', () => {
     const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     expect(said(store)).toEqual(['user: Ein Überblick, bitte'])
 
     startRun('t1', 'Ein Überblick, bitte')
@@ -3337,22 +3524,19 @@ describe('a window opened while the run is in flight', () => {
   })
 
   /** The start and the first words come while the transcript is on its way. */
-  it('shows the message once when the run starts while the chat is being opened', async () => {
+  it('shows the message once when the run starts while the chat is read again', async () => {
     turnsJson = JSON.stringify([sent('t1', 'Ein Überblick, bitte')])
     inFlight = { streamedChars: 0 }
-    let release = () => undefined as void
-    gate = new Promise((resolve) => (release = resolve))
     const store = chatStore('alpha', BOOT)
     const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
+    await show(store, 's1')
 
-    const opened = store.actions.selectSession('s1')
-    await settle()
+    const release = await rereadHeld(store)
     startRun('t1', 'Ein Überblick, bitte')
     streams[0].emit('text_delta', { text: 'Ge', end: 2 })
-    release()
-    await opened
+    await release()
     streams[0].emit('text_delta', { text: 'rn.', end: 5 })
 
     expect(said(store)).toEqual(['user: Ein Überblick, bitte', 'assistant_text: Gern.'])
@@ -3368,7 +3552,7 @@ describe('a window opened while the run is in flight', () => {
     const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     streams[0].emit('run_started', { runId: 'run-t1', turnId: 't1', turnNumber: 1, userText: 'Bitte pruefen', fromUser: true })
     streams[0].emit('text_delta', { text: 'Ich pruefe das ', end: 15 })
@@ -3387,7 +3571,7 @@ describe('a window opened while the run is in flight', () => {
     const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     // Another window sends the same words again, after the transcript was read.
     startRun('t2', 'Weiter')
@@ -3405,7 +3589,7 @@ describe('a window opened while the run is in flight', () => {
     const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     startRun('t2', 'Weiter')
     streams[0].emit('text_delta', { text: 'Zwei.', end: 5 })
@@ -3430,7 +3614,7 @@ describe('a window opened while the run is in flight', () => {
     const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const wakes = () => store.getState().messages.filter((m) => m.type === 'notice' && m.kind === 'lead_woken')
     streams[0].emit('lead_woken', { subagents: [], turnId: 't2' })
@@ -3445,22 +3629,19 @@ describe('a window opened while the run is in flight', () => {
     unsubscribe()
   })
 
-  /** The text of the chat being left is not written into the chat being opened. */
-  it('drops a delta of another chat that arrives while this one opens', async () => {
+  /** The text of another chat is not written into the chat on screen. */
+  it('drops a delta of another chat that arrives while this one is read again', async () => {
     turnsJson = WRITING
     inFlight = { streamedChars: 15 }
-    let release = () => undefined as void
-    gate = new Promise((resolve) => (release = resolve))
     const store = chatStore('alpha', BOOT)
     const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
+    await show(store, 's1')
 
-    const opened = store.actions.selectSession('s1')
-    await settle()
+    const release = await rereadHeld(store)
     streams[0].emit('text_delta', { text: 'aus dem alten Chat', end: 40, sessionId: 's0' })
-    release()
-    await opened
+    await release()
 
     const answers = store.getState().messages.filter((m) => m.type === 'assistant_text')
     expect(answers[0]).toMatchObject({ text: 'Ich pruefe das ' })
@@ -3493,7 +3674,7 @@ describe('a window opened while the run is in flight', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     streams[0].emit('text_delta', { text: 'Gefunden.', end: 23, sessionId: 's1' })
 
     const messages = store.getState().messages
@@ -3516,7 +3697,7 @@ describe('a window opened while the run is in flight', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     const loadsAfterSelect = loads
     streams[0].emit('text_delta', { text: 'gerade', end: 21, sessionId: 's1' })
     streams[0].emit('message_complete', { contentText: 'Ich pruefe das gerade.' })
@@ -3539,7 +3720,7 @@ describe('a window opened while the run is in flight', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     const loadsAfterSelect = loads
 
     turnsJson = JSON.stringify([
@@ -3577,7 +3758,7 @@ describe('a window opened while the run is in flight', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const approval = store.getState().messages.find((m) => m.type === 'approval_request')
     expect(approval).toMatchObject({ approvalRequestId: 'r1', outcome: 'INTERRUPTED' })
@@ -3598,7 +3779,7 @@ describe('a window opened while the run is in flight', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     const approval = store.getState().messages.find((m) => m.type === 'approval_request')
     expect(approval).toMatchObject({ approvalRequestId: 'r1', outcome: 'pending' })
@@ -3614,7 +3795,7 @@ describe('a window opened while the run is in flight', () => {
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     expect(store.getState().messages.find((m) => m.type === 'approval_request')).toMatchObject({ outcome: 'pending' })
 
     // The stream was lost while the run ended; the state the attach brings lists nothing.
@@ -3640,7 +3821,7 @@ describe('a window opened while the run is in flight', () => {
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     streams[0].emit('user_interaction', { requestId: 'q1', question: 'Welche?', type: 'text', remainingMs: 40_000 })
     streams[0].emit('run_completed', { reason: 'ERROR' })
     expect(store.getState().messages.find((m) => m.id === 'r1')).toMatchObject({ outcome: 'INTERRUPTED' })
@@ -3666,7 +3847,7 @@ describe('a window opened while the run is in flight', () => {
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     streams[0].emit('approval_resolved', { approvalRequestId: 'r1', outcome: 'REJECTED' })
     await store.actions.refreshSubagents()
@@ -3689,7 +3870,7 @@ describe('a window opened while the run is in flight', () => {
     store.attach(BOOT)
     await settle()
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     expect(store.getState().messages.find((m) => m.id === 'r1')).toMatchObject({ outcome: 'INTERRUPTED' })
 
@@ -3766,7 +3947,8 @@ describe('a window the server no longer knows', () => {
       setPageLeaving(true)
       return undefined
     }
-    const store = chatStore('alpha', BOOT)
+    const NEW = { key: 't:abc', sessionId: '', seq: 0 }
+    const store = chatStore('alpha', BOOT, NEW)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     const staleDrafts: string[] = []
     const staleComposer = {
@@ -3793,8 +3975,8 @@ describe('a window the server no longer knows', () => {
     release()
     setPageLeaving(false)
 
-    // The reloaded page: a fresh store for the same chat, and its composer mounts.
-    const reloaded = chatStore('alpha', BOOT)
+    // The reloaded page: a fresh store for the same conversation, and its composer mounts.
+    const reloaded = chatStore('alpha', BOOT, NEW)
     const releaseReloaded = reloaded.subscribe(() => undefined, control(), DATA_URL)
     const drafts: string[] = []
     reloaded.actions.bindComposer({
@@ -3816,6 +3998,41 @@ describe('a window the server no longer knows', () => {
 
     await settle()
     releaseReloaded()
+  })
+
+  it('gives the text to the composer of the conversation it was sent in, not to another one', async () => {
+    turnAnswer = async () => {
+      setPageLeaving(true)
+      return undefined
+    }
+    const store = chatStore('alpha', BOOT, { key: 's1', sessionId: 's1', seq: 0, transcript: { id: 's1', turnsJson: '' } })
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    expect(await store.actions.send('Für s1')).toBe(false)
+    release()
+    setPageLeaving(false)
+
+    const drafts: string[] = []
+    const composer = {
+      insertReference: () => undefined,
+      setDraft: (text: string) => drafts.push(text),
+      restoreDraft: () => undefined,
+      focus: () => undefined,
+    }
+    // The reloaded page shows another conversation: its composer stays empty.
+    const other = chatStore('alpha', BOOT, { key: 't:anders', sessionId: '', seq: 0 })
+    const releaseOther = other.subscribe(() => undefined, control(), DATA_URL)
+    other.actions.bindComposer(composer)
+    expect(drafts).toEqual([])
+    releaseOther()
+
+    // The page that shows s1 again gets it.
+    const again = chatStore('alpha', BOOT, { key: 's1', sessionId: 's1', seq: 0, transcript: { id: 's1', turnsJson: '' } })
+    const releaseAgain = again.subscribe(() => undefined, control(), DATA_URL)
+    again.actions.bindComposer(composer)
+    expect(drafts).toEqual(['Für s1'])
+
+    await settle()
+    releaseAgain()
   })
 
   it('keeps nothing for a reload when a send fails on a page that stays', async () => {
@@ -3844,77 +4061,6 @@ describe('a window the server no longer knows', () => {
     release()
   })
 
-})
-
-/**
- * Which chat a window shows when the choice changes while a transcript is still on its way (#576).
- *
- * The `input` channel opens chats, and an opening that completed after a later one put its chat
- * back on screen. The write-back then reported it, the channel asked for the other one again, and
- * the window switched between two conversations every few milliseconds without end.
- */
-describe('choosing a chat while another one loads', () => {
-  /** The transcript loads that have not been answered yet, by session id. */
-  let pending: Map<string, () => void>
-  beforeEach(() => {
-    pending = new Map()
-    const globals = globalThis as unknown as Record<string, unknown>
-    const inner = globals.fetch as (url: string, init?: unknown) => Promise<unknown>
-    globals.fetch = vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
-      const load = url.match(/key=session%2F([^&]+)/)
-      if (load && !init?.method) {
-        const id = load[1]
-        await new Promise<void>((resolve) => pending.set(id, resolve))
-        const turnsJson = JSON.stringify([
-          {
-            id: 't-' + id,
-            turnNumber: 1,
-            timestamp: 1000,
-            userParts: [{ id: 'u-' + id, type: 'text', timestamp: 1000, textData: { text: 'Frage in ' + id } }],
-            assistantParts: [],
-          },
-        ])
-        return { ok: true, status: 200, json: async () => ({ id, turnsJson }) }
-      }
-      return inner(url, init)
-    })
-  })
-
-  const userTexts = (store: ReturnType<typeof chatStore>) =>
-    store.getState().messages.filter((m) => m.type === 'user').map((m) => (m as { text?: string }).text)
-
-  it('shows the latest choice even when an earlier transcript arrives after it', async () => {
-    const store = chatStore('alpha', BOOT)
-    const release = store.subscribe(() => undefined, control(), DATA_URL)
-    store.attach(BOOT)
-    await settle()
-
-    const earlier = store.actions.selectSession('previous')
-    await settle()
-    const later = store.actions.selectSession('current')
-    await settle()
-    pending.get('current')!()
-    await later
-    pending.get('previous')!()
-    await earlier
-    await settle()
-
-    expect(store.getState().sessionId).toBe('current')
-    expect(userTexts(store)).toEqual(['Frage in current'])
-
-    // "New chat" is a choice too: a transcript still on its way does not undo it.
-    const late = store.actions.selectSession('previous')
-    await settle()
-    store.actions.newChat()
-    pending.get('previous')!()
-    await late
-    await settle()
-
-    expect(store.getState().sessionId).toBeNull()
-    expect(userTexts(store)).toEqual([])
-
-    release()
-  })
 })
 
 /**
@@ -3947,7 +4093,7 @@ describe('the auto-approve switch', () => {
     await settle()
     expect(store.getState().autoApprove).toBe(false)
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     expect(store.getState().autoApprove).toBe(true)
     release()
@@ -3959,7 +4105,7 @@ describe('the auto-approve switch', () => {
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
 
     await store.actions.toggleAutoApprove()
 
@@ -3977,10 +4123,10 @@ describe('the auto-approve switch', () => {
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     await store.actions.toggleAutoApprove()
 
-    store.actions.newChat()
+    await showNew(store)
     expect(store.getState().autoApprove).toBe(true)
 
     await store.actions.send('Erste Frage')
@@ -3998,10 +4144,10 @@ describe('the auto-approve switch', () => {
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     expect(store.getState().autoApprove).toBe(true)
 
-    store.actions.newChat()
+    await showNew(store)
 
     expect(store.getState().autoApprove).toBe(false)
     release()
@@ -4026,7 +4172,7 @@ describe('the auto-approve switch', () => {
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     await store.actions.send('Erste Frage')
     await settle()
     await store.actions.toggleAutoApprove()
@@ -4042,11 +4188,11 @@ describe('the auto-approve switch', () => {
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     expect(store.getState().autoApprove).toBe(true)
 
     storedMode = ''
-    await store.actions.selectSession('s2')
+    await show(store, 's2')
 
     expect(store.getState().autoApprove).toBe(false)
     release()
@@ -4100,7 +4246,7 @@ describe('the chats of the account', () => {
     expect(requested.filter((url) => url.includes('/chat/sessions'))).toEqual([])
 
     store.takeLists(undefined, [{ id: 'b', title: 'Umbenannt' }])
-    await store.actions.selectSession('b')
+    await show(store, 'b')
     expect(store.getState().sessionTitle).toBe('Umbenannt')
 
     release()
@@ -4110,36 +4256,6 @@ describe('the chats of the account', () => {
     const store = chatStore('alpha', BOOT)
 
     expect(store.getState().sessionsLoading).toBe(true)
-  })
-
-  it('opens a chat on the server first and then reads its transcript from the element', async () => {
-    const store = chatStore('alpha', BOOT)
-    const release = store.subscribe(() => undefined, control(), DATA_URL)
-    store.attach(BOOT)
-    await settle()
-
-    await store.actions.selectSession('s1')
-
-    expect(commands.map((command) => command.name)).toContain(CMD_SELECT_SESSION)
-    expect(requested).toContain(DATA_URL + '&key=session%2Fs1')
-    expect(store.getState().sessionId).toBe('s1')
-
-    release()
-  })
-
-  it('does not open a chat the server refuses', async () => {
-    refuseOpen = true
-    const store = chatStore('alpha', BOOT)
-    const release = store.subscribe(() => undefined, control(), DATA_URL)
-    store.attach(BOOT)
-    await settle()
-
-    await expect(store.actions.selectSession('foreign')).rejects.toThrow()
-
-    expect(store.getState().sessionId).toBeNull()
-    expect(requested.filter((url) => url.includes(SESSION_DATA))).toEqual([])
-
-    release()
   })
 
   it('deletes through the command and leaves the chat out of the list at once', async () => {
@@ -4202,14 +4318,16 @@ describe('the features of a new conversation', () => {
     const boot = { ...BOOT, subjectFeatures: ATTACHMENTS_ONLY }
     const store = chatStore('alpha', boot)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(boot)
+    await settle()
 
     expectAttachmentsOnly(store.getState().features)
 
     // A conversation of the framework's own agent: its transcript states no restriction.
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     expectEverything(store.getState().features)
 
-    store.actions.newChat()
+    await showNew(store)
     expectAttachmentsOnly(store.getState().features)
 
     release()
@@ -4219,10 +4337,14 @@ describe('the features of a new conversation', () => {
     const boot = { ...BOOT, subjectFeatures: ATTACHMENTS_ONLY }
     const store = chatStore('alpha', boot)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
-    await store.actions.selectSession('s1')
+    store.attach(boot)
+    await settle()
+    await show(store, 's1')
     expectEverything(store.getState().features)
 
+    // The server shows a new conversation in place of the deleted one.
     await store.actions.deleteSession('s1')
+    await showNew(store)
     expectAttachmentsOnly(store.getState().features)
 
     release()
@@ -4231,6 +4353,8 @@ describe('the features of a new conversation', () => {
   it('follows a change of the subject while no conversation is open, and only then', async () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
     expectEverything(store.getState().features)
 
     store.takeSubjectFeatures(ATTACHMENTS_ONLY)
@@ -4240,11 +4364,11 @@ describe('the features of a new conversation', () => {
     store.takeSubjectFeatures(undefined)
     expectAttachmentsOnly(store.getState().features)
 
-    await store.actions.selectSession('s1')
+    await show(store, 's1')
     store.takeSubjectFeatures({ ...ATTACHMENTS_ONLY, agentPicker: true })
     expectEverything(store.getState().features)
 
-    store.actions.newChat()
+    await showNew(store)
     expect(composer(store.getState().features).agentPicker).toBe(true)
     expect(composer(store.getState().features).modelPicker).toBe(false)
 

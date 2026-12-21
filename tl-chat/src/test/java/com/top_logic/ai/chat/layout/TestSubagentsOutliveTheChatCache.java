@@ -37,9 +37,9 @@ import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.util.model.ModelService;
 
 /**
- * The subagents of a conversation work on while the window shows other conversations, and coming
- * back to the conversation finds them and what they finished. Only deleting the conversation stops
- * them.
+ * The subagents of a conversation work on while other conversations are used and its runtime is
+ * let go, and coming back to the conversation finds them and what they finished. Only deleting the
+ * conversation stops them.
  */
 public class TestSubagentsOutliveTheChatCache extends BasicTestCase {
 
@@ -68,28 +68,23 @@ public class TestSubagentsOutliveTheChatCache extends BasicTestCase {
 		super.tearDown();
 	}
 
-	/** The window shows other chats while the subagent works: it finishes, and its result waits. */
+	/** Other chats are used while the subagent works: it finishes, and its result waits. */
 	public void testADroppedChatsSubagentWorksOn() throws Exception {
-		TaskProgressTracker window = new TaskProgressTracker();
-		ChatSessionManager chats = window.getSessionManager();
-		assertTrue(chats.switchSession(CHATS.get(0), owner));
-		SubagentJobRegistry registry = window.getActiveSubagentRegistry();
+		SubagentJobRegistry registry = ConversationRuntimes.of(CHATS.get(0)).subagentRegistry(owner);
 		SubagentJob job = startBlocking(registry);
 
-		// The window shows five other chats meanwhile.
+		// Five other chats are used meanwhile.
 		for (int i = 1; i <= 5; i++) {
-			assertTrue(chats.switchSession(CHATS.get(i), owner));
-			window.getActiveSubagentRegistry();
+			ConversationRuntimes.of(CHATS.get(i)).subagentRegistry(owner);
 		}
 		Thread.sleep(200);
-		assertEquals("Still at work while the window shows other chats.", SubagentJobStatus.RUNNING, job.status());
+		assertEquals("Still at work while other chats are used.", SubagentJobStatus.RUNNING, job.status());
 
 		_release.countDown();
 		awaitTerminal(job);
 		assertEquals(SubagentJobStatus.DONE, job.status());
 
-		assertTrue(chats.switchSession(CHATS.get(0), owner));
-		SubagentJobRegistry again = window.getActiveSubagentRegistry();
+		SubagentJobRegistry again = ConversationRuntimes.of(CHATS.get(0)).subagentRegistry(owner);
 		assertSame("Coming back finds the same subagents.", registry, again);
 		List<SubagentJob> results = again.takeUndeliveredResults();
 		assertEquals("Its result waits for the next lead turn.", List.of(job), results);
@@ -98,9 +93,7 @@ public class TestSubagentsOutliveTheChatCache extends BasicTestCase {
 	/** A deleted chat's subagents are stopped: there is no conversation left to report to. */
 	public void testADeletedChatsSubagentsAreStopped() throws Exception {
 		AgentSession chat = newChat("Wird gelöscht");
-		TaskProgressTracker window = new TaskProgressTracker();
-		assertTrue(window.getSessionManager().switchSession(idOf(chat), owner));
-		SubagentJob job = startBlocking(window.getActiveSubagentRegistry());
+		SubagentJob job = startBlocking(ConversationRuntimes.of(chat).subagentRegistry(owner));
 
 		ChatHistoryService.deleteSession(chat);
 
@@ -109,24 +102,21 @@ public class TestSubagentsOutliveTheChatCache extends BasicTestCase {
 	}
 
 	/**
-	 * Deleting a chat stops its subagents wherever they were started: in a window that shows another
-	 * chat by now, in another window, and in a run that has no window at all.
+	 * Deleting a chat stops its subagents wherever they were started: in its runtime, which is not let
+	 * go among idle ones while a subagent works, and in a run that has no window at all.
 	 */
 	public void testADeletedChatsSubagentsAreStoppedEverywhere() throws Exception {
 		AgentSession chat = newChat("Überall gelöscht");
 		String id = idOf(chat);
 
-		TaskProgressTracker first = new TaskProgressTracker();
-		assertTrue(first.getSessionManager().switchSession(id, owner));
-		SubagentJob dropped = startBlocking(first.getActiveSubagentRegistry());
-		// The first window shows other chats by now.
-		for (int i = 0; i < 5; i++) {
-			assertTrue(first.getSessionManager().switchSession(CHATS.get(i), owner));
+		SubagentJob dropped = startBlocking(ConversationRuntimes.of(id).subagentRegistry(owner));
+		// Idle runtimes beyond the limit go; one whose subagent works is not idle.
+		for (int i = 0; i <= ConversationRuntimes.getInstance().maxIdle(); i++) {
+			ConversationRuntimes.of("idle-" + getName() + "-" + i);
 		}
+		assertNotNull("A runtime whose subagent works is kept.", ConversationRuntimes.find(id));
 
-		TaskProgressTracker second = new TaskProgressTracker();
-		assertTrue(second.getSessionManager().switchSession(id, owner));
-		SubagentJob otherWindow = startBlocking(second.getActiveSubagentRegistry());
+		SubagentJob otherWindow = startBlocking(ConversationRuntimes.of(id).subagentRegistry(owner));
 
 		String headlessKey = SubagentRegistries.conversationKey(ExecutionRecorder.conversationIdOf(chat));
 		SubagentJob headless = startBlocking(SubagentRegistries.forKey(headlessKey));
@@ -141,14 +131,11 @@ public class TestSubagentsOutliveTheChatCache extends BasicTestCase {
 		assertNull(SubagentRegistries.find(headlessKey));
 	}
 
-	/** Two windows showing one conversation show its one set of subagents. */
+	/** Every window showing one conversation shows its one set of subagents. */
 	public void testTwoWindowsShareTheSubagents() throws Exception {
-		TaskProgressTracker first = new TaskProgressTracker();
-		TaskProgressTracker second = new TaskProgressTracker();
-		assertTrue(first.getSessionManager().switchSession(CHATS.get(6), owner));
-		assertTrue(second.getSessionManager().switchSession(CHATS.get(6), owner));
-
-		assertSame(first.getActiveSubagentRegistry(), second.getActiveSubagentRegistry());
+		ConversationRuntime runtime = ConversationRuntimes.of(CHATS.get(6));
+		assertSame(runtime, ConversationRuntimes.of(CHATS.get(6)));
+		assertSame(runtime.subagentRegistry(owner), runtime.subagentRegistry(owner));
 	}
 
 	private static AgentSession newChat(String title) {

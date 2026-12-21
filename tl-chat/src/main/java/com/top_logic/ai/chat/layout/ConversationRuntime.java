@@ -8,13 +8,16 @@ package com.top_logic.ai.chat.layout;
 import java.lang.management.ManagementFactory;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
+import com.top_logic.ai.chat.api.messages.DraftEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
@@ -78,6 +81,9 @@ public final class ConversationRuntime {
 	 */
 	private static final int DEFAULT_CONTEXT_WINDOW_TOKENS = 128_000;
 
+	/** The start of the {@link #key()} of a conversation that is not stored yet. */
+	public static final String TRANSIENT_KEY_PREFIX = "t:";
+
 	private final String _sessionId;
 
 	/** Guards {@link #_chat} and the subagent fields. */
@@ -116,6 +122,15 @@ public final class ConversationRuntime {
 	/** Whether {@link #close()} was called. */
 	private boolean _closed;
 
+	/** What names a conversation that is not stored yet for the browser. */
+	private final String _transientKey = TRANSIENT_KEY_PREFIX + UUID.randomUUID();
+
+	/** The unsent text of each account. */
+	private final Map<Person, String> _drafts = new ConcurrentHashMap<>();
+
+	/** The unsent files of each account. Guarded by itself. */
+	private final Map<Person, ChatAttachments> _attachments = new HashMap<>();
+
 	/**
 	 * Creates a {@link ConversationRuntime}.
 	 *
@@ -124,6 +139,116 @@ public final class ConversationRuntime {
 	 */
 	ConversationRuntime(String sessionId) {
 		_sessionId = sessionId;
+	}
+
+	/**
+	 * What names this conversation for the browser: the id of the chat, or a key of its own for a
+	 * conversation that is not stored yet.
+	 */
+	public String key() {
+		return _sessionId != null ? _sessionId : _transientKey;
+	}
+
+	/**
+	 * The text the given account has written in this conversation and not sent yet; empty for none.
+	 */
+	public String draft(Person account) {
+		return account == null ? "" : _drafts.getOrDefault(account, "");
+	}
+
+	/**
+	 * Remembers what the given account has written in this conversation and not sent yet, and tells
+	 * the other places of that account showing the conversation.
+	 *
+	 * @param account
+	 *        The account; <code>null</code> stores nothing.
+	 * @param text
+	 *        The unsent text; <code>null</code> or empty clears it.
+	 * @param origin
+	 *        The chat UI the text was written in, which is not told; <code>null</code> tells every
+	 *        one.
+	 */
+	public void setDraft(Person account, String text, ChatEventHandler origin) {
+		if (account == null) {
+			return;
+		}
+		String value = text == null ? "" : text;
+		String before = value.isEmpty() ? _drafts.remove(account) : _drafts.put(account, value);
+		if (!value.equals(before == null ? "" : before)) {
+			draftChanged(account, origin, true);
+		}
+	}
+
+	/**
+	 * The files the given account has attached in this conversation and not sent yet.
+	 *
+	 * <p>
+	 * A change of them is told to every place of the account showing the conversation.
+	 * </p>
+	 */
+	public ChatAttachments attachments(Person account) {
+		synchronized (_attachments) {
+			ChatAttachments result = _attachments.get(account);
+			if (result == null) {
+				result = new ChatAttachments();
+				result.addListener(() -> draftChanged(account, null, false));
+				_attachments.put(account, result);
+			}
+			return result;
+		}
+	}
+
+	/** The files of the given account, if any were attached; <code>null</code> otherwise. */
+	private ChatAttachments existingAttachments(Person account) {
+		synchronized (_attachments) {
+			return _attachments.get(account);
+		}
+	}
+
+	/** The unsent text and files of the given account. */
+	public DraftEvent draftEvent(Person account) {
+		ChatAttachments files = account == null ? null : existingAttachments(account);
+		return DraftEvent.create()
+			.setText(draft(account))
+			.setAttachments(files == null ? List.of() : files.list());
+	}
+
+	private void draftChanged(Person account, ChatEventHandler origin, boolean textChanged) {
+		DraftEvent event = draftEvent(account);
+		for (ChatEventHandler handler : handlersOf(account)) {
+			if (handler != origin) {
+				handler.sendDraft(event, textChanged);
+			}
+		}
+	}
+
+	/**
+	 * Moves what the accounts have not sent yet, and the settings of the conversation, to the given
+	 * runtime of the stored chat this conversation became.
+	 *
+	 * @param account
+	 *        The account that stored the chat, as which its state is read.
+	 */
+	void handOverTo(ConversationRuntime stored, Person account) {
+		List<Map.Entry<Person, ChatAttachments>> files;
+		synchronized (_attachments) {
+			files = new ArrayList<>(_attachments.entrySet());
+			_attachments.clear();
+		}
+		for (Map.Entry<Person, ChatAttachments> entry : files) {
+			ChatAttachments source = entry.getValue();
+			source.moveTo(stored.attachments(entry.getKey()), source.entries());
+		}
+		for (Map.Entry<Person, String> entry : new ArrayList<>(_drafts.entrySet())) {
+			stored.setDraft(entry.getKey(), entry.getValue(), null);
+		}
+		_drafts.clear();
+		ChatState chat = loadedChatState();
+		if (chat != null) {
+			ChatState target = stored.chatState(account);
+			target.setApprovalMode(chat.approvalMode());
+			target.setEffort(chat.effort());
+		}
 	}
 
 	/** The id of the conversation, <code>null</code> for a runtime that belongs to no stored one. */
@@ -240,7 +365,16 @@ public final class ConversationRuntime {
 	public Registration addHandler(ChatEventHandler handler) {
 		HandlerRegistration registration = new HandlerRegistration(handler);
 		_handlers.add(registration);
+		observersChanged(handler);
 		return registration;
+	}
+
+	private void observersChanged(ChatEventHandler changed) {
+		for (ChatEventHandler handler : handlers()) {
+			if (handler != changed) {
+				handler.observersChanged();
+			}
+		}
 	}
 
 	/**
@@ -284,11 +418,7 @@ public final class ConversationRuntime {
 
 	/** The account a chat UI acts for: its own answer, else the one of its window. */
 	private static Person accountOf(ChatEventHandler handler) {
-		Person account = handler.getAccount();
-		if (account == null && handler.getTracker() != null) {
-			account = handler.getTracker().getAccount();
-		}
-		return account;
+		return handler.getAccount();
 	}
 
 	/** Whether nothing keeps this runtime in use: no observer, no run, no subagent at work. */
@@ -592,7 +722,9 @@ public final class ConversationRuntime {
 		@Override
 		public void dispose() {
 			_active = false;
-			_handlers.remove(this);
+			if (_handlers.remove(this)) {
+				observersChanged(_handler);
+			}
 		}
 
 		@Override

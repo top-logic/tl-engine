@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 import com.top_logic.ai.chat.api.AccountRuns;
 import com.top_logic.ai.chat.api.ApprovalChoice;
@@ -29,10 +30,9 @@ import com.top_logic.ai.chat.api.messages.CancelReply;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse;
 import com.top_logic.ai.chat.api.messages.ChatStatusReply;
-import com.top_logic.ai.chat.api.messages.DraftAttachmentDto;
 import com.top_logic.ai.chat.api.messages.PromptImprovedEvent;
 import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
-import com.top_logic.ai.chat.api.messages.SessionOpenReply;
+import com.top_logic.ai.chat.api.messages.DraftEvent;
 import com.top_logic.ai.chat.api.messages.SignInStartReply;
 import com.top_logic.ai.chat.api.messages.ConversationSnapshot;
 import com.top_logic.ai.chat.api.messages.SubagentMessageReply;
@@ -47,7 +47,14 @@ import com.top_logic.ai.chat.layout.ChatTitles;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.PromptImprovementProcessor;
 import com.top_logic.ai.chat.layout.PromptImprovementProcessor.PromptImprovementException;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ChatAttachments;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
+import com.top_logic.ai.chat.layout.PromptImprovements;
+import com.top_logic.ai.chat.layout.RunOrigin;
+import com.top_logic.ai.chat.layout.WelcomeName;
+import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
@@ -93,14 +100,17 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * {@code <chat-conversation>}, a {@code <chat-dock>}, a {@code <chat-sources>}.
  *
  * <p>
- * Every such control binds its window's conversation once through {@link ChatViewBinding}, writes
- * the bootstrap the store is built from, and reads who is signed in and the language again on every
- * render.
+ * The conversation a control shows is the {@code tl.ai.execution:AgentSession} on its {@code input}
+ * channel: a stored one, or a {@link TLObject#tTransient() transient} one for a new conversation,
+ * which its first message stores - the send then writes the stored one onto the channel. Every
+ * such control writes the bootstrap the store is built from, and reads who is signed in and the
+ * language again on every render ({@link #writeRenderState(java.util.function.BiConsumer)}).
  * </p>
  *
  * <p>
- * While it is displayed, every such control observes the conversation its window shows
- * ({@link ConversationFrames}) and delivers what the runs of the conversation do as its own
+ * While it is displayed, every such control observes the {@link ConversationRuntime} of the
+ * conversation it shows ({@link ConversationFrames}), also when the channel names another one, and
+ * delivers what the runs of the conversation do as its own
  * transient state: batches of frames under {@link #STATE_FRAMES}, numbered one after the other.
  * Its full state carries the conversation as it stands, with the number of the last batch
  * delivered before ({@link #STATE_CONVERSATION}), so a browser that shows the snapshot and applies
@@ -109,9 +119,18 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * ({@link #observedFrames()}) and whether it shows the transcript ({@link #showsTranscript()}).
  * </p>
  *
+ * <p>
+ * The text a user has not sent yet and the files attached to it belong to the conversation and the
+ * account ({@link ConversationRuntime#draft(Person)}, {@link ConversationRuntime#attachments(Person)}):
+ * every place of the account that shows the conversation shows them, also after a reload or when
+ * the place is built anew. The snapshot carries them, a {@link ConversationFrames#DRAFT} frame tells
+ * of a change made elsewhere, and the browser writes the text with {@link #CMD_SET_DRAFT}.
+ * </p>
+ *
+ * <p>
  * Every one of them answers the commands the browser sends about the
- * conversation: opening and deleting a chat of the account ({@link #CMD_SELECT_SESSION},
- * {@link #CMD_DELETE_SESSION}), sending ({@link #CMD_SEND}, {@link #CMD_EDIT_SEND},
+ * conversation: deleting a chat of the account ({@link #CMD_DELETE_SESSION}), the unsent text
+ * ({@link #CMD_SET_DRAFT}), sending ({@link #CMD_SEND}, {@link #CMD_EDIT_SEND},
  * {@link #CMD_REGENERATE}), answering and stopping runs and subagents ({@link #CMD_RESPOND},
  * {@link #CMD_CANCEL}, {@link #CMD_MESSAGE_SUBAGENT}, {@link #CMD_CANCEL_SUBAGENT}), the
  * auto-approve switch ({@link #CMD_SET_APPROVAL_MODE}), ratings ({@link #CMD_RATE}) and the prompt
@@ -144,16 +163,16 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public static final String STATE_PROMPT_IMPROVED = "promptImproved";
 
 	/**
-	 * Command that opens a chat the account may read in this window's conversation: the conversation's
-	 * agent runs, approval mode, ratings and effort are that chat's from then on.
+	 * Command that stores the text the user has not sent yet in the conversation the control shows,
+	 * for the account: every other place of the account that shows the conversation gets it as a
+	 * {@link ConversationFrames#DRAFT} frame.
 	 *
 	 * <p>
-	 * Takes {@link #ARG_SESSION_ID}; answered with a {@link SessionOpenReply}, which carries the
-	 * run state of a chat that was opened. The transcript is read afterwards, under {@link
-	 * #DATA_SESSION}.
+	 * Takes {@link #ARG_TEXT}; answers nothing. Ignored without a conversation and for a window
+	 * nobody is signed in to.
 	 * </p>
 	 */
-	public static final String CMD_SELECT_SESSION = "selectSession";
+	public static final String CMD_SET_DRAFT = "setDraft";
 
 	/**
 	 * Command that deletes a chat the account may write, with everything recorded in it.
@@ -165,23 +184,23 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	public static final String CMD_DELETE_SESSION = "deleteSession";
 
-	/** Argument of {@link #CMD_SELECT_SESSION} and {@link #CMD_DELETE_SESSION}: the chat's id. */
+	/** Argument of {@link #CMD_DELETE_SESSION} and of the commands about a chat: the chat's id. */
 	public static final String ARG_SESSION_ID = "sessionId";
 
 
 
 
 	/**
-	 * First part of the data key of a chat's transcript: {@code session/<chat id>}.
+	 * First part of the data key of a chat's transcript: {@code session/<session id>}.
 	 *
 	 * @see #getDownloadData(String)
-	 * @see ChatTranscripts#sessionDetail(TaskProgressTracker, Person, String)
+	 * @see ChatTranscripts#sessionDetail(ConversationRuntime, Person, String)
 	 */
 	public static final String DATA_SESSION = "session";
 
 	/**
-	 * First part of the data key of the run state of a chat: {@code run-state/<chat id>}, the
-	 * {@link RunStateFrame} of the chat the window shows - with the costs of its subagents, which
+	 * First part of the data key of the run state of a chat: {@code run-state/<session id>}, the
+	 * {@link RunStateFrame} of the chat the control shows - with the costs of its subagents, which
 	 * their frames do not carry.
 	 *
 	 * @see #getDownloadData(String)
@@ -193,7 +212,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * {@code subagent/<subagent id>/<run id>} for a subagent whose card names its recorded run.
 	 *
 	 * @see #getDownloadData(String)
-	 * @see ChatTranscripts#subagentTranscript(TaskProgressTracker, Person, String, String)
+	 * @see ChatTranscripts#subagentTranscript(ConversationRuntime, Person, String, String)
 	 */
 	public static final String DATA_SUBAGENT = "subagent";
 
@@ -229,11 +248,23 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	public static final String DATA_KEY_SEPARATOR = "/";
 
-	/**
-	 * State key of the {@code chat-id} of the conversation, under which the browser keeps the text
-	 * of a send the page was reloaded over.
-	 */
-	public static final String STATE_CHAT_ID = "chatId";
+	/** State entry of {@link #writeRenderState}: whether somebody is signed in. */
+	public static final String STATE_AUTHENTICATED = "authenticated";
+
+	/** State entry of {@link #writeRenderState}: the name of the signed-in account. */
+	public static final String STATE_USER_NAME = "userName";
+
+	/** State entry of {@link #writeRenderState}: the first name the greeting uses. */
+	public static final String STATE_WELCOME_NAME = "welcomeName";
+
+	/** State entry of {@link #writeRenderState}: the language tag of the session. */
+	public static final String STATE_LANGUAGE = "language";
+
+	/** State entry of {@link #writeRenderState}: the person's last auto-approve choice. */
+	public static final String STATE_APPROVAL_MODE = "approvalMode";
+
+	/** The {@link #STATE_USER_NAME} of a window nobody is signed in to. */
+	private static final String DEFAULT_USER_NAME = "User";
 
 	/**
 	 * Command that sends a message in the conversation: into the chat {@link #ARG_SESSION_ID} names,
@@ -246,7 +277,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * message ({@link ChatTitles#provisional(String)}). The message carries the files attached in the
 	 * chat it names, or in the chat not yet created when it names none
 	 * ({@link #handleUpload(DisplayContext, Collection)})
-	 * and is told what the page states about the situation ({@link ChatViewBinding#facts()}).
+	 * and is told what the page states about the situation ({@link ChatWindowOffers#facts()}).
 	 * </p>
 	 *
 	 * <p>
@@ -290,6 +321,13 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** Argument of {@link #CMD_SEND}: the message. */
 	public static final String ARG_TEXT = "text";
+
+	/**
+	 * Optional argument of {@link #CMD_SET_DRAFT}: the {@link ConversationRuntime#key() key} of the
+	 * conversation the text was typed in. A report for another conversation than the one shown now
+	 * - one that crossed a switch of the conversation - is ignored.
+	 */
+	public static final String ARG_KEY = "key";
 
 	/** Argument of {@link #CMD_SEND}: the agent of the turn; empty runs the account's entry point. */
 	public static final String ARG_AGENT = "agent";
@@ -367,14 +405,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public static final String STATUS_ERROR = "error";
 
 	/**
-	 * State key of the files attached to the messages being written in this conversation: a map from
-	 * the id of a chat session - {@link ChatViewBinding#NEW_CONVERSATION} for the conversation the
-	 * next send creates - to the list of {@link DraftAttachmentDto} attached in it. A session with no
-	 * files has no entry. The browser shows the entry of the session it displays.
-	 */
-	public static final String STATE_DRAFT_ATTACHMENTS = "draftAttachments";
-
-	/**
 	 * Command that answers an approval or a question a run of the account waits for, whichever of
 	 * the account's windows started the run (#393).
 	 *
@@ -441,7 +471,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * a {@link CancelReply}.
 	 * </p>
 	 *
-	 * @see AccountRuns#cancel(TaskProgressTracker, Person, String)
+	 * @see AccountRuns#cancel(ConversationRuntime, Person, String)
 	 */
 	public static final String CMD_CANCEL = "cancel";
 
@@ -505,7 +535,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * AccountRuns.SubagentMessageStatus} codes, and the id of a message that was sent.
 	 * </p>
 	 *
-	 * @see AccountRuns#messageSubagent(TaskProgressTracker, Person, String, String, String, String)
+	 * @see AccountRuns#messageSubagent(ConversationRuntime, Person, String, String, String, String)
 	 */
 	public static final String CMD_MESSAGE_SUBAGENT = "messageSubagent";
 
@@ -586,10 +616,14 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	/** The name a message goes under when the account has none. */
 	private static final String ANONYMOUS_NAME = "Anonymous";
 
-	private final ChatViewBinding _binding;
+	/** The {@code input} channel holding the conversation shown, <code>null</code> for none. */
+	private final ViewChannel _input;
 
-	/** Writes the attached files into this control's state; listens while the control is displayed. */
-	private final Runnable _publishAttachments = this::publishAttachments;
+	/** What this control offers the agent runs of its window and its own sends. */
+	private final ChatWindowOffers _offers;
+
+	/** The prompt improvements this control started. */
+	private final PromptImprovements _improvements = new PromptImprovements(null);
 
 	/** Orders the deliveries of batches and the numbers they get. */
 	private final Object _deliveryLock = new Object();
@@ -604,6 +638,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	private volatile long _seq;
 
+	/**
+	 * The runtime of the conversation shown, <code>null</code> for none; written on the thread of
+	 * the window.
+	 */
+	private volatile ConversationRuntime _runtime;
+
 	/** The observation of the conversation while the control is displayed, <code>null</code> otherwise. */
 	private ConversationFrames _frames;
 
@@ -617,55 +657,200 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 *        The view context of the element.
 	 * @param reactModule
 	 *        The client component rendering the element.
-	 * @param chatId
-	 *        The resolved {@code chat-id} of the conversation the element joins.
-	 * @param element
-	 *        The element's tag, e.g. {@code chat-dock}, for the join diagnostic.
+	 * @param input
+	 *        The channel holding the conversation the element shows, <code>null</code> for an
+	 *        element that shows none.
 	 */
-	protected ChatControl(ReactContext context, String reactModule, String chatId, String element) {
+	protected ChatControl(ReactContext context, String reactModule, ViewChannel input) {
 		super(context, null, reactModule);
-		_binding = ChatViewBinding.bind(context, chatId, element);
-		_binding.writeRenderState(this::putState);
-		// The browser keys its store by what is pushed here, so it must be the resolved id.
-		putState(STATE_CHAT_ID, chatId);
+		_input = input;
+		_offers = new ChatWindowOffers(currentPerson());
+		writeRenderState(this::putState);
 
+		_runtime = runtimeOf(shownSession());
+		enter(_runtime);
 		putState(STATE_CONVERSATION, new ConversationState());
 		addAttachListener(this::observe);
+		// A control attached again (a remount after a view switch) tells the browser the conversation
+		// as it is now: what the browser kept of it may be older.
+		addAttachListener(() -> putState(STATE_CONVERSATION, new ConversationState()));
 		addDetachListener(this::unobserve);
 		addCleanupAction(this::unobserve);
+		addCleanupAction(this::leaveShown);
+		addCleanupAction(_improvements::cancel);
+
+		TLSubSessionContext window = TLContextManager.getSubSession();
+		addAttachListener(() -> ChatWindowOffers.register(window, _offers));
+		addDetachListener(() -> ChatWindowOffers.unregister(window, _offers));
+		addCleanupAction(() -> ChatWindowOffers.unregister(window, _offers));
+
+		if (input != null) {
+			ViewChannel.ChannelListener listener = (sender, oldValue, newValue) -> conversationChanged();
+			input.addListener(listener);
+			addCleanupAction(() -> input.removeListener(listener));
+		}
 
 		// The browser refuses a larger file before it is transmitted.
 		putState(UploadSupport.MAX_UPLOAD_SIZE, Long.valueOf(maxUploadSize()));
-		publishAttachments();
-		Runnable unlisten = () -> _binding.removeAttachmentListener(_publishAttachments);
-		addAttachListener(() -> {
-			_binding.addAttachmentListener(_publishAttachments);
-			publishAttachments();
-		});
-		addDetachListener(unlisten);
-		addCleanupAction(unlisten);
 	}
 
 	/**
-	 * Starts observing the conversation the window shows: the control is displayed.
+	 * The conversation the control shows: the session on its {@code input} channel if the acting
+	 * account may read it, a {@link TLObject#tTransient() transient} one for a new conversation,
+	 * <code>null</code> for none.
+	 */
+	protected final TLObject shownSession() {
+		TLObject session = _input == null ? null : ChatSessionIds.sessionOf(_input.get());
+		if (session == null || session.tTransient()) {
+			return session;
+		}
+		return ChatHistoryService.isAllowed(currentPerson(), session, SimpleBoundCommandGroup.READ) ? session : null;
+	}
+
+	/** The runtime of the conversation the control shows, <code>null</code> for none. */
+	protected final ConversationRuntime shownRuntime() {
+		return _runtime;
+	}
+
+	/** The {@code input} channel, <code>null</code> for an element that shows no conversation. */
+	protected final ViewChannel input() {
+		return _input;
+	}
+
+	private static ConversationRuntime runtimeOf(TLObject session) {
+		return session == null ? null : ConversationRuntimes.of(session);
+	}
+
+	/**
+	 * Follows the {@code input} channel: observes the conversation it holds now and tells the browser
+	 * with a full state.
+	 */
+	private void conversationChanged() {
+		TLObject session = shownSession();
+		ConversationRuntime next = runtimeOf(session);
+		if (next != _runtime) {
+			ConversationRuntime left = _runtime;
+			boolean observing;
+			synchronized (_deliveryLock) {
+				observing = _frames != null;
+			}
+			unobserve();
+			_runtime = next;
+			persistSettings(left);
+			enter(next);
+			if (observing) {
+				observe();
+			}
+		}
+		putState(STATE_CONVERSATION, new ConversationState());
+		conversationShown(session);
+	}
+
+	/**
+	 * Called whenever the {@code input} channel was written, with what the control shows now.
+	 *
+	 * @param session
+	 *        See {@link #shownSession()}.
+	 */
+	protected void conversationShown(TLObject session) {
+		// Nothing by default.
+	}
+
+	/**
+	 * Begins to show the conversation of the given runtime: a subagent that finishes or asks before
+	 * anybody sends wakes the lead, and a result that ended before is no news any more.
+	 */
+	private void enter(ConversationRuntime runtime) {
+		String sessionId = runtime == null ? null : runtime.sessionId();
+		if (sessionId == null) {
+			return;
+		}
+		Person person = currentPerson();
+		TLObject session = ChatHistoryService.findAccessibleSession(sessionId, person, SimpleBoundCommandGroup.READ);
+		if (session == null) {
+			return;
+		}
+		boolean writable = ChatHistoryService.isAllowed(person, session, SimpleBoundCommandGroup.WRITE);
+		runtime.chatState(person);
+		runtime.existingSubagentRegistry(writable ? person : null);
+		// A reader who may not write the chat leaves it as it is.
+		if (writable) {
+			ChatHistoryService.markSeen(session);
+		}
+	}
+
+	/** Stores the settings of the conversation shown when the control goes. */
+	private void leaveShown() {
+		persistSettings(_runtime);
+	}
+
+	/** Stores the settings the account changed in the given conversation, if it may write it. */
+	private void persistSettings(ConversationRuntime runtime) {
+		String sessionId = runtime == null ? null : runtime.sessionId();
+		Person person = currentPerson();
+		if (sessionId == null || person == null) {
+			return;
+		}
+		try {
+			if (writeRefusal(sessionId, person) == null) {
+				runtime.persistSettings(person);
+			}
+		} catch (RuntimeException ex) {
+			Logger.warn("Could not store the settings of chat " + sessionId + ".", ex, ChatControl.class);
+		}
+	}
+
+	/**
+	 * Shows the given conversation: writes it onto the {@code input} channel, so that every element
+	 * of the page that shows the channel follows.
+	 */
+	protected final void show(TLObject session) {
+		if (_input != null) {
+			_input.set(session);
+		}
+	}
+
+	/**
+	 * Starts observing the conversation shown: the control is displayed.
 	 */
 	private void observe() {
+		ConversationRuntime runtime = _runtime;
+		if (runtime == null) {
+			return;
+		}
 		ConversationFrames frames;
 		synchronized (_deliveryLock) {
 			if (_frames != null) {
 				return;
 			}
-			frames = new ConversationFrames(_binding.tracker(), currentPerson(), Resources.getCurrentLocale(),
+			frames = new ConversationFrames(runtime, currentPerson(), Resources.getCurrentLocale(),
 				observedFrames(), this::deliver);
 			_frames = frames;
 		}
+		configure(frames);
 		if (!frames.start()) {
 			synchronized (_deliveryLock) {
 				if (_frames == frames) {
 					_frames = null;
 				}
 			}
+		} else {
+			observed(frames);
 		}
+	}
+
+	/**
+	 * Sets what the given encoder tells of this control before it starts observing.
+	 */
+	protected void configure(ConversationFrames frames) {
+		// Nothing by default.
+	}
+
+	/**
+	 * Called once the given encoder observes the conversation.
+	 */
+	protected void observed(ConversationFrames frames) {
+		// Nothing by default.
 	}
 
 	/**
@@ -679,6 +864,13 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 		if (frames != null) {
 			frames.stop();
+		}
+	}
+
+	/** The observation of the conversation shown, <code>null</code> while the control is not displayed. */
+	protected final ConversationFrames frames() {
+		synchronized (_deliveryLock) {
+			return _frames;
 		}
 	}
 
@@ -722,7 +914,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	}
 
 	/**
-	 * The conversation the window shows, as it stands now, with the number of the last batch of
+	 * The conversation the control shows, as it stands now, with the number of the last batch of
 	 * frames delivered before.
 	 *
 	 * <p>
@@ -737,15 +929,21 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		long seq = _seq;
 		ConversationSnapshot last = _lastSnapshot;
 		try {
-			TaskProgressTracker tracker = _binding.tracker();
-			Person person = _binding.account();
-			String sessionId = tracker.getActiveSessionId();
-			ConversationSnapshot result = ConversationSnapshot.create()
-				.setSessionId(sessionId == null ? "" : sessionId)
-				.setSeq(seq)
-				.setRunState(RunStateFrame.of(tracker, person));
-			if (sessionId != null && showsTranscript()) {
-				result.setTranscript(ChatTranscripts.sessionDetail(tracker, person, sessionId));
+			ConversationRuntime runtime = _runtime;
+			Person person = currentPerson();
+			ConversationSnapshot result = ConversationSnapshot.create().setSeq(seq);
+			if (runtime != null) {
+				String sessionId = runtime.sessionId();
+				result.setKey(runtime.key())
+					.setSessionId(sessionId == null ? "" : sessionId)
+					.setRunState(RunStateFrame.of(runtime, person));
+				if (person != null) {
+					DraftEvent draft = runtime.draftEvent(person);
+					result.setDraft(draft.getText()).setDraftAttachments(draft.getAttachments());
+				}
+				if (sessionId != null && showsTranscript()) {
+					result.setTranscript(ChatTranscripts.sessionDetail(runtime, person, sessionId));
+				}
 			}
 			_lastSnapshot = result;
 			return result;
@@ -777,9 +975,14 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 	}
 
-	/** The window's binding of the conversation this element joins. */
-	protected final ChatViewBinding binding() {
-		return _binding;
+	/** What this control offers the agent runs of its window and its own sends. */
+	protected final ChatWindowOffers offers() {
+		return _offers;
+	}
+
+	/** The prompt improvements this control starts. */
+	protected final PromptImprovements improvements() {
+		return _improvements;
 	}
 
 	/**
@@ -794,34 +997,103 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	@Override
 	protected void onBeforeWrite() {
 		super.onBeforeWrite();
-		_binding.writeRenderState(this::putState);
-		publishAttachments();
-	}
-
-	private void publishAttachments() {
-		putState(STATE_DRAFT_ATTACHMENTS, _binding.attachmentLists());
+		writeRenderState(this::putState);
 	}
 
 	/**
-	 * Opens a chat the account may read in this window's conversation, see {@link #CMD_SELECT_SESSION}.
+	 * Writes what every chat element needs and has to be read again on every render into the
+	 * control's state: whether somebody is signed in and who, the session's language and the user's
+	 * auto-approve choice.
+	 *
+	 * <p>
+	 * Every chat control calls this from its constructor and from its {@code onBeforeWrite} hook,
+	 * because that is the one moment that happens again when the browser is reloaded. The engine
+	 * re-renders the control tree the window already holds, deliberately, so that a table keeps its
+	 * selection - which means a value captured at construction time is the value of the first
+	 * render forever (Gitea #423). The language follows a switch in the account menu from the next
+	 * render on, without a new login (Gitea #662).
+	 * </p>
 	 */
-	@ReactCommandHandler(value = CMD_SELECT_SESSION, params = {
-		@ReactParam(name = ARG_SESSION_ID, type = "string", description = "The id of the chat to open.")
+	public static void writeRenderState(BiConsumer<String, Object> put) {
+		Person person = TLContext.isAnonymous() ? null : currentPerson();
+		// The browser shows a sign-in note instead of a composer while nobody is signed in.
+		put.accept(STATE_AUTHENTICATED, Boolean.valueOf(person != null));
+		put.accept(STATE_USER_NAME, person == null || person.getName() == null ? DEFAULT_USER_NAME : person.getName());
+		String welcome = person == null ? null : WelcomeName.of(person);
+		put.accept(STATE_WELCOME_NAME, welcome == null ? "" : welcome);
+		// The session's language now, not the one of the first render (Gitea #662).
+		put.accept(STATE_LANGUAGE, currentLanguage());
+		// The person's last position of the auto-approve switch, which a new chat starts with.
+		put.accept(STATE_APPROVAL_MODE, ApprovalChoice.load().name());
+	}
+
+	private static String currentLanguage() {
+		TLContext tlContext = TLContext.getContext();
+		Locale locale = tlContext == null ? null : tlContext.getCurrentLocale();
+		return locale == null ? Locale.ENGLISH.getLanguage() : locale.getLanguage();
+	}
+
+	/**
+	 * Resolves a configured text in the acting account's language.
+	 *
+	 * <p>
+	 * The browser gets words, not keys: every element of this module resolves its configured texts
+	 * here, on the server, in the session's own locale. An unset option is the empty string rather
+	 * than {@code null}, because the browser reads such a state entry as "nothing configured" and
+	 * falls back to its own bundle.
+	 * </p>
+	 */
+	public static String resolveText(ResKey key) {
+		if (key == null) {
+			return "";
+		}
+		return Resources.getInstance().getString(key);
+	}
+
+	/**
+	 * The one model object a channel value names: the object itself, or the single row of a
+	 * selection; <code>null</code> for nothing, several objects or anything that is no object.
+	 *
+	 * <p>
+	 * As a subject: an empty channel means the page was showing nothing, and several objects on it
+	 * name no single thing the conversation could be about; neither stamps a subject. A conversation
+	 * with no subject is simply in no scoped list.
+	 * </p>
+	 *
+	 * @param channelValue
+	 *        What stands on a channel: one object, a one-row selection, several, or nothing.
+	 */
+	public static TLObject singleObject(Object channelValue) {
+		if (channelValue instanceof TLObject object) {
+			return object;
+		}
+		if (channelValue instanceof Collection<?> many && many.size() == 1) {
+			Object single = many.iterator().next();
+			return single instanceof TLObject object ? object : null;
+		}
+		return null;
+	}
+
+	/**
+	 * Stores the text the user has not sent yet, see {@link #CMD_SET_DRAFT}.
+	 */
+	@ReactCommandHandler(value = CMD_SET_DRAFT, technical = true, params = {
+		@ReactParam(name = ARG_TEXT, type = "string", description = "The unsent text."),
+		@ReactParam(name = ARG_KEY, type = "string",
+			description = "The key of the conversation the text belongs to.")
 	})
-	public SessionOpenReply selectSession(Map<String, Object> args) {
-		Person person = currentPerson();
-		String id = stringArg(args, ARG_SESSION_ID);
-		SessionOpenReply reply = SessionOpenReply.create();
-		if (ChatSessionIds.accessibleSession(id, person, SimpleBoundCommandGroup.READ) == null) {
-			return reply.setOpened(false);
+	public void setDraft(Map<String, Object> args) {
+		Person person = actingPerson();
+		ConversationRuntime runtime = _runtime;
+		if (person == null || runtime == null) {
+			return;
 		}
-		TaskProgressTracker tracker = _binding.tracker();
-		boolean opened = tracker.adoptActiveSessionId(id, person);
-		reply.setOpened(opened);
-		if (opened) {
-			reply.setRunState(RunStateFrame.of(tracker, person));
+		String key = stringArg(args, ARG_KEY);
+		if (key != null && !key.isEmpty() && !key.equals(runtime.key())) {
+			return;
 		}
-		return reply;
+		String text = stringArg(args, ARG_TEXT);
+		runtime.setDraft(person, text == null ? "" : text, frames());
 	}
 
 	/**
@@ -837,7 +1109,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			? ChatSessionIds.accessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE)
 			: null;
 		if (session != null) {
+			boolean shown = session.equals(shownSession());
 			ChatHistoryService.deleteSession(session);
+			if (shown) {
+				// The place goes on with a new conversation, as after "new chat".
+				show(ChatHistoryService.newDraft(person, null));
+			}
 		}
 		return SessionDeleteReply.create().setDeleted(session != null);
 	}
@@ -895,7 +1172,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		TLObject session = ChatSessionIds.accessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE);
 		// Busy means a run of that chat is writing into the turns that would go; a run of another
 		// chat does not touch them.
-		if (_binding.tracker().hasActiveProcessingStateFor(sessionId)) {
+		if (ConversationRuntimes.of(sessionId).isBusy()) {
 			return status(STATUS_BUSY);
 		}
 		ConversationBackend backend = ChatTranscripts.backendOf(session);
@@ -921,9 +1198,13 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return status(STATUS_FORBIDDEN);
 		}
 		boolean edit = fromTurn != null;
-		// The files of the chat the send goes to; those of the conversation it creates when it names
-		// none. Read before the chat is created, under the key the browser attached them with.
-		ChatAttachments draft = _binding.attachments(blankToNull(stringArg(args, ARG_SESSION_ID)));
+		// The conversation the send goes to: the named chat, else the new conversation the control
+		// shows, whose files and text the chat the send creates takes over.
+		ConversationRuntime target = runtimeFor(blankToNull(stringArg(args, ARG_SESSION_ID)));
+		if (target == null) {
+			return status(STATUS_FORBIDDEN);
+		}
+		ChatAttachments draft = target.attachments(person);
 		List<ChatAttachments.Entry> attached = edit ? List.of() : draft.entries();
 		String text = stringArg(args, ARG_TEXT);
 		String message = text == null ? "" : text.trim();
@@ -938,10 +1219,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return status(STATUS_ERROR);
 		}
 
-		TaskProgressTracker tracker = _binding.tracker();
 		String sessionId = blankToNull(stringArg(args, ARG_SESSION_ID));
 		// One reading of the account's spend for the pre-checks, the send and the run (#835).
-		RunLimits.SpendReading spendReading = RunLimits.spendReading(tracker.getSessionOwner());
+		RunLimits.SpendReading spendReading = RunLimits.spendReading(person);
 		TLObject created = null;
 		String title = null;
 		// Whether the send created the subject of the chat it created: such a chat is kept also when
@@ -949,7 +1229,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		boolean keep = false;
 		if (sessionId == null) {
 			TLObject subject = newSubject();
-			ChatSubjectFactory factory = subject == null ? _binding.subjectFactory() : null;
+			ChatSubjectFactory factory = subject == null ? _offers.subjectFactory() : null;
 			// What refuses the first message without the chat is asked before the chat exists, so that
 			// a refused first message leaves nothing behind. A subject the factory would create does not
 			// exist yet: whether the conversation may be begun is asked without one.
@@ -958,7 +1238,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 					.setReason(Resources.getInstance().getString(I18NConstants.ERROR_NEW_CONVERSATION_NOT_WRITABLE));
 			}
 			BackendFeatures features = newChatFeatures(subject, factory);
-			ChatSendReply refusal = firstSendRefusal(tracker, person, features,
+			ChatSendReply refusal = firstSendRefusal(person, features,
 				runOptions(args, blankToNull(stringArg(args, ARG_EFFORT))), attached, spendReading);
 			if (refusal != null) {
 				return refusal;
@@ -997,27 +1277,43 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 				return status(refused);
 			}
 		}
+		ConversationRuntime runtime = target;
+		TLObject newConversation = draft();
+		if (created != null) {
+			// The stored chat takes over what the new conversation held - the unsent text and files of
+			// every account, the settings -, and every place showing the channel follows it before the
+			// run starts.
+			runtime = ConversationRuntimes.of(created);
+			ConversationRuntimes.promote(target, runtime, person);
+			show(created);
+		}
 		boolean sent = false;
 		try {
-			ChatSendReply reply = tracker.adoptActiveSessionId(sessionId, person)
-				? sendInto(tracker, person, sessionId, message, attached, shown, args, fromTurn, spendReading)
-				: status(STATUS_NOT_FOUND);
+			ChatSendReply reply =
+				sendInto(runtime, person, sessionId, message, attached, shown, args, fromTurn, spendReading);
 			sent = STATUS_PROCESSING.equals(reply.getStatus());
 			if (sent) {
-				draft.removeAll(attached);
+				runtime.attachments(person).removeAll(attached);
+				if (!edit) {
+					// The controls of the conversation clear their text by the frame, this one by its
+					// own composer: a text typed right after the send stays.
+					runtime.setDraft(person, "", frames());
+				}
 				reply.setTitle(title);
 			} else if (keep) {
 				// The chat stays open with the message unsent: a send again goes into it, with the same
 				// files.
-				draft.moveTo(_binding.attachments(sessionId), attached);
 				reply.setSessionId(sessionId);
 			}
 			return reply;
 		} finally {
 			if (created != null && !sent && !keep) {
 				// A send that went nowhere has produced nothing to keep, and an empty chat in the
-				// list is a row the user would have to tidy away.
+				// list is a row the user would have to tidy away. The new conversation gets back what
+				// it held.
+				ConversationRuntimes.promote(runtime, target, person);
 				ChatHistoryService.deleteSession(created);
+				show(newConversation);
 			}
 		}
 	}
@@ -1036,8 +1332,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * @param factory
 	 *        What creates the subject with the first message when there is none, <code>null</code>
 	 *        for nothing.
-	 * @see ChatViewBinding#subject()
-	 * @see ChatViewBinding#subjectFactory()
+	 * @see ChatWindowOffers#subject()
+	 * @see ChatWindowOffers#subjectFactory()
 	 */
 	private static BackendFeatures newChatFeatures(TLObject subject, ChatSubjectFactory factory) {
 		if (subject != null || factory == null) {
@@ -1054,14 +1350,14 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 *        What the backend that will answer the conversation offers, <code>null</code> for the
 	 *        framework's own agent.
 	 */
-	private static ChatSendReply firstSendRefusal(TaskProgressTracker tracker, Person person,
+	private static ChatSendReply firstSendRefusal(Person person,
 			BackendFeatures features, ChatProcessor.ChatRunOptions options, List<ChatAttachments.Entry> attached,
 			RunLimits.SpendReading spendReading) {
 		SendRefusal refusal = sendRefusal(features, person, options, attached);
 		if (refusal != null) {
 			return refused(refusal);
 		}
-		String noRoom = ChatProcessor.noRoomReason(tracker, spendReading);
+		String noRoom = ChatProcessor.noRoomReason(person, spendReading);
 		if (noRoom != null) {
 			return status(STATUS_REJECTED).setReason(noRoom);
 		}
@@ -1093,21 +1389,21 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	}
 
 	/**
-	 * Sends a message into the chat the conversation has just been switched to.
+	 * Sends a message into the given conversation.
 	 *
 	 * @param spendReading
 	 *        The reading of the account's spend the send's checks share, see
 	 *        {@link RunLimits#spendReading}.
 	 */
-	private ChatSendReply sendInto(TaskProgressTracker tracker, Person person, String sessionId,
+	private ChatSendReply sendInto(ConversationRuntime runtime, Person person, String sessionId,
 			String message, List<ChatAttachments.Entry> attached, ApprovalMode shown, Map<String, Object> args,
 			Integer fromTurn, RunLimits.SpendReading spendReading) {
 		// The turn runs with the mode the switch shows at the send, whatever reached the server
 		// before: a switch still on its way must not make the turn ask while the browser answers by
 		// itself, or approve while the person sees the switch off.
 		if (shown != null) {
-			if (tracker.getApprovalMode() != shown) {
-				ApprovalChoice.applyToChat(tracker, person, sessionId, shown);
+			if (runtime.chatState(person).approvalMode() != shown) {
+				ApprovalChoice.applyToChat(frames(), person, sessionId, shown);
 			}
 			ApprovalChoice.save(shown);
 		}
@@ -1123,16 +1419,16 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (fromTurn != null) {
 			// Before the turns are dropped: an edit refused afterwards would have removed what the
 			// user still has and given them nothing in its place.
-			String noRoom = ChatProcessor.noRoomReason(tracker, spendReading);
+			String noRoom = ChatProcessor.noRoomReason(person, spendReading);
 			if (noRoom != null) {
 				return status(STATUS_REJECTED).setReason(noRoom);
 			}
-			ChatState chat = tracker.getSessionManager().getActiveChatState();
+			ChatState chat = runtime.chatState(person);
 			removedTurns = removeTurnsFrom(chat, person, fromTurn.intValue()).turns();
 		}
-		tracker.setEffort(effort);
-		ChatProcessor.SendResult result = ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(),
-			userName(person), message, ChatAttachments.contentOf(attached), options, _binding.facts(),
+		runtime.chatState(person).setEffort(effort);
+		ChatProcessor.SendResult result = ChatProcessor.sendMessage(runtime, origin(person),
+			userName(person), message, ChatAttachments.contentOf(attached), options, _offers.facts(),
 			spendReading, fromTurn != null);
 		ChatSendReply reply = sendResult(result);
 		if (fromTurn != null) {
@@ -1177,12 +1473,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return status(refused);
 		}
 		TLObject session = ChatSessionIds.accessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE);
-		TaskProgressTracker tracker = _binding.tracker();
-		// Switches the conversation to the chat, as a send does: it starts a run, and a run is sent
-		// into the chat the conversation shows. The regenerate button sits under an answer of the chat
-		// on screen, so this is the chat it shows already.
-		tracker.adoptActiveSessionId(sessionId, person);
-		if (tracker.hasActiveProcessingState()) {
+		ConversationRuntime runtime = ConversationRuntimes.of(sessionId);
+		if (runtime.isBusy()) {
 			return status(STATUS_BUSY);
 		}
 		String effort = blankToNull(stringArg(args, ARG_EFFORT));
@@ -1198,12 +1490,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return refused(refusal);
 		}
 		// One reading of the account's spend for the pre-check here, the send's and the run's (#835).
-		RunLimits.SpendReading spendReading = RunLimits.spendReading(tracker.getSessionOwner());
-		String noRoom = ChatProcessor.noRoomReason(tracker, spendReading);
+		RunLimits.SpendReading spendReading = RunLimits.spendReading(person);
+		String noRoom = ChatProcessor.noRoomReason(person, spendReading);
 		if (noRoom != null) {
 			return status(STATUS_REJECTED).setReason(noRoom);
 		}
-		ChatState chat = tracker.getSessionManager().getActiveChatState();
+		ChatState chat = runtime.chatState(person);
 		int turnCount = chat.log().turnCount();
 		if (turnCount == 0) {
 			return status(STATUS_ERROR);
@@ -1212,9 +1504,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (removed.text().isEmpty()) {
 			return status(STATUS_ERROR);
 		}
-		tracker.setEffort(effort);
-		ChatProcessor.SendResult result = ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(),
-			userName(person), removed.text(), List.of(), options, _binding.facts(), spendReading,
+		chat.setEffort(effort);
+		ChatProcessor.SendResult result = ChatProcessor.sendMessage(runtime, origin(person),
+			userName(person), removed.text(), List.of(), options, _offers.facts(), spendReading,
 			removed.edited());
 		return sendResult(result)
 			.setRemovedTurns(Integer.valueOf(removed.turns()))
@@ -1236,7 +1528,10 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (id == null || person == null || changeRefusal(sessionId, person) != null) {
 			return;
 		}
-		_binding.attachments(sessionId).remove(id);
+		ConversationRuntime runtime = runtimeFor(sessionId);
+		if (runtime != null) {
+			runtime.attachments(person).remove(id);
+		}
 	}
 
 	/**
@@ -1352,8 +1647,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		Person person = actingPerson();
 		String sessionId = blankToNull(stringArg(args, ARG_SESSION_ID));
 		boolean cancelled = person != null
-			&& writeRefusal(sessionId == null ? _binding.tracker().getActiveSessionId() : sessionId, person) == null
-			&& AccountRuns.cancel(_binding.tracker(), person, sessionId);
+			&& writeRefusal(sessionId == null ? shownSessionId() : sessionId, person) == null
+			&& AccountRuns.cancel(_runtime, person, sessionId);
 		return CancelReply.create().setCancelled(cancelled);
 	}
 
@@ -1386,7 +1681,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			if (refused != null) {
 				return statusReply(refused);
 			}
-			ApprovalChoice.applyToChat(_binding.tracker(), person, sessionId, mode);
+			ApprovalChoice.applyToChat(frames(), person, sessionId, mode);
 		}
 		ApprovalChoice.save(mode);
 		return statusReply(STATUS_OK);
@@ -1445,12 +1740,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (person == null) {
 			return statusReply(STATUS_FORBIDDEN);
 		}
-		String refused = writeRefusal(_binding.tracker().getActiveSessionId(), person);
+		String refused = writeRefusal(shownSessionId(), person);
 		if (refused != null) {
 			return statusReply(refused);
 		}
 		try {
-			PromptImprovementProcessor.start(_binding.tracker(), stringArg(args, ARG_REQUEST_ID),
+			PromptImprovementProcessor.start(_improvements, stringArg(args, ARG_REQUEST_ID),
 				stringArg(args, ARG_DRAFT), TLContextManager.getSubSession(),
 				result -> sendTransientStateAsync(STATE_PROMPT_IMPROVED, PromptImprovedEvent.create()
 					.setRequestId(result.requestId())
@@ -1480,7 +1775,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	})
 	public CancelReply cancelPromptImprovement(Map<String, Object> args) {
 		String requestId = blankToNull(stringArg(args, ARG_REQUEST_ID));
-		boolean cancelled = requestId != null && _binding.tracker().cancelPromptImprovement(requestId);
+		boolean cancelled = requestId != null && _improvements.cancel(requestId);
 		return CancelReply.create().setCancelled(cancelled);
 	}
 
@@ -1499,7 +1794,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (!isWritable(subagentChat(args))) {
 			return SubagentMessageReply.create().setStatus(AccountRuns.SubagentMessageStatus.UNKNOWN.code());
 		}
-		AccountRuns.SubagentMessage answer = AccountRuns.messageSubagent(_binding.tracker(), actingPerson(),
+		AccountRuns.SubagentMessage answer = AccountRuns.messageSubagent(_runtime, actingPerson(),
 			stringArg(args, ARG_SESSION_ID), stringArg(args, ARG_SUBAGENT_ID),
 			stringArg(args, ARG_PARENT_TOOL_CALL_ID), stringArg(args, ARG_TEXT));
 		return SubagentMessageReply.create().setStatus(answer.status().code()).setMessageId(answer.messageId());
@@ -1516,7 +1811,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			description = "The lead's tool call that started it.")
 	})
 	public CancelReply cancelSubagent(Map<String, Object> args) {
-		boolean cancelled = isWritable(subagentChat(args)) && AccountRuns.cancelSubagent(_binding.tracker(), actingPerson(),
+		boolean cancelled = isWritable(subagentChat(args)) && AccountRuns.cancelSubagent(_runtime, actingPerson(),
 			stringArg(args, ARG_SESSION_ID), stringArg(args, ARG_SUBAGENT_ID),
 			stringArg(args, ARG_PARENT_TOOL_CALL_ID));
 		return CancelReply.create().setCancelled(cancelled);
@@ -1527,13 +1822,13 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 *
 	 * <p>
 	 * The files are attached in the chat session the form part {@link #UPLOAD_SESSION_PART} names -
-	 * in the conversation the next send creates when it names none - and only when the account may
+	 * in the new conversation the control shows when it names none - and only when the account may
 	 * write that session, or begin that conversation ({@link #changeRefusal(String, Person)}). A file
 	 * the message cannot carry - of a type, a size or one file more than the {@link AttachmentPolicy}
 	 * of that chat's answerer allows, see {@link #attachmentPolicy(String, Person)} - is not
 	 * attached; the {@link AttachmentUploadReply} says why, one sentence per file. The files attached
-	 * are in this control's state ({@link #STATE_DRAFT_ATTACHMENTS}), and in that of every other
-	 * displayed chat control of the conversation.
+	 * are in the snapshot of every chat control of the account showing the conversation, and a
+	 * {@link ConversationFrames#DRAFT} frame tells them.
 	 * </p>
 	 */
 	@Override
@@ -1543,7 +1838,11 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (person == null || changeRefusal(sessionId, person) != null) {
 			return null;
 		}
-		ChatAttachments attachments = _binding.attachments(sessionId);
+		ConversationRuntime runtime = runtimeFor(sessionId);
+		if (runtime == null) {
+			return null;
+		}
+		ChatAttachments attachments = runtime.attachments(person);
 		AttachmentPolicy policy = attachmentPolicy(sessionId, person);
 		List<String> refused = new ArrayList<>();
 		for (jakarta.servlet.http.Part part : parts) {
@@ -1598,7 +1897,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	private AttachmentPolicy attachmentPolicy(String sessionId, Person person) {
 		BackendFeatures features = sessionId == null
-			? newChatFeatures(_binding.subject(), _binding.subjectFactory())
+			? newChatFeatures(_offers.subject(), _offers.subjectFactory())
 			: featuresOf(ChatTranscripts.backendOf(
 				ChatSessionIds.accessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE)));
 		return ConversationBackendService.attachmentPolicy(features);
@@ -1754,16 +2053,16 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (DATA_ARCHIVED_PAGE.equals(parts[0]) && ids.length == 1) {
 			return archivedPage(person, ids[0]);
 		}
-		TaskProgressTracker tracker = _binding.tracker();
+		ConversationRuntime runtime = _runtime;
 		if (DATA_RUN_STATE.equals(parts[0]) && ids.length == 1) {
-			return runState(tracker, person, ids[0]);
+			return runState(runtime, person, ids[0]);
 		}
 		ChatSessionDetailResponse data;
 		try {
 			if (DATA_SESSION.equals(parts[0]) && ids.length == 1) {
-				data = ChatTranscripts.sessionDetail(tracker, person, ids[0]);
+				data = ChatTranscripts.sessionDetail(runtime, person, ids[0]);
 			} else if (DATA_SUBAGENT.equals(parts[0]) && (ids.length == 1 || ids.length == 2)) {
-				data = ChatTranscripts.subagentTranscript(tracker, person, ids[0],
+				data = ChatTranscripts.subagentTranscript(runtime, person, ids[0],
 					ids.length == 2 ? ids[1] : null);
 			} else {
 				data = null;
@@ -1780,16 +2079,16 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	}
 
 	/**
-	 * The run state of the chat with the given id, when it is the one the window shows; otherwise
+	 * The run state of the chat with the given id, when it is the one the control shows; otherwise
 	 * <code>null</code>, which is also the answer for a chat the account may not read.
 	 */
-	private static BinaryData runState(TaskProgressTracker tracker, Person person, String sessionId) {
-		if (!sessionId.equals(tracker.getActiveSessionId())
+	private static BinaryData runState(ConversationRuntime runtime, Person person, String sessionId) {
+		if (runtime == null || !sessionId.equals(runtime.sessionId())
 			|| ChatSessionIds.accessibleSession(sessionId, person, SimpleBoundCommandGroup.READ) == null) {
 			return null;
 		}
 		return BinaryDataFactory.createBinaryData(
-			DtoMapper.toJson(RunStateFrame.of(tracker, person)).getBytes(StandardCharsets.UTF_8),
+			DtoMapper.toJson(RunStateFrame.of(runtime, person)).getBytes(StandardCharsets.UTF_8),
 			CONTENT_TYPE_JSON);
 	}
 
@@ -1909,10 +2208,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/**
 	 * The new conversation the first message is sent into, a {@link TLObject#tTransient() transient}
-	 * {@code tl.ai.execution:AgentSession}; <code>null</code> when this control shows none.
+	 * {@code tl.ai.execution:AgentSession} on the {@code input} channel; <code>null</code> when this
+	 * control shows none.
 	 */
 	protected TLObject draft() {
-		return null;
+		TLObject session = shownSession();
+		return session != null && session.tTransient() ? session : null;
 	}
 
 	/**
@@ -1925,11 +2226,11 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/**
 	 * What a conversation begun now is about: the subject of the {@link #draft() draft}, else what the
-	 * chat offers as its {@link ChatViewBinding#subject() subject}; <code>null</code> for nothing.
+	 * control offers as its {@link ChatWindowOffers#subject() subject}; <code>null</code> for nothing.
 	 */
 	private TLObject newSubject() {
 		TLObject ofDraft = subjectOf(draft());
-		return ofDraft == null ? _binding.subject() : ofDraft;
+		return ofDraft == null ? _offers.subject() : ofDraft;
 	}
 
 	/**
@@ -2021,7 +2322,30 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	/** The chat a subagent command names: the named one, or the one this window shows. */
 	private String subagentChat(Map<String, Object> args) {
 		String named = blankToNull(stringArg(args, ARG_SESSION_ID));
-		return named != null ? named : _binding.tracker().getActiveSessionId();
+		return named != null ? named : shownSessionId();
+	}
+
+	/** The id of the stored conversation the control shows, <code>null</code> for none. */
+	private String shownSessionId() {
+		ConversationRuntime runtime = _runtime;
+		return runtime == null ? null : runtime.sessionId();
+	}
+
+	/**
+	 * The runtime a command about the given chat acts on: the named chat's, else the one of the new
+	 * conversation the control shows; <code>null</code> when it shows none.
+	 */
+	private ConversationRuntime runtimeFor(String sessionId) {
+		if (sessionId != null) {
+			return ConversationRuntimes.of(sessionId);
+		}
+		ConversationRuntime runtime = _runtime;
+		return runtime != null && runtime.sessionId() == null ? runtime : null;
+	}
+
+	/** Where a run started by a command of this control comes from. */
+	private static RunOrigin origin(Person person) {
+		return RunOrigin.window(TLContextManager.getSubSession(), person);
 	}
 
 	/** The chat of the run of the given account that waits for the given request, if any. */

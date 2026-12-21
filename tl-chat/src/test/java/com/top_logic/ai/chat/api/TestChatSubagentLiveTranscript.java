@@ -18,13 +18,11 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
-import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
-import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -39,7 +37,6 @@ import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
-import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -65,8 +62,8 @@ public class TestChatSubagentLiveTranscript extends BasicTestCase {
 
 	private SubagentJob _job;
 
-	/** The window of the chat whose lead started the subagent. */
-	private TaskProgressTracker _window;
+	/** The chat whose lead started the subagent. */
+	private ConversationRuntime _window;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -77,14 +74,11 @@ public class TestChatSubagentLiveTranscript extends BasicTestCase {
 			HistoryUtils.updateSessionRevision();
 		}
 
-		_window = new TaskProgressTracker();
-		assertTrue(_window.getSessionManager().switchSession(chatId(), lena));
-		TLSubSessionContext subSession = TLContextManager.getSubSession();
-		ChatSessionRegistry.register(subSession, null, _window);
+		_window = ConversationRuntimes.of(chatId());
 
 		// A child as the spawner leaves it while it works: running, its run id taken from the run's
 		// start, recording into its own log.
-		SubagentJobRegistry registry = _window.getActiveSubagentRegistry();
+		SubagentJobRegistry registry = _window.subagentRegistry(lena);
 		_job = registry.register("researcher", "find X", new CancellationToken());
 		_job.markRunning();
 		_job.setChildRunId(UUID.randomUUID().toString());

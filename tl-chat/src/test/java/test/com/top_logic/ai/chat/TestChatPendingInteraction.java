@@ -35,7 +35,8 @@ import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ChatWindowsInteractionListener;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ChatRuns;
+import com.top_logic.ai.chat.layout.ChatState;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.tool.api.CancellationToken;
@@ -69,11 +70,11 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * A run parks its thread on a future in the {@link UserInteractionStore} of one
- * {@link AIProcessingState}, and that state hangs on the {@link TaskProgressTracker} of one window.
- * Before #393 the answer looked the request up in the tracker of the window the
- * answer arrived from, so a second tab - or a reloaded page, which is a new window - could see the
- * pending request in its {@code run_state} frame but could not answer it: the answer was
- * logged as late and dropped, and the run stayed parked until its timeout.
+ * {@link AIProcessingState}. An answer that looked the request up among the runs of the window it
+ * arrived from would leave a second tab - or a reloaded page, which is a new window - seeing the
+ * pending request in its {@code run_state} frame without being able to answer it: the answer would
+ * be dropped, and the run would stay parked until its timeout. The request is therefore found among
+ * the runs of the account.
  * </p>
  *
  * <p>
@@ -136,7 +137,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		_run.setCurrentTaskId(_taskId);
 		_run.setSessionId(chatId());
 		_run.setUserInteractionStore(_store);
-		_windowA.tracker().addProcessingState(_taskId, _run);
+		ChatRuns.add(ConversationRuntimes.of(chatId()), _run);
 
 		_requestId = UUID.randomUUID().toString();
 		_store.registerApproval(new ApprovalRequest(_requestId, "createObject",
@@ -148,6 +149,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		PendingInteractionRegistry.unregister(_taskId);
+		ConversationRuntimes.of(chatId()).removeRun(_taskId);
 		for (Window window : _windows) {
 			window.close();
 		}
@@ -166,8 +168,8 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	 * A second tab of the same login answers what the first tab's run is waiting for.
 	 *
 	 * <p>
-	 * The bug of #393: window B has its own tracker with no run in it, so the lookup that started
-	 * from the tracker found no store and dropped the answer.
+	 * The bug of #393: a lookup that started from the window the answer arrived from found no store
+	 * and dropped the answer.
 	 * </p>
 	 */
 	public void testASecondWindowAnswers() throws Exception {
@@ -188,7 +190,6 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	 */
 	public void testAReloadedPageAnswers() throws Exception {
 		Window afterReload = newWindow(anna);
-		_windowA.tracker().removeProcessingState(_taskId);
 
 		assertEquals(ChatControl.STATUS_OK, respond(afterReload, anna, "REJECTED"));
 
@@ -237,28 +238,24 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	}
 
 	/**
-	 * "Approve for this session" is remembered in the run's own chat, not in the answering window.
+	 * "Approve for this session" is remembered in the run's own chat, whatever window answers.
 	 *
 	 * <p>
-	 * The set the chat's next runs are given is the one of the chat the run was sent in. Recording
-	 * the decision against the window that happened to answer would leave the chat asking about the
-	 * same tool again.
+	 * The set the chat's next runs are given is the one of the chat the run was sent in, which every
+	 * window showing the chat shares.
 	 * </p>
 	 */
 	public void testSessionApprovalIsRememberedInTheRunsChat() throws Exception {
 		// What a send gives its run: the state of the chat the window showed.
 		HistoryUtils.updateSessionRevision();
-		assertTrue(_windowA.tracker().setActiveSessionId(chatId(), anna));
-		_run.setChatState(_windowA.tracker().activeChat());
+		_run.setChatState(chat());
 		Window windowB = newWindow(anna);
 		Map<String, Object> arguments = answering(_requestId, "APPROVED_FOR_SESSION");
 
 		assertEquals(ChatControl.STATUS_OK, status(windowB.command(anna, ChatControl.CMD_RESPOND, arguments)));
 
 		assertTrue("The run's own chat holds the set its next runs are given.",
-			_windowA.tracker().activeChat().approvedTools().contains("createObject"));
-		assertFalse("The answering window's set is not what the run consults.",
-			windowB.tracker().activeChat().approvedTools().contains("createObject"));
+			chat().approvedTools().contains("createObject"));
 	}
 
 	/** The answer of the chat window reaches the run with the way it came. */
@@ -341,7 +338,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		assertFalse("The second answer must not count.", race.secondAnswered());
 		assertEquals("REJECTED", answer().response());
 		assertFalse("The loser's approval for this chat must not take effect.",
-			_windowA.tracker().activeChat().approvedTools().contains("createObject"));
+			chat().approvedTools().contains("createObject"));
 		assertEquals("The request ended once.", 1, race.ends());
 	}
 
@@ -351,7 +348,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 		assertFalse(race.secondAnswered());
 		assertEquals("APPROVED_FOR_SESSION", answer().response());
-		assertTrue(_windowA.tracker().activeChat().approvedTools().contains("createObject"));
+		assertTrue(chat().approvedTools().contains("createObject"));
 		assertEquals(1, race.ends());
 	}
 
@@ -394,8 +391,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	/** Answers the run's approval with the first response, and with the second while the first ends it. */
 	private Racing race(String first, String second) throws Exception {
 		HistoryUtils.updateSessionRevision();
-		assertTrue(_windowA.tracker().setActiveSessionId(chatId(), anna));
-		_run.setChatState(_windowA.tracker().activeChat());
+		_run.setChatState(chat());
 		Racing racing = new Racing(second);
 		_store.addListener(racing);
 
@@ -408,8 +404,8 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	 * and a window opened after the approval was asked.
 	 */
 	public void testEveryWindowIsToldOfAnAnswer() throws Exception {
-		Watching watching = watch(new TaskProgressTracker(), anna);
-		Watching runsOwnWindow = watch(_windowA.tracker(), anna);
+		Watching watching = watch(anna);
+		Watching runsOwnWindow = watch(anna);
 		try {
 			assertEquals(ChatControl.STATUS_OK, respond(newWindow(anna), anna, "APPROVED_FOR_SESSION"));
 
@@ -423,8 +419,8 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 	/** Every window of the account showing the chat is told that nobody answered the approval in time. */
 	public void testEveryWindowIsToldOfATimeout() throws Exception {
-		Watching watching = watch(new TaskProgressTracker(), anna);
-		Watching runsOwnWindow = watch(_windowA.tracker(), anna);
+		Watching watching = watch(anna);
+		Watching runsOwnWindow = watch(anna);
 		try {
 			assertEquals(InteractionState.TIMED_OUT, _store.await(_requestId, Duration.ofMillis(1)).state());
 
@@ -438,8 +434,8 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 	/** Every window of the account showing the chat is told that the run was stopped while the approval was open. */
 	public void testEveryWindowIsToldOfAStop() throws Exception {
-		Watching watching = watch(new TaskProgressTracker(), anna);
-		Watching runsOwnWindow = watch(_windowA.tracker(), anna);
+		Watching watching = watch(anna);
+		Watching runsOwnWindow = watch(anna);
 		try {
 			assertEquals(InteractionState.CANCELLED, stopped(_store, _requestId).state());
 
@@ -453,8 +449,8 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 	/** Every window is told how a question ended, but not what the answer was. */
 	public void testEveryWindowIsToldTheEndOfAQuestion() throws Exception {
-		Watching watching = watch(new TaskProgressTracker(), anna);
-		Watching runsOwnWindow = watch(_windowA.tracker(), anna);
+		Watching watching = watch(anna);
+		Watching runsOwnWindow = watch(anna);
 		try {
 			String answered = _store.createRequest("Which region?", "Clarify", "text", List.of(), false).getId();
 			String late = _store.createRequest("Which year?", "Clarify", "text", List.of(), false).getId();
@@ -487,7 +483,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 			PendingInteractionRegistry.subagentListener(anna, ConversationRuntimes.of(chatId()), chatId());
 		windowA.started(job);
 		windowB.started(job);
-		Watching watching = watch(new TaskProgressTracker(), anna);
+		Watching watching = watch(anna);
 		try {
 			UserInteractionRequest question =
 				job.interactionStore().createRequest("Which region?", "Clarify", "text", List.of(), false);
@@ -509,8 +505,9 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 	/** Another account's window is not told what this account answered. */
 	public void testAnotherAccountsWindowIsNotTold() throws Exception {
-		// Ben may not read the chat: his window cannot show it.
-		Watching bens = watch(new TaskProgressTracker(), ben, null);
+		// A chat UI of Ben among the observers of the chat: what a run asks is told only to the
+		// account that answers it.
+		Watching bens = watch(ben);
 		try {
 			assertEquals(ChatControl.STATUS_OK, respond(newWindow(anna), anna, "APPROVED"));
 
@@ -635,41 +632,32 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		assertEquals(expected, PendingInteractionRegistry.subagentCount());
 	}
 
-	/** Registers a recording chat UI of the given account for the given window. */
-	static Watching watch(TaskProgressTracker window, Person account) {
-		return watch(window, account, chatId());
+	/** Registers a recording chat UI of the given account observing Anna's chat. */
+	static Watching watch(Person account) {
+		return watch(account, chatId());
 	}
 
-	/**
-	 * A chat UI of the given window showing the given chat, which the windows showing the chat are
-	 * told of what its runs ask; <code>null</code> leaves the window showing what it shows.
-	 */
-	static Watching watch(TaskProgressTracker window, Person account, String chat) {
-		if (chat != null && !chat.equals(window.getActiveSessionId())) {
-			assertTrue(window.setActiveSessionId(chat, account));
-		}
-		Watching watching = new Watching(window, account);
-		Observers.register(watching);
+	/** Registers a recording chat UI of the given account observing the given chat. */
+	static Watching watch(Person account, String chat) {
+		Watching watching = new Watching(account);
+		Observers.register(ConversationRuntimes.of(chat), watching);
 		return watching;
+	}
+
+	/** The state of Anna's chat, which every window showing it shares. */
+	private static ChatState chat() {
+		return ConversationRuntimes.of(chatId()).chatState(anna);
 	}
 
 	/** A chat UI that records nothing but which requests it was told ended, and how. */
 	static final class Watching implements ChatEventHandler, AutoCloseable {
 
-		private final TaskProgressTracker _window;
-
 		private final Person _account;
 
 		private final List<String> _resolved = new ArrayList<>();
 
-		Watching(TaskProgressTracker window, Person account) {
-			_window = window;
+		Watching(Person account) {
 			_account = account;
-		}
-
-		@Override
-		public TaskProgressTracker getTracker() {
-			return _window;
 		}
 
 		@Override
@@ -736,7 +724,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 	/**
 	 * A fresh window of the given account, as a second tab or a reloaded page brings one: a
-	 * conversation with a tracker of its own, with no run in it.
+	 * conversation control of its own.
 	 */
 	private Window newWindow(Person account) throws Exception {
 		Window window = new Window(account, "respond-" + getName() + "-" + _windows.size());

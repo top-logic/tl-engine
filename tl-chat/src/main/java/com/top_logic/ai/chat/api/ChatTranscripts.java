@@ -29,7 +29,8 @@ import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ChatState;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.basic.Logger;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -121,19 +122,19 @@ public final class ChatTranscripts {
 	 *
 	 * <p>
 	 * The ratings are read from the chat's recorded turns. The effort and the approval mode come
-	 * from the chat as the window holds it, and are therefore given only for the chat the window has
-	 * open: the chat is opened first (a command of the chat controls), and read afterwards.
+	 * from the chat as it is held in memory, and are therefore given only for the chat the caller
+	 * shows.
 	 * </p>
 	 *
-	 * @param tracker
-	 *        The window's conversation that reads the chat.
+	 * @param shown
+	 *        The conversation the caller shows, <code>null</code> for none.
 	 * @param person
 	 *        The acting account.
 	 * @param sessionId
 	 *        The chat.
 	 * @return The chat, or <code>null</code> when there is no chat of that id the account may read.
 	 */
-	public static ChatSessionDetailResponse sessionDetail(TaskProgressTracker tracker, Person person,
+	public static ChatSessionDetailResponse sessionDetail(ConversationRuntime shown, Person person,
 			String sessionId) throws IOException {
 		TLObject session = ChatHistoryService.findAccessibleSession(sessionId, person, SimpleBoundCommandGroup.READ);
 		if (session == null) {
@@ -145,8 +146,8 @@ public final class ChatTranscripts {
 			.setId(sessionId)
 			.setTitle(ChatHistoryService.getTitle(session))
 			.setFeatures(featuresDto(backend));
-		boolean open = tracker != null && sessionId.equals(tracker.getActiveSessionId());
-		boolean ownRun = open && tracker.hasActiveProcessingStateFor(sessionId);
+		boolean open = shown != null && sessionId.equals(shown.sessionId());
+		boolean ownRun = open && shown.isBusy();
 
 		ChatProcessor.AIProcessingState running = RunStateFrame.runInFlight(sessionId);
 		String messagesJson = null;
@@ -158,7 +159,7 @@ public final class ChatTranscripts {
 		}
 		if (messagesJson == null && open) {
 			// The live log of the open chat, which every window showing it shares with its runs.
-			ConversationLog convLog = tracker.getSessionManager().getOrCreateConversationLog();
+			ConversationLog convLog = shown.chatState(person).log();
 			if (convLog.turnCount() > 0) {
 				messagesJson = ConversationLogSerializer.toJson(convLog);
 			}
@@ -190,29 +191,30 @@ public final class ChatTranscripts {
 			response.addFeedback(entry);
 		}
 		if (open) {
-			String effort = tracker.getEffort();
+			ChatState chat = shown.chatState(person);
+			String effort = chat.effort();
 			if (effort != null) {
 				response.setLastEffort(effort);
 			}
-			response.setApprovalMode(tracker.getApprovalMode().name());
+			response.setApprovalMode(chat.approvalMode().name());
 		}
 		return response;
 	}
 
 	/**
 	 * The transcript of one background subagent's child run, as a {@code turnsJson} array in the
-	 * same shape {@link #sessionDetail(TaskProgressTracker, Person, String)} answers with: its live
+	 * same shape {@link #sessionDetail(ConversationRuntime, Person, String)} answers with: its live
 	 * log while it works, its recorded execution once it has ended.
 	 *
 	 * <p>
-	 * The subagent is looked up in the open chat's {@link SubagentJobRegistry}. A subagent the window
+	 * The subagent is looked up in the {@link SubagentJobRegistry} of the shown chat. A subagent it
 	 * holds no job for any more - one of an earlier server life, or of a chat the window no longer
 	 * holds - is found by the run its recorded part names. That run is checked to belong to a chat of
 	 * the account, so naming one gains nothing.
 	 * </p>
 	 *
-	 * @param tracker
-	 *        The window's conversation that reads the transcript.
+	 * @param shown
+	 *        The conversation the caller shows, <code>null</code> for none.
 	 * @param person
 	 *        The acting account.
 	 * @param subagentId
@@ -222,12 +224,12 @@ public final class ChatTranscripts {
 	 * @return The transcript, or <code>null</code> when there is no such subagent, or no such run in a
 	 *         chat the account may read.
 	 */
-	public static ChatSessionDetailResponse subagentTranscript(TaskProgressTracker tracker, Person person,
+	public static ChatSessionDetailResponse subagentTranscript(ConversationRuntime shown, Person person,
 			String subagentId, String runId) throws IOException {
 		if (person == null) {
 			return null;
 		}
-		SubagentJobRegistry registry = tracker == null ? null : tracker.getActiveSubagentRegistry();
+		SubagentJobRegistry registry = shown == null ? null : shown.subagentRegistry(null);
 		SubagentJob job = registry == null || subagentId == null ? null : registry.get(subagentId);
 		String childRun = job != null ? job.childRunId() : runId;
 		if (childRun == null || childRun.isEmpty()) {

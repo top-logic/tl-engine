@@ -57,12 +57,9 @@ public class TestSubagentWakerAfterReload extends BasicTestCase {
 
 	/** The runtime of the chat was let go; showing the chat again listens to its subagents again. */
 	public void testAChatLoadedAgainStillWakesItsLead() {
-		TaskProgressTracker window = new TaskProgressTracker();
-		ChatSessionManager chats = window.getSessionManager();
 		String chat = CHATS.get(0);
-		assertTrue(chats.switchSession(chat, owner));
-		SubagentJobRegistry registry = window.getActiveSubagentRegistry();
 		ConversationRuntime before = ConversationRuntimes.of(chat);
+		SubagentJobRegistry registry = before.subagentRegistry(owner);
 		assertNotNull("Using the registry attaches the waker.", before.subagentWaker());
 
 		// Idle runtimes beyond the limit go, the least recently used first.
@@ -72,22 +69,21 @@ public class TestSubagentWakerAfterReload extends BasicTestCase {
 		assertNull("The idle runtime was let go.", ConversationRuntimes.find(chat));
 		assertNull("It no longer listens.", before.subagentWaker());
 
-		assertTrue(chats.switchSession(CHATS.get(1), owner));
-		assertTrue(chats.switchSession(chat, owner));
-
+		// What a chat control does when it begins to show the chat.
 		ConversationRuntime again = ConversationRuntimes.of(chat);
+		again.existingSubagentRegistry(owner);
 		assertNotSame(before, again);
 		assertNotNull("The chat listens to its subagents before anything else asks for them.",
 			again.subagentWaker());
-		assertSame(registry, window.getActiveSubagentRegistry());
+		assertSame(registry, again.subagentRegistry(owner));
 	}
 
 	/** A chat that never started a subagent gets no registry by being opened. */
 	public void testOpeningAChatCreatesNoRegistry() {
-		TaskProgressTracker window = new TaskProgressTracker();
 		String chat = CHATS.get(1);
 
-		assertTrue(window.getSessionManager().switchSession(chat, owner));
+		// What a chat control does when it begins to show the chat.
+		assertNull(ConversationRuntimes.of(chat).existingSubagentRegistry(owner));
 
 		assertNull(ConversationRuntimes.of(chat).subagentWaker());
 	}

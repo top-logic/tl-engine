@@ -17,9 +17,9 @@ import java.util.function.Supplier;
 
 import com.top_logic.ai.chat.api.ChatCapabilities;
 import com.top_logic.ai.chat.api.ChatTranscripts;
+import com.top_logic.ai.chat.api.ConversationFrames;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.api.messages.ChatCapabilitiesResponse;
 import com.top_logic.ai.chat.view.ChatConversationElement.Actions;
 import com.top_logic.ai.chat.view.ChatConversationElement.AgentCommand;
@@ -60,17 +60,17 @@ import com.top_logic.layout.view.security.SecuredObject;
 import com.top_logic.layout.view.security.UnitAccess;
 import com.top_logic.layout.view.security.UnitAccess.Display;
 import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.model.TLObject;
+import com.top_logic.util.TLContextManager;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
-import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.security.ReadFilter;
@@ -80,16 +80,16 @@ import com.top_logic.util.TLContext;
  * React control for {@code <chat-conversation/>}.
  *
  * <p>
- * Binds the window once through {@link ChatViewBinding}. The {@code input} channel selects the open
- * session, mapped by {@link ChatSessionIds}, and nothing else does: the chat that is active in the
- * window's {@link TaskProgressTracker} is what its runs and commands refer to, not what this control
- * shows. An optional {@code busy} channel is written from the browser while the agent works. Prompt
- * improvement is a composer concern: this control names the agent on the shared tracker.
+ * The {@code input} channel holds the open session, mapped by {@link ChatSessionIds}, and nothing
+ * else does: the commands and runs of this control refer to it, a first send writes the chat it
+ * creates onto it, and deleting the chat shown writes a new conversation there. An optional
+ * {@code busy} channel is written from the browser while the agent works. Prompt improvement is a
+ * composer concern: this control names its agent.
  * </p>
  *
  * <p>
  * The four turn settings - {@code agent}, {@code model}, {@code effort}, {@code mcp-servers} - are
- * two-way the same way {@code input} is: the browser reports what the user picked with one
+ * two-way: the browser reports what the user picked with one
  * {@code publishTurnSettings} command and this control writes it onto the channels, while a write
  * from outside is pushed into the control state for the composer to follow. A value the acting
  * account may not be given is refused by {@link ChatTurnChannels} and the composer's own value is
@@ -98,21 +98,21 @@ import com.top_logic.util.TLContext;
  *
  * <p>
  * The {@code present} option goes the other way: the channels it names are registered on the
- * binding, which is what makes them reachable from an agent run in this window
+ * {@link ChatWindowOffers} of this control, which is what makes them reachable from an agent run in this window
  * ({@link com.top_logic.ai.chat.tools.ChatPresentTool}). Deny by default, and registered only while
  * this control is displayed.
  * </p>
  *
  * <p>
- * The {@code agent-commands} are offered on the binding the same way, as {@link PageCommand}s built
+ * The {@code agent-commands} are offered on the {@link ChatWindowOffers} the same way, as {@link PageCommand}s built
  * in this control's view context, which is what lets an agent run in this window run them
  * ({@link com.top_logic.ai.chat.tools.ChatCommandTool}).
  * </p>
  *
  * <p>
- * The {@code draft} channel carries the composer's unsent text the same way, debounced in the
- * browser; {@code reference} is read-only and turns a written model object into one atomic reference
- * token in that draft.
+ * The composer's unsent text belongs to the conversation and the account (see {@link ChatControl});
+ * {@code reference} and {@code quote} are read-only and turn a written model object or passage into
+ * one atomic reference token in that text.
  * </p>
  */
 public class ChatConversationControl extends ChatControl {
@@ -129,8 +129,7 @@ public class ChatConversationControl extends ChatControl {
 	 * refuses it. The browser then shows no input line and no action that changes the conversation.
 	 * A new conversation, which has no session yet, is read-only when the function refuses to begin
 	 * one about the object in the element's {@link ChatConversationElement.Config#getSubject()
-	 * subject} channel; it is decided again when the channel changes. The state names the
-	 * conversation of {@link SessionSelection#SELECTED}.
+	 * subject} channel; it is decided again when the channel changes.
 	 */
 	public static final String STATE_READ_ONLY = "readOnly";
 
@@ -144,16 +143,10 @@ public class ChatConversationControl extends ChatControl {
 	public static final String STATE_SUBJECT_FEATURES = "subjectFeatures";
 
 	/**
-	 * Command by which the browser reports the conversation it shows, see
-	 * {@link #publishSession(Map)}. Takes {@link #ARG_PUBLISHED_ID}.
+	 * State key: whether the {@code input} channel holds no conversation at all, not even a new one,
+	 * so that there is nothing to write a message into.
 	 */
-	public static final String CMD_PUBLISH_SESSION = "publishSession";
-
-	/** Argument of {@link #CMD_PUBLISH_SESSION}: the id of the conversation, empty for a fresh one. */
-	public static final String ARG_PUBLISHED_ID = "id";
-
-	/** The {@link Config#getInput() input} channel, and what the browser is told of it. */
-	private final SessionSelection _selection;
+	public static final String STATE_NONE_CHOSEN = "noneChosen";
 
 	private final ViewChannel _busyChannel;
 
@@ -188,8 +181,6 @@ public class ChatConversationControl extends ChatControl {
 	private final ViewChannel _effortChannel;
 
 	private final ViewChannel _mcpChannel;
-
-	private final ViewChannel _draftChannel;
 
 	private final boolean[] _applyingFromChannel = { false };
 
@@ -321,16 +312,16 @@ public class ChatConversationControl extends ChatControl {
 	 */
 	public ChatConversationControl(ViewContext context, Config config, List<ViewCommand> agentCommands,
 			HeaderCommands headerCommands, List<UnitAccess> promptAccess, ChatConversationElement.Functions functions) {
-		// The element's own chat-id when it has one, otherwise the enclosing <chat>'s, otherwise
-		// "default".
+		// The conversation is the session on the element's input channel.
 		super(context, blankToDefault(config.getReactElement(), "TLChatConversation"),
-			ChatScope.resolve(context, config.getChatId()), "chat-conversation");
+			context.resolveChannel(config.getInput()));
 		setCssClass(config.getCssClass());
 
 		String configuredImprover = blankToNull(config.getPromptImproverAgent());
-		binding().tracker().setPromptImproverAgentName(configuredImprover);
-		// Whether this conversation is the one a <chat-dock/> frames. A dock stands down while a
-		// conversation of its chat is on the page, and its own must not be what triggers that.
+		improvements().setAgentName(configuredImprover);
+		// Whether this conversation is the one a <chat-dock/> frames. A dock stands down while its
+		// conversation is shown outside of it in the window, and its own must not be what triggers
+		// that.
 		_dock = ChatDockScope.of(context);
 		putState("insideDock", Boolean.valueOf(_dock != null));
 		// What it offers the agent follows whether it is displayed and, in a dock, whether the dock
@@ -395,15 +386,10 @@ public class ChatConversationControl extends ChatControl {
 		putState("tracePicker", Boolean.valueOf(controls.getTracePicker()));
 
 		// The open conversation is what the channel holds.
-		ViewChannel input = context.resolveChannel(config.getInput());
+		ViewChannel input = input();
 		_writable = functions.writable();
 		_readOnly = TracedComputationObserver.bind(this, context, () -> isReadOnly(null), this::writeReadOnly);
-		_selection = new SessionSelection(input, this::putState, ChatConversationControl::currentPerson,
-			() -> ChatHistoryService.newDraft(currentPerson(), null), this::sessionSelected);
-		ViewChannel.ChannelListener listener = _selection.listener();
-		input.addListener(listener);
-		addCleanupAction(() -> input.removeListener(listener));
-		_selection.apply();
+		writeNoneChosen();
 
 		// The chats of the account, which the conversation's header and the App rail read their titles
 		// from: written with every render, and again whenever they change (#596).
@@ -423,21 +409,24 @@ public class ChatConversationControl extends ChatControl {
 		_subjectFactory = subjectFactory(config, functions.subjectFactory(), subjectChannel);
 		if (_subjectFactory != null) {
 			ChatSubjectFactory factory = _subjectFactory;
-			offerToAgent(() -> binding().offerSubjectFactory(factory),
-				() -> binding().withdrawSubjectFactory(factory));
+			offerToAgent(() -> offers().offerSubjectFactory(factory),
+				() -> offers().withdrawSubjectFactory(factory));
 		}
 		if (subjectChannel != null) {
 			ViewChannel subject = subjectChannel;
-			offerToAgent(() -> binding().offerSubject(subject), () -> binding().withdrawSubject(subject));
+			offerToAgent(() -> offers().offerSubject(subject), () -> offers().withdrawSubject(subject));
 			// Whether a new conversation may be begun is decided about the subject as well.
 			ViewChannel.ChannelListener featuresListener = (sender, oldValue, newValue) -> {
 				writeSubjectFeatures();
-				observeReadOnly(_selection.selected());
+				observeReadOnly(shownSession());
 			};
 			subject.addListener(featuresListener);
 			addCleanupAction(() -> subject.removeListener(featuresListener));
 		}
 		writeSubjectFeatures();
+		// Decided for the conversation on the channel as soon as the subject is known, not only at
+		// the first render.
+		observeReadOnly(shownSession());
 
 		ChannelRef busyRef = config.getBusy();
 		_busyChannel = busyRef == null ? null : context.resolveChannel(busyRef);
@@ -450,11 +439,9 @@ public class ChatConversationControl extends ChatControl {
 		allowPresenting(context, config.getPresent(), input);
 		offerAgentCommands(context, config.getAgentCommands(), agentCommands);
 
-		// The composer's unsent text, and the objects a host puts into it as reference tokens. Both
-		// follow the same rule as the turn settings: a *write* is what the composer follows.
-		_draftChannel = followTurnChannel(context, config.getDraft(), this::applyDraftFromChannel);
-		// Read-only: a token the composer holds is part of the draft the channel above already
-		// carries, so nothing is ever written back and the channel itself is not kept.
+		// The objects a host puts into the composer as reference tokens follow the same rule as the
+		// turn settings: a *write* is what the composer follows. Read-only: a token the composer holds
+		// is part of its unsent text, so nothing is ever written back and the channel is not kept.
 		followTurnChannel(context, config.getReference(), this::applyReferenceFromChannel);
 		// The same, for a passage of an object rather than the object: read-only for the same reason.
 		followTurnChannel(context, config.getQuote(), this::applyQuoteFromChannel);
@@ -494,8 +481,8 @@ public class ChatConversationControl extends ChatControl {
 			String name = ref.getChannelName();
 			ViewChannel channel = context.resolveChannel(ref);
 			channels.add(channel);
-			offerToAgent(() -> binding().allowPresenting(name, channel),
-				() -> binding().denyPresenting(name, channel));
+			offerToAgent(() -> offers().allowPresenting(name, channel),
+				() -> offers().denyPresenting(name, channel));
 		}
 		ViewChannel.ChannelListener leave = (sender, oldValue, newValue) -> {
 			for (ViewChannel channel : channels) {
@@ -540,7 +527,7 @@ public class ChatConversationControl extends ChatControl {
 			}
 			PageCommand offered = new PageCommand(config.getName(), config.getDescription(),
 				config.getDeclaredParameters(), ViewCommandModel.forCommand(context, command, config), context);
-			offerToAgent(() -> binding().offerCommand(offered), () -> binding().withdrawCommand(offered));
+			offerToAgent(() -> offers().offerCommand(offered), () -> offers().withdrawCommand(offered));
 		}
 	}
 
@@ -574,10 +561,10 @@ public class ChatConversationControl extends ChatControl {
 	protected void onBeforeWrite() {
 		super.onBeforeWrite();
 		_sessions.write();
-		observeReadOnly(_selection.selected());
+		observeReadOnly(shownSession());
 		Person person = signedInPerson();
 		putState(STATE_CAPABILITIES, person == null ? ChatCapabilitiesResponse.create()
-			: ChatCapabilities.build(person, binding().tracker().getPromptImproverAgentName()));
+			: ChatCapabilities.build(person, improvements().getAgentName()));
 	}
 
 	/**
@@ -637,9 +624,27 @@ public class ChatConversationControl extends ChatControl {
 	/**
 	 * Follows the session the conversation shows from now on.
 	 */
-	private void sessionSelected(TLObject session) {
+	@Override
+	protected void conversationShown(TLObject session) {
+		writeNoneChosen();
 		observeReadOnly(session);
 		writeSubjectFeatures();
+	}
+
+	/**
+	 * Outside a dock, the observation says so, which makes a dock of the window that holds the same
+	 * conversation stand down.
+	 */
+	@Override
+	protected void configure(ConversationFrames frames) {
+		if (_dock == null) {
+			frames.shownOutsideDockIn(ReactWindowRegistry.windowSubSession(TLContextManager.getSubSession()));
+		}
+	}
+
+	/** Writes {@link #STATE_NONE_CHOSEN}. */
+	private void writeNoneChosen() {
+		putState(STATE_NONE_CHOSEN, Boolean.valueOf(shownSession() == null));
 	}
 
 	/**
@@ -647,7 +652,7 @@ public class ChatConversationControl extends ChatControl {
 	 * follows the values the decision reads from now on.
 	 *
 	 * @param session
-	 *        The session shown, see {@link SessionSelection#selected()}.
+	 *        The session shown, see {@link #shownSession()}.
 	 */
 	private void observeReadOnly(TLObject session) {
 		_readOnly.setComputation(() -> isReadOnly(session));
@@ -680,20 +685,7 @@ public class ChatConversationControl extends ChatControl {
 		if (ofDraft != null) {
 			return ofDraft;
 		}
-		return _subjectChannel == null ? null : ChatViewBinding.singleObject(_subjectChannel.get());
-	}
-
-	/**
-	 * {@inheritDoc}
-	 *
-	 * <p>
-	 * The new conversation the {@code input} channel holds.
-	 * </p>
-	 */
-	@Override
-	protected TLObject draft() {
-		TLObject session = _selection == null ? null : _selection.selected();
-		return session != null && session.tTransient() ? session : null;
+		return _subjectChannel == null ? null : singleObject(_subjectChannel.get());
 	}
 
 	@Override
@@ -735,15 +727,11 @@ public class ChatConversationControl extends ChatControl {
 	@Override
 	protected void onAttach() {
 		super.onAttach();
-		_selection.apply();
+		writeNoneChosen();
 		reapply(_agentChannel, this::applyAgentFromChannel);
 		reapply(_modelChannel, this::applyModelFromChannel);
 		reapply(_effortChannel, this::applyEffortFromChannel);
 		reapply(_mcpChannel, this::applyServersFromChannel);
-		// Deliberately re-applied: a host may have written the draft while this element was on
-		// another page of the shell and its browser component was gone. The composer's own text is
-		// what stands on the channel by then, so re-applying it is otherwise a no-op.
-		reapply(_draftChannel, this::applyDraftFromChannel);
 	}
 
 	private static void reapply(ViewChannel channel, Consumer<Object> apply) {
@@ -766,35 +754,6 @@ public class ChatConversationControl extends ChatControl {
 			return;
 		}
 		_busyChannel.set(Boolean.valueOf(truthy(args == null ? null : args.get("busy"))));
-	}
-
-	/**
-	 * Publishes the store's own session onto the selection channel, so a session list highlights it.
-	 *
-	 * <p>
-	 * This makes the {@code input} channel two-way: the conversation follows a selection and writes its
-	 * own session back when the store creates one (first send) or opens one (a pick from its rail).
-	 * Empty id clears the channel - a fresh conversation
-	 * that has not persisted a session yet.
-	 * </p>
-	 *
-	 * <p>
-	 * What the browser reports is a proposal: a host may answer the write by putting another
-	 * conversation onto the channel, or none, and the browser then follows the channel - see
-	 * {@link SessionSelection}.
-	 * </p>
-	 *
-	 * @param args
-	 *        {@link #ARG_PUBLISHED_ID} is the id of a chat the account may read, or empty to clear.
-	 */
-	@ReactCommandHandler(value = CMD_PUBLISH_SESSION, params = {
-		@ReactParam(name = ARG_PUBLISHED_ID, type = "string", description = "Id of a readable chat session, or empty to clear.")
-	})
-	public void publishSession(Map<String, Object> args) {
-		String id = args == null ? "" : String.valueOf(args.getOrDefault(ARG_PUBLISHED_ID, "")).trim();
-		TLObject session =
-			id.isEmpty() ? null : ChatSessionIds.accessibleSession(id, currentPerson(), SimpleBoundCommandGroup.READ);
-		_selection.publish(id, session);
 	}
 
 	/**
@@ -834,43 +793,6 @@ public class ChatConversationControl extends ChatControl {
 	}
 
 	/**
-	 * Reports the text standing unsent in the composer onto the {@code draft} channel.
-	 *
-	 * <p>
-	 * The browser decides when: on a typing pause, when the field loses the focus, and immediately
-	 * before a send. A channel write is a round trip, and a keystroke is not worth one.
-	 * </p>
-	 *
-	 * @param args
-	 *        {@code text} is the whole draft, references serialised as they are on send.
-	 */
-	@ReactCommandHandler(value = "publishDraft", params = {
-		@ReactParam(name = "text", type = "string", description = "The composer's unsent text.")
-	})
-	public void publishDraft(Map<String, Object> args) {
-		if (_draftChannel == null || _applyingFromChannel[0]) {
-			return;
-		}
-		_draftChannel.set(args == null ? "" : String.valueOf(args.getOrDefault("text", "")));
-	}
-
-	/**
-	 * Pushes a draft written from outside at the composer, which replaces its text with it.
-	 *
-	 * <p>
-	 * {@code null} - what an unwritten channel holds - says nothing and leaves the composer alone. An
-	 * empty string is an instruction: it clears the draft.
-	 * </p>
-	 */
-	private void applyDraftFromChannel(Object value) {
-		if (value == null) {
-			putState("draftText", null);
-			return;
-		}
-		applying(() -> putState("draftText", ChatQuotes.text(value)));
-	}
-
-	/**
 	 * Turns a model object written to the {@code reference} channel into one atomic reference token
 	 * for the composer to insert at the caret.
 	 *
@@ -880,7 +802,7 @@ public class ChatConversationControl extends ChatControl {
 	 * </p>
 	 */
 	private void applyReferenceFromChannel(Object value) {
-		TLObject object = ChatViewBinding.singleObject(value);
+		TLObject object = singleObject(value);
 		if (object == null) {
 			putState("referenceWrite", null);
 			return;
@@ -1075,7 +997,7 @@ public class ChatConversationControl extends ChatControl {
 	 * displayed and, in a dock, the dock is open ({@link #offersToAgent()}).
 	 *
 	 * <p>
-	 * The facts are evaluated when a message is sent ({@link ChatViewBinding#facts()}), so the run
+	 * The facts are evaluated when a message is sent ({@link ChatWindowOffers#facts()}), so the run
 	 * is told what the page shows at that moment.
 	 * </p>
 	 */
@@ -1084,14 +1006,14 @@ public class ChatConversationControl extends ChatControl {
 			return;
 		}
 		Supplier<List<EnvironmentFact>> facts = this::currentFacts;
-		offerToAgent(() -> binding().offerFacts(facts), () -> binding().withdrawFacts(facts));
+		offerToAgent(() -> offers().offerFacts(facts), () -> offers().withdrawFacts(facts));
 	}
 
 	/**
 	 * Adds something this conversation offers the agent while {@link #offersToAgent()}.
 	 *
 	 * @param offer
-	 *        Registers it on the {@link ChatViewBinding}.
+	 *        Registers it on the {@link ChatWindowOffers}.
 	 * @param withdraw
 	 *        Undoes {@code offer}.
 	 */
@@ -1109,7 +1031,7 @@ public class ChatConversationControl extends ChatControl {
 	 * <p>
 	 * A closed dock keeps its content displayed - hidden, so that the browser store follows the
 	 * conversation - but nobody sees it. One conversation has one set of
-	 * registrations on its {@link ChatViewBinding}, and the allow list of {@code present} is the
+	 * registrations on its {@link ChatWindowOffers}, and the allow list of {@code present} is the
 	 * union of the window's displayed channels, so a closed dock that offered its pane would take the
 	 * tables of a page showing the same conversation, the last one attached winning.
 	 * </p>
@@ -1185,7 +1107,7 @@ public class ChatConversationControl extends ChatControl {
 				Registration observation = secured.observe(this::serializePrompts);
 				addCleanupAction(observation::dispose);
 			}
-			_prompts.add(new PromptSpec(ChatViewBinding.resolveText(prompt.getLabel()),
+			_prompts.add(new PromptSpec(resolveText(prompt.getLabel()),
 				ChatIcons.encode(context, prompt.getIcon()), QueryExecutor.compile(prompt.getValue()), access,
 				secured));
 		}
@@ -1212,7 +1134,7 @@ public class ChatConversationControl extends ChatControl {
 	 * </p>
 	 */
 	private void setupPlaceholder(ViewContext context, ChatConversationElement.Config config) {
-		String fixed = ChatViewBinding.resolveText(config.getPlaceholder());
+		String fixed = resolveText(config.getPlaceholder());
 		ChatConversationElement.PlaceholderBy by = config.getPlaceholderBy();
 		if (by == null) {
 			putState("placeholder", fixed);

@@ -16,7 +16,9 @@ import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ChatProcessor.SendResult;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
+import com.top_logic.ai.chat.layout.RunOrigin;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome.Status;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
@@ -170,36 +172,34 @@ public final class HeadlessChatRun {
 		InteractionDispatcher queue =
 			new InteractionDispatcher(request.listener() == null ? NO_LISTENER : request.listener());
 		InteractionListener listener = request.listener() == null ? null : queue;
-		TaskProgressTracker tracker = new TaskProgressTracker();
 		HeadlessSubagents subagents = null;
 		RunEnd end = null;
 		try {
-			tracker.claim(account);
-			tracker.setApprovalMode(mode);
-			// Only AUTO_APPROVE is truly unattended. Any other mode says that a person will answer,
-			// and any window of this account can: the run is then an ordinary attended one that
-			// happens to have been started without a window.
-			tracker.setUnattended(mode == ApprovalMode.AUTO_APPROVE);
-			// Whatever the mode, no window shows this run: a sign-in at an MCP server is not asked.
-			tracker.setWindowless(true);
-			tracker.setInteractionListener(listener);
+			// No window: the run belongs to none, also when the calling thread works for one. Only
+			// AUTO_APPROVE is truly unattended. Any other mode says that a person will answer, and any
+			// window of this account can: the run is then an ordinary attended one that happens to
+			// have been started without a window. Whatever the mode, no window shows this run: a
+			// sign-in at an MCP server is not asked.
+			RunOrigin origin = new RunOrigin(account, null, mode == ApprovalMode.AUTO_APPROVE, true, listener);
 
 			SessionRecord record = request.session();
-			TLObject session = record == null ? null : openSession(tracker, account, mode, record);
+			TLObject session = record == null ? null : openSession(account, mode, record);
+			ConversationRuntime runtime =
+				session == null ? ConversationRuntimes.detached() : ConversationRuntimes.of(session);
+			runtime.chatState(account).setApprovalMode(mode);
 			// Only a recorded run has a registry, and with it subagents.
-			SubagentJobRegistry registry = session == null ? null : tracker.getActiveSubagentRegistry();
+			SubagentJobRegistry registry = session == null ? null : runtime.subagentRegistry(account);
 			if (registry != null) {
-				subagents = HeadlessSubagents.watch(registry, account, tracker.getActiveSessionId(), listener);
+				subagents = HeadlessSubagents.watch(registry, account, runtime.sessionId(), listener);
 			}
 
-			// No window: the run belongs to none, also when the calling thread works for one.
-			SendResult sent = ChatProcessor.sendMessage(tracker, null, account.getName(), request.message(), null,
+			SendResult sent = ChatProcessor.sendMessage(runtime, origin, account.getName(), request.message(), null,
 				request.options());
 			if (sent.isBusy()) {
 				throw new IllegalStateException("The chat of a headless run of '" + account.getName()
 					+ "' is busy, although it was created for this run only.");
 			}
-			RunEnd started = new RunEnd(queue, tracker, subagents, cancel, session);
+			RunEnd started = new RunEnd(queue, runtime, subagents, cancel, session);
 			end = started;
 			if (sent.isRejected()) {
 				Logger.info("Headless chat run of '" + account.getName() + "' refused: " + sent.getReason(),
@@ -208,7 +208,7 @@ public final class HeadlessChatRun {
 					sent.getReasonKey()));
 			} else {
 				String taskId = sent.getTaskId();
-				started.watch(tracker.getProcessingState(taskId), taskId);
+				started.watch(runtime.run(taskId), taskId);
 			}
 			return started;
 		} finally {
@@ -219,25 +219,18 @@ public final class HeadlessChatRun {
 	}
 
 	/**
-	 * Creates the chat session the run is recorded in and activates it on {@code tracker}.
+	 * Creates the chat session the run is recorded in.
 	 */
-	private static TLObject openSession(TaskProgressTracker tracker, Person account, ApprovalMode mode,
-			SessionRecord record) {
-		// With the run's mode: activating a chat that stores none would set the tracker to MANUAL.
+	private static TLObject openSession(Person account, ApprovalMode mode, SessionRecord record) {
+		// With the run's mode: a chat that stores none runs MANUAL.
 		TLObject session = ChatHistoryService.createSession(record.title(), account, mode, record.subject());
 		if (session == null) {
 			throw new TopLogicException(I18NConstants.ERROR_SESSION_NOT_CREATED__TITLE.fill(record.title()));
 		}
 		// The row was written in a transaction of its own, at a revision newer than this thread's
-		// stable read view. Without this the session the tracker is about to activate cannot be
+		// stable read view. Without this the session the run is about to be recorded in cannot be
 		// found, and the run would be recorded nowhere.
 		HistoryUtils.updateSessionRevision();
-		String sessionId = session.tHandle().getObjectName().toExternalForm();
-		if (!tracker.setActiveSessionId(sessionId, account)) {
-			Logger.error("The chat session just created for '" + account.getName()
-				+ "' could not be activated.", HeadlessChatRun.class);
-			throw new TopLogicException(I18NConstants.ERROR_SESSION_NOT_CREATED__TITLE.fill(record.title()));
-		}
 		return session;
 	}
 
@@ -292,7 +285,7 @@ public final class HeadlessChatRun {
 
 		private final InteractionDispatcher _queue;
 
-		private final TaskProgressTracker _tracker;
+		private final ConversationRuntime _runtime;
 
 		private final HeadlessSubagents _subagents;
 
@@ -312,10 +305,10 @@ public final class HeadlessChatRun {
 		/** What stops the run when the caller's token is cancelled; <code>null</code> for nothing. */
 		private volatile CancelScope.Registration _stopOnCancel;
 
-		RunEnd(InteractionDispatcher queue, TaskProgressTracker tracker, HeadlessSubagents subagents,
+		RunEnd(InteractionDispatcher queue, ConversationRuntime runtime, HeadlessSubagents subagents,
 				CancellationToken cancel, TLObject session) {
 			_queue = queue;
-			_tracker = tracker;
+			_runtime = runtime;
 			_subagents = subagents;
 			_cancel = cancel;
 			_session = session;
@@ -357,7 +350,7 @@ public final class HeadlessChatRun {
 		HeadlessChatOutcome stop() {
 			end(() -> {
 				Logger.info("Headless chat run " + _taskId + " is stopped by its caller.", HeadlessChatRun.class);
-				_tracker.cancelRun(_state);
+				_runtime.cancelRun(_state);
 				return new HeadlessChatOutcome(Status.STOPPED, null, null, _session, _taskId, null, null);
 			});
 			// Not interruptible, and short: whoever claimed the end only releases the chat state

@@ -23,7 +23,7 @@ import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ChatRuns;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.ChatConversationControl;
@@ -44,11 +44,9 @@ import com.top_logic.util.model.ModelService;
  * stops it (issue #465).
  *
  * <p>
- * The stop used to start from the tracker of the window the stop arrived from, and a run's state
- * hangs on the tracker of the window that started it. A second tab, and a reloaded page - which is
- * a new window to the server - therefore pressed a stop button that did nothing:
- * the run went on to the end of its turns, spending the account's tokens, and the user had no way
- * left to stop it. The run is now found among <em>this account's</em> runs, by the chat the stop
+ * A second tab, and a reloaded page - which is a new window to the server - must stop the run as
+ * well, or the run goes on to the end of its turns, spending the account's tokens, and the user has
+ * no way left to stop it. The run is found among <em>this account's</em> runs, by the chat the stop
  * names ({@link PendingInteractionRegistry#findBySession}).
  * </p>
  *
@@ -99,14 +97,17 @@ public class TestChatCancelOwnership extends BasicTestCase {
 		}
 
 		_windowA = newWindow(anna);
+		// The run's window shows the chat it was sent in.
+		_windowA.open(annasChat);
 		_taskId = UUID.randomUUID().toString();
-		_run = runIn(_windowA.tracker(), _taskId, chatId());
+		_run = runIn(_taskId, chatId());
 		_token = _run.getCancellationToken();
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
 		PendingInteractionRegistry.unregister(_taskId);
+		ConversationRuntimes.of(chatId()).removeRun(_taskId);
 		for (Window window : _windows) {
 			window.close();
 		}
@@ -122,7 +123,7 @@ public class TestChatCancelOwnership extends BasicTestCase {
 	}
 
 	/**
-	 * A client that names no chat stops what its own window is running.
+	 * A client that names no chat stops what the conversation it shows is running.
 	 *
 	 * <p>
 	 * That is every client from before this fix, and the answer it gets must be the one it got
@@ -153,7 +154,6 @@ public class TestChatCancelOwnership extends BasicTestCase {
 	 */
 	public void testAReloadedPageStops() throws Exception {
 		Window afterReload = newWindow(anna);
-		_windowA.tracker().removeProcessingState(_taskId);
 
 		assertTrue(cancel(afterReload, anna, chatId()));
 
@@ -191,7 +191,7 @@ public class TestChatCancelOwnership extends BasicTestCase {
 	public void testTheNamedChatIsStoppedAndNotTheOtherOne() throws Exception {
 		Window windowB = newWindow(anna);
 		String otherTaskId = UUID.randomUUID().toString();
-		CancellationToken otherToken = runIn(windowB.tracker(), otherTaskId, otherChatId()).getCancellationToken();
+		CancellationToken otherToken = runIn(otherTaskId, otherChatId()).getCancellationToken();
 		try {
 			assertTrue(cancel(windowB, anna, chatId()));
 
@@ -206,7 +206,7 @@ public class TestChatCancelOwnership extends BasicTestCase {
 	public void testAStopForAChatThatIsNotRunningStopsNothing() throws Exception {
 		Window windowB = newWindow(anna);
 		String otherTaskId = UUID.randomUUID().toString();
-		CancellationToken otherToken = runIn(windowB.tracker(), otherTaskId, otherChatId()).getCancellationToken();
+		CancellationToken otherToken = runIn(otherTaskId, otherChatId()).getCancellationToken();
 		try {
 			// A third chat of Anna's would do as well; what matters is that nothing runs there.
 			assertFalse(cancel(windowB, anna, "999999999"));
@@ -226,13 +226,13 @@ public class TestChatCancelOwnership extends BasicTestCase {
 		assertFalse(cancel(newWindow(anna), anna, chatId()));
 	}
 
-	/** A run of the given chat, in the given window, registered as {@code ChatProcessor} does. */
-	private static AIProcessingState runIn(TaskProgressTracker window, String taskId, String sessionId) {
+	/** A run of the given chat, registered as {@code ChatProcessor} does. */
+	private static AIProcessingState runIn(String taskId, String sessionId) {
 		AIProcessingState state = new AIProcessingState();
 		state.setCurrentTaskId(taskId);
 		state.setSessionId(sessionId);
 		state.startProcessing();
-		window.addProcessingState(taskId, state);
+		ChatRuns.add(ConversationRuntimes.of(sessionId), state);
 		PendingInteractionRegistry.register(taskId, anna, ConversationRuntimes.of(state.getSessionId()), state);
 		return state;
 	}
@@ -240,13 +240,13 @@ public class TestChatCancelOwnership extends BasicTestCase {
 	/** Tears the run down the way {@code ChatProcessor} tears a finished one down. */
 	private void runEnded() {
 		PendingInteractionRegistry.unregister(_taskId);
-		_windowA.tracker().removeProcessingState(_taskId);
+		ConversationRuntimes.of(chatId()).removeRun(_taskId);
 		_run.completeSuccessfully();
 	}
 
 	/**
 	 * A fresh window of the given account, as a second tab or a reloaded page brings one: a
-	 * conversation with a tracker of its own, with no run in it.
+	 * conversation control of its own.
 	 */
 	private Window newWindow(Person account) throws Exception {
 		Window window = new Window(account, "cancel-" + getName() + "-" + _windows.size());
@@ -273,7 +273,7 @@ public class TestChatCancelOwnership extends BasicTestCase {
 		private final ChatConversationControl _conversation;
 
 		Window(Person account, String chatId) throws Exception {
-			_driver = ChatCommandDriver.ownWindow("window-" + chatId, chatId);
+			_driver = ChatCommandDriver.ownWindow("window-" + chatId);
 			_conversation = _driver.conversation(account);
 		}
 
@@ -282,9 +282,9 @@ public class TestChatCancelOwnership extends BasicTestCase {
 			return _conversation;
 		}
 
-		/** The conversation's tracker, which a run of the window is registered on. */
-		TaskProgressTracker tracker() {
-			return ChatCommandDriver.tracker(_conversation);
+		/** Opens the given chat in the window's conversation, as a pick in the chat list does. */
+		void open(TLObject chat) {
+			_driver.open(_conversation, chat);
 		}
 
 		/** Runs a command of the conversation as the given account, and answers with its reply. */

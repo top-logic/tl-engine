@@ -30,7 +30,8 @@ import com.top_logic.ai.chat.layout.ChatProcessor.SendResult;
 import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.ScriptedModel;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
+import com.top_logic.ai.chat.layout.RunOrigin;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome.Status;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
@@ -145,16 +146,16 @@ public class TestHeadlessChatRun extends BasicTestCase {
 	public void testSendInAWindowRunsForTheWindow() throws Exception {
 		installRecordingModel();
 		TLSubSessionContext window = newOrigin(windowUser);
-		TaskProgressTracker tracker = new TaskProgressTracker();
-		assertTrue(tracker.claim(windowUser));
-		tracker.setApprovalMode(ApprovalMode.AUTO_APPROVE);
+		ConversationRuntime runtime = ConversationRuntimes.detached();
+		runtime.chatState(windowUser).setApprovalMode(ApprovalMode.AUTO_APPROVE);
 
 		AIProcessingState state = inThreadWithoutInteraction(() -> ThreadContextManager.inContext(window, () -> {
-			SendResult sent = ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(),
+			SendResult sent = ChatProcessor.sendMessage(runtime,
+				RunOrigin.window(TLContextManager.getSubSession(), windowUser),
 				windowUser.getName(), "Work on it.", null, new ChatRunOptions(AGENT, null, false, List.of()));
 			assertFalse(sent.isBusy());
 			assertFalse(sent.isRejected());
-			return tracker.getProcessingState(sent.getTaskId());
+			return runtime.run(sent.getTaskId());
 		}));
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
 		while (state.isProcessing() && System.nanoTime() < deadline) {

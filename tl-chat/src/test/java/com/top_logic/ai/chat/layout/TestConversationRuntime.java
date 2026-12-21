@@ -5,8 +5,8 @@
  */
 package com.top_logic.ai.chat.layout;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -17,8 +17,10 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
+import com.top_logic.ai.chat.api.messages.DraftEvent;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
+import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.core.agent.event.AgentEvent;
@@ -27,6 +29,7 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.TLObject;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -64,69 +67,38 @@ public class TestConversationRuntime extends BasicTestCase {
 
 	/** Two windows showing one chat show one state of it. */
 	public void testTwoWindowsShareTheChatsState() {
-		TaskProgressTracker windowA = window(owner, _chatA);
-		TaskProgressTracker windowB = window(owner, _chatA);
+		ConversationRuntime runtime = ConversationRuntimes.of(_chatA);
 
-		assertSame(ConversationRuntimes.of(_chatA), windowA.runtime());
-		assertSame(windowA.runtime(), windowB.runtime());
-		assertSame(windowA.activeChat(), windowB.activeChat());
-		assertSame(windowA.getSessionManager().getOrCreateConversationLog(),
-			windowB.getSessionManager().getOrCreateConversationLog());
+		assertSame(runtime, ConversationRuntimes.of(_chatA));
+		assertSame(runtime.chatState(owner), ConversationRuntimes.of(_chatA).chatState(owner));
+		assertNotSame(runtime, ConversationRuntimes.of(_chatB));
 	}
 
 	/**
-	 * A run started in one window makes the chat busy in every window, and only that chat: a run of
-	 * another chat blocks nothing here.
+	 * A run makes its chat busy for everybody, and only that chat: a run of another chat blocks
+	 * nothing here.
 	 */
-	public void testARunMakesTheChatBusyInEveryWindow() {
-		TaskProgressTracker windowA = window(owner, _chatA);
-		TaskProgressTracker windowB = window(owner, _chatA);
-		String taskId = UUID.randomUUID().toString();
-		AIProcessingState run = new AIProcessingState();
-		run.setSessionId(_chatA);
-		run.startProcessing();
-		windowA.addProcessingState(taskId, run);
+	public void testARunMakesTheChatBusy() {
+		ConversationRuntime runtime = ConversationRuntimes.of(_chatA);
+		AIProcessingState run = ChatRuns.start(runtime, owner);
 		try {
-			assertTrue(ConversationRuntimes.of(_chatA).isBusy());
-			assertTrue("The window that did not start the run sees the chat busy.",
-				windowB.hasActiveProcessingStateFor(_chatA));
-			assertSame(run, windowB.getProcessingStateForSession(_chatA));
-			assertNull("The run is not the other window's own.", windowB.getAnyActiveProcessingState());
-			assertFalse("Another chat is idle.", windowB.hasActiveProcessingStateFor(_chatB));
+			assertTrue(runtime.isBusy());
+			assertSame(run, runtime.run());
+			assertFalse("Another chat is idle.", ConversationRuntimes.of(_chatB).isBusy());
 		} finally {
-			windowA.removeProcessingState(taskId);
+			runtime.removeRun(run.getCurrentTaskId());
 		}
-		assertFalse(ConversationRuntimes.of(_chatA).isBusy());
-	}
-
-	/** A chat UI observes the chat its window shows, and follows the window to the next one. */
-	public void testAnObserverFollowsItsWindow() {
-		TaskProgressTracker window = window(owner, _chatA);
-		Handler handler = new Handler(window, owner);
-		Registration observation = window.observe(handler);
-		try {
-			assertEquals(List.of(handler), ConversationRuntimes.of(_chatA).handlers());
-
-			assertTrue(window.setActiveSessionId(_chatB, owner));
-
-			assertEquals(List.of(), ConversationRuntimes.of(_chatA).handlers());
-			assertEquals(List.of(handler), ConversationRuntimes.of(_chatB).handlers());
-		} finally {
-			observation.dispose();
-		}
-		assertEquals(List.of(), ConversationRuntimes.of(_chatB).handlers());
+		assertFalse(runtime.isBusy());
 	}
 
 	/**
-	 * Every active chat UI of a window is told, an inactive one none; what a run asks goes only to
-	 * the windows of the given account.
+	 * Every active chat UI is told, an inactive one none; what a run asks goes only to the windows of
+	 * the given account.
 	 */
 	public void testWhoIsTold() {
-		TaskProgressTracker windowA = window(owner, _chatA);
-		TaskProgressTracker windowB = window(owner, _chatA);
-		Handler earlier = new Handler(windowA, owner);
-		Handler newer = new Handler(windowA, owner);
-		Handler inactive = new Handler(windowB, owner);
+		Handler earlier = new Handler(owner);
+		Handler newer = new Handler(owner);
+		Handler inactive = new Handler(owner);
 		inactive._active = false;
 		ConversationRuntime runtime = ConversationRuntimes.of(_chatA);
 		Registration r1 = runtime.addHandler(earlier);
@@ -143,26 +115,14 @@ public class TestConversationRuntime extends BasicTestCase {
 			r2.dispose();
 			r3.dispose();
 		}
-	}
-
-	/** A chat UI of an account other than the one the chat was opened for observes nothing. */
-	public void testAnotherAccountsUiObservesNothing() {
-		TaskProgressTracker window = window(owner, _chatA);
-		Handler foreign = new Handler(window, other);
-		Registration observation = window.observe(foreign);
-		try {
-			assertEquals(List.of(), ConversationRuntimes.of(_chatA).handlers());
-		} finally {
-			observation.dispose();
-		}
+		assertEquals(List.of(), runtime.handlers());
 	}
 
 	/** A runtime that is in use stays, however many idle ones go. */
 	public void testAnObservedRuntimeIsNotLetGo() {
-		TaskProgressTracker window = window(owner, _chatA);
-		Registration observation = window.observe(new Handler(window, owner));
+		ConversationRuntime runtime = ConversationRuntimes.of(_chatA);
+		Registration observation = runtime.addHandler(new Handler(owner));
 		try {
-			ConversationRuntime runtime = ConversationRuntimes.of(_chatA);
 			for (int i = 0; i <= ConversationRuntimes.getInstance().maxIdle(); i++) {
 				ConversationRuntimes.of("idle-" + getName() + "-" + i);
 			}
@@ -182,30 +142,86 @@ public class TestConversationRuntime extends BasicTestCase {
 		assertNotSame(runtime, ConversationRuntimes.of(_chatA));
 	}
 
-	private static TaskProgressTracker window(Person account, String chat) {
-		TaskProgressTracker window = new TaskProgressTracker();
-		window.claim(account);
-		assertTrue(window.setActiveSessionId(chat, account));
-		return window;
+	/**
+	 * The unsent text belongs to the conversation and the account: every place of the account reads
+	 * it, another account has its own, and the places of the account are told of a change - except
+	 * the one it was written in.
+	 */
+	public void testTheDraftBelongsToTheAccount() {
+		ConversationRuntime runtime = ConversationRuntimes.of(_chatA);
+		Handler writing = new Handler(owner);
+		Handler reading = new Handler(owner);
+		Handler foreign = new Handler(other);
+		Registration r1 = runtime.addHandler(writing);
+		Registration r2 = runtime.addHandler(reading);
+		Registration r3 = runtime.addHandler(foreign);
+		try {
+			runtime.setDraft(owner, "Owner's question", writing);
+			runtime.setDraft(other, "Other's question", null);
+
+			assertEquals("Owner's question", runtime.draft(owner));
+			assertEquals("Other's question", runtime.draft(other));
+			assertEquals("Owner's question", runtime.draftEvent(owner).getText());
+			assertEquals(List.of(), writing._drafts);
+			assertEquals(List.of("Owner's question"), reading._drafts);
+			assertEquals(List.of("Other's question"), foreign._drafts);
+
+			runtime.setDraft(owner, "Owner's question", null);
+			assertEquals("The same text again tells nobody.", List.of("Owner's question"), reading._drafts);
+
+			runtime.setDraft(owner, null, null);
+			assertEquals("", runtime.draft(owner));
+			assertEquals("Other's question", runtime.draft(other));
+		} finally {
+			r1.dispose();
+			r2.dispose();
+			r3.dispose();
+		}
+	}
+
+	/**
+	 * A new conversation has a runtime per session object; its first message hands the unsent text
+	 * and files of every account and its settings to the runtime of the chat it stored.
+	 */
+	public void testTheFirstMessageHandsTheDraftOver() {
+		TLObject draft = ChatHistoryService.newDraft(owner, null);
+		ConversationRuntime transientRuntime = ConversationRuntimes.of(draft);
+		assertSame("One runtime per session object.", transientRuntime, ConversationRuntimes.of(draft));
+		assertNotSame(transientRuntime, ConversationRuntimes.of(ChatHistoryService.newDraft(owner, null)));
+		assertNull(transientRuntime.sessionId());
+		assertTrue(transientRuntime.key().startsWith(ConversationRuntime.TRANSIENT_KEY_PREFIX));
+
+		transientRuntime.setDraft(owner, "Unsent", null);
+		transientRuntime.setDraft(other, "Other's", null);
+		transientRuntime.attachments(owner).add("a.pdf", AttachmentPolicy.PDF_MEDIA_TYPE, new byte[] { 1 },
+			AttachmentPolicy.MODEL_READABLE);
+		transientRuntime.chatState(owner).setEffort("high");
+
+		ConversationRuntime stored = ConversationRuntimes.of(_chatB);
+		ConversationRuntimes.promote(transientRuntime, stored, owner);
+
+		assertEquals(_chatB, stored.key());
+		assertEquals("Unsent", stored.draft(owner));
+		assertEquals("Other's", stored.draft(other));
+		assertEquals(1, stored.attachments(owner).entries().size());
+		assertEquals("high", stored.chatState(owner).effort());
+		assertEquals("", transientRuntime.draft(owner));
+		assertEquals(List.of(), transientRuntime.attachments(owner).entries());
 	}
 
 	/** A chat UI of a window. */
 	private static final class Handler implements ChatEventHandler {
 
-		private final TaskProgressTracker _window;
+
 
 		private final Person _account;
 
 		boolean _active = true;
 
-		Handler(TaskProgressTracker window, Person account) {
-			_window = window;
-			_account = account;
-		}
+		final List<String> _drafts = new ArrayList<>();
 
-		@Override
-		public TaskProgressTracker getTracker() {
-			return _window;
+		Handler(Person account) {
+			_account = account;
 		}
 
 		@Override
@@ -231,6 +247,13 @@ public class TestConversationRuntime extends BasicTestCase {
 		@Override
 		public void sendProviderError(ProviderErrorEvent event) {
 			// Not what this test asks about.
+		}
+
+		@Override
+		public void sendDraft(DraftEvent event, boolean textChanged) {
+			if (textChanged) {
+				_drafts.add(event.getText());
+			}
 		}
 	}
 

@@ -6,6 +6,7 @@
 package com.top_logic.ai.chat.view;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -31,7 +32,7 @@ import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.chat.view.ChatCommandDriver.Conversation;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
@@ -122,7 +123,8 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 
 	private Conversation _conversation;
 
-	private TaskProgressTracker _window;
+	/** The conversations a run of the test may be in flight in. */
+	private final List<ConversationRuntime> _runtimes = new ArrayList<>();
 
 	@Override
 	protected void setUp() throws Exception {
@@ -130,7 +132,7 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 		if (anna == null) {
 			anna = TestPerson.createPerson("anna-subject-factory");
 		}
-		_driver = new ChatCommandDriver("subjectFactoryWindow", "subject-factory-" + getName());
+		_driver = new ChatCommandDriver("subjectFactoryWindow");
 		_subject = new DefaultViewChannel(SUBJECT);
 		_driver.registerChannel(SUBJECT, _subject);
 		answerSubjectsOf(BackendFeatures.INTERNAL);
@@ -237,7 +239,7 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 		assertEquals(List.of(Resources.getInstance().getString(
 			com.top_logic.ai.chat.backend.I18NConstants.ATTACHMENTS_NOT_SUPPORTED)),
 			_driver.upload(_conversation, "plan.png", "image/png", PNG).get(AttachmentUploadReply.REASON__PROP));
-		assertEquals(List.of(), shownNames(ChatViewBinding.NEW_CONVERSATION));
+		assertEquals(List.of(), shownNames());
 
 		answerSubjectsOf(BackendFeatures.INTERNAL);
 		_driver.upload(_conversation, "plan.png", "image/png", PNG);
@@ -248,7 +250,7 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 
 		assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, reply.get(ChatSendReply.STATUS__PROP));
 		assertEquals("The factory was not called.", before, lastRevision());
-		assertEquals("The files stay on the message.", List.of("plan.png"), shownNames(ChatViewBinding.NEW_CONVERSATION));
+		assertEquals("The files stay on the message.", List.of("plan.png"), shownNames());
 	}
 
 	/**
@@ -303,6 +305,7 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 		_backendRefusesFiles.set(true);
 		open(CREATE);
 		_driver.upload(_conversation, "plan.png", "image/png", PNG);
+		ConversationRuntime begun = ChatCommandDriver.runtime(_conversation);
 
 		Map<String, Object> reply = send(null, "Plan the trip");
 
@@ -313,10 +316,11 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 		TLObject subject = (TLObject) _subject.get();
 		assertNotNull("The channel shows the created subject.", subject);
 		assertEquals(subject, ((AgentSession) ChatHistoryService.findAnySessionById(kept)).getSubject());
-		assertEquals(kept, _window.getActiveSessionId());
-		assertEquals("The files moved to the kept chat.", List.of("plan.png"), shownNames(kept));
+		assertEquals(kept, ChatCommandDriver.shownSessionId(_conversation));
+		_runtimes.add(ChatCommandDriver.runtime(_conversation));
+		assertEquals("The files moved to the kept chat.", List.of("plan.png"), shownNames());
 		assertEquals("The new conversation holds no files.", List.of(),
-			shownNames(ChatViewBinding.NEW_CONVERSATION));
+			begun.attachments(_conversation.account()).entries());
 
 		_backendRefusesFiles.set(false);
 		Map<String, Object> again = send(kept, "Plan the trip");
@@ -351,7 +355,7 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 	private void open(Person person, String factory, String attributes) throws Exception {
 		_conversation = _driver.conversation(person, "subject='" + SUBJECT + "' subject-type='" + SUBJECT_TYPE
 			+ "' subject-factory='" + factory.replace("'", "&apos;") + "' " + attributes, "");
-		_window = ChatCommandDriver.tracker(_conversation);
+		_runtimes.add(ChatCommandDriver.runtime(_conversation));
 	}
 
 	private Map<String, Object> send(String sessionId, String text) {
@@ -367,10 +371,9 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 		return (AgentSession) ChatHistoryService.findAnySessionById(id);
 	}
 
-	/** The names of the files the conversation's state shows for the given chat. */
-	private List<String> shownNames(String sessionId) {
-		_conversation.render();
-		return TestChatDraftCommands.shown(_conversation, sessionId).stream()
+	/** The names of the files the conversation's state shows for the chat it shows. */
+	private List<String> shownNames() {
+		return TestChatDraftCommands.shown(_conversation).stream()
 			.map(file -> ((DraftAttachmentDto) file).getFileName())
 			.toList();
 	}
@@ -421,8 +424,11 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 
 	/** Waits until no run of the window is in flight, so that none outlives its test. */
 	private void awaitIdle() throws InterruptedException {
+		if (_conversation != null && ChatCommandDriver.runtime(_conversation) != null) {
+			_runtimes.add(ChatCommandDriver.runtime(_conversation));
+		}
 		long deadline = System.currentTimeMillis() + TIMEOUT_MILLIS;
-		while (_window != null && _window.hasActiveProcessingState()) {
+		while (_runtimes.stream().anyMatch(ConversationRuntime::isBusy)) {
 			assertTrue("The run did not end.", System.currentTimeMillis() < deadline);
 			Thread.sleep(20);
 		}

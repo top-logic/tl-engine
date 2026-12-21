@@ -26,14 +26,11 @@ import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
-import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.ChatStart;
 import com.top_logic.ai.chat.layout.ChatThreads;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
-import com.top_logic.ai.chat.view.ChatConversationControl;
-import com.top_logic.ai.chat.view.ChatSessionIds;
 import com.top_logic.ai.chat.view.SecurityCheckedTestCase;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
@@ -67,6 +64,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
@@ -75,25 +73,17 @@ import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Test of {@link FollowChatBinding} at a {@link ReactViewComponent}: the chat the server makes the
- * active one of the window is written onto the channel of the component's view, as long as the
- * component keeps the view.
+ * Test of {@link ModelChannelBinding} at a {@link ReactViewComponent}: the model of the component
+ * and the channel of its view follow each other, as long as the component keeps the view.
  */
-public class TestFollowChatBinding extends SecurityCheckedTestCase {
+public class TestModelChannelBinding extends SecurityCheckedTestCase {
 
-	/** The chat and its channel in {@code test-follow-chat/chat.view.xml}. */
-	private static final String CHAT_ID = "follow";
-
+	/** The channel of {@code test-model-channel/chat.view.xml}. */
 	private static final String CHANNEL = "chatSession";
-
-	/** The state of a conversation that names the chat the browser shows. */
-	private static final String SELECTED = "selected";
 
 	private static final long TIMEOUT_SECONDS = 60;
 
 	private static Person anna;
-
-	private static Person ben;
 
 	private static int windows;
 
@@ -111,17 +101,19 @@ public class TestFollowChatBinding extends SecurityCheckedTestCase {
 	/** What was written onto the channel of the view the component has built last. */
 	private final List<Object> _writes = new ArrayList<>();
 
+	/** The conversations started in a test, whose runs must end before the next test. */
+	private final List<TLObject> _started = new ArrayList<>();
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
 		if (anna == null) {
 			anna = TestPerson.createPerson("anna-in-the-classic-ui");
-			ben = TestPerson.createPerson("ben-in-the-classic-ui");
 		}
 		ScriptedBackend.install(subject -> new AnsweringBackend());
 
 		// The classic window, as the component finds it when it is rendered.
-		String windowName = "followChatWindow" + windows++;
+		String windowName = "modelChannelWindow" + windows++;
 		TLContext window = (TLContext) TLContextManager.getSubSession();
 		_previousPerson = window.getPerson();
 		_previousLayout = window.getLayoutContext();
@@ -137,103 +129,87 @@ public class TestFollowChatBinding extends SecurityCheckedTestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
-		TLContext window = (TLContext) TLContextManager.getSubSession();
-		TaskProgressTracker chat = ChatSessionRegistry.tracker(window, CHAT_ID);
-		if (chat != null) {
-			awaitIdle(chat);
+		for (TLObject started : _started) {
+			awaitIdle(started);
 		}
 		_component.notifyRemoveFromMainLayout();
-		// The next test starts with a window without an open chat.
-		ChatSessionRegistry.register(window, CHAT_ID, new TaskProgressTracker());
 		ScriptedBackend.reset();
+		TLContext window = (TLContext) TLContextManager.getSubSession();
 		window.initLayoutContext(_previousLayout);
 		window.setPerson(_previousPerson);
 		super.tearDown();
 	}
 
-	/** A chat started while the tab is displayed is on the channel at once, and the browser shows it. */
-	public void testAStartedChatIsOpenedInTheDisplayedView() throws Exception {
+	/** A model given to the displayed component stands on the channel at once. */
+	public void testModelIsWrittenToTheChannel() throws Exception {
 		display();
+		TLObject chat = chat("given by the classic UI");
 
-		TLObject started = start();
+		_component.setModel(chat);
 
-		assertEquals(List.of(started), _writes);
-		assertEquals(idOf(started), shownInBrowser());
+		assertEquals(List.of(chat), _writes);
 	}
 
-	/** A chat started while the tab is hidden is on the channel at once, in place of another chat. */
-	public void testAStartedChatIsOpenedInTheHiddenView() throws Exception {
+	/** A model given to the hidden component stands on the channel at once, in place of another. */
+	public void testModelIsWrittenWhileHidden() throws Exception {
 		display();
-		channel().set(chat(anna, "shown before"));
+		channel().set(chat("shown before"));
 		_writes.clear();
 		hide();
+		TLObject chat = chat("given while hidden");
 
-		TLObject started = start();
+		_component.setModel(chat);
 
-		assertEquals("Written before the view is displayed again.", List.of(started), _writes);
+		assertEquals("Written before the view is displayed again.", List.of(chat), _writes);
 		display();
-		assertEquals(List.of(started), _writes);
-		assertEquals(idOf(started), shownInBrowser());
+		assertEquals(List.of(chat), _writes);
 	}
 
-	/** A chat started before the tab is displayed for the first time is on the channel then. */
-	public void testAChatStartedBeforeTheFirstDisplayIsOpened() throws Exception {
-		TLObject started = start();
+	/** A model the component has before its view is built is on the channel when it is built. */
+	public void testModelBeforeTheFirstDisplayIsWritten() throws Exception {
+		TLObject chat = chat("given before");
+		_component.setModel(chat);
 
 		display();
 
-		assertSame(started, channel().get());
-		assertEquals(idOf(started), shownInBrowser());
+		assertSame(chat, channel().get());
 	}
 
-	/** In a window without an open chat, the view starts with an empty channel. */
-	public void testWithoutAnActiveChatNothingIsWritten() throws Exception {
+	/** A chat the view opens becomes the model of the component. */
+	public void testChannelIsWrittenToTheModel() throws Exception {
+		display();
+		TLObject picked = chat("picked in the view");
+
+		channel().set(picked);
+
+		assertSame(picked, model());
+		assertEquals("Not written back.", List.of(picked), _writes);
+	}
+
+	/** Without a model, the view keeps its channel and the component takes it as model. */
+	public void testChannelValueBecomesTheFirstModel() throws Exception {
 		display();
 
-		assertNull(chat().getActiveSessionId());
+		assertNull(model());
 		assertNull(channel().get());
 		assertEquals(List.of(), _writes);
 	}
 
-	/** A chat the channel holds already is not written again. */
-	public void testTheSameChatIsNotWrittenAgain() throws Exception {
-		TLObject open = chat(anna, "already open");
+	/** A model the channel holds already is not written again. */
+	public void testTheSameModelIsNotWrittenAgain() throws Exception {
+		TLObject open = chat("already open");
 		display();
-		// As a list with multiple selection writes it.
-		List<TLObject> selection = List.of(open);
-		channel().set(selection);
+		channel().set(open);
 		_writes.clear();
 
-		assertTrue(chat().setActiveSessionId(idOf(open), anna));
-
-		assertEquals(List.of(), _writes);
-		assertSame(selection, channel().get());
-	}
-
-	/** A chat of another account is not written, although the window was switched to it. */
-	public void testAChatOfAnotherAccountIsNotWritten() throws Exception {
-		TLObject foreign = chat(ben, "Ben's own");
-		display();
-
-		assertTrue(chat().setActiveSessionId(idOf(foreign), ben));
-
-		assertEquals(List.of(), _writes);
-		assertEquals("", shownInBrowser());
-	}
-
-	/** A chat the user opens in the view is reported by the view: the binding writes nothing. */
-	public void testAChatOpenedInTheBrowserIsNotWritten() throws Exception {
-		TLObject picked = chat(anna, "picked in the list");
-		display();
-
-		assertTrue(chat().adoptActiveSessionId(idOf(picked), anna));
+		_component.setModel(open);
 
 		assertEquals(List.of(), _writes);
 	}
 
-	/** A listener of the channel that answers with a chat of its own wins. */
-	public void testAListenerThatCorrectsTheChatWins() throws Exception {
-		TLObject own = chat(anna, "the page's own");
+	/** A listener of the channel that answers with a value of its own wins, also for the model. */
+	public void testAListenerThatCorrectsTheValueWins() throws Exception {
+		TLObject own = chat("the page's own");
 		display();
 		channel().addListener((sender, oldValue, newValue) -> {
 			if (newValue != null && newValue != own) {
@@ -241,36 +217,49 @@ public class TestFollowChatBinding extends SecurityCheckedTestCase {
 			}
 		});
 
-		start();
+		_component.setModel(chat("given by the classic UI"));
 
 		assertSame(own, channel().get());
-		assertEquals(idOf(own), shownInBrowser());
+		assertSame(own, model());
 	}
 
-	/**
-	 * A view with unsaved changes keeps its chat and asks the user; the chat is started nevertheless.
-	 */
-	public void testUnsavedChangesKeepTheChatOfTheView() throws Exception {
-		TLObject open = chat(anna, "with unsaved changes");
+	/** A view with unsaved changes keeps what it shows and asks the user; the model stays with it. */
+	public void testUnsavedChangesKeepTheView() throws Exception {
+		TLObject open = chat("with unsaved changes");
 		display();
 		channel().set(open);
 		UnsavedChanges changes = new UnsavedChanges();
 		channel().addVetoListener((sender, oldValue, newValue) -> changes.isDirty() ? List.of(changes) : List.of());
 		_writes.clear();
 
-		TLObject started = start();
+		_component.setModel(chat("given by the classic UI"));
 
-		assertTrue("The chat is kept.", started.tValid());
-		assertEquals(idOf(started), chat().getActiveSessionId());
 		assertSame(open, channel().get());
+		assertSame(open, model());
 		assertEquals(List.of(), _writes);
 		assertTrue("The user is asked.", isDialogOpen());
 	}
 
-	/** A view displayed again without a switch keeps its channel as the user left it. */
-	public void testADisplayWithoutSwitchKeepsTheChannel() throws Exception {
+	/**
+	 * A conversation started by a command of the classic UI opens in the chat when the command
+	 * shows it in the component, as {@code <showComponent><input/>} does by setting the model.
+	 */
+	public void testAStartedConversationIsOpened() throws Exception {
 		display();
-		start();
+		TLObject subject = chat("what the started chat is about");
+
+		TLObject started = ChatStart.start(TLContextManager.getSubSession(), anna, subject, "Hello");
+		_started.add(started);
+		_component.setModel(started);
+
+		assertEquals(List.of(started), _writes);
+		assertSame(started, channel().get());
+	}
+
+	/** A view displayed again without a change keeps its channel as the user left it. */
+	public void testADisplayWithoutChangeKeepsTheChannel() throws Exception {
+		display();
+		_component.setModel(chat("shown"));
 		ViewContext built = _view;
 		channel().set(null);
 		_writes.clear();
@@ -288,10 +277,11 @@ public class TestFollowChatBinding extends SecurityCheckedTestCase {
 		display();
 		hide();
 		display();
+		TLObject chat = chat("given");
 
-		TLObject started = start();
+		_component.setModel(chat);
 
-		assertEquals(List.of(started), _writes);
+		assertEquals(List.of(chat), _writes);
 	}
 
 	/** A view the component has replaced by another one is no longer written, the other one is. */
@@ -301,11 +291,12 @@ public class TestFollowChatBinding extends SecurityCheckedTestCase {
 		_registry.getWindow(_view.getWindowName()).requestRebuild();
 		display();
 		assertNotSame(replaced, channel());
+		TLObject chat = chat("given");
 
-		TLObject started = start();
+		_component.setModel(chat);
 
 		assertNull(replaced.get());
-		assertEquals(List.of(started), _writes);
+		assertEquals(List.of(chat), _writes);
 	}
 
 	/** The view of a closed window is no longer written. */
@@ -313,7 +304,7 @@ public class TestFollowChatBinding extends SecurityCheckedTestCase {
 		display();
 
 		_component.notifyRemoveFromMainLayout();
-		start();
+		_component.setModel(chat("given"));
 
 		assertEquals(List.of(), _writes);
 	}
@@ -324,7 +315,7 @@ public class TestFollowChatBinding extends SecurityCheckedTestCase {
 		AtomicReference<Boolean> free = new AtomicReference<>();
 		channel().addListener((sender, oldValue, newValue) -> free.set(anotherThreadGetsAnInteraction()));
 
-		start();
+		_component.setModel(chat("given"));
 
 		assertEquals(Boolean.FALSE, free.get());
 	}
@@ -350,11 +341,11 @@ public class TestFollowChatBinding extends SecurityCheckedTestCase {
 	/** Records the writes of the channel of each view the component builds. */
 	public static class Recorder implements ViewBinding {
 
-		static TestFollowChatBinding test;
+		static TestModelChannelBinding test;
 
 		@Override
-		public Registration bind(ViewContext context) {
-			TestFollowChatBinding current = test;
+		public Registration bind(LayoutComponent component, ViewContext context) {
+			TestModelChannelBinding current = test;
 			current._view = context;
 			current._writes.clear();
 			current.channel().addListener((sender, oldValue, newValue) -> current._writes.add(newValue));
@@ -367,10 +358,10 @@ public class TestFollowChatBinding extends SecurityCheckedTestCase {
 		ReactViewComponent.Config config = (ReactViewComponent.Config) TypedConfiguration.parse(
 			CharacterContents.newContent("<component xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 				+ " config:interface='" + ReactViewComponent.Config.class.getName() + "'"
-				+ " name='followChat' view='test-follow-chat/chat.view.xml'>"
+				+ " name='modelChannel' view='test-model-channel/chat.view.xml'>"
 				+ "<view-bindings>"
 				+ "<view-binding class='" + Recorder.class.getName() + "'/>"
-				+ "<follow-chat chat-id='" + CHAT_ID + "' channel='" + CHANNEL + "'/>"
+				+ "<model-channel channel='" + CHANNEL + "'/>"
 				+ "</view-bindings>"
 				+ "</component>"));
 		return new ReactViewComponent(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
@@ -393,58 +384,26 @@ public class TestFollowChatBinding extends SecurityCheckedTestCase {
 		return _view.resolveChannel(new ChannelRef(CHANNEL));
 	}
 
-	/** The id of the chat the browser is told to show. */
-	private Object shownInBrowser() {
-		return conversation(_registry.getWindow(_view.getWindowName()).getRootControl()).scriptingScalarState()
-			.get(SELECTED);
+	/** The model of the component, as its model channel holds it. */
+	private Object model() {
+		return _component.modelChannel().get();
 	}
 
 	private boolean isDialogOpen() {
 		return !((ReactControl) _view.getDialogManager()).scriptingChildren().isEmpty();
 	}
 
-	private static ReactControl conversation(ReactControl control) {
-		if (control instanceof ChatConversationControl) {
-			return control;
-		}
-		for (ReactControl child : control.scriptingChildren()) {
-			ReactControl result = conversation(child);
-			if (result != null) {
-				return result;
-			}
-		}
-		return null;
-	}
-
-	/** The window's chat, which the elements of the view belong to. */
-	private static TaskProgressTracker chat() {
-		return ChatSessionRegistry.tracker(TLContextManager.getSubSession(), CHAT_ID, anna);
-	}
-
-	/** Starts a chat about an object, which a backend answers, as a command of the classic UI does. */
-	private static TLObject start() {
-		TLObject subject = chat(anna, "what the started chat is about");
-		return ChatStart.start(TLContextManager.getSubSession(), CHAT_ID, anna, subject, "Hello");
-	}
-
-	private static TLObject chat(Person owner, String title) {
-		TLObject session = ChatHistoryService.createSession(title, owner);
+	private static TLObject chat(String title) {
+		TLObject session = ChatHistoryService.createSession(title, anna);
 		HistoryUtils.updateSessionRevision();
 		return session;
 	}
 
-	private static String idOf(TLObject session) {
-		return ChatSessionIds.idOf(session);
-	}
-
-	/** Waits until no run of the window's chat is in flight, so that none outlives its test. */
-	private static void awaitIdle(TaskProgressTracker chat) throws InterruptedException {
-		String id = chat.getActiveSessionId();
-		if (id == null) {
-			return;
-		}
+	/** Waits until no run of the conversation is in flight, so that none outlives its test. */
+	private static void awaitIdle(TLObject session) throws InterruptedException {
+		ConversationRuntime runtime = ConversationRuntimes.of(session);
 		long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS);
-		while (chat.hasActiveProcessingStateFor(id)) {
+		while (runtime.isBusy()) {
 			assertTrue("The run did not end.", System.currentTimeMillis() < deadline);
 			Thread.sleep(20);
 		}
@@ -496,7 +455,7 @@ public class TestFollowChatBinding extends SecurityCheckedTestCase {
 
 		@Override
 		public String send(BackendTurn turn, AgentEventListener sink, CancellationToken cancel) {
-			String runId = "follow-" + System.nanoTime();
+			String runId = "model-channel-" + System.nanoTime();
 			TokenUsage usage = new TokenUsage(1, 1, 0, 0, 0);
 			sink.onEvent(new AgentEvent.RunStarted(runId, 0, Instant.now(), null));
 			sink.onEvent(new AgentEvent.TurnStarted(runId, 1, Instant.now()));
@@ -512,7 +471,7 @@ public class TestFollowChatBinding extends SecurityCheckedTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(
-				new TestSuite(TestFollowChatBinding.class),
+				new TestSuite(TestModelChannelBinding.class),
 				ModelService.Module.INSTANCE,
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,

@@ -22,7 +22,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.messages.RunCompletedEvent;
 import com.top_logic.ai.chat.layout.ChatThreads;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.cost.Money;
@@ -66,7 +66,7 @@ public class TestStreamedRunCost extends BasicTestCase {
 	/** The data of the first frame of the given name after the given event was sent. */
 	private Map<String, Object> streamed(String frameName, AgentEvent event) throws Exception {
 		BlockingQueue<Delivery> deliveries = new LinkedBlockingQueue<>();
-		ConversationFrames handler = new ConversationFrames(new TaskProgressTracker(), null, Locale.ENGLISH, null,
+		ConversationFrames handler = new ConversationFrames(ConversationRuntimes.detached(), null, Locale.ENGLISH, null,
 			frames -> {
 				deliveries.add(new Delivery(Thread.currentThread().getName(), "{\"frames\":[" + String.join(",", frames) + "]}"));
 				return true;

@@ -10,7 +10,6 @@ import com.top_logic.ai.chat.layout.ChatState;
 import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
@@ -71,10 +70,14 @@ public final class ApprovalChoice {
 	}
 	/**
 	 * Sets the approval mode of the chat {@code sessionId}: on the state of the conversation, on the
-	 * copies its running runs hold, in the stored chat, and on the account's other windows showing
+	 * copies its running runs hold, in the stored chat, and on the account's other places showing
 	 * it.
+	 *
+	 * @param origin
+	 *        The chat UI the switch was turned in, which is not told; <code>null</code> tells every
+	 *        one.
 	 */
-	public static void applyToChat(TaskProgressTracker tracker, Person person, String sessionId,
+	public static void applyToChat(ChatEventHandler origin, Person person, String sessionId,
 			ApprovalMode approvalMode) {
 		// The chat named, not the one the window shows, and without switching to it. The mode is
 		// stored below; a state of the chat in memory is brought in line here, and one that is not
@@ -98,7 +101,7 @@ public final class ApprovalChoice {
 			return;
 		}
 		for (ChatEventHandler other : runtime.handlersOf(person)) {
-			if (other.getTracker() == tracker) {
+			if (other == origin) {
 				continue;
 			}
 			try {

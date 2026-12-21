@@ -1,5 +1,6 @@
 import type { RunState, SessionDetail } from './api'
-import { readRunState } from './api'
+import { readDraftAttachments, readRunState } from './api'
+import type { DraftAttachment } from './types'
 
 /**
  * What a chat control delivers of the conversation its window shows, as the browser reads it.
@@ -44,8 +45,18 @@ export interface FrameBatch {
 
 /** The conversation as a control's full state carries it (`ConversationSnapshot` of `messages.proto`). */
 export interface ConversationSnapshot {
+  /**
+   * What names the conversation: the id of a stored chat, a key of its own (`t:<uuid>`) for a
+   * conversation not stored yet; empty while the control shows none. A snapshot of another key than
+   * the one a store shows is a switch to that conversation.
+   */
+  key: string
   /** The chat; empty for a conversation that is not stored yet. */
   sessionId: string
+  /** The text the account has written in the conversation and not sent yet. */
+  draft: string
+  /** The files the account has attached in the conversation and not sent yet. */
+  draftAttachments: DraftAttachment[]
   /** The number of the last batch delivered before the snapshot was taken. */
   seq: number
   /** The transcript; absent for a control that shows none, and for no stored chat. */
@@ -75,7 +86,10 @@ export function readSnapshot(value: unknown): ConversationSnapshot | undefined {
   const raw = value as Record<string, unknown>
   if (typeof raw.seq !== 'number') return undefined
   return {
+    key: typeof raw.key === 'string' ? raw.key : '',
     sessionId: typeof raw.sessionId === 'string' ? raw.sessionId : '',
+    draft: typeof raw.draft === 'string' ? raw.draft : '',
+    draftAttachments: readDraftAttachments(raw.draftAttachments) ?? [],
     seq: raw.seq,
     transcript: raw.transcript != null && typeof raw.transcript === 'object' ? (raw.transcript as SessionDetail) : undefined,
     runState: raw.runState != null ? readRunState(raw.runState) : undefined,
@@ -111,6 +125,20 @@ export class FrameSequence {
     if (this.last !== null && seq <= this.last) return false
     this.last = seq
     return true
+  }
+
+  /**
+   * Takes the number of a snapshot of another conversation than the one the store showed: whatever
+   * its number, it is what the store shows now, and the batches go on from it.
+   *
+   * @returns whether batches after the snapshot were counted already - applied to the conversation
+   *   left, so the store has to read the one it switched to again. The count stays where it is then,
+   *   so the next batch is applied.
+   */
+  restart(seq: number): boolean {
+    if (this.last !== null && this.last > seq) return true
+    this.last = seq
+    return false
   }
 
   /** Decides about the batch with the given number, and counts it unless it is held already. */

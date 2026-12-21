@@ -40,8 +40,7 @@ public class TestChatRunNeedsAnAccount extends BasicTestCase {
 
 	private static String chat;
 
-	/** A tracker that shows the chat of {@link #owner}, but serves no account. */
-	private TaskProgressTracker _window;
+	private ConversationRuntime _runtime;
 
 	private Handler _handler;
 
@@ -54,10 +53,9 @@ public class TestChatRunNeedsAnAccount extends BasicTestCase {
 				.toExternalForm();
 			HistoryUtils.updateSessionRevision();
 		}
-		_window = new TaskProgressTracker();
-		assertTrue(_window.setActiveSessionId(chat, owner));
-		_handler = new Handler(_window);
-		Observers.register(_handler);
+		_runtime = ConversationRuntimes.of(chat);
+		_handler = new Handler();
+		Observers.register(_runtime, _handler);
 	}
 
 	@Override
@@ -66,52 +64,45 @@ public class TestChatRunNeedsAnAccount extends BasicTestCase {
 		super.tearDown();
 	}
 
-	/** A message sent through a tracker that serves no account is refused, and nothing is recorded. */
+	/** A message sent as no account is refused before anything is recorded. */
 	public void testSendIsRefused() {
-		int messages = _window.getChat().getMessages().size();
-		ConversationLog log = _window.getSessionManager().getOrCreateConversationLog();
+		ChatState state = _runtime.chatState(owner);
+		int messages = state.chat().getMessages().size();
+		ConversationLog log = state.log();
 		int turns = log.turns().size();
 
 		try {
-			ChatProcessor.sendMessage(_window, TLContextManager.getSubSession(), owner.getName(), "Go.", null,
-				ChatProcessor.ChatRunOptions.DEFAULT);
-			fail("A send through a tracker that serves no account must be refused.");
+			ChatProcessor.sendMessage(_runtime,
+				new RunOrigin(null, TLContextManager.getSubSession(), false, false, null), owner.getName(), "Go.",
+				null, ChatProcessor.ChatRunOptions.DEFAULT);
+			fail("A send as no account must be refused.");
 		} catch (IllegalStateException ex) {
 			// Expected.
 		}
 
-		assertNull("No run was started.", _window.getProcessingStateForSession(chat));
-		assertEquals("The message was not recorded.", messages, _window.getChat().getMessages().size());
+		assertNull("No run was started.", _runtime.run());
+		assertEquals("The message was not recorded.", messages, state.chat().getMessages().size());
 		assertEquals("No turn was recorded.", turns, log.turns().size());
 	}
 
 	/** A lead turn for subagent news is not started for a last message that was sent as no account. */
 	public void testWakeIsRefused() {
 		ConversationRuntimes.of(chat).setLastSend(new ChatProcessor.LastSend(
-			new WeakReference<>(TLContextManager.getSubSession()), new WeakReference<>(_window), null,
+			new WeakReference<>(TLContextManager.getSubSession()), null,
 			ChatProcessor.ChatRunOptions.DEFAULT, List.of(), chat, null));
-		ConversationLog log = _window.getSessionManager().getOrCreateConversationLog();
+		ConversationLog log = _runtime.chatState(owner).log();
 		int turns = log.turns().size();
 
 		assertFalse("No lead turn is started without an account.", ChatProcessor.sendWake(ConversationRuntimes.of(chat)));
 
-		assertNull("No run was started.", _window.getProcessingStateForSession(chat));
+		assertNull("No run was started.", _runtime.run());
 		assertEquals("No turn was recorded.", turns, log.turns().size());
 	}
 
 	/** The window's open event stream; a lead turn is started only for a window somebody watches. */
 	private static final class Handler implements ChatEventHandler {
 
-		private final TaskProgressTracker _tracker;
 
-		Handler(TaskProgressTracker tracker) {
-			_tracker = tracker;
-		}
-
-		@Override
-		public TaskProgressTracker getTracker() {
-			return _tracker;
-		}
 
 		@Override
 		public Person getAccount() {

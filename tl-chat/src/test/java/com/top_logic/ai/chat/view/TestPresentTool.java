@@ -77,17 +77,12 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * The test drives the real path: a real sub-session displayed by a live browser window of a
- * logged-in session, and a channel opened through {@link ChatViewBinding} the way
- * {@code <chat-conversation present="…">} opens one. What stands in for the browser is the
+ * logged-in session, and a channel offered on a {@link ChatWindowOffers} registered in the window
+ * the way {@code <chat-conversation present="…">} offers one. What stands in for the browser is the
  * {@link ReactWindowRegistry} - the tool only ever asks it for an interaction - and what stands in
  * for the page is a listener on the channel.
  * </p>
  *
- * <p>
- * The cases live next to {@link ChatViewBinding} rather than next to {@link ChatPresentTool}, for the
- * reason {@code TestChatViewBinding} does: registering a channel without a live window needs the
- * binding's package-visible {@code bind}.
- * </p>
  */
 public class TestPresentTool extends BasicTestCase {
 
@@ -133,6 +128,9 @@ public class TestPresentTool extends BasicTestCase {
 
 	private ViewChannel _channel;
 
+	/** The offers {@link #offers()} registered, <code>null</code> before. */
+	private ChatWindowOffers _offers;
+
 	private List<Object> _written;
 
 	/** The browser window displaying the test's sub-session, <code>null</code> for none. */
@@ -166,7 +164,10 @@ public class TestPresentTool extends BasicTestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
-		ChatViewBinding.bind(subSession(), "main").denyPresenting(PANE, _channel);
+		if (_offers != null) {
+			ChatWindowOffers.unregister(subSession(), _offers);
+			_offers = null;
+		}
 		if (_window != null) {
 			_window.close();
 			_window = null;
@@ -214,23 +215,23 @@ public class TestPresentTool extends BasicTestCase {
 		Tool tool = toolOf(_tool);
 		ToolContext run = context(ModelSecurity.UNCHECKED);
 		try {
-			assertEquals("Built but not displayed yet.", Set.of(), ChatViewBinding.presentableNames(subSession(), null));
+			assertEquals("Built but not displayed yet.", Set.of(), ChatWindowOffers.presentableNames(subSession(), null));
 			assertSays("offers no place", tool.unavailableReason(run));
 
 			conversation.attach();
-			assertEquals(Set.of(PANE), ChatViewBinding.presentableNames(subSession(), null));
+			assertEquals(Set.of(PANE), ChatWindowOffers.presentableNames(subSession(), null));
 			assertNull(tool.unavailableReason(run));
 
 			conversation.detach();
-			assertEquals("Left, not gone.", Set.of(), ChatViewBinding.presentableNames(subSession(), null));
+			assertEquals("Left, not gone.", Set.of(), ChatWindowOffers.presentableNames(subSession(), null));
 			assertSays("offers no place", tool.unavailableReason(run));
 
 			conversation.attach();
-			assertEquals("Displayed again.", Set.of(PANE), ChatViewBinding.presentableNames(subSession(), null));
+			assertEquals("Displayed again.", Set.of(PANE), ChatWindowOffers.presentableNames(subSession(), null));
 		} finally {
 			conversation.cleanupTree();
 		}
-		assertEquals("Gone.", Set.of(), ChatViewBinding.presentableNames(subSession(), null));
+		assertEquals("Gone.", Set.of(), ChatWindowOffers.presentableNames(subSession(), null));
 	}
 
 	/** A run with no browser window has no page, and says so rather than blaming the allow list. */
@@ -260,7 +261,7 @@ public class TestPresentTool extends BasicTestCase {
 		withWindow();
 		allow();
 		ViewChannel other = new DefaultViewChannel("dockPane");
-		ChatViewBinding.bind(subSession(), "main").allowPresenting("dockPane", other);
+		offers().allowPresenting("dockPane", other);
 		try {
 			String result = present(List.of(tid(first)), "");
 
@@ -269,7 +270,7 @@ public class TestPresentTool extends BasicTestCase {
 			assertSays("dockPane", result);
 			assertEquals(List.of(), _written);
 		} finally {
-			ChatViewBinding.bind(subSession(), "main").denyPresenting("dockPane", other);
+			offers().denyPresenting("dockPane", other);
 		}
 	}
 
@@ -1033,9 +1034,21 @@ public class TestPresentTool extends BasicTestCase {
 		_window = LiveWindow.open(user, windowName(), subSession());
 	}
 
+	/**
+	 * The offers of a chat control of the test's window, registered on first use, as a displayed
+	 * {@code <chat-conversation>} registers its own.
+	 */
+	private ChatWindowOffers offers() {
+		if (_offers == null) {
+			_offers = new ChatWindowOffers(user);
+			ChatWindowOffers.register(subSession(), _offers);
+		}
+		return _offers;
+	}
+
 	/** Opens the fixture's channel to the agent, as {@code <chat-conversation present="…">} does. */
 	private void allow() {
-		ChatViewBinding.bind(subSession(), "main").allowPresenting(PANE, _channel);
+		offers().allowPresenting(PANE, _channel);
 	}
 
 	private String present(List<String> ids, String channel) {

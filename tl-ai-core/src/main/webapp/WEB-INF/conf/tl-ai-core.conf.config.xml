@@ -3458,6 +3458,17 @@ Reply: `Begrüßung`]]></system-prompt>
 				</tool-factories>
 			</instance>
 		</config>
+
+		<config service-class="com.top_logic.layout.scripting.recorder.ref.ModelResolver">
+			<instance class="com.top_logic.layout.scripting.recorder.ref.ModelResolver">
+				<schemes>
+					<!-- Wins over naming an option of a select by its label. -->
+					<scheme class="com.top_logic.ai.core.provider.catalog.CatalogProviderNaming"
+						priority="preferred"
+					/>
+				</schemes>
+			</instance>
+		</config>
 	</services>
 
 	<configs>

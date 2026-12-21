@@ -57,6 +57,7 @@ import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.AgentTuning;
 import com.top_logic.ai.core.pdf.PdfPages;
+import com.top_logic.ai.core.provider.catalog.CatalogProvider;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelCatalog;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
@@ -355,6 +356,14 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * as {@link ResolvedModel.Origin#BUNDLED bundled}; empty while the service is not running.
 	 */
 	private volatile Map<String, ResolvedModel> _bundledCatalog = Map.of();
+
+	/**
+	 * The providers of the applied catalog, read when first asked for; <code>null</code> before and
+	 * whenever the applied catalog changes.
+	 *
+	 * @see #catalogProviders()
+	 */
+	private volatile CatalogProviders _catalogProviders;
 
 	/**
 	 * Serializes {@link #updateCatalog()} and {@link #resetCatalog()}.
@@ -716,6 +725,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 			status = new CatalogStatus(CatalogStatus.Source.UPDATE, stored.updatedAt(), stored.url(), now);
 		}
 		_catalog = new ModelCatalog(merged, status);
+		_catalogProviders = null;
 	}
 
 	/**
@@ -737,6 +747,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 			_modelProviders = null;
 			_providerConfigs = null;
 			_catalog = null;
+			_catalogProviders = null;
 			_bundledCatalog = Map.of();
 		} finally {
 			try {
@@ -1301,6 +1312,86 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 */
 	public ModelCatalog catalog() {
 		return _catalog;
+	}
+
+	/**
+	 * The providers of the model catalog this service applies: all providers the catalog lists,
+	 * whether configured or not.
+	 *
+	 * <p>
+	 * The providers come from the catalog {@link #updateCatalog() updated} from models.dev and
+	 * stored in the database, or from the copy bundled with the application when none is stored or
+	 * the stored one cannot be read. They are read when first asked for and again after an
+	 * {@link #updateCatalog() update} or {@link #resetCatalog() reset}.
+	 * </p>
+	 *
+	 * @return The providers in the order of the catalog, an immutable list.
+	 *
+	 * @see #getCatalogProvider(String)
+	 */
+	public List<CatalogProvider> catalogProviders() {
+		return catalogProviderIndex().list();
+	}
+
+	/**
+	 * The provider the applied catalog lists under the given ID.
+	 *
+	 * @param providerId
+	 *        The ID of the provider in the catalog (e.g. "hetzner").
+	 * @return The provider, <code>null</code> if the catalog lists none under this ID.
+	 *
+	 * @see #catalogProviders()
+	 */
+	public CatalogProvider getCatalogProvider(String providerId) {
+		return providerId == null ? null : catalogProviderIndex().byId().get(providerId);
+	}
+
+	private CatalogProviders catalogProviderIndex() {
+		CatalogProviders result = _catalogProviders;
+		if (result == null) {
+			synchronized (this) {
+				result = _catalogProviders;
+				if (result == null) {
+					result = CatalogProviders.of(readCatalogProviders());
+					_catalogProviders = result;
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The providers of the stored catalog, or of the bundled one when none is stored or the stored
+	 * one cannot be read.
+	 */
+	private static List<CatalogProvider> readCatalogProviders() {
+		ModelCatalogStore store = catalogStore();
+		if (store != null) {
+			try {
+				List<CatalogProvider> stored = store.readProviders();
+				if (stored != null) {
+					return stored;
+				}
+			} catch (SQLException | IOException | RuntimeException ex) {
+				Logger.warn("The providers of the updated model catalog stored in the database cannot be read ("
+					+ ExceptionUtil.reason(ex) + "); the bundled catalog applies.", ex, LLMProviderService.class);
+			}
+		}
+		return ModelsDevFetcher.loadSnapshotProviders();
+	}
+
+	/**
+	 * The providers of a catalog, in its order and by their IDs.
+	 */
+	private record CatalogProviders(List<CatalogProvider> list, Map<String, CatalogProvider> byId) {
+
+		static CatalogProviders of(List<CatalogProvider> providers) {
+			Map<String, CatalogProvider> byId = new LinkedHashMap<>();
+			for (CatalogProvider provider : providers) {
+				byId.putIfAbsent(provider.id(), provider);
+			}
+			return new CatalogProviders(List.copyOf(providers), Collections.unmodifiableMap(byId));
+		}
 	}
 
 	/**

@@ -54,10 +54,11 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * Among the targets declared for the type, the one displayed nearest to where the request comes from
- * wins, and a view mounted at several places is opened at the one nearest to it. What is displayed
- * on the way may hold unsaved changes and veto: the user is then asked how to proceed, and the
- * display continues once they answered - which is why the caller hands over a {@link Continuation}
- * rather than being returned to.
+ * wins, and a view mounted at several places is opened at the one nearest to it - among equally
+ * near places at one that shows on top of the page instead of replacing it, see
+ * {@link MountStep#overlay()}. What is displayed on the way may hold unsaved changes and veto: the
+ * user is then asked how to proceed, and the display continues once they answered - which is why
+ * the caller hands over a {@link Continuation} rather than being returned to.
  * </p>
  *
  * <p>
@@ -561,14 +562,23 @@ public final class ObjectNavigation {
 		/**
 		 * The place among the given ones that shares the longest way with where the request comes
 		 * from.
+		 *
+		 * <p>
+		 * Among places sharing equally long ways, one that is reached through
+		 * {@link MountStep#overlay() overlays} alone beyond the shared way wins over one that needs
+		 * a step replacing what is displayed: the page the user is on then stays as it is. Otherwise
+		 * the place found first wins.
+		 * </p>
 		 */
 		private Place nearest(List<Place> places) {
 			Place result = places.get(0);
 			int best = commonPrefixLength(result.path().mountSteps(), _hint.steps());
+			boolean bestOverlay = result.overlayFrom(best);
 			for (Place candidate : places.subList(1, places.size())) {
 				int shared = commonPrefixLength(candidate.path().mountSteps(), _hint.steps());
-				if (shared > best) {
+				if (shared > best || (shared == best && !bestOverlay && candidate.overlayFrom(shared))) {
 					best = shared;
+					bestOverlay = candidate.overlayFrom(shared);
 					result = candidate;
 				}
 			}
@@ -643,6 +653,29 @@ public final class ObjectNavigation {
 					result = result.append(step.container(), step.key());
 				}
 				return result;
+			}
+
+			/**
+			 * Whether every container to ask beyond the given number of leading steps of the
+			 * {@link #path()} shows its content on top of what is displayed, so that revealing the
+			 * place there replaces nothing.
+			 *
+			 * <p>
+			 * The steps leading to {@link #start()} need no revealing: that place is displayed
+			 * already.
+			 * </p>
+			 *
+			 * @param shared
+			 *        The number of leading steps of the {@link #path()} that are displayed already.
+			 */
+			boolean overlayFrom(int shared) {
+				int offset = start.mountSteps().size();
+				for (int index = Math.max(shared - offset, 0); index < steps.size(); index++) {
+					if (!steps.get(index).overlay()) {
+						return false;
+					}
+				}
+				return true;
 			}
 		}
 	}

@@ -15,8 +15,9 @@ import com.top_logic.basic.util.Stoppable;
  * A run of a batch can be cancelled through a {@link CancelScope} (see {@link #getCancelScope()}):
  * {@link #signalStop()} cancels it. The batch sees the request when it polls
  * {@link #shouldStop()}, and a wait it runs as an interruptible section of the scope (e.g.
- * {@link CancelScope#sleep(long)}) ends at once. No other code of the run is interrupted: it may be
- * reading the database, and an interrupt there closes the database file.
+ * {@link CancelScope#sleep(long)}) ends at once, and a database query of the run is cancelled. The
+ * thread of the run is never interrupted: it may be reading the database, and an interrupt there
+ * closes the database file.
  * </p>
  *
  * @author    <a href="mailto:kha@top-logic.com">kha</a>

@@ -23,6 +23,9 @@ import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.FilterUtil;
 import com.top_logic.basic.col.GCQueue;
 import com.top_logic.basic.col.iterator.IteratorUtil;
+import com.top_logic.basic.db.sql.QueryCancellation;
+import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.retry.Retry;
 import com.top_logic.basic.util.retry.RetryResult;
@@ -64,6 +67,13 @@ import com.top_logic.util.sched.task.result.TaskResultWrapper;
  * not node local is told to stop from a user that is logged in on a different cluster node. But at
  * the same time the task is storing a warning. If they happen "concurrently" one of them will fail
  * and has to be retried.
+ * </p>
+ * 
+ * <p>
+ * The protocol of a run is written also when the run was stopped: The thread of a task runs in
+ * the {@link CancelScope} of the task, which a stop request cancels. The queries of the protocol
+ * {@link QueryCancellation#suppress() are not cancelled} by that scope, so that a stopped run
+ * still records its start and its end, and its results can be read.
  * </p>
  * 
  * @author <a href="mailto:Jan Stolzenburg@top-logic.com">Jan Stolzenburg</a>
@@ -417,7 +427,9 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	 * </p>
 	 */
 	public Collection<? extends TaskResultWrapper> getOwnResults() {
-		return resolveWrappersTyped(this, RESULTS_QUERY, TaskResultWrapper.class);
+		try (ThreadLocalBinding<Boolean>.Handle noQueryCancel = QueryCancellation.suppress()) {
+			return resolveWrappersTyped(this, RESULTS_QUERY, TaskResultWrapper.class);
+		}
 	}
 
 	@Override
@@ -443,8 +455,10 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	@Override
 	public void taskStarted() {
 		TaskLogCommon.logTaskStarted(getNameInternal());
-		RetryResult<Void, List<Throwable>> result = Retry.retry(COMMIT_RETRIES, createExponentialBackoff(),
-			this::taskStartedInternal);
+		RetryResult<Void, List<Throwable>> result;
+		try (ThreadLocalBinding<Boolean>.Handle noQueryCancel = QueryCancellation.suppress()) {
+			result = Retry.retry(COMMIT_RETRIES, createExponentialBackoff(), this::taskStartedInternal);
+		}
 		if (!result.isSuccess()) {
 			String message = "Committing the start of task '" + getNameInternal() + "' failed after "
 				+ COMMIT_RETRIES + " attempts.";
@@ -483,8 +497,10 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	public void taskEnded(ResultType type, ResKey message, Throwable error) {
 		TaskLogCommon.logTaskEnd(getNameInternal(), type, message, error);
 		checkIsTaskEndResultType(type);
-		commitTaskEnded(type, message, error);
-		commitShrinkResultLists();
+		try (ThreadLocalBinding<Boolean>.Handle noQueryCancel = QueryCancellation.suppress()) {
+			commitTaskEnded(type, message, error);
+			commitShrinkResultLists();
+		}
 	}
 
 	/**
@@ -496,7 +512,10 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	@Override
 	public void taskDied(ResKey messageKey) {
 		TaskLogCommon.logTaskEnd(getNameInternal(), ResultType.ERROR, messageKey, null);
-		RetryResult<Void, Throwable> result = taskEndedInternal(ResultType.ERROR, messageKey, null);
+		RetryResult<Void, Throwable> result;
+		try (ThreadLocalBinding<Boolean>.Handle noQueryCancel = QueryCancellation.suppress()) {
+			result = taskEndedInternal(ResultType.ERROR, messageKey, null);
+		}
 		if (!result.isSuccess()) {
 			throw new RuntimeException(
 				"Failed to commit that task '" + getNameInternal() + "' died.", result.getReason());
@@ -600,8 +619,10 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	@Override
 	public void taskCanceling() {
 		TaskLogCommon.logTaskCanceling(getNameInternal());
-		RetryResult<Void, List<Throwable>> result = Retry.retry(COMMIT_RETRIES, createExponentialBackoff(),
-			this::taskCancelingInternal);
+		RetryResult<Void, List<Throwable>> result;
+		try (ThreadLocalBinding<Boolean>.Handle noQueryCancel = QueryCancellation.suppress()) {
+			result = Retry.retry(COMMIT_RETRIES, createExponentialBackoff(), this::taskCancelingInternal);
+		}
 		if (!result.isSuccess()) {
 			RuntimeException error = ExceptionUtil.createException("Failed to commit cancel request for task '"
 				+ getNameInternal() + "' after " + COMMIT_RETRIES + " attempts.", result.getReason());

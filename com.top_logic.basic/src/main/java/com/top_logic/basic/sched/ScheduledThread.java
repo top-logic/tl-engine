@@ -18,9 +18,9 @@ import com.top_logic.basic.thread.ThreadLocalBinding;
  * The target runs in its {@link Batch#getCancelScope() scope}, {@link CancelScope#bind(CancelScope)
  * bound} to this thread. Stopping the target - through {@link #signalStop()} or directly through
  * {@link Batch#signalStop()} - cancels that scope, which ends a wait the target runs as an
- * interruptible section (e.g. {@link CancelScope#sleep(long)}), and never interrupts the thread at
- * any other point: the target may be reading the database, and an interrupt there closes the
- * database file.
+ * interruptible section (e.g. {@link CancelScope#sleep(long)}) and cancels a database query of the
+ * target. It never interrupts the thread: the target may be reading the database, and an interrupt
+ * there closes the database file.
  * </p>
  * 
  * @author    <a href="mailto:kha@top-logic.com">kha</a>

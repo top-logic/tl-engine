@@ -5,12 +5,20 @@
  */
 package test.com.top_logic.layout.react.servlet;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
 import junit.framework.TestCase;
 
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.layout.ReactPanelControl;
+import com.top_logic.layout.react.control.layout.ReactToolbarControl;
+import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
 import com.top_logic.layout.react.protocol.JSSnipplet;
 import com.top_logic.layout.react.protocol.PatchEvent;
 import com.top_logic.layout.react.protocol.StateEvent;
@@ -149,6 +157,88 @@ public class TestPatchMerging extends TestCase {
 			+ "[\"PatchEvent\",{\"controlId\":\"listener\",\"patch\":\"{\\\"frames\\\":[1]}\"}],"
 			+ "[\"PatchEvent\",{\"controlId\":\"listener\",\"patch\":\"{\\\"frames\\\":[2]}\"}]]"),
 			written());
+	}
+
+	/**
+	 * The full state of a control written into the patch of its parent ends the merging as well: a
+	 * later patch of the control is applied after the state its parent describes, not moved ahead of
+	 * it into a patch waiting from before.
+	 */
+	public void testAChildDescriptorEndsTheMerging() {
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_second.put("value", "a");
+			_first.put("child", _second);
+			_second.put("value", "b");
+		}
+
+		String written = written();
+		int descriptor = written.indexOf("\\\"controlId\\\":\\\"" + _second.getID() + "\\\"");
+		int after = written.lastIndexOf(patch(_second, "{\"value\":\"b\"}"));
+		assertTrue(written, descriptor >= 0);
+		assertTrue("The patch of the child follows its descriptor: " + written, after > descriptor);
+	}
+
+	/**
+	 * A toolbar of a panel emptied and filled again with new commands within one interaction is
+	 * displayed with the new commands: the client ends with a state of the toolbar that references
+	 * live controls only.
+	 *
+	 * <p>
+	 * The panel takes an empty toolbar out of its state and puts it back once it holds commands
+	 * again, writing the toolbar's full state into its own patch. Each further rebuild of the toolbar
+	 * replaces the buttons of that state by new ones.
+	 * </p>
+	 */
+	public void testToolbarEmptiedAndRefilled() throws IOException {
+		ReactContext context = _first.getReactContext();
+		ReactToolbarControl toolbar = new ReactToolbarControl(context);
+		ReactControl initial = button(context, "initial");
+		toolbar.addGroup("commands", ToolbarGroupDisplay.INLINE, null, null, List.of(initial));
+		ReactPanelControl panel =
+			new ReactPanelControl(context, "Panel", button(context, "content"), toolbar, null, false, false, false);
+		panel.write(new TagWriter());
+		_start = _stream.body().length();
+
+		List<ReactControl> retired = new ArrayList<>(List.of(initial));
+		ReactControl refilled = null;
+		try (Interaction interaction = _registry.beginInteraction()) {
+			// The commands of the previous content leave the toolbar.
+			toolbar.replaceGroups(new ReactToolbarControl(context));
+			// The commands of the new content enter it, one rebuild per command.
+			for (int n = 0; n < 3; n++) {
+				if (refilled != null) {
+					retired.add(refilled);
+				}
+				ReactToolbarControl rebuilt = new ReactToolbarControl(context);
+				refilled = button(context, "new" + n);
+				rebuilt.addGroup("commands", ToolbarGroupDisplay.INLINE, null, null, List.of(refilled));
+				toolbar.replaceGroups(rebuilt);
+			}
+		}
+
+		String written = written();
+		assertTrue(refilled.isAttached());
+		assertNotNull(_queue.getControl(refilled.getID()));
+		int live = written.lastIndexOf(id(refilled));
+		assertTrue(written, live >= 0);
+		for (ReactControl button : retired) {
+			assertNull(_queue.getControl(button.getID()));
+			// The state of the toolbar the client applies last is the one written last.
+			assertTrue("The client is left with the retired button " + button.getID() + ": " + written,
+				written.lastIndexOf(id(button)) < live);
+		}
+	}
+
+	private static ReactControl button(ReactContext context, String text) {
+		return new ReactTextControl(context, text);
+	}
+
+	private static String id(ReactControl control) {
+		return id(control.getID());
+	}
+
+	private static String id(String controlId) {
+		return "\\\"" + controlId + "\\\"";
 	}
 
 	private static String message(int id, String data) {

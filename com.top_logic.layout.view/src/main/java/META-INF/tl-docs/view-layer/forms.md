@@ -52,7 +52,10 @@ and labelled like the field of a composition: the same table an `<attribute-tabl
 annotation, else the main columns of the type of its values. In view mode it shows the values without
 commands; while the form is edited, "Add" chooses further values among the options of the reference
 - a plain click adds one and closes the list, marking adds several, see "Taking several options at
-once" below - and removing a row unlinks the object, both saved and cancelled with the form. A
+once" below - and removing a row unlinks the object, both saved and cancelled with the form. The table is as
+high as its rows; the rows of an `ordered` reference are moved by dragging them or with Alt + Up /
+Down, the rows of any other one start sorted by its `<sort-columns>`, see
+[the table of an attribute](doc:view-layer/tables#the-table-of-an-attribute-attribute-table). A
 `display` of its own at the `SelectControlProvider` (`chips`, `radio`, ...) wins over the annotation. Where no table fits -
 in the cell of a table, in a `<value-input>` - such a reference is chosen in the dropdown
 (`SelectDisplay#controlShape()`).
@@ -1245,9 +1248,12 @@ of the composition as an info icon - the look of an `<attribute-table>`. `frame=
 title; the toolbar stays. It follows the display mode of the composition like every field: editable while the form
 is edited, read-only by the visibility of the composition, the rights of the user, a
 `<field readonly="true">` or the view mode of the form, nothing for a hidden composition. The rows
-of an `ordered` composition stand in their stored order, those of any other one are sorted by their
-labels, in view and in edit mode alike; while the form is edited, every row keeps its place and an
-added row follows at the end. A sort of the table by its columns goes before this order. A
+of an `ordered` composition stand in their stored order and are moved by dragging them or with
+Alt + Up / Down while the form is edited; those of any other one are sorted by the `<sort-columns>`
+of the composition or of the type of its parts, else by their labels, in view and in edit mode
+alike; while the form is edited, every row keeps its place and an added row follows at the end. A
+sort of the table by its columns goes before this order, see
+[the table of an attribute](doc:view-layer/tables#the-table-of-an-attribute-attribute-table). A
 single-valued composition is the same table with at most one row: once it holds a part, it offers
 no further one. Inside `<object-fields>`, the table edits the parts of the referenced object. Where
 the `<field>` names an `input-control` or the composition has an `<input-control>` annotation, that

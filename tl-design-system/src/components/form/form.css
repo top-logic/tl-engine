@@ -77,6 +77,10 @@
   color: var(--tl-icon-secondary);
 }
 
+/* Zeigt das Formular Werte an, ist die Hilfe ein Bild (role="img"), dessen Tooltip ein Tipp öffnet: dieselbe
+   Trefffläche wie der Hilfeknopf im Bearbeiten-Modus (tl-button--icon, button.css). */
+/* @tl-touch-target: span.tl-form-field__help */
+
 .tl-form-field__help:hover {
   color: var(--tl-icon-primary);
 }

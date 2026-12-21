@@ -1,4 +1,4 @@
-import { React, useTLState, TLChild, rootClassName, ButtonDefaults } from 'tl-react-bridge';
+import { React, useTLState, TLChild, rootClassName, ButtonDefaults, stateAttr } from 'tl-react-bridge';
 import type { TLCellProps, AppBarStateJson, ChildControlJson } from 'tl-react-bridge';
 
 /**
@@ -8,10 +8,16 @@ import type { TLCellProps, AppBarStateJson, ChildControlJson } from 'tl-react-br
  * toolbar collapses them to their icons when short of room.
  *
  * When the bar is short of room, a collapsing toolbar gives way first, down to its overflow button;
- * the title truncates last (design system, app-bar.css).
+ * then the title, down to its minimum, then the children (design system, app-bar.css). Children that
+ * no longer fit their minimum are not shown at all: the bar measures whether the content of the
+ * children overflows their box ({@link childrenClipped}) and then hides them as a whole and makes
+ * them inert, instead of leaving a clipped fragment of a control under its neighbours. They come back
+ * as soon as the bar is wide enough again.
  */
 const TLAppBar: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<AppBarStateJson>>();
+  const childrenRef = React.useRef<HTMLDivElement>(null);
+  const [clipped, setClipped] = React.useState(false);
 
   const title = state.title ?? '';
   const leading = state.leading;
@@ -22,6 +28,22 @@ const TLAppBar: React.FC<TLCellProps> = ({ controlId }) => {
 
   const className = ['tl-app-bar', variant === 'elevated' ? 'tl-app-bar--elevated' : ''].filter(Boolean).join(' ');
 
+  // The box of the children shrinks with the bar, their content changes with what they show: both are
+  // observed. The hidden box keeps its place in the bar, so the measurement goes on while it is hidden.
+  const hasChildren = children.length > 0;
+  React.useLayoutEffect(() => {
+    const box = childrenRef.current;
+    if (!box || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const measure = () => setClipped(childrenClipped(box));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    Array.from(box.children).forEach(child => observer.observe(child));
+    return () => observer.disconnect();
+  }, [hasChildren, children]);
+
   return (
     <header id={controlId} className={rootClassName(state, className)}>
       {!!leading && (
@@ -31,7 +53,8 @@ const TLAppBar: React.FC<TLCellProps> = ({ controlId }) => {
       )}
       <h1 className="tl-app-bar__title tl-type-heading-sm">{title}</h1>
       {children.length > 0 && (
-        <div className="tl-app-bar__children">
+        <div ref={childrenRef} className="tl-app-bar__children" data-tl-state={stateAttr(clipped && 'clipped')}
+          inert={clipped || undefined}>
           {children.map((child, i) => (
             <TLChild key={i} control={child} />
           ))}
@@ -52,5 +75,13 @@ const TLAppBar: React.FC<TLCellProps> = ({ controlId }) => {
     </header>
   );
 };
+
+/**
+ * Whether the content of the children of the bar is wider than their box, so that the box clips it: the
+ * box has given way below the minimum of its content.
+ */
+export function childrenClipped(box: HTMLElement): boolean {
+  return box.scrollWidth > box.clientWidth + 0.5;
+}
 
 export default TLAppBar;

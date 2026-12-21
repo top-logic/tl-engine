@@ -23,7 +23,11 @@ Keine eigenen; die Kinder senden ihre.
 ## Verhalten
 
 - Wird die Leiste schmal, gibt zuerst eine Toolbar mit `data-tl-overflow` nach (Labels, dann Überlaufmenü) bis zu
-  ihrem Überlaufknopf; erst dann kürzt der Titel mit Ellipse.
+  ihrem Überlaufknopf; dann kürzt der Titel mit Ellipse bis auf `--tl-size-app-bar-title-min` (ein kürzerer Titel
+  bleibt ganz); dann geben die Kinder nach, deren Inhalt `--tl-size-app-bar-content-min` breit bleibt.
+- Reicht der Platz auch dafür nicht, läuft der Inhalt der Kinder über ihre Hülle; das Control verbirgt sie dann ganz
+  (`data-tl-state="clipped"` und `inert` an `__children`): kein halb gezeichnetes Bedienelement, nichts Erreichbares
+  unter einem Nachbarn. Wird die Leiste wieder breit genug, zeigt es sie wieder.
 - Eine Toolbar ohne Befehl rendert nichts; ihre Hülle verschwindet.
 
 ## Tokens
@@ -36,6 +40,9 @@ Keine eigenen; die Kinder senden ihre.
 | Abstände | `--tl-space-xs`, `--tl-space-sm` |
 | Sicherer Bereich | Die Fläche reicht bis an den Rand. Oben kommt `safe-area-inset-top` zur Höhe und zum Innenabstand dazu; seitlich ist der Innenabstand mindestens `safe-area-inset-left` / `-right`. |
 | Platz für das Überlaufmenü | Mindestbreite der Aktionen `--tl-size-control` |
+| Titel | Minimum `--tl-size-app-bar-title-min` |
+| Kinder (`__children`) | ihr Inhalt mindestens `--tl-size-app-bar-content-min` breit; was übersteht, schneidet die Hülle zur Seite ab, nie über die Aktionen und das Ende; ein Innenabstand von `--tl-focus-width` plus `--tl-focus-offset` hält den Fokusring eines Kinds sichtbar |
+| Ende im kompakten Bildschirm | die Labels der Knöpfe am Ende (`__trailing`) sind visuell verborgen (`--tl-size-hidden`) und bleiben deren Name |
 
 ## Attribute
 
@@ -46,6 +53,7 @@ Keine eigenen; die Kinder senden ihre.
 | `tl-app-bar__leading`, `tl-app-bar__children`, `tl-app-bar__trailing` | um die Kinder |
 | `tl-app-bar__title` | am `h1`, mit `tl-type-heading-sm` |
 | `tl-app-bar__actions` | um die Toolbar; mit `data-tl-overflow` an der Toolbar gibt sie zuerst nach |
+| `data-tl-state="clipped"` (mit `inert`) | an `__children`, wenn ihr Inhalt nicht mehr hineinpasst: verborgen, behält seinen Platz zum Messen |
 
 ## Konformität
 

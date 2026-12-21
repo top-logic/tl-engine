@@ -109,6 +109,7 @@ Der Feldrahmen hat keinen Schlüssel `disabled`; inaktiv ist das Eingabe-Control
 | Marke (kompakt) | Größe `--tl-size-icon-sm`, rund (`50%`, eine Form), Fläche `--tl-surface-field`, beim Zeigen `--tl-surface-interactive-hover`; Glyphe `--tl-status-error-text` / `--tl-status-warning-text` |
 | Meldungs-Popover (kompakt) | aus `tl-popover`; Abstand `--tl-space-2xs`, höchste Breite `--tl-size-popover-content-max`, Text `--tl-status-error-text` / `--tl-status-warning-text` |
 | Hilfeknopf, Info-Icon | `--tl-icon-secondary`, unter dem Zeiger `--tl-icon-primary`; das Info-Icon in der Fläche `--tl-size-control-sm`, Abstand zur Eingabe `--tl-space-2xs` |
+| Info-Icon der Ansicht (`span.tl-form-field__help`, `role="img"`) auf reinen Finger-Geräten | eine unsichtbare Trefffläche von `--tl-size-touch-target` um seine Mitte wie der Hilfeknopf; zur Seite nicht, wo ein Nachbar steht |
 | Hilfetext | `--tl-text-helper` |
 | Gruppe, Trennlinie | `--tl-border-separator`, Breite `--tl-border-width-sm` |
 | Gruppe, umrandet | Rand `--tl-border-control` (er begrenzt ein Bedienfeld), Ecke `--tl-radius-md` |

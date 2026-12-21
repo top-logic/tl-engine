@@ -4,7 +4,37 @@ import type { TLCellProps, FormLayout } from 'tl-react-bridge';
 const { useContext, useMemo, useRef, useState, useEffect } = React;
 
 /** Column width threshold (px) below which labels switch from side to top. */
-const LABEL_SIDE_MIN_WIDTH = 320;
+export const LABEL_SIDE_MIN_WIDTH = 320;
+
+/**
+ * Where the labels of a form stand: above their inputs for {@code top}; beside them for {@code side} and
+ * {@code auto} while a column of the form is at least {@link LABEL_SIDE_MIN_WIDTH} wide, above them in a
+ * narrower column. A label beside its input in a column narrower than that leaves the input too little room
+ * - on a phone, a form has a single column as wide as the screen.
+ *
+ * @param labelPosition The configured position: "side", "top" or "auto".
+ * @param columnWidth The width of a column of the form in pixels; 0 while it is not measured.
+ */
+export function resolveLabelPosition(labelPosition: string, columnWidth: number): 'side' | 'top' {
+  if (labelPosition === 'top') {
+    return 'top';
+  }
+  if (columnWidth <= 0) {
+    return 'side';
+  }
+  return columnWidth < LABEL_SIDE_MIN_WIDTH ? 'top' : 'side';
+}
+
+/**
+ * The width of a column of the grid of a form, as the browser resolved its tracks; the given width of the whole grid
+ * where it resolved none. The columns are equal (1fr each); a track auto-fit collapsed for want of a field is 0 wide
+ * and no column.
+ */
+function columnWidthOf(grid: HTMLElement, gridWidth: number): number {
+  const tracks = getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/)
+    .map(track => parseFloat(track)).filter(width => width > 0);
+  return tracks.length > 0 ? tracks[0] : gridWidth;
+}
 
 /**
  * Top-level responsive form grid.
@@ -14,7 +44,7 @@ const LABEL_SIDE_MIN_WIDTH = 320;
  *
  * State:
  * - maxColumns: number
- * - labelPosition: "side" | "top" | "auto"
+ * - labelPosition: "side" | "top" | "auto" (see resolveLabelPosition)
  * - readOnly: boolean
  * - inline: boolean
  * - children: ChildDescriptor[]
@@ -63,17 +93,17 @@ const TLFormLayout: React.FC<TLCellProps> = ({ controlId }) => {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [resolvedPosition, setResolvedPosition] = useState<'side' | 'top'>(
-    labelPosition === 'top' ? 'top' : 'side'
+    resolveLabelPosition(labelPosition, 0)
   );
 
-  // Observe container width to resolve "auto" label position.
+  // Observe the width of the columns to resolve the label position (resolveLabelPosition).
   useEffect(() => {
     if (inline) {
       // The label position is the one of the outer form.
       return;
     }
-    if (labelPosition !== 'auto') {
-      setResolvedPosition(labelPosition as 'side' | 'top');
+    setResolvedPosition(resolveLabelPosition(labelPosition, 0));
+    if (labelPosition === 'top') {
       return;
     }
 
@@ -82,10 +112,8 @@ const TLFormLayout: React.FC<TLCellProps> = ({ controlId }) => {
 
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const containerWidth = entry.contentRect.width;
-        // Estimate column width: container / maxColumns (approximate)
-        const estimatedColWidth = containerWidth / maxColumns;
-        setResolvedPosition(estimatedColWidth < LABEL_SIDE_MIN_WIDTH ? 'top' : 'side');
+        const columnWidth = columnWidthOf(el, entry.contentRect.width);
+        setResolvedPosition(resolveLabelPosition(labelPosition, columnWidth));
       }
     });
     observer.observe(el);

@@ -205,6 +205,8 @@ The viewer only **displays** the document: paging, zoom, search, the sidebar, pr
 
 The client switches the tools off through PDF.js's public start hook: the viewer dispatches `webviewerloaded` on the embedding page before it reads its options, and `TLPdfViewer` sets the option `annotationEditorMode` of the viewer in its own frame to `-1` (disabled). The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/pdf-demo.view.xml`.
 
+**On a touch screen** the buttons of the viewer's toolbar grow towards 44 px as far as the width of the frame allows, without the toolbar overflowing; the toolbar grows with them and the pages start below it, and the entries of its menu "Tools" are 44 px high. A mouse and a trackpad keep the toolbar of PDF.js. The files of PDF.js stay as they are shipped: the viewer runs in a frame of the same origin, and `TLPdfViewer` adds the engine's style sheet for it, `style/pdfjs-viewer.css` of `com.top_logic.layout.react`, to the frame's document - when the viewer starts (`webviewerloaded`) and again whenever the frame has loaded a document (`addFrameStyleSheet` in `frame-style.ts`, which serves any viewer of a library embedded in a frame of the same origin). The style sheet sets only the custom properties PDF.js sizes its toolbar with (`--toolbar-height`, `--menuitem-height`), under `(hover: none) and (pointer: coarse)` and by the width of the frame; a viewer with the annotation tools (`editable`) has more buttons and therefore its own widths for each size. On a phone, PDF.js leaves the paging buttons, print and download out of the toolbar and offers them in "Tools".
+
 ## Colored values
 
 A value's color is part of the model: two annotations say where it comes from, and one seam answers it.

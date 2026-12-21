@@ -29,27 +29,47 @@
 }
 
 .tl-app-bar__title {
-  flex: 0 1 auto;
-  min-width: 0;
+  /* Der Titel gibt als Erster nach (Gewicht 1000 gegen 1 der Kinder), bis auf size-app-bar-title-min, ein kürzerer
+     Titel bis auf seine Breite: die Basis ist sein Inhalt, die Breite zählt nur für das automatische Minimum eines
+     Flex-Elements (das kleinere aus Inhalt und Breite). overflow: clip macht ihn nicht zum Scroll-Container, dessen
+     Minimum 0 wäre. */
+  flex: 0 1000 content;
+  width: var(--tl-size-app-bar-title-min);
   margin: 0;
-  overflow: hidden;
+  overflow: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Die Kinder (Breadcrumb) wachsen nicht: den Rest der Leiste nehmen die Aktionen. */
+/* Die Kinder (Breadcrumb, ein Eingabefeld) wachsen nicht: den Rest der Leiste nehmen die Aktionen. Sie geben nach,
+   wenn der Titel bei seinem Minimum angekommen ist; ihr Inhalt hält dabei size-app-bar-content-min (oder seine ganze
+   Breite, wenn sie kleiner ist). Reicht der Platz auch dafür nicht, zeigt die Leiste die Kinder gar nicht
+   (data-tl-state="clipped", gesetzt von TLAppBar): kein halb gezeichnetes Bedienelement, nichts Erreichbares unter
+   einem Nachbarn. Die Hülle schneidet bis dahin ab, was übersteht, statt über Titel und Ende zu laufen. */
 .tl-app-bar__children {
   display: flex;
   flex: 0 1 auto;
   align-items: center;
   gap: var(--tl-space-xs);
   min-width: 0;
+  /* Nur zur Seite: oben und unten hat der Fokusring eines Kinds in der Leiste Platz. Zur Seite hält ein Innenabstand
+     von der Breite des Rings ihn in der Hülle; der negative Rand gleicht ihn aus, die Lage bleibt. */
+  overflow-x: clip;
+  padding-inline: calc(var(--tl-focus-width) + var(--tl-focus-offset));
+  margin-inline: calc(-1 * (var(--tl-focus-width) + var(--tl-focus-offset)));
 }
 
-/* Was dort steht, trägt oft eine Hülle (die eines Slots). Sie gibt mit nach, sonst kürzte die Breadcrumb darin nicht
-   und liefe über die Aktionen. */
-.tl-app-bar__children > * {
-  min-width: 0;
+/* Was dort steht, trägt oft eine Hülle (die eines Slots). Sie gibt mit nach, bis auf das Minimum des Inhalts: eine
+   Breadcrumb kürzt darin, ein Eingabefeld bleibt bedienbar breit. Die Leiste im Selektor schlägt das min-width: 0, mit
+   dem ein Inhalt (tl-field-group) sonst nachgibt. */
+.tl-app-bar > .tl-app-bar__children > * {
+  min-width: var(--tl-size-app-bar-content-min);
+}
+
+/* Unsichtbar und nicht erreichbar (TLAppBar setzt dazu inert), aber in der Leiste: die Hülle behält ihr Maß, an dem
+   TLAppBar misst, ob der Inhalt wieder hineinpasst. */
+.tl-app-bar__children[data-tl-state~="clipped"] {
+  visibility: hidden;
 }
 
 .tl-app-bar__actions {
@@ -86,4 +106,15 @@
    Aktionen in der Mitte stehen. Eine leere Hülle nimmt nichts, dann behält das Ende seinen Rand. */
 .tl-app-bar__actions:not(:empty) + .tl-app-bar__trailing {
   margin-inline-start: 0;
+}
+
+/* Kompakt (ein Telefon): die Auslöser am Ende (Hilfe, Entwicklung, Konto) zeigen nur ihr Bild, ihr Label bleibt ihr
+   Name für Screenreader. So bleibt dem Titel und den Kindern die Breite, die das Ende sonst mit Texten belegte. */
+[data-tl-display~="compact"] .tl-app-bar__trailing .tl-button__label {
+  position: absolute;
+  width: var(--tl-size-hidden);
+  height: var(--tl-size-hidden);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

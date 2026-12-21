@@ -717,3 +717,14 @@
   box-shadow: inset 0 0 0 var(--tl-border-width-md) var(--tl-surface-brand),
     inset 0 0 0 calc(var(--tl-border-width-md) + var(--tl-border-width-sm)) var(--tl-text-on-brand);
 }
+
+/* Reine Finger-Geräte (#30940): ein Tag des Mini-Monats ist size-touch-target groß. Die Tage stehen dicht (Lücke
+   space-2xs), eine unsichtbare Fläche reichte in den Nachbartag; darum wächst der Kreis selbst. In einer Spalte, die
+   schmaler ist (die Monate der Jahresansicht), ist er so breit wie die Spalte. */
+@media (hover: none) and (pointer: coarse) {
+  .tl-calendar__mini-day {
+    inline-size: var(--tl-size-touch-target);
+    max-inline-size: 100%;
+    block-size: var(--tl-size-touch-target);
+  }
+}

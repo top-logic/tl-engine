@@ -216,7 +216,7 @@ test('Tiefe: der Trichter ist ein tl-reveal-on-hover (layout.css), nur eine gefi
     if (/tl-table__filter/.test(sels)) assert.doesNotMatch(sels, /focus-within/, sels);
   // Ohne Zeigen regelt table.css nur Treffflächen (#30630), nie das Einblenden.
   for (const m of ohneKommentar(css).matchAll(/@media [^{]*hover: none[^{]*\{([\s\S]*?)\n\}/g))
-    assert.doesNotMatch(m[1], /opacity|tl-table__filter/);
+    assert.doesNotMatch(m[1], /opacity|tl-table__filter(?![-\w])/);
   const gefiltert = alleDeklarationen(css, '.tl-table__header-cell[data-tl-state~="filtered"] .tl-table__filter');
   assert.match(gefiltert, /opacity:\s*1/);
   assert.match(gefiltert, /color:\s*var\(--tl-text-link\)/); // Markenblau seit #29999

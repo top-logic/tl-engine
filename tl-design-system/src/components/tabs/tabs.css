@@ -75,6 +75,12 @@
 }
 .tl-tabs__tab[hidden] { display: none; }
 
+/* Auf reinen Finger-Geräten ist ein Reiter size-touch-target hoch, und die Scrollknöpfe über ihm finden in der Reihe
+   Platz (tl-overlay__action misst dort ebenso viel, overlay.css). */
+@media (hover: none) and (pointer: coarse) {
+  .tl-tabs__tab { min-height: var(--tl-size-touch-target); }
+}
+
 /* Die Reiterreihe scrollt und schneidet: der Ring liegt innen. */
 .tl-tabs__tab:focus-visible {
   outline-offset: calc(-1 * var(--tl-focus-offset));

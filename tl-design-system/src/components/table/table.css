@@ -93,10 +93,36 @@
   flex-shrink: 0;
 }
 
+/* Reine Finger-Geräte (#30940): der Schalter eines benannten Filters und „+ n weitere“ tragen eine Trefffläche von
+   size-touch-target Höhe. Sie liegen in Reihen untereinander; damit die Fläche keine Nachbarreihe erreicht, rückt die
+   Leiste ihre Reihen um den Rest auseinander (Zeilenabstand und Innenabstand oben und unten), statt die Kapseln selbst
+   zu vergrößern. Nebeneinander reicht die Fläche nicht über die Kapsel hinaus. */
+@media (hover: none) and (pointer: coarse) {
+  .tl-table__filter-bar,
+  .tl-table__filter-bar .tl-chip-group {
+    row-gap: calc(var(--tl-size-touch-target) - var(--tl-size-control-sm));
+  }
+
+  .tl-table__filter-bar {
+    padding-block: calc((var(--tl-size-touch-target) - var(--tl-size-control-sm)) / 2);
+  }
+}
+/* Ein benannter Filter ist ein Chip-Knopf (button.tl-table__preset) oder, löschbar, eine Hülle mit Umschalter und
+   Entfernen (tl-table__preset > tl-chip__toggle). */
+/* @tl-touch-target: button.tl-chip.tl-table__preset within calc((var(--tl-size-touch-target) - 100%) / 2) 0 */
+/* @tl-touch-target: .tl-table__preset > .tl-chip__toggle within calc((var(--tl-size-touch-target) - 100%) / 2) 0 */
+/* @tl-touch-target: .tl-chip.tl-table__more within calc((var(--tl-size-touch-target) - 100%) / 2) 0 */
+
 /* Suche und Speichern stehen am rechten Ende, gleich wie viele Filter davor stehen. */
 .tl-table__search {
   flex: 0 1 auto;
   margin-inline-start: auto;
+}
+
+/* Im kompakten Bildschirm bricht die Suche unter die Filter um. Dort füllt sie ihre Zeile: an das Ende gerückt stünde sie
+   um den Rest der Zeile eingerückt neben den Filtern darüber (#30940). */
+[data-tl-display~="compact"] .tl-table__search {
+  flex-grow: 1;
 }
 
 .tl-table__save {
@@ -192,6 +218,15 @@
   background: var(--tl-surface-layer-muted);
 }
 .tl-table__header-row[hidden] { display: none; }
+
+/* Auf reinen Finger-Geräten ist die Kopfzeile size-touch-target hoch wie Toolbar und Reiter (#30940): die Kopfzelle
+   schneidet die Treffflächen von Sortierknopf und Trichter an ihrem Rand. Streifen der Spaltenwahl und Griff der
+   eingefrorenen Spalten haben ihre Höhe (unten, hinter ihren Regeln). */
+@media (hover: none) and (pointer: coarse) {
+  .tl-table__header-row {
+    min-height: var(--tl-size-touch-target);
+  }
+}
 
 /* Jede Kopfzelle isoliert ihren Stapel: die Einfügemarke eines Spaltenzugs (drag.css, ::before auf
    layer-sticky) bleibt in ihrer Zelle. Eine Überschrift, die unter die fixierten rollt, zeichnet ihre
@@ -369,7 +404,7 @@
    Kopf mit dem Griff der Breite der Spalte, die unter ihr endet. Oben und unten bleibt sie in der Kopfzeile (size-bar).
    Im Streifen der Engine ist der Knopf sein einziges Kind; der Marker trifft ihn dort und im Specimen, wo der Knopf
    selbst tl-table__columns trägt. */
-/* @tl-touch-target: :is(.tl-button.tl-table__columns, .tl-table__columns > .tl-button) within calc((var(--tl-size-bar) - 100%) / 2) none calc((var(--tl-size-bar) - 100%) / 2) 0 */
+/* @tl-touch-target: :is(.tl-button.tl-table__columns, .tl-table__columns > .tl-button) within calc((var(--tl-size-touch-target) - 100%) / 2) none calc((var(--tl-size-touch-target) - 100%) / 2) 0 */
 
 /* Laufen Spalten unter der Spaltenwahl weiter (Kopf data-tl-state~="covered": breiter als sein Fenster und
    nicht ganz nach rechts gescrollt), blenden die Überschriften vor ihr aus: die dort abgeschnittene
@@ -406,6 +441,12 @@
   .tl-table__resize {
     width: var(--tl-size-touch-target-min);
   }
+
+  /* Die Kopfzelle hält die Breite des Griffs an ihrem Ende frei: sonst läge er über dem Trichter am Ende, und ein Tipp
+     auf dessen Hälfte zöge die Breite (#30940). Auf derselben Seite wie der Griff (right). */
+  .tl-table__header-cell:has(> .tl-table__resize) {
+    padding-right: var(--tl-size-touch-target-min);
+  }
 }
 
 .tl-table__freeze {
@@ -415,6 +456,14 @@
   z-index: var(--tl-layer-sticky);
   width: var(--tl-space-xs);
   cursor: col-resize;
+}
+
+/* So hoch wie die Kopfzeile auf reinen Finger-Geräten (oben). */
+@media (hover: none) and (pointer: coarse) {
+  .tl-table__columns,
+  .tl-table__freeze {
+    height: var(--tl-size-touch-target);
+  }
 }
 
 .tl-table__resize::after,
@@ -644,6 +693,25 @@
   flex-shrink: 0;
   justify-content: center;
   padding: 0;
+}
+
+/* Reine Finger-Geräte (#30940): die Trefffläche des Kästchens ist die ganze Auswahlzelle, so breit wie die Spalte und so
+   hoch wie die Zeile; die Zeilen bleiben dicht. Die Fläche hängt an der Zelle (sie ist positioniert, haftend oder
+   relativ), nicht am Kästchen, das darum statisch bleibt. */
+@media (hover: none) and (pointer: coarse) {
+  :where(.tl-table__select:not([data-tl-state~="frozen"])) {
+    position: relative;
+  }
+
+  .tl-table__select > input.tl-checkbox {
+    position: static;
+  }
+
+  .tl-table__select > input.tl-checkbox::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
 }
 
 /* Eine Spalte mit einem Befehl je Zeile (RowCommandColumn): der Knopf ist ghost und klein und trägt seinen Rahmen

@@ -187,3 +187,11 @@
   min-width: 0;
   overflow: auto;
 }
+
+/* Reine Finger-Geräte (#30940): ein Eintrag der Navigation ist mindestens size-touch-target hoch, aus demselben Grund
+   wie der Eintrag eines Menüs (menu.css): die Einträge liegen ohne Lücke untereinander. */
+@media (hover: none) and (pointer: coarse) {
+  .tl-sidebar__item {
+    min-height: var(--tl-size-touch-target);
+  }
+}

@@ -14,6 +14,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { register } from 'tl-react-bridge';
 import TLPdfViewer from './TLPdfViewer';
+import { FRAME_STYLE_ATTRIBUTE } from './frame-style';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -51,7 +52,18 @@ function mountViewer(state: Record<string, unknown>): HTMLIFrameElement {
   element.setAttribute(MOUNT_ATTRIBUTE, CONTROL_ID);
   document.body.appendChild(element);
   act(() => mount(CONTROL_ID, 'TLPdfViewer', { hasPdf: true, dataRevision: 0, ...state }, 'w', '/ctx'));
-  return element.querySelector('iframe')!;
+  const frame = element.querySelector('iframe')!;
+  // jsdom loads no viewer into the frame: give it the empty document a loaded viewer page has.
+  replaceDocument(frame);
+  return frame;
+}
+
+/** Replaces the document of the frame by an empty one, as loading another document does. */
+function replaceDocument(frame: HTMLIFrameElement): void {
+  const doc = frame.contentDocument!;
+  doc.open();
+  doc.write('<!DOCTYPE html><html><head></head><body></body></html>');
+  doc.close();
 }
 
 /**
@@ -122,5 +134,52 @@ describe('a PDF viewer', () => {
     const options = announceViewer(source);
 
     expect(options.has(ANNOTATION_EDITOR_MODE)).toBe(false);
+  });
+});
+
+describe('the style sheet of the engine for the viewer', () => {
+  /** The links to the engine's style sheet in the document the frame shows. */
+  function styleLinks(frame: HTMLIFrameElement): string[] {
+    return Array.from(frame.contentDocument!.querySelectorAll(`link[${FRAME_STYLE_ATTRIBUTE}]`))
+      .map(link => link.getAttribute('href')!);
+  }
+
+  it('is added to the document of the frame once the frame has loaded, and only once', () => {
+    const frame = mountViewer({});
+    expect(styleLinks(frame)).toEqual([]);
+
+    frame.dispatchEvent(new Event('load'));
+    frame.dispatchEvent(new Event('load'));
+
+    expect(styleLinks(frame)).toHaveLength(1);
+    expect(styleLinks(frame)[0]).toMatch(/style\/pdfjs-viewer\.css$/);
+  });
+
+  it('is added again when the frame has loaded another document', () => {
+    const frame = mountViewer({});
+    frame.dispatchEvent(new Event('load'));
+
+    replaceDocument(frame);
+    expect(styleLinks(frame)).toEqual([]);
+    frame.dispatchEvent(new Event('load'));
+
+    expect(styleLinks(frame)).toHaveLength(1);
+  });
+
+  it('is added as soon as the viewer starts, also in an editable viewer', () => {
+    const frame = mountViewer({ editable: true });
+
+    announceViewer(frame.contentWindow!);
+
+    expect(styleLinks(frame)).toHaveLength(1);
+  });
+
+  it('is not added to the viewer of another frame', () => {
+    mountViewer({});
+    const foreign = foreignWindow();
+
+    announceViewer(foreign);
+
+    expect(foreign.document.querySelectorAll(`link[${FRAME_STYLE_ATTRIBUTE}]`)).toHaveLength(0);
   });
 });

@@ -6,6 +6,7 @@ import {
 } from 'tl-react-bridge';
 import type { TLCellProps, WindowStateJson, Surface, ResizeAnchor, ResizeSize } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
+import { ToolbarKeepsLabels } from './TLToolbar';
 
 const { useCallback, useEffect, useRef, useState } = React;
 
@@ -454,9 +455,11 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
         <FloatingRail host={floating} edge="bottom" />
         {!!footer && (
           <ButtonDefaults appearance="secondary">
-            <div className="tl-button-bar">
-              <TLChild control={footer} />
-            </div>
+            <ToolbarKeepsLabels.Provider value>
+              <div className="tl-button-bar">
+                <TLChild control={footer} />
+              </div>
+            </ToolbarKeepsLabels.Provider>
           </ButtonDefaults>
         )}
         {resizable && !fullscreen && resize.handles.map(({ edge, props }) => (

@@ -49,6 +49,7 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier unverändert. Zu
 |---|---|
 | Kästchen, Kreis | Maß `--tl-size-choice` (folgt nicht der Dichte); Ecke der kleinere Wert aus `--tl-radius-sm` und `--tl-radius-mark` bzw. `--tl-radius-round` |
 | Rand | `--tl-border-control`, Breite `--tl-border-width-sm`; beim Zeigen `--tl-border-emphasis` |
+| Trefffläche des Kästchens | auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) unsichtbar `--tl-size-touch-target` um die Mitte (Marker `@tl-touch-target`); nach oben und unten nur bis `--tl-size-control`, damit gestapelte Kästchen und Schalter nicht überlappen. In der Auswahlspalte einer Tabelle ist die ganze Zelle die Trefffläche |
 | Halo (Kästchen, Radio, Schalter) | beim Zeigen `--tl-surface-state-hover`, beim Drücken `--tl-surface-state-active` — durchscheinende Schichten, was darunter liegt bleibt sichtbar; angekreuzt wie leer; als `box-shadow` ohne Versatz und Unschärfe, Ausdehnung (`--tl-size-control` − `--tl-size-choice`) / 2, folgt der Form der Marke (Quadrat mit der Ecke des Kästchens, Kreis, Pille um die Spur); Übergang `--tl-duration-fast`, `--tl-easing-standard` |
 | Fläche | `--tl-surface-field` |
 | Angekreuzt, gemischt, gewähltes Radio | Fläche und Rand `--tl-surface-brand`; Haken, Strich, Punkt `--tl-text-on-brand`, Strichstärke `--tl-border-width-md` |

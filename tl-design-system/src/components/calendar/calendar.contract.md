@@ -158,6 +158,7 @@ außerhalb des Pakets.
 | Ränder, Stundenlinien | `--tl-border-width-sm` in `--tl-border-separator` |
 | Tagesspalte, arbeitsfreier Tag | `--tl-surface-base` |
 | Arbeitszeit | `--tl-surface-layer` |
+| Tag im Monatsblatt (`__mini-day`) | auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) `--tl-size-touch-target` hoch und so breit, wie die Spalte es erlaubt |
 | Jetzt-Linie | `--tl-border-width-md` in `--tl-status-error-border`, Punkt `--tl-size-2` |
 | Wochentag, Stunde, anderer Monat, Zeit im Chip | `--tl-text-secondary` |
 | Termin | Ecke `--tl-radius-sm`, Innenabstand `--tl-space-2xs` `--tl-space-xs` |

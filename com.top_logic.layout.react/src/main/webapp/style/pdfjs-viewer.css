@@ -1,0 +1,67 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ *
+ * The style sheet of the engine for the PDF.js viewer that TLPdfViewer embeds: TLPdfViewer adds it to
+ * the document of the viewer's frame (frame-style.ts). It adapts the viewer only through the custom
+ * properties PDF.js sizes its toolbar with (viewer.css of ext.org.mozilla.pdfjs), so that the files of
+ * the library stay as they are shipped. A mouse and a trackpad keep the toolbar of PDF.js.
+ */
+
+/* On a device used by finger alone, the buttons of the toolbar grow towards 44 px as far as the width of
+   the frame allows, so that the toolbar never overflows: PDF.js draws its buttons square at the height
+   of the toolbar less its padding above and below, and the page area, the side bar and the find bar
+   start below the toolbar through the same property. The entries of the menu at the end of the toolbar
+   (the secondary toolbar, buttons with a label) are 44 px high at every width. */
+@media (hover: none) and (pointer: coarse) {
+  #toolbarContainer {
+    --menuitem-height: 44px;
+  }
+
+  /* The viewer without annotation tools (PDF.js hides #editorModeButtons) has room for 44 px buttons
+     in every width PDF.js lays out (at least 350 px). */
+  :root:not(:has(#editorModeButtons:not(.hidden))) {
+    --toolbar-height: calc(44px + 2 * var(--toolbar-vertical-padding));
+  }
+}
+
+/* With the annotation tools the toolbar holds more buttons: they get the largest of the steps 32, 36, 40
+   and 44 px that leaves at least 20 px of the toolbar free (for a longer page count or another
+   language), measured in each width range in which PDF.js shows the same set of controls (its own
+   breakpoints 560, 690, 750 and 840 px). Narrower than 415 px, the toolbar keeps the size of PDF.js. */
+
+@media (hover: none) and (pointer: coarse) and (415px <= width < 451px),
+  (hover: none) and (pointer: coarse) and (560px < width < 592px),
+  (hover: none) and (pointer: coarse) and (690px < width < 698px),
+  (hover: none) and (pointer: coarse) and (750px < width < 778px) {
+  :root:has(#editorModeButtons:not(.hidden)) {
+    --toolbar-height: calc(32px + 2 * var(--toolbar-vertical-padding));
+  }
+}
+
+@media (hover: none) and (pointer: coarse) and (451px <= width < 487px),
+  (hover: none) and (pointer: coarse) and (592px <= width < 628px),
+  (hover: none) and (pointer: coarse) and (698px <= width < 742px),
+  (hover: none) and (pointer: coarse) and (778px <= width < 830px) {
+  :root:has(#editorModeButtons:not(.hidden)) {
+    --toolbar-height: calc(36px + 2 * var(--toolbar-vertical-padding));
+  }
+}
+
+@media (hover: none) and (pointer: coarse) and (487px <= width < 523px),
+  (hover: none) and (pointer: coarse) and (628px <= width < 664px),
+  (hover: none) and (pointer: coarse) and (742px <= width <= 750px),
+  (hover: none) and (pointer: coarse) and (830px <= width < 882px) {
+  :root:has(#editorModeButtons:not(.hidden)) {
+    --toolbar-height: calc(40px + 2 * var(--toolbar-vertical-padding));
+  }
+}
+
+@media (hover: none) and (pointer: coarse) and (523px <= width <= 560px),
+  (hover: none) and (pointer: coarse) and (664px <= width <= 690px),
+  (hover: none) and (pointer: coarse) and (width >= 882px) {
+  :root:has(#editorModeButtons:not(.hidden)) {
+    --toolbar-height: calc(44px + 2 * var(--toolbar-vertical-padding));
+  }
+}

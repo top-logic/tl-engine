@@ -66,6 +66,9 @@
 		<dependency name="Ticket_30712_fulltext_relevant"
 			module="tl-ai-views"
 		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-ai-a2a"
+		/>
 		<dependency name="Ticket_30084_direct_script_annotations"
 			module="tl-ai-demo"
 		/>

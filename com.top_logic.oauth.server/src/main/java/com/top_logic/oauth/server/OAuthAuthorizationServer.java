@@ -38,6 +38,7 @@ import com.nimbusds.oauth2.sdk.Scope;
 import com.nimbusds.oauth2.sdk.TokenErrorResponse;
 import com.nimbusds.oauth2.sdk.TokenRequest;
 import com.nimbusds.oauth2.sdk.TokenResponse;
+import com.nimbusds.oauth2.sdk.TokenRevocationRequest;
 import com.nimbusds.oauth2.sdk.as.AuthorizationServerMetadata;
 import com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod;
 import com.nimbusds.oauth2.sdk.client.ClientInformation;
@@ -62,6 +63,7 @@ import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 
 import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.base.security.util.Secret;
+import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.DateUtil;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
@@ -86,6 +88,7 @@ import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig
 import com.top_logic.element.accesstoken.SecretTokens;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
@@ -116,6 +119,8 @@ import com.top_logic.util.model.ModelService;
  * <li>Clients identified by the URL of a client ID metadata document, or registered dynamically
  * (RFC 7591).</li>
  * <li>Authorization server metadata (RFC 8414).</li>
+ * <li>The issuer in every answer to the redirect URI (RFC 9207).</li>
+ * <li>Revocation of a grant by its client (RFC 7009).</li>
  * </ul>
  *
  * <p>
@@ -157,6 +162,11 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 * Context-relative path of the dynamic client registration endpoint (RFC 7591).
 	 */
 	public static final String REGISTRATION_PATH = "/oauth/register";
+
+	/**
+	 * Context-relative path of the token revocation endpoint (RFC 7009).
+	 */
+	public static final String REVOCATION_PATH = "/oauth/revoke";
 
 	/**
 	 * Metadata parameter announcing that clients may identify themselves by the URL of a client ID
@@ -246,6 +256,11 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		 * Configuration name of {@link #getClientIdMetadataDocuments()}.
 		 */
 		String CLIENT_ID_METADATA_DOCUMENTS = "client-id-metadata-documents";
+
+		/**
+		 * Configuration name of {@link #getPrivateUseRedirectSchemes()}.
+		 */
+		String PRIVATE_USE_REDIRECT_SCHEMES = "private-use-redirect-schemes";
 
 		/**
 		 * Configuration name of {@link #getClientMetadataFetcher()}.
@@ -346,6 +361,28 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		@Name(CLIENT_ID_METADATA_DOCUMENTS)
 		@BooleanDefault(true)
 		boolean getClientIdMetadataDocuments();
+
+		/**
+		 * Whether a client may use a redirect URI with a private-use scheme of a native application
+		 * (RFC 8252, section 7.1), e.g. <code>com.example.app:/cb</code>.
+		 *
+		 * <p>
+		 * Such a URI is compared with the registered one as the same string. Another application
+		 * on the device may claim the same scheme; the code it might intercept is useless without
+		 * the PKCE verifier the server requires (RFC 8252, section 8.1).
+		 * </p>
+		 *
+		 * <p>
+		 * Switched off, a registration or client ID metadata document with such a URI is refused,
+		 * and so is an authorization request of a client registered before with such a URI.
+		 * </p>
+		 *
+		 * @see RedirectUris#isPrivateUse(java.net.URI)
+		 */
+		@Name(PRIVATE_USE_REDIRECT_SCHEMES)
+		@Label("Redirect URIs with a private scheme")
+		@BooleanDefault(true)
+		boolean getPrivateUseRedirectSchemes();
 
 		/**
 		 * How a client ID metadata document is retrieved.
@@ -545,9 +582,35 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 
 	/**
 	 * The issuer identifier: the absolute URL of the application, including its context path.
+	 *
+	 * <p>
+	 * Every answer to the redirect URI of a client carries it in the parameter <code>iss</code>
+	 * (RFC 9207), so that a client talking to several servers recognizes an answer of another
+	 * server.
+	 * </p>
+	 *
+	 * @throws IllegalStateException
+	 *         If the application URL of the context is not an absolute URL. That happens outside of a
+	 *         request (see {@link DiscoveryContext#current()}) when the alias
+	 *         {@link AliasManager#HOST} is not configured.
 	 */
 	public static Issuer issuer(DiscoveryContext context) {
-		return new Issuer(context.applicationUrl());
+		String url = context.applicationUrl();
+		if (!isAbsoluteUrl(url)) {
+			throw new IllegalStateException("The address of the application is not an absolute URL: '" + url
+				+ "'. Outside of a request it is built from the alias " + AliasManager.HOST
+				+ ", which must be configured with the public address of the application, e.g. https://app.example.com.");
+		}
+		return new Issuer(url);
+	}
+
+	private static boolean isAbsoluteUrl(String url) {
+		try {
+			URI uri = new URI(url);
+			return uri.isAbsolute() && uri.getHost() != null;
+		} catch (URISyntaxException ex) {
+			return false;
+		}
 	}
 
 	/**
@@ -581,10 +644,13 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (getConfig().getDynamicClientRegistration()) {
 			result.setRegistrationEndpointURI(URI.create(context.url(REGISTRATION_PATH)));
 		}
+		result.setRevocationEndpointURI(URI.create(context.url(REVOCATION_PATH)));
+		result.setRevocationEndpointAuthMethods(List.of(ClientAuthenticationMethod.NONE));
 		result.setResponseTypes(List.of(ResponseType.CODE));
 		result.setGrantTypes(GRANT_TYPES);
 		result.setCodeChallengeMethods(List.of(CodeChallengeMethod.S256));
 		result.setTokenEndpointAuthMethods(List.of(ClientAuthenticationMethod.NONE));
+		result.setSupportsAuthorizationResponseIssuerParam(true);
 		result.setCustomParameter(CLIENT_ID_METADATA_DOCUMENT_SUPPORTED,
 			Boolean.valueOf(getConfig().getClientIdMetadataDocuments()));
 		return result;
@@ -784,7 +850,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 *
 	 * @return The reason, or <code>null</code> if it does.
 	 */
-	private static ResKey checkPublicClient(ClientMetadata metadata) {
+	private ResKey checkPublicClient(ClientMetadata metadata) {
 		ClientAuthenticationMethod authMethod = metadata.getTokenEndpointAuthMethod();
 		if (authMethod != null && !ClientAuthenticationMethod.NONE.equals(authMethod)) {
 			return I18NConstants.ERROR_ONLY_PUBLIC_CLIENTS__METHOD.fill(authMethod.getValue());
@@ -797,7 +863,23 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (responseTypes != null && !responseTypes.contains(ResponseType.CODE)) {
 			return I18NConstants.ERROR_UNSUPPORTED_RESPONSE_TYPES__TYPES.fill(responseTypes.toString());
 		}
-		return RedirectUris.checkRegistered(metadata.getRedirectionURIs());
+		return checkRedirectUris(metadata);
+	}
+
+	private ResKey checkRedirectUris(ClientMetadata metadata) {
+		return RedirectUris.checkRegistered(metadata.getRedirectionURIs(), getConfig().getPrivateUseRedirectSchemes());
+	}
+
+	/**
+	 * Whether {@code redirectUri} of an authorization request may be used for {@code client}: it
+	 * {@link RedirectUris#matches(Collection, URI) matches} one the client registered, and it has
+	 * no private-use scheme while {@link Config#getPrivateUseRedirectSchemes()} is switched off.
+	 */
+	public boolean isRegisteredRedirect(OAuthClientInfo client, URI redirectUri) {
+		if (!getConfig().getPrivateUseRedirectSchemes() && RedirectUris.isPrivateUse(redirectUri)) {
+			return false;
+		}
+		return RedirectUris.matches(client.redirectUris(), redirectUri);
 	}
 
 	/**
@@ -826,7 +908,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 * <code>none</code> (and set to it if missing), the grant types (if given) contain
 	 * {@link GrantType#AUTHORIZATION_CODE}, the response types (if given) contain
 	 * {@link ResponseType#CODE}, and every redirect URI satisfies
-	 * {@link RedirectUris#checkRegistered(URI)}.
+	 * {@link RedirectUris#checkRegistered(URI, boolean)}, a private-use scheme only while
+	 * {@link Config#getPrivateUseRedirectSchemes()} is switched on.
 	 * </p>
 	 *
 	 * <p>
@@ -843,7 +926,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (metadata.getTokenEndpointAuthMethod() == null) {
 			metadata.setTokenEndpointAuthMethod(ClientAuthenticationMethod.NONE);
 		}
-		ResKey redirectProblem = RedirectUris.checkRegistered(metadata.getRedirectionURIs());
+		ResKey redirectProblem = checkRedirectUris(metadata);
 		if (redirectProblem != null) {
 			return registrationError(RegistrationError.INVALID_REDIRECT_URI, redirectProblem);
 		}
@@ -890,7 +973,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 *
 	 * <p>
 	 * Required: a known client, a <code>redirect_uri</code> matching one the client registered
-	 * ({@link RedirectUris#matches(java.util.Collection, URI)}), <code>response_type=code</code>, a
+	 * ({@link #isRegisteredRedirect(OAuthClientInfo, URI)}), <code>response_type=code</code>, a
 	 * PKCE challenge with method <code>S256</code>, and exactly one <code>resource</code> of this
 	 * application ({@link #isProtectedResource(URI, DiscoveryContext)}).
 	 * </p>
@@ -913,7 +996,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (redirectUri == null) {
 			throw new OAuthException(OAuth2Error.INVALID_REQUEST, I18NConstants.ERROR_NO_REDIRECT_URI);
 		}
-		if (!RedirectUris.matches(client.redirectUris(), redirectUri)) {
+		if (!isRegisteredRedirect(client, redirectUri)) {
 			throw new OAuthException(OAuth2Error.INVALID_REQUEST,
 				I18NConstants.ERROR_REDIRECT_URI_NOT_REGISTERED__URI_CLIENT.fill(redirectUri.toString(),
 					client.clientId()));
@@ -1087,16 +1170,21 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 *        The names of the scopes the person chose. Only those {@link #offeredScopes(String,
 	 *        Person) offered} are granted, a scope that was not offered is dropped. What was granted
 	 *        is what the grant stores, not what the client asked for.
-	 * @return The URI to send the browser to: the redirect URI of the request with the code and the
-	 *         state of the client.
+	 * @return The URI to send the browser to: the redirect URI of the request with the code, the
+	 *         state of the client and the {@link #issuer(DiscoveryContext) issuer} (RFC 9207).
 	 * @throws OAuthException
 	 *         If the person is not logged in, or the pending authorization does not exist (any more)
 	 *         or expired.
+	 * @throws IllegalStateException
+	 *         If the {@link #issuer(DiscoveryContext) issuer} is unknown; the pending authorization
+	 *         stays open.
 	 */
 	public URI approve(String pendingId, Person owner, Collection<String> chosenScopes) throws OAuthException {
 		if (owner == null || PersonManager.getManager().isAnonymous(owner)) {
 			throw new OAuthException(OAuth2Error.ACCESS_DENIED, I18NConstants.ERROR_CONSENT_WITHOUT_LOGIN);
 		}
+		// Before the commit: without an issuer, the decision must not answer the pending authorization.
+		Issuer issuer = issuer(DiscoveryContext.current());
 		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_ISSUE_CODE)) {
 			OAuthPendingAuthorization pending = livePending(pendingId);
 			ValidatedAuthorization requested = toAuthorization(pending);
@@ -1108,7 +1196,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 				+ authorization.client().clientId() + "' for '" + authorization.resource() + "' with the scope '"
 				+ scopeValue(authorization.scope()) + "'.", OAuthAuthorizationServer.class);
 			return new AuthorizationSuccessResponse(authorization.redirectUri(), new AuthorizationCode(code), null,
-				authorization.state(), null).toURI();
+				authorization.state(), issuer, null).toURI();
 		} catch (KnowledgeBaseRuntimeException ex) {
 			throw concurrentlyAnswered(ex);
 		}
@@ -1120,18 +1208,24 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 * @param pendingId
 	 *        The identifier from {@link #createPendingAuthorization(ValidatedAuthorization)}.
 	 * @return The URI to send the browser to: the redirect URI of the request with the error
-	 *         <code>access_denied</code> and the state of the client.
+	 *         <code>access_denied</code>, the state of the client and the
+	 *         {@link #issuer(DiscoveryContext) issuer} (RFC 9207).
 	 * @throws OAuthException
 	 *         If the pending authorization does not exist (any more) or expired.
+	 * @throws IllegalStateException
+	 *         If the {@link #issuer(DiscoveryContext) issuer} is unknown; the pending authorization
+	 *         stays open.
 	 */
 	public URI deny(String pendingId) throws OAuthException {
+		// Before the commit: without an issuer, the decision must not answer the pending authorization.
+		Issuer issuer = issuer(DiscoveryContext.current());
 		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_DENY)) {
 			OAuthPendingAuthorization pending = livePending(pendingId);
 			ValidatedAuthorization authorization = toAuthorization(pending);
 			pending.tDelete();
 			tx.commit();
 			return new AuthorizationErrorResponse(authorization.redirectUri(), OAuth2Error.ACCESS_DENIED,
-				authorization.state(), null).toURI();
+				authorization.state(), issuer, null).toURI();
 		} catch (KnowledgeBaseRuntimeException ex) {
 			throw concurrentlyAnswered(ex);
 		}
@@ -1456,6 +1550,67 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			grant.setLastUsed(Date.from(now));
 			tx.commit();
 		}
+	}
+
+	/**
+	 * Answers a token revocation request (RFC 7009) of a public client: revokes the grant the
+	 * presented access or refresh token belongs to, with all its tokens.
+	 *
+	 * <p>
+	 * The grant is revoked only if it belongs to the client of the request. A token that is not
+	 * known (any more), or one of another client, is ignored without telling the client: the
+	 * answer is the same as for a revoked token (RFC 7009, section 2.2). A known token is honored
+	 * also if it is expired or an exchanged refresh token, as long as it is stored, so that a client
+	 * signing out with the last token it holds ends its grant. Must run in an interaction that may
+	 * read and delete every grant, e.g. a system interaction.
+	 * </p>
+	 *
+	 * @throws OAuthException
+	 *         <code>invalid_client</code> if the request authenticates the client, since this
+	 *         server has only public clients; <code>temporarily_unavailable</code> with status
+	 *         <code>503</code> if the grant could not be revoked and still exists, so that the client
+	 *         retries instead of dropping tokens that stay valid (RFC 7009, section 2.2.1).
+	 */
+	public void revoke(TokenRevocationRequest request) throws OAuthException {
+		if (request.getClientAuthentication() != null) {
+			throw new OAuthException(OAuth2Error.INVALID_CLIENT, I18NConstants.ERROR_CLIENT_AUTHENTICATION_NOT_SUPPORTED);
+		}
+		String clientId = request.getClientID().getValue();
+		String presented = request.getToken().getValue();
+		String hash = SecretTokens.hash(presented);
+		OAuthToken token = SecretTokens.hasFormat(ACCESS_TOKEN_PREFIX, presented)
+			|| SecretTokens.hasFormat(REFRESH_TOKEN_PREFIX, presented) ? findToken(hash) : null;
+		if (token == null) {
+			Logger.info("Ignored a revocation request of client '" + clientId + "' for an unknown token.",
+				OAuthAuthorizationServer.class);
+			return;
+		}
+		OAuthGrant grant = token.getGrant();
+		if (!clientId.equals(grant.getClientId())) {
+			Logger.warn("Ignored a revocation request of client '" + clientId + "' for a token of client '"
+				+ grant.getClientId() + "'.", OAuthAuthorizationServer.class);
+			return;
+		}
+		String owner = grant.getOwner() == null ? null : grant.getOwner().getName();
+		String resource = grant.getResource();
+		try {
+			revoke(grant);
+		} catch (KnowledgeBaseRuntimeException ex) {
+			HistoryUtils.updateSessionRevision();
+			if (findToken(hash) == null) {
+				// A concurrent revocation or clean-up deleted the grant first.
+				Logger.info("Grant of client '" + clientId + "' was revoked concurrently: " + ex.getMessage(),
+					OAuthAuthorizationServer.class);
+				return;
+			}
+			Logger.error("Could not revoke the OAuth authorization of client '" + clientId + "'.", ex,
+				OAuthAuthorizationServer.class);
+			throw new OAuthException(
+				OAuth2Error.TEMPORARILY_UNAVAILABLE.setHTTPStatusCode(HTTPResponse.SC_SERVICE_UNAVAILABLE),
+				I18NConstants.ERROR_REVOCATION_FAILED, ex);
+		}
+		Logger.info("OAuth client '" + clientId + "' revoked its authorization by account '" + owner + "' for '"
+			+ resource + "'.", OAuthAuthorizationServer.class);
 	}
 
 	/**

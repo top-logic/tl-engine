@@ -9,11 +9,14 @@
 	which the query binding below puts on the pending channel. A request that cannot be decided -
 	unknown, already answered, expired - is named as such. A visitor who is not logged in logs in on
 	the page and gets back to it with the same URL. A logged-in person sees which client asks, where
-	the answer goes, which endpoint it wants to call and as whom, and chooses what the client may do
-	there: the scopes of the endpoint available to the person (oauthScopes), the preselected ones
-	ticked in advance - an endpoint without scopes offers no choice. Allow issues the authorization
-	code for the chosen scopes and sends the browser back to the client, Deny sends the error
-	access_denied back. Both run as commands of the page, so another site cannot trigger them.
+	the answer goes - a host, or an app on this device for a redirect URI with a private-use scheme -,
+	which endpoint it wants to call and as whom, and chooses what the client may do there: the scopes
+	of the endpoint available to the person (oauthScopes), the preselected ones ticked in advance - an
+	endpoint without scopes offers no choice. Allow issues the authorization code for the chosen
+	scopes and sends the browser back to the client, Deny sends the error access_denied back. Both run
+	as commands of the page, so another site cannot trigger them. After either, the page shows that
+	the answer was handed over instead of the buttons: an app on this device receives it while the
+	browser stays on the page.
 -->
 <view>
 	<channels>
@@ -46,6 +49,12 @@
 		>
 			<expr><![CDATA[$request["redirectHost"]]]></expr>
 		</derived-channel>
+		<!-- The private-use scheme of an app on this device the answer goes to, empty otherwise. -->
+		<derived-channel name="redirectScheme"
+			inputs="request"
+		>
+			<expr><![CDATA[$request["redirectScheme"]]]></expr>
+		</derived-channel>
 		<derived-channel name="resource"
 			inputs="request"
 		>
@@ -63,6 +72,14 @@
 		<!-- The scopes the person chose, the preselected ones in advance. -->
 		<channel name="chosenScopes"
 			init="oauthPreselectedScopes($pending)"
+			inputs="pending"
+		/>
+		<!--
+			The address the answer to the pending authorization was sent to, empty until the person
+			allowed or denied it, and empty again for each other pending authorization the window shows.
+		-->
+		<channel name="answered"
+			init="null"
 			inputs="pending"
 		/>
 		<!-- The credentials of the login form shown to a visitor: transient, never stored. -->
@@ -160,7 +177,29 @@
 												<de>Kehrt zurück zu</de>
 											</label>
 										</text>
-										<text input="redirectHost"/>
+										<switch input="redirectScheme">
+											<case test="$redirectScheme != null">
+												<stack
+													align="stretch"
+													direction="column"
+													gap="compact"
+												>
+													<text
+														input="redirectScheme"
+														value="#('App {0} on this device'@en, 'App {0} auf diesem Gerät'@de).fill($redirectScheme)"
+													/>
+													<text tone="secondary">
+														<label>
+															<en>The answer goes to an app on this device, not to a website.</en>
+															<de>Die Antwort geht an eine App auf diesem Gerät, nicht an eine Website.</de>
+														</label>
+													</text>
+												</stack>
+											</case>
+											<default>
+												<text input="redirectHost"/>
+											</default>
+										</switch>
 										<text variant="label">
 											<label>
 												<en>Endpoint</en>
@@ -194,47 +233,73 @@
 												</value-input>
 											</case>
 										</switch>
-										<text tone="secondary">
-											<label>
-												<en>If you allow access, the application acts as you, with your rights and within what you chose, at the endpoint named above, until you revoke the authorization.</en>
-												<de>Wenn Sie den Zugriff erlauben, handelt die Anwendung als Sie, mit Ihren Rechten und im Rahmen dessen, was Sie gewählt haben, an dem oben genannten Endpunkt, bis Sie die Autorisierung widerrufen.</de>
-											</label>
-										</text>
-										<stack
-											direction="row"
-											gap="compact"
-										>
-											<button>
-												<action class="com.top_logic.layout.view.command.GenericViewCommand"
-													inputs="pending"
-												>
+										<switch input="scopes">
+											<case test="!$scopes.isEmpty()">
+												<text tone="secondary">
 													<label>
-														<en>Deny</en>
-														<de>Ablehnen</de>
+														<en>If you allow access, the application acts as you, with your rights and within what you chose, at the endpoint named above, until you revoke the authorization.</en>
+														<de>Wenn Sie den Zugriff erlauben, handelt die Anwendung als Sie, mit Ihren Rechten und im Rahmen dessen, was Sie gewählt haben, an dem oben genannten Endpunkt, bis Sie die Autorisierung widerrufen.</de>
 													</label>
-													<execute-script function="oauthDeny($pending)">
-														<with-result>
-															<open-url new-window="false"/>
-														</with-result>
-													</execute-script>
-												</action>
-											</button>
-											<button appearance="primary">
-												<action class="com.top_logic.layout.view.command.GenericViewCommand"
-													inputs="pending, chosenScopes"
-												>
+												</text>
+											</case>
+											<default>
+												<text tone="secondary">
 													<label>
-														<en>Allow</en>
-														<de>Erlauben</de>
+														<en>If you allow access, the application acts as you, with your rights, at the endpoint named above, until you revoke the authorization.</en>
+														<de>Wenn Sie den Zugriff erlauben, handelt die Anwendung als Sie, mit Ihren Rechten, an dem oben genannten Endpunkt, bis Sie die Autorisierung widerrufen.</de>
 													</label>
-													<execute-script function="oauthApprove($pending, $chosenScopes)">
-														<with-result>
-															<open-url new-window="false"/>
-														</with-result>
-													</execute-script>
-												</action>
-											</button>
-										</stack>
+												</text>
+											</default>
+										</switch>
+										<switch input="answered">
+											<case test="$answered != null">
+												<text variant="body-strong">
+													<label>
+														<en>The answer was handed to the application. You can close this window.</en>
+														<de>Die Antwort wurde an die Anwendung übergeben. Dieses Fenster kann geschlossen werden.</de>
+													</label>
+												</text>
+											</case>
+											<default>
+												<stack
+													direction="row"
+													gap="compact"
+												>
+													<button>
+														<action class="com.top_logic.layout.view.command.GenericViewCommand"
+															inputs="pending"
+														>
+															<label>
+																<en>Deny</en>
+																<de>Ablehnen</de>
+															</label>
+															<execute-script function="oauthDeny($pending)">
+																<with-result>
+																	<write-channel name="answered"/>
+																	<open-url new-window="false"/>
+																</with-result>
+															</execute-script>
+														</action>
+													</button>
+													<button appearance="primary">
+														<action class="com.top_logic.layout.view.command.GenericViewCommand"
+															inputs="pending, chosenScopes"
+														>
+															<label>
+																<en>Allow</en>
+																<de>Erlauben</de>
+															</label>
+															<execute-script function="oauthApprove($pending, $chosenScopes)">
+																<with-result>
+																	<write-channel name="answered"/>
+																	<open-url new-window="false"/>
+																</with-result>
+															</execute-script>
+														</action>
+													</button>
+												</stack>
+											</default>
+										</switch>
 									</stack>
 								</inset>
 							</default>

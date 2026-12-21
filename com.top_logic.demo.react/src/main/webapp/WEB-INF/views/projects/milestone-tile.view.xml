@@ -4,9 +4,12 @@
 	Tile of a milestone in the cockpit of its project (projects/milestones.view.xml), one per
 	milestone of the project.
 	
-	The card shows the name, the due date and the tile size of the milestone. A click on the tile
-	opens the milestone, the cockpit's <tiles> declaration does that. The delete button of the card
-	answers a press itself: it deletes the milestone, and the cockpit drops its tile.
+	The head of the panel shows the name of the milestone at the left (<title-content>) and whether it
+	is approved as a pill at the right (<header-content>), the content its due date and its tile size.
+	The tile around the panel is drawn as a card already, so the panel has no appearance of its own.
+	
+	A click on the tile opens the milestone, the cockpit's <tiles> declaration does that. The delete
+	button answers a press itself: it deletes the milestone, and the cockpit drops its tile.
 -->
 <view>
 	<channels>
@@ -23,12 +26,46 @@
 			inputs="element"
 			observed-types="tl.demo.projectManagement:Milestone"
 		/>
-	</channels>
-	<card>
-		<text
-			input="element"
-			variant="body-strong"
+		<derived-channel name="approved"
+			expr="$element.get(`tl.demo.projectManagement:Milestone#approved`) == true"
+			inputs="element"
+			observed-types="tl.demo.projectManagement:Milestone"
 		/>
+	</channels>
+	<panel with-inset="true">
+		<title-content>
+			<text
+				input="element"
+				overflow="ellipsis"
+				variant="heading-sm"
+			/>
+		</title-content>
+		<header-content>
+			<switch input="approved">
+				<case test="$approved">
+					<text
+						appearance="pill"
+						tone="success"
+					>
+						<label>
+							<en>Approved</en>
+							<de>Freigegeben</de>
+						</label>
+					</text>
+				</case>
+				<default>
+					<text
+						appearance="pill"
+						tone="warning"
+					>
+						<label>
+							<en>Not approved</en>
+							<de>Nicht freigegeben</de>
+						</label>
+					</text>
+				</default>
+			</switch>
+		</header-content>
 		<text input="dueDate"/>
 		<text input="tileSize"/>
 		<button>
@@ -44,5 +81,5 @@
 				<delete-object/>
 			</action>
 		</button>
-	</card>
+	</panel>
 </view>

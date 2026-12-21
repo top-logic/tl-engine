@@ -7,7 +7,6 @@ import {
   type ConversationFeatures,
 } from './features'
 import {
-  autoTitle,
   cancelPromptImprovement,
   cancelRun,
   cancelSubagent,
@@ -123,6 +122,7 @@ import {
   type TraceMode,
   type WokenSubagent,
 } from './types'
+import { groupTurns } from './turns'
 import { randomId } from './ids'
 
 const { useCallback, useEffect, useMemo, useSyncExternalStore } = React
@@ -1244,9 +1244,9 @@ export class ChatStore {
    * Opens the chat a failed first send left behind, as choosing it in the list opens it; the draft
    * of the new conversation goes with it, as with a first send that went through.
    */
-  private async openKeptChat(sessionId: string, title: string): Promise<void> {
+  private async openKeptChat(sessionId: string): Promise<void> {
     this.carryNewDraft(sessionId)
-    this.patch({ sessions: withSession(this.state.sessions, { id: sessionId, title }) })
+    this.patch({ sessions: withSession(this.state.sessions, { id: sessionId, title: '' }) })
     try {
       await this.actions.selectSession(sessionId)
     } catch {
@@ -1460,13 +1460,15 @@ export class ChatStore {
           contextWindow?: number
           model?: string
           userText?: string
+          turnNumber?: number
+          edited?: boolean
+          fromUser?: boolean
           turnId?: string
         }>(e.data, {})
         const turnId = data.turnId ?? ''
         // The turn is recorded before its run starts: a window that opened the chat in between has it
         // from the transcript, and has joined the run already.
-        const shown = this.showsTurn(turnId)
-        const joined = shown && this.watching
+        const joined = this.watching && this.openingOf(turnId) !== undefined
         const sentHere = this.sentAwaitingRun
         this.sentAwaitingRun = false
         this.patch({ busy: true })
@@ -1479,10 +1481,10 @@ export class ChatStore {
           this.runId = null
         }
         this.runId ??= data.runId ?? randomId()
-        // Without the message, the answer of a run another window sent for would read as more of
-        // the turn before.
-        if (!sentHere && !shown && data.userText) {
-          this.dispatch({ type: 'ADD_USER', id: turnId ? userMessageId(turnId) : randomId(), text: data.userText })
+        // A joined run goes on in the turn the transcript brought, from where the snapshot ends.
+        if (!sentHere && !joined) {
+          const text = data.userText || (data.fromUser ? this.labels.attachmentOnly : '')
+          this.openTurn(turnId, text, data.turnNumber ?? 0, data.edited ?? false)
         }
         this.dispatch({ type: 'START_RUN', runId: this.runId })
         this.setRun((s) => ({
@@ -1776,7 +1778,7 @@ export class ChatStore {
         const data = frameData<{ subagents?: WokenSubagent[]; turnId?: string }>(e.data, {})
         // A window that opened the chat after the turn was recorded has the line from the transcript.
         const turnId = data.turnId ?? ''
-        if (this.showsTurn(turnId)) return
+        if (this.openingOf(turnId)) return
         this.dispatch({
           type: 'ADD_NOTICE',
           ...(turnId ? { id: wokenNoticeId(turnId) } : {}),
@@ -1840,10 +1842,16 @@ export class ChatStore {
       on('message_complete', (e) => {
         // The authoritative answer. The deltas were a live preview of it; applying it here is what
         // keeps the last fragment from being lost when it arrives after this event.
-        const data = frameData<{ contentText?: string; citations?: Citation[] }>(e.data, {})
+        const data = frameData<{ contentText?: string; citations?: Citation[]; timestamp?: number }>(e.data, {})
         const target = this.assistantId ?? this.lastAssistantId
         if (target && data.contentText) {
-          this.dispatch({ type: 'SET_TEXT', id: target, text: data.contentText, citations: data.citations })
+          this.dispatch({
+            type: 'SET_TEXT',
+            id: target,
+            text: data.contentText,
+            citations: data.citations,
+            timestamp: data.timestamp,
+          })
         }
         if (this.watching) {
           // This window joined the run mid-way (#544): the answer is right already, and reading the
@@ -2038,11 +2046,47 @@ export class ChatStore {
     this.dispatch({ type: 'APPEND_TEXT', id: this.assistantId, delta: piece })
   }
 
-  /** Whether the transcript on screen contains the turn of the given id. */
-  private showsTurn(turnId: string): boolean {
-    if (!turnId) return false
+  /** The message on screen that opens the turn of the given id - the user's bubble or the line of a woken lead. */
+  private openingOf(turnId: string): ChatMessage | undefined {
+    if (!turnId) return undefined
     const opens = [userMessageId(turnId), wokenNoticeId(turnId)]
-    return this.state.messages.some((m) => opens.includes(m.id))
+    return this.state.messages.find((m) => opens.includes(m.id))
+  }
+
+  /**
+   * Opens the turn a run another window sent for answers: without its message, the answer would read
+   * as more of the turn before.
+   *
+   * A turn of that number this window shows already, and every turn after it, is gone: its message
+   * was sent in another wording or is answered again - or it is the turn of this very run, read with
+   * the transcript, whose frames all follow. The message that opens the turn of this run stays if it
+   * is on screen: from the transcript, or as the line of a woken lead, which arrives ahead of the run.
+   *
+   * @param turnId The id of the turn, which the message opening it is named by; empty where the server
+   *   does not know the turn.
+   * @param userText What the bubble of the message says; empty for a turn no message opens.
+   * @param turnNumber The number of the turn, from one; zero where the server does not know it, and
+   *   then nothing is removed.
+   */
+  private openTurn(turnId: string, userText: string, turnNumber: number, edited: boolean): void {
+    const messages = this.state.messages
+    const opening = this.openingOf(turnId)
+    // While another chat is being opened, the messages are still those of the chat before.
+    const replaced =
+      turnNumber > 0 && !this.opening ? groupTurns(messages).find((turn) => turn.index === turnNumber - 1) : undefined
+    if (replaced) {
+      const kept = messages.slice(0, messages.indexOf(replaced.user ?? replaced.events[0]))
+      this.dispatch({ type: 'REPLACE', messages: opening ? [...kept, opening] : kept })
+      this.patch({ feedback: this.state.feedback.filter((entry) => entry.turnIndex < replaced.index) })
+      this.setRun((snapshot) => ({ ...snapshot, measuredTokens: 0 }))
+    }
+    if (opening) return
+    if (userText) {
+      const id = turnId ? userMessageId(turnId) : randomId()
+      this.dispatch({ type: 'ADD_USER', id, text: userText, edited: edited || undefined })
+    } else if (turnId) {
+      this.dispatch({ type: 'ADD_NOTICE', id: wokenNoticeId(turnId), kind: 'lead_woken', detail: '' })
+    }
   }
 
   /**
@@ -2214,7 +2258,7 @@ export class ChatStore {
       const detail = await loadSession(this.dataUrl(), sessionId)
       // The user may have moved to another chat while this was in flight.
       if (this.state.sessionId !== sessionId) return
-      this.dispatch({ type: 'REPLACE', messages: turnsJsonToMessages(detail.turnsJson, detail.runs) })
+      this.dispatch({ type: 'REPLACE', messages: turnsJsonToMessages(detail.turnsJson, detail.runs, this.labels.attachmentOnly) })
     } catch {
       // Best effort: what is on screen is a turn of this conversation either way.
     }
@@ -2244,8 +2288,8 @@ export class ChatStore {
    * Sends a turn: a new message, or with `edit` the edited message in place of the turn the user
    * changed.
    *
-   * A send in a conversation that has no chat yet is what brings the chat into being, titled after
-   * what was said; the server creates it with the send, answers with its id, and takes it back
+   * A send in a conversation that has no chat yet is what brings the chat into being; the
+   * server creates it with the send, answers with its id and its title, and takes it back
    * again when the message could not be sent. A new message carries the files attached to it,
    * once those on their way have arrived; an edited one carries none.
    *
@@ -2293,7 +2337,6 @@ export class ChatStore {
     const request: SendRequest = {
       text: outbound,
       sessionId: active ?? '',
-      title: active ? undefined : autoTitle(text || labels.attachmentOnly),
       // The turn runs with what the switch shows now, not with what reached the server; a chat the
       // send creates stores it.
       approvalMode: this.state.autoApprove ? 'AUTO_APPROVE' : 'MANUAL',
@@ -2323,7 +2366,7 @@ export class ChatStore {
       // with its subject: the window shows it, and the message stays in the composer to be sent
       // again into it. Opened before the notice, which opening a chat clears.
       const kept = !edit && !active && err instanceof TurnError ? err.sessionId : ''
-      if (kept) await this.openKeptChat(kept, request.title ?? '')
+      if (kept) await this.openKeptChat(kept)
       // A refusal is not a failure: the server wrote a sentence for this user saying what they
       // may not use, and it reads as information rather than as something that went wrong.
       // A RefusedError says the same thing about a ceiling that will pass, so it is not sticky -
@@ -2344,12 +2387,12 @@ export class ChatStore {
     takeUnsent(this.chatId)
     const sessionId = answer.sessionId || active
     if (!active && sessionId) {
-      // The chat this send created: in the list at once, titled after what was said; the server's
-      // list follows with the command's model events. The draft goes with it.
+      // The chat this send created: in the list at once, with the title the server gave it; the
+      // server's list follows with the command's model events. The draft goes with it.
       this.carryNewDraft(sessionId)
       this.patch({
         sessionId,
-        sessions: withSession(this.state.sessions, { id: sessionId, title: request.title ?? '' }),
+        sessions: withSession(this.state.sessions, { id: sessionId, title: answer.title }),
       })
     }
     // The send is where a new chat learns who answers it.
@@ -2462,7 +2505,7 @@ export class ChatStore {
         this.patch({
           sessionId: id,
           sessions: withTitle(this.state.sessions, id, detail.title),
-          messages: turnsJsonToMessages(detail.turnsJson, detail.runs),
+          messages: turnsJsonToMessages(detail.turnsJson, detail.runs, this.labels.attachmentOnly),
           feedback: detail.feedback ?? [],
           features: readFeatures(detail.features),
           ...(detail.lastEffort ? { effort: detail.lastEffort } : {}),
@@ -2555,10 +2598,12 @@ export class ChatStore {
         this.sentAwaitingRun = true
         try {
           const result = await regenerateTurn(this.command, active, this.turnSettings)
-          // The turn is gone server side; drop it here too and let the run rebuild it.
+          // The turn is gone server side; drop it here too and let the run rebuild it. The message is
+          // the same one, so it keeps its mark of having been edited.
+          const edited = this.state.messages.some((m) => m.type === 'user' && m.id === messageId && m.edited)
           this.dispatch({ type: 'REMOVE_FROM_USER', id: messageId })
           this.patch({ feedback: this.state.feedback.filter((entry) => entry.turnIndex !== turnIndex) })
-          this.dispatch({ type: 'ADD_USER', id: randomId(), text: result.text })
+          this.dispatch({ type: 'ADD_USER', id: randomId(), text: result.text || labels.attachmentOnly, edited: edited || undefined })
           this.patch({ busy: true })
           this.setRun((snapshot) => ({ ...snapshot, busy: true, measuredTokens: 0 }))
         } catch (err) {

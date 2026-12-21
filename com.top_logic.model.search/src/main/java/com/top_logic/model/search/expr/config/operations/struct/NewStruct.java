@@ -27,6 +27,11 @@ import com.top_logic.util.error.TopLogicException;
  * be the struct values.
  * </p>
  * 
+ * <p>
+ * For a {@link StructType} whose keys were given as a list (see {@link StructType#isFromList()}),
+ * the values may be given as a single list as well.
+ * </p>
+ * 
  * @see StructTypeDef
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -58,12 +63,19 @@ public class NewStruct extends GenericMethod {
 		}
 		StructType type = (StructType) arguments[0];
 
-		if (arguments.length != type.size() + 1) {
-			throw new TopLogicException(I18NConstants.ERROR_ARGUMENT_COUNT_MISMATCH__EXPECTED_ACTUAL_EXPR
-				.fill(type, arguments.length, this));
+		Object[] values;
+		if (type.isFromList() && arguments.length == 2 && arguments[1] instanceof List<?> list) {
+			values = list.toArray();
+		} else {
+			values = Arrays.copyOfRange(arguments, 1, arguments.length);
 		}
 
-		return new StructValue(type, Arrays.copyOfRange(arguments, 1, arguments.length));
+		if (values.length != type.size()) {
+			throw new TopLogicException(I18NConstants.ERROR_ARGUMENT_COUNT_MISMATCH__EXPECTED_ACTUAL_EXPR
+				.fill(type, values.length, this));
+		}
+
+		return new StructValue(type, values);
 	}
 
 	/**

@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import jakarta.servlet.ServletException;
 
 import com.top_logic.base.context.TLSessionContext;
+import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.base.services.simpleajax.ClientAction;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.sched.SchedulerService;
@@ -119,6 +120,7 @@ public class TopLevelComponentScope extends LayoutComponentScope {
 
 			final CompositeContentHandler urlContext = getUrlContext();
 			final TLSessionContext session = TLContextManager.getSession();
+			final TLSubSessionContext subSession = TLContextManager.getSubSession();
 			final String windowName = ((WindowContext) urlContext).getWindowId().getWindowName();
 
 			Runnable disposalTimer = new Runnable() {
@@ -126,7 +128,10 @@ public class TopLevelComponentScope extends LayoutComponentScope {
 				public void run() {
 					Logger.info("Disposing subsession after window close.", TopLevelComponentScope.class);
 					urlContext.deregisterContentHandler(TopLevelComponentScope.this);
-					session.removeSubSession(windowName);
+					if (session.getSubSession(windowName) == subSession) {
+						// Not replaced by another window with the same name in the meantime.
+						session.removeSubSession(windowName);
+					}
 				}
 			};
 

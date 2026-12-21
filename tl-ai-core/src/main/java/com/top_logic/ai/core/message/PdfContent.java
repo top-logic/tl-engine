@@ -12,10 +12,12 @@ import java.util.Objects;
  *
  * @param data      base64-encoded PDF data
  * @param mediaType the media type — defaults to {@code "application/pdf"} when {@code null}
+ * @param name      the file name of the document, {@code null} if it is not known; a blank name is
+ *                  an unknown one
  *
  * @see ContentPart
  */
-public record PdfContent(String data, String mediaType) implements ContentPart {
+public record PdfContent(String data, String mediaType, String name) implements ContentPart {
 
 	/**
 	 * Creates a {@link PdfContent}.
@@ -28,5 +30,11 @@ public record PdfContent(String data, String mediaType) implements ContentPart {
 		if (mediaType == null) {
 			mediaType = "application/pdf";
 		}
+		name = AttachmentNames.knownOrNull(name);
+	}
+
+	/** A PDF document whose file name is not known. */
+	public PdfContent(String data, String mediaType) {
+		this(data, mediaType, null);
 	}
 }

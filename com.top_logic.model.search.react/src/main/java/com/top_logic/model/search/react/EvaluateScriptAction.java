@@ -5,7 +5,6 @@
  */
 package com.top_logic.model.search.react;
 
-import com.top_logic.layout.view.command.ActionFunction;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
@@ -21,12 +20,12 @@ import com.top_logic.basic.util.ResKey1;
 import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.layout.view.command.WithResultActions;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionFunction;
 import com.top_logic.layout.view.command.ActionScript;
 import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.ViewAction;
+import com.top_logic.layout.view.command.WithResultActions;
 import com.top_logic.model.search.providers.WithTransaction;
 import com.top_logic.tool.boundsec.CommandHandler.ConfirmConfig.VisibleIf;
 

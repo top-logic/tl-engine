@@ -1058,16 +1058,40 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	/**
 	 * Updates the session title.
+	 *
+	 * @see #replaceTitle(AgentSession, String, String)
 	 */
 	public void updateTitle(AgentSession session, String title) {
-		notifyChanged(write(() -> {
-			try (Transaction tx = beginTx("Update agent session title")) {
-				session.setTitle(title);
-				session.setLastUpdated(new Date());
-				tx.commit();
-			}
-			return session.getOwner();
-		}));
+		updateSession(session, "Update agent session title", s -> setTitle(s, title));
+	}
+
+	/**
+	 * Updates the session title, but only while the session carries the expected one.
+	 *
+	 * <p>
+	 * For a title that was derived and gives way to a better one, and must not overwrite a title
+	 * somebody gave the session in the meantime. The comparison and the write happen in one
+	 * transaction, on the thread that makes every other change of a title.
+	 * </p>
+	 *
+	 * @param session
+	 *        The session to rename. A session deleted in the meantime is left alone.
+	 * @param expectedTitle
+	 *        The title the session must still carry.
+	 * @param newTitle
+	 *        The title it gets.
+	 * @return Whether the title was written.
+	 */
+	public boolean replaceTitle(AgentSession session, String expectedTitle, String newTitle) {
+		return updateSession(session, "Replace agent session title",
+			s -> s.tValid() && Objects.equals(expectedTitle, s.getTitle()) && setTitle(s, newTitle));
+	}
+
+	/** Writes the title; always a change, because it moves the session up in the list. */
+	private static boolean setTitle(AgentSession session, String title) {
+		session.setTitle(title);
+		session.setLastUpdated(new Date());
+		return true;
 	}
 
 	/**
@@ -1179,6 +1203,38 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		write(() -> {
 			try (Transaction tx = beginTx("Save agent run environment")) {
 				execution.setEnvironment(environment);
+				tx.commit();
+			}
+			return null;
+		});
+	}
+
+	/**
+	 * The stored system prompt of a conversation, as
+	 * {@link com.top_logic.ai.core.agent.environment.ConversationPrompt#read(String)} reads it.
+	 *
+	 * <p>
+	 * Read on the writer thread, because the run that stored it can have ended after the revision the
+	 * calling thread reads at.
+	 * </p>
+	 *
+	 * @return The stored value; <code>null</code> for a conversation without one.
+	 */
+	public String conversationPromptOf(AgentSession session) {
+		return onWriterThread(session::getConversationPrompt);
+	}
+
+	/**
+	 * Stores the system prompt of a conversation, which every later run of it sends.
+	 *
+	 * @param prompt
+	 *        The value of
+	 *        {@link com.top_logic.ai.core.agent.environment.ConversationPrompt#toJson()}.
+	 */
+	public void saveConversationPrompt(AgentSession session, String prompt) {
+		write(() -> {
+			try (Transaction tx = beginTx("Save conversation prompt")) {
+				session.setConversationPrompt(prompt);
 				tx.commit();
 			}
 			return null;
@@ -1337,14 +1393,15 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @param execution
 	 *        The execution to cancel; must not be <code>null</code>.
 	 * @return <code>true</code> if a still-running execution was newly signalled to cancel;
-	 *         <code>false</code> if it was already terminal (or already signalled).
+	 *         <code>false</code> if it was already terminal (or already signalled), or if it is
+	 *         deleted, such as with its session.
 	 */
 	public boolean requestCancel(AgentExecution execution) {
 		// Read on the calling thread: the write runs in a system context, which has no account.
 		Person account = TLContext.currentUser();
 		String actor = account == null ? "(none)" : account.getName();
 		return write(() -> {
-			if (isTerminal(execution) || execution.getCancelRequested()) {
+			if (!execution.tValid() || isTerminal(execution) || execution.getCancelRequested()) {
 				return Boolean.FALSE;
 			}
 			try (Transaction tx = beginTx("Request cancel of agent execution " + execution.getRunId())) {
@@ -1609,6 +1666,11 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * dangles.
 	 * </p>
 	 *
+	 * <p>
+	 * A conversation of which no turn is kept starts anew, and its next run composes the system
+	 * prompt again.
+	 * </p>
+	 *
 	 * @param session
 	 *        the session to truncate; {@code null} is a no-op
 	 * @param keepTurns
@@ -1650,6 +1712,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			}
 			if (!doomed.isEmpty()) {
 				deleteExecutions(doomed);
+			}
+			if (keepTurns == 0) {
+				session.setConversationPrompt(null);
 			}
 			if (removed > 0) {
 				session.setLastUpdated(new Date());

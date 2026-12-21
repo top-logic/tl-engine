@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.core.message.Message;
@@ -32,6 +33,10 @@ import com.top_logic.ai.core.message.Message;
  *                        still appear or disappear, so a provider that places explicit cache
  *                        breakpoints places one here. {@code 0} means "make no promise", which is
  *                        what every caller that does not know says.
+ * @param deferredTools   names of the {@code tools} whose definitions the provider holds back until a
+ *                        {@link com.top_logic.ai.core.message.ToolReferenceContent} in the messages
+ *                        names them, see {@link ToolLoading#DEFERRED}. Never all of them, and empty
+ *                        for a provider that does not support this.
  */
 public record ProviderRequest(
 		String model,
@@ -43,7 +48,8 @@ public record ProviderRequest(
 		ResponseFormat responseFormat,
 		ToolChoice toolChoice,
 		Duration timeout,
-		int stableToolCount) {
+		int stableToolCount,
+		Set<String> deferredTools) {
 
 	/**
 	 * Key of the {@link #modelOptions() model option} with the thinking effort of a model of the
@@ -72,6 +78,7 @@ public record ProviderRequest(
 		messages = List.copyOf(messages);
 		tools = List.copyOf(tools);
 		modelOptions = Map.copyOf(modelOptions);
+		deferredTools = Set.copyOf(deferredTools);
 		if (maxOutputTokens <= 0) {
 			throw new IllegalArgumentException("maxOutputTokens must be positive.");
 		}
@@ -83,6 +90,16 @@ public record ProviderRequest(
 				"stableToolCount must name a prefix of the tool list, was " + stableToolCount
 					+ " of " + tools.size() + ".");
 		}
+	}
+
+	/**
+	 * Convenience constructor without {@code deferredTools}.
+	 */
+	public ProviderRequest(String model, String systemPrompt, List<Message> messages,
+			List<ToolSchema> tools, int maxOutputTokens, Map<String, Object> modelOptions,
+			ResponseFormat responseFormat, ToolChoice toolChoice, Duration timeout, int stableToolCount) {
+		this(model, systemPrompt, messages, tools, maxOutputTokens, modelOptions,
+			responseFormat, toolChoice, timeout, stableToolCount, Set.of());
 	}
 
 	/**
@@ -127,7 +144,7 @@ public record ProviderRequest(
 	 */
 	public ProviderRequest withToolChoice(ToolChoice choice) {
 		return new ProviderRequest(model, systemPrompt, messages, tools, maxOutputTokens, modelOptions,
-			responseFormat, choice, timeout, stableToolCount);
+			responseFormat, choice, timeout, stableToolCount, deferredTools);
 	}
 
 	/**
@@ -135,6 +152,6 @@ public record ProviderRequest(
 	 */
 	public ProviderRequest withMessages(List<Message> newMessages) {
 		return new ProviderRequest(model, systemPrompt, newMessages, tools, maxOutputTokens, modelOptions,
-			responseFormat, toolChoice, timeout, stableToolCount);
+			responseFormat, toolChoice, timeout, stableToolCount, deferredTools);
 	}
 }

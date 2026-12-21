@@ -151,7 +151,7 @@ export interface ContextReading {
  *   (`context_composition`) - the provider reports one total and never splits it - and are marked
  *   as estimates. Conversation is then the remainder of the measured total, which is why it is not
  *   marked: it inherits the measurement, minus two estimates.
- * - `answer` is `outputTokens + thinkingTokens` of the last turn. It is what the model wrote, not
+ * - `answer` is the `outputTokens` of the last turn, thinking included. It is what the model wrote, not
  *   what it read, so it is reported beside the bar and never inside it.
  */
 export function readContext(snapshot: RunSnapshot): ContextReading {

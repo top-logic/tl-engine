@@ -2,7 +2,8 @@
 <!--
 	Eclipse m2e lifecycle mapping of the goals of this plugin, read by m2e from the plugin jar. The
 	goals mapped here produce nothing that the IDE build requires (translate-help writes source files
-	through a paid translation service and runs in the Maven build only).
+	through a paid translation service and runs in the Maven build only, the lists npm-libraries,
+	gwt-libraries and overlay-libraries write are only read when an application is packaged).
 -->
 <lifecycleMappingMetadata>
 	<pluginExecutions>
@@ -13,6 +14,10 @@
 					<goal>touch</goal>
 					<goal>generate-java</goal>
 					<goal>translate-help</goal>
+					<goal>npm-libraries</goal>
+					<goal>gwt-libraries</goal>
+					<goal>overlay-libraries</goal>
+					<goal>dependency-report</goal>
 				</goals>
 			</pluginExecutionFilter>
 			<action>

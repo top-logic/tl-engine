@@ -1,7 +1,7 @@
 // The wire contract of TLDropdownSelect, checked against the MUI adapter.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { screen, cleanup, within } from '@testing-library/react';
+import { screen, cleanup, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ANCHORED_OVERLAY_ATTR, CMD_VALUE_CHANGED, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR, fieldLabel, replacePart } from 'tl-react-bridge';
 import { deDE } from '@mui/material/locale';
@@ -9,6 +9,7 @@ import MuiDropdownSelectAdapter from './MuiDropdownSelectAdapter';
 import { CONTROL_ID, mountAdapter, patchState, settle } from './wire-test-support';
 import type { MountOptions } from './wire-test-support';
 import MuiChipAdapter from './MuiChipAdapter';
+import { clearI18NCache } from '../../../com.top_logic.layout.react/react-src/bridge/i18n';
 import MuiFieldValueAdapter from './MuiFieldValueAdapter';
 
 // The chosen options, the options with a color role and the chosen values of a field that is not editable.
@@ -426,5 +427,346 @@ describe('A free entry the server has refused in the MUI Autocomplete', () => {
     mountDropdown({ ...REFUSED, value: [ALPHA], multiSelect: true });
     expect(shown()).toBe('abc');
     expect(screen.getByText('Alpha')).not.toBeNull();
+  });
+});
+
+describe('Marking options of a multi-valued field in the MUI Autocomplete', () => {
+  /** The key of the line counting the marked options. */
+  const KEY_MARKED = 'js.dropdownSelect.marked';
+
+  const DELTA = { value: 'd', label: 'Delta' };
+  const EPSILON = { value: 'e', label: 'Epsilon' };
+  const MANY = { multiSelect: true, optionsLoaded: true, options: [ALPHA, BETA, GAMMA, DELTA, EPSILON] };
+
+  // The texts of the next test are fetched anew, not taken from the ones given here.
+  afterEach(() => clearI18NCache());
+
+  function mountMarking(state: Record<string, unknown>) {
+    return mountDropdown(state, { translations: { [KEY_MARKED]: '{0} marked' } });
+  }
+
+  function input(): HTMLInputElement {
+    return screen.getByRole('combobox') as HTMLInputElement;
+  }
+
+  function option(label: string): HTMLElement {
+    return within(screen.getByRole('listbox')).getByRole('option', { name: label });
+  }
+
+  /** The labels of the marked options of the open list. */
+  function marked(): string[] {
+    return within(screen.getByRole('listbox')).getAllByRole('option')
+      .filter(row => row.getAttribute('aria-selected') === 'true').map(row => row.textContent ?? '');
+  }
+
+  /** The line counting the marked options, `null` without one; MUI's own status of the list is empty. */
+  function countLine(): string | null {
+    return screen.queryAllByRole('status').map(line => line.textContent).find(text => text) ?? null;
+  }
+
+  /** Clicks the option of the given label holding the given modifier key (e.g. `{Control>}`). */
+  async function clickWith(modifier: string, label: string) {
+    const user = userEvent.setup();
+    await user.keyboard(modifier);
+    await user.click(option(label));
+    await user.keyboard(modifier.replace('{', '{/').replace('>', ''));
+  }
+
+  it('toggles a mark with Ctrl or Cmd + click, sending nothing and keeping the list and the typed text', async () => {
+    const sent = mountMarking(MANY);
+    await userEvent.type(input(), 'a');
+    await clickWith('{Control>}', 'Alpha');
+    await clickWith('{Meta>}', 'Gamma');
+    await settle();
+
+    expect(sent).not.toHaveBeenCalled();
+    expect(marked()).toEqual(['Alpha', 'Gamma']);
+    expect(input().value).toBe('a');
+    expect(countLine()).toBe('2 marked');
+
+    await clickWith('{Control>}', 'Alpha');
+    expect(marked()).toEqual(['Gamma']);
+  });
+
+  it('marks the range from the option toggled last to the one clicked with Shift', async () => {
+    const sent = mountMarking(MANY);
+    await openList();
+    await clickWith('{Control>}', 'Delta');
+    await clickWith('{Shift>}', 'Beta');
+    await settle();
+
+    expect(sent).not.toHaveBeenCalled();
+    expect(marked()).toEqual(['Beta', 'Gamma', 'Delta']);
+  });
+
+  it('marks a range with Shift + arrow keys, and unmarks what the range marked when it shrinks', async () => {
+    mountMarking(MANY);
+    await openList();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}');
+    expect(marked()).toEqual(['Beta', 'Gamma']);
+    await userEvent.keyboard('{Shift>}{ArrowDown}{ArrowUp}{ArrowUp}{/Shift}');
+    expect(marked()).toEqual(['Beta']);
+
+    // The arrow keys alone move the highlight and leave the marks; a new range starts at the highlight.
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Shift>}{ArrowDown}{/Shift}');
+    expect(marked()).toEqual(['Beta', 'Delta', 'Epsilon']);
+  });
+
+  it('toggles the mark of the highlighted option with Ctrl + Space', async () => {
+    mountMarking(MANY);
+    await openList();
+    await userEvent.keyboard('{ArrowDown}{Control>} {/Control}');
+    expect(marked()).toEqual(['Alpha']);
+    await userEvent.keyboard('{Control>} {/Control}');
+    expect(marked()).toEqual([]);
+  });
+
+  it('takes all marked options with Enter in one change, after the chosen ones in the order of the options', async () => {
+    const sent = mountMarking({ ...MANY, value: [GAMMA] });
+    await userEvent.type(input(), 'l');
+    await clickWith('{Control>}', 'Delta');
+    await clickWith('{Control>}', 'Alpha');
+    await userEvent.keyboard('{Enter}');
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('c', 'a', 'd')]);
+    expect(input().value).toBe('');
+    expect(screen.getByRole('listbox')).not.toBeNull();
+    expect(countLine()).toBeNull();
+  });
+
+  it('keeps the marks while the typed text changes, counting the hidden ones, and takes them all', async () => {
+    const sent = mountMarking(MANY);
+    await userEvent.type(input(), 'Al');
+    await clickWith('{Control>}', 'Alpha');
+    // Typing on without a click into the input, which MUI takes as closing the list.
+    await userEvent.keyboard('{Backspace}{Backspace}Eps');
+    await clickWith('{Control>}', 'Epsilon');
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(row => row.textContent)).toEqual(['Epsilon']);
+    expect(countLine()).toBe('2 marked');
+
+    await userEvent.keyboard('{Enter}');
+    await settle();
+    expect(sent.mock.calls).toEqual([changedTo('a', 'e')]);
+  });
+
+  it('drops the marks with Escape, and closes the list with the next one', async () => {
+    const sent = mountMarking(MANY);
+    await openList();
+    await clickWith('{Control>}', 'Alpha');
+    await userEvent.keyboard('{Escape}');
+    expect(marked()).toEqual([]);
+    expect(screen.queryByRole('listbox')).not.toBeNull();
+
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('takes the marked options when the field is left', async () => {
+    const sent = mountMarking(MANY);
+    await openList();
+    await clickWith('{Control>}', 'Gamma');
+    await clickWith('{Control>}', 'Alpha');
+    await userEvent.tab();
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('a', 'c')]);
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('takes the marked options when the list is closed by its button', async () => {
+    const sent = mountMarking(MANY);
+    await openList();
+    await clickWith('{Control>}', 'Beta');
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('b')]);
+  });
+
+  it('takes the marks and the typed text of a free entry when the field is left', async () => {
+    const sent = mountMarking({ ...MANY, freeEntry: true });
+    await userEvent.type(input(), 'a');
+    await clickWith('{Control>}', 'Alpha');
+    await userEvent.type(input(), 'Zeta');
+    await userEvent.tab();
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('a'), entered('aZeta')]);
+  });
+
+  it('takes only the option clicked without a modifier, the marks staying and the list open', async () => {
+    const sent = mountMarking(MANY);
+    await openList();
+    await clickWith('{Control>}', 'Alpha');
+    await userEvent.click(option('Beta'));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('b')]);
+    expect(marked()).toEqual(['Alpha']);
+    expect(countLine()).toBe('1 marked');
+  });
+
+  it('marks only the options not chosen in little room, with a check mark the chosen ones lack', async () => {
+    const sent = mountMarking({ ...MANY, compact: true, value: [ALPHA] });
+    await openList();
+    await clickWith('{Control>}', 'Beta');
+    const check = (label: string) => option(label).querySelector('.fa-check') !== null;
+    expect([check('Alpha'), check('Beta')]).toEqual([false, true]);
+    expect(marked()).toEqual(['Alpha', 'Beta']);
+
+    // A chosen option is no option to mark: Ctrl + click removes it, as a click does.
+    await clickWith('{Control>}', 'Alpha');
+    await settle();
+    expect(sent.mock.calls).toEqual([changedTo()]);
+  });
+});
+
+describe('The scroll position of the list of a multi-valued field in the MUI Autocomplete', () => {
+  const MANY = {
+    value: [], multiSelect: true, optionsLoaded: true,
+    options: [ALPHA, BETA, GAMMA, { value: 'd', label: 'Delta' }, { value: 'e', label: 'Epsilon' }],
+  };
+
+  /**
+   * The list, whose scroll position jsdom does not keep: it gets a position of its own, which the
+   * test sets and reads, and which MUI's reset of the scroll position writes.
+   */
+  function scrolledList(): HTMLElement {
+    const list = screen.getByRole('listbox');
+    let position = 0;
+    Object.defineProperty(list, 'scrollTop', {
+      configurable: true,
+      get: () => position,
+      set: (scrolled: number) => { position = scrolled; },
+    });
+    list.scrollTop = 120;
+    return list;
+  }
+
+  async function clickWith(modifier: string, label: string) {
+    const user = userEvent.setup();
+    await user.keyboard(modifier);
+    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: label }));
+    await user.keyboard(modifier.replace('{', '{/').replace('>', ''));
+  }
+
+  it('stays where it is when Escape drops the marks', async () => {
+    mountDropdown(MANY);
+    await openList();
+    const list = scrolledList();
+    await clickWith('{Control>}', 'Gamma');
+    await userEvent.keyboard('{Escape}');
+    await settle();
+
+    expect(screen.getByRole('listbox')).toBe(list);
+    expect(list.scrollTop).toBe(120);
+  });
+
+  it('stays where it is when Enter takes the marked options', async () => {
+    const sent = mountDropdown(MANY);
+    await openList();
+    const list = scrolledList();
+    await clickWith('{Control>}', 'Gamma');
+    await clickWith('{Control>}', 'Delta');
+    await userEvent.keyboard('{Enter}');
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('c', 'd')]);
+    expect(screen.getByRole('listbox')).toBe(list);
+    expect(list.scrollTop).toBe(120);
+  });
+
+  it('stays where it is when a click takes one option while others are marked', async () => {
+    const sent = mountDropdown(MANY);
+    await openList();
+    const list = scrolledList();
+    await clickWith('{Control>}', 'Gamma');
+    await userEvent.click(within(list).getByRole('option', { name: 'Delta' }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('d')]);
+    expect(screen.getByRole('listbox')).toBe(list);
+    expect(list.scrollTop).toBe(120);
+  });
+
+  it('stays where it is when a click takes an option after the marks were dropped', async () => {
+    const sent = mountDropdown(MANY);
+    await openList();
+    const list = scrolledList();
+    await clickWith('{Control>}', 'Gamma');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(list).getByRole('option', { name: 'Delta' }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('d')]);
+    expect(screen.getByRole('listbox')).toBe(list);
+    expect(list.scrollTop).toBe(120);
+  });
+});
+
+describe('A single-valued field in the MUI Autocomplete marks nothing', () => {
+  it.each(['Shift', 'Control', 'Meta'])('chooses the option clicked with %s and closes the list', async (modifier) => {
+    const sent = mountDropdown({ value: [], optionsLoaded: true, options: OPTIONS });
+    const list = await openList();
+    const user = userEvent.setup();
+    await user.keyboard(`{${modifier}>}`);
+    await user.click(within(list).getByRole('option', { name: 'Gamma' }));
+    await user.keyboard(`{/${modifier}}`);
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('c')]);
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('neither marks with Ctrl + Space nor with Shift + arrow keys', async () => {
+    mountDropdown({ value: [], optionsLoaded: true, options: OPTIONS });
+    await openList();
+    await userEvent.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}{Control>} {/Control}');
+
+    const list = screen.getByRole('listbox');
+    expect(within(list).getAllByRole('option').filter(row => row.getAttribute('aria-selected') === 'true')).toEqual([]);
+    expect(screen.queryAllByRole('status').filter(line => line.textContent)).toEqual([]);
+  });
+});
+
+describe('The highlight of the list of the MUI Autocomplete', () => {
+  const MANY = { multiSelect: true, value: [], optionsLoaded: true, options: OPTIONS };
+
+  function highlighted(): string | null {
+    return screen.getByRole('listbox').querySelector('[role="option"].Mui-focused')?.textContent ?? null;
+  }
+
+  it('stops at the first and at the last option instead of wrapping around', async () => {
+    mountDropdown(MANY);
+    await openList();
+    await userEvent.keyboard('{ArrowDown}{ArrowUp}');
+    expect(highlighted()).toBe('Alpha');
+    await userEvent.keyboard('{End}');
+    expect(highlighted()).toBe('Gamma');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(highlighted()).toBe('Gamma');
+    await userEvent.keyboard('{Home}');
+    expect(highlighted()).toBe('Alpha');
+  });
+
+  it('follows the pointer when it is moved, not when the list is moved under it', async () => {
+    mountDropdown(MANY);
+    const list = await openList();
+    const gamma = within(list).getByRole('option', { name: 'Gamma' });
+    // The pointer rests over an option.
+    fireEvent.mouseMove(gamma, { clientX: 100, clientY: 100 });
+    await userEvent.keyboard('{ArrowDown}');
+    expect(highlighted()).toBe('Alpha');
+
+    // The list scrolled under the resting pointer.
+    fireEvent.mouseMove(gamma, { clientX: 100, clientY: 100 });
+    expect(highlighted()).toBe('Alpha');
+
+    fireEvent.mouseMove(gamma, { clientX: 100, clientY: 103 });
+    expect(highlighted()).toBe('Gamma');
   });
 });

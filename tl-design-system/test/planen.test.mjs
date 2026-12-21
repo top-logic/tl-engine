@@ -95,6 +95,14 @@ test('calendar: das Anlegen-Feld bricht um und wächst, der Titel im Zeitraster 
   assert.doesNotMatch(kalenderRegel('.tl-calendar__event .tl-calendar__create'), /overflow-wrap:\s*anywhere/);
   assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event-time'), /flex:\s*none/);
   assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-title'), /white-space:\s*nowrap/);
+  // U94: the title ends on a whole line with an ellipsis (line-clamp on a vertical box); a narrow one stays one line
+  // in a block, where text-overflow works.
+  const titel = kalenderRegel('.tl-calendar__column .tl-calendar__event-title');
+  assert.match(titel, /display:\s*-webkit-box/);
+  assert.match(titel, /-webkit-box-orient:\s*vertical/);
+  assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-title'), /display:\s*block/);
+  // A narrow event shows only its title, as macOS: the clock and the time would only show cut.
+  assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-time'), /display:\s*none/);
 });
 
 test('calendar: der Ring des Anlegen-Felds liegt im Innenabstand, nicht auf der Schrift', () => {
@@ -104,15 +112,36 @@ test('calendar: der Ring des Anlegen-Felds liegt im Innenabstand, nicht auf der 
   assert.match(kalenderRegel('.tl-calendar__event .tl-calendar__create'), /padding:\s*var\(--tl-space-2xs\) var\(--tl-space-xs\)/);
 });
 
+test('calendar: ein Balken im Monat bleibt in seiner Zeile', () => {
+  // Ein Balken ist Schrift (label, 16 px) und Innenabstand 2xs oben und unten: 24 px = size-6. Eine kleinere Zeile ließe
+  // ihn herausragen und den Balken darunter berühren, ohne Innenabstand läge der Auswahlring auf der Schrift.
+  assert.match(kalenderRegel('.tl-calendar__overlay'), /grid-auto-rows:\s*var\(--tl-size-6\)/);
+  assert.match(kalenderRegel('.tl-calendar__event'), /padding:\s*var\(--tl-space-2xs\) var\(--tl-space-xs\)/);
+  assert.doesNotMatch(kalenderRegel('.tl-calendar__overlay .tl-calendar__event'), /padding/);
+});
+
 test('calendar: heute überall derselbe Kreis', () => {
   for (const sel of ['.tl-calendar__day-head[aria-current="date"] .tl-calendar__day-number',
     '.tl-calendar__day > .tl-calendar__day-number[aria-current="date"]',
-    '.tl-calendar__mini-day[aria-current="date"]']) {
+    '.tl-calendar__mini-day[aria-current="date"]:not([aria-pressed])']) {
     const d = kalenderRegel(sel);
     assert.match(d, /background:\s*var\(--tl-surface-brand\)/, sel);
     assert.match(d, /color:\s*var\(--tl-text-on-brand\)/, sel);
     assert.match(d, /border-radius:\s*var\(--tl-radius-full\)/, sel);
   }
+});
+
+test('calendar: wo ein Tag gewählt wird, gehört die volle Fläche dem gewählten, heute ist ein Ring', () => {
+  const gewaehlt = kalenderRegel('.tl-calendar__mini-day[aria-pressed="true"]');
+  assert.match(gewaehlt, /background:\s*var\(--tl-surface-brand\)/);
+  assert.match(gewaehlt, /color:\s*var\(--tl-text-on-brand\)/);
+  const heute = kalenderRegel('.tl-calendar__mini-day[aria-current="date"][aria-pressed="false"]');
+  assert.match(heute, /box-shadow:\s*inset 0 0 0 var\(--tl-border-width-md\) var\(--tl-border-selected\)/);
+  // Keine Regel füllt heute, solange ein anderer oder kein Tag gewählt ist.
+  for (const [sel, d] of rulesOf(KALENDER).filter(([s]) => /mini-day[^,]*aria-current="date"/.test(s)))
+    if (/background:\s*var\(--tl-surface-brand\)/.test(d)) assert.match(sel, /mini-day\[aria-current="date"\]:not\(\[aria-pressed\]\)/, sel);
+  // Heute gewählt: ein Ring in der Schriftfarbe auf der Fläche der Wahl.
+  assert.match(kalenderRegel('.tl-calendar__mini-day[aria-pressed="true"][aria-current="date"]'), /box-shadow:[^;]*var\(--tl-text-on-brand\)/);
 });
 
 test('calendar: Flächen', () => {
@@ -125,6 +154,8 @@ test('calendar: Flächen', () => {
   const mit = (zustand) => rulesOf(KALENDER).filter(([s]) => s.includes(`[data-tl-state~="${zustand}"]`)).map(([, d]) => d).join(';');
   assert.match(mit('nonworking'), /background:\s*var\(--tl-surface-base\)/);
   assert.match(mit('other'), /color:\s*var\(--tl-text-secondary\)/);
+  // U93: the year marks no weekend.
+  assert.equal(rulesOf(KALENDER).filter(([s]) => /mini-day\[data-tl-state~="nonworking"\]/.test(s)).length, 0);
 });
 
 test('calendar: keine Literale', () => {

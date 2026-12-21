@@ -56,10 +56,11 @@ A request asks about very little - the chat sends a model and, when the user att
 
 ## Agents the chat runs for the user
 
-Only the agents a user is meant to **talk to** need a grant. Two agents the chat runs *for* the user are outside `<agent-access>`, because it decides which persona **answers**, and neither of them answers:
+Only the agents a user is meant to **talk to** need a grant. These agents the chat runs *for* the user are outside `<agent-access>`, because it decides which persona **answers**, and none of them is chosen to answer:
 
 - **The chat entry point.** A request that names no agent runs the configured entry point when the account may run it, and otherwise the first agent it may run - `AgentFactory.defaultAgentFor`, which the chat's capabilities report and `ChatProcessor` runs, so the menu and the run cannot name different agents. A restricted role therefore gets its own agent, not a refusal naming one it was never offered. An account that may run none at all is refused with a sentence of its own.
 - **The prompt improver**, and every agent a client hides from its picker. Its run is built with `SecurityContext.withoutAgentChoice()`, which drops the agent dimension and nothing else - the model, the MCP servers and every tool it calls stay decided. A `<deny>` on the model the improver is assigned therefore switches it off for that role, and the chat stops offering the "improve prompt" button rather than offering a refusal.
+- **The chat titler** (`TL_ChatTitler`), which [names a chat](doc:ai/chat-ui#the-title-of-a-chat) after its first answer. It runs the same way; a `<deny>` on its model leaves the chats of that role with the beginning of their first message as title.
 
 ### Infrastructure agents
 

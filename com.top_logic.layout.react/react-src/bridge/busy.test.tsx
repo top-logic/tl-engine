@@ -17,6 +17,9 @@ const COMMAND_URL = '/ctx/react-api/command';
 /** The attribute of the body naming the delay; spelled out to check the wire name. */
 const DELAY_ATTR = 'data-busy-delay';
 
+/** The class of the overlay that dims the page while the server does not answer. */
+const DISCONNECTED_CLASS = 'tl-busy-lock--disconnected';
+
 /** The address the server is checked with while the page is disconnected. */
 const CHECK_URL = '/ctx/react-api/poll?windowName=v1a2b&peek=true';
 
@@ -352,6 +355,7 @@ describe('the busy overlay', () => {
     const message = document.querySelector('.tl-busy-lock .tl-busy-lock__message');
     expect(message?.textContent).toBe('Connection to the server lost. Reconnecting\u2026');
     expect(message?.getAttribute('role')).toBe('status');
+    expect(document.querySelector('.tl-busy-lock')?.classList.contains(DISCONNECTED_CLASS)).toBe(true);
     expect(document.querySelector('.tl-busy-lock .test-spinner')).not.toBeNull();
     expect(document.body.getAttribute('aria-busy')).toBe('true');
     const press = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
@@ -386,13 +390,40 @@ describe('the busy overlay', () => {
     expect(document.querySelector('.tl-busy-lock__message')?.textContent).toBe('Verbindung zum Server unterbrochen.');
   });
 
-  it('shows no message for a command that takes long', async () => {
+  it('neither dims the page nor shows a message for a command that takes long', async () => {
     const { enqueueCommand } = await loadOverlay();
     void enqueueCommand(COMMAND_URL, PAYLOAD);
     act(() => vi.advanceTimersByTime(DELAY));
 
     expect(document.querySelector('.tl-busy-lock')).not.toBeNull();
+    expect(document.querySelector('.tl-busy-lock')?.classList.contains(DISCONNECTED_CLASS)).toBe(false);
     expect(document.querySelector('.tl-busy-lock__message')).toBeNull();
+  });
+
+  it('dims the page under the lock of a command only while the server does not answer', async () => {
+    const { enqueueCommand, reportUnreachable, reportReachable, DISCONNECTED_LOCK_DELAY_MS } = await loadOverlay();
+    void enqueueCommand(COMMAND_URL, PAYLOAD);
+    act(() => vi.advanceTimersByTime(DELAY));
+    const lock = document.querySelector('.tl-busy-lock');
+    const spinner = document.querySelector('.tl-busy-lock .test-spinner');
+    expect(lock?.classList.contains(DISCONNECTED_CLASS)).toBe(false);
+
+    act(() => reportUnreachable());
+    act(() => vi.advanceTimersByTime(DISCONNECTED_LOCK_DELAY_MS));
+
+    // The elements stay the same: the spinner keeps turning.
+    expect(document.querySelector('.tl-busy-lock')).toBe(lock);
+    expect(document.querySelector('.tl-busy-lock .test-spinner')).toBe(spinner);
+    expect(lock?.classList.contains(DISCONNECTED_CLASS)).toBe(true);
+
+    act(() => reportReachable());
+
+    expect(document.querySelector('.tl-busy-lock')).toBe(lock);
+    expect(lock?.classList.contains(DISCONNECTED_CLASS)).toBe(false);
+    expect(document.querySelector('.tl-busy-lock__message')).toBeNull();
+
+    await act(() => answer(0));
+    expect(document.querySelector('.tl-busy-lock')).toBeNull();
   });
 });
 

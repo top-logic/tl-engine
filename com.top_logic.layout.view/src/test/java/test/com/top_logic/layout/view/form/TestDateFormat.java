@@ -10,6 +10,7 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -25,6 +26,8 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.format.DecimalFormatDefinition;
 import com.top_logic.basic.format.PatternBasedFormatDefinition;
 import com.top_logic.basic.format.SimpleDateFormatDefinition;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping;
@@ -78,6 +81,7 @@ public class TestDateFormat extends TestCase {
 		stamp.setAnnotation(customDate(TYPE_PATTERN));
 
 		addProperty("day", date);
+		addProperty("time", dateType(module, "Time", "TIME"));
 		addProperty("timestamp", dateTime);
 		addProperty("timestampCustom", dateTime).setAnnotation(customDate(ATTRIBUTE_PATTERN));
 		addProperty("stamp", stamp);
@@ -148,6 +152,46 @@ public class TestDateFormat extends TestCase {
 		assertEquals("A bound typed in the user's default format is accepted as well.",
 			value, codec.parse(HTMLFormatter.getInstance().getDateTimeFormat().format(value)));
 		assertNull("Text in neither format is no bound.", codec.parse("17.9.2026, 10 o'clock"));
+	}
+
+	/** A bound the filter shows or stores is read back as the same bound, in every language. */
+	public void testAFilterBoundIsReadBackAsWritten() {
+		Date value = new Date(1780315200000L);
+		for (Locale locale : List.of(Locale.GERMANY, Locale.US)) {
+			inLocale(locale, () -> {
+				for (String attribute : List.of("day", "time", "timestamp", "timestampCustom")) {
+					BoundCodec<Date> codec = boundCodec(column(attribute));
+					String message = attribute + " in " + locale;
+
+					String text = codec.format(value);
+					Date bound = codec.parse(text);
+					assertNotNull(message + ": " + text, bound);
+					assertEquals(message, text, codec.format(bound));
+					assertEquals(message, bound, codec.fromJson(codec.toJson(bound)));
+				}
+			});
+		}
+	}
+
+	/** A typed bound is a date that exists, its year may have two digits. */
+	public void testATypedFilterBound() {
+		inLocale(Locale.GERMANY, () -> {
+			BoundCodec<Date> codec = boundCodec(column("day"));
+			assertNull(codec.parse("31.02.2026"));
+			assertNull(codec.parse("01.06.2026abc"));
+			assertEquals("2026-06-01", codec.toJson(codec.parse("1.6.26")));
+		});
+		inLocale(Locale.US, () -> {
+			BoundCodec<Date> codec = boundCodec(column("timestamp"));
+			assertEquals("2026-06-01T14:30", codec.toJson(codec.parse("6/1/26 2:30 PM")));
+		});
+	}
+
+	/** Runs the given check with the given language of the user. */
+	private static void inLocale(Locale locale, Runnable check) {
+		ThreadContext user = ThreadContextManager.getManager().newSubSessionContext();
+		user.setCurrentLocale(locale);
+		ThreadContextManager.inContext(user, check::run);
 	}
 
 	public void testACellIsSearchedByTheTextItShows() throws ParseException {
@@ -241,6 +285,7 @@ public class TestDateFormat extends TestCase {
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestDateFormat.class,
+				ThreadContextManager.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				AttributeSettings.Module.INSTANCE));
 	}

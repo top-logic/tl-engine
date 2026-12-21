@@ -2,7 +2,7 @@
 
 <!--
 	The rename dialog for a chat, opened from the row menu of the chat list in
-	tl-chat/albert.view.xml.
+	tl-chat/albert.view.xml and tl-chat-classic/chat.view.xml.
 
 	One field on the title of the chat. OK does not use <store-form-state/>: that writes the attribute
 	directly on the session, which skips the notification of the store (a second browser tab would

@@ -204,6 +204,12 @@
 						/>
 					</provider>
 				</providers>
+				<value-type-providers>
+					<!-- A password is edited in a password input, whatever datatype holds it. -->
+					<provider value-type="com.top_logic.base.security.util.Password">
+						<impl class="com.top_logic.layout.view.form.PasswordValueControlProvider"/>
+					</provider>
+				</value-type-providers>
 			</instance>
 		</config>
 

@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.memory;
 
+import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.basic.Logger;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.provider.LLMProvider;
@@ -22,8 +23,16 @@ import com.top_logic.util.error.TopLogicException;
  */
 public final class CompactionStrategies {
 
-	/** Output budget of one summarization call. */
-	public static final int SUMMARIZATION_MAX_OUTPUT_TOKENS = 2048;
+	/**
+	 * Output budget of one summarization call.
+	 *
+	 * <p>
+	 * The length of a summary is limited by what the model is asked for, not by this value: a summary
+	 * cut off here loses its end, which names the pending work. The thinking of a model counts as output
+	 * as well.
+	 * </p>
+	 */
+	public static final int SUMMARIZATION_MAX_OUTPUT_TOKENS = AgentParams.DEFAULT_MAX_OUTPUT_TOKENS;
 
 	private CompactionStrategies() {
 		// Static factory.

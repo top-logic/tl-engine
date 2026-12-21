@@ -519,7 +519,8 @@ public class AttributeOperations {
 	 */
 	public static <T extends TLObject> CloseableIterator<T> allDirectInstances(TLClass type, boolean inTransaction,
 			Class<T> expectedType) {
-		if (type == null || type.isAbstract()) {
+		if (type == null || type.isAbstract() || type.tTransient()) {
+			// A transient type has no stored instances, see typesByTableName(TLClass).
 			return EmptyClosableIterator.getInstance();
 		}
 
@@ -745,11 +746,17 @@ public class AttributeOperations {
 	 * @param type
 	 *        The (potentially) abstract type to analyze.
 	 * @return Mapping of {@link MOClass#getName() table names} to concrete subtypes of the given
-	 *         type stored in that table.
+	 *         type stored in that table. Empty for a {@link TLObject#tTransient() transient} type,
+	 *         e.g. one of a transient module, whose instances are stored in no table.
 	 * 
 	 * @see #tableQuery(MOClass, Set)
 	 */
 	public static Map<String, Set<TLClass>> typesByTableName(TLClass type) {
+		if (type.tTransient()) {
+			// A transient type has no identifier to query its instances with, and no stored
+			// instances. Its specializations are transient as well.
+			return Collections.emptyMap();
+		}
 		Collection<TLClass> concreteTypes = getConcreteSpecializations(type);
 		HashMap<String, Set<TLClass>> typesByTable = new HashMap<>();
 		for (TLClass concreteClass : concreteTypes) {

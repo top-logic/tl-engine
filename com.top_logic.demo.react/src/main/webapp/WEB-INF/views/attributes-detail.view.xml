@@ -36,6 +36,7 @@
 				<field attribute="i18nMultiline"/>
 				<field attribute="i18nHtml"/>
 				<field attribute="password"/>
+				<field attribute="encryptedPassword"/>
 			</group>
 			<!-- The source editors take the most room and are wanted the least often, so this section starts folded. -->
 			<group

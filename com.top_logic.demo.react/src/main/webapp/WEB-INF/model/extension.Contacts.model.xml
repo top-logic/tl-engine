@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Identifies a person contact in an instance data file, so that loading the file again updates the
+	contact instead of creating another one, see views/projects/overview.view.xml: a contact belonging
+	to an account by the name of the account, every other contact by its e-mail address.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="Contacts">
+		<class name="PersonContact">
+			<annotations>
+				<instance-resolver>
+					<impl>
+						<build-id><![CDATA[contact -> {
+	account = $contact.get(`Contacts:PersonContact#account`);
+	if($account == null,
+		"email:" + $contact.get(`Contacts:PersonContact#email`),
+		"account:" + $account.get(`tl.accounts:Person#name`));
+}]]></build-id>
+						<resolve><![CDATA[context -> kind -> id -> switch {
+	$id.stringStartsWith("account:"): {
+		login = $id.subString("account:".length());
+		account = all(`tl.accounts:Person`)
+			.filter(p -> $p.get(`tl.accounts:Person#name`) == $login)
+			.singleElement();
+		if($account == null, null, $account.get(`tl.accounts:Person#contact`));
+	};
+	$id.stringStartsWith("email:"): {
+		email = $id.subString("email:".length());
+		all(`Contacts:PersonContact`)
+			.filter(c -> $c.get(`Contacts:PersonContact#account`) == null && $c.get(`Contacts:PersonContact#email`) == $email)
+			.singleElement();
+	};
+	default: throw("Invalid contact ID: " + $id);
+}]]></resolve>
+					</impl>
+				</instance-resolver>
+			</annotations>
+		</class>
+	</module>
+</model>

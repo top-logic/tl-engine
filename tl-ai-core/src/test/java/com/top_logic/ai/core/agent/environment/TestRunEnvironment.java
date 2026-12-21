@@ -130,18 +130,25 @@ public class TestRunEnvironment extends TestCase {
 			new EnvironmentFact("Selected invoice", "Hosting August", false));
 
 		assertEquals("A run that sends a per-turn block says what it is.",
-			TurnContext.NOTE, RunEnvironment.turnContextSection(perTurn, TurnContext.NOTE));
+			TurnContext.NOTE, RunEnvironment.turnContextSection(perTurn, false, TurnContext.NOTE));
 		assertEquals("Nothing per turn, no block, and therefore nothing to explain.",
 			"", RunEnvironment.turnContextSection(
-				List.of(new EnvironmentFact("Project", "Airport expansion", true)), TurnContext.NOTE));
-		assertEquals("", RunEnvironment.turnContextSection(List.of(), TurnContext.NOTE));
-		assertEquals("", RunEnvironment.turnContextSection(null, TurnContext.NOTE));
+				List.of(new EnvironmentFact("Project", "Airport expansion", true)), false, TurnContext.NOTE));
+		assertEquals("", RunEnvironment.turnContextSection(List.of(), false, TurnContext.NOTE));
+		assertEquals("", RunEnvironment.turnContextSection(null, false, TurnContext.NOTE));
 	}
 
 	/**
-	 * The two halves cannot disagree: whatever the note claims, the block is composed by the same
-	 * predicate.
+	 * A conversation that later runs continue can get a block with a changed value, and its prompt is
+	 * fixed by then: it explains the block from the start.
 	 */
+	public void testAContinuableConversationIsToldAboutTheBlock() {
+		assertEquals(TurnContext.NOTE, RunEnvironment.turnContextSection(List.of(), true, TurnContext.NOTE));
+		assertEquals(TurnContext.NOTE, RunEnvironment.turnContextSection(null, true, TurnContext.NOTE));
+		assertEquals("", RunEnvironment.turnContextSection(List.of(), true, " "));
+	}
+
+	/** A run that is a conversation of its own is told about the block exactly if it sends one. */
 	public void testTheNoteIsThereExactlyWhenTheBlockIs() {
 		List<List<EnvironmentFact>> cases = List.of(
 			List.of(),
@@ -151,8 +158,8 @@ public class TestRunEnvironment extends TestCase {
 				new EnvironmentFact("Selected invoice", "Hosting August", false)));
 
 		for (List<EnvironmentFact> facts : cases) {
-			boolean explained = !RunEnvironment.turnContextSection(facts, TurnContext.NOTE).isEmpty();
-			boolean sent = !TurnContext.render(facts, 1, "Turn", "Time", "14:32").isEmpty();
+			boolean explained = !RunEnvironment.turnContextSection(facts, false, TurnContext.NOTE).isEmpty();
+			boolean sent = !TurnContext.render(facts, List.of(), 1, "Turn", "Time", "14:32", "none").isEmpty();
 
 			assertEquals("Explained and sent must agree for " + facts, Boolean.valueOf(sent),
 				Boolean.valueOf(explained));
@@ -164,9 +171,9 @@ public class TestRunEnvironment extends TestCase {
 		List<EnvironmentFact> perTurn =
 			List.of(new EnvironmentFact("Selected invoice", "Hosting August", false));
 
-		assertEquals("", RunEnvironment.turnContextSection(perTurn, ""));
-		assertEquals("", RunEnvironment.turnContextSection(perTurn, "   "));
-		assertEquals("", RunEnvironment.turnContextSection(perTurn, null));
+		assertEquals("", RunEnvironment.turnContextSection(perTurn, false, ""));
+		assertEquals("", RunEnvironment.turnContextSection(perTurn, false, "   "));
+		assertEquals("", RunEnvironment.turnContextSection(perTurn, false, null));
 	}
 
 	/** No preference text - the account wrote none, or the administrator switched them off. */

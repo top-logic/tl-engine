@@ -167,7 +167,7 @@ public final class ExecutionRecorder implements AgentEventListener {
 		try {
 			return KBUtils.getWrappedObjectName(session).toString();
 		} catch (RuntimeException ex) {
-			Logger.info("Could not derive a conversation id for the browser session key: " + ex.getMessage(),
+			Logger.error("Could not derive a conversation id for the browser session key.", ex,
 				ExecutionRecorder.class);
 			return null;
 		}

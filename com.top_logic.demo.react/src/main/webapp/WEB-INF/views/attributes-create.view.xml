@@ -29,6 +29,7 @@
 			<field attribute="i18nMultiline"/>
 			<field attribute="i18nHtml"/>
 			<field attribute="password"/>
+			<field attribute="encryptedPassword"/>
 			<field attribute="aliases"/>
 			<field attribute="notes"/>
 			<field attribute="count"/>

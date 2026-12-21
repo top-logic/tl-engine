@@ -23,7 +23,6 @@
  *   TLAlert           - AlertState
  *   TLFormField       - FormFieldState
  *   TLText            - TextState
- *   TLCard            - CardState
  *   TLAppBar          - AppBarState
  *   TLBreadcrumb      - BreadcrumbState
  *   TLSlider          - SliderState
@@ -657,6 +656,20 @@ message SuggestionEntry {
  * The {@link #value} is the password typed, a string.
  */
 message PasswordInputState extends ClearableFieldState {
+	/**
+	 * Whether the field holds a password the client does not know. The {@link #value} is then
+	 * empty: the input shows a mask in place of the password. Focusing the input empties it, so that
+	 * a new password is entered as a whole; leaving it without typing shows the mask again and sends
+	 * nothing, so that the password is kept. While the mask is shown, an input that is not
+	 * {@link #mandatory} offers the clear button, which removes the password.
+	 *
+	 * A typed password is held back until the field is left, see {@link #sendValueOnBlur}. The
+	 * input keeps showing what the user has typed until the edit mode ends, also when the state is
+	 * sent anew: the state never holds it.
+	 *
+	 * Absent for a password the client knows, which it edits as text.
+	 */
+	bool concealed;
 }
 
 /**
@@ -700,21 +713,22 @@ message NumberInputState extends ClearableFieldState {
 /**
  * State of a field for a date, a time of day, or both, the component {@code TLDatePicker}.
  *
- * The {@link #value} is the ISO form of the value for the HTML input of the {@link #inputType}, a
+ * The {@link #value} is the ISO form of the value for the {@link #inputType}, a
  * string (e.g. {@code 2026-06-01}, {@code 14:30}, {@code 2026-06-01T14:30}). A time of day is
  * written with its seconds when the field has the {@link #precision} of seconds (e.g.
- * {@code 14:30:15}, {@code 2026-06-01T14:30:15}).
+ * {@code 14:30:15}, {@code 2026-06-01T14:30:15}). The client sends a value in this form, or as the
+ * text the user has typed in the format of the {@link #displayValue}.
  *
- * A value typed segment by segment is held back until the field is left or Enter is pressed
- * ({@link #sendValueOnBlur}); a value chosen in a picker is sent at once.
+ * A typed value is held back until the field is left or Enter is pressed
+ * ({@link #sendValueOnBlur}); a value chosen in the popover of the field is sent at once.
  *
- * The input is emptied segment by segment only, so a field that is not {@link #mandatory} offers a
+ * A field that is not {@link #mandatory} offers a
  * button that empties it at once while it is editable and holds a value.
  */
 message DatePickerState extends TypingFieldState {
 
 	/**
-	 * The part of a point in time a field edits, the {@code type} of the HTML input.
+	 * The part of a point in time a field edits.
 	 */
 	enum InputType {
 		/** A date without a time of day. */
@@ -757,10 +771,41 @@ message DatePickerState extends TypingFieldState {
 	Precision precision;
 
 	/**
-	 * The value written in the display format of the current user, shown while the field is not
-	 * editable.
+	 * The text the field shows, whether it is editable or not: the value written in the display
+	 * format of the field, or the input the field has rejected, as the user has entered it. Absent:
+	 * the field is empty.
 	 */
 	string displayValue;
+
+	/**
+	 * The language of the names of months and weekdays, the one of the current user, as a language
+	 * tag (e.g. {@code de-DE}).
+	 */
+	string locale;
+
+	/**
+	 * The day a week starts with for the current user, from 0 (Sunday) to 6 (Saturday).
+	 */
+	int32 firstDayOfWeek;
+
+	/**
+	 * How a clock counts the hours.
+	 */
+	enum HourCycle {
+		/** From 0 to 23. */
+		@Name("h23")
+		H_23;
+
+		/** From 1 to 12 in each half of the day. */
+		@Name("h12")
+		H_12;
+	}
+
+	/**
+	 * How the hours of a time of day are counted, the way the display format of the field writes
+	 * them. A date without a time of day has {@link HourCycle#H_23}.
+	 */
+	HourCycle hourCycle;
 }
 
 /**
@@ -2027,72 +2072,6 @@ message LinkState extends ControlState {
 	 * The tooltip of the link, plain text. Absent or empty: none.
 	 */
 	string tooltip;
-}
-
-/**
- * State of a card: a container grouping its content visually, with an optional header, the
- * component {@code TLCard}.
- *
- * A card has no behaviour of its own (no minimizing, maximizing or popping out); it sends no
- * commands.
- */
-message CardState extends ControlState {
-
-	/**
-	 * How a card sets itself off from its surroundings.
-	 */
-	enum Variant {
-		/** A thin border. */
-		@Name("outlined")
-		OUTLINED;
-
-		/** A drop shadow. */
-		@Name("elevated")
-		ELEVATED;
-	}
-
-	/**
-	 * The space between the edge of a card and its content.
-	 */
-	enum Padding {
-		/** The standard space. */
-		@Name("default")
-		DEFAULT;
-
-		/** A reduced space. */
-		@Name("compact")
-		COMPACT;
-
-		/** No space. */
-		@Name("none")
-		NONE;
-	}
-
-	/**
-	 * The title shown in the header, plain text. Absent: no title. The header is shown while there
-	 * is a title or {@link #headerActions}.
-	 */
-	string title;
-
-	/**
-	 * How the card sets itself off. Absent means {@link Variant#OUTLINED}, a thin border.
-	 */
-	Variant variant;
-
-	/**
-	 * The space around the content. Absent means {@link Padding#DEFAULT}, the standard space.
-	 */
-	Padding padding;
-
-	/**
-	 * The buttons in the header, in display order. Absent: none.
-	 */
-	repeated ChildControl headerActions;
-
-	/**
-	 * The content of the card.
-	 */
-	ChildControl child;
 }
 
 /**

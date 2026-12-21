@@ -30,6 +30,12 @@ public record UserMessage(String id, Instant timestamp,
 		List<ContentPart> content, Origin origin) implements Message {
 
 	/**
+	 * What the model reads as the text of a message that consists of attachments only: a provider
+	 * refuses an empty text.
+	 */
+	public static final String ATTACHMENTS_ONLY = "[See attached files]";
+
+	/**
 	 * Who wrote a {@link UserMessage}.
 	 */
 	public enum Origin {

@@ -210,6 +210,8 @@ public class TestCitationValidator extends TestCase {
 		Part.TextPart first = (Part.TextPart) parts.get(0);
 		Part.TextPart second = (Part.TextPart) parts.get(1);
 		assertEquals("Herbstmarkt[1] ist geplant.", first.text());
+		assertEquals("The model is given back what it wrote.", "[Herbstmarkt](tl:" + EVENT_B + ") ist geplant.",
+			first.originalText());
 		assertEquals("Sommerfest[2] auch, wie Herbstmarkt[1].", second.text());
 		assertEquals(List.of(EVENT_B), first.citations().stream().map(Citation::id).toList());
 		assertEquals(List.of(EVENT_B, EVENT_A), second.citations().stream().map(Citation::id).toList());

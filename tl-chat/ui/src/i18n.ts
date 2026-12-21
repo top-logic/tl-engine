@@ -53,9 +53,11 @@ const EN = {
   signInHeading: 'Sign in to use the chat',
   signInBody: 'The agent works with your data and with your permissions, so it needs to know who you are.',
   readOnly: 'Read only',
+  /** Stands in place of a conversation while none is chosen, not even a new one. */
+  noneChosen: 'Choose a chat or start a new one.',
   edited: 'edited',
   laterTurnsRemoved: (count: number) =>
-    `${count} later turn${count === 1 ? '' : 's'} removed. Change the message and send it again.`,
+    `${count} later answer${count === 1 ? ' was' : 's were'} removed.`,
   copyAnswer: 'Copy answer',
   copied: 'Copied',
   copyFailed: 'Could not copy - select the text and press Ctrl+C',
@@ -410,9 +412,10 @@ const DE: Bundle = {
   signInHeading: 'Melde dich an, um den Chat zu nutzen',
   signInBody: 'Der Agent arbeitet mit deinen Daten und mit deinen Rechten - dafür muss er wissen, wer du bist.',
   readOnly: 'Nur lesen',
+  noneChosen: 'Wähle einen Chat oder beginne einen neuen.',
   edited: 'bearbeitet',
   laterTurnsRemoved: (count: number) =>
-    `${count} spätere ${count === 1 ? 'Antwort wurde' : 'Antworten wurden'} entfernt. Ändere die Nachricht und sende sie erneut.`,
+    `${count} spätere ${count === 1 ? 'Antwort wurde' : 'Antworten wurden'} entfernt.`,
   copyAnswer: 'Antwort kopieren',
   copied: 'Kopiert',
   copyFailed: 'Kopieren nicht möglich - Text markieren und Strg+C drücken',

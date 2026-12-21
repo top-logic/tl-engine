@@ -17,6 +17,29 @@ public interface PasswordInputState extends com.top_logic.layout.react.state.Cle
 	/** Identifier for the {@link com.top_logic.layout.react.state.PasswordInputState} type in JSON format. */
 	String PASSWORD_INPUT_STATE__TYPE = "PasswordInputState";
 
+	/** @see #isConcealed() */
+	String CONCEALED__PROP = "concealed";
+
+	/**
+	 * Whether the field holds a password the client does not know. The {@link #getValue()} is then
+	 * empty: the input shows a mask in place of the password. Focusing the input empties it, so that
+	 * a new password is entered as a whole; leaving it without typing shows the mask again and sends
+	 * nothing, so that the password is kept. While the mask is shown, an input that is not
+	 * {@link #isMandatory()} offers the clear button, which removes the password.
+	 *
+	 * A typed password is held back until the field is left, see {@link #isSendValueOnBlur()}. The
+	 * input keeps showing what the user has typed until the edit mode ends, also when the state is
+	 * sent anew: the state never holds it.
+	 *
+	 * Absent for a password the client knows, which it edits as text.
+	 */
+	boolean isConcealed();
+
+	/**
+	 * @see #isConcealed()
+	 */
+	com.top_logic.layout.react.state.PasswordInputState setConcealed(boolean value);
+
 	@Override
 	com.top_logic.layout.react.state.PasswordInputState setClearable(boolean value);
 

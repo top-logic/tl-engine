@@ -1,5 +1,5 @@
 ---
-description: Read before changing how users log in to a TopLogic application - the login dialog of the classic UI (OpenLoginDialogHook, LoginViewDialog, <login-hooks> on MainLayout$GlobalConfig, the LoginHook interfaces) and of the React view UI (login.view.xml, login-form.view.xml, LoginAction / <login>, <login-commands> fed by LoginCommandsConfig, the single sign-on buttons <login-methods> fed by LoginMethodConfig / LoginMethodProvider / LoginMethod, e.g. Pac4jLoginMethodProvider), finding the account of an external login (ExternalUserMapping, ExternalIdentity, the refusal reason of LoginDeniedException), locked accounts (Person#isLocked, Login#checkMayLogIn, AccountLockedException), the login steps after the authentication (LoginStepsConfig, LoginStep, LoginFlow, the expired password, the second factor through the configured SecondFactor methods, a configured <dialog-step> ended by <continue-login/>), login throttling with LoginFailuresModule, and where multi-factor authentication, passkeys and the self-service flows are described.
+description: Read before changing how users log in to a TopLogic application - the login dialog of the classic UI (OpenLoginDialogHook, LoginViewDialog, <login-hooks> on MainLayout$GlobalConfig, the LoginHook interfaces, its single sign-on buttons, sending a link directly to the external login with login-for-links / tl_external_login_for_links or pac4j-direct-login.config.xml, LoginHook.handleLink for links opened in a running window) and of the React view UI (login.view.xml, login-form.view.xml, LoginAction / <login>, <login-commands> fed by LoginCommandsConfig, the single sign-on buttons <login-methods> fed by LoginMethodConfig / LoginMethodProvider / LoginMethod, e.g. Pac4jLoginMethodProvider), finding the account of an external login (ExternalUserMapping, ExternalIdentity, the refusal reason of LoginDeniedException), locked accounts (Person#isLocked, Login#checkMayLogIn, AccountLockedException), the login steps after the authentication (LoginStepsConfig, LoginStep, LoginFlow, the expired password, the second factor through the configured SecondFactor methods, a configured <dialog-step> ended by <continue-login/>), login throttling with LoginFailuresModule, and where multi-factor authentication, passkeys and the self-service flows are described.
 order: 25
 ---
 
@@ -64,6 +64,20 @@ the login dialog adds its hook with `config:position="begin"` (the invitation ho
 `tl-security-selfservice` does this); `LoginMessagesHook` of `com.top_logic.addons.loginmessages`
 is another hook of this kind.
 
+A hook that evaluates a parameter of the request, e.g. the code of an invitation, also implements
+`handleLink(MainLayout mainLayout, Runnable callback)`. `handleLogin` runs when a window is opened;
+`handleLink` runs when a link is opened in a window that already exists, whether its user is logged
+in or anonymous. It follows the same callback rule, and by default leaves the link to the remaining
+hooks. A hook that displays the target of the link itself marks the link as handled:
+
+```java
+context.set(SubsessionHandler.BOOKMARK_HANDLED, true);
+```
+
+The link is then not resolved as a bookmark, and does not lead to the
+[external login](#links-and-the-external-login). In `handleLogin` this requires that the hook runs
+before `OpenLoginDialogHook`.
+
 `LoginViewDialog` steps through:
 
 1. Throttling: `LoginFailuresModule` counts failed attempts per user name and client address and
@@ -80,6 +94,60 @@ Feature modules add commands to the toolbar of the login dialog through
 the one-time-code dialog through `CheckOTPDialog$Config` (`toolbar-commands`, entries are functions
 from the `Person` to a `CommandModel`). Size of the login dialog: theme variables
 `com.top_logic.layout.component.configuration.Icons.LOGIN_DIALOG_WIDTH` and `...LOGIN_DIALOG_HEIGHT`.
+
+### External login in the login dialog
+
+Below the fields for name and password, `LoginViewDialog` shows one button per available
+[external login method](#external-login-methods-single-sign-on), e.g. one for each configured pac4j
+client. The height of the dialog grows with the number of buttons.
+
+The button ends the anonymous session and sends the browser to the identity provider. After the
+login, the user arrives at the target of the link that has opened the dialog, or at the start of the
+`LayoutServlet` without one. If the login is rejected, or the user cancels it at the provider, the
+login dialog opens again (page `loginRetrySSO` of `ApplicationPages$Config`) and shows the reason
+once; a further login from there still leads to the target of the link. An identity without an
+[account](#finding-the-account-of-an-external-login) gets the page for unknown accounts. A user who
+closes the dialog sees the target of the link anonymously, as far as the anonymous user may read it.
+
+A dialog opened by the application itself returns to the `LayoutServlet`;
+`LoginViewDialog.setReturnTo(url)` names another page.
+
+### Links and the external login
+
+A link to the `LayoutServlet`, e.g. `/servlet/LayoutServlet?id=...` in an e-mail, opens the login
+dialog if the user is not logged in. The option `login-for-links` skips the dialog and sends the
+browser directly to the `loginPage` of `ApplicationPages$Config`, with the link as the page to return
+to:
+
+```xml
+<config config:interface="com.top_logic.base.accesscontrol.ApplicationPages$Config">
+	<loginPage>/servlet/openid</loginPage>
+</config>
+<config config:interface="com.top_logic.base.accesscontrol.ExternalAuthentication"
+	login-for-links="true"
+/>
+```
+
+Instead of the second entry, the environment variable `tl_external_login_for_links=true` (alias
+`%EXTERNAL_LOGIN_FOR_LINKS%`, default `false`) switches the option on. It requires
+
+- `isEnabled="true"` on `ExternalAuthentication`, which `tl-security-auth-pac4j` sets, and
+- a `loginPage` that starts the external login, for pac4j `/servlet/openid`. With the default, the
+  `LayoutServlet` itself, the option has no effect.
+
+Do not set the option in an application with contents for anonymous users: their links would ask for a
+login. The browser is sent to the provider once; if it returns without a login, the login dialog
+shows the reason. The address `/servlet/LayoutServlet` without parameters always shows the dialog, so
+that an account with a password can log in while the identity provider is not available.
+
+The configuration file `pac4j-direct-login.config.xml` of `tl-security-auth-pac4j`, listed in the
+`WEB-INF/conf/metaConf.txt` of the application, makes the external login the only regular way in:
+
+- `loginPage` is `/servlet/openid`, so the address of the application leads directly to the provider.
+- `login-for-links` is `true`, regardless of the environment variable. An application that wants the
+  dialog for links sets `login-for-links="false"` in a configuration file listed after it.
+- `logoutPage` is empty: the page shown after a logout stays, since the session at the provider
+  continues and would log the user in again at once.
 
 ## Login in the React view UI
 
@@ -254,8 +322,11 @@ A `LoginMethod` answers:
   external login applies to that window only, like the password login: the servlet finds the
   window's sub-session by `ExternalAuthenticationServlet.WINDOW_PARAM` and calls
   `SessionService.loginUserInWindow`. Without the parameter, or for a window the session does not
-  know, the whole session is logged in (`SessionService.loginUser`): an existing HTTP session is
-  kept and only its ID is changed, all its windows get the user and show it on their next reload.
+  know, the whole session is logged in (`SessionService.loginUser`), see
+  [windows of a former user](#windows-of-a-former-user). `startPage` is an encoded URL relative to
+  the context, which may have a query string and a fragment; a value that leads out of the
+  application is ignored in favor of the start page. The login dialog of the classic UI passes the
+  link and no window.
 - `getReauthenticationUrl(token)` - optional; the address that has the provider confirm the user of
   the running session once more, or `null` when the method cannot. pac4j answers it only for a
   session its own client established.
@@ -274,10 +345,27 @@ message and closes the window on success.
 
 The buttons are determined each time the element is rendered, so a method that becomes available
 (a secret is provided) appears without a restart. An external login that failed returns to the login
-page, and `<login-methods/>` shows its message (`ExternalLoginFailure`) above the buttons.
+page (`loginRetrySSO` of `ApplicationPages$Config`), and `<login-methods/>` shows its message
+(`ExternalLoginFailure`) above the buttons, the login dialog of the classic UI above its fields.
+
+A subclass of `ExternalAuthenticationServlet` with request parameters of its own names them in
+`getAuthenticationParameters()`, so that they are not passed on to the page after the login as part of
+a link.
 
 `ExternalAuthenticationServlet` with `reuseSession` reuses only an authenticated session: the
 anonymous session the view UI starts every browser with does not suppress the external login.
+
+### Windows of a former user
+
+A login of the whole session keeps the HTTP session and changes its ID. Its windows are not taken over
+with the contents of the user they were built for:
+
+- A window of the classic UI that belongs to another user, e.g. a second browser tab with the
+  anonymous view, is dropped from the session together with its sub-session
+  (`ContentHandlersRegistry.dropWindowsOfOtherUsers`). The tab loads itself again with the next
+  command and then shows the application to the user logged in. Inputs not yet saved in it are lost.
+- A window that already belongs to the user logging in is kept.
+- A window of the React view UI gets the user and shows it on its next reload.
 
 ### Finding the account of an external login
 

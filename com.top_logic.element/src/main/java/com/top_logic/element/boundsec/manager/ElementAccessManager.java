@@ -417,83 +417,106 @@ public class ElementAccessManager extends AccessManager {
 
 	private Map<TLClass, TLModule> _securityModuleByClass;
 
-    /**
-     * Flag indicating whether element access manager is currently in update/cached mode
-     * (> 0) or not (= 0). This is implemented as an int for the case that more than one
-     * updates are triggered parallel.
-     */
-    protected int cacheMode = 0;
-
-    /**
-	 * Cache for rule evaluation, saving the results of the {@link RoleRule#getGroupsFor(Wrapper)}
-	 * method while the element access manager is in cache mode.
+	/**
+	 * The results kept by the current thread while it is in cache mode, see
+	 * {@link #beginCacheMode()}.
+	 *
+	 * <p>
+	 * The results belong to the thread: Another thread evaluating rules at the same time sees the
+	 * data without the changes of the running transaction.
+	 * </p>
 	 */
-    private Map<Object, Object>     resultCache    = new HashMap<>();
+	private final ThreadLocal<RuleResults> _ruleResults = new ThreadLocal<>();
 
-	private Map<Object, Collection<Group>> getGroupsCache = new HashMap<>();
-    
 	private final ElementBoundHelper _boundHelper;
 
 
-    /**
-	 * Sets the {@link ElementAccessManager} into cache mode, which will cache results of the
-	 * {@link RoleRule#getGroupsFor(Wrapper)} method until cache mode gets leaved. When calling this
-	 * method, ensure to call a {@link #endCacheMode()} in a finally block!
+	/**
+	 * Sets the {@link ElementAccessManager} into cache mode for the current thread, which will cache
+	 * results of the {@link RoleRule#getGroupsFor(Wrapper)} method until cache mode gets leaved. When
+	 * calling this method, ensure to call a {@link #endCacheMode()} in a finally block!
+	 *
+	 * <p>
+	 * Results cached before are dropped.
+	 * </p>
 	 */
-    public synchronized void beginCacheMode() {
-        resultCache    = new HashMap<>();
-		getGroupsCache = new HashMap<>();
-        cacheMode++;
-    }
+	public void beginCacheMode() {
+		RuleResults outer = _ruleResults.get();
+		_ruleResults.set(new RuleResults(outer == null ? 1 : outer._depth + 1));
+	}
 
-    /**
-     * Leaves the cache mode, and frees all cached results.
-     * Call this method in a finally block after a call of {@link #beginCacheMode()} only!
-     */
-    public synchronized void endCacheMode() {
-        cacheMode--;
-        if (cacheMode < 1) {
-            resultCache    = new HashMap<>();
-			getGroupsCache = new HashMap<>();
-        }
-    }
+	/**
+	 * Leaves the cache mode, and frees all cached results. Call this method in a finally block after
+	 * a call of {@link #beginCacheMode()} only!
+	 */
+	public void endCacheMode() {
+		RuleResults current = _ruleResults.get();
+		if (current._depth > 1) {
+			_ruleResults.set(new RuleResults(current._depth - 1));
+		} else {
+			_ruleResults.remove();
+		}
+	}
 
-    /**
-     * Checks whether the element access manager is currently in cache/update mode.
-     *
-     * @return <code>true</code>, if the element access manager is currently in
-     *         cache/update mode, <code>false</code> otherwise
-     */
-    public boolean isInCacheMode() {
-        return cacheMode > 0;
-    }
+	/**
+	 * Checks whether the current thread is in cache mode.
+	 *
+	 * @return <code>true</code>, if the current thread is between {@link #beginCacheMode()} and
+	 *         {@link #endCacheMode()}, <code>false</code> otherwise.
+	 */
+	public boolean isInCacheMode() {
+		return _ruleResults.get() != null;
+	}
 
-    /**
-     * Stores a value in the cache. The value is stored until cache mode gets leaved or
-     * reentered.
-     *
-     * @param aKey
-     *        the key for the value to store
-     * @param aValue
-     *        the value to store
-     */
-    public void putResult(Object aKey, Object aValue) {
-        resultCache.put(aKey, aValue);
-    }
+	/**
+	 * Stores a value in the cache. The value is stored until cache mode gets leaved or reentered.
+	 *
+	 * <p>
+	 * Must only be called, if {@link #isInCacheMode()}.
+	 * </p>
+	 *
+	 * @param aKey
+	 *        the key for the value to store
+	 * @param aValue
+	 *        the value to store
+	 */
+	public void putResult(Object aKey, Object aValue) {
+		_ruleResults.get()._results.put(aKey, aValue);
+	}
 
-    /**
-     * Gets a stored value from the cache. Values are only stored until cache mode gets
-     * leaved or reentered.
-     *
-     * @param aKey
-     *        the key for the value to get
-     * @return the stored value or <code>null</code>, if no value was stored before or
-     *         the element access manager is currently not in cache/update mode
-     */
-    public Object getResult(Object aKey) {
-        return resultCache.get(aKey);
-    }
+	/**
+	 * Gets a stored value from the cache. Values are only stored until cache mode gets leaved or
+	 * reentered.
+	 *
+	 * @param aKey
+	 *        the key for the value to get
+	 * @return the stored value or <code>null</code>, if no value was stored before or the current
+	 *         thread is not in cache mode
+	 */
+	public Object getResult(Object aKey) {
+		RuleResults current = _ruleResults.get();
+		return current == null ? null : current._results.get(aKey);
+	}
 
+	/**
+	 * Results of rule evaluations in cache mode.
+	 */
+	private static final class RuleResults {
+
+		/** Number of {@link ElementAccessManager#beginCacheMode()} calls not yet ended. */
+		final int _depth;
+
+		/** The groups a single rule delivers, see {@link ElementAccessManager#putResult}. */
+		final Map<Object, Object> _results = new HashMap<>();
+
+		/** The groups having a role on an object. */
+		final Map<Object, Collection<Group>> _groups = new HashMap<>();
+
+		RuleResults(int depth) {
+			_depth = depth;
+		}
+
+	}
 
 	private TLModule getSecurityModule(MEConfig meConfig, Log log) {
 		String structureName = meConfig.getRoleRoot();
@@ -1352,7 +1375,7 @@ public class ElementAccessManager extends AccessManager {
 		Object cacheKey = null;
 		if (useCache) {
 			cacheKey = new TupleFactory.Pair<>(((BoundObject) wrapper).getID(), role.getID());
-			Collection<Group> cached = getGroupsCache.get(cacheKey);
+			Collection<Group> cached = _ruleResults.get()._groups.get(cacheKey);
 			if (cached != null) {
 				return cached instanceof Set ? (Set<Group>) cached : new HashSet<>(cached);
 			}
@@ -1360,8 +1383,8 @@ public class ElementAccessManager extends AccessManager {
 		Set<Group> result = new HashSet<>();
 		addRuleGroups(result, wrapper, role, rule -> true);
 		addDirectGroups(result, wrapper, role);
-		if (useCache) {
-			getGroupsCache.put(cacheKey, ElementAccessHelper.shrink(result));
+		if (useCache && !RoleQuestions.isProvisional()) {
+			_ruleResults.get()._groups.put(cacheKey, ElementAccessHelper.shrink(result));
 		}
 		return result;
 	}

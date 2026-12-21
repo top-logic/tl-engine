@@ -222,7 +222,8 @@ public final class HeadlessResearch {
 			Turn turn = log.startTurn();
 			turn.setUserParts(List.of(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), text)));
 			try {
-				AgentRunner.run(LEAD, conversation, null, context, null, null, log, session, null);
+				// A conversation of the owner, who opens the session and continues it in the chat.
+				AgentRunner.runTurn(LEAD, conversation, null, context, null, null, log, session, null);
 			} catch (RunLimitExceededException ex) {
 				// Refused where every run enters: no model was asked. Said as the run's answer, in the
 				// owner's language, because the owner looks for the report in the chat.

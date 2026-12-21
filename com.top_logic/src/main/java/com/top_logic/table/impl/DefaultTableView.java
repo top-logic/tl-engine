@@ -338,7 +338,12 @@ public class DefaultTableView<R> implements TableView<R> {
 
 	/**
 	 * The view state a table starts from: all columns but the ones hidden by default, in declaration
-	 * order, with their default widths, sorted by the given order.
+	 * order, sorted by the given order.
+	 *
+	 * <p>
+	 * The state has no {@link TableViewState#getWidths() widths}: a column the user has not resized is
+	 * shown in its {@link Column#defaultWidth() default width}, whatever that is at the time.
+	 * </p>
 	 *
 	 * <p>
 	 * A caller that wants more of the initial state than the {@code create} methods offer - a number
@@ -353,18 +358,15 @@ public class DefaultTableView<R> implements TableView<R> {
 		state.setSort(new ArrayList<>(defaultSort.columns()));
 		List<String> order = new ArrayList<>(columns.size());
 		Set<String> hidden = new LinkedHashSet<>();
-		Map<String, Integer> widths = new LinkedHashMap<>();
 		for (Column<R, ?> column : columns) {
 			if (hiddenByDefault.contains(column.name())) {
 				hidden.add(column.name());
 			} else {
 				order.add(column.name());
 			}
-			widths.put(column.name(), column.defaultWidth());
 		}
 		state.setColumnOrder(order);
 		state.setHiddenColumns(hidden);
-		state.setWidths(widths);
 		return state;
 	}
 

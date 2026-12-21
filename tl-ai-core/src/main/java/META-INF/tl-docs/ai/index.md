@@ -47,6 +47,7 @@ The providers are configured on `LLMProviderService` (service editor: *LLM provi
 export tl_anthropic_api_key="sk-ant-..."
 export tl_openai_models="gpt-5.5"           # optional: other models, comma separated
 export tl_ai_default_model="gpt-5.5"        # optional: the model the agents run on
+export tl_ai_chat_title_agent=""            # optional: empty switches off the titles a model gives the chats
 export tl_ai_fetch_model_catalog=true      # optional: load the current model catalog from models.dev
 ```
 

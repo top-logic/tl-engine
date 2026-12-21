@@ -17,6 +17,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.RestartException;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.provider.health.FailoverConfig;
 
 /**
  * Puts one {@link ScriptedProvider} in the place of the configured providers of the running
@@ -44,12 +45,15 @@ public final class ScriptedProviderOverride {
 
 	private final LLMProviderService.ModelCatalogConfig _catalog;
 
+	private final FailoverConfig _failover;
+
 	private final ModelRef _defaultModel;
 
 	private ScriptedProviderOverride(Map<String, LLMProviderConfig.Config> providers,
-			LLMProviderService.ModelCatalogConfig catalog, ModelRef defaultModel) {
+			LLMProviderService.ModelCatalogConfig catalog, FailoverConfig failover, ModelRef defaultModel) {
 		_providers = providers;
 		_catalog = catalog;
+		_failover = failover;
 		_defaultModel = defaultModel;
 	}
 
@@ -65,13 +69,37 @@ public final class ScriptedProviderOverride {
 	 */
 	public static ScriptedProviderOverride install(String defaultModel, List<String> models)
 			throws ConfigurationException, RestartException {
+		return install(defaultModel, List.of(scriptedProvider(models)), null);
+	}
+
+	/**
+	 * Serves models from the given providers until {@link #restore()}.
+	 *
+	 * @param defaultModel
+	 *        The default model of the agent runtime; served by one of the providers.
+	 * @param entries
+	 *        The providers, e.g. {@link #scriptedProvider(List)}.
+	 * @param failover
+	 *        Where a run goes when its model cannot answer; <code>null</code> to leave that as
+	 *        configured.
+	 * @return The handle that puts the configured providers back.
+	 */
+	public static ScriptedProviderOverride install(String defaultModel, List<LLMProviderConfig.Config> entries,
+			FailoverConfig failover) throws ConfigurationException, RestartException {
 		LLMProviderService.Config<?> providers = providerConfig();
 		AgentRuntimeService.Config<?> runtime = runtimeConfig();
 		ScriptedProviderOverride result = new ScriptedProviderOverride(
 			new LinkedHashMap<>(providers.getProviders()), providers.getModelCatalog(),
-			runtime.getDefaultModel());
+			providers.getFailover(), runtime.getDefaultModel());
 
-		set(providers, LLMProviderService.Config.PROVIDERS, Map.of(PROVIDER, scriptedProvider(models)));
+		Map<String, LLMProviderConfig.Config> served = new LinkedHashMap<>();
+		for (LLMProviderConfig.Config entry : entries) {
+			served.put(entry.getName(), entry);
+		}
+		set(providers, LLMProviderService.Config.PROVIDERS, served);
+		if (failover != null) {
+			set(providers, LLMProviderService.Config.FAILOVER, failover);
+		}
 		set(providers, LLMProviderService.Config.MODEL_CATALOG, null);
 		set(runtime, AgentRuntimeService.Config.DEFAULT_MODEL, ModelRef.parse(defaultModel));
 		try {
@@ -95,11 +123,15 @@ public final class ScriptedProviderOverride {
 	public void restore() throws ConfigurationException, RestartException {
 		set(providerConfig(), LLMProviderService.Config.PROVIDERS, _providers);
 		set(providerConfig(), LLMProviderService.Config.MODEL_CATALOG, _catalog);
+		set(providerConfig(), LLMProviderService.Config.FAILOVER, _failover);
 		set(runtimeConfig(), AgentRuntimeService.Config.DEFAULT_MODEL, _defaultModel);
 		ModuleUtil.INSTANCE.restart(LLMProviderService.Module.INSTANCE);
 	}
 
-	private static LLMProviderConfig.Config scriptedProvider(List<String> models) {
+	/**
+	 * A {@link ScriptedProvider} named {@link #PROVIDER} that serves the given models.
+	 */
+	public static LLMProviderConfig.Config scriptedProvider(List<String> models) {
 		ScriptedProvider.Config result = TypedConfiguration.newConfigItem(ScriptedProvider.Config.class);
 		set(result, PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME, ScriptedProvider.class);
 		result.setName(PROVIDER);

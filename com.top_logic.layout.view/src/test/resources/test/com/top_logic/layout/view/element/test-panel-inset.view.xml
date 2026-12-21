@@ -16,5 +16,43 @@
 			<text label="First"/>
 			<text label="Second"/>
 		</panel>
+
+		<!-- A card saying nothing about its body: the body is flush as in every panel. -->
+		<panel
+			appearance="card"
+			title="Flush card"
+		>
+			<text label="First"/>
+			<text label="Second"/>
+		</panel>
+
+		<!-- A card whose body keeps the distance of every panel. -->
+		<panel
+			appearance="card"
+			title="Inset card"
+			with-inset="true"
+		>
+			<text label="First"/>
+			<text label="Second"/>
+		</panel>
+
+		<!-- A card whose body keeps a small distance. -->
+		<panel
+			appearance="card"
+			inset-size="compact"
+			title="Compact card"
+			with-inset="true"
+		>
+			<text label="First"/>
+			<text label="Second"/>
+		</panel>
+
+		<!-- A panel with an inset of its own around its body. -->
+		<panel title="Compact inset">
+			<inset inset-size="compact">
+				<text label="First"/>
+				<text label="Second"/>
+			</inset>
+		</panel>
 	</stack>
 </view>

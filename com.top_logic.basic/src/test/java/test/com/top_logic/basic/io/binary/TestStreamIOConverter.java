@@ -10,7 +10,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.ServletContext;
@@ -22,10 +25,15 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.InteractionContext;
+import com.top_logic.basic.Logger;
+import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.io.StreamUtilities;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.io.binary.StreamIOConverter;
+import com.top_logic.basic.listener.Listener;
+import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContextManager;
 
@@ -118,6 +126,111 @@ public class TestStreamIOConverter extends TestCase {
 		assertNull(source._subSession);
 	}
 
+	/**
+	 * An {@link IOException} of the producer reaches the reader after the content produced so far.
+	 */
+	public void testProducerIOException() throws Exception {
+		checkFailureReachesReader(new IOException("Disk failure."));
+	}
+
+	/**
+	 * A {@link RuntimeException} of the producer reaches the reader.
+	 */
+	public void testProducerRuntimeException() throws Exception {
+		checkFailureReachesReader(new IllegalStateException("Broken export."));
+	}
+
+	/**
+	 * An {@link Error} of the producer reaches the reader.
+	 */
+	public void testProducerError() throws Exception {
+		checkFailureReachesReader(new AssertionError("Impossible export."));
+	}
+
+	private static void checkFailureReachesReader(Throwable failure) throws IOException {
+		checkFailureReachesReader(failure, "", false);
+		checkFailureReachesReader(failure, CONTENT, false);
+		checkFailureReachesReader(failure, CONTENT, true);
+	}
+
+	/**
+	 * @param content
+	 *        What the source writes before it fails.
+	 * @param closing
+	 *        Whether the source closes the stream before it fails, as a source does that writes
+	 *        within a try-with-resources statement.
+	 */
+	private static void checkFailureReachesReader(Throwable failure, String content, boolean closing)
+			throws IOException {
+		BinaryData data = StreamIOConverter.toData(new CallbackSource(out -> {
+			out.write(content.getBytes(StandardCharsets.UTF_8));
+			if (closing) {
+				out.close();
+			}
+			throw failure;
+		}));
+
+		try (InputStream in = data.getStream()) {
+			assertEquals(content, new String(in.readNBytes(content.length()), StandardCharsets.UTF_8));
+			assertFailure(failure, in::read);
+			// Reading on does not turn the failure into a regular end.
+			assertFailure(failure, () -> in.read(new byte[16], 0, 16));
+		}
+		try (InputStream in = data.getStream()) {
+			assertFailure(failure, in::readAllBytes);
+		}
+	}
+
+	private static void assertFailure(Throwable expected, Callable<?> access) {
+		try {
+			access.call();
+		} catch (Exception ex) {
+			assertEquals(IOException.class, ex.getClass());
+			assertSame(expected, ex.getCause());
+			return;
+		}
+		fail("Reading the content of a failed source ended regularly.");
+	}
+
+	/**
+	 * A reader closing the stream early ends the producer, without reporting an error.
+	 */
+	public void testReaderClosesEarly() throws Exception {
+		try (ConverterLog log = new ConverterLog()) {
+			InputStream in = StreamIOConverter.convert(new CallbackSource(out -> {
+				// Much more than fits into the pipe.
+				for (int n = 0; n < 1024; n++) {
+					out.write(new byte[1024]);
+				}
+			}));
+			assertEquals(0, in.read());
+			in.close();
+
+			LogEntry entry = log.next();
+			assertEquals(entry.getMessage(), Level.DEBUG, entry.getPriority());
+		}
+	}
+
+	/**
+	 * A failure is reported in the log, even if nobody reads up to it.
+	 */
+	public void testFailureIsLogged() throws Exception {
+		CountDownLatch closed = new CountDownLatch(1);
+		IllegalStateException failure = new IllegalStateException("Broken export.");
+		try (ConverterLog log = new ConverterLog()) {
+			InputStream in = StreamIOConverter.convert(new CallbackSource(out -> {
+				closed.await(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+				throw failure;
+			}));
+			in.close();
+			closed.countDown();
+
+			LogEntry entry = log.next();
+			assertEquals(Level.ERROR, entry.getPriority());
+			assertSame(failure, entry.getException().get());
+		}
+	}
+
 	private static ServletContext dummyServletContext() {
 		return (ServletContext) Proxy.newProxyInstance(TestStreamIOConverter.class.getClassLoader(),
 			new Class<?>[] { ServletContext.class }, (proxy, method, args) -> {
@@ -203,6 +316,84 @@ public class TestStreamIOConverter extends TestCase {
 					throw (IOException) ex;
 				}
 				throw new IOException(ex);
+			}
+		}
+	}
+
+	/**
+	 * Records what the {@link StreamIOConverter} logs.
+	 */
+	private static class ConverterLog implements Listener<LogEntry>, AutoCloseable {
+
+		private final BlockingQueue<LogEntry> _entries = new LinkedBlockingQueue<>();
+
+		ConverterLog() {
+			Logger.getListenerRegistry().register(this);
+		}
+
+		@Override
+		public void notify(LogEntry entry) {
+			if (entry.getCaller() == StreamIOConverter.class) {
+				_entries.add(entry);
+			}
+		}
+
+		/**
+		 * The next entry, waiting until the producer wrote it.
+		 */
+		LogEntry next() throws InterruptedException {
+			LogEntry result = _entries.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			assertNotNull("The producer did not log anything.", result);
+			return result;
+		}
+
+		@Override
+		public void close() {
+			Logger.getListenerRegistry().unregister(this);
+		}
+	}
+
+	/**
+	 * Algorithm producing the content of a {@link CallbackSource}.
+	 */
+	private interface Producer {
+		void produce(OutputStream out) throws Throwable;
+	}
+
+	/**
+	 * {@link BinaryDataSource} delivering what a {@link Producer} writes.
+	 */
+	private static class CallbackSource implements BinaryDataSource {
+
+		private final Producer _producer;
+
+		CallbackSource(Producer producer) {
+			_producer = producer;
+		}
+
+		@Override
+		public String getName() {
+			return "test.txt";
+		}
+
+		@Override
+		public long getSize() {
+			return -1;
+		}
+
+		@Override
+		public String getContentType() {
+			return "text/plain";
+		}
+
+		@Override
+		public void deliverTo(OutputStream out) throws IOException {
+			try {
+				_producer.produce(out);
+			} catch (IOException | RuntimeException | Error ex) {
+				throw ex;
+			} catch (Throwable ex) {
+				throw new AssertionError(ex);
 			}
 		}
 	}

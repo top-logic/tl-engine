@@ -8,6 +8,7 @@ package com.top_logic.knowledge.wrap;
 import java.io.IOError;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -37,6 +38,7 @@ import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
+import com.top_logic.knowledge.service.event.Modification;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
@@ -328,17 +330,46 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	}
 
 	/**
-	 * Removes this document.
+	 * Removes this document together with its {@link DocumentVersion}s.
 	 * 
 	 * <p>
 	 * Since documents are versioned, the content of historic revisions stays accessible.
 	 * </p>
 	 * 
 	 * @return true, if removing succeeds.
+	 * 
+	 * @see #notifyUpcomingDeletion()
 	 */
 	public boolean delete() {
 		tHandle().delete();
 		return true;
+	}
+
+	/**
+	 * Deletes the {@link DocumentVersion}s of this document together with it.
+	 * 
+	 * <p>
+	 * A {@link DocumentVersion} references the historic state of its document. The knowledge base
+	 * therefore does not delete it when the document is deleted.
+	 * </p>
+	 */
+	@Override
+	public Modification notifyUpcomingDeletion() {
+		Modification result = super.notifyUpcomingDeletion();
+
+		List<? extends DocumentVersion> versions = DocumentVersion.getAllDocumentVersions(this);
+		if (versions.isEmpty()) {
+			return result;
+		}
+
+		List<DocumentVersion> toBeDeleted = new ArrayList<>(versions);
+		return result.andThen(() -> {
+			for (DocumentVersion version : toBeDeleted) {
+				if (version.tValid()) {
+					version.tDelete();
+				}
+			}
+		});
 	}
 
 	/**

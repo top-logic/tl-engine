@@ -112,6 +112,18 @@ public class TestChatSubagentLiveTranscript extends BasicTestCase {
 		assertTrue(transcript, transcript.contains("find X"));
 	}
 
+	/** Redacted thinking is recorded for the model, the browser gets nothing of it. */
+	public void testRedactedThinkingIsNotSent() throws Exception {
+		_job.liveLog().currentTurn().addAssistantPart(new Part.ThinkingPart("redacted-part", Instant.now(), "",
+			"opaque-data", "anthropic", "v1:abc", true));
+
+		String transcript = transcript(_job.subagentId(), null);
+
+		assertTrue(transcript, transcript.contains("Searching the archive first."));
+		assertFalse(transcript, transcript.contains("redacted-part"));
+		assertFalse(transcript, transcript.contains("opaque-data"));
+	}
+
 	/**
 	 * A subagent this window holds no job for any more - an earlier server life - is found by the run
 	 * its recorded part names, so its card can still open its transcript (issue #702).

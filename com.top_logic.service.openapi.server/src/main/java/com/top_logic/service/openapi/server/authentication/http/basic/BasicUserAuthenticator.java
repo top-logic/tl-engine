@@ -5,6 +5,8 @@
  */
 package com.top_logic.service.openapi.server.authentication.http.basic;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import com.top_logic.base.accesscontrol.LoginCredentials;
 import com.top_logic.base.security.device.interfaces.AuthenticationDevice;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -18,22 +20,22 @@ import com.top_logic.util.TLContext;
 public class BasicUserAuthenticator extends BasicAuthenticator {
 
 	@Override
-	protected Person authenticateUser(String user, char[] password) throws AuthenticationFailure {
+	protected Person authenticateUser(HttpServletRequest req, String user, char[] password) throws AuthenticationFailure {
 		return TLContext.inSystemContext(BasicUserAuthenticator.class, () -> {
 			Person person = Person.byName(user);
 			if (person == null) {
-				throw new AuthenticationFailure(I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
+				throw authenticationFailure(I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
 			}
 			
 			AuthenticationDevice authDevice = person.getAuthenticationDevice();
 			if (authDevice == null) {
-				throw new AuthenticationFailure(I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
+				throw authenticationFailure(I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
 			}
 			
 			boolean authenticated = authDevice.authentify(
 				LoginCredentials.fromUserAndPassword(person, password));
 			if (!authenticated) {
-				throw new AuthenticationFailure(I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
+				throw authenticationFailure(I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
 			}
 			
 			return person;

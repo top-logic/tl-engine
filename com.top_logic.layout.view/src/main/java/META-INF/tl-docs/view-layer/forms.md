@@ -1,5 +1,5 @@
 ---
-description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), an input a field rejects and goes on showing (FieldModel.rejectInput, getRejectedInput, ReactFormFieldControl.showRejectedInput), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields showing HTML a value computes for the object of the form (macro and report attributes, an input control following the object with OwnerDependentDisplay), fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, the view file an attribute names for displaying and editing its value with the model annotation <attribute-view view="..."/> (TLAttributeView, in a form framed by a group or bare with frame="false" on the <field>, in a table cell opened in a dialog, also named by a table column among its own <annotations>), the object of the form in a channel of such a view with self-channel="..." on <attribute-view> or <form-view>, the table of the parts as the field of a composition without attribute view (the default columns of a <composition-table>, also single-valued with at most one row, also inside <object-fields>), resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it, also its compositions (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), the message the history shows for a saved form (<commitMessage> of a <form>), and for the controls of a <config-form>.
+description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, marking several options of a multi-valued dropdown and taking them together (Ctrl/Shift click, Shift arrow, Enter), suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), an input a field rejects and goes on showing (FieldModel.rejectInput, getRejectedInput, ReactFormFieldControl.showRejectedInput), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields showing HTML a value computes for the object of the form (macro and report attributes, an input control following the object with OwnerDependentDisplay), fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, the view file an attribute names for displaying and editing its value with the model annotation <attribute-view view="..."/> (TLAttributeView, in a form framed by a group or bare with frame="false" on the <field>, in a table cell opened in a dialog, also named by a table column among its own <annotations>), the object of the form in a channel of such a view with self-channel="..." on <attribute-view> or <form-view>, the table of the parts as the field of a composition without attribute view (the default columns of a <composition-table>, also single-valued with at most one row, also inside <object-fields>), resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it, also its compositions (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), the message the history shows for a saved form (<commitMessage> of a <form>), and for the controls of a <config-form>.
 order: 40
 ---
 
@@ -218,6 +218,33 @@ type; a field of any other type then accepts no free entry and logs an error.
 </value-input>
 ```
 
+**Taking several options at once** — in the open list of a multi-valued dropdown, options are
+*marked* and then taken together; marking leaves the value of the field as it is. A marked option
+stays in the list with a check mark, and a line at the end of the list counts the marked options:
+
+| Gesture | Effect |
+|---|---|
+| click | takes the clicked option alone, as without marks; the marks stay |
+| Ctrl / Cmd + click, Ctrl + Space | toggles the mark of the option (Space alone in a dropdown without filter input) |
+| Shift + click | marks the range of the listed options from the anchor to the clicked one; the anchor is the option whose mark was toggled last (also when that removed the mark) or the start of the last range, without one the clicked option |
+| arrow key, PageUp, PageDown, Home, End | moves the highlight by one option, by a page, to the first or the last option; the marks stay |
+| Shift + one of these keys | moves the highlight and marks the range from where it stood when Shift was pressed; going back unmarks what the range marked |
+| Enter | takes all marked options with one change of the value, in the order of the options; the list stays open |
+| Escape | drops the marks; once there are none, closes the list |
+| leaving the list (Tab, a click outside or on the field) | takes the marked options, then closes the list |
+
+The highlight stops at the first and at the last option instead of wrapping around, and the pointer
+takes it only when the pointer itself is moved, not when the list scrolls under it. In a dropdown
+accepting free entry, Home and End move the caret in the text instead. The client side of these rules
+is `moveListCursor` and `usePointerMoved` of `tl-react-bridge`.
+
+The marks survive a change of the filter text, so options of several searches are collected, and the
+count includes the marked options the filter hides. Marking needs no configuration: every
+multi-valued dropdown offers it, also when it is drawn with Material UI (`MuiDropdownSelectAdapter`);
+a single-valued one takes the option of any click. The client side is the hook `useListMarking` of
+`tl-react-bridge`. The demo is the field "Many options" in the section "Display variants of an
+input" of the view Demos › Styling of `tl-demo-react` (`demo/styling-demo.view.xml`).
+
 **A number** — `NumberInputControlProvider`, option `display` (`NumberDisplay`): `input` (the
 default) takes any number the format of the field reads, `slider` drags a handle along a track
 between `min` and `max`, snapping to `step` (whole numbers where nothing is stated). A slider needs
@@ -346,13 +373,32 @@ A value that may also be unknown (`tl.core:Tristate`, a tri-state field) stays a
 a switch is asked for: a switch has no third position for "no value".
 
 **A point in time** — `DatePickerControlProvider`: a date, a time of day or both
-(`tl.core:Date`, `tl.core:Time`, `tl.core:DateTime`) are each edited in the browser's own input for
-that part. All three are stored as a `Date`; the `ConfigType` annotation of the type says which part
-a value holds (`ReactDatePickerControl.Kind`). The field exchanges its value in ISO form, so no
-locale format reads it. The display format of the field decides both how a value reads in view mode
-and the precision of the input: a format that writes seconds gives an input editing seconds, a
-format without seconds an input editing minutes. The display format is the `<format>` annotation of
-the attribute, else the default the engine gives attributes of that type - `short-time` for
+(`tl.core:Date`, `tl.core:Time`, `tl.core:DateTime`) are each edited in a text input showing the value
+in the display format of the field, with a button that opens a popover (from the input: Alt+ArrowDown)
+with the days of a month, scrolling bands of numbers for the time of day, or both. The names and the first day of
+the week follow the user's language in the application, the 12- or 24-hour clock the display format;
+the language of the browser decides nothing. Typed text is sent when the field is left or on Enter;
+a text that is no value stays with its error.
+
+In the popover of a date, a click on a day is the whole choice and closes it. A popover with a time of day
+holds the choice until it is applied: by the button *Apply*, by Enter in a band of the time, or by a
+press outside. *Cancel* and Escape close it and leave the field and the server with the value they had.
+
+Each band of the time - hours, minutes, seconds where the display format writes them, and the halves of
+the day on a 12-hour clock - shows the chosen number in its middle and its neighbors above and below. It
+is moved by the mouse wheel, by dragging it, with the arrow keys, PageUp and PageDown, Home and End, or by
+a click on a visible number; the number it comes to rest on is the choice. Without a value, the bands
+stand at the current time of the browser. This is only shown: leaving the popover by a press outside
+without a choice stores nothing. *Apply* and Enter take over what is shown, for a date with time with the
+current day; a click on a day takes the time shown.
+
+All three are stored as a `Date`; the `ConfigType` annotation of the type says which part a value
+holds (`ReactDatePickerControl.Kind`). A typed value is read in ISO form, in the display format of
+the field, or in one of the user's default formats for that kind of value. The display format also
+decides how a value reads in view mode and the precision of the input: a format that writes seconds
+gives an input editing seconds, a format without seconds an input editing minutes. The display
+format is the `<format>` annotation of the attribute, else the default the engine gives attributes
+of that type - `short-time` for
 `tl.core:Time` (attribute settings) and `medium-date-time` for `tl.core:DateTime` (the type's own
 annotation). Neither writes seconds, so an attribute edits minutes unless its format writes them:
 

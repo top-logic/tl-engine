@@ -194,6 +194,12 @@ public class I18NConstants extends I18NConstantsBase {
 
 	public static ResKey OPEN_COLOR_SELECTION;
 
+	/**
+	 * @en Clear
+	 * @tooltip Removes the color, the field is left empty.
+	 */
+	public static ResKey CLEAR_COLOR;
+
 	public static ResKey COLOR_SELECTION;
 
 	public static ResKey SET_FIELD_COLOR;

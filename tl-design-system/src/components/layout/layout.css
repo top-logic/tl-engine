@@ -62,7 +62,9 @@
   padding: var(--tl-space-md);
 }
 
-.tl-inset--card {
+/* Knapper oben und unten (inset-size="compact"), wo immer der Abstand steht; an den Seiten bleibt der Inhalt bündig unter
+   dem Titel eines Panels. */
+.tl-inset--compact {
   padding: var(--tl-space-xs) var(--tl-space-md);
 }
 

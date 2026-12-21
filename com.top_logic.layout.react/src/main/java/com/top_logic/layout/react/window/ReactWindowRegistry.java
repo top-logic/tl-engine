@@ -34,6 +34,7 @@ import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.protocol.WindowCloseEvent;
 import com.top_logic.layout.react.protocol.WindowFocusEvent;
 import com.top_logic.layout.react.protocol.WindowOpenEvent;
+import com.top_logic.layout.react.protocol.WindowTitleEvent;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
@@ -1382,6 +1383,33 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Shows a new title in the given window, e.g. because its content changed its title.
+	 *
+	 * <p>
+	 * The title is kept in the {@link WindowEntry#getOptions() options} of the window, so that the
+	 * window shows it also after a reload.
+	 * </p>
+	 *
+	 * @param windowId
+	 *        The window to show the title in.
+	 * @param title
+	 *        The new title.
+	 */
+	public void setWindowTitle(String windowId, String title) {
+		WindowEntry entry = _windows.get(windowId);
+		if (entry == null) {
+			return;
+		}
+		entry.getOptions().setTitle(title);
+		SSEUpdateQueue queue = getQueue(windowId);
+		if (queue != null) {
+			queue.enqueue(WindowTitleEvent.create()
+				.setTargetWindowId(windowId)
+				.setTitle(title));
+		}
 	}
 
 	/**

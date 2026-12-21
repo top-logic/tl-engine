@@ -45,7 +45,7 @@
 					<en>Running now</en>
 					<de>Läuft jetzt</de>
 				</label>
-				<card>
+				<panel with-inset="true">
 					<title>
 						<en>Running now</en>
 						<de>Läuft jetzt</de>
@@ -66,7 +66,7 @@
 							variant="label"
 						/>
 					</stack>
-				</card>
+				</panel>
 				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
 					frame="running"
 				/>
@@ -78,7 +78,7 @@
 					<en>Waiting for a human</en>
 					<de>Wartet auf einen Menschen</de>
 				</label>
-				<card>
+				<panel with-inset="true">
 					<title>
 						<en>Waiting for a human</en>
 						<de>Wartet auf einen Menschen</de>
@@ -110,7 +110,7 @@
 							/>
 						</visible-if>
 					</stack>
-				</card>
+				</panel>
 				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
 					frame="waiting"
 				/>
@@ -122,7 +122,7 @@
 					<en>Failures</en>
 					<de>Fehler</de>
 				</label>
-				<card>
+				<panel with-inset="true">
 					<title>
 						<en>Failures</en>
 						<de>Fehler</de>
@@ -149,7 +149,7 @@
 							variant="label"
 						/>
 					</stack>
-				</card>
+				</panel>
 				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
 					frame="failed"
 				/>
@@ -161,7 +161,7 @@
 					<en>Runs</en>
 					<de>Läufe</de>
 				</label>
-				<card>
+				<panel with-inset="true">
 					<title>
 						<en>Runs</en>
 						<de>Läufe</de>
@@ -188,7 +188,7 @@
 							variant="label"
 						/>
 					</stack>
-				</card>
+				</panel>
 				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
 					frame="period-runs"
 				/>
@@ -200,7 +200,7 @@
 					<en>Tokens</en>
 					<de>Token</de>
 				</label>
-				<card>
+				<panel with-inset="true">
 					<title>
 						<en>Tokens</en>
 						<de>Token</de>
@@ -249,7 +249,7 @@
 							/>
 						</visible-if>
 					</stack>
-				</card>
+				</panel>
 				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
 					frame="tokens"
 				/>

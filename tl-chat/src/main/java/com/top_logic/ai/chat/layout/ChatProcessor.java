@@ -56,8 +56,6 @@ import com.top_logic.ai.core.agent.approval.InteractionListener;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
 import com.top_logic.ai.core.agent.environment.RunFactsBinding;
-import com.top_logic.ai.core.agent.environment.UserMemories;
-import com.top_logic.ai.core.agent.environment.UserMemoryBinding;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
@@ -215,15 +213,18 @@ public class ChatProcessor {
 	 * conversation, and the wrap-up that hands the answer to the windows and persists the chat.
 	 * Uses state from tracker; {@code taskId} must already be set on state.
 	 * </p>
+	 *
+	 * @return The first message of the chat with its answer, when this run answered it and the chat is
+	 *         to be given a title; <code>null</code> otherwise.
 	 */
-	static void executeOrchestrator(TaskProgressTracker taskTracker, AIProcessingState state,
+	static ChatTitleService.FirstExchange executeOrchestrator(TaskProgressTracker taskTracker, AIProcessingState state,
 			String userMessage, List<AttachmentDto> attachments) throws Exception {
 		if (state == null) {
-			return;
+			return null;
 		}
 		String taskId = state.getCurrentTaskId();
 		if (taskId == null) {
-			return;
+			return null;
 		}
 		// The chat the run was sent in, captured with the send: everything the run reads and writes
 		// of its chat is this, whatever chat the window shows by now (#844).
@@ -261,7 +262,7 @@ public class ChatProcessor {
 				boolean hasText = userMessage != null && !userMessage.trim().isEmpty();
 				if (!hasText && !hasAttachments) {
 					state.addPendingMessage(new ChatMessage("Agent", "Please provide a message."));
-					return;
+					return null;
 				}
 			}
 
@@ -286,14 +287,17 @@ public class ChatProcessor {
 			}
 			AgentEventListener sseForwarder =
 				streamForwarder(taskTracker, chatState, taskTracker.getSessionOwner(), logListener);
-			AgentEventListener errorWatch = event -> {
+			AgentEventListener runWatch = event -> {
 				if (event instanceof AgentEvent.ProviderError providerError) {
 					state.setErrorStreamed();
 					state.setProviderErrorKey(providerError.messageKey());
+				} else if (event instanceof AgentEvent.RunCompleted completed) {
+					// The last one is the one of the run itself, whoever answers the conversation.
+					state.setEndReason(completed.reason());
 				}
 			};
 			AgentEventListener listener =
-				new CompositeAgentEventListener(List.of(logListener, sseForwarder, errorWatch));
+				new CompositeAgentEventListener(List.of(logListener, sseForwarder, runWatch));
 			// Allow sub-agent approval events to bubble up to the SSE handler
 			logListener.setParentListener(listener);
 
@@ -311,7 +315,7 @@ public class ChatProcessor {
 				Logger.info("No lead turn for subagent news in chat " + state.getSessionId()
 					+ ": it is answered by the backend '" + backend.agentName() + "'.", ChatProcessor.class);
 				discardCurrentTurn(convLog);
-				return;
+				return null;
 			} else if (backend != null) {
 				BackendTurn turn = new BackendTurn(state.getSessionId(), agentSession,
 					taskTracker.getSessionOwner(), userMessage != null ? userMessage.trim() : "", attachments);
@@ -322,12 +326,13 @@ public class ChatProcessor {
 					listener, agentSession, userMessage, attachments);
 				if (answer == null) {
 					// A lead turn that found no news: nothing ran.
-					return;
+					return null;
 				}
 				result = answer.text();
 			}
 			state.setLastAgentResponse(result);
 			state.setLastCitations(lastCitations(convLog));
+			state.setLastAnswerTime(lastAnswerTime(convLog));
 
 			state.addPendingMessage(new ChatMessage("Agent", result));
 
@@ -337,12 +342,46 @@ public class ChatProcessor {
 
 			// The run's chat, not the one the window shows by now.
 			taskTracker.getSessionManager().persist(chatState);
+
+			return firstExchange(taskTracker, state, convLog, agentSession, userMessage, attachments);
 		} finally {
 			PendingInteractionRegistry.unregister(taskId);
 			state.setLogListener(null);
 			chatState.taskStore().setListener(null);
 			state.setUserInteractionStore(null);
 		}
+	}
+
+	/**
+	 * The first message of the chat with its answer, or <code>null</code> when the chat gets no title
+	 * from this run: it did not answer the first message, it ended without an answer, or the chat has
+	 * a title of its own.
+	 *
+	 * <p>
+	 * A run without a window belongs to a program that has named its chat.
+	 * </p>
+	 */
+	private static ChatTitleService.FirstExchange firstExchange(TaskProgressTracker tracker, AIProcessingState state,
+			ConversationLog convLog, AgentSession session, String userMessage, List<AttachmentDto> attachments) {
+		String answer = state.getLastAgentResponse();
+		String provisional = state.getProvisionalTitle();
+		if (ChatTitleService.agent() == null || session == null || provisional == null
+			|| state.isWake() || tracker.isWindowless() || convLog.turnCount() != 1
+			|| state.getRefusal() != null || state.getCancellationToken().isCancelled()
+			|| !answered(state.getEndReason()) || answer == null || answer.isBlank()
+			// Saves the call of the model; what decides is the title at the time of the write.
+			|| !provisional.equals(session.getTitle())) {
+			return null;
+		}
+		List<String> files = attachments == null ? List.of()
+			: attachments.stream().map(AttachmentDto::getFileName).filter(Objects::nonNull).toList();
+		return new ChatTitleService.FirstExchange(session, provisional, userMessage == null ? "" : userMessage,
+			files, answer);
+	}
+
+	/** Whether a run that ended for the given reason has answered its message. */
+	private static boolean answered(StopReason reason) {
+		return reason == StopReason.COMPLETE || reason == StopReason.MAX_TURNS || reason == StopReason.OUTPUT_LIMIT;
 	}
 
 	/**
@@ -389,8 +428,6 @@ public class ChatProcessor {
 				loadedSkills, cancellationToken);
 				RunFactsBinding.Binding factsBinding =
 					RunFactsBinding.bind(state.getFacts(), turnNumber);
-				UserMemoryBinding.Binding memoryBinding =
-					UserMemoryBinding.bind(state.getMemories());
 				RunLimits.Reuse spendReading = RunLimits.reuse(state.getSpendReading())) {
 
 			AgentFactory agentFactory = AgentFactory.getInstance();
@@ -399,7 +436,7 @@ public class ChatProcessor {
 			if (!state.isWake()) {
 				boolean hasAttachments = attachments != null && !attachments.isEmpty();
 				boolean hasText = userMessage != null && !userMessage.trim().isEmpty();
-				String trimmed = hasText ? userMessage.trim() : "[See attached files]";
+				String trimmed = hasText ? userMessage.trim() : UserMessage.ATTACHMENTS_ONLY;
 
 				// Build user message with content parts (text + attachments)
 				List<ContentPart> contentParts = new ArrayList<>();
@@ -451,8 +488,8 @@ public class ChatProcessor {
 					return null;
 				}
 				try {
-					AgentRunner.RecordedRun runResult = AgentRunner.run(entryPointAgent, conversation,
-						conversationMemory, toolContext, listener, sessionRegistry, convLog, agentSession, null,
+					AgentRunner.RecordedRun runResult = AgentRunner.runTurn(entryPointAgent, conversation,
+						conversationMemory, toolContext, listener, sessionRegistry, convLog, agentSession,
 						runOverrides);
 					if (ToolRegistryReloadFlag.consume()) {
 						// A tool modified a service that affects the tool catalog (e.g. FrameworkWiringTool
@@ -614,7 +651,7 @@ public class ChatProcessor {
 			String userName, String userMessage, List<AttachmentDto> attachments, ChatRunOptions options,
 			List<EnvironmentFact> facts) {
 		return sendMessage(tracker, userSession, userName, userMessage, attachments, options, facts,
-			RunLimits.spendReading(tracker.getSessionOwner()));
+			RunLimits.spendReading(tracker.getSessionOwner()), false);
 	}
 
 	/**
@@ -624,10 +661,13 @@ public class ChatProcessor {
 	 *
 	 * @param spendReading
 	 *        The reading the caller's pre-check took, see {@link RunLimits#spendReading}.
+	 * @param edited
+	 *        Whether the message takes the place of an earlier one the user changed, see
+	 *        {@link Turn#edited()}.
 	 */
 	public static SendResult sendMessage(TaskProgressTracker tracker, TLSubSessionContext userSession,
 			String userName, String userMessage, List<AttachmentDto> attachments, ChatRunOptions options,
-			List<EnvironmentFact> facts, RunLimits.SpendReading spendReading) {
+			List<EnvironmentFact> facts, RunLimits.SpendReading spendReading, boolean edited) {
 		Person account = requireAccount(tracker);
 		// The window the message is sent in. A chat started by background work for the window - a
 		// run of its chat, a tool of that run - names the window by a sub-session derived from it.
@@ -691,7 +731,9 @@ public class ChatProcessor {
 		Turn turn = convLog.startTurn();
 		turn.setUserParts(List.of(new Part.TextPart(
 			UUID.randomUUID().toString(), Instant.now(), messageText)));
+		turn.setEdited(edited);
 		state.setConversationLog(convLog);
+		state.setProvisionalTitle(ChatTitles.provisional(messageText));
 
 		// SSE handler lookup is deferred to the background task (executeOrchestrator)
 		// to avoid a race condition: the JS client reconnects SSE during session switching,
@@ -896,11 +938,6 @@ public class ChatProcessor {
 		state.setFacts(facts);
 		state.setSubject(subject);
 		state.setSpendReading(spendReading);
-		// Read here, on the request thread and in the acting account's context, and only once per
-		// conversation: they go into the environment block, which has to stay byte-identical
-		// across the turns of one conversation. See ChatSessionManager.getMemories.
-		state.setMemories(
-			tracker.getSessionManager().getMemories(state.getSessionId(), tracker.getSessionOwner()));
 	}
 
 	/**
@@ -945,7 +982,7 @@ public class ChatProcessor {
 					try {
 						handler.sendWakesExhausted(wakes);
 					} catch (RuntimeException ex) {
-						Logger.info("Could not tell a window that subagent news waits: " + ex.getMessage(),
+						Logger.error("Could not tell a window that subagent news waits.", ex,
 							ChatProcessor.class);
 					}
 				}
@@ -1062,7 +1099,8 @@ public class ChatProcessor {
 	 * Converts an {@link AttachmentDto} to a tl-ai-core {@link ContentPart}.
 	 *
 	 * <p>
-	 * Images are converted to {@link ImageContent}, PDFs to {@link PdfContent}. Unsupported types
+	 * Images are converted to {@link ImageContent}, PDFs to {@link PdfContent}, both
+	 * with the {@link AttachmentDto#getFileName() file name} of the attachment. Unsupported types
 	 * produce a placeholder {@link TextContent} - and an image type outside
 	 * {@link ImageContent#ACCEPTED_MEDIA_TYPES} is exactly that: being an image is not enough to be
 	 * sendable.
@@ -1085,9 +1123,9 @@ public class ChatProcessor {
 					+ mimeType + " images are not accepted. Accepted image types are "
 					+ ImageContent.acceptedMediaTypes() + ".]");
 			}
-			return new ImageContent("data:" + mimeType + ";base64," + base64, mimeType);
+			return new ImageContent("data:" + mimeType + ";base64," + base64, mimeType, att.getFileName());
 		} else if ("application/pdf".equals(mimeType)) {
-			return new PdfContent(base64, mimeType);
+			return new PdfContent(base64, mimeType, att.getFileName());
 		}
 		return new TextContent("[Unsupported attachment: " + att.getFileName() + "]");
 	}
@@ -1205,8 +1243,7 @@ public class ChatProcessor {
 				if (event instanceof AgentEvent.TextDelta delta) {
 					handler.onTextDelta(delta, log.streamedChars());
 				} else if (event instanceof AgentEvent.RunStarted started) {
-					Turn turn = log.log().currentTurn();
-					handler.onRunStarted(started, turnId(turn), userText(turn));
+					handler.onRunStarted(started, answeredTurn(log.log()));
 				} else if (event instanceof AgentEvent.LeadWoken woken) {
 					handler.onLeadWoken(woken, turnId(log.log().currentTurn()));
 				} else {
@@ -1222,18 +1259,21 @@ public class ChatProcessor {
 	}
 
 	/**
-	 * What the user said in the message the given turn answers, as a transcript read back shows it;
-	 * empty for a turn no message of the user started, and for no turn.
+	 * The current turn of the given log, with the message of the user as a transcript read back shows
+	 * it.
 	 */
-	private static String userText(Turn turn) {
+	private static ChatEventHandler.AnsweredTurn answeredTurn(ConversationLog log) {
+		Turn turn = log.currentTurn();
 		if (turn == null) {
-			return "";
+			return ChatEventHandler.AnsweredTurn.UNKNOWN;
 		}
-		return turn.userParts().stream()
+		String userText = turn.userParts().stream()
 			.filter(Part.TextPart.class::isInstance)
 			.map(part -> ((Part.TextPart) part).text())
 			.filter(text -> !text.isEmpty())
 			.collect(Collectors.joining("\n"));
+		return new ChatEventHandler.AnsweredTurn(turnId(turn), userText, turn.turnNumber(), turn.edited(),
+			!turn.userParts().isEmpty());
 	}
 
 	/**
@@ -1356,6 +1396,9 @@ public class ChatProcessor {
 
 		private final SubSessionContext _userSession;
 
+		/** What the chat is named after once this run has ended, <code>null</code> for nothing. */
+		private ChatTitleService.FirstExchange _firstExchange;
+
 		/** */
 		AIBackgroundTask(TaskProgressTracker taskTracker, Person account, AIProcessingState state,
 				String userMessage, List<AttachmentDto> attachments, TLSubSessionContext userSession) {
@@ -1377,7 +1420,7 @@ public class ChatProcessor {
 			try {
 				inRunContext(() -> {
 					try {
-						executeOrchestrator(_taskTracker, state, _userMessage, _attachments);
+						_firstExchange = executeOrchestrator(_taskTracker, state, _userMessage, _attachments);
 						state.completeSuccessfully();
 
 						String responseText = state.getLastAgentResponse();
@@ -1385,7 +1428,8 @@ public class ChatProcessor {
 							String html = Converters.markdownToHtmlString(responseText);
 							MessageCompleteEvent event = MessageCompleteEvent.create()
 								.setContentHtml(html)
-								.setContentText(responseText);
+								.setContentText(responseText)
+								.setTimestamp(state.getLastAnswerTime());
 							for (Citation citation : state.getLastCitations()) {
 								event.addCitation(toCitationDto(citation));
 							}
@@ -1393,8 +1437,8 @@ public class ChatProcessor {
 								try {
 									handler.sendMessageComplete(event);
 								} catch (RuntimeException ex) {
-									Logger.info("Could not deliver the answer of run "
-										+ state.getCurrentTaskId() + " to a window: " + ex.getMessage(),
+									Logger.error("Could not deliver the answer of run "
+										+ state.getCurrentTaskId() + " to a window.", ex,
 										ChatProcessor.class);
 								}
 							}
@@ -1431,6 +1475,13 @@ public class ChatProcessor {
 				} finally {
 					state.markEnded();
 				}
+			}
+			if (_firstExchange != null) {
+				// After the end of the run: the answer is delivered, and the chat takes the next message.
+				ChatTitleService.start(_firstExchange, job -> inRunContext(() -> {
+					job.run();
+					return null;
+				}));
 			}
 		}
 
@@ -1552,6 +1603,23 @@ public class ChatProcessor {
 		return List.copyOf(byIndex.values());
 	}
 
+	/**
+	 * The time recorded with the last text of the turn, in milliseconds since the epoch; zero for a
+	 * turn without text.
+	 */
+	private static long lastAnswerTime(ConversationLog log) {
+		Turn turn = lastTurn(log);
+		long result = 0;
+		if (turn != null) {
+			for (Part part : turn.assistantParts()) {
+				if (part instanceof Part.TextPart text && !text.text().isEmpty()) {
+					result = text.timestamp().toEpochMilli();
+				}
+			}
+		}
+		return result;
+	}
+
 	private static Turn lastTurn(ConversationLog log) {
 		if (log == null) {
 			return null;
@@ -1597,6 +1665,12 @@ public class ChatProcessor {
 		/** Why the agent loop of the run stopped; see {@link #getStopReason()}. */
 		private volatile StopReason _stopReason = null;
 
+		/** See {@link #getEndReason()}. */
+		private volatile StopReason _endReason = null;
+
+		/** See {@link #getProvisionalTitle()}. */
+		private volatile String _provisionalTitle = null;
+
 		/** Why the run was not started; see {@link #getRefusal()}. */
 		private volatile ResKey _refusal = null;
 
@@ -1635,6 +1709,8 @@ public class ChatProcessor {
 		private volatile String _lastAgentResponse;
 		private volatile List<Citation> _lastCitations = List.of();
 
+		private volatile long _lastAnswerTime;
+
 		private volatile ChatRunOptions _runOptions = ChatRunOptions.DEFAULT;
 
 		private volatile List<EnvironmentFact> _facts = List.of();
@@ -1649,12 +1725,6 @@ public class ChatProcessor {
 
 		/** Whether the run's events delivered a provider error to the windows. */
 		private volatile boolean _errorStreamed;
-
-		/**
-		 * The memories the conversation was opened with, captured at send time; never
-		 * {@code null}.
-		 */
-		private volatile List<UserMemories.Entry> _memories = List.of();
 
 		// Lifecycle management
 		volatile Future<?> _backgroundTask = null;
@@ -1813,6 +1883,33 @@ public class ChatProcessor {
 		 */
 		void setStopReason(StopReason stopReason) {
 			_stopReason = stopReason;
+		}
+
+		/**
+		 * The reason the run's last {@link com.top_logic.ai.core.agent.event.AgentEvent.RunCompleted}
+		 * event named, also for a run of a {@link ConversationBackend}, which has no
+		 * {@link #getStopReason()}; <code>null</code> before it.
+		 */
+		StopReason getEndReason() {
+			return _endReason;
+		}
+
+		/** @see #getEndReason() */
+		void setEndReason(StopReason reason) {
+			_endReason = reason;
+		}
+
+		/**
+		 * The title a chat gets that starts with the message of this run, see
+		 * {@link ChatTitles#provisional(String)}; <code>null</code> for a run without a message.
+		 */
+		String getProvisionalTitle() {
+			return _provisionalTitle;
+		}
+
+		/** @see #getProvisionalTitle() */
+		void setProvisionalTitle(String title) {
+			_provisionalTitle = title;
 		}
 
 		/**
@@ -2044,19 +2141,6 @@ public class ChatProcessor {
 		}
 
 		/**
-		 * The memories this conversation was opened with, captured at send time; never
-		 * {@code null}.
-		 */
-		public List<UserMemories.Entry> getMemories() {
-			return _memories;
-		}
-
-		/** Captures the conversation's memories before the background task starts. */
-		public void setMemories(List<UserMemories.Entry> memories) {
-			_memories = memories == null ? List.of() : List.copyOf(memories);
-		}
-
-		/**
 		 * The run's cancellation token: cancelling it is how the run is stopped, at any time from
 		 * its registration on.
 		 */
@@ -2092,6 +2176,19 @@ public class ChatProcessor {
 		 */
 		public void setLastCitations(List<Citation> citations) {
 			_lastCitations = citations == null ? List.of() : List.copyOf(citations);
+		}
+
+		/**
+		 * When the last agent response was given, in milliseconds since the epoch, as recorded with
+		 * its text; zero when the turn recorded no text.
+		 */
+		public long getLastAnswerTime() {
+			return _lastAnswerTime;
+		}
+
+		/** Sets {@link #getLastAnswerTime()}. */
+		public void setLastAnswerTime(long lastAnswerTime) {
+			_lastAnswerTime = lastAnswerTime;
 		}
 	}
 

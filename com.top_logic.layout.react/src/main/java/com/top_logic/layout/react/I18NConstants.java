@@ -652,6 +652,23 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_INVALID_DATE__VALUE;
 
 	/**
+	 * @en Invalid time of day: {0}
+	 */
+	public static ResKey1 ERROR_INVALID_TIME__VALUE;
+
+	/**
+	 * @en Invalid date and time: {0}
+	 */
+	public static ResKey1 ERROR_INVALID_DATE_TIME__VALUE;
+
+	/**
+	 * @en Invalid value: {0}
+	 *
+	 * @see com.top_logic.layout.react.control.table.ColumnFilterDialog
+	 */
+	public static ResKey1 ERROR_INVALID_FILTER_VALUE__VALUE;
+
+	/**
 	 * @en Invalid web address: {0}
 	 */
 	public static ResKey1 ERROR_INVALID_URL__VALUE;
@@ -674,6 +691,78 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.clearButton.label")
 	public static ResKey JS_CLEAR_BUTTON_LABEL;
+
+	/**
+	 * @en Previous month
+	 */
+	@CustomKey("js.datePicker.previousMonth")
+	public static ResKey JS_DATE_PICKER_PREVIOUS_MONTH;
+
+	/**
+	 * @en Next month
+	 */
+	@CustomKey("js.datePicker.nextMonth")
+	public static ResKey JS_DATE_PICKER_NEXT_MONTH;
+
+	/**
+	 * @en Time
+	 */
+	@CustomKey("js.datePicker.time")
+	public static ResKey JS_DATE_PICKER_TIME;
+
+	/**
+	 * @en Hours
+	 */
+	@CustomKey("js.datePicker.hours")
+	public static ResKey JS_DATE_PICKER_HOURS;
+
+	/**
+	 * @en Minutes
+	 */
+	@CustomKey("js.datePicker.minutes")
+	public static ResKey JS_DATE_PICKER_MINUTES;
+
+	/**
+	 * @en Seconds
+	 */
+	@CustomKey("js.datePicker.seconds")
+	public static ResKey JS_DATE_PICKER_SECONDS;
+
+	/**
+	 * @en AM/PM
+	 */
+	@CustomKey("js.datePicker.period")
+	public static ResKey JS_DATE_PICKER_PERIOD;
+
+	/**
+	 * @en Cancel
+	 */
+	@CustomKey("js.datePicker.cancel")
+	public static ResKey JS_DATE_PICKER_CANCEL;
+
+	/**
+	 * @en Apply
+	 */
+	@CustomKey("js.datePicker.apply")
+	public static ResKey JS_DATE_PICKER_APPLY;
+
+	/**
+	 * @en Choose a date
+	 */
+	@CustomKey("js.datePicker.chooseDate")
+	public static ResKey JS_DATE_PICKER_CHOOSE_DATE;
+
+	/**
+	 * @en Choose a time
+	 */
+	@CustomKey("js.datePicker.chooseTime")
+	public static ResKey JS_DATE_PICKER_CHOOSE_TIME;
+
+	/**
+	 * @en Choose date and time
+	 */
+	@CustomKey("js.datePicker.chooseDateTime")
+	public static ResKey JS_DATE_PICKER_CHOOSE_DATE_TIME;
 
 	/**
 	 * @en Copy to clipboard
@@ -1313,6 +1402,12 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.dropdownSelect.useText")
 	public static ResKey JS_DROPDOWN_SELECT_USE_TEXT;
 
+	/**
+	 * @en {0} marked
+	 */
+	@CustomKey("js.dropdownSelect.marked")
+	public static ResKey JS_DROPDOWN_SELECT_MARKED;
+
 	// -- Color input client-side i18n keys --
 
 	/**
@@ -1664,6 +1759,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.calendar.allDay")
 	public static ResKey JS_CALENDAR_ALL_DAY;
+
+	/**
+	 * @en New event
+	 */
+	@CustomKey("js.calendar.newEvent")
+	public static ResKey JS_CALENDAR_NEW_EVENT;
 
 	/**
 	 * @en Event title

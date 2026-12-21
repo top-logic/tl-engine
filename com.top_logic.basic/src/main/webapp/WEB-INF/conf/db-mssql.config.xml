@@ -1,5 +1,6 @@
-<?xml version="1.0"?>
-<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+<?xml version="1.0" encoding="utf-8" ?>
+
+<application>
 	<services>
 		<config service-class="com.top_logic.basic.sql.ConnectionPoolRegistry">
 			<instance>
@@ -7,18 +8,25 @@
 					<pool name="default">
 						<sql-dialect class="com.top_logic.basic.sql.MSSQLHelper"
 							adjust-from-connection="%DB_ADJUST_FROM_CONNECTION%"
+							enable-row-versioning="%MSSQL_ENABLE_ROW_VERSIONING%"
 						/>
 						<data-source>
-							<jndi-name></jndi-name>
+							<jndi-name/>
 							<driver-class>com.top_logic.basic.sql.MSSQLDataSourceProxy</driver-class>
 							<options>
-								<option name="URL" value="jdbc:sqlserver://%MSSQL_HOST%:%MSSQL_PORT%;databaseName=%MSSQL_SCHEMA%;integratedSecurity=%MSSQL_INTEGRATED_SECURITY%;encrypt=%MSSQL_ENCRYPTION%;trustServerCertificate=%MSSQL_TRUST_SERVER_CERTIFICATE%;hostNameInCertificate=%MSSQL_HOST_NAME_IN_CERTIFICATE%" />
-								<option name="user" value="%MSSQL_USER%" />
+								<option name="URL"
+									value="jdbc:sqlserver://%MSSQL_HOST%:%MSSQL_PORT%;databaseName=%MSSQL_SCHEMA%;integratedSecurity=%MSSQL_INTEGRATED_SECURITY%;encrypt=%MSSQL_ENCRYPTION%;trustServerCertificate=%MSSQL_TRUST_SERVER_CERTIFICATE%;hostNameInCertificate=%MSSQL_HOST_NAME_IN_CERTIFICATE%"
+								/>
+								<option name="user"
+									value="%MSSQL_USER%"
+								/>
 								<encrypted-option name="password">
 									<value name="mssql_passwd"/>
 								</encrypted-option>
-								
-								<option name="trustStore" value="%MSSQL_TRUST_STORE_NAME%" />
+
+								<option name="trustStore"
+									value="%MSSQL_TRUST_STORE_NAME%"
+								/>
 								<encrypted-option name="trustStorePassword">
 									<value name="mssql_trust_store_passwd"/>
 								</encrypted-option>

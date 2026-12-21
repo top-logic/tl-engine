@@ -23,7 +23,7 @@
 
 import { busyCommandAnswered, busyCommandEnqueued } from './busy';
 import { ERROR_CODE_STALE_UI, readErrorCode, reloadWhenReachable, reportReachable, reportUnreachable } from './connection';
-import { isPageLeaving, leavePage, reloadForStaleUi } from './page-leave';
+import { isPageLeaving, leavePage, reloadForStaleUi, unlessClosingWithOpener } from './page-leave';
 import { focusFirstInvalidField } from './focus-invalid';
 import { eventsDelivered, expectEvents } from './sse-client';
 
@@ -199,9 +199,13 @@ async function post(
     }
     return answer;
   } catch (e) {
-    console.error('[TLReact] Command error:', e);
-    // No answer at all: the server or the network is down.
-    if (!isPageLeaving()) reportUnreachable();
+    if (isPageLeaving()) return undefined;
+    // No answer at all: the server or the network is down - or the page is being closed by its
+    // opener, which aborts the request.
+    unlessClosingWithOpener(() => {
+      console.error('[TLReact] Command error:', e);
+      reportUnreachable();
+    });
     return undefined;
   }
 }

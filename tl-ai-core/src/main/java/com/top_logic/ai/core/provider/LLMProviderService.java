@@ -1344,6 +1344,35 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
+	 * {@link LLMProviderConfig#getToolLoading(String) How the tools of skills are offered} to the
+	 * model of an unqualified model reference.
+	 *
+	 * @param modelName
+	 *        The model name to look up.
+	 * @return The way all providers exposing the model agree on; {@link ToolLoading#APPEND}, which
+	 *         every provider accepts, if there is none.
+	 */
+	public ToolLoading getToolLoading(String modelName) {
+		ToolLoading result = agreedValue(modelName, provider -> provider.getToolLoading(modelName));
+		return result == null ? ToolLoading.APPEND : result;
+	}
+
+	/**
+	 * {@link LLMProviderConfig#getToolLoading(String) How the tools of skills are offered} to the
+	 * model of the given model reference.
+	 *
+	 * @param ref
+	 *        The model reference to look up.
+	 * @return The way; {@link ToolLoading#APPEND}, which every provider accepts, if the reference does
+	 *         not resolve to exactly one provider.
+	 */
+	public ToolLoading getToolLoading(ModelRef ref) {
+		ModelRef target = tryResolve(ref);
+		return target == null ? ToolLoading.APPEND
+			: _providerConfigs.get(target.provider()).getToolLoading(target.model());
+	}
+
+	/**
 	 * How long, in seconds, a run on its last model waits in total for a model that is rate limited.
 	 *
 	 * @see FailoverConfig#getRateLimitWaitSeconds()

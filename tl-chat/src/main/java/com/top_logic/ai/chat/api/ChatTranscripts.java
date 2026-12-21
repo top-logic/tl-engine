@@ -49,10 +49,12 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.InterruptedTranscript;
+import com.top_logic.ai.core.session.persist.messages.DelegationPartDto;
 import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
 import com.top_logic.ai.core.session.persist.messages.PersistedPart;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.session.persist.messages.TextPartDto;
+import com.top_logic.ai.core.session.persist.messages.ThinkingPartDto;
 
 import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.io.StringW;
@@ -398,18 +400,36 @@ public final class ChatTranscripts {
 	}
 
 	/**
-	 * Serializes turns to a JSON array string for {@link ChatSessionDetailResponse#getTurnsJson()}.
+	 * Serializes turns to a JSON array string for {@link ChatSessionDetailResponse#getTurnsJson()},
+	 * without the {@link ThinkingPartDto#isRedacted() redacted} thinking, which is recorded for the
+	 * model only.
 	 */
 	private static String serializeTurns(List<PersistedTurn> turns) throws IOException {
 		StringW buffer = new StringW();
 		try (JsonWriter json = new JsonWriter(buffer)) {
 			json.beginArray();
 			for (PersistedTurn turn : turns) {
+				turn.setAssistantParts(withoutRedactedThinking(turn.getAssistantParts()));
 				turn.writeTo(json);
 			}
 			json.endArray();
 		}
 		return buffer.toString();
+	}
+
+	private static List<PersistedPart> withoutRedactedThinking(List<PersistedPart> parts) {
+		List<PersistedPart> result = new ArrayList<>(parts.size());
+		for (PersistedPart part : parts) {
+			if (part.hasThinkingData() && part.getThinkingData().isRedacted()) {
+				continue;
+			}
+			if (part.hasDelegationData()) {
+				DelegationPartDto delegation = part.getDelegationData();
+				delegation.setChildParts(withoutRedactedThinking(delegation.getChildParts()));
+			}
+			result.add(part);
+		}
+		return result;
 	}
 
 	/**

@@ -1,5 +1,5 @@
 ---
-description: Read before creating or restructuring the Maven project of a TopLogic application or fragment module - generating it with the archetype tl-archetype-app (properties ui, moduleType, useAI, useBPE, ... and their defaults), the POM without parent (property tl.version, import of the BOM tl-bom, packaging tl-app / tl-fragment of tl-maven-plugin with extensions), depending on a preview version of the engine instead of a snapshot (tag PREVIEW/TL_<version>, change list, Renovate configuration), a company parent POM, the feature starters tl-starter-react / -classic / -ai / -ai-search and the single feature modules, the generic OpenID Connect login of useSSO (variables tl_pac_discovery_uri, tl_pac_client_id, tl_pac_secret, tl_pac_label, ...), an application depending on a fragment, the start in development mode (properties tl.port, tl.contextPath, variable tl_host), the tl.deb.* properties of the Debian package, switching an existing project from the parent tl-parent-app to the packaging, and inheriting tl-parent-app instead.
+description: Read before creating or restructuring the Maven project of a TopLogic application or fragment module - generating it with the archetype tl-archetype-app (properties ui, moduleType, useAI, useBPE, ... and their defaults), the POM without parent (property tl.version, import of the BOM tl-bom, packaging tl-app / tl-fragment of tl-maven-plugin with extensions), depending on a preview version of the engine instead of a snapshot (tag PREVIEW/TL_<version>, change list, Renovate configuration), a company parent POM, the feature starters tl-starter-react / -classic / -ai / -ai-search and the single feature modules, the generic OpenID Connect login of useSSO (variables tl_pac_discovery_uri, tl_pac_client_id, tl_pac_secret, tl_pac_label, ...) and entering the application directly through the provider (pac4j-direct-login.config.xml), an application depending on a fragment, the start in development mode (properties tl.port, tl.contextPath, variable tl_host), the tl.deb.* properties of the Debian package, switching an existing project from the parent tl-parent-app to the packaging, and inheriting tl-parent-app instead.
 order: 10
 ---
 
@@ -349,6 +349,12 @@ override the client. The client takes its settings from environment variables:
 | `tl_pac_callback_url` | no | The URL the provider redirects to after the login. Default: `/servlet/callback`, relative to the application. |
 | `tl_pac_create_accounts` | no | `true` creates an account at the login of an unknown user, with name and e-mail address from the claims. Default: `false`, an unknown login name is refused. |
 | `tl_pac_group_claim` | no | The claim whose values name the groups of the application an account is a member of, e.g. `groups`. Default: none, no groups are assigned. |
+
+In the classic UI, `tl_external_login_for_links=true` additionally sends a user who opens a link
+without being logged in directly to the provider, if the `loginPage` of the application is
+`/servlet/openid`. To enter the application through the provider altogether, list
+`pac4j-direct-login.config.xml` after `pac4j-generic.xml` in `metaConf.txt`. Both are described in
+[Links and the external login](doc:authentication#links-and-the-external-login).
 
 Without the mandatory variables, the application starts normally and its login page shows no
 single sign-on button. How the login finds, creates and binds accounts and synchronizes their

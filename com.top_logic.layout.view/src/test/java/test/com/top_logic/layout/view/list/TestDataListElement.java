@@ -96,6 +96,9 @@ public class TestDataListElement extends BasicTestCase {
 	/** The key the client asks a text for its tooltip with. */
 	private static final String TOOLTIP_KEY = "tooltip";
 
+	/** The channel the commands of a row read the row from. */
+	private static final String ROW_CHANNEL = "row";
+
 	/** The channel the list writes its selection to. */
 	private static final String SELECTION = "selection";
 
@@ -362,6 +365,28 @@ public class TestDataListElement extends BasicTestCase {
 		list.executeCommand(DataListControl.CMD_ROW_MENU, Map.of(DataListControl.ARG_ID,
 			idOf(list, PREFIX + "bravo"), DataListControl.ARG_X, 10, DataListControl.ARG_Y, 20));
 		assertEquals("Rename " + PREFIX + "bravo", _menus.get(1).get(0).label());
+	}
+
+	/**
+	 * Tests that the list is built again in the context of a list still displayed, as a display
+	 * that replaces one arrangement by another does: each list has a row channel of its own, which
+	 * the view does not see.
+	 */
+	public void testRowCommandsOfTwoListsInOneContext() {
+		DataListControl first = list();
+		DataListControl second = list();
+
+		openRowMenu(first, PREFIX + "anna");
+		openRowMenu(second, PREFIX + "bravo");
+		openRowMenu(first, PREFIX + "alpha");
+		assertEquals(List.of("Rename " + PREFIX + "anna", "Rename " + PREFIX + "bravo", "Rename " + PREFIX + "alpha"),
+			_menus.stream().map(menu -> menu.get(0).label()).toList());
+		assertFalse("Visible to the commands of a row only.", _context.hasChannel(ROW_CHANNEL));
+	}
+
+	private void openRowMenu(DataListControl list, String row) {
+		list.executeCommand(DataListControl.CMD_ROW_MENU, Map.of(DataListControl.ARG_ID, idOf(list, row),
+			DataListControl.ARG_X, 10, DataListControl.ARG_Y, 20));
 	}
 
 	/**

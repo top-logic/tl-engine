@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -22,7 +23,8 @@ import com.top_logic.ai.a2a.protocol.Json;
 import com.top_logic.ai.a2a.server.A2ARequestHandler;
 import com.top_logic.basic.Logger;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
-import com.top_logic.ai.core.access.EndpointAuthentication;
+import com.top_logic.service.openapi.server.authentication.EndpointAuthentication;
+import com.top_logic.ai.core.access.AgentEndpointAuthentication;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -115,7 +117,8 @@ public class A2AServlet extends HttpServlet {
 			return;
 		}
 		String body = new String(req.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-		service.handler().handle(body, req.getHeader("A2A-Version"), caller.name(), caller.toolGroups(), agent,
+		Set<String> toolGroups = AgentEndpointAuthentication.toolGroups(caller.scopes());
+		service.handler().handle(body, req.getHeader("A2A-Version"), caller.name(), toolGroups, agent,
 			new Transport(resp));
 	}
 

@@ -50,12 +50,15 @@ public interface ObjectConf extends ValueConf {
 	 * Setting this property marks this exported object as fallback. During re-import, the object is
 	 * only allocated, if there is not yet an object identified by the given global ID in the target
 	 * system. If the given global ID can be resolved in the target system, this object is used
-	 * instead of the exported one.
+	 * instead of the exported one. An object that is already part of another object is not used for
+	 * the composition reference of a newly created owner, a new part is created there.
 	 * </p>
 	 * 
 	 * <p>
 	 * If the import {@link XMLInstanceImporter#isUpdateExisting() updates existing objects}, the
-	 * attribute values of this description are stored to the existing object.
+	 * attribute values of this description are stored to the existing object. Otherwise, the existing
+	 * object is not changed, and a reference to an object described within these attribute values
+	 * leads to the corresponding existing object.
 	 * </p>
 	 */
 	@Nullable

@@ -47,6 +47,9 @@ export const ICON_CONFIRM = 'css:fa-solid fa-check';
 /** Adds an entry. */
 export const ICON_ADD = 'css:fa-solid fa-plus';
 
+/** Marks a time of day, before the time. */
+export const ICON_TIME = 'css:fa-regular fa-clock';
+
 /** The toggle of an expandable row; pointing right while closed, turned down by the stylesheet. */
 export const ICON_EXPAND = 'css:fa-solid fa-chevron-right';
 
@@ -139,6 +142,12 @@ export const ICON_PREVIOUS = 'css:fa-solid fa-chevron-left';
 
 /** The button moving to the next period, e.g. of a calendar. */
 export const ICON_NEXT = 'css:fa-solid fa-chevron-right';
+
+/** Opens the choice of a date, with or without a time of day (the date field). */
+export const ICON_CALENDAR = 'css:fa-regular fa-calendar';
+
+/** Opens the choice of a time of day (the date field editing a time). */
+export const ICON_CLOCK = 'css:fa-regular fa-clock';
 
 /** Bold text (the toolbar of the rich text editor). */
 export const ICON_BOLD = 'css:fa-solid fa-bold';

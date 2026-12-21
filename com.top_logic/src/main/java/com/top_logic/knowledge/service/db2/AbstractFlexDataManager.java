@@ -233,20 +233,31 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 			0);
 	}
 	/**
-	 * Maximum length of a {@link String} value stored in an
-	 * {@link AbstractFlexDataManager}'s <code>varchar</code> column.
+	 * Maximum length (inclusive, in Java characters) of a {@link String} value stored in an
+	 * {@link AbstractFlexDataManager}'s <code>varchar</code> column {@link #VARCHAR_DATA}. Longer
+	 * values are stored in {@link #CLOB_DATA}.
+	 * 
+	 * <p>
+	 * The limit is the number of characters that every supported database stores in a regular text
+	 * column. The smallest limit is that of Oracle: without extended string sizes, a text column
+	 * holds at most 4000 bytes, and a Java character occupies up to 3 bytes in an UTF-8 encoding (a
+	 * supplementary character consists of two Java characters). The limit is the same for all
+	 * databases, so that a value is stored in the same column in each of them.
+	 * </p>
 	 */
-	public static final int VARCHAR_DATA_ATTR_LEN = 254;
+	public static final int VARCHAR_DATA_ATTR_LEN = 1333;
 	
 	/**
-	 * Attribute that can store short {@link String} data. 
+	 * Attribute that can store {@link String} data of up to {@link #VARCHAR_DATA_ATTR_LEN}
+	 * characters.
 	 */
 	private static MOAttributeImpl createVarcharDataAttr() {
 		return new MOAttributeImpl(VARCHAR_DATA, VARCHAR_DATA_DBNAME, MOPrimitive.STRING, false, false, DBType.STRING,
 			VARCHAR_DATA_ATTR_LEN, 0);
 	}
 	/**
-	 * Attribute that can store long {@link String} data. 
+	 * Attribute that can store {@link String} data longer than {@link #VARCHAR_DATA_ATTR_LEN}
+	 * characters.
 	 */
 	private static MOAttributeImpl createClobDataAttr() {
 		return new MOAttributeImpl(CLOB_DATA, CLOB_DATA_DBNAME, MOPrimitive.STRING, false, false, DBType.CLOB, 0, 0);
@@ -911,7 +922,6 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 				le(column(tableAlias, BasicTypes.REV_MIN_DB_NAME, NOT_NULL), parameter(DBType.LONG, HISTORY_CONTEXT))
 				);
 			SQLSelect select = select(columns, from, where);
-			select.setNoBlockHint(true);
 			List<Parameter> parameters = new ArrayList<>();
 			if (multipleBranches) {
 				parameters.add(parameterDef(DBType.LONG, BRANCH_DBNAME));
@@ -1056,7 +1066,6 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 				);
 				List<SQLOrder> order = orders(order(column(tableAlias, IDENTIFIER_DBNAME)));
 			SQLSelect select = select(columns, from, where, order);
-			select.setNoBlockHint(true);
 			List<Parameter> parameters = new ArrayList<>();
 			if (multipleBranches) {
 				parameters.add(parameterDef(DBType.LONG, BRANCH_DBNAME));
@@ -1713,6 +1722,30 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 	 */
 	protected abstract void internalStore(ObjectKey key, FlexData data, CommitContext context) throws SQLException;
 	
+	/**
+	 * The {@link #createDataTypeAttr() data type} with which a text is stored.
+	 *
+	 * <p>
+	 * A text of type {@link #STRING_TYPE} is stored in {@link #VARCHAR_DATA}, a text of type
+	 * {@link #CLOB_TYPE} in {@link #CLOB_DATA}. For {@link #EMPTY_STRING_TYPE}, both columns are
+	 * <code>null</code>, since a database such as Oracle does not distinguish an empty text from
+	 * <code>null</code>.
+	 * </p>
+	 *
+	 * @param length
+	 *        The {@link String#length()} of the text.
+	 * @param limit
+	 *        The maximum length of a text in {@link #VARCHAR_DATA}, usually
+	 *        {@link #VARCHAR_DATA_ATTR_LEN}.
+	 * @return One of {@link #EMPTY_STRING_TYPE}, {@link #STRING_TYPE} and {@link #CLOB_TYPE}.
+	 */
+	public static byte textDataType(int length, int limit) {
+		if (length == 0) {
+			return EMPTY_STRING_TYPE;
+		}
+		return length <= limit ? STRING_TYPE : CLOB_TYPE;
+	}
+
     /**
 	 * Inserts the given data value and its concrete type description into the given array.
 	 * 
@@ -1739,23 +1772,10 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 			String s = (String) value;
 			args[longDataIdx] = null;
 			args[doubleDataIdx] = null;
-			int dataLength = s.length();
-			if (dataLength == 0) {
-				args[dataTypeIdx] = EMPTY_STRING_TYPE;
-
-				args[varcharDataIdx] = null;
-				args[clobDataIdx] = null;
-			} else if (dataLength < VARCHAR_DATA_ATTR_LEN) {
-				args[dataTypeIdx] = STRING_TYPE;
-
-				args[varcharDataIdx] = s;
-				args[clobDataIdx] = null;
-			} else {
-				args[dataTypeIdx] = CLOB_TYPE;
-
-				args[varcharDataIdx] = null;
-				args[clobDataIdx] = s;
-			}
+			byte dataType = textDataType(s.length(), VARCHAR_DATA_ATTR_LEN);
+			args[dataTypeIdx] = dataType;
+			args[varcharDataIdx] = dataType == STRING_TYPE ? s : null;
+			args[clobDataIdx] = dataType == CLOB_TYPE ? s : null;
 		} else if (value instanceof Number) {
 			if (value instanceof Integer) {
 				args[dataTypeIdx] = INTEGER_TYPE;

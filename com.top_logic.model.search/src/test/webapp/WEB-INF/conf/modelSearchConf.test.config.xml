@@ -49,6 +49,13 @@
 	</services>
 	
 	<configs>
+		<!-- Resources read by TestWebResourceFunctions and TestRequiresOperation. -->
+		<config config:interface="com.top_logic.util.ResourceAccess$Config">
+			<readable>
+				<folder path="/webResource/"/>
+			</readable>
+		</config>
+
 		<config config:interface="test.com.top_logic.basic.TestComment$Config">
 			<ignore>
 				<entry value="com.top_logic.model.search.expr.parser" />

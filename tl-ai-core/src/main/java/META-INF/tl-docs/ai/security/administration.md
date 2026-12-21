@@ -171,7 +171,7 @@ public class SectionApproval implements SecurityContextFactory {
 
 The factory is told a `RunPrincipal`: the account the run acts as, how the run was started (`CHAT`, `SCRIPT`, `MCP`, `A2A`, `SCHEDULED`, `INTERNAL`), whether anybody is there to approve a tool call, the conversation the run belongs to when the entry point has one, and the object the run is about (the subject) when the entry point states one. The run has no id and no agent yet - those are settled after the context is built. Three rules:
 
-- **Every entry point asks.** `RunSecurity.contextFor` is the one call, and the chat, the TL-Script functions, the MCP and A2A endpoints and the prompt improver all go through it. An application substitutes one implementation, not several call sites.
+- **Every entry point asks.** `RunSecurity.contextFor` is the one call, and the chat, the TL-Script functions, the MCP and A2A endpoints, the prompt improver and the chat titler all go through it. An application substitutes one implementation, not several call sites.
 - **Configuring nothing changes nothing.** The default is `DefaultSecurityContextFactory`.
 - **A factory may narrow and may not widen.** Everything else about a run - which tools, which agents, which objects - is decided against the account's roles, and a context written from scratch would answer all of that permissively, since `SecurityContext`'s methods have permissive defaults. Build `DefaultSecurityContextFactory.defaultContext(run)`, wrap it in `SecurityContextProxy`, and override the one answer that is to differ.
 
@@ -222,6 +222,8 @@ The chat sessions (`tl.ai.execution:AgentSession`), the memories (`tl.ai.executi
 `tl-ai-a2a` delegates its records the same way (`tl-ai-a2a.conf.config.xml`): a served A2A context (`tl.ai.a2a:ServedContext#session`) decides through its session, a served task (`tl.ai.a2a:ServedTask#context`) through its context. The subject a context names grants nothing.
 
 `Create` and `Delete` of a session or a memory are granted to nobody: sessions and memories are created and deleted by the `AgentExecutionStore`, which writes in a system context, after the caller checked `Write`. A memory decides through its own owner and not through its session, since the session reference is optional and a memory outlives its conversation. Administrators and system contexts bypass the check as everywhere. `TestChatSessionAccessPolicy` pins the policy against the shipped configuration.
+
+The attribute `tl.ai.execution:AgentSession#conversationPrompt`, the system prompt [fixed for the conversation](doc:ai/environment#the-prompt-is-fixed-for-a-conversation), has `<part>` grants of its own that name no role: only administrators read it. It holds the instructions of the agent and what the owner told it about themselves, so no right on the session opens it.
 
 **The chat decides through these rights alone.** There is no check of the owner in Java: every access to a session asks `ModelAccessRights.isAllowed` for the acting account.
 

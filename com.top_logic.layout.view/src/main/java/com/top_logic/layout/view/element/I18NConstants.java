@@ -66,6 +66,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 TILE_ACTIVATE__TITLE;
 
 	/**
+	 * @en Unnamed tile
+	 */
+	public static ResKey UNNAMED_TILE;
+
+	/**
 	 * @en Stored the arrangement of a dashboard.
 	 */
 	public static ResKey STORED_DASHBOARD_ARRANGEMENT;

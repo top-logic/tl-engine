@@ -93,10 +93,17 @@ public final class PaneLayouts {
 	/**
 	 * Whether a form shows the attribute as a table of its own: a composition, or a computed list of
 	 * objects - a selection of the object's parts, such as the cited ones among all its sources.
+	 *
+	 * <p>
+	 * Only a reference to objects of a {@link TLClass} is a table: the values of an enumeration
+	 * have no attributes a table could show in its columns, so a computed list of them is a field,
+	 * like a stored one.
+	 * </p>
 	 */
 	public static boolean isTable(TLStructuredTypePart part) {
 		return isComposition(part)
-			|| (part instanceof TLReference reference && reference.isMultiple() && reference.isDerived());
+			|| (part instanceof TLReference reference && reference.isMultiple() && reference.isDerived()
+				&& reference.getType() instanceof TLClass);
 	}
 
 	/**

@@ -27,7 +27,9 @@
 	for an account without "ExternalCommunication"; for an account holding it, the mail is sent, or
 	the function reports that the mail service of the application is not active. The fourth command
 	calls webResource() for the logo of this application and is refused for an account holding
-	neither "ReadWebResources" nor "Administration".
+	neither "ReadWebResources" nor "Administration". The logo is below /images/, one of the folders
+	the engine releases for reading; a path outside of the released folders is refused for every
+	account.
 -->
 <view>
 	<channels>
@@ -195,8 +197,8 @@
 		</text>
 		<text>
 			<label>
-				<en>The command calls webResource('/images/demo-logo.svg') and shows the name and the size of the resource. The engine declares the operation "Administration" for this function; this application assigns it the operation "Read web resources" instead, which "Administration" implies. A member of the group "demoResourceReaders" may therefore call this function, but no other administrative function.</en>
-				<de>Das Kommando ruft webResource('/images/demo-logo.svg') auf und zeigt Name und Größe der Ressource. Die Engine deklariert für diese Funktion die Operation "Administration"; diese Anwendung weist ihr stattdessen die Operation "Web-Ressourcen lesen" zu, die von "Administration" impliziert wird. Ein Mitglied der Gruppe "demoResourceReaders" darf daher diese Funktion aufrufen, aber keine andere administrative Funktion.</de>
+				<en>The command calls webResource('/images/demo-logo.svg') and shows the name and the size of the resource. The engine declares the operation "Administration" for this function; this application assigns it the operation "Read web resources" instead, which "Administration" implies. A member of the group "demoResourceReaders" may therefore call this function, but no other administrative function. Independent of the operation, the function reads only resources in folders released for reading, such as "/images/"; any other path is refused for every account.</en>
+				<de>Das Kommando ruft webResource('/images/demo-logo.svg') auf und zeigt Name und Größe der Ressource. Die Engine deklariert für diese Funktion die Operation "Administration"; diese Anwendung weist ihr stattdessen die Operation "Web-Ressourcen lesen" zu, die von "Administration" impliziert wird. Ein Mitglied der Gruppe "demoResourceReaders" darf daher diese Funktion aufrufen, aber keine andere administrative Funktion. Unabhängig von der Operation liest die Funktion nur Ressourcen in Ordnern, die zum Lesen freigegeben sind, wie "/images/"; jeder andere Pfad wird für jedes Konto abgelehnt.</de>
 			</label>
 		</text>
 		<stack align="start">

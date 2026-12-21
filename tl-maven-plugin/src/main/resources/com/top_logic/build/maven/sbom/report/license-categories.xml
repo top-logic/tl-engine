@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Categories of licenses for the dependency report.
+
+	permissive:      Use in any software, only notices are required.
+	weak-copyleft:   Modifications of the library itself must be published under its license.
+	strong-copyleft: Software containing the library must be published under its license.
+	other:           Proprietary licenses, and those restricting the use of the software.
+
+	A license without entry is reported as undetermined, never as permissive. A license is added with its
+	SPDX identifier (https://spdx.org/licenses/) after reading its text. The attribute "name" instead of
+	"id" is for a name without SPDX identifier that libraries use. Such an entry is only allowed if the
+	name determines the category, e.g. "BSD License", of which all variants are permissive.
+
+	An "exception" relaxes the license it is combined with to the category containing it, e.g.
+	"GPL-2.0-only WITH Classpath-exception-2.0" to weak-copyleft.
+
+	A project overrides and extends these entries with a file of the same format, see the parameter
+	"licenseCategories" of the goal "dependency-report". The categories are a technical classification to
+	find the libraries to examine, no legal advice.
+-->
+<license-categories>
+	<category id="permissive">
+		<license id="0BSD"/>
+		<license id="AFL-2.1"/>
+		<license id="AFL-3.0"/>
+		<license id="Apache-1.0"/>
+		<license id="Apache-1.1"/>
+		<license id="Apache-2.0"/>
+		<license id="Beerware"/>
+		<license id="BlueOak-1.0.0"/>
+		<license id="BSD-1-Clause"/>
+		<license id="BSD-2-Clause"/>
+		<license id="BSD-2-Clause-Patent"/>
+		<license id="BSD-2-Clause-Views"/>
+		<license id="BSD-3-Clause"/>
+		<license id="BSD-3-Clause-Attribution"/>
+		<license id="BSD-3-Clause-Clear"/>
+		<license id="BSD-3-Clause-LBNL"/>
+		<license id="BSD-3-Clause-Modification"/>
+		<license id="BSD-4-Clause"/>
+		<license id="BSD-4-Clause-UC"/>
+		<license id="BSD-Source-Code"/>
+		<license id="BSL-1.0"/>
+		<license id="bzip2-1.0.6"/>
+		<license id="CC-BY-3.0"/>
+		<license id="CC-BY-4.0"/>
+		<license id="CC-PDDC"/>
+		<license id="CC-PDM-1.0"/>
+		<license id="CC0-1.0"/>
+		<license id="CDLA-Permissive-1.0"/>
+		<license id="CDLA-Permissive-2.0"/>
+		<license id="curl"/>
+		<license id="ECL-2.0"/>
+		<license id="EFL-2.0"/>
+		<license id="Fair"/>
+		<license id="FSFAP"/>
+		<license id="FTL"/>
+		<license id="HPND"/>
+		<license id="ICU"/>
+		<license id="IJG"/>
+		<license id="ISC"/>
+		<license id="Libpng"/>
+		<license id="libpng-2.0"/>
+		<license id="libtiff"/>
+		<license id="MirOS"/>
+		<license id="MIT"/>
+		<license id="MIT-0"/>
+		<license id="MIT-CMU"/>
+		<license id="MIT-Modern-Variant"/>
+		<license id="MITNFA"/>
+		<license id="MulanPSL-2.0"/>
+		<license id="NAIST-2003"/>
+		<license id="NCSA"/>
+		<license id="NIST-PD"/>
+		<license id="NTP"/>
+		<license id="OLDAP-2.8"/>
+		<license id="OpenSSL"/>
+		<license id="PDDL-1.0"/>
+		<license id="PHP-3.01"/>
+		<license id="Plexus"/>
+		<license id="PostgreSQL"/>
+		<license id="PSF-2.0"/>
+		<license id="Python-2.0"/>
+		<license id="Python-2.0.1"/>
+		<license id="Qhull"/>
+		<license id="SAX-PD"/>
+		<license id="SAX-PD-2.0"/>
+		<license id="SMLNJ"/>
+		<license id="SSH-OpenSSH"/>
+		<license id="TCL"/>
+		<license id="Unicode-3.0"/>
+		<license id="Unicode-DFS-2015"/>
+		<license id="Unicode-DFS-2016"/>
+		<license id="Unlicense"/>
+		<license id="UPL-1.0"/>
+		<license id="W3C"/>
+		<license id="W3C-19980720"/>
+		<license id="W3C-20150513"/>
+		<license id="WTFPL"/>
+		<license id="X11"/>
+		<license id="XFree86-1.1"/>
+		<license id="Xnet"/>
+		<license id="Zlib"/>
+		<license id="zlib-acknowledgement"/>
+		<license id="ZPL-2.0"/>
+		<license id="ZPL-2.1"/>
+		<license name="Apache License"/>
+		<license name="Apache License 2"/>
+		<license name="Berkeley Software Distribution (BSD) License"/>
+		<license name="BSD"/>
+		<license name="BSD Licence"/>
+		<license name="BSD License"/>
+		<license name="BSD License 2.0"/>
+		<license name="Java HTML Tidy License"/>
+		<license name="Public Domain"/>
+		<license name="Similar to Apache License but with the acknowledgment clause removed"/>
+		<license name="The BSD License"/>
+		<license name="Unicode/ICU License"/>
+		<exception id="LLVM-exception"/>
+	</category>
+
+	<category id="weak-copyleft">
+		<license id="APSL-2.0"/>
+		<license id="Artistic-1.0"/>
+		<license id="Artistic-2.0"/>
+		<license id="CDDL-1.0"/>
+		<license id="CDDL-1.1"/>
+		<license id="CECILL-C"/>
+		<license id="CPL-1.0"/>
+		<license id="EPL-1.0"/>
+		<license id="EPL-2.0"/>
+		<license id="ErlPL-1.1"/>
+		<license id="IPL-1.0"/>
+		<license id="LGPL-2.0"/>
+		<license id="LGPL-2.0+"/>
+		<license id="LGPL-2.0-only"/>
+		<license id="LGPL-2.0-or-later"/>
+		<license id="LGPL-2.1"/>
+		<license id="LGPL-2.1+"/>
+		<license id="LGPL-2.1-only"/>
+		<license id="LGPL-2.1-or-later"/>
+		<license id="LGPL-3.0"/>
+		<license id="LGPL-3.0+"/>
+		<license id="LGPL-3.0-only"/>
+		<license id="LGPL-3.0-or-later"/>
+		<license id="MPL-1.0"/>
+		<license id="MPL-1.1"/>
+		<license id="MPL-2.0"/>
+		<license id="MPL-2.0-no-copyleft-exception"/>
+		<license id="MS-PL"/>
+		<license id="MS-RL"/>
+		<license id="NPL-1.1"/>
+		<license id="OFL-1.0"/>
+		<license id="OFL-1.1"/>
+		<license id="OFL-1.1-no-RFN"/>
+		<license id="OFL-1.1-RFN"/>
+		<license id="SPL-1.0"/>
+		<license id="GPL-2.0-with-classpath-exception"/>
+		<license name="Common Public License Version 1.0"/>
+		<license name="GNU Lesser General Public Licence"/>
+		<license name="GNU Lesser General Public License"/>
+		<license name="Lesser General Public License (LGPL) v 3.0"/>
+		<license name="LGPLv3"/>
+		<license name="The GNU Lesser General Public License, Version 3.0"/>
+		<exception id="Classpath-exception-2.0"/>
+		<exception id="GCC-exception-2.0"/>
+		<exception id="GCC-exception-3.1"/>
+		<exception id="OpenJDK-assembly-exception-1.0"/>
+		<exception id="Universal-FOSS-exception-1.0"/>
+		<exception id="Font-exception-2.0"/>
+		<exception id="GPL-3.0-linking-exception"/>
+		<exception id="LGPL-3.0-linking-exception"/>
+	</category>
+
+	<category id="strong-copyleft">
+		<license id="AGPL-1.0-only"/>
+		<license id="AGPL-1.0-or-later"/>
+		<license id="AGPL-3.0"/>
+		<license id="AGPL-3.0-only"/>
+		<license id="AGPL-3.0-or-later"/>
+		<license id="CC-BY-SA-3.0"/>
+		<license id="CC-BY-SA-4.0"/>
+		<license id="CECILL-2.1"/>
+		<license id="EUPL-1.1"/>
+		<license id="EUPL-1.2"/>
+		<license id="GFDL-1.2-only"/>
+		<license id="GFDL-1.2-or-later"/>
+		<license id="GFDL-1.3-only"/>
+		<license id="GFDL-1.3-or-later"/>
+		<license id="GPL-1.0-only"/>
+		<license id="GPL-1.0-or-later"/>
+		<license id="GPL-2.0"/>
+		<license id="GPL-2.0+"/>
+		<license id="GPL-2.0-only"/>
+		<license id="GPL-2.0-or-later"/>
+		<license id="GPL-3.0"/>
+		<license id="GPL-3.0+"/>
+		<license id="GPL-3.0-only"/>
+		<license id="GPL-3.0-or-later"/>
+		<license id="ODbL-1.0"/>
+		<license id="OSL-3.0"/>
+		<license id="QPL-1.0"/>
+		<license id="RPL-1.5"/>
+		<license id="Sleepycat"/>
+		<license name="GNU GENERAL PUBLIC LICENSE Version 2, June 1991"/>
+		<license name="The GNU GENERAL PUBLIC LICENSE, Version 3.0"/>
+	</category>
+
+	<category id="other">
+		<!-- With a statement that the software is not licensed for the use in nuclear facilities. -->
+		<license id="BSD-3-Clause-No-Nuclear-License"/>
+		<license id="BUSL-1.1"/>
+		<license id="CC-BY-NC-3.0"/>
+		<license id="CC-BY-NC-4.0"/>
+		<license id="CC-BY-NC-ND-3.0"/>
+		<license id="CC-BY-NC-ND-4.0"/>
+		<license id="CC-BY-NC-SA-3.0"/>
+		<license id="CC-BY-NC-SA-4.0"/>
+		<license id="CC-BY-ND-3.0"/>
+		<license id="CC-BY-ND-4.0"/>
+		<license id="Elastic-2.0"/>
+		<license id="FSL-1.1-ALv2"/>
+		<license id="FSL-1.1-MIT"/>
+		<license id="JSON"/>
+		<license id="PolyForm-Noncommercial-1.0.0"/>
+		<license id="PolyForm-Small-Business-1.0.0"/>
+		<license id="SSPL-1.0"/>
+		<license id="UnRAR"/>
+		<license name="IBM International Program License Agreement"/>
+		<license name="International Program License Agreement (IPLA)"/>
+		<license name="Oracle Free Use Terms and Conditions (FUTC)"/>
+		<!-- MIT license with the additional condition to keep the watermark visible. -->
+		<license name="bpmn.io License"/>
+	</category>
+</license-categories>

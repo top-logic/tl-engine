@@ -23,8 +23,6 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.TLID;
-import com.top_logic.basic.col.TypedAnnotatable.Property;
-import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -159,12 +157,18 @@ public class StorageAccessManager extends ElementAccessManager {
 	}
 
 	/**
-	 * Key used to store {@link RoleComputation} in {@link TLContext}.
+	 * The {@link RoleComputation} of the current person in the current interaction.
+	 *
+	 * <p>
+	 * A computation may keep roles, see {@link PersonRoleCache}. It is therefore only valid for the
+	 * committed state it was created for. It is kept by person, since the current person of an
+	 * interaction may change.
+	 * </p>
 	 * 
 	 * @see #getRoleComputation(Person)
 	 */
-	private static final Property<RoleComputation> PERSON_ROLE_CACHE =
-		TypedAnnotatable.property(RoleComputation.class, "personRoleCache");
+	private static final InteractionRevisionMemo<Map<Person, RoleComputation>> PERSON_ROLE_MEMO =
+		new InteractionRevisionMemo<>("personRoleComputation", kb -> new HashMap<>());
 
 	/**
 	 * Answers of {@link #internalHasRoleOnAnyObject(Person, Collection)} in the current
@@ -226,22 +230,11 @@ public class StorageAccessManager extends ElementAccessManager {
      */
     protected boolean started = false;
 
-    /**
-     * Saves the objects on an update security process, on which rule based roles are
-     * invalid and must be recalculated. 
-     */
-	protected Collection<BoundObject> _invalidObjects;
-
-    /**
-     * Saves the objects on an update security process, on which rule based roles for a given role are
-     * invalid and must be recalculated. 
-     */
-	protected Map<BoundRole, Set<BoundObject>> _invalidObjectsByRole = new HashMap<>();
-
 	/**
-	 * Saves the rules on an update security process which are invalid and must be recalculated.
+	 * The roles whose stored entries are not up to date during an update process, <code>null</code>
+	 * while no update is running.
 	 */
-	protected Set<RoleProvider> _invalidRules;
+	private volatile InvalidRoles _invalidRoles;
 
 	/** @see Config#getRebuildStrategy() */
 	private final RebuildStrategy _rebuildStrategy;
@@ -312,59 +305,82 @@ public class StorageAccessManager extends ElementAccessManager {
     	return securityStorage;
     }
 
-    /**
-	 * Adds objects whose roles were invalidated while an update process. Call this method at the
-	 * begin of an update process, and call {@link #removeInvalidObjects} after the update process
-	 * is finished.
+	/**
+	 * Marks roles whose stored entries are not up to date. Such a role is computed, instead of taking
+	 * it from the storage, until {@link #removeInvalidObjects()} is called.
+	 *
+	 * <p>
+	 * Must be called before entries are computed in an update process, followed by
+	 * {@link #removeInvalidObjects()} when the entries are written. An update process consisting of
+	 * several steps does this for each step. The given collections must not be changed in between.
+	 * </p>
 	 *
 	 * @param anInvalidObjectsList
 	 *        The stored value for all roles for objects in the collection is invalid.
 	 * @param someInvalidObjectsByRole
 	 *        For each role the stored value for each object have become invalid.
 	 * @param invalidRules
-	 *        Each entry for elements in that match one of the rules is invalid.
+	 *        The stored value for the role of such a rule is invalid for all objects that match the
+	 *        rule.
 	 * 
 	 * @see #removeInvalidObjects()
 	 */
 	public void setInvalidObjects(Collection<BoundObject> anInvalidObjectsList,
 			Map<BoundRole, Set<BoundObject>> someInvalidObjectsByRole, Set<RoleProvider> invalidRules) {
-		if (_invalidObjects != null) {
-			throw failUpdateInProgress(anInvalidObjectsList, someInvalidObjectsByRole, invalidRules);
+		InvalidRoles invalidRoles = new InvalidRoles(Objects.requireNonNull(anInvalidObjectsList),
+			Objects.requireNonNull(someInvalidObjectsByRole), Objects.requireNonNull(invalidRules));
+		InvalidRoles current = _invalidRoles;
+		if (current != null) {
+			throw new IllegalStateException("Concurrent update in StorageAccessManager " + this
+				+ ". Current values: " + current + ". New values: " + invalidRoles);
 		}
-		_invalidObjects = Objects.requireNonNull(anInvalidObjectsList);
-		_invalidObjectsByRole = Objects.requireNonNull(someInvalidObjectsByRole);
-		_invalidRules = Objects.requireNonNull(invalidRules);
-    }
-
-	private IllegalStateException failUpdateInProgress(Collection<BoundObject> anInvalidObjectsList,
-			Map<BoundRole, Set<BoundObject>> someInvalidObjectsByRole, Set<RoleProvider> invalidRules) {
-		StringBuilder error = new StringBuilder();
-		error.append("Concurrent update in StorageAccessManager ");
-		error.append(this);
-		error.append(". Current values: ");
-		error.append("InvalidObjects: ").append(_invalidObjects);
-		error.append("InvalidObjectsByRole: ").append(_invalidObjectsByRole);
-		error.append("InvalidRules: ").append(_invalidRules);
-		error.append(". New values: ");
-		error.append("InvalidObjects: ").append(anInvalidObjectsList);
-		error.append("InvalidObjectsByRole: ").append(someInvalidObjectsByRole);
-		error.append("InvalidRules: ").append(invalidRules);
-		throw new IllegalStateException(error.toString());
+		_invalidRoles = invalidRoles;
 	}
 
-    /**
-	 * Removes objects whose roles were invalidated while an update process. Call this method at the
-	 * end of an update process.
-	 * 
-	 * @see #setInvalidObjects(Collection, Map, Set)
+	/**
+	 * Removes the marks set by {@link #setInvalidObjects(Collection, Map, Set)}. Call this method when
+	 * the entries of the marked roles are written.
 	 */
-    public void removeInvalidObjects() {
-		_invalidObjects = null;
-		_invalidObjectsByRole = null;
-		_invalidRules = null;
-    }
+	public void removeInvalidObjects() {
+		_invalidRoles = null;
+	}
 
+	/**
+	 * The roles whose stored entries are not up to date during an update process.
+	 *
+	 * @param objects
+	 *        The objects on which all roles are invalid.
+	 * @param objectsByRole
+	 *        The objects on which a single role is invalid.
+	 * @param rules
+	 *        The rules whose role is invalid on all objects they match.
+	 */
+	private record InvalidRoles(Collection<BoundObject> objects, Map<BoundRole, Set<BoundObject>> objectsByRole,
+			Set<RoleProvider> rules) {
 
+		boolean contains(BoundObject object, BoundRole role) {
+			if (objects.contains(object)) {
+				return true;
+			}
+			if (objectsByRole.getOrDefault(role, Collections.emptySet()).contains(object)) {
+				return true;
+			}
+			for (RoleProvider rule : rules) {
+				if (rule.getRole().equals(role) && rule.matches(object)) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+	}
+
+	/**
+	 * The algorithm updating the storage when objects change.
+	 */
+	public final ElementSecurityUpdateManager getSecurityUpdateManager() {
+		return securityUpdateManager;
+	}
 
     /**
 	 * Gets the security parents of an object.
@@ -1476,30 +1492,19 @@ public class StorageAccessManager extends ElementAccessManager {
 		}
 	}
 
-    private boolean isInvalid(BoundObject aBO, BoundRole aRole) {
-		if (_invalidObjects == null) {
-			// Check whether the update process has started.
-			return false;
-		}
-		if (_invalidObjects.contains(aBO)) {
-			return true;
-		}
-		if (_invalidObjectsByRole.getOrDefault(aRole, Collections.emptySet()).contains(aBO)) {
-			return true;
-		}
-		if (!_invalidRules.isEmpty()) {
-			if (_invalidRules.stream().anyMatch(rule -> rule.matches(aBO))) {
-				return true;
-			}
-		}
-    	return false;
-    }
+	private boolean isInvalid(BoundObject object, BoundRole role) {
+		InvalidRoles invalidRoles = _invalidRoles;
+		return invalidRoles != null && invalidRoles.contains(object, role);
+	}
 
 	/**
-	 * Return the person specific role computation (which is session local).
+	 * Return the person specific role computation.
 	 * 
-	 * If the given person is not the user currently using this session, the method will return a
-	 * new computation, which is not stored in the {@link TLContext}.
+	 * <p>
+	 * The computation for the current person is kept for the current interaction, until the next commit.
+	 * For another person, or while the current thread has uncommitted changes, the method returns a new
+	 * computation.
+	 * </p>
 	 * 
 	 * @param person
 	 *        Person to get the computation for, must not be <code>null</code>.
@@ -1508,26 +1513,13 @@ public class StorageAccessManager extends ElementAccessManager {
 	 */
 	private RoleComputation getRoleComputation(Person person) {
 		TLContext tlContext = TLContext.getContext();
-
-		if (tlContext != null) {
-			Person currentPerson = tlContext.getCurrentPersonWrapper();
-
-			if (Utils.equals(currentPerson, person)) {
-				RoleComputation roleComputation = tlContext.get(PERSON_ROLE_CACHE);
-				// The cache is stored per interaction under a person-independent property. If the
-				// current person of the interaction has changed (e.g. the person was switched on the
-				// same context), a cache built for the previous person must not be reused, otherwise
-				// it would report that person's roles.
-				if (roleComputation == null || !Utils.equals(roleComputation.getPerson(), currentPerson)) {
-					roleComputation = this.createRoleComputation(currentPerson, true);
-					tlContext.set(PERSON_ROLE_CACHE, roleComputation);
-				}
-
-				return roleComputation;
+		if (tlContext != null && Utils.equals(tlContext.getCurrentPersonWrapper(), person)) {
+			Map<Person, RoleComputation> memo = PERSON_ROLE_MEMO.current(PersistencyLayer.getKnowledgeBase());
+			if (memo != null) {
+				return memo.computeIfAbsent(person, newPerson -> createRoleComputation(newPerson, true));
 			}
 		}
-
-		return this.createRoleComputation(person, false);
+		return createRoleComputation(person, false);
 	}
 
 	/**

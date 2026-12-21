@@ -47,6 +47,7 @@ import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
+import com.top_logic.knowledge.service.migration.MigrationUtil;
 import com.top_logic.knowledge.service.migration.processors.BinaryContentMigration;
 import com.top_logic.knowledge.service.migration.processors.MoveFlexBinaryDataProcessor;
 import com.top_logic.model.migration.Util;
@@ -57,7 +58,15 @@ import com.top_logic.model.migration.data.Type;
 /**
  * {@link MigrationProcessor} moving attribute values from columns to flex attribute table.
  * 
+ * <p>
+ * A text that is too long for the regular text column of that table is stored in its column for long
+ * texts. An empty text is stored in neither of the text columns but marked as empty, as the
+ * application stores it.
+ * </p>
+ * 
+ * @see AbstractFlexDataManager#textDataType(int, int)
  * @see MakeColumnAttributeProcessor
+ * @see MigrationUtil#flexTextLimit(PooledConnection, MOStructure)
  */
 public class MakeFlexAttributeProcessor extends AbstractConfiguredInstance<MakeFlexAttributeProcessor.Config<?>>
 		implements MigrationProcessor {
@@ -212,9 +221,14 @@ public class MakeFlexAttributeProcessor extends AbstractConfiguredInstance<MakeF
 					stringValue = sourceValue;
 					break;
 				case CLOB:
-					typeValue = literal(DBType.INT, AbstractFlexDataManager.CLOB_TYPE);
-					clobValue = sourceValue;
+				case STRING: {
+					typeValue = MigrationUtil.flexTextDataType(sourceValue,
+						MigrationUtil.flexTextLimit(connection, flexTable));
+					stringValue =
+						MigrationUtil.flexTextValue(sourceValue, typeValue, AbstractFlexDataManager.STRING_TYPE);
+					clobValue = MigrationUtil.flexTextValue(sourceValue, typeValue, AbstractFlexDataManager.CLOB_TYPE);
 					break;
+				}
 				case DECIMAL:
 				case DOUBLE:
 					typeValue = literal(DBType.INT, AbstractFlexDataManager.DOUBLE_TYPE);
@@ -236,10 +250,6 @@ public class MakeFlexAttributeProcessor extends AbstractConfiguredInstance<MakeF
 				case LONG:
 					typeValue = literal(DBType.INT, AbstractFlexDataManager.LONG_TYPE);
 					longValue = sourceValue;
-					break;
-				case STRING:
-					typeValue = literal(DBType.INT, AbstractFlexDataManager.STRING_TYPE);
-					stringValue = sourceValue;
 					break;
 				case DATE:
 				case DATETIME:

@@ -511,6 +511,48 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
         throw new UnsupportedOperationException("There is no generic BitAdd fucntion for " + this.getClass().getSimpleName());
     }
 
+	/**
+	 * SQL expression computing the length of the given text expression.
+	 *
+	 * <p>
+	 * The length is the number of Java characters, i.e. the value of {@link String#length()} of the
+	 * text when it is read from the database. A character outside the Unicode basic multilingual
+	 * plane counts as two characters, trailing white space is included.
+	 * </p>
+	 *
+	 * @param expr
+	 *        The SQL expression of a text type, may be a CLOB.
+	 * @return An SQL expression that is <code>null</code>, if the given expression is
+	 *         <code>null</code>.
+	 */
+	public String fnStringLength(String expr) {
+		return "CHAR_LENGTH(" + expr + ")";
+	}
+
+	/**
+	 * SQL expression transforming a text to a value for an exact test for equality.
+	 *
+	 * <p>
+	 * The results for two texts are equal, if and only if the texts are equal according to
+	 * {@link String#equals(Object)}. In contrast, a comparison of two non-binary string columns
+	 * ignores the case, and on some databases trailing white space. Apart from the test for
+	 * equality, the type and the order of the resulting values are not specified.
+	 * </p>
+	 *
+	 * @param expr
+	 *        The SQL expression of a text type that {@link #isComparable(DBType, long, int, boolean, boolean)
+	 *        is comparable}.
+	 * @return An SQL expression that is <code>null</code>, if the given expression is
+	 *         <code>null</code>.
+	 *
+	 * @implNote By default, the text with the collation {@link CollationHint#BINARY}.
+	 */
+	public String fnExactText(String expr) {
+		StringBuilder result = new StringBuilder();
+		appendCollatedExpression(result, expr, CollationHint.BINARY);
+		return result.toString();
+	}
+
     /**
      * Return the name of the current schema for the given connection.
      * 
@@ -2942,6 +2984,21 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	}
 
 	/**
+	 * The number of characters for which a column of type {@link DBType#STRING} was declared.
+	 * 
+	 * @param reportedSize
+	 *        The size of the column reported by the meta data, see
+	 *        {@link DatabaseMetaData#getColumns(String, String, String, String)}.
+	 * @param binary
+	 *        Whether the column was declared with a binary modifier.
+	 * @return The size that was given when creating the column with
+	 *         {@link #appendDBType(Appendable, DBType, String, long, int, boolean, boolean)}.
+	 */
+	public long analyzeStringSize(long reportedSize, boolean binary) {
+		return reportedSize;
+	}
+
+	/**
 	 * Whether the given connection is still alive.
 	 * 
 	 * @param connection
@@ -2983,13 +3040,6 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
      * table).
      */
     public String fromNoTable() {
-        return "";
-    }
-
-    /**
-     * Hint appended to a table reference in a <code>SELECT</code> to read without blocking.
-     */
-    public String selectNoBlockHint() {
         return "";
     }
 

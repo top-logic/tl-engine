@@ -53,7 +53,7 @@ public class DashboardCommandModel implements CommandModel {
 
 	private final String _name;
 
-	private final ResKey _labelKey;
+	private ResKey _labelKey;
 
 	private final ThemeImage _image;
 
@@ -114,12 +114,12 @@ public class DashboardCommandModel implements CommandModel {
 	 *
 	 * @param tileId
 	 *        The id of the tile to show.
-	 * @param title
+	 * @param label
 	 *        The name of the tile, the label of the command.
 	 */
 	public static DashboardCommandModel showTileCommand(ReactDashboardControl dashboard, String tileId,
-			ResKey title) {
-		return new DashboardCommandModel(SHOW_TILE_COMMAND_PREFIX + tileId, title, null,
+			ResKey label) {
+		return new DashboardCommandModel(SHOW_TILE_COMMAND_PREFIX + tileId, label, null,
 			CommandCliques.DASHBOARD_TILES, dashboard,
 			ctx -> dashboard.showTile(tileId),
 			d -> d.isEditMode() && !d.isTileVisible(tileId));
@@ -162,6 +162,16 @@ public class DashboardCommandModel implements CommandModel {
 	@Override
 	public String getLabel() {
 		return Resources.getInstance().getString(_labelKey);
+	}
+
+	/**
+	 * Changes the {@link #getLabel() label} of this command.
+	 */
+	void setLabel(ResKey label) {
+		if (!label.equals(_labelKey)) {
+			_labelKey = label;
+			fireStateChange();
+		}
 	}
 
 	@Override

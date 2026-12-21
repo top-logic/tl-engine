@@ -3,11 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { TLChatConversation } from './chat-conversation'
-import { chatStore, readBootstrap } from './chat-store'
+import { storeOf } from '../test/chat-handles'
 import { answerCommands, resetTLBridge, setTLState, tlCommands } from '../test/tl-react-bridge'
 import { eventually } from '../test/eventually'
 import { answerFocusRequest } from '../../../com.top_logic.layout.react/react-src/bridge/focus-request'
 import { firstFocusable } from '../../../com.top_logic.layout.react/react-src/bridge/focus-trap'
+
+vi.mock('./chat-store', async (original) =>
+  (await import('../test/chat-handles')).recordHandles(await original()),
+)
 
 /**
  * A `<focus>` naming a `<chat-conversation>` puts the cursor into its composer (#30701): the bridge
@@ -35,7 +39,7 @@ function render(extra: Record<string, unknown>): void {
 /** Shows the given chat, and waits until its composer is there. */
 async function show(sessionId: string): Promise<void> {
   render({ selected: sessionId })
-  await eventually(() => expect(chatStore(chatId, readBootstrap({ chatId })).getState().sessionId).toBe(sessionId))
+  await eventually(() => expect(storeOf('c1').getState().sessionId).toBe(sessionId))
   await eventually(() => expect(field()).toBeTruthy())
 }
 

@@ -7,7 +7,9 @@ package com.top_logic.ai.chat.view;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import com.top_logic.ai.chat.api.ConversationFrames;
 import com.top_logic.ai.chat.view.ChatDockElement.Config;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayDimension;
@@ -137,6 +139,10 @@ public class ChatDockControl extends ChatControl {
 	/** The channel following whether the panel is open, {@code null} for none. */
 	private final ViewChannel _openChannel;
 
+	/** The frames that tell whether the agent works, see {@link #observedFrames()}. */
+	private static final Set<String> BUSY_FRAMES =
+		Set.of(ConversationFrames.RUN_STARTED, ConversationFrames.RUN_COMPLETED);
+
 	/**
 	 * Creates a {@link ChatDockControl}.
 	 *
@@ -194,6 +200,22 @@ public class ChatDockControl extends ChatControl {
 			putState(STATE_CONTENT,
 				ContentControls.toControl(content, contentContext.withScope(ChatDockScope.class, _scope)));
 		}
+	}
+
+	/**
+	 * The launcher shows only whether the agent works: the start and the end of a run.
+	 */
+	@Override
+	protected Set<String> observedFrames() {
+		return BUSY_FRAMES;
+	}
+
+	/**
+	 * The launcher shows no transcript; the conversation in the panel has a control of its own.
+	 */
+	@Override
+	protected boolean showsTranscript() {
+		return false;
 	}
 
 	/**

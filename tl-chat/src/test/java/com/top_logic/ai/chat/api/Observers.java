@@ -12,7 +12,7 @@ import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.basic.listener.Registration;
 
 /**
- * Lets a test handler observe the conversation of its window, as a started {@link ChatSSEHandler}
+ * Lets a test handler observe the conversation of its window, as a started {@link ConversationFrames}
  * does, and looks up the handler a window's conversation tells.
  */
 public final class Observers {

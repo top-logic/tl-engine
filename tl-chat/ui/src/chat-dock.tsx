@@ -19,6 +19,7 @@ import {
 } from 'tl-react-bridge'
 import type { BadgeJson, ResizeEdge, ResizeSize, TLCellProps } from 'tl-react-bridge'
 import { chatIdOf, readBootstrap, useChat } from './chat-store'
+import { STATE_CONVERSATION } from './conversation-frames'
 import { bundle } from './i18n'
 
 const { useCallback, useEffect, useMemo, useRef, useState } = React
@@ -250,7 +251,7 @@ export function launcherMark(
 export function TLChatDock({ controlId }: TLCellProps) {
   const state = useTLState()
   const boot = useMemo(() => readBootstrap(state), [state])
-  const { chat } = useChat(chatIdOf(state, controlId), boot)
+  const { chat } = useChat(controlId, chatIdOf(state, controlId), boot, state[STATE_CONVERSATION])
   const labels = useMemo(() => bundle(chat.language), [chat.language])
   const dock = useMemo(() => readDockState(state), [state])
   const content = state.content ?? null

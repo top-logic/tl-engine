@@ -3,7 +3,6 @@ import {
   chatIdOf,
   chatStore,
   eventBelongsToChat,
-  liveChatCount,
   readBootstrap,
   type ChatBootstrap,
 } from './chat-store'
@@ -45,7 +44,6 @@ import {
   FIELD_STATUS,
   FIELD_TEXT,
   FIELD_TITLE,
-  FRAME_PROMPT_IMPROVED,
   FRAME_RUN_WAITING,
   RefusedError,
   STATE_DRAFT_ATTACHMENTS,
@@ -56,16 +54,12 @@ import {
   STATUS_REJECTED,
   STATUS_STARTED,
 } from './api'
-import {
-  ARG_STREAM,
-  CMD_ATTACH_STREAM,
-  CMD_REFRESH_RUN_STATE,
-  FIELD_ATTACHED,
-  type ChatCommand,
-} from './chat-stream'
+import type { ChatCommand } from './api'
+import { STATE_CONVERSATION, STATE_PROMPT_IMPROVED } from './conversation-frames'
 import {
   emitPatch,
   isSubscribed,
+  onSubscribe,
   resetTLBridge,
   setPageLeaving,
   tlUpload,
@@ -92,7 +86,10 @@ const DATA_URL = '/react-api/data?controlId=c1&windowName=w1'
 /** What the URL of a chat's transcript holds: its data key, `session/<id>`. */
 const SESSION_DATA = 'key=session%2F'
 
-/** Every stream the store attached, in the order it attached them. */
+/** What the URL of a chat's run state holds: its data key, `run-state/<id>`. */
+const RUN_STATE_DATA = 'key=run-state%2F'
+
+/** The control of every store that listens to its patches, in the order they started listening. */
 let streams: FakeStream[] = []
 
 
@@ -130,12 +127,13 @@ let commands: { conversation: string; name: string; args: Record<string, unknown
 let improveAnswer: CommandResponse | undefined | null = null
 
 /**
- * What the server's `run_state` frame says on `refreshRunState`; `null` sends none, which is what
- * a conversation with nothing to recover sends in effect.
+ * What the server answers as the run state of a chat (the answer to an open, the data route
+ * `run-state/<id>`); `null` answers none, which is what a conversation with nothing to recover
+ * answers in effect.
  */
 let runStateFrame: (() => Record<string, unknown>) | null = null
 
-/** Held to make the `run_state` frame arrive late, so another frame can arrive before it. */
+/** Held to make the run state of the data route arrive late, so a frame can arrive before it. */
 let runStateGate: Promise<void> = Promise.resolve()
 
 /** Whether an open is refused, as the server refuses a chat of another account. */
@@ -144,27 +142,13 @@ let refuseOpen = false
 /** The chats the store deleted, in order. */
 let deleted: string[] = []
 
-/** Decides whether an attach is refused, answered like a failed command; none is by default. */
-let refuseAttach: (() => boolean) | null = null
-
 /**
- * The command function of a chat element of the given conversation: answers the stream commands as
- * the server's `ChatControl` does, and every other command with success.
+ * The command function of a chat element of the given conversation: answers the commands as the
+ * server's `ChatControl` does, and every other command with success.
  */
 function control(conversation = 'chat'): ChatCommand {
   return async (name: string, args?: Record<string, unknown>): Promise<CommandResponse | undefined> => {
     commands.push({ conversation, name, args: { ...(args ?? {}) } })
-    if (name === CMD_ATTACH_STREAM) {
-      if (refuseAttach?.()) return undefined
-      new FakeStream(String(args?.[ARG_STREAM]), conversation)
-      return { success: true, [FIELD_ATTACHED]: true }
-    }
-    if (name === CMD_REFRESH_RUN_STATE) {
-      await runStateGate
-      const frame = runStateFrame?.()
-      const stream = streams.filter((item) => item.conversation === conversation && !item.closed).pop()
-      if (frame) stream?.emit('run_state', frame)
-    }
     if (name === CMD_SELECT_SESSION) {
       const frame = runStateFrame?.()
       return { success: true, [FIELD_OPENED]: !refuseOpen, ...(frame ? { [FIELD_RUN_STATE]: frame } : {}) }
@@ -206,29 +190,58 @@ function control(conversation = 'chat'): ChatCommand {
 }
 
 /**
- * One stream the store attached: the conversation whose control it attached through, and the
- * patches the window's event stream delivers to the listener id the attach named - the server's
- * `ChatSSEHandler` on the other end.
+ * The patches of one chat control a store listens to - the server's `ChatControl` on the other end,
+ * which delivers what the runs of its conversation do as numbered batches of frames.
  */
 class FakeStream {
+  /** The control the store listens to. */
   readonly conversation: string
 
-  private readonly listenerId: string
+  /** The number of the last batch delivered. */
+  private seq = 0
 
-  constructor(token: string, conversation: string) {
-    this.conversation = conversation
-    this.listenerId = 'tl-chat-stream:' + token
+  constructor(controlId: string) {
+    this.conversation = controlId
     streams.push(this)
   }
 
   /** Whether the store stopped listening. */
   get closed(): boolean {
-    return !isSubscribed(this.listenerId)
+    return !isSubscribed(this.conversation)
   }
 
   /** Delivers one frame, as the server's flush would. */
   emit(name: string, data: unknown = {}): void {
-    emitPatch(this.listenerId, { frames: [{ event: name, data }] })
+    this.seq += 1
+    emitPatch(this.conversation, { frames: { seq: this.seq, frames: [{ event: name, data }] } })
+  }
+
+  /** Delivers the given frames in one batch. */
+  emitBatch(frames: { event: string; data?: unknown }[]): void {
+    this.seq += 1
+    emitPatch(this.conversation, {
+      frames: { seq: this.seq, frames: frames.map((frame) => ({ event: frame.event, data: frame.data ?? {} })) },
+    })
+  }
+
+  /** Counts a batch the store does not get, as one that went by while it could not listen. */
+  skip(): void {
+    this.seq += 1
+  }
+
+  /** The number of the last batch delivered. */
+  get lastSeq(): number {
+    return this.seq
+  }
+
+  /** Delivers a full state of the control with the given snapshot of the conversation. */
+  snapshot(conversation: Record<string, unknown>): void {
+    emitPatch(this.conversation, { [STATE_CONVERSATION]: conversation })
+  }
+
+  /** Delivers the result of a prompt improvement as transient state of the control. */
+  improved(result: Record<string, unknown>): void {
+    emitPatch(this.conversation, { [STATE_PROMPT_IMPROVED]: result })
   }
 }
 
@@ -261,7 +274,6 @@ beforeEach(() => {
   improveAnswer = null
   runStateFrame = null
   runStateGate = Promise.resolve()
-  refuseAttach = null
   refuseOpen = false
   deleted = []
   const globals = globalThis as unknown as Record<string, unknown>
@@ -271,8 +283,14 @@ beforeEach(() => {
     clearTimeout: (id: number) => clearTimeout(id),
   }
   resetTLBridge()
+  onSubscribe((controlId) => new FakeStream(controlId))
   globals.fetch = vi.fn(async (url: string) => {
     requested.push(url)
+    // The run state of the chat on screen.
+    if (url.includes(RUN_STATE_DATA)) {
+      await runStateGate
+      return { ok: true, status: 200, json: async () => runStateFrame?.() ?? {} }
+    }
     // The transcript of a chat the store opened.
     if (url.includes(SESSION_DATA)) {
       return { ok: true, status: 200, json: async () => ({ id: 's1', turnsJson: '' }) }
@@ -282,15 +300,34 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  expect(liveChatCount()).toBe(0)
+  expect(streams.filter((stream) => !stream.closed)).toEqual([])
 })
 
-describe('the connections a chat holds', () => {
+/** A recorded turn of a transcript as the server serialises it: the user's text and the answer. */
+function recordedTurn(id: string, turnNumber: number, question: string, answer: string): Record<string, unknown> {
+  return {
+    id,
+    turnNumber,
+    timestamp: 1000,
+    userParts: [{ id: `${id}-u`, type: 'text', timestamp: 1000, textData: { text: question } }],
+    assistantParts: [{ id: `${id}-a`, type: 'text', timestamp: 1100, textData: { text: answer } }],
+  }
+}
+
+/** The texts of the user's messages and the answers a store shows, in order. */
+function texts(store: ReturnType<typeof chatStore>): string[] {
+  return store
+    .getState()
+    .messages.filter((message) => message.type === 'user' || message.type === 'assistant_text')
+    .map((message) => String((message as { text?: string }).text))
+}
+
+describe('the frames of a store', () => {
   afterEach(() => {
     delete (globalThis as unknown as Record<string, unknown>).EventSource
   })
 
-  it('opens none of its own: its frames come on the event stream the window already holds', async () => {
+  it('opens no connection of its own: its frames are patches of its control on the window stream', async () => {
     // A browser opens at most six connections to one server over HTTP/1.1, for all its tabs, and
     // the window's own stream holds one per page. A chat stream of its own made it two per page:
     // three tabs held all six, and no click of any tab reached the server any more (#867).
@@ -308,130 +345,15 @@ describe('the connections a chat holds', () => {
     await settle()
 
     expect(opened).toEqual([])
-    expect(requested.filter((url) => url.includes('/chat/events'))).toEqual([])
-    expect(streams).toHaveLength(1)
+    expect(commands).toEqual([])
+    expect(streams.map((stream) => stream.conversation)).toEqual(['alpha'])
     streams[0].emit('run_started', { runId: 'r1' })
     expect(store.getState().busy).toBe(true)
 
     release()
   })
-})
 
-describe('one store per chat id', () => {
-  it('gives two elements on one id the same store and one stream', async () => {
-    const first = chatStore('alpha', BOOT)
-    const releaseFirst = first.subscribe(() => undefined, control(), DATA_URL)
-    const second = chatStore('alpha', BOOT)
-    expect(second).toBe(first)
-
-    const releaseSecond = second.subscribe(() => undefined, control(), DATA_URL)
-    first.attach(BOOT)
-    second.attach(BOOT)
-    await settle()
-
-    expect(streams).toHaveLength(1)
-    expect(liveChatCount()).toBe(1)
-
-    releaseFirst()
-    releaseSecond()
-  })
-
-  it('does not register a store that was never subscribed', () => {
-    chatStore('ghost', BOOT)
-    expect(liveChatCount()).toBe(0)
-  })
-
-  it('gives two ids two stores and two streams', async () => {
-    const alpha = chatStore('alpha', BOOT)
-    const beta = chatStore('beta', BOOT)
-    expect(beta).not.toBe(alpha)
-
-    const releaseAlpha = alpha.subscribe(() => undefined, control(), DATA_URL)
-    const releaseBeta = beta.subscribe(() => undefined, control(), DATA_URL)
-    alpha.attach(BOOT)
-    beta.attach(BOOT)
-    await settle()
-
-    expect(streams).toHaveLength(2)
-    expect(liveChatCount()).toBe(2)
-
-    releaseAlpha()
-    releaseBeta()
-  })
-
-  it('closes the stream when the last element leaves, and not before', async () => {
-    const store = chatStore('alpha', BOOT)
-    const releaseFirst = store.subscribe(() => undefined, control(), DATA_URL)
-    const releaseSecond = store.subscribe(() => undefined, control(), DATA_URL)
-    store.attach(BOOT)
-    await settle()
-    expect(streams).toHaveLength(1)
-
-    releaseFirst()
-    expect(streams[0].closed).toBe(false)
-
-    releaseSecond()
-    expect(streams[0].closed).toBe(true)
-    expect(liveChatCount()).toBe(0)
-  })
-
-  /**
-   * The elements of one chat are all built in the same commit, before any of them subscribes. The
-   * second one must get the store the first one built - otherwise a `<chat-dock/>` beside a
-   * `<chat-conversation/>` on one `chat-id` keeps a store of its own, and the two show different
-   * conversations with a stream each.
-   */
-  it('gives two elements built before either subscribes the same store', async () => {
-    const conversation = chatStore('alpha', BOOT)
-    const dock = chatStore('alpha', BOOT)
-    expect(dock).toBe(conversation)
-
-    const releaseConversation = conversation.subscribe(() => undefined, control(), DATA_URL)
-    const releaseDock = dock.subscribe(() => undefined, control(), DATA_URL)
-    conversation.attach(BOOT)
-    await settle()
-
-    expect(streams).toHaveLength(1)
-    expect(liveChatCount()).toBe(1)
-
-    releaseConversation()
-    releaseDock()
-  })
-
-  /**
-   * The reason a chat with no `chat-id` keys its store by the control id rather than by a fixed
-   * name.
-   *
-   * One window can show two conversations. Two elements that fell back to one key would answer each
-   * other's questions into one transcript - silently, and only for the host that has two.
-   */
-  it('gives two conversations in one window two transcripts', async () => {
-    const left = chatIdOf({}, 'chat-left')
-    const right = chatIdOf({}, 'chat-right')
-    expect(left).not.toBe(right)
-    expect([left, right]).not.toContain('default')
-
-    const leftStore = chatStore(left, BOOT)
-    const rightStore = chatStore(right, BOOT)
-    const releaseLeft = leftStore.subscribe(() => undefined, control(), DATA_URL)
-    const releaseRight = rightStore.subscribe(() => undefined, control(), DATA_URL)
-
-    leftStore.actions.dispatch({ type: 'ADD_USER', id: 'u1', text: 'links' })
-    rightStore.actions.dispatch({ type: 'ADD_USER', id: 'u2', text: 'rechts' })
-
-    expect(leftStore.getState().messages.map((m) => m.id)).toEqual(['u1'])
-    expect(rightStore.getState().messages.map((m) => m.id)).toEqual(['u2'])
-
-    await settle()
-    releaseLeft()
-    releaseRight()
-  })
-
-  /**
-   * React remounts an effect on the same component in development, so the instance a released store
-   * left behind can be handed a new subscriber. It has to come back, stream and all.
-   */
-  it('reconnects when the same store is subscribed again', async () => {
+  it('listens to its control while an element holds it, and again when it comes back', async () => {
     const store = chatStore('alpha', BOOT)
     const first = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
@@ -441,6 +363,7 @@ describe('one store per chat id', () => {
     first()
     expect(streams[0].closed).toBe(true)
 
+    // React remounts an effect on the same component in development: the instance comes back.
     const second = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
     await settle()
@@ -451,6 +374,127 @@ describe('one store per chat id', () => {
     expect(streams[1].closed).toBe(true)
   })
 
+  it('gives two elements of one conversation a store each, fed by its own control', async () => {
+    const page = chatStore('page', BOOT, 'chat')
+    const dock = chatStore('dock', BOOT, 'chat')
+    expect(dock).not.toBe(page)
+    const releasePage = page.subscribe(() => undefined, control('page'), DATA_URL)
+    const releaseDock = dock.subscribe(() => undefined, control('dock'), DATA_URL)
+    page.attach(BOOT)
+    dock.attach(BOOT)
+    await settle()
+
+    expect(streams.map((stream) => stream.conversation).sort()).toEqual(['dock', 'page'])
+    streams.find((stream) => stream.conversation === 'dock')!.emit('run_started', { runId: 'r1' })
+    expect(dock.getState().busy).toBe(true)
+    expect(page.getState().busy).toBe(false)
+
+    releasePage()
+    releaseDock()
+  })
+
+  it('applies every frame of a batch, as one message of the window stream may bring several', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    streams[0].emitBatch([
+      { event: 'run_started', data: { runId: 'r1' } },
+      { event: 'turn_started', data: { runId: 'r1' } },
+      { event: 'text_delta', data: { runId: 'r1', text: 'Guten ' } },
+      { event: 'text_delta', data: { runId: 'r1', text: 'Tag.' } },
+    ])
+    expect(store.getState().messages[store.getState().messages.length - 1]).toMatchObject({ type: 'assistant_text', text: 'Guten Tag.' })
+
+    release()
+  })
+
+  it('drops a batch it holds already, and reads the conversation again after one it missed', async () => {
+    runStateFrame = () => ({ sessionId: 's1', processing: true, tasksJson: '' })
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    streams[0].snapshot({ sessionId: 's1', seq: 0, transcript: { id: 's1', turnsJson: '' } })
+    expect(store.getState().sessionId).toBe('s1')
+    await settle()
+    requested = []
+
+    streams[0].emit('run_started', { runId: 'r1', sessionId: 's1' })
+    expect(store.getState().busy).toBe(true)
+
+    // The same batch again - in the snapshot of a full state that followed it, say - changes nothing.
+    emitPatch('alpha', { frames: { seq: 1, frames: [{ event: 'run_completed', data: { sessionId: 's1' } }] } })
+    expect(store.getState().busy).toBe(true)
+    expect(requested).toEqual([])
+
+    // A batch that went by unheard: the store reads transcript and run state instead of guessing.
+    streams[0].skip()
+    streams[0].emit('text_delta', { runId: 'r1', text: 'verloren' })
+    await settle()
+    expect(requested.filter((url) => url.includes(SESSION_DATA))).toHaveLength(1)
+    expect(requested.filter((url) => url.includes(RUN_STATE_DATA))).toHaveLength(1)
+    expect(texts(store)).not.toContain('verloren')
+
+    // And goes on from the batch it took that news from.
+    streams[0].emit('run_completed', { sessionId: 's1' })
+    expect(store.getState().busy).toBe(false)
+
+    release()
+  })
+
+  it('shows the conversation of the first snapshot, and of a later one only when it is newer', async () => {
+    const store = chatStore('alpha', BOOT, 'alpha', {
+      sessionId: 's1',
+      seq: 3,
+      transcript: { id: 's1', turnsJson: JSON.stringify([recordedTurn('t1', 1, 'Frage', 'Antwort')]) },
+    })
+    expect(store.getState().sessionId).toBe('s1')
+    expect(texts(store)).toEqual(['Frage', 'Antwort'])
+
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    // A full state taken before the batch the store applied shows what the store has already.
+    emitPatch('alpha', { frames: { seq: 4, frames: [{ event: 'run_started', data: { runId: 'r2', sessionId: 's1' } }] } })
+    streams[0].snapshot({
+      sessionId: 's1',
+      seq: 4,
+      transcript: { id: 's1', turnsJson: JSON.stringify([recordedTurn('t1', 1, 'Frage', 'Veraltet')]) },
+    })
+    expect(texts(store)).not.toContain('Veraltet')
+
+    // One taken after batches the store did not get - after a reconnect - is the conversation now.
+    streams[0].snapshot({
+      sessionId: 's1',
+      seq: 9,
+      transcript: {
+        id: 's1',
+        turnsJson: JSON.stringify([recordedTurn('t1', 1, 'Frage', 'Antwort'), recordedTurn('t2', 2, 'Noch eine', 'Neu')]),
+      },
+    })
+    expect(texts(store)).toEqual(['Frage', 'Antwort', 'Noch eine', 'Neu'])
+
+    // And the batches go on from there.
+    emitPatch('alpha', { frames: { seq: 10, frames: [{ event: 'run_completed', data: { sessionId: 's1' } }] } })
+    expect(store.getState().busy).toBe(false)
+    expect(requested.filter((url) => url.includes(SESSION_DATA))).toEqual([])
+
+    release()
+  })
+
+  it('follows the run of a snapshot without a transcript, as the dock launcher does', async () => {
+    const store = chatStore('dock', BOOT, 'chat', {
+      sessionId: 's1',
+      seq: 0,
+      runState: { sessionId: 's1', processing: true, tasksJson: '' },
+    })
+    expect(store.getState().sessionId).toBe('s1')
+    expect(store.getState().busy).toBe(true)
+  })
+
   /** A configured `chat-id` is what later elements use to find each other. */
   it('prefers a configured chat id over the control id', () => {
     expect(chatIdOf({ chatId: 'beratung' }, 'control-7')).toBe('beratung')
@@ -458,25 +502,25 @@ describe('one store per chat id', () => {
     expect(chatIdOf({}, 'control-7')).toBe('control-7')
   })
 
-  /**
-   * Every chat element calls {@code useChat(chatId, boot)}. Two subscribers on one id are two
-   * elements on one conversation: one stream, one session list.
-   */
-  it('two elements on one chat-id see the same session list', async () => {
-    const sessions = chatStore('main', BOOT)
-    const releaseSessions = sessions.subscribe(() => undefined, control(), DATA_URL)
-    const app = chatStore('main', BOOT)
-    expect(app).toBe(sessions)
+  it('counts the conversations of a chat outside a dock for every store of that chat', async () => {
+    const page = chatStore('page', BOOT, 'chat')
+    const dock = chatStore('dock', BOOT, 'chat')
+    const other = chatStore('other', BOOT, 'beratung')
+    const releasePage = page.subscribe(() => undefined, control('page'), DATA_URL)
+    const releaseDock = dock.subscribe(() => undefined, control('dock'), DATA_URL)
+    const releaseOther = other.subscribe(() => undefined, control('other'), DATA_URL)
 
-    const releaseApp = app.subscribe(() => undefined, control(), DATA_URL)
-    sessions.attach(BOOT)
+    const unregister = page.actions.registerConversation(false)
+    expect(dock.getState().conversationsOutsideDock).toBe(1)
+    expect(other.getState().conversationsOutsideDock).toBe(0)
+
+    unregister()
+    expect(dock.getState().conversationsOutsideDock).toBe(0)
+
     await settle()
-
-    expect(app.getState().sessions).toBe(sessions.getState().sessions)
-    expect(streams).toHaveLength(1)
-
-    releaseSessions()
-    releaseApp()
+    releasePage()
+    releaseDock()
+    releaseOther()
   })
 })
 
@@ -1277,7 +1321,6 @@ describe('the stream', () => {
 
     stream.emit('run_started', { runId: 'r1' })
     expect(store.getState().busy).toBe(true)
-    expect(store.getState().connection).toBe('live')
 
     stream.emit('turn_started', {})
     stream.emit('text_delta', { text: 'Teil eins' })
@@ -1530,7 +1573,6 @@ describe('the stream', () => {
     store.attach(BOOT)
     await vi.waitFor(() => {
       expect(streams.length).toBe(1)
-      expect(store.getState().connection).toBe('live')
     })
     const stream = streams[0]
     const usage = { inputTokens: 109, outputTokens: 9, thinkingTokens: 3, cacheReadTokens: 200, cacheWriteTokens: 65 }
@@ -1947,7 +1989,7 @@ describe('recovering a run on boot', () => {
 
     await store.actions.selectSession('s1')
 
-    expect(commands.map((command) => command.name)).toEqual([CMD_ATTACH_STREAM, CMD_SELECT_SESSION])
+    expect(commands.map((command) => command.name)).toEqual([CMD_SELECT_SESSION])
     expect(requested.filter((url) => /\/chat\/(updates|interactions|subagents)\b/.test(url))).toEqual([])
 
     release()
@@ -2038,7 +2080,7 @@ describe('recovering a run on boot', () => {
    * The subagent panel asks for the run state again when it opens: the live `subagent_*` frames keep
    * the statuses current, but not what the subagents cost or the budget they spend from.
    */
-  it('refreshes the subagents through the run state on the stream', async () => {
+  it('refreshes the subagents through the run state of the data route', async () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
@@ -2048,11 +2090,8 @@ describe('recovering a run on boot', () => {
 
     await store.actions.refreshSubagents()
 
-    expect(commands.map((command) => command.name)).toEqual([
-      CMD_ATTACH_STREAM,
-      CMD_SELECT_SESSION,
-      CMD_REFRESH_RUN_STATE,
-    ])
+    expect(commands.map((command) => command.name)).toEqual([CMD_SELECT_SESSION])
+    expect(requested.filter((url) => url.includes(RUN_STATE_DATA))).toHaveLength(1)
     expect(store.getState().subagents).toMatchObject([{ subagentId: 'sa-9', cost: 0.25 }])
 
     release()
@@ -2908,11 +2947,11 @@ describe('stopping a run', () => {
 })
 
 /**
- * Improving a prompt: the command answers at once, and the result comes as a frame on the stream
- * (`prompt_improved`), so the window's other commands do not wait for the model.
+ * Improving a prompt: the command answers at once, and the result comes as transient state of the
+ * control (`promptImproved`), so the window's other commands do not wait for the model.
  */
 describe('improving a prompt', () => {
-  it('settles with the result the stream brings for its request', async () => {
+  it('settles with the result its control states for its request', async () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
@@ -2924,8 +2963,8 @@ describe('improving a prompt', () => {
     expect(started.map((item) => item.args)).toEqual([{ [ARG_DRAFT]: 'bericht kurz', [ARG_REQUEST_ID]: 'r1' }])
 
     // The result of another request is not this one's.
-    streams[0].emit(FRAME_PROMPT_IMPROVED, { requestId: 'r0', status: 'completed', improvedText: 'Falsch.' })
-    streams[0].emit(FRAME_PROMPT_IMPROVED, {
+    streams[0].improved({ requestId: 'r0', status: 'completed', improvedText: 'Falsch.' })
+    streams[0].improved({
       requestId: 'r1',
       status: 'completed',
       improvedText: 'Fasse den Bericht kurz zusammen.',
@@ -2954,8 +2993,8 @@ describe('improving a prompt', () => {
     expect(commands.filter((item) => item.name === CMD_CANCEL_PROMPT_IMPROVEMENT).map((item) => item.args)).toEqual([
       { [ARG_REQUEST_ID]: 'r2' },
     ])
-    // A late frame of the cancelled request changes nothing.
-    streams[0].emit(FRAME_PROMPT_IMPROVED, { requestId: 'r2', status: 'cancelled' })
+    // A late result of the cancelled request changes nothing.
+    streams[0].improved({ requestId: 'r2', status: 'cancelled' })
     release()
   })
 
@@ -3805,42 +3844,6 @@ describe('a window the server no longer knows', () => {
     release()
   })
 
-  /**
-   * The bridge answers a command of a window the server no longer knows by loading the page again;
-   * an attach the page is leaving over is not asked for again.
-   */
-  it('stops asking for a stream once the page is being left', async () => {
-    refuseAttach = () => {
-      setPageLeaving(true)
-      return true
-    }
-    const store = chatStore('alpha', BOOT)
-    const release = store.subscribe(() => undefined, control(), DATA_URL)
-    store.attach(BOOT)
-    await settle()
-    await new Promise((resolve) => setTimeout(resolve, 1_200))
-
-    expect(commands.filter((command) => command.name === CMD_ATTACH_STREAM)).toHaveLength(1)
-    expect(streams).toHaveLength(0)
-
-    release()
-  })
-
-  it('asks again for a stream the server failed to start for any other reason', async () => {
-    let failures = 1
-    refuseAttach = () => failures-- > 0
-    const store = chatStore('alpha', BOOT)
-    const release = store.subscribe(() => undefined, control(), DATA_URL)
-    store.attach(BOOT)
-    await settle()
-    await new Promise((resolve) => setTimeout(resolve, 1_200))
-
-    expect(commands.filter((command) => command.name === CMD_ATTACH_STREAM)).toHaveLength(2)
-    expect(streams).toHaveLength(1)
-    expect(streams[0].closed).toBe(false)
-
-    release()
-  })
 })
 
 /**

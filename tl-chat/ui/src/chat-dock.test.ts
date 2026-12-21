@@ -46,10 +46,8 @@ function render(state: Record<string, unknown>): string {
 }
 
 /**
- * Seeds the store the dock will join, so a render sees a conversation that has something to report.
- *
- * `useChat` hands out the store that already exists for a `chat-id`, and a static render reads its
- * snapshot, so driving the store here is how a render test reaches state no control state carries.
+ * A store of another element of the given chat - the page's conversation, say -, through which a
+ * test tells what that element does.
  */
 function seedChat(chatId: string, boot: Partial<ChatBootstrap> = {}) {
   const store = chatStore(chatId, {

@@ -118,8 +118,8 @@ public class TestConversationRuntime extends BasicTestCase {
 	}
 
 	/**
-	 * Of several chat UIs of one window the newest is told, an inactive one none; what a run asks
-	 * goes only to the windows of the given account.
+	 * Every active chat UI of a window is told, an inactive one none; what a run asks goes only to
+	 * the windows of the given account.
 	 */
 	public void testWhoIsTold() {
 		TaskProgressTracker windowA = window(owner, _chatA);
@@ -133,8 +133,8 @@ public class TestConversationRuntime extends BasicTestCase {
 		Registration r2 = runtime.addHandler(newer);
 		Registration r3 = runtime.addHandler(inactive);
 		try {
-			assertEquals(List.of(newer), runtime.handlers());
-			assertEquals(List.of(newer), runtime.handlersOf(owner));
+			assertEquals(List.of(earlier, newer), runtime.handlers());
+			assertEquals(List.of(earlier, newer), runtime.handlersOf(owner));
 			assertEquals(List.of(), runtime.handlersOf(other));
 			assertTrue(runtime.isShownTo(owner));
 			assertFalse(runtime.isShownTo(other));

@@ -33,7 +33,6 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
@@ -43,18 +42,18 @@ import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.util.Resources;
 
 /**
- * Drives {@link ChatSSEHandler} over its real delivery path - observe, resolve through
- * {@link com.top_logic.ai.chat.layout.ConversationRuntime}, buffer, flush, write - and asserts the
- * frames that reach the window's event stream.
+ * Drives {@link ConversationFrames} over its real delivery path - observe, resolve through
+ * {@link com.top_logic.ai.chat.layout.ConversationRuntime}, buffer, flush, hand to the sink - and
+ * asserts the frames that reach the sink.
  *
  * <p>
- * Only the last step is stubbed: the handler runs with its real scheduled flush task and a real
- * window, and each patch it would put on the window's queue is written into a {@link StringWriter}
- * instead, one {@code event: <name>} line per frame followed by the patch. The browser must keep
- * seeing the same frames, produced by the same lookup, in the same order.
+ * Only the sink is a stand-in for the chat control: the encoder runs with its real scheduled flush
+ * task, and each batch it delivers is written into a {@link StringWriter}, one
+ * {@code event: <name>} line per frame followed by the batch. The browser must keep seeing the same
+ * frames, produced by the same lookup, in the same order.
  * </p>
  */
-public class TestChatSSEDelivery extends TestCase {
+public class TestConversationFramesDelivery extends TestCase {
 
 	/** Generous enough for the handler's 50ms flush cycle on a loaded machine. */
 	private static final long FLUSH_TIMEOUT_MS = 5000;
@@ -66,46 +65,43 @@ public class TestChatSSEDelivery extends TestCase {
 	/** The patches the handler delivered, in their order. */
 	private final List<String> _patches = new ArrayList<>();
 
-	private ChatSSEHandler _handler;
-
-	private ReactWindowRegistry _registry;
+	private ConversationFrames _handler;
 
 	@Override
 	protected void setUp() {
 		_tracker = new TaskProgressTracker();
 		_wire = new StringWriter();
-		_registry = new ReactWindowRegistry("test-session");
-		_handler = newHandler(_tracker, "t1", Locale.ENGLISH);
+		_handler = newHandler(_tracker, Locale.ENGLISH);
 		_handler.start();
 	}
 
-	/** A handler of window {@code w1} that writes its patches into {@link #_patches} and {@link #_wire}. */
-	private ChatSSEHandler newHandler(TaskProgressTracker tracker, String token, Locale locale) {
-		return new ChatSSEHandler(tracker, null, _registry, "w1", _registry.getOrCreateQueue("w1"), token, locale) {
-			@Override
-			void deliver(String patch) {
-				synchronized (_patches) {
-					_patches.add(patch);
-				}
+	/** An encoder that writes its batches into {@link #_patches} and {@link #_wire}. */
+	private ConversationFrames newHandler(TaskProgressTracker tracker, Locale locale) {
+		return new ConversationFrames(tracker, null, locale, null, frames -> {
+			String patch = "{\"frames\":[" + String.join(",", frames) + "]}";
+			synchronized (_patches) {
+				_patches.add(patch);
+			}
+			synchronized (_wire) {
 				_wire.write(render(patch));
 			}
-		};
+			return true;
+		});
 	}
 
 	@Override
 	protected void tearDown() {
 		_handler.stop();
-		Observers.unregister(_handler);
 	}
 
 	/**
-	 * A started handler is the one {@link ChatProcessor} resolves for its tracker, and the events
+	 * A started encoder is the one {@link ChatProcessor} resolves for its tracker, and the events
 	 * routed to it that way - streaming text, a tool call, an approval, the run lifecycle - reach
-	 * the wire as the same SSE frames as before the seam was extracted.
+	 * the wire as frames, in their order.
 	 */
 	public void testAgentEventsReachTheWire() throws InterruptedException {
 		ChatEventHandler resolved = Observers.find(_tracker);
-		assertSame("ChatProcessor must resolve the started SSE handler for its tracker.",
+		assertSame("ChatProcessor must resolve the started encoder for its tracker.",
 			_handler, resolved);
 
 		for (AgentEvent event : List.of(
@@ -200,7 +196,7 @@ public class TestChatSSEDelivery extends TestCase {
 		AgentEvent.ProviderError error = new AgentEvent.ProviderError("run1", 1, Instant.now(),
 			ProviderException.Kind.NO_CREDENTIALS.name(), "logged text", reason);
 		ChatEventHandler resolved = Observers.find(_tracker);
-		ThreadContext.inSystemContext(TestChatSSEDelivery.class, () -> {
+		ThreadContext.inSystemContext(TestConversationFramesDelivery.class, () -> {
 			ThreadContextManager.getSubSession().setCurrentLocale(Locale.GERMAN);
 			resolved.onEvent(error);
 		});
@@ -214,7 +210,7 @@ public class TestChatSSEDelivery extends TestCase {
 
 	/**
 	 * A sign-in card reaches the wire with the names of the agent and the service in the language of
-	 * the window the stream was opened for, although the frame is written by a worker without a
+	 * the window the encoder was started for, although the frame is written by a worker without a
 	 * session.
 	 */
 	@SuppressWarnings("unchecked")
@@ -235,7 +231,7 @@ public class TestChatSSEDelivery extends TestCase {
 		ChatProcessor.AIProcessingState run = new ChatProcessor.AIProcessingState();
 		run.setUserInteractionStore(store);
 		tracker.addProcessingState("run1", run);
-		ChatSSEHandler window = newHandler(tracker, "t2", Locale.GERMAN);
+		ConversationFrames window = newHandler(tracker, Locale.GERMAN);
 		window.start();
 		try {
 			store.createSignInRequest(
@@ -296,7 +292,7 @@ public class TestChatSSEDelivery extends TestCase {
 	/** Suite providing the resources the message of a provider error is resolved with. */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestChatSSEDelivery.class, ResourcesModule.Module.INSTANCE, ThreadContextManager.Module.INSTANCE, ChatThreads.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestConversationFramesDelivery.class, ResourcesModule.Module.INSTANCE, ThreadContextManager.Module.INSTANCE, ChatThreads.Module.INSTANCE));
 	}
 
 	/** One {@code event: <name>} line per frame of the patch, then the patch itself. */
@@ -330,7 +326,7 @@ public class TestChatSSEDelivery extends TestCase {
 		int position = 0;
 		for (String frame : frames) {
 			int found = wire.indexOf(frame, position);
-			assertTrue("Missing SSE frame '" + frame + "' (in order) on the wire:\n" + wire,
+			assertTrue("Missing frame '" + frame + "' (in order) on the wire:\n" + wire,
 				found >= 0);
 			position = found + frame.length();
 		}

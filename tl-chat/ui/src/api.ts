@@ -1,5 +1,4 @@
-import type { CommandResponse } from 'tl-react-bridge'
-import type { ChatCommand } from './chat-stream'
+import type { CommandOptions, CommandResponse } from 'tl-react-bridge'
 import type { ConversationFeatures } from './features'
 import { argsSummary } from './plain-text'
 import { hasTokens, keepLast, MAX_CHILD_STEPS, subagentStatus } from './types'
@@ -22,6 +21,15 @@ import type {
   ToolCallStatus,
   WokenSubagent,
 } from './types'
+
+/**
+ * A command sent to the chat control of the element a store belongs to (`useTLCommand`).
+ */
+export type ChatCommand = (
+  command: string,
+  args?: Record<string, unknown>,
+  options?: CommandOptions,
+) => Promise<CommandResponse | undefined>
 
 /**
  * A command that did not do what was asked, naming the chat it nevertheless leaves open.
@@ -134,6 +142,9 @@ export const FIELD_DELETED = 'deleted'
 
 /** First part of the data key of a chat's transcript. Must match `ChatControl#DATA_SESSION`. */
 export const DATA_SESSION = 'session'
+
+/** First part of the data key of the run state of a chat. Must match `ChatControl#DATA_RUN_STATE`. */
+export const DATA_RUN_STATE = 'run-state'
 
 /** First part of the data key of a subagent's transcript. Must match `ChatControl#DATA_SUBAGENT`. */
 export const DATA_SUBAGENT = 'subagent'
@@ -269,6 +280,14 @@ export interface SessionDetail {
 /** Reads an opened chat as the window shows it ({@link openSession} first). */
 export async function loadSession(dataUrl: string, id: string): Promise<SessionDetail> {
   return readData<SessionDetail>(dataUrl, dataKey(DATA_SESSION, id))
+}
+
+/**
+ * Reads the run state of the chat the window shows, with the costs of its subagents, which their
+ * frames do not carry.
+ */
+export async function loadRunState(dataUrl: string, id: string): Promise<RunState> {
+  return readRunState(await readData<unknown>(dataUrl, dataKey(DATA_RUN_STATE, id)))
 }
 
 /**
@@ -632,7 +651,7 @@ export interface RunState {
 
 /**
  * Name of the frame that says where a send's run waits for a free worker, or that it no longer
- * does. Must match `ChatSSEHandler#RUN_WAITING`.
+ * does. Must match `ConversationFrames#RUN_WAITING`.
  */
 export const FRAME_RUN_WAITING = 'run_waiting'
 
@@ -789,11 +808,6 @@ export const STATUS_STARTED = 'started'
 /** Status: the request could not be carried out; trying again later may work. Must match `ChatControl#STATUS_ERROR`. */
 export const STATUS_ERROR = 'error'
 
-/**
- * Name of the frame with the result of an improvement. Must match `ChatSSEHandler#PROMPT_IMPROVED`.
- */
-export const FRAME_PROMPT_IMPROVED = 'prompt_improved'
-
 /** The position of the auto-approve switch. Must match the `ApprovalMode` names. */
 export type ApprovalModeName = 'AUTO_APPROVE' | 'MANUAL'
 
@@ -926,8 +940,8 @@ export function readSignIn(data: unknown): SignInPrompt | undefined {
 }
 
 /**
- * Starts improving a draft; the result arrives as a {@link FRAME_PROMPT_IMPROVED} frame naming
- * `requestId`.
+ * Starts improving a draft; the result arrives as transient state of the element's control
+ * (`STATE_PROMPT_IMPROVED` of `conversation-frames.ts`) naming `requestId`.
  *
  * @throws RefusedError when there is no room for the run right now, with the server's sentence;
  *         an Error when the improvement was not started.
@@ -947,7 +961,7 @@ export async function cancelPromptImprovement(command: ChatCommand, requestId: s
   await command(CMD_CANCEL_PROMPT_IMPROVEMENT, { [ARG_REQUEST_ID]: requestId })
 }
 
-/** The result of an improvement, as its {@link FRAME_PROMPT_IMPROVED} frame states it. */
+/** The result of an improvement, as the control states it. */
 export interface PromptImproved {
   requestId: string
   /** `completed`, `cancelled`, `stale`, `error` or `forbidden`. */
@@ -958,7 +972,7 @@ export interface PromptImproved {
   reason: string
 }
 
-/** Reads a {@link FRAME_PROMPT_IMPROVED} frame. */
+/** Reads the result of an improvement. */
 export function readPromptImproved(data: unknown): PromptImproved | undefined {
   if (data == null || typeof data !== 'object') return undefined
   const raw = data as Record<string, unknown>

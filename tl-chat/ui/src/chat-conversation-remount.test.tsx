@@ -3,21 +3,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { TLChatConversation } from './chat-conversation'
-import { chatStore, readBootstrap, type ChatStore } from './chat-store'
+import { storeOf, type ElementStore } from '../test/chat-handles'
 import { answerCommands, BACKGROUND_REPORT, resetTLBridge, setTLState, tlCommands } from '../test/tl-react-bridge'
 import type { CommandResponse } from 'tl-react-bridge'
 import { bundle } from './i18n'
 import { eventually } from '../test/eventually'
 
+vi.mock('./chat-store', async (original) =>
+  (await import('../test/chat-handles')).recordHandles(await original()),
+)
+
 /**
- * A `<chat-conversation>` that is built anew shows what its `input` channel holds, even though the
- * store of its `chat-id` outlives the element and still shows, or is opening, the chat it showed last
- * (#30705, #30757). The channel is the selection: an empty one means "new chat", and one that names
- * another chat is not answered with the chat the store is leaving.
+ * A `<chat-conversation>` that is built anew shows what its `input` channel holds, also while the
+ * element it replaces was still opening another chat (#30705, #30757). The channel is the
+ * selection: an empty one means "new chat", and one that names another chat is not answered with the
+ * chat the element before showed.
  *
  * The element is replaced by a new one in a single render, the way a `<switch>` builds its new case:
- * the new element joins the store of the `chat-id` before the old one leaves it, so the store and
- * what it shows stay.
+ * the new element has a store of its own, which starts from what its control state says.
  */
 
 let root: Root | null = null
@@ -47,8 +50,8 @@ function drainMicrotasks(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-function store(): ChatStore {
-  return chatStore(chatId, readBootstrap({ chatId }))
+function store(): ElementStore {
+  return storeOf('c1')
 }
 
 /** Which element is on the page; a new value replaces it by a new one. */
@@ -178,13 +181,11 @@ afterEach(() => {
 })
 
 describe('a conversation built with an empty selection channel', () => {
-  it('(a) shows a new conversation although the store still shows the chat of the last element', async () => {
+  it('(a) shows a new conversation although the last element showed a chat', async () => {
     await show('a')
-    const kept = store()
     rebuild('')
     await eventually(() => expect(store().getState().sessionId).toBeNull())
     expect(store().getState().messages).toEqual([])
-    expect(store()).toBe(kept)
   })
 
   it('(a) shows a new conversation although the store is still opening a chat', async () => {
@@ -239,29 +240,17 @@ describe('a conversation built with an empty selection channel', () => {
     await eventually(() => expect(field()).toBeTruthy())
     await eventually(() => expect(shown()).toBe('Entwurf'))
   })
-
-  it('(e) shows the draft of the new chat when it replaces the chat the store showed', async () => {
-    render('')
-    await eventually(() => expect(field()).toBeTruthy())
-    type('Entwurf')
-    await eventually(() => expect(shown()).toBe('Entwurf'))
-    await show('a')
-    expect(shown()).toBe('')
-    rebuild('')
-    await eventually(() => expect(store().getState().sessionId).toBeNull())
-    await eventually(() => expect(shown()).toBe('Entwurf'))
-  })
 })
 
 describe('a conversation built with another chat in its selection channel', () => {
-  it('(f) shows the chat of the channel and never reports the one the store still shows', async () => {
+  it('(f) shows the chat of the channel and reports nothing before it is open', async () => {
     await show('a')
     await eventually(() => expect(publishedSessions()).toEqual(['a']))
     holdLoadsOf.add('b')
 
     rebuild('b')
     await eventually(() => expect(heldLoads.has('b')).toBe(true))
-    expect(store().getState().sessionId).toBe('a')
+    expect(store().getState().sessionId).not.toBe('b')
     expect(publishedSessions()).toEqual(['a'])
 
     heldLoads.get('b')!()
@@ -291,9 +280,14 @@ describe('a conversation whose control leaves the display while it opens a chat'
     failLoadsOnce.add('b')
     render('b')
     await eventually(() => expect(heldLoads.has('b')).toBe(true))
+    const first = heldLoads.get('b')!
 
     await rebuildAndFollow('b')
+    await eventually(() => expect(heldLoads.get('b')).not.toBe(first))
     holdLoadsOf.delete('b')
+    // The load of the element that left fails; the one of the element built in its place goes through.
+    first()
+    await eventually(() => expect(failLoadsOnce.has('b')).toBe(false))
     heldLoads.get('b')!()
 
     await eventually(() => expect(store().getState().sessionId).toBe('b'))

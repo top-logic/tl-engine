@@ -3,8 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { TLChatConversation } from './chat-conversation'
-import { chatStore, readBootstrap, withTitle } from './chat-store'
+import { withTitle } from './chat-store'
+import { storeOf } from '../test/chat-handles'
 import { answerCommands, resetTLBridge, setTLState } from '../test/tl-react-bridge'
+
+vi.mock('./chat-store', async (original) =>
+  (await import('../test/chat-handles')).recordHandles(await original()),
+)
 
 /**
  * The header of an open conversation after its chat was renamed somewhere else (#596).
@@ -97,7 +102,7 @@ describe('a chat renamed while it is open', () => {
     await render('rename-switch', { selected: 'first', sessions: before })
 
     expect(header()).toBe('Neuer Titel')
-    expect(chatStore('rename-switch', readBootstrap(state('rename-switch', {}))).getState().sessionTitle).toBe(
+    expect(storeOf('c1').getState().sessionTitle).toBe(
       'Neuer Titel',
     )
   })

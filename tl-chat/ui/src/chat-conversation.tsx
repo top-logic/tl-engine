@@ -2,6 +2,7 @@ import { BACKGROUND_REPORT, React, rootClassName, TLChild, usePart, useTLCommand
 import type { TLCellProps } from 'tl-react-bridge'
 import type { ApprovalRequest, InteractionRequest } from './types'
 import { chatIdOf, readBootstrap, useChat } from './chat-store'
+import { STATE_CONVERSATION } from './conversation-frames'
 import { Composer, plusMenuVisible } from './composer'
 import { conversationTotals } from './context-usage'
 import { createDraftReporter } from './draft'
@@ -334,7 +335,12 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   const command = useTLCommand()
   const boot = useMemo(() => readBootstrap(state), [state])
   const chatId = chatIdOf(state, controlId)
-  const { chat, actions, runs, chosenSession, standsInForUnopened } = useChat(chatId, boot)
+  const { chat, actions, runs, chosenSession, standsInForUnopened } = useChat(
+    controlId,
+    chatId,
+    boot,
+    state[STATE_CONVERSATION],
+  )
   const labels = useMemo(() => bundle(chat.language), [chat.language])
   // Where this conversation's requests go. Memoised, because the composer is `React.memo`d and a
   // fresh object on every render would defeat that.
@@ -739,7 +745,6 @@ export function TLChatConversation({ controlId }: TLCellProps) {
             onStopSubagents={actions.stopSubagents}
             onLoadSubagentTranscript={actions.loadSubagentTranscript}
             busy={chat.busy}
-            connection={chat.connection}
             notice={chat.notice}
             noticeDetail={chat.noticeDetail}
             noticeTone={chat.noticeTone}

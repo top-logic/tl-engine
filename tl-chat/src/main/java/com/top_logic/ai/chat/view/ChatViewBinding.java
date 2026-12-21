@@ -7,8 +7,6 @@ package com.top_logic.ai.chat.view;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -23,9 +21,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 import com.top_logic.ai.chat.api.ApprovalChoice;
-import com.top_logic.ai.chat.api.ChatSSEHandler;
 import com.top_logic.ai.chat.api.messages.DraftAttachmentDto;
-import com.top_logic.ai.chat.api.messages.PromptImprovedEvent;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.layout.WelcomeName;
@@ -35,8 +31,6 @@ import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLObject;
@@ -49,8 +43,7 @@ import com.top_logic.util.TLContextManager;
  * Per-window, per-{@code chat-id} server binding for the chat view elements.
  *
  * <p>
- * What the chat controls of one conversation share in a window: the tracker, the stream, the
- * attached files, the channels the agent may write and what the page states about the situation.
+ * What the chat controls of one conversation share in a window: the tracker, the attached files, the channels the agent may write and what the page states about the situation.
  * It exists once per (sub-session, conversation) and account: a window that shows two
  * conversations has a tracker for each, registered in {@link ChatSessionRegistry}, which the
  * commands of the chat controls of that conversation act on.
@@ -183,23 +176,6 @@ public final class ChatViewBinding {
 
 	/** Told whenever a file of any chat session of this conversation is attached or taken off. */
 	private final List<Runnable> _attachmentListeners = new CopyOnWriteArrayList<>();
-
-	/**
-	 * The chat controls of this conversation the window displays now.
-	 *
-	 * <p>
-	 * What keeps {@link #_stream} going: the browser holds one stream per conversation for all its
-	 * chat elements, and attaches it through whichever of them mounted first. The stream must
-	 * therefore outlive the control it was attached through, as long as another chat element of the
-	 * conversation is displayed.
-	 * </p>
-	 */
-	private final Set<ReactControl> _shown = Collections.newSetFromMap(new IdentityHashMap<>());
-
-	/**
-	 * The stream the browser attached for this conversation, <code>null</code> while it has none.
-	 */
-	private ChatSSEHandler _stream;
 
 	private ChatViewBinding(TLSubSessionContext subSession, String chatId, String conversation, Person account) {
 		_chatId = chatId;
@@ -753,130 +729,6 @@ public final class ChatViewBinding {
 			}
 		}
 		return result;
-	}
-
-	/**
-	 * Notes that a chat control of this conversation is displayed in the window.
-	 *
-	 * @see #hidden(ReactControl)
-	 */
-	public void shown(ReactControl control) {
-		synchronized (_shown) {
-			_shown.add(control);
-		}
-	}
-
-	/**
-	 * Notes that a chat control of this conversation is no longer displayed - detached or disposed -
-	 * and stops the conversation's stream when it was the last one.
-	 *
-	 * <p>
-	 * The browser drops a conversation's store, and with it the stream, when the last chat element of
-	 * the conversation unmounts; this is the same rule on the server. It is what ends a stream whose
-	 * browser cannot say so any more: a page that is reloaded or closed detaches or disposes the
-	 * window's controls, while a command it would send on leaving is not sent.
-	 * </p>
-	 */
-	public void hidden(ReactControl control) {
-		ChatSSEHandler ended;
-		synchronized (_shown) {
-			if (!_shown.remove(control) || !_shown.isEmpty()) {
-				return;
-			}
-			ended = _stream;
-			_stream = null;
-		}
-		if (ended != null) {
-			ended.stop();
-		}
-	}
-
-	/**
-	 * Starts sending this conversation's frames to the browser window of the given context, to the
-	 * listener id of the given token, and stops the stream this conversation had before.
-	 *
-	 * @param context
-	 *        The context of the control the browser asked through; names the window and its queue.
-	 * @param token
-	 *        The browser's part of the listener id, see {@link ChatSSEHandler#isToken(String)}.
-	 * @return Whether the stream was started; <code>false</code> for a token that is not acceptable,
-	 *         a context without a window, or while the chat threads are not running.
-	 */
-	public boolean attachStream(ReactContext context, String token) {
-		SSEUpdateQueue queue = context.getSSEQueue();
-		ReactWindowRegistry registry = context.getWindowRegistry();
-		if (!ChatSSEHandler.isToken(token) || queue == null || registry == null) {
-			return false;
-		}
-		ChatSSEHandler started =
-			new ChatSSEHandler(_tracker, currentPerson(), registry, context.getWindowName(), queue, token,
-				Resources.getCurrentLocale());
-		ChatSSEHandler replaced;
-		synchronized (_shown) {
-			replaced = _stream;
-			_stream = started;
-		}
-		if (!started.start()) {
-			synchronized (_shown) {
-				if (_stream == started) {
-					_stream = replaced;
-				}
-			}
-			return false;
-		}
-		if (replaced != null) {
-			replaced.stop();
-		}
-		return true;
-	}
-
-	/**
-	 * Stops the stream an {@link #attachStream(ReactContext, String)} with the same token started; a
-	 * stream a later attach started is left alone.
-	 */
-	public void detachStream(String token) {
-		ChatSSEHandler ended;
-		synchronized (_shown) {
-			ended = _stream;
-			if (ended == null || !ended.writesTo(token)) {
-				return;
-			}
-			_stream = null;
-		}
-		ended.stop();
-	}
-
-	/**
-	 * Sends the conversation's {@code run_state} frame again, built as the conversation stands now -
-	 * after the window has opened another chat, say. A no-op while the conversation has no stream.
-	 */
-	public void sendRunState() {
-		ChatSSEHandler stream;
-		synchronized (_shown) {
-			stream = _stream;
-		}
-		if (stream != null) {
-			stream.sendRunState();
-		}
-	}
-
-	/**
-	 * Sends the result of a prompt improvement on the conversation's stream - the one attached when
-	 * the result is there, which need not be the one attached when the improvement started.
-	 *
-	 * <p>
-	 * Called from the chat worker that ran the improvement. A conversation that has no stream by then
-	 * is not displayed any more, and nobody waits for the result.
-	 * </p>
-	 */
-	public void sendPromptImproved(PromptImprovedEvent event) {
-		ChatSSEHandler stream;
-		synchronized (_shown) {
-			stream = _stream;
-		}
-		if (stream != null) {
-			stream.sendPromptImproved(event);
-		}
 	}
 
 	/**

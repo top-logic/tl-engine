@@ -48,12 +48,12 @@ import com.top_logic.ai.core.tools.task.TaskStore;
  * now.
  *
  * <p>
- * The chat's stream replays nothing. What a window that attaches - a reloaded page, a second tab, a
- * stream attached again after a silence - or that opens another chat has to be told about the run
- * comes in this one frame: whether the agent is still working, its task list, the approvals and
- * questions waiting for the acting account, and the background subagents with the budget they
- * spend from. {@link ChatSSEHandler} sends it when it starts, and again whenever
- * {@link ChatSSEHandler#sendRunState()} is asked to.
+ * The frames of a conversation replay nothing. What a chat element that is shown - a reloaded page,
+ * a second tab - or that opens another chat has to be told about the run comes in this one object:
+ * whether the agent is still working, its task list, the approvals and questions waiting for the
+ * acting account, and the background subagents with the budget they spend from. The full state of
+ * a chat control carries it (<code>ChatControl.STATE_CONVERSATION</code>), the answer to opening a
+ * chat carries it, and the control's data route answers it again (the subagents' costs).
  * </p>
  */
 public final class RunStateFrame {

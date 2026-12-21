@@ -67,6 +67,23 @@ merges a patch into one of the same control that is still waiting, so a control 
 per interaction, however often it changed; a `StateEvent` of the control ends the merging. A value
 that describes a change rather than a state is sent with `sendTransientState(key, value)`, whose
 patch is never merged.
+
+**Changes from another thread.** A control showing what a process on another thread does - an agent
+run streaming its answer, a long import reporting progress - gets each change from that thread with
+`sendTransientStateAsync(key, value)`. It needs no request of the window: the patch is enqueued
+separately (`SSEUpdateQueue.enqueueSeparately`, thread-safe) and, outside an interaction, written at
+once. It is sent only while the control is rendered and attached, and answers whether it was; a
+producer keeps what it could not send, or gives it up, and the next full state of the control must
+contain it. The value is serialized on the calling thread, so it holds plain data (maps, lists,
+strings, numbers, msgbuf messages), no model objects. The client must not read such values through
+`useTLState`: the patches a message brings are merged into the state before the component renders,
+so of two values under one key the component sees the last. It reads them from the patches of its
+control as they arrive, with `subscribe(controlId, listener)` / `unsubscribe` of `tl-react-bridge`
+(the listener gets every `StateEvent` and `PatchEvent` of the control, in order), subscribed in a
+layout effect so that no patch after the mounting render is missed. A change carrying a sequence
+number lets the client tell a gap - a value it missed while the control was not displayed - and
+wait for the full state, which the queue sends after a reconnect and the poll fallback after missed
+events.
 `putStateIfChanged(key, value)` sends nothing where the state already holds an equal value: for a
 value only the server sets (whether a control is hidden, the message a field shows), so that a
 control recomputing its whole display does not make the client render it again for nothing - not
@@ -106,8 +123,7 @@ which has a wait pane of its own - is never locked. A command the user does not 
 with the option `background` (`CommandOptions`, `BACKGROUND_COMMAND`): a query the user keeps
 typing beside (the suggestions of a text field, the objects of a mention), a report of what the
 client did on its own (the scroll position of a table, a size the user dragged, the display class),
-a load that shows a loading state of its own (the options of a drop-down), a tidy-up nobody waits
-for (the `detachStream` of a chat). It travels the FIFO chain like any other command but never
+a load that shows a loading state of its own (the options of a drop-down). It travels the FIFO chain like any other command but never
 starts the delay; a command the user waits for that is enqueued behind it counts from the moment it
 is enqueued.
 
@@ -138,9 +154,9 @@ machine-readable `errorCode` the command channel dispatches on:
 
 A `valueChanged` of a field whose control left the display is answered with success instead (the
 edit was abandoned, e.g. the dialog was cancelled). A command sent with the option `ignoreStaleUi`
-(`CommandOptions`) drops both answers silently and resolves with `undefined`: a command that only
-tidies up after something that is gone - the `detachStream` of a chat whose page was left - has
-nothing left to tidy.
+(`CommandOptions`) drops both answers silently and resolves with `undefined`: a report a control
+sends on its own about its own state (`BACKGROUND_REPORT` - the rows a table shows, the sizes of the
+panes of a split panel) means nothing once the control is gone.
 
 ## Answering a command
 

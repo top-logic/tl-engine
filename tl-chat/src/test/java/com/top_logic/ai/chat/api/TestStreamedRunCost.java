@@ -32,18 +32,17 @@ import com.top_logic.basic.json.JSON;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.currency.Currency;
-import com.top_logic.layout.react.window.ReactWindowRegistry;
 
 /**
- * The stream of a chat shows what a run cost in the system currency, at the rate the engine keeps
- * for US dollars, although its frames are written by a worker without an interaction.
+ * The frames of a chat show what a run cost in the system currency, at the rate the engine keeps
+ * for US dollars, although they are written by a worker without an interaction.
  */
 public class TestStreamedRunCost extends BasicTestCase {
 
-	/** Generous enough for the flush cycle of the stream on a loaded machine. */
+	/** Generous enough for the flush cycle of the frames on a loaded machine. */
 	private static final long TIMEOUT_SECONDS = 10;
 
-	/** A patch the stream delivered and the thread that did. */
+	/** A batch the encoder delivered and the thread that did. */
 	private record Delivery(String thread, String patch) {
 		// Pure data.
 	}
@@ -67,14 +66,11 @@ public class TestStreamedRunCost extends BasicTestCase {
 	/** The data of the first frame of the given name after the given event was sent. */
 	private Map<String, Object> streamed(String frameName, AgentEvent event) throws Exception {
 		BlockingQueue<Delivery> deliveries = new LinkedBlockingQueue<>();
-		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
-		ChatSSEHandler handler = new ChatSSEHandler(new TaskProgressTracker(), null, registry, "w1",
-			registry.getOrCreateQueue("w1"), "t1", Locale.ENGLISH) {
-			@Override
-			void deliver(String patch) {
-				deliveries.add(new Delivery(Thread.currentThread().getName(), patch));
-			}
-		};
+		ConversationFrames handler = new ConversationFrames(new TaskProgressTracker(), null, Locale.ENGLISH, null,
+			frames -> {
+				deliveries.add(new Delivery(Thread.currentThread().getName(), "{\"frames\":[" + String.join(",", frames) + "]}"));
+				return true;
+			});
 		assertTrue(handler.start());
 		try {
 			handler.onEvent(event);
@@ -83,14 +79,13 @@ public class TestStreamedRunCost extends BasicTestCase {
 				assertNotNull("No frame '" + frameName + "' was delivered.", delivery);
 				Map<String, Object> data = frameData(delivery.patch(), frameName);
 				if (data != null) {
-					assertTrue("The frame is written by the stream: " + delivery.thread(),
+					assertTrue("The frame is written by a worker of the frames: " + delivery.thread(),
 						delivery.thread().startsWith(ChatThreads.STREAM_THREAD_PREFIX));
 					return data;
 				}
 			}
 		} finally {
 			handler.stop();
-			Observers.unregister(handler);
 		}
 	}
 
@@ -126,7 +121,7 @@ public class TestStreamedRunCost extends BasicTestCase {
 		}
 	}
 
-	/** A knowledge base, the currency system and the threads of the stream. */
+	/** A knowledge base, the currency system and the threads of the frames. */
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(

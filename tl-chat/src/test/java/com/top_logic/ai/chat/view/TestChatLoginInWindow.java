@@ -21,7 +21,6 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.api.messages.SessionOpenReply;
-import com.top_logic.ai.chat.api.messages.StreamAttachReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
@@ -148,7 +147,7 @@ public class TestChatLoginInWindow extends BasicTestCase {
 	/**
 	 * A run of the account before goes on when another person takes the window over: it belongs to
 	 * its conversation, which the new person does not see. Its approval still waits for the account
-	 * before, its frames reach none of the new person's streams, its presentations none of the new
+	 * before, its frames reach none of the new person's controls, its presentations none of the new
 	 * person's channels, and the new person's tracker holds nothing of it.
 	 */
 	public void testTheRunOfTheAccountBeforeGoesOn() throws Exception {
@@ -167,7 +166,6 @@ public class TestChatLoginInWindow extends BasicTestCase {
 		Conversation second = _driver.window(bob);
 		ViewChannel bobsPane = new DefaultViewChannel(PANE);
 		second.binding().allowPresenting(PANE, bobsPane);
-		attach(second, "bobsstream");
 
 		assertFalse("Alice's run goes on.", run.getCancellationToken().isCancelled());
 		assertTrue("The run still waits for Alice's approval.", agent.isAlive());
@@ -181,7 +179,7 @@ public class TestChatLoginInWindow extends BasicTestCase {
 		assertNotSame("Alice's tracker left the window.", alicesTracker,
 			ChatSessionRegistry.tracker(TLContextManager.getSubSession(), first.binding().conversation()));
 		for (ChatEventHandler target : ConversationRuntimes.of(chatId).handlers()) {
-			assertNotSame("Alice's frames do not reach Bob's stream.", bobsTracker, target.getTracker());
+			assertNotSame("Alice's frames do not reach Bob's controls.", bobsTracker, target.getTracker());
 		}
 		assertNull("Alice's run presents nothing on Bob's page.",
 			ChatViewBinding.presentable(TLContextManager.getSubSession(), PANE, alice));
@@ -245,12 +243,6 @@ public class TestChatLoginInWindow extends BasicTestCase {
 		agent.setDaemon(true);
 		agent.start();
 		return agent;
-	}
-
-	private void attach(ChatControl control, String token) {
-		assertEquals(Boolean.TRUE,
-			_driver.command(control, ChatControl.CMD_ATTACH_STREAM, Map.of(ChatControl.ARG_STREAM, token))
-				.get(StreamAttachReply.ATTACHED__PROP));
 	}
 
 	private Map<String, Object> select(ChatControl control, String chatId) {

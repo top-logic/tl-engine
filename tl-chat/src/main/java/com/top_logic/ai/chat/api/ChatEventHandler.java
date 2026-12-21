@@ -29,7 +29,7 @@ import com.top_logic.ai.core.session.Turn;
  * </p>
  *
  * <p>
- * {@link ChatSSEHandler} is the implementation used by this module's chat controls. An application
+ * {@link ConversationFrames} is the implementation used by this module's chat controls. An application
  * that renders its chat differently implements this interface and lets it observe the conversation
  * of its window ({@link TaskProgressTracker#observe(ChatEventHandler)}); {@link ChatProcessor} tells
  * the observers of a conversation's {@link com.top_logic.ai.chat.layout.ConversationRuntime} what
@@ -39,8 +39,7 @@ import com.top_logic.ai.core.session.Turn;
 public interface ChatEventHandler extends AgentEventListener {
 
 	/**
-	 * The window this handler belongs to: of several handlers of one window observing a conversation,
-	 * only the newest is told.
+	 * The window this handler belongs to.
 	 *
 	 * @return Never {@code null} for an observing handler.
 	 */

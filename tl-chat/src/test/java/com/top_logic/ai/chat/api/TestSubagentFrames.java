@@ -21,31 +21,29 @@ import com.top_logic.ai.core.agent.subagent.SubagentResult;
 import com.top_logic.ai.core.message.TokenUsage;
 
 /**
- * Verifies that subagent {@link AgentEvent} variants map to the correct subagent_* SSE event names.
+ * Verifies that subagent {@link AgentEvent} variants map to the correct subagent_* frame names.
  */
-public class TestSubagentSSE extends TestCase {
+public class TestSubagentFrames extends TestCase {
 
 	/** */
-	public void testSubagentStartedMapsToSse() {
+	public void testSubagentStartedMapsToFrame() {
 		List<String> emitted = new ArrayList<>();
-		ChatSSEHandler handler = ChatSSEHandler.recordingForTest(emitted::add);
+		ConversationFrames handler = ConversationFrames.recordingForTest(emitted::add);
 
 		handler.onEventForTest(new AgentEvent.SubagentStarted(
 			"run1", 1, Instant.now(), "sa-1", "TL_ModelExplorer", "find X", "call-1", false));
-		handler.flushForTest();
 		assertTrue("Expected subagent_started event", emitted.contains("subagent_started"));
 
 		handler.onEventForTest(new AgentEvent.SubagentCompleted(
 			"run1", 2, Instant.now(), "sa-1",
 			new SubagentResult("done", TokenUsage.EMPTY, 12L, 1, StopReason.COMPLETE), "call-1", "child-1"));
-		handler.flushForTest();
 		assertTrue("Expected subagent_completed event", emitted.contains("subagent_completed"));
 	}
 
 	/** */
-	public void testSubagentFailedMapsToSse() {
+	public void testSubagentFailedMapsToFrame() {
 		List<String> emitted = new ArrayList<>();
-		ChatSSEHandler handler = ChatSSEHandler.recordingForTest(emitted::add);
+		ConversationFrames handler = ConversationFrames.recordingForTest(emitted::add);
 
 		handler.onEventForTest(new AgentEvent.SubagentFailed(
 			"run1", 1, Instant.now(), "sa-2", "timeout", "call-2", ""));
@@ -53,9 +51,9 @@ public class TestSubagentSSE extends TestCase {
 	}
 
 	/** */
-	public void testSubagentCancelledMapsToSse() {
+	public void testSubagentCancelledMapsToFrame() {
 		List<String> emitted = new ArrayList<>();
-		ChatSSEHandler handler = ChatSSEHandler.recordingForTest(emitted::add);
+		ConversationFrames handler = ConversationFrames.recordingForTest(emitted::add);
 
 		handler.onEventForTest(new AgentEvent.SubagentCancelled(
 			"run1", 1, Instant.now(), "sa-3", "", ""));
@@ -65,7 +63,7 @@ public class TestSubagentSSE extends TestCase {
 	/** A subagent's end says which call started it and its run, so a window that did not see it start finds the card. */
 	public void testTheEndSaysWhereTheCardIs() {
 		List<String> frames = new ArrayList<>();
-		ChatSSEHandler handler = frames(frames);
+		ConversationFrames handler = frames(frames);
 
 		handler.onEventForTest(new AgentEvent.SubagentCompleted("run1", 2, Instant.now(), "sa-1",
 			new SubagentResult("done", TokenUsage.EMPTY, 12L, 1, StopReason.COMPLETE), "call-1", "child-1"));
@@ -82,7 +80,7 @@ public class TestSubagentSSE extends TestCase {
 	 */
 	public void testAQueuedSubagentsStartIsSent() {
 		List<String> frames = new ArrayList<>();
-		ChatSSEHandler handler = frames(frames);
+		ConversationFrames handler = frames(frames);
 
 		handler.onEventForTest(new AgentEvent.SubagentRunning("", 0, Instant.now(), "sa-4", "call-4"));
 
@@ -96,7 +94,7 @@ public class TestSubagentSSE extends TestCase {
 	/** A lead turn the subagents started says which ones and why. */
 	public void testTheWakeNamesTheSubagents() {
 		List<String> frames = new ArrayList<>();
-		ChatSSEHandler handler = frames(frames);
+		ConversationFrames handler = frames(frames);
 
 		handler.sendLeadWoken(new AgentEvent.LeadWoken("", 0, Instant.now(), 1, 1, List.of(
 			new SubagentNews("sa-1", "Counter", SubagentNews.Reason.FINISHED, "call-1", ""),
@@ -116,7 +114,7 @@ public class TestSubagentSSE extends TestCase {
 	/** What the user wrote from a card has been read: the card is told which messages, by id. */
 	public void testAReadUserMessageReachesTheCard() {
 		List<String> frames = new ArrayList<>();
-		ChatSSEHandler handler = frames(frames);
+		ConversationFrames handler = frames(frames);
 		SubagentInbox.Message message = SubagentInbox.Message.of(SubagentInbox.Sender.USER, "Nur \"2026\".");
 
 		handler.onEventForTest(new AgentEvent.DelegatedEvent("child", 2, Instant.now(), "sa-1", "",
@@ -135,7 +133,7 @@ public class TestSubagentSSE extends TestCase {
 	/** What a subagent's run cost reaches the browser with its end, for the panel's sum (#783). */
 	public void testASubagentsRunCostReachesThePanel() {
 		List<String> frames = new ArrayList<>();
-		ChatSSEHandler handler = frames(frames);
+		ConversationFrames handler = frames(frames);
 
 		handler.onEventForTest(new AgentEvent.DelegatedEvent("child", 2, Instant.now(), "sa-1", "",
 			new AgentEvent.RunCompleted("child", 2, Instant.now(), StopReason.COMPLETE, TokenUsage.EMPTY,
@@ -148,8 +146,8 @@ public class TestSubagentSSE extends TestCase {
 		assertTrue(frame, frame.contains("EUR"));
 	}
 
-	private static ChatSSEHandler frames(List<String> sink) {
-		return new ChatSSEHandler(null, null, null, null, null, "test", Locale.ENGLISH) {
+	private static ConversationFrames frames(List<String> sink) {
+		return new ConversationFrames(null, null, Locale.ENGLISH, null, frames -> true) {
 			@Override
 			void sendEvent(String eventType, String data) {
 				sink.add(eventType + " " + data);

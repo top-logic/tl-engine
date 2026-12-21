@@ -383,16 +383,17 @@ public class TestChatInFlightWindow extends BasicTestCase {
 	}
 
 	/**
-	 * A window that has just reconnected is one window: its newest stream gets the delta, once.
+	 * Every chat control of a window - the page's conversation and the dock beside it - gets the
+	 * delta, each once.
 	 */
-	public void testAReconnectedWindowGetsEachDeltaOnce() {
+	public void testEveryControlOfAWindowGetsEachDeltaOnce() {
 		TaskProgressTracker windowB = new TaskProgressTracker();
 		windowB.getSessionManager().switchSession(chatId(), nina);
-		try (Watcher old = watch(windowB, nina); Watcher current = watch(windowB, nina)) {
+		try (Watcher page = watch(windowB, nina); Watcher dock = watch(windowB, nina)) {
 			stream(new AgentEvent.TextDelta("run-1", 2, Instant.now(), "gerade"));
 
-			assertEquals(List.of(), old._seen);
-			assertEquals(List.of("gerade@6"), current._seen);
+			assertEquals(List.of("gerade@6"), page._seen);
+			assertEquals(List.of("gerade@6"), dock._seen);
 		}
 	}
 

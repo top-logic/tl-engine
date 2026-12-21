@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.chat.api;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -16,21 +17,17 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Pattern;
 
 import com.top_logic.ai.chat.api.messages.ApprovalRequiredEvent;
 import com.top_logic.ai.chat.api.messages.ApprovalResolvedEvent;
 import com.top_logic.ai.chat.api.messages.CompactionStartedEvent;
-import com.top_logic.ai.chat.api.messages.ConnectedEvent;
 import com.top_logic.ai.chat.api.messages.ContextCompositionEvent;
 import com.top_logic.ai.chat.api.messages.DelegationEventWrapper;
-import com.top_logic.ai.chat.api.messages.HeartbeatEvent;
 import com.top_logic.ai.chat.api.messages.InteractionResolvedEvent;
 import com.top_logic.ai.chat.api.messages.LeadWakesExhaustedEvent;
 import com.top_logic.ai.chat.api.messages.LeadWokenEvent;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ModelSwitchedEvent;
-import com.top_logic.ai.chat.api.messages.PromptImprovedEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.api.messages.RetryScheduledEvent;
 import com.top_logic.ai.chat.api.messages.RunCompletedEvent;
@@ -54,7 +51,6 @@ import com.top_logic.ai.chat.api.messages.WokenSubagent;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
-import com.top_logic.ai.chat.layout.Chat;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
@@ -63,10 +59,6 @@ import com.top_logic.ai.tool.api.json.JsonEscape;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.layout.react.protocol.PatchEvent;
-import com.top_logic.layout.react.servlet.SSEUpdateQueue;
-import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
@@ -79,52 +71,51 @@ import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.model.AgentSession;
 
+import de.haumacher.msgbuf.data.DataObject;
+import de.haumacher.msgbuf.json.JsonReader;
+import de.haumacher.msgbuf.json.JsonWriter;
+
 /**
- * Push-based implementation of {@link ChatEventHandler} that writes the chat's frames onto the
- * event stream the browser window already holds for the React layer.
+ * The frames one chat control of a browser window shows of the conversation it observes: a
+ * {@link ChatEventHandler} that renders what the runs of the conversation do into frames and hands
+ * them to the control in batches.
  *
  * <p>
  * Receives agent events directly via {@link #onEvent(AgentEvent)}, buffers them in a
- * {@link ConcurrentLinkedQueue}, and flushes them every 50ms. User interaction events from
- * {@link UserInteractionStore} are still polled during the flush cycle because they originate
- * outside the agent event system.
+ * {@link ConcurrentLinkedQueue}, and writes them every 50ms: each event becomes a frame
+ * <code>{"event": "text_delta", "data": {...}}</code>, and the frames of one cycle go to the
+ * {@link FrameSink} together, which delivers them as a transient state of its control
+ * ({@code ReactControl.sendTransientStateAsync}). User interaction events from
+ * {@link UserInteractionStore} are polled during the cycle because they originate outside the agent
+ * event system.
  * </p>
  *
  * <p>
- * <b>One connection per page (#867).</b> A browser opens at most six connections to one host over
- * HTTP/1.1, for all its tabs together, and every page of the React layer holds one of them for its
- * event stream ({@code /react-api/events}). The chat used to open a second stream of its own: three
- * tabs then held all six, and no request of any tab reached the server any more - no click, no
- * navigation, no message. The frames of one flush therefore travel as one {@link PatchEvent} on the
- * window's {@link SSEUpdateQueue}, as <code>{"frames":[{"event":"text_delta","data":{...}}, ...]}</code>,
- * addressed to a listener id the browser chose when it attached ({@code subscribe} of the React
- * bridge). The id belongs to no control, so no control state is touched and the window's
- * interaction is not needed; the queue is thread-safe and keeps what it could not write until the
- * window's stream reconnects.
+ * A control observes the conversation while it is displayed: {@link #start()} registers this
+ * encoder with the runtime of the conversation the control's window shows
+ * ({@link TaskProgressTracker#observe(ChatEventHandler)}), which moves it along whenever the window
+ * shows another conversation, and {@link #stop()} ends that. The registration is what makes the
+ * window one that shows the conversation, which waking a lead for subagent news and marking a
+ * result seen go by. Frames the sink cannot deliver - the control is not rendered yet - are kept
+ * for the next cycle, at most {@link #MAX_UNDELIVERED}; the full state of the control carries what
+ * they would have told.
  * </p>
  *
  * <p>
- * A chat control of the window starts it with the command the browser sends when the first chat
- * element of the conversation mounts ({@code ChatControl}), and the binding of the conversation
- * stops it when the browser detaches it or no chat element of the conversation is displayed in the
- * window any more. It also stops by itself once its window is no longer displayed: known to the
- * registry, served by the same queue, its page not unloaded. A tab that is closed or reloaded stops
- * it, and with it the window's presence among the observers of the conversation
- * ({@link TaskProgressTracker#observe(ChatEventHandler)}) - what waking a lead for subagent news and
- * marking a result seen go by.
+ * A control that shows only part of a run - whether it works, what it cited - names the frames it
+ * reads ({@link #ConversationFrames(TaskProgressTracker, Person, Locale, Set, FrameSink) events});
+ * the others are not delivered to it.
  * </p>
  *
  * <p>
- * SSE event types emitted:
+ * Frame types emitted:
  * </p>
  * <ul>
- * <li>{@code connected} - Initial connection state</li>
- * <li>{@code run_state} - The run of the conversation as it stands, see {@link RunStateFrame}</li>
  * <li>{@code run_started}, {@code run_completed} - Run lifecycle</li>
  * <li>{@code turn_started}, {@code turn_completed} - Turn lifecycle</li>
  * <li>{@code text_delta}, {@code thinking_delta} - LLM streaming</li>
  * <li>{@code tool_started}, {@code tool_completed}, {@code tool_failed}, {@code tool_denied}, {@code tool_progress} - Tool lifecycle</li>
- * <li>{@code approval_required}, {@code approval_resolved} - Approval flow</li>
+ * <li>{@code approval_required}, {@code approval_resolved}, {@code interaction_resolved}, {@code approval_mode} - Approval flow</li>
  * <li>{@code lock_acquired}, {@code lock_failed} - Edit lock</li>
  * <li>{@code tx_began}, {@code tx_committed}, {@code tx_rollback} - Transactions</li>
  * <li>{@code compaction_started} - Context compaction</li>
@@ -133,67 +124,90 @@ import com.top_logic.ai.core.execution.model.AgentSession;
  * <li>{@code provider_error} - Unrecoverable provider errors</li>
  * <li>{@code message_complete} - Final assistant message with HTML</li>
  * <li>{@code user_interaction} - Polled from UserInteractionStore</li>
- * <li>{@link #PROMPT_IMPROVED} - The result of a prompt improvement</li>
  * <li>{@link #RUN_WAITING} - A send's run waits for a free worker, or no longer does</li>
- * <li>{@code heartbeat} - Keep-alive ping</li>
  * </ul>
  */
-public class ChatSSEHandler implements ChatEventHandler {
+public class ConversationFrames implements ChatEventHandler {
 
-	/** Name of the frame {@link RunStateFrame} builds. */
-	static final String RUN_STATE = "run_state";
+	/** Name of the frame that says that a run started. */
+	public static final String RUN_STARTED = "run_started";
 
-	/** Name of the frame that carries the result of a prompt improvement, see {@link #sendPromptImproved}. */
-	public static final String PROMPT_IMPROVED = "prompt_improved";
+	/** Name of the frame that says that a run ended. */
+	public static final String RUN_COMPLETED = "run_completed";
+
+	/** Name of the frame that carries the final answer of a run. */
+	public static final String MESSAGE_COMPLETE = "message_complete";
+
+	/** Name of the frame that says that a run ended with an error of its provider. */
+	public static final String PROVIDER_ERROR = "provider_error";
 
 	/** Name of the frame that says where a send's run waits for a free worker, see {@link #sendRunWaiting}. */
 	public static final String RUN_WAITING = "run_waiting";
 
+	/** Name of the frame of an approval or a question that waits for the user. */
+	static final String USER_INTERACTION = "user_interaction";
+
+	/**
+	 * How many frames are kept for a control that cannot take them; beyond that they are dropped, and
+	 * the full state of the control is what tells it.
+	 */
+	public static final int MAX_UNDELIVERED = 2000;
+
 	private static final long FLUSH_INTERVAL_MS = 50;
-	private static final long HEARTBEAT_INTERVAL_MS = 15000;
+
+	/**
+	 * Where the frames of one cycle go.
+	 */
+	@FunctionalInterface
+	public interface FrameSink {
+
+		/**
+		 * Delivers the frames of one cycle, each written by {@link ConversationFrames#frame(String,
+		 * String)}, in the order they were produced.
+		 *
+		 * <p>
+		 * Called on the thread of the cycle, one cycle at a time.
+		 * </p>
+		 *
+		 * @return Whether the frames were delivered; frames that were not are handed again with the
+		 *         next cycle.
+		 */
+		boolean deliver(List<String> frames);
+	}
 
 	private final TaskProgressTracker _tracker;
 
-	/** The signed-in account this stream was opened for; may be <code>null</code>. */
+	/** The signed-in account the control acts for; may be <code>null</code>. */
 	private final Person _account;
 
 	/**
-	 * The language in which this stream writes the texts it resolves itself.
+	 * The language in which this encoder writes the texts it resolves itself.
 	 *
 	 * <p>
-	 * The flush task runs on a thread of the {@link ChatThreads} without a session, where a text
-	 * would be resolved in the default language.
+	 * The cycle runs on a thread of the {@link ChatThreads} without a session, where a text would be
+	 * resolved in the default language.
 	 * </p>
 	 */
 	private final Locale _locale;
 
-	/** Prefix of every listener id, so a chat's id cannot name a control of the window. */
-	static final String LISTENER_PREFIX = "tl-chat-stream:";
+	/** The names of the frames delivered, <code>null</code> for all. */
+	private final Set<String> _events;
 
-	/** What the browser may choose as its part of the listener id. */
-	private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{1,64}");
-
-	private final ReactWindowRegistry _registry;
-
-	private final String _window;
-
-	private final SSEUpdateQueue _queue;
-
-	private final String _listener;
+	private final FrameSink _sink;
 
 	/**
-	 * The frames of the current flush cycle, each written by {@link #frame(String, String)}.
+	 * The frames of the current cycle, each written by {@link #frame(String, String)}, and those
+	 * the sink did not take before.
 	 *
 	 * <p>
-	 * Written while holding this handler's monitor: by the flush task, by {@link #start()} and by
-	 * {@link #sendRunState()}.
+	 * Written while holding this encoder's monitor, by the cycle.
 	 * </p>
 	 */
 	private final List<String> _frames = new ArrayList<>();
 
 	private final AtomicBoolean _closed = new AtomicBoolean(false);
 
-	/** This handler among the observers of the window's conversation, while it is started. */
+	/** This encoder among the observers of the window's conversation, while it is started. */
 	private volatile Registration _observation;
 
 	/**
@@ -206,21 +220,19 @@ public class ChatSSEHandler implements ChatEventHandler {
 	 */
 	private volatile Integer _runContextWindow;
 
-	/** Thread-safe event buffer between agent thread and SSE flush thread. */
 	/**
 	 * Everything still to be written, in the order it was produced.
 	 *
 	 * <p>
 	 * Holds two kinds: an {@link AgentEvent}, rendered at flush time because it reads state that is
 	 * only settled then, and a {@link Frame} that is already rendered. One queue rather than two,
-	 * because the ordering between the kinds is the point: a message-complete written straight to
-	 * the stream overtook the text deltas still waiting here, and the browser dropped the tail of
-	 * every answer.
+	 * because the ordering between the kinds is the point: a message-complete written straight out
+	 * overtook the text deltas still waiting here, and the browser dropped the tail of every answer.
 	 * </p>
 	 */
 	private final ConcurrentLinkedQueue<Object> _eventQueue = new ConcurrentLinkedQueue<>();
 
-	/** An SSE frame whose payload is already known, queued to keep its place. */
+	/** A frame whose payload is already known, queued to keep its place. */
 	private record Frame(String type, String data) {
 		// Pure data.
 	}
@@ -238,67 +250,92 @@ public class ChatSSEHandler implements ChatEventHandler {
 	/** Tracks already-emitted user interaction request IDs to avoid duplicates. */
 	private final Set<String> _emittedInteractionIds = new HashSet<>();
 
-	private long _lastActivityTime = System.currentTimeMillis();
 	private ScheduledFuture<?> _flushTask;
 
 	/**
-	 * Creates a {@link ChatSSEHandler} for one conversation of a browser window.
+	 * Creates a {@link ConversationFrames} for one chat control of a browser window.
 	 *
 	 * @param tracker
-	 *        Session-scoped task progress tracker.
+	 *        The chat of the control's window.
 	 * @param account
-	 *        The signed-in account this stream was opened for; what makes this window one of the
-	 *        account's when another of them answers a request. May be <code>null</code>.
-	 * @param registry
-	 *        The window registry of the session the window belongs to.
-	 * @param window
-	 *        The window's name, which every React request of the window carries.
-	 * @param queue
-	 *        The window's event queue, as the registry hands it out now.
-	 * @param token
-	 *        The browser's part of the listener id, see {@link #isToken(String)}.
+	 *        The signed-in account the control acts for; what makes the window one of the account's
+	 *        when another of them answers a request. May be <code>null</code>.
 	 * @param locale
 	 *        The language of the window's session, in which the texts of a sign-in card are
 	 *        written.
+	 * @param events
+	 *        The names of the frames the control reads, <code>null</code> for all.
+	 * @param sink
+	 *        Where the frames go.
 	 */
-	public ChatSSEHandler(TaskProgressTracker tracker, Person account, ReactWindowRegistry registry,
-			String window, SSEUpdateQueue queue, String token, Locale locale) {
+	public ConversationFrames(TaskProgressTracker tracker, Person account, Locale locale, Set<String> events,
+			FrameSink sink) {
 		_tracker = tracker;
 		_account = account;
 		_locale = locale;
-		_registry = registry;
-		_window = window;
-		_queue = queue;
-		_listener = listenerId(token);
+		_events = events;
+		_sink = sink;
 	}
 
 	/**
-	 * Whether the browser's part of a listener id is acceptable: letters, digits, {@code -} and
-	 * {@code _}, at most 64 of them.
+	 * One frame as a batch carries it: an object of the frame's name and its payload.
 	 */
-	public static boolean isToken(String token) {
-		return token != null && TOKEN.matcher(token).matches();
-	}
-
-	/**
-	 * The listener id the browser subscribes to for the given token.
-	 */
-	static String listenerId(String token) {
-		return LISTENER_PREFIX + token;
-	}
-
-	/**
-	 * One frame as the patch carries it: an object of the frame's name and its payload.
-	 */
-	static String frame(String event, String data) {
+	public static String frame(String event, String data) {
 		return "{\"event\":\"" + JsonEscape.escape(event) + "\",\"data\":" + data + "}";
 	}
 
 	/**
-	 * The patch that carries the given frames, each written by {@link #frame(String, String)}.
+	 * A batch of frames as a chat control delivers it: <code>{"seq": n, "frames": [...]}</code>,
+	 * the frames as {@link ConversationFrames#frame(String, String)} wrote them.
 	 */
-	static String patch(List<String> frames) {
-		return "{\"frames\":[" + String.join(",", frames) + "]}";
+	public static final class Batch implements DataObject {
+
+		/** Field of the number of the batch. */
+		public static final String SEQ = "seq";
+
+		/** Field of the frames of the batch. */
+		public static final String FRAMES = "frames";
+
+		private final long _seq;
+
+		private final List<String> _frames;
+
+		/**
+		 * Creates a {@link Batch}.
+		 *
+		 * @param seq
+		 *        The number of the batch, one above the number of the batch before.
+		 * @param frames
+		 *        The frames, each written by {@link ConversationFrames#frame(String, String)}.
+		 */
+		public Batch(long seq, List<String> frames) {
+			_seq = seq;
+			_frames = frames;
+		}
+
+		@Override
+		public void writeTo(JsonWriter out) throws IOException {
+			out.beginObject();
+			writeContent(out);
+			out.endObject();
+		}
+
+		@Override
+		public void writeContent(JsonWriter out) throws IOException {
+			out.name(SEQ);
+			out.value(_seq);
+			out.name(FRAMES);
+			out.beginArray();
+			for (String frame : _frames) {
+				out.jsonValue(frame);
+			}
+			out.endArray();
+		}
+
+		@Override
+		public void readContent(JsonReader in) {
+			throw new UnsupportedOperationException("A batch is written only.");
+		}
 	}
 
 	@Override
@@ -317,34 +354,10 @@ public class ChatSSEHandler implements ChatEventHandler {
 	}
 
 	/**
-	 * Whether this handler writes to the listener id of the given token, see {@link #isToken(String)}.
-	 */
-	public boolean writesTo(String token) {
-		return _listener.equals(listenerId(token));
-	}
-
-	/**
-	 * Whether the window this handler writes to is still displayed: known to the registry, served
-	 * by the same queue, and its page not unloaded.
-	 */
-	boolean isWindowShown() {
-		WindowEntry window = _registry.getWindow(_window);
-		return window != null && window.getQueue() == _queue && window.getUnloadedAt() == 0;
-	}
-
-	/**
-	 * Starts sending this conversation's frames.
+	 * Starts observing the conversation the control's window shows, and writing its frames.
 	 *
-	 * <p>
-	 * The first frames - {@code connected}, the approval mode and the {@code run_state} - are written
-	 * before this method returns, so that a start within an interaction delivers them together with
-	 * it. The listener id is registered with the window's queue for the same reason: the patches
-	 * address no control, and an interaction would otherwise drop them as updates of a control it
-	 * stopped displaying.
-	 * </p>
-	 *
-	 * @return Whether the stream was started. It is not while the {@link ChatThreads} are not
-	 *         running or shut down; this handler is then stopped.
+	 * @return Whether the encoder was started. It is not while the {@link ChatThreads} are not
+	 *         running or shut down; this encoder is then stopped.
 	 */
 	public boolean start() {
 		ChatThreads threads = ChatThreads.getInstance();
@@ -352,19 +365,8 @@ public class ChatSSEHandler implements ChatEventHandler {
 			return notStarted("the chat threads are not running.");
 		}
 
-		// Among the observers of the conversation the window shows, and of the next one it shows; a
-		// handler of an earlier attach of the same window is outranked by this one.
+		// Among the observers of the conversation the window shows, and of the next one it shows.
 		_observation = _tracker.observe(this);
-		_queue.registerListener(_listener);
-
-		synchronized (this) {
-			sendConnectedEvent();
-			String runState = runStateFrame();
-			if (runState != null) {
-				sendEvent(RUN_STATE, runState);
-			}
-			flushFrames();
-		}
 
 		try {
 			_flushTask = threads.streams().scheduleWithFixedDelay(
@@ -380,13 +382,13 @@ public class ChatSSEHandler implements ChatEventHandler {
 	}
 
 	private boolean notStarted(String reason) {
-		Logger.info("Chat stream not started: " + reason, ChatSSEHandler.class);
+		Logger.info("Chat frames not started: " + reason, ConversationFrames.class);
 		stop();
 		return false;
 	}
 
 	/**
-	 * Stops the SSE handler and releases resources.
+	 * Stops observing the conversation and releases resources.
 	 */
 	public void stop() {
 		if (_closed.compareAndSet(false, true)) {
@@ -394,43 +396,9 @@ public class ChatSSEHandler implements ChatEventHandler {
 			if (observation != null) {
 				observation.dispose();
 			}
-			if (_queue != null) {
-				_queue.unregisterListener(_listener);
-			}
 			if (_flushTask != null) {
 				_flushTask.cancel(false);
 			}
-		}
-	}
-
-	/**
-	 * Writes the {@code run_state} frame again, built as the conversation stands now (see
-	 * {@link RunStateFrame}).
-	 *
-	 * <p>
-	 * Written in order behind the frames still waiting, and before this method returns, so that a
-	 * call within an interaction delivers it together with that interaction.
-	 * </p>
-	 */
-	public void sendRunState() {
-		String runState = _closed.get() ? null : runStateFrame();
-		if (runState == null) {
-			return;
-		}
-		_eventQueue.add(new Frame(RUN_STATE, runState));
-		flushAndPoll();
-	}
-
-	/**
-	 * The data of the {@code run_state} frame, <code>null</code> when it could not be built - the
-	 * stream goes on without it, as it would for a window that has nothing to recover.
-	 */
-	private String runStateFrame() {
-		try {
-			return DtoMapper.toJson(RunStateFrame.of(_tracker, _account));
-		} catch (RuntimeException ex) {
-			Logger.error("Failed to build the run state of a chat window.", ex, ChatSSEHandler.class);
-			return null;
 		}
 	}
 
@@ -516,7 +484,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 					: null;
 			return backend == null ? null : Integer.valueOf(backend.contextWindow());
 		} catch (RuntimeException ex) {
-			Logger.warn("Could not ask which backend answers chat " + sessionId + ".", ex, ChatSSEHandler.class);
+			Logger.warn("Could not ask which backend answers chat " + sessionId + ".", ex, ConversationFrames.class);
 			return null;
 		}
 	}
@@ -550,26 +518,19 @@ public class ChatSSEHandler implements ChatEventHandler {
 	 */
 	@Override
 	public void sendMessageComplete(MessageCompleteEvent event) {
-		enqueue("message_complete", DtoMapper.toJson(event));
+		enqueue(MESSAGE_COMPLETE, DtoMapper.toJson(event));
 	}
 
 	/** Queues a provider error event for the client. */
 	@Override
 	public void sendProviderError(ProviderErrorEvent event) {
-		enqueue("provider_error", DtoMapper.toJson(event));
+		enqueue(PROVIDER_ERROR, DtoMapper.toJson(event));
 	}
 
 	/** Queues the news that another window of this account answered a request this one may show. */
 	@Override
 	public void sendInteractionResolved(InteractionResolvedEvent event) {
 		enqueue("interaction_resolved", DtoMapper.toJson(event));
-	}
-
-	/**
-	 * Queues the result of a prompt improvement the window's {@code improvePrompt} command started.
-	 */
-	public void sendPromptImproved(PromptImprovedEvent event) {
-		enqueue(PROMPT_IMPROVED, DtoMapper.toJson(event));
 	}
 
 	@Override
@@ -602,25 +563,9 @@ public class ChatSSEHandler implements ChatEventHandler {
 		_eventQueue.add(new Frame(type, data));
 	}
 
-	private void sendConnectedEvent() {
-		Chat chat = _tracker.getChat();
-		int messageCount = chat.getMessages().size();
-
-		try {
-			ConnectedEvent event = ConnectedEvent.create()
-				.setMessageSeq(messageCount)
-				.setTimelineSeq(0);
-			sendEvent("connected", DtoMapper.toJson(event));
-		} catch (Exception e) {
-			Logger.error("Failed to send connected event", e, ChatSSEHandler.class);
-		}
-
-		sendEvent("approval_mode", approvalModeFrame(_tracker.getApprovalMode()));
-	}
-
 	/**
-	 * Drains the event queue, emits SSE frames, polls for user interactions, and sends
-	 * heartbeats when idle.
+	 * Drains the event queue, renders its frames, polls for user interactions, and hands the frames
+	 * to the sink.
 	 */
 	private synchronized void flushAndPoll() {
 		if (_closed.get()) {
@@ -643,18 +588,11 @@ public class ChatSSEHandler implements ChatEventHandler {
 			}
 
 			// Poll for user interactions (from AskUserTool, not part of AgentEvent)
-			pollUserInteractions();
+			if (reads(USER_INTERACTION)) {
+				pollUserInteractions();
+			}
 		} catch (Exception e) {
-			Logger.error("Error in SSE flush", e, ChatSSEHandler.class);
-		}
-
-		// Heartbeat if no activity for 15s - into a stream that is read. A queue that still holds what
-		// it could not write has no browser on it: the browser attaches again when it misses the
-		// heartbeat, and a page that is gone would collect one more heartbeat every 15 s until its
-		// session ends.
-		long now = System.currentTimeMillis();
-		if (now - _lastActivityTime > HEARTBEAT_INTERVAL_MS && _queue.pendingEventCount() == 0) {
-			sendHeartbeat();
+			Logger.error("Error in chat frame cycle", e, ConversationFrames.class);
 		}
 
 		flushFrames();
@@ -668,7 +606,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 		if (event instanceof AgentEvent.RunStarted e) {
 			sendRunStarted(e, AnsweredTurn.UNKNOWN);
 		} else if (event instanceof AgentEvent.RunCompleted e) {
-			sendEvent("run_completed", DtoMapper.toJson(withCost(RunCompletedEvent.create()
+			sendEvent(RUN_COMPLETED, DtoMapper.toJson(withCost(RunCompletedEvent.create()
 				.setRunId(e.runId())
 				.setReason(e.reason().name())
 				.setTotalUsage(DtoMapper.mapTokenUsage(e.totalUsage())), e.totalCost())));
@@ -792,7 +730,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 				.setChildRunId(e.childRunId())));
 		} else if (event instanceof AgentEvent.ProviderError e) {
 			// Worded for the user when it was queued, see onEvent().
-			sendEvent("provider_error", DtoMapper.toJson(ProviderErrorEvent.create()
+			sendEvent(PROVIDER_ERROR, DtoMapper.toJson(ProviderErrorEvent.create()
 				.setKind(e.kind())
 				.setErrorMessage(e.message())));
 		} else if (event instanceof AgentEvent.ModelSwitched e) {
@@ -867,12 +805,12 @@ public class ChatSSEHandler implements ChatEventHandler {
 				.setToolCallId(e.toolCallId()).setApprovalRequestId(e.approvalRequestId())
 				.setOutcome(e.outcome().name()));
 		} else if (child instanceof AgentEvent.RunStarted e) {
-			innerType = "run_started";
+			innerType = RUN_STARTED;
 			innerData = DtoMapper.toJson(RunStartedEvent.create()
 				.setRunId(e.runId()).setModel(e.model())
 				.setUsedTokens(usedTokens()).setContextWindow(contextWindow()));
 		} else if (child instanceof AgentEvent.RunCompleted e) {
-			innerType = "run_completed";
+			innerType = RUN_COMPLETED;
 			// A subagent's cost reaches its card and the panel's sum (#783).
 			innerData = DtoMapper.toJson(withCost(RunCompletedEvent.create()
 				.setRunId(e.runId()).setReason(e.reason().name())
@@ -893,7 +831,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 				.setToolCallId(e.toolCallId()).setToolName(e.toolName())
 				.setReason(e.reason()));
 		} else if (child instanceof AgentEvent.ProviderError e) {
-			innerType = "provider_error";
+			innerType = PROVIDER_ERROR;
 			innerData = DtoMapper.toJson(ProviderErrorEvent.create()
 				.setKind(e.kind()).setErrorMessage(e.message()));
 		} else if (child instanceof AgentEvent.UserMessageDelivered e) {
@@ -934,9 +872,9 @@ public class ChatSSEHandler implements ChatEventHandler {
 
 	private void pollUserInteractions() {
 		// Only the run whose session is being viewed may surface its questions here; a background
-		// run's ask-user prompts must not appear in the foreground chat. On switching back, the new
-		// SSE handler re-emits this session's still-pending interactions (its emitted-id set is
-		// fresh), so nothing is lost.
+		// run's ask-user prompts must not appear in the foreground chat. A control that starts to
+		// observe re-emits this session's still-pending interactions (its emitted-id set is fresh),
+		// so nothing is lost.
 		String sessionId = _tracker.getActiveSessionId();
 		// The run of the conversation, whichever window of this account started it: this window
 		// streams it too (issue #544), and a question it asks is as much this window's to answer as
@@ -965,63 +903,44 @@ public class ChatSSEHandler implements ChatEventHandler {
 		for (UserInteractionRequest req : interactionStore.getPendingRequests()) {
 			if (!_emittedInteractionIds.contains(req.getId())) {
 				try {
-					sendEvent("user_interaction", DtoMapper.toJson(
+					sendEvent(USER_INTERACTION, DtoMapper.toJson(
 						DtoMapper.toUserInteractionEvent(req, _locale)));
 					_emittedInteractionIds.add(req.getId());
 				} catch (Exception e) {
 					Logger.error("Failed to emit user interaction event (id: " + req.getId()
-						+ ", type: " + req.getType() + ")", e, ChatSSEHandler.class);
+						+ ", type: " + req.getType() + ")", e, ConversationFrames.class);
 				}
 			}
 		}
 	}
 
-	private void sendHeartbeat() {
-		try {
-			HeartbeatEvent event = HeartbeatEvent.create()
-				.setTs(System.currentTimeMillis());
-			sendEvent("heartbeat", DtoMapper.toJson(event));
-		} catch (Exception e) {
-			Logger.error("Failed to send heartbeat", e, ChatSSEHandler.class);
-		}
-	}
-
 	void sendEvent(String eventType, String data) {
-		if (_closed.get()) {
+		if (_closed.get() || !reads(eventType)) {
 			return;
 		}
-
 		_frames.add(frame(eventType, data));
-		_lastActivityTime = System.currentTimeMillis();
+	}
+
+	/** Whether the control reads frames of the given name. */
+	private boolean reads(String eventType) {
+		return _events == null || _events.contains(eventType);
 	}
 
 	/**
-	 * Writes what the cycle produced as one patch, and stops once the window is no longer shown.
+	 * Hands what the cycle produced to the sink; keeps it when the sink cannot take it.
 	 */
 	private void flushFrames() {
-		if (_closed.get()) {
+		if (_closed.get() || _frames.isEmpty()) {
 			return;
 		}
 		try {
-			if (!_frames.isEmpty()) {
-				String patch = patch(_frames);
+			if (_sink.deliver(List.copyOf(_frames)) || _frames.size() > MAX_UNDELIVERED) {
 				_frames.clear();
-				deliver(patch);
 			}
-			if (!isWindowShown()) {
-				stop();
-			}
-		} catch (Exception e) {
-			Logger.error("Failed to write chat frames", e, ChatSSEHandler.class);
-			stop();
+		} catch (RuntimeException e) {
+			Logger.error("Failed to deliver chat frames", e, ConversationFrames.class);
+			_frames.clear();
 		}
-	}
-
-	/**
-	 * Puts one patch on the window's event stream, to this handler's listener id.
-	 */
-	void deliver(String patch) {
-		_queue.enqueue(PatchEvent.create().setControlId(_listener).setPatch(patch));
 	}
 
 	/** Tells the browser that the news of subagents started the given turn. */
@@ -1042,7 +961,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 	}
 
 	private void sendRunStarted(AgentEvent.RunStarted started, AnsweredTurn turn) {
-		sendEvent("run_started", DtoMapper.toJson(RunStartedEvent.create()
+		sendEvent(RUN_STARTED, DtoMapper.toJson(RunStartedEvent.create()
 			.setRunId(started.runId())
 			.setModel(started.model())
 			.setUsedTokens(usedTokens())
@@ -1071,12 +990,12 @@ public class ChatSSEHandler implements ChatEventHandler {
 	// ---- Test seams (package-visible) ----
 
 	/**
-	 * Creates a handler whose {@link #sendEvent(String, String)} forwards event names to the given
-	 * consumer instead of writing to a window. The tracker and the window are unused by the code
-	 * paths exercised via {@link #onEventForTest(AgentEvent)}.
+	 * Creates an encoder whose {@link #sendEvent(String, String)} forwards event names to the given
+	 * consumer instead of delivering them. The tracker and the sink are unused by the code paths
+	 * exercised via {@link #onEventForTest(AgentEvent)}.
 	 */
-	static ChatSSEHandler recordingForTest(Consumer<String> eventNameSink) {
-		return new ChatSSEHandler(null, null, null, null, null, "test", Locale.ENGLISH) {
+	static ConversationFrames recordingForTest(Consumer<String> eventNameSink) {
+		return new ConversationFrames(null, null, Locale.ENGLISH, null, frames -> true) {
 			@Override
 			void sendEvent(String eventType, String data) {
 				eventNameSink.accept(eventType);
@@ -1087,10 +1006,5 @@ public class ChatSSEHandler implements ChatEventHandler {
 	/** Submits an event directly to {@link #emitAgentEvent(AgentEvent)} for testing. */
 	void onEventForTest(AgentEvent event) {
 		emitAgentEvent(event);
-	}
-
-	/** No-op flush seam for test compatibility; real flush goes through the scheduled task. */
-	void flushForTest() {
-		// nothing to flush when using the recording factory
 	}
 }

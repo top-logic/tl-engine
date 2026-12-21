@@ -109,13 +109,13 @@ public class TestBackendRunFigures extends BasicTestCase {
 	 * reports none; a chat of the framework's agent against its memory.
 	 */
 	public void testContextWindowOfABackend() {
-		assertNull("The framework's agent answers.", ChatSSEHandler.backendContextWindow(_window));
+		assertNull("The framework's agent answers.", ConversationFrames.backendContextWindow(_window));
 
 		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(0, USAGE, COST) : null);
-		assertEquals(Integer.valueOf(0), ChatSSEHandler.backendContextWindow(_window));
+		assertEquals(Integer.valueOf(0), ConversationFrames.backendContextWindow(_window));
 
 		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(200_000, USAGE, COST) : null);
-		assertEquals(Integer.valueOf(200_000), ChatSSEHandler.backendContextWindow(_window));
+		assertEquals(Integer.valueOf(200_000), ConversationFrames.backendContextWindow(_window));
 	}
 
 	/** The cost a run reported is read back with the turn the run ended with. */

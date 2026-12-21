@@ -12,7 +12,6 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.protocol.JSSnipplet;
-import com.top_logic.layout.react.protocol.PatchEvent;
 import com.top_logic.layout.react.protocol.StateEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.Interaction;
@@ -134,20 +133,6 @@ public class TestPatchMerging extends TestCase {
 			+ patch(_first, "{\"delta\":\"1\"}") + ","
 			+ patch(_first, "{\"delta\":\"2\"}") + ","
 			+ patch(_first, "{\"value\":\"b\"}") + "]"),
-			written());
-	}
-
-	/** Patches to an id that belongs to no control may describe changes and are not merged. */
-	public void testPatchesToAListenerAreNotMerged() {
-		_queue.registerListener("listener");
-		try (Interaction interaction = _registry.beginInteraction()) {
-			_queue.enqueue(PatchEvent.create().setControlId("listener").setPatch("{\"frames\":[1]}"));
-			_queue.enqueue(PatchEvent.create().setControlId("listener").setPatch("{\"frames\":[2]}"));
-		}
-
-		assertEquals(message(2, "["
-			+ "[\"PatchEvent\",{\"controlId\":\"listener\",\"patch\":\"{\\\"frames\\\":[1]}\"}],"
-			+ "[\"PatchEvent\",{\"controlId\":\"listener\",\"patch\":\"{\\\"frames\\\":[2]}\"}]]"),
 			written());
 	}
 

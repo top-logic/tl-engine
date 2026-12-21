@@ -136,8 +136,8 @@ message ConversationFeaturesDto {
 }
 
 /**
- * The {@code prompt_improved} frame: the result of an improvement the {@code improvePrompt}
- * command of a chat control started.
+ * The result of an improvement the {@code improvePrompt} command of a chat control started, as
+ * that control states it ({@code promptImproved}).
  */
 message PromptImprovedEvent {
 	/**
@@ -180,34 +180,13 @@ message MessageFeedbackDto {
 }
 
 /**
- * SSE connected event payload.
+ * The run of the conversation a window shows, as the server sees it now.
  *
  * <p>
- * The state of the conversation's run follows in a {@link RunStateEvent} of its own.
- * </p>
- */
-message ConnectedEvent {
-	/**
-	 * Current message sequence number.
-	 */
-	int messageSeq;
-
-	/**
-	 * Current timeline sequence number.
-	 */
-	int timelineSeq;
-
-}
-
-/**
- * SSE run_state event payload: the run of the conversation a window shows, as the server sees it
- * now.
- *
- * <p>
- * The stream replays nothing, so this is what a window that attaches - a reloaded page, a second
- * tab, a stream that was attached again after a silence - and a window that opens another chat
- * learn the run from: whether the agent is still working, the progress it has made, the approvals
- * and questions waiting for the user, and the background subagents with what they spend from.
+ * Frames replay nothing, so this is what a chat element that mounts - a reloaded page, a second
+ * tab, a dock opened mid-run - and a window that opens another chat learn the run from: whether the
+ * agent is still working, the progress it has made, the approvals and questions waiting for the
+ * user, and the background subagents with what they spend from.
  * </p>
  */
 message RunStateEvent {
@@ -237,16 +216,6 @@ message RunStateEvent {
 
 	/** Where the chat's run waits for a free worker; absent when it does not wait. */
 	RunWaitingEvent waiting;
-}
-
-/**
- * SSE heartbeat event payload.
- */
-message HeartbeatEvent {
-	/**
-	 * Current server timestamp in milliseconds.
-	 */
-	long ts;
 }
 
 /**
@@ -1372,12 +1341,27 @@ message McpServerOptionDto {
 }
 
 /**
- * Reply to the command of {@code ChatControl} that starts sending the conversation's frames to
- * the window's event stream.
+ * What a chat control shows of the conversation its window shows, as the full state of the control
+ * carries it: the conversation as it stands when the state is written, with the number of the last
+ * batch of frames the control delivered before.
+ *
+ * <p>
+ * The browser shows the snapshot and applies the batches that follow it; a batch it holds already
+ * (a number not above {@link #seq}) is in the snapshot.
+ * </p>
  */
-message StreamAttachReply {
-	/** Whether the stream was started. */
-	boolean attached;
+message ConversationSnapshot {
+	/** The id of the chat; empty for a conversation that is not stored yet. */
+	string sessionId;
+
+	/** The number of the last batch of frames delivered to the control before the snapshot was taken. */
+	long seq;
+
+	/** The transcript of the chat; absent for a control that shows none, and for no stored chat. */
+	ChatSessionDetailResponse transcript;
+
+	/** The run of the chat; absent where it could not be read. */
+	RunStateEvent runState;
 }
 
 /**
@@ -1389,12 +1373,11 @@ message SessionOpenReply {
 	boolean opened;
 
 	/**
-	 * The opened chat's run state, as the {@code run_state} frame of the stream carries it; absent
-	 * for a chat that was not opened.
+	 * The opened chat's run state; absent for a chat that was not opened.
 	 *
 	 * <p>
-	 * In the reply rather than on the stream, because the browser applies it once the transcript
-	 * it belongs to is on screen, which is after the command has been answered.
+	 * The browser applies it once the transcript it belongs to is on screen, which is after the
+	 * command has been answered.
 	 * </p>
 	 */
 	@Nullable

@@ -2,6 +2,7 @@ import { React, rootClassName, useTLCommand, useTLState } from 'tl-react-bridge'
 import type { TLCellProps } from 'tl-react-bridge'
 import { useBadgeChannel } from './chat-section'
 import { chatIdOf, readBootstrap, useChat } from './chat-store'
+import { STATE_CONVERSATION } from './conversation-frames'
 import { bundle } from './i18n'
 import { SourcesSection, type CitedSource } from './sources'
 
@@ -22,7 +23,7 @@ export function TLChatSources({ controlId }: TLCellProps) {
   const state = useTLState()
   const command = useTLCommand()
   const boot = useMemo(() => readBootstrap(state), [state])
-  const { chat } = useChat(chatIdOf(state, controlId), boot)
+  const { chat } = useChat(controlId, chatIdOf(state, controlId), boot, state[STATE_CONVERSATION])
   const labels = useMemo(() => bundle(chat.language), [chat.language])
 
   useBadgeChannel(command, state.badge === true, chat.latestSources.length)

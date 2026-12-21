@@ -46,7 +46,7 @@ Every run is told in its system prompt whom it works for - user, UI language, da
 
 ## Events and observers
 
-`AgentEvent` (package `agent/event`) is a sealed interface whose record subtypes cover the lifecycle of runs, turns, tool calls, approvals, transactions and memory. An `AgentEventListener` receives them; the chat streams them to the browser (`ChatSSEHandler`), and the conversation log records them.
+`AgentEvent` (package `agent/event`) is a sealed interface whose record subtypes cover the lifecycle of runs, turns, tool calls, approvals, transactions and memory. An `AgentEventListener` receives them; the chat delivers them to the browser (`ConversationFrames`), and the conversation log records them.
 
 A `RunObserver` (package `observe`, configured in `<run-observers>` on `AgentRuntimeService`, none by default) receives the events of every run `AgentLoop` starts - chat, script, MCP, A2A, delegation, subagent - together with whom the run is for (`ObservedRun`: agent, account, entry point, conversation, parent run). `ObserverQueue` delivers them on a thread of its own behind a bounded queue, so an observer can neither slow a run down nor break it. An observer sees what the run sees; one that passes it on outside the application must authenticate that itself.
 

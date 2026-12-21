@@ -15,10 +15,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.ai.chat.api.AccountRuns;
 import com.top_logic.ai.chat.api.ApprovalChoice;
-import com.top_logic.ai.chat.api.ChatSSEHandler;
+import com.top_logic.ai.chat.api.ConversationFrames;
 import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.api.RunStateFrame;
@@ -33,7 +34,7 @@ import com.top_logic.ai.chat.api.messages.PromptImprovedEvent;
 import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
 import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.api.messages.SignInStartReply;
-import com.top_logic.ai.chat.api.messages.StreamAttachReply;
+import com.top_logic.ai.chat.api.messages.ConversationSnapshot;
 import com.top_logic.ai.chat.api.messages.SubagentMessageReply;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendFeatures;
@@ -82,6 +83,10 @@ import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
 
+import de.haumacher.msgbuf.data.DataObject;
+import de.haumacher.msgbuf.json.JsonReader;
+import de.haumacher.msgbuf.json.JsonWriter;
+
 
 /**
  * Base class of the controls of the chat elements that join a conversation's browser store - a
@@ -91,21 +96,20 @@ import com.top_logic.util.TLContextManager;
  * Every such control binds its window's conversation once through {@link ChatViewBinding}, writes
  * the bootstrap the store is built from, and reads who is signed in and the language again on every
  * render.
- * The store holds one stream of the conversation's frames for all elements of the conversation and
- * attaches it through whichever of them it can reach, so every one of these controls answers the
- * stream commands: {@link #CMD_ATTACH_STREAM}, {@link #CMD_DETACH_STREAM} and
- * {@link #CMD_REFRESH_RUN_STATE}.
  * </p>
  *
  * <p>
- * The stream belongs to the conversation, not to the control it was attached through: it lives
- * while any chat control of the conversation is displayed in the window (see
- * {@link ChatViewBinding#hidden(ReactControl)}), which is what the browser expects of it - the
- * first chat element to mount opens it, the last to leave closes it.
+ * While it is displayed, every such control observes the conversation its window shows
+ * ({@link ConversationFrames}) and delivers what the runs of the conversation do as its own
+ * transient state: batches of frames under {@link #STATE_FRAMES}, numbered one after the other.
+ * Its full state carries the conversation as it stands, with the number of the last batch
+ * delivered before ({@link #STATE_CONVERSATION}), so a browser that shows the snapshot and applies
+ * the batches after it misses nothing and shows nothing twice - after a reload, a reconnect, a
+ * re-render. A control that shows only part of a run names the frames it reads
+ * ({@link #observedFrames()}) and whether it shows the transcript ({@link #showsTranscript()}).
  * </p>
  *
- * <p>
- * For the same reason every one of them answers the commands the browser sends about the
+ * Every one of them answers the commands the browser sends about the
  * conversation: opening and deleting a chat of the account ({@link #CMD_SELECT_SESSION},
  * {@link #CMD_DELETE_SESSION}), sending ({@link #CMD_SEND}, {@link #CMD_EDIT_SEND},
  * {@link #CMD_REGENERATE}), answering and stopping runs and subagents ({@link #CMD_RESPOND},
@@ -114,7 +118,7 @@ import com.top_logic.util.TLContextManager;
  * improver ({@link #CMD_IMPROVE_PROMPT}); and it serves
  * what the browser reads ({@link #getDownloadData(String)}) from the {@code /react-api/data}
  * endpoint of the control: a chat's transcript under a key {@link #DATA_SESSION} or
- * {@link #DATA_SUBAGENT}, a screenshot under {@link #DATA_SCREENSHOT} and an archived web page
+ * {@link #DATA_SUBAGENT}, the run state of the chat on screen under {@link #DATA_RUN_STATE}, a screenshot under {@link #DATA_SCREENSHOT} and an archived web page
  * under {@link #DATA_ARCHIVED_PAGE}. Every one of them is checked against the acting account: a
  * chat of another account and an id that names nothing are answered alike.
  * </p>
@@ -122,36 +126,22 @@ import com.top_logic.util.TLContextManager;
 public abstract class ChatControl extends ReactControl implements DataProvider, UploadHandler {
 
 	/**
-	 * Command that starts sending the conversation's frames to the window's event stream, as
-	 * patches to the listener id {@code tl-chat-stream:<token>}.
-	 *
-	 * <p>
-	 * Takes {@link #ARG_STREAM}; answered with a {@link StreamAttachReply}. The first frames -
-	 * {@code connected}, the approval mode and the {@code run_state} - are delivered with the
-	 * command.
-	 * </p>
+	 * Transient state key of a batch of frames: an object with the number of the batch and the
+	 * frames, see {@link ConversationFrames.Batch}.
 	 */
-	public static final String CMD_ATTACH_STREAM = "attachStream";
+	public static final String STATE_FRAMES = "frames";
 
 	/**
-	 * Command that stops the frames a {@link #CMD_ATTACH_STREAM} with the same {@link #ARG_STREAM}
-	 * started; a stream a later attach started is left alone.
+	 * State key of the conversation the control shows, a {@link ConversationSnapshot} taken whenever
+	 * the full state is written.
 	 */
-	public static final String CMD_DETACH_STREAM = "detachStream";
+	public static final String STATE_CONVERSATION = "conversation";
 
 	/**
-	 * Command that sends the conversation's {@code run_state} frame again, on the stream: the
-	 * subagents of the run with their costs and budget, its task list, the requests waiting for
-	 * the user.
+	 * Transient state key of the result of a prompt improvement this control started, a
+	 * {@link PromptImprovedEvent}, see {@link #CMD_IMPROVE_PROMPT}.
 	 */
-	public static final String CMD_REFRESH_RUN_STATE = "refreshRunState";
-
-	/**
-	 * Argument of {@link #CMD_ATTACH_STREAM} and {@link #CMD_DETACH_STREAM}: the browser's part of
-	 * the listener id, new for every attach.
-	 */
-	public static final String ARG_STREAM = "stream";
-
+	public static final String STATE_PROMPT_IMPROVED = "promptImproved";
 
 	/**
 	 * Command that opens a chat the account may read in this window's conversation: the conversation's
@@ -188,6 +178,15 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * @see ChatTranscripts#sessionDetail(TaskProgressTracker, Person, String)
 	 */
 	public static final String DATA_SESSION = "session";
+
+	/**
+	 * First part of the data key of the run state of a chat: {@code run-state/<chat id>}, the
+	 * {@link RunStateFrame} of the chat the window shows - with the costs of its subagents, which
+	 * their frames do not carry.
+	 *
+	 * @see #getDownloadData(String)
+	 */
+	public static final String DATA_RUN_STATE = "run-state";
 
 	/**
 	 * First part of the data key of a subagent's transcript: {@code subagent/<subagent id>}, or
@@ -230,7 +229,10 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	public static final String DATA_KEY_SEPARATOR = "/";
 
-	/** State key of the conversation the browser keys its store by. */
+	/**
+	 * State key of the {@code chat-id} of the conversation, under which the browser keeps the text
+	 * of a send the page was reloaded over.
+	 */
 	public static final String STATE_CHAT_ID = "chatId";
 
 	/**
@@ -478,8 +480,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * <p>
 	 * Takes {@link #ARG_DRAFT} and {@link #ARG_REQUEST_ID}, and is answered at once - the
 	 * improvement is a call to a model and runs on a chat worker, so the window's other commands
-	 * are not held up behind it. Its result arrives as a {@link ChatSSEHandler#PROMPT_IMPROVED}
-	 * frame on the conversation's stream, naming the request id. Answered with {@link
+	 * are not held up behind it. Its result arrives as transient state of the control the command
+	 * was sent to ({@link #STATE_PROMPT_IMPROVED}), naming the request id; a control no longer
+	 * displayed by then has nobody waiting for it. Answered with {@link
 	 * ChatStatusReply#getStatus()}: {@link #STATUS_STARTED}; {@link #STATUS_ERROR} for a request or
 	 * configuration that cannot be run; {@link #STATUS_REJECTED} with {@link
 	 * ChatStatusReply#getReason()} when there is no room for the run.
@@ -588,6 +591,25 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	/** Writes the attached files into this control's state; listens while the control is displayed. */
 	private final Runnable _publishAttachments = this::publishAttachments;
 
+	/** Orders the deliveries of batches and the numbers they get. */
+	private final Object _deliveryLock = new Object();
+
+	/**
+	 * The number of the last batch of frames delivered, written under {@link #_deliveryLock}.
+	 *
+	 * <p>
+	 * One count for the life of the control, across every conversation it shows: a browser tells a
+	 * batch it holds already from the next one by it.
+	 * </p>
+	 */
+	private volatile long _seq;
+
+	/** The observation of the conversation while the control is displayed, <code>null</code> otherwise. */
+	private ConversationFrames _frames;
+
+	/** The snapshot written last, for a full state written where a new one cannot be read. */
+	private volatile ConversationSnapshot _lastSnapshot;
+
 	/**
 	 * Creates a {@link ChatControl}.
 	 *
@@ -607,10 +629,10 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		// The browser keys its store by what is pushed here, so it must be the resolved id.
 		putState(STATE_CHAT_ID, chatId);
 
-		Runnable hidden = () -> _binding.hidden(this);
-		addAttachListener(() -> _binding.shown(this));
-		addDetachListener(hidden);
-		addCleanupAction(hidden);
+		putState(STATE_CONVERSATION, new ConversationState());
+		addAttachListener(this::observe);
+		addDetachListener(this::unobserve);
+		addCleanupAction(this::unobserve);
 
 		// The browser refuses a larger file before it is transmitted.
 		putState(UploadSupport.MAX_UPLOAD_SIZE, Long.valueOf(maxUploadSize()));
@@ -622,6 +644,137 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		});
 		addDetachListener(unlisten);
 		addCleanupAction(unlisten);
+	}
+
+	/**
+	 * Starts observing the conversation the window shows: the control is displayed.
+	 */
+	private void observe() {
+		ConversationFrames frames;
+		synchronized (_deliveryLock) {
+			if (_frames != null) {
+				return;
+			}
+			frames = new ConversationFrames(_binding.tracker(), currentPerson(), Resources.getCurrentLocale(),
+				observedFrames(), this::deliver);
+			_frames = frames;
+		}
+		if (!frames.start()) {
+			synchronized (_deliveryLock) {
+				if (_frames == frames) {
+					_frames = null;
+				}
+			}
+		}
+	}
+
+	/**
+	 * Stops observing the conversation: the control is no longer displayed.
+	 */
+	private void unobserve() {
+		ConversationFrames frames;
+		synchronized (_deliveryLock) {
+			frames = _frames;
+			_frames = null;
+		}
+		if (frames != null) {
+			frames.stop();
+		}
+	}
+
+	/**
+	 * Delivers a batch of frames to the browser, numbered after the one before.
+	 *
+	 * <p>
+	 * Called on the thread of {@link ConversationFrames}. The number counts only once the batch is
+	 * on its way, so a snapshot taken meanwhile never claims a batch the browser does not get.
+	 * </p>
+	 */
+	private boolean deliver(List<String> frames) {
+		synchronized (_deliveryLock) {
+			long next = _seq + 1;
+			if (!sendTransientStateAsync(STATE_FRAMES, new ConversationFrames.Batch(next, frames))) {
+				return false;
+			}
+			_seq = next;
+			return true;
+		}
+	}
+
+	/**
+	 * The names of the frames this control shows, <code>null</code> for all.
+	 *
+	 * <p>
+	 * A control that shows only part of a run - whether it works - names what it reads; the
+	 * others are not delivered to it.
+	 * </p>
+	 */
+	protected Set<String> observedFrames() {
+		return null;
+	}
+
+	/**
+	 * Whether the browser element of this control shows the transcript of the conversation, which
+	 * its {@link #STATE_CONVERSATION} then carries.
+	 */
+	protected boolean showsTranscript() {
+		return true;
+	}
+
+	/**
+	 * The conversation the window shows, as it stands now, with the number of the last batch of
+	 * frames delivered before.
+	 *
+	 * <p>
+	 * The number is read first: what the snapshot shows is at least what the batches up to it told,
+	 * and the batches after it may repeat a little of it, which the browser recognizes (turn ids,
+	 * the position of the streamed text). A snapshot that cannot be read - the full state is written
+	 * on a thread that cannot reach the conversation - is the one written last, which the browser
+	 * holds already.
+	 * </p>
+	 */
+	final ConversationSnapshot snapshot() {
+		long seq = _seq;
+		ConversationSnapshot last = _lastSnapshot;
+		try {
+			TaskProgressTracker tracker = _binding.tracker();
+			Person person = _binding.account();
+			String sessionId = tracker.getActiveSessionId();
+			ConversationSnapshot result = ConversationSnapshot.create()
+				.setSessionId(sessionId == null ? "" : sessionId)
+				.setSeq(seq)
+				.setRunState(RunStateFrame.of(tracker, person));
+			if (sessionId != null && showsTranscript()) {
+				result.setTranscript(ChatTranscripts.sessionDetail(tracker, person, sessionId));
+			}
+			_lastSnapshot = result;
+			return result;
+		} catch (IOException | RuntimeException ex) {
+			Logger.error("Failed to read the conversation of a chat control.", ex, ChatControl.class);
+			return last == null ? ConversationSnapshot.create().setSeq(seq) : last;
+		}
+	}
+
+	/**
+	 * The value of {@link #STATE_CONVERSATION}: a {@link #snapshot()} taken whenever the state is
+	 * written - the rendered output, the full state after a reconnect or a missed event.
+	 */
+	private final class ConversationState implements DataObject {
+
+		@Override
+		public void writeTo(JsonWriter out) throws IOException {
+			snapshot().writeTo(out);
+		}
+
+		@Override
+		public void writeContent(JsonWriter out) throws IOException {
+			snapshot().writeContent(out);
+		}
+
+		@Override
+		public void readContent(JsonReader in) {
+			throw new UnsupportedOperationException("A snapshot is written only.");
+		}
 	}
 
 	/** The window's binding of the conversation this element joins. */
@@ -647,36 +800,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	private void publishAttachments() {
 		putState(STATE_DRAFT_ATTACHMENTS, _binding.attachmentLists());
-	}
-
-	/**
-	 * Starts sending the conversation's frames to this window, see {@link #CMD_ATTACH_STREAM}.
-	 */
-	@ReactCommandHandler(value = CMD_ATTACH_STREAM, technical = true, params = {
-		@ReactParam(name = ARG_STREAM, type = "string",
-			description = "The browser's part of the listener id the frames are addressed to.")
-	})
-	public StreamAttachReply attachStream(Map<String, Object> args) {
-		boolean attached = _binding.attachStream(getReactContext(), stringArg(args, ARG_STREAM));
-		return StreamAttachReply.create().setAttached(attached);
-	}
-
-	/**
-	 * Stops the frames of one attach, see {@link #CMD_DETACH_STREAM}.
-	 */
-	@ReactCommandHandler(value = CMD_DETACH_STREAM, technical = true, params = {
-		@ReactParam(name = ARG_STREAM, type = "string", description = "The listener id part the attach named.")
-	})
-	public void detachStream(Map<String, Object> args) {
-		_binding.detachStream(stringArg(args, ARG_STREAM));
-	}
-
-	/**
-	 * Sends the conversation's {@code run_state} frame again, see {@link #CMD_REFRESH_RUN_STATE}.
-	 */
-	@ReactCommandHandler(value = CMD_REFRESH_RUN_STATE, technical = true)
-	public void refreshRunState() {
-		_binding.sendRunState();
 	}
 
 	/**
@@ -1326,11 +1449,10 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (refused != null) {
 			return statusReply(refused);
 		}
-		ChatViewBinding binding = _binding;
 		try {
-			PromptImprovementProcessor.start(binding.tracker(), stringArg(args, ARG_REQUEST_ID),
+			PromptImprovementProcessor.start(_binding.tracker(), stringArg(args, ARG_REQUEST_ID),
 				stringArg(args, ARG_DRAFT), TLContextManager.getSubSession(),
-				result -> binding.sendPromptImproved(PromptImprovedEvent.create()
+				result -> sendTransientStateAsync(STATE_PROMPT_IMPROVED, PromptImprovedEvent.create()
 					.setRequestId(result.requestId())
 					.setImprovedText(result.improvedText())
 					.setStatus(result.status())
@@ -1633,6 +1755,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return archivedPage(person, ids[0]);
 		}
 		TaskProgressTracker tracker = _binding.tracker();
+		if (DATA_RUN_STATE.equals(parts[0]) && ids.length == 1) {
+			return runState(tracker, person, ids[0]);
+		}
 		ChatSessionDetailResponse data;
 		try {
 			if (DATA_SESSION.equals(parts[0]) && ids.length == 1) {
@@ -1651,6 +1776,20 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return null;
 		}
 		return BinaryDataFactory.createBinaryData(DtoMapper.toJson(data).getBytes(StandardCharsets.UTF_8),
+			CONTENT_TYPE_JSON);
+	}
+
+	/**
+	 * The run state of the chat with the given id, when it is the one the window shows; otherwise
+	 * <code>null</code>, which is also the answer for a chat the account may not read.
+	 */
+	private static BinaryData runState(TaskProgressTracker tracker, Person person, String sessionId) {
+		if (!sessionId.equals(tracker.getActiveSessionId())
+			|| ChatSessionIds.accessibleSession(sessionId, person, SimpleBoundCommandGroup.READ) == null) {
+			return null;
+		}
+		return BinaryDataFactory.createBinaryData(
+			DtoMapper.toJson(RunStateFrame.of(tracker, person)).getBytes(StandardCharsets.UTF_8),
 			CONTENT_TYPE_JSON);
 	}
 

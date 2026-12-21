@@ -8,7 +8,6 @@ package com.top_logic.ai.chat.layout;
 import java.lang.management.ManagementFactory;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -245,25 +244,21 @@ public final class ConversationRuntime {
 	}
 
 	/**
-	 * The active chat UIs observing this conversation, at most one per window: a window that has
-	 * just attached again may still have its earlier one registered, and the newest one is the one
-	 * it listens on.
+	 * The active chat UIs observing this conversation - every chat control a window displays for it.
 	 */
 	public List<ChatEventHandler> handlers() {
-		Map<Object, ChatEventHandler> result = new LinkedHashMap<>();
+		List<ChatEventHandler> result = new ArrayList<>();
 		for (HandlerRegistration registration : _handlers) {
 			ChatEventHandler handler = registration._handler;
-			if (!handler.isActive()) {
-				continue;
+			if (handler.isActive()) {
+				result.add(handler);
 			}
-			Object window = handler.getTracker();
-			result.put(window == null ? registration : window, handler);
 		}
-		return new ArrayList<>(result.values());
+		return result;
 	}
 
 	/**
-	 * The active chat UIs of the given account observing this conversation, at most one per window.
+	 * The active chat UIs of the given account observing this conversation.
 	 *
 	 * <p>
 	 * What a run asks goes only to these: only the run's account answers it.

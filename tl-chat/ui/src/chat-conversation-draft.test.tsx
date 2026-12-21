@@ -3,9 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { TLChatConversation } from './chat-conversation'
-import { chatStore, readBootstrap } from './chat-store'
+import { storeOf } from '../test/chat-handles'
 import { answerCommands, resetTLBridge, setTLState, tlCommands } from '../test/tl-react-bridge'
 import { eventually } from '../test/eventually'
+
+vi.mock('./chat-store', async (original) =>
+  (await import('../test/chat-handles')).recordHandles(await original()),
+)
 
 /**
  * The `draft` of a `<chat-conversation>` belongs to the chat it shows (#30552): switching the
@@ -32,7 +36,7 @@ function render(extra: Record<string, unknown>): void {
 /** Shows the given chat, and waits until it is open: text typed before belongs to the chat left. */
 async function show(sessionId: string, extra: Record<string, unknown> = {}): Promise<void> {
   render({ selected: sessionId, ...extra })
-  await eventually(() => expect(chatStore(chatId, readBootstrap({ chatId })).getState().sessionId).toBe(sessionId))
+  await eventually(() => expect(storeOf('c1').getState().sessionId).toBe(sessionId))
   await eventually(() => expect(field()).toBeTruthy())
 }
 

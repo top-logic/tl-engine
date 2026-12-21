@@ -3,8 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { TLChatConversation } from './chat-conversation'
-import { chatStore, readBootstrap } from './chat-store'
-import { answerCommands, resetTLBridge, setTLState, TL_DATA_URL, tlCommand, tlCommands } from '../test/tl-react-bridge'
+import { storeOf } from '../test/chat-handles'
+import { answerCommands, resetTLBridge, setTLState, tlCommands } from '../test/tl-react-bridge'
+
+vi.mock('./chat-store', async (original) =>
+  (await import('../test/chat-handles')).recordHandles(await original()),
+)
 
 /**
  * `<chat-conversation input=…>` against a host that binds one conversation to what the page is
@@ -68,16 +72,13 @@ describe('the input channel of a conversation', () => {
     await render({ selected: 'own' })
 
     expect(sessionReports()).not.toContain('')
-    expect(chatStore(CHAT, readBootstrap(state({}))).getState().sessionId).toBe('own')
+    expect(storeOf('c1').getState().sessionId).toBe('own')
   })
 
   it('leaves the chat of another page when it mounts on an empty channel, and does not report it', async () => {
-    // The chat this window had open on another project's page, through the element there.
-    const store = chatStore(CHAT, readBootstrap(state({})))
-    const leave = store.subscribe(() => undefined, tlCommand, TL_DATA_URL)
-    await store.actions.selectSession('other')
-    await render({ selected: '' })
-    leave()
+    // The chat this window had open on another project's page: the conversation the control shows.
+    await render({ selected: '', conversation: { sessionId: 'other', seq: 0, transcript: { id: 'other', turnsJson: '' } } })
+    const store = storeOf('c1')
 
     // The empty channel is the selection: the element shows a new conversation at once, so there is
     // nothing for the host to refuse, and the chat of the other page never reaches this channel.
@@ -87,7 +88,7 @@ describe('the input channel of a conversation', () => {
 
   it('leaves a chat the host refused, although the channel was empty before and after', async () => {
     await render({ selected: '' })
-    const store = chatStore(CHAT, readBootstrap(state({})))
+    const store = storeOf('c1')
     // The store opens a chat itself - a pick from the rail - and reports it.
     await store.actions.selectSession('picked')
     await render({ selected: '' })
@@ -101,7 +102,7 @@ describe('the input channel of a conversation', () => {
 
   it('does not go back to the chat the channel names while it answers a chat the store opened', async () => {
     await render({ selected: 'project' })
-    const store = chatStore(CHAT, readBootstrap(state({})))
+    const store = storeOf('c1')
     expect(store.getState().sessionId).toBe('project')
 
     // The store opens another chat itself - a pick from the rail - and reports it. The channel has
@@ -114,18 +115,15 @@ describe('the input channel of a conversation', () => {
   })
 
   it('does not load the chat it already shows again when it mounts on it', async () => {
-    // The dock mounts its conversation on every page, on the chat the page's own element had open.
-    const store = chatStore(CHAT, readBootstrap(state({})))
-    const leave = store.subscribe(() => undefined, tlCommand, TL_DATA_URL)
-    await store.actions.selectSession('open')
+    // The dock mounts its conversation on every page, on the chat the conversation has open: the
+    // snapshot of its control state brings the transcript along.
     const loads = () => vi.mocked(globalThis.fetch).mock.calls.filter(([url]) => transcriptOf(String(url)) === 'open').length
-    const before = loads()
 
-    await render({ selected: 'open' })
-    leave()
+    await render({ selected: 'open', conversation: { sessionId: 'open', seq: 0, transcript: { id: 'open', turnsJson: '' } } })
 
-    expect(loads()).toBe(before)
-    expect(store.getState().sessionId).toBe('open')
+    expect(loads()).toBe(0)
+    expect(tlCommands().filter((command) => command.name === 'selectSession')).toEqual([])
+    expect(storeOf('c1').getState().sessionId).toBe('open')
   })
 
   it('shows no chat when the channel is emptied while the one it named is still loading', async () => {
@@ -141,13 +139,13 @@ describe('the input channel of a conversation', () => {
     arrive()
     await render({ selected: '' })
 
-    expect(chatStore(CHAT, readBootstrap(state({}))).getState().sessionId).toBeNull()
+    expect(storeOf('c1').getState().sessionId).toBeNull()
     expect(sessionReports()).not.toContain('previous-page')
   })
 
   it('stays on its chat when the channel names another one for a moment', async () => {
     await render({ selected: 'this-page' })
-    const store = chatStore(CHAT, readBootstrap(state({})))
+    const store = storeOf('c1')
     expect(store.getState().sessionId).toBe('this-page')
 
     // The previous page's chat is named for a moment, and its transcript arrives last (#577).

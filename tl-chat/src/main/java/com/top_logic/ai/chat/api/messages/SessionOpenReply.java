@@ -56,12 +56,11 @@ public class SessionOpenReply extends de.haumacher.msgbuf.data.AbstractDataObjec
 	}
 
 	/**
-	 * The opened chat's run state, as the {@code run_state} frame of the stream carries it; absent
-	 * for a chat that was not opened.
+	 * The opened chat's run state; absent for a chat that was not opened.
 	 *
 	 * <p>
-	 * In the reply rather than on the stream, because the browser applies it once the transcript
-	 * it belongs to is on screen, which is after the command has been answered.
+	 * The browser applies it once the transcript it belongs to is on screen, which is after the
+	 * command has been answered.
 	 * </p>
 	 */
 	public final com.top_logic.ai.chat.api.messages.RunStateEvent getRunState() {

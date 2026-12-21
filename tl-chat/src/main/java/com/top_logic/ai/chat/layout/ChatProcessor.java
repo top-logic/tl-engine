@@ -97,8 +97,7 @@ import com.top_logic.util.TLContextManager;
  *
  * <p>
  * Manages AI task execution, polling, and state synchronization between background threads
- * and the UI / SSE handlers. Extracted from the classic {@code ChatControl} (removed by #618) to
- * separate processing concerns from rendering.
+ * and the chat UIs observing the conversation, apart from rendering.
  * </p>
  */
 public class ChatProcessor {
@@ -286,7 +285,7 @@ public class ChatProcessor {
 			};
 			AgentEventListener listener =
 				new CompositeAgentEventListener(List.of(logListener, sseForwarder, runWatch));
-			// Allow sub-agent approval events to bubble up to the SSE handler
+			// Allow sub-agent approval events to bubble up to the chat UIs
 			logListener.setParentListener(listener);
 
 			// Record the run against the session captured at send time (not the currently
@@ -729,9 +728,9 @@ public class ChatProcessor {
 		state.setConversationLog(convLog);
 		state.setProvisionalTitle(ChatTitles.provisional(messageText));
 
-		// SSE handler lookup is deferred to the background task (executeOrchestrator)
-		// to avoid a race condition: the JS client reconnects SSE during session switching,
-		// and the new SSE connection may not be established yet when the send arrives.
+		// The observers of the conversation are looked up by the background task
+		// (executeOrchestrator), not here: a chat control may start observing the conversation
+		// between the send and the start of the run.
 
 		// Pass state directly to background task so it is immune to tracker-level overwrites
 		// The notice is worded now, in the language of the user who sent: it is updated from the
@@ -1623,7 +1622,7 @@ public class ChatProcessor {
 		// Result accumulation
 		private final List<ChatMessage> _pendingMessages = new ArrayList<>();
 
-		// SSE handler for push-based updates
+		// The conversation whose observers get the run's events.
 		private volatile ConversationRuntime _runtime;
 
 		private volatile Person _account;

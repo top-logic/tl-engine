@@ -122,7 +122,7 @@ A table without a column selection that persists its state shows the gear as wel
 
 How tables look is not a property of a table but of the person, and it holds for **all** tables. It is set in the user menu, not at the table:
 
-- **Density** (the group *Density*): the density of the whole page, tables included. A table has no density of its own and follows the page.
+- **Density** (the group *Density*): the density of the whole page, tables included (see [the two densities](doc:view-layer/theme-tokens#the-two-densities)). A table has no density of its own and follows the page. On a switch, a scrolled table or tree keeps its first visible row in view.
 - **Striped rows** and **Column lines** (the group *Tables*): two switches, both off by default. A command source `<table-view-commands/>` offers them; the user menu of the application lists it on the page *Appearance*, after `<density-commands/>` (see [the account menu](doc:view-layer/app-shell#the-account-menu-preferences-as-pages)). A switch applies at once and leaves the menu open.
 
 The two switches are stored in the person's configuration (`react.table.striped`, `react.table.columnLines`), and the page carries them as attributes of its root element (`data-tl-table-striped`, `data-tl-table-column-lines`, beside `data-tl-table-view`); the classic host of a React control on a classic page sets them as well. A switch applies at once to every table of the page. Other windows of the same person show it after they are reloaded. A table state stored before this change keeps its columns, widths and sorting; any view options it may still hold are ignored.
@@ -582,6 +582,8 @@ Whether a list of values and a text filter make sense is a question of the type 
 ## Filtering: the filter bar and its presets
 
 `<table filter-bar="true">` puts a bar above the table: the named filters it offers as chips, a search field examining the displayed columns, and saving the criteria the table currently shows under a name of the user's own. A table declaring `<presets>` shows the bar in any case — that is where the presets are offered.
+
+The search field and the buttons behind it (saving the criteria) stand as one group at the end of the bar (`.tl-table__search-group` of the design system): where the bar is too narrow, the group wraps to the next line as a whole, and a button never wraps without its search field.
 
 ```xml
 <view>

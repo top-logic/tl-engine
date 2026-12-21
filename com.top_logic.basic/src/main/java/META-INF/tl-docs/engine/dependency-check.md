@@ -43,8 +43,10 @@ higher code is an error. The dependency report is described in
 
 The Sonatype OSS Index charges its lookups by credits. Its analyzer is therefore off by default and
 switched on by the CI in one run a week with `-Dtl.dependencyCheck.ossIndex=true`. Its credentials
-come from the server `oss-index` of the Maven settings, the key of the NVD API from the server
-`nvd-api-key`. When the OSS Index refuses a request, the scan only logs a warning.
+come from the environment variables `TL_OSS_INDEX_USERNAME` and `TL_OSS_INDEX_PASSWORD`, the key of
+the NVD API from `TL_NVD_API_KEY`; the CI job binds them from its credentials, so they appear neither
+on the command line nor in the log. When the OSS Index refuses a request, the scan only logs a
+warning.
 
 The configuration of `dependency-check-maven` in `tl-parent-all` is not inherited: it only applies
 to the scan of the engine, not to an application whose POM inherits from `tl-parent-app`.

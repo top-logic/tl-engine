@@ -135,7 +135,7 @@ public class TestQuickSearch extends BasicTestCase {
 	public void testDocumentCountsForFolderHolder() {
 		TLObject dossier = committed(() -> {
 			WebFolder folder =
-				WebFolder.createFolder(PersistencyLayer.getKnowledgeBase(), "dossier-files", "repository://");
+				WebFolder.createFolder(PersistencyLayer.getKnowledgeBase(), "dossier-files");
 			byte[] content = "The Quetzalcoatlus was a large flying reptile.".getBytes(StandardCharsets.UTF_8);
 			folder.createOrUpdateDocument("reptile.txt",
 				BinaryDataFactory.createBinaryData(content, "text/plain", "reptile.txt"));

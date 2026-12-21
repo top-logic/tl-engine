@@ -132,7 +132,7 @@ public class TestFulltextFilter extends BasicTestCase {
 	public void testDocumentCountsForFolderHolder() {
 		TLObject dossier = committed(() -> {
 			WebFolder folder =
-				WebFolder.createFolder(PersistencyLayer.getKnowledgeBase(), "filter-files", "repository://");
+				WebFolder.createFolder(PersistencyLayer.getKnowledgeBase(), "filter-files");
 			byte[] content = "The Kumquatdossier lists the large flying reptiles.".getBytes(StandardCharsets.UTF_8);
 			folder.createOrUpdateDocument("reptiles.txt",
 				BinaryDataFactory.createBinaryData(content, "text/plain", "reptiles.txt"));

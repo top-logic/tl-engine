@@ -158,6 +158,12 @@ What an adapter has to keep:
   roving tabindex of a menu entry, tooltip, `aria-disabled` and `aria-busy` of a busy button),
   `buttonLinkAttributes(props)` those of the anchor of a link. `MuiButtonAdapter.tsx` spreads both.
   A `busy` button is not `disabled`: it keeps the focus, and the implementation drops its press.
+- **The key of a button.** A `Button` with `keyGesture` gets `aria-keyshortcuts` from
+  `buttonPartAttributes`; with `keyHint` as well, the key is added to its tooltip there. An entry of a
+  menu (appearance `menu-item`) shows the key at the end of its line instead: `buttonKeyHint(props)`
+  returns the text (`formatGesture`, ⌘ on a Mac), which the implementation draws hidden from
+  assistive technology; `MuiButtonAdapter.tsx` draws it as secondary text. See
+  [keys of a command](doc:view-layer/commands#keys-key-and-the-overview-of-the-keyboard-shortcuts).
 
 The MUI adapters of the parts are in `com.top_logic.layout.react.mui/react-src/adapters/`, each with its
 test. `MonthGrid` and `TimeBands` take the look of the library through the design tokens derived from

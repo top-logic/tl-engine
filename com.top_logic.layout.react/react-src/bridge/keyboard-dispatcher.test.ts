@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { addBinding, type GestureHandler, initKeyboardDispatcher, isCompositionKey, pageScope } from './keyboard-dispatcher';
+import {
+  activeShortcuts, addBinding, createScope, globalScope, type GestureHandler, initKeyboardDispatcher, isCompositionKey,
+  type KeyboardScope, normalizeGesture, pageScope, registerScope,
+} from './keyboard-dispatcher';
 import { APPLE_PLATFORM_NAME, WINDOWS_PLATFORM_NAME, setPlatform } from './platform-testing';
 
 /** Presses the given key on the focused element, as the browser does, bubbling to the document. */
@@ -407,5 +410,228 @@ describe.each([
     pressWith('s', { altKey: true, code: 'KeyS' });
 
     expect(handler).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Shift with a character that is neither a letter nor a digit', () => {
+  let question: ReturnType<typeof vi.fn<GestureHandler>>;
+  let shiftA: ReturnType<typeof vi.fn<GestureHandler>>;
+  let removers: Array<() => void>;
+
+  beforeEach(() => {
+    initKeyboardDispatcher();
+    document.body.innerHTML = '';
+    question = vi.fn<GestureHandler>(() => true);
+    shiftA = vi.fn<GestureHandler>(() => true);
+    removers = [addBinding(pageScope(), '?', question), addBinding(pageScope(), 'Shift+A', shiftA)];
+  });
+
+  afterEach(() => removers.forEach(r => r()));
+
+  it('is not part of the gesture: ? typed with Shift runs the binding ?', () => {
+    pressWith('?', { shiftKey: true });
+    pressWith('?', {});
+
+    expect(question).toHaveBeenCalledTimes(2);
+  });
+
+  it('names the same gesture in a binding spec', () => {
+    expect(normalizeGesture('Shift+?')).toBe(normalizeGesture('?'));
+    expect(normalizeGesture('Ctrl+Shift+/')).toBe('Ctrl+/');
+  });
+
+  it('stays part of the gesture of a letter or a digit', () => {
+    expect(normalizeGesture('Shift+A')).not.toBe(normalizeGesture('A'));
+    expect(normalizeGesture('Shift+1')).toBe('Shift+1');
+
+    pressWith('a', {});
+    expect(shiftA).not.toHaveBeenCalled();
+    pressWith('A', { shiftKey: true });
+    expect(shiftA).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a key pressed in a text field', () => {
+  let question: ReturnType<typeof vi.fn<GestureHandler>>;
+  let f2: ReturnType<typeof vi.fn<GestureHandler>>;
+  let save: ReturnType<typeof vi.fn<GestureHandler>>;
+  let removers: Array<() => void>;
+
+  beforeEach(() => {
+    initKeyboardDispatcher();
+    document.body.innerHTML = '';
+    question = vi.fn<GestureHandler>(() => true);
+    f2 = vi.fn<GestureHandler>(() => true);
+    save = vi.fn<GestureHandler>(() => true);
+    removers = [
+      addBinding(pageScope(), '?', question),
+      addBinding(pageScope(), 'F2', f2),
+      addBinding(pageScope(), 'Ctrl+S', save),
+    ];
+  });
+
+  afterEach(() => {
+    removers.forEach(r => r());
+    document.body.innerHTML = '';
+  });
+
+  /** Focuses a new element of the given kind. */
+  function focusField(kind: string): HTMLElement {
+    let field: HTMLElement;
+    if (kind === 'contenteditable') {
+      field = document.createElement('div');
+      field.setAttribute('contenteditable', 'true');
+      field.tabIndex = 0;
+      // jsdom does not compute isContentEditable.
+      Object.defineProperty(field, 'isContentEditable', { value: true });
+    } else if (kind === 'select') {
+      field = document.createElement('select');
+    } else {
+      field = document.createElement(kind);
+    }
+    document.body.appendChild(field);
+    field.focus();
+    return field;
+  }
+
+  it.each(['input', 'textarea', 'contenteditable', 'select'])('leaves ? typed in %s to the field', kind => {
+    focusField(kind);
+
+    const event = pressWith('?', { shiftKey: true });
+
+    expect(question).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it.each(['input', 'textarea', 'contenteditable', 'select'])('runs F2 and Ctrl+S from %s', kind => {
+    focusField(kind);
+
+    pressWith('F2', {});
+    pressWith('s', { ctrlKey: true });
+
+    expect(f2).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs ? outside a text field', () => {
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    button.focus();
+
+    pressWith('?', { shiftKey: true });
+
+    expect(question).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the global scope and the overview of the keys in force', () => {
+  let cleanups: Array<() => void>;
+
+  beforeEach(() => {
+    initKeyboardDispatcher();
+    document.body.innerHTML = '';
+    cleanups = [];
+  });
+
+  afterEach(() => {
+    cleanups.forEach(c => c());
+  });
+
+  /** Registers a scope for the test. */
+  function scope(modal = false, active = true): KeyboardScope {
+    const result = createScope(() => active, modal);
+    cleanups.push(registerScope(result));
+    return result;
+  }
+
+  /** Binds a gesture for the test. */
+  function bind(target: KeyboardScope, gesture: string, handler: GestureHandler,
+      describe?: () => string | null): void {
+    cleanups.push(addBinding(target, gesture, handler, describe));
+  }
+
+  /** The overview as gesture-label pairs per group, the global group named "global". */
+  function overview(): Array<[string, string[]]> {
+    return activeShortcuts().map(group => [
+      group.scope === globalScope() ? 'global' : group.scope === pageScope() ? 'page' : 'scope' + group.scope.id,
+      group.shortcuts.map(s => `${s.gesture}=${s.label}`),
+    ]);
+  }
+
+  it('reaches the global binding of ? from behind a modal scope', () => {
+    const global = vi.fn<GestureHandler>(() => true);
+    bind(globalScope(), '?', global, () => 'Overview');
+    const dialog = scope(true);
+    bind(dialog, 'Escape', () => true, () => 'Close');
+
+    const event = pressWith('?', { shiftKey: true });
+
+    expect(global).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('lets a binding of ? in a dialog or on the page win over the global one', () => {
+    const global = vi.fn<GestureHandler>(() => true);
+    const page = vi.fn<GestureHandler>(() => true);
+    const inDialog = vi.fn<GestureHandler>(() => true);
+    bind(globalScope(), '?', global);
+    bind(pageScope(), '?', page);
+
+    pressWith('?', {});
+    expect(page).toHaveBeenCalledTimes(1);
+
+    const dialog = scope(true);
+    bind(dialog, '?', inDialog);
+    pressWith('?', {});
+    expect(inDialog).toHaveBeenCalledTimes(1);
+    expect(global).not.toHaveBeenCalled();
+  });
+
+  it('lists the described keys from the innermost scope outward, the global group last', () => {
+    bind(globalScope(), '?', () => true, () => 'Overview');
+    bind(pageScope(), 'F2', () => true, () => 'Edit');
+    bind(pageScope(), 'F8', () => true, () => 'Archive');
+    const table = scope();
+    bind(table, 'ArrowDown', () => true, () => 'Next row');
+    // Covers the key of the page: the page's F2 is not listed.
+    bind(table, 'F2', () => true, () => 'Rename row');
+    // Without a description, a binding is not listed.
+    bind(table, 'Home', () => true);
+
+    expect(overview()).toEqual([
+      ['scope' + table.id, ['ArrowDown=Next row', 'F2=Rename row']],
+      ['page', ['F8=Archive']],
+      ['global', ['?=Overview']],
+    ]);
+  });
+
+  it('leaves out a binding not in force, whose key then belongs to the scope outward', () => {
+    bind(pageScope(), 'F2', () => true, () => 'Edit');
+    const table = scope();
+    bind(table, 'F2', () => false, () => null);
+
+    expect(overview()).toEqual([['page', ['F2=Edit']]]);
+  });
+
+  it('lists only the bound last of the bindings of a key in a scope', () => {
+    bind(pageScope(), 'F2', () => true, () => 'Edit');
+    bind(pageScope(), 'F2', () => true, () => 'Rename');
+
+    expect(overview()).toEqual([['page', ['F2=Rename']]]);
+  });
+
+  it('ends at a modal scope, followed by the global group, and skips inactive scopes', () => {
+    bind(globalScope(), '?', () => true, () => 'Overview');
+    bind(pageScope(), 'F2', () => true, () => 'Edit');
+    const dialog = scope(true);
+    bind(dialog, 'Enter', () => true, () => 'Done');
+    bind(dialog, 'Escape', () => true, () => 'Close');
+    const unfocusedTable = scope(false, false);
+    bind(unfocusedTable, 'ArrowDown', () => true, () => 'Next row');
+
+    expect(overview()).toEqual([
+      ['scope' + dialog.id, ['Enter=Done', 'Escape=Close']],
+      ['global', ['?=Overview']],
+    ]);
   });
 });

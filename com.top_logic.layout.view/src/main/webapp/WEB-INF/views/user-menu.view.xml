@@ -97,8 +97,9 @@
 				</button>
 
 				<!--
-					The About entry of the account menu below, for a visitor. The trigger is an icon;
-					its tooltip names it.
+					The entries of the account menu below that are no matter of an account, for a
+					visitor: the keyboard shortcuts and About. The trigger is an icon; its tooltip names
+					it.
 				-->
 				<menu id="anonymous-menu">
 					<theme-icon image="css:bi bi-info-circle">
@@ -106,6 +107,16 @@
 					</theme-icon>
 					<command-sources>
 						<command-group>
+							<!-- The keys in force on the page, as the key ? shows them. -->
+							<generic-command name="shortcuts"
+								image="css:bi bi-keyboard"
+							>
+								<label>
+									<en>Keyboard shortcuts</en>
+									<de>Tastenkürzel</de>
+								</label>
+								<show-shortcuts/>
+							</generic-command>
 							<!-- What the application is: its version and the licenses of the application and its libraries. -->
 							<generic-command name="about"
 								image="css:bi bi-info-circle"
@@ -193,9 +204,19 @@
 
 					<group id="about">
 						<!--
-							What the application is: its version and the licenses of the application and its
-							libraries. The last group, right above leaving the session.
+							The keys in force on the page, as the key ? shows them, and what the application
+							is: its version and the licenses of the application and its libraries. The last
+							group, right above leaving the session.
 						-->
+						<generic-command name="shortcuts"
+							image="css:bi bi-keyboard"
+						>
+							<label>
+								<en>Keyboard shortcuts</en>
+								<de>Tastenkürzel</de>
+							</label>
+							<show-shortcuts/>
+						</generic-command>
 						<generic-command name="about"
 							image="css:bi bi-info-circle"
 						>

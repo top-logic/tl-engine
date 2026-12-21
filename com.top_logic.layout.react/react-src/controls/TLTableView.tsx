@@ -28,7 +28,14 @@ const TableKeyBindings: React.FC<{
   onExpand: (expanded: boolean) => void;
   onGrid: () => boolean;
   inEditor: () => boolean;
-}> = ({ isMulti, cursorIndex, onMove, onToggle, onSelectAll, onActivate, onExpand, onGrid, inEditor }) => {
+  /** Whether rows can be opened and closed (a tree, or grouped rows): the names of the left and right arrows. */
+  expandable: boolean;
+}> = ({ isMulti, cursorIndex, onMove, onToggle, onSelectAll, onActivate, onExpand, onGrid, inEditor, expandable }) => {
+  // The names of the keys in the overview of the keyboard shortcuts; a key that does nothing of its
+  // own in this table (Shift and Ctrl in a single selection) is not listed.
+  const i18n = useI18N(TABLE_KEY_I18N);
+  const name = (key: keyof typeof TABLE_KEY_I18N, when = true) => () => (when ? i18n[key] : null);
+  const multi = (key: keyof typeof TABLE_KEY_I18N) => name(key, isMulti);
   // An editor in a cell - a text input, a dropdown, a checkbox, an editable text - keeps every key
   // it answers itself: the grid declines them, so the arrows move the caret or the option and Space
   // and Enter reach the editor.
@@ -43,41 +50,105 @@ const TableKeyBindings: React.FC<{
   // nothing to open or close, the arrows scroll the body sideways (the focus is on the grid, not on
   // the scrolling body). Only while the grid itself has the focus: a dropdown, a checkbox, a chip or
   // a button in the table keeps its arrows.
-  useKeyboardBinding('ArrowRight', () => { if (!onGrid()) { return false; } onExpand(true); return true; });
-  useKeyboardBinding('ArrowLeft', () => { if (!onGrid()) { return false; } onExpand(false); return true; });
-  useKeyboardBinding('ArrowUp', () => move(DIR_UP, false, false));
-  useKeyboardBinding('ArrowDown', () => move(DIR_DOWN, false, false));
-  useKeyboardBinding('Home', () => move('home', false, false));
-  useKeyboardBinding('End', () => move('end', false, false));
-  useKeyboardBinding('PageUp', () => move('pageUp', false, false));
-  useKeyboardBinding('PageDown', () => move('pageDown', false, false));
+  useKeyboardBinding('ArrowRight', () => { if (!onGrid()) { return false; } onExpand(true); return true; },
+    name(KEY_EXPAND, expandable));
+  useKeyboardBinding('ArrowLeft', () => { if (!onGrid()) { return false; } onExpand(false); return true; },
+    name(KEY_COLLAPSE, expandable));
+  useKeyboardBinding('ArrowUp', () => move(DIR_UP, false, false), name(KEY_ROW_UP));
+  useKeyboardBinding('ArrowDown', () => move(DIR_DOWN, false, false), name(KEY_ROW_DOWN));
+  useKeyboardBinding('Home', () => move('home', false, false), name(KEY_ROW_FIRST));
+  useKeyboardBinding('End', () => move('end', false, false), name(KEY_ROW_LAST));
+  useKeyboardBinding('PageUp', () => move('pageUp', false, false), name(KEY_PAGE_UP));
+  useKeyboardBinding('PageDown', () => move('pageDown', false, false), name(KEY_PAGE_DOWN));
   // Shift extends the range (multi only); in single selection it behaves like a plain move.
-  useKeyboardBinding('Shift+ArrowUp', () => move(DIR_UP, isMulti, false));
-  useKeyboardBinding('Shift+ArrowDown', () => move(DIR_DOWN, isMulti, false));
-  useKeyboardBinding('Shift+Home', () => move('home', isMulti, false));
-  useKeyboardBinding('Shift+End', () => move('end', isMulti, false));
-  useKeyboardBinding('Shift+PageUp', () => move('pageUp', isMulti, false));
-  useKeyboardBinding('Shift+PageDown', () => move('pageDown', isMulti, false));
+  useKeyboardBinding('Shift+ArrowUp', () => move(DIR_UP, isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+ArrowDown', () => move(DIR_DOWN, isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+Home', () => move('home', isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+End', () => move('end', isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+PageUp', () => move('pageUp', isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+PageDown', () => move('pageDown', isMulti, false), multi(KEY_EXTEND));
   // Ctrl moves the focus cursor without changing the selection (multi only).
-  useKeyboardBinding('Ctrl+ArrowUp', () => move(DIR_UP, false, isMulti));
-  useKeyboardBinding('Ctrl+ArrowDown', () => move(DIR_DOWN, false, isMulti));
+  useKeyboardBinding('Ctrl+ArrowUp', () => move(DIR_UP, false, isMulti), multi(KEY_CURSOR));
+  useKeyboardBinding('Ctrl+ArrowDown', () => move(DIR_DOWN, false, isMulti), multi(KEY_CURSOR));
   // Space toggles the cursor row - on the grid only: on a button or a checkbox in the table it is
   // that control's. Ctrl+A selects all (multi only).
-  useKeyboardBinding('Space', () => { if (cursorIndex < 0 || !onGrid()) { return false; } onToggle(); return true; });
-  useKeyboardBinding('Ctrl+A', () => { if (!isMulti || inEditor()) { return false; } onSelectAll(); return true; });
+  useKeyboardBinding('Space', () => { if (cursorIndex < 0 || !onGrid()) { return false; } onToggle(); return true; },
+    name(KEY_TOGGLE, cursorIndex >= 0));
+  useKeyboardBinding('Ctrl+A', () => { if (!isMulti || inEditor()) { return false; } onSelectAll(); return true; },
+    multi(KEY_SELECT_ALL));
   // Enter opens the cursor row; it declines when there is nothing to open, so the gesture falls
   // through to an enclosing scope (a dialog's default button).
-  useKeyboardBinding('Enter', () => !inEditor() && onActivate());
+  useKeyboardBinding('Enter', () => !inEditor() && onActivate(), name(KEY_OPEN, cursorIndex >= 0));
   return null;
 };
 
+/** Key of the name of the right arrow in a table whose rows open, also the label of the button opening a row. */
+const KEY_EXPAND = 'js.treeView.expand';
+
+/** Key of the name of the left arrow in a table whose rows close, also the label of the button closing a row. */
+const KEY_COLLAPSE = 'js.treeView.collapse';
+
+/** Key of the name of Ctrl+A in a table, also the label of the checkbox selecting all rows. */
+const KEY_SELECT_ALL = 'js.table.selectAll';
+
+/** Key of the name of the key moving to the previous row in the overview of the keyboard shortcuts. */
+const KEY_ROW_UP = 'js.table.key.up';
+
+/** Key of the name of the key moving to the next row in the overview of the keyboard shortcuts. */
+const KEY_ROW_DOWN = 'js.table.key.down';
+
+/** Key of the name of the key moving to the first row in the overview of the keyboard shortcuts. */
+const KEY_ROW_FIRST = 'js.table.key.first';
+
+/** Key of the name of the key moving to the last row in the overview of the keyboard shortcuts. */
+const KEY_ROW_LAST = 'js.table.key.last';
+
+/** Key of the name of the key moving one page up in the overview of the keyboard shortcuts. */
+const KEY_PAGE_UP = 'js.table.key.pageUp';
+
+/** Key of the name of the key moving one page down in the overview of the keyboard shortcuts. */
+const KEY_PAGE_DOWN = 'js.table.key.pageDown';
+
+/** Key of the name of the keys extending the selection in the overview of the keyboard shortcuts. */
+const KEY_EXTEND = 'js.table.key.extend';
+
+/** Key of the name of the keys moving the cursor without selecting in the overview of the keyboard shortcuts. */
+const KEY_CURSOR = 'js.table.key.cursor';
+
+/** Key of the name of the key selecting or deselecting the cursor row in the overview of the keyboard shortcuts. */
+const KEY_TOGGLE = 'js.table.key.toggle';
+
+/** Key of the name of the key opening the cursor row in the overview of the keyboard shortcuts. */
+const KEY_OPEN = 'js.table.key.open';
+
+/** The names of the keys of a table ({@link TableKeyBindings}) in the overview of the keyboard shortcuts. */
+const TABLE_KEY_I18N = {
+  [KEY_EXPAND]: 'Expand',
+  [KEY_COLLAPSE]: 'Collapse',
+  [KEY_SELECT_ALL]: 'Select all rows',
+  [KEY_ROW_UP]: 'Previous row',
+  [KEY_ROW_DOWN]: 'Next row',
+  [KEY_ROW_FIRST]: 'First row',
+  [KEY_ROW_LAST]: 'Last row',
+  [KEY_PAGE_UP]: 'One page up',
+  [KEY_PAGE_DOWN]: 'One page down',
+  [KEY_EXTEND]: 'Extend the selection',
+  [KEY_CURSOR]: 'Move without selecting',
+  [KEY_TOGGLE]: 'Select or deselect the row',
+  [KEY_OPEN]: 'Open the row',
+};
+
+/** Key of the name of the table in the overview of the keyboard shortcuts. */
+const KEY_TABLE_LABEL = 'js.table.label';
+
 const I18N_KEYS = {
-  'js.table.selectAll': 'Select all rows',
+  [KEY_TABLE_LABEL]: 'Table',
+  [KEY_SELECT_ALL]: 'Select all rows',
   'js.table.selectRow': 'Select this row',
   'js.table.empty': 'No entries',
   'js.table.rows': 'Rows of the table',
-  'js.treeView.expand': 'Expand',
-  'js.treeView.collapse': 'Collapse',
+  [KEY_EXPAND]: 'Expand',
+  [KEY_COLLAPSE]: 'Collapse',
   'js.table.freezeUpTo': 'Freeze up to here',
   'js.table.columnMovedLocked': '{0}, frozen, position {1} of {2}',
   'js.table.columnMovedMovable': '{0}, movable, position {1} of {2}',
@@ -2295,7 +2366,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     draggedRow && (row.id === draggedRow.id || (draggedRow.selection && isSelected(row))) ? 'dragging' : undefined;
 
   return (
-    <KeyboardScopeProvider active={isTableFocused}>
+    <KeyboardScopeProvider active={isTableFocused} label={i18n[KEY_TABLE_LABEL]}>
     <TableKeyBindings
       isMulti={isMulti}
       cursorIndex={cursorIndex}
@@ -2306,6 +2377,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       onExpand={handleExpandCursor}
       onGrid={isGridFocused}
       inEditor={isEditorFocused}
+      expandable={treeMode || grouping.length > 0}
     />
     <div ref={rootRef} id={controlId}
       className={rootClassName(state, 'tl-table', fillClass)}
@@ -2428,7 +2500,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
             >
               <Checkbox
                 small
-                aria-label={i18n['js.table.selectAll']}
+                aria-label={i18n[KEY_SELECT_ALL]}
                 checked={allSelected}
                 indeterminate={someSelected}
                 onChange={handleSelectAll}
@@ -2695,7 +2767,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                 // sits on the value, so the toggle and the group size stay out of it.
                 const cellTooltip = row.tooltips?.[col.name];
                 const cellTooltipProps = cellTooltip ? tooltipProps(cellTooltip) : TOOLTIP_WHEN_CLIPPED;
-                const toggleLabel = row.expanded ? i18n['js.treeView.collapse'] : i18n['js.treeView.expand'];
+                const toggleLabel = row.expanded ? i18n[KEY_COLLAPSE] : i18n[KEY_EXPAND];
                 return (
                   <div
                     key={col.name}

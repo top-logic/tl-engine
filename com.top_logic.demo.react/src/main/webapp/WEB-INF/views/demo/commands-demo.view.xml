@@ -11,8 +11,19 @@
 	
 	The dialog opened by the button in the panel has a single button, which answers Enter by
 	convention. Such a key is not shown in the tooltip.
+	
+	The overview of the keyboard shortcuts opens with "?" (outside a text field: in the text field
+	below, "?" types a question mark, while F2 still triggers its command), from the user menu and
+	from the button "Show keyboard shortcuts". With the focus in the table, it also lists the keys of
+	the table; opened in the dialog, only the keys of the dialog.
 -->
 <view>
+	<channels>
+		<channel name="note"/>
+		<channel name="ticket"
+			type="demo.tickets:Ticket"
+		/>
+	</channels>
 	<panel with-inset="true">
 		<title>
 			<en>Keyboard shortcuts</en>
@@ -71,6 +82,40 @@
 					<open-dialog dialog-view="demo/commands-dialog.view.xml"/>
 				</action>
 			</button>
+			<button>
+				<action class="com.top_logic.layout.view.command.GenericViewCommand"
+					image="css:bi bi-keyboard"
+				>
+					<label>
+						<en>Show keyboard shortcuts</en>
+						<de>Tastenkürzel anzeigen</de>
+					</label>
+					<show-shortcuts/>
+				</action>
+			</button>
 		</stack>
+		<value-input
+			type="tl.core:String"
+			value="note"
+		>
+			<label>
+				<en>Note</en>
+				<de>Notiz</de>
+			</label>
+			<placeholder>
+				<en>Type "?" here, or press F2</en>
+				<de>Hier „?“ tippen oder F2 drücken</de>
+			</placeholder>
+		</value-input>
+		<table
+			selection="ticket"
+			types="demo.tickets:Ticket"
+		>
+			<columns>
+				<column attribute="name"/>
+				<column attribute="status"/>
+			</columns>
+			<rows>all(`demo.tickets:Ticket`)</rows>
+		</table>
 	</panel>
 </view>

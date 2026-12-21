@@ -120,7 +120,7 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
     }
     handleClick();
     return true;
-  });
+  }, () => (resolvedDisabled || resolvedHidden ? null : resolvedLabel || tooltip));
 
   const Button = usePart('Button');
   // The part shows the key in the language of the user interface (buttonKeyHint); the button renders

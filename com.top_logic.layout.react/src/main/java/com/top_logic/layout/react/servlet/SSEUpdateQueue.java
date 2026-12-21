@@ -55,6 +55,7 @@ import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.scripting.ScriptRecorder;
 import com.top_logic.layout.react.protocol.DownloadEvent;
 import com.top_logic.layout.react.protocol.OpenUrlEvent;
+import com.top_logic.layout.react.protocol.ShowShortcutsEvent;
 import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.protocol.PatchEvent;
 import com.top_logic.layout.react.protocol.SSEEvent;
@@ -754,6 +755,19 @@ public class SSEUpdateQueue {
 	 */
 	public void openUrl(String url, boolean newWindow) {
 		enqueue(OpenUrlEvent.create().setUrl(url).setNewWindow(newWindow));
+	}
+
+	/**
+	 * Opens the overview of the keyboard shortcuts for the user of this window: the keys in force
+	 * where the user is, with what they do.
+	 *
+	 * <p>
+	 * The client receives a {@link ShowShortcutsEvent} and opens the overview the key {@code ?}
+	 * opens.
+	 * </p>
+	 */
+	public void showShortcuts() {
+		enqueue(ShowShortcutsEvent.create());
 	}
 
 	/**

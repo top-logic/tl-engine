@@ -34,6 +34,10 @@ export { isCompositionKey } from './bridge/keyboard-dispatcher';
 // The display of a key gesture (tooltip, menu entry, aria-keyshortcuts), `Ctrl` being the command key of the platform.
 export { formatGesture, ariaKeyShortcuts, useFormatGesture, useKeyNames, KEY_NAME_TEXTS } from './bridge/gesture-format';
 export { isApplePlatform, isCommandKeyHeld } from './bridge/platform';
+// The overview of the keyboard shortcuts of the page.
+export { showShortcuts, closeShortcuts } from './bridge/shortcuts';
+export { activeShortcuts, globalScope } from './bridge/keyboard-dispatcher';
+export type { ActiveShortcut, ShortcutGroup, BindingDescription } from './bridge/keyboard-dispatcher';
 export type { CommandModifiers } from './bridge/platform';
 export { useUncontrolledFieldSync } from './bridge/uncontrolled-field';
 export type { UncontrolledFieldSync, UncontrolledFieldSyncOptions } from './bridge/uncontrolled-field';
@@ -330,6 +334,14 @@ if (document.readyState === 'loading') {
 // Install the single document-level keyboard-gesture dispatcher.
 import { initKeyboardDispatcher } from './bridge/keyboard-dispatcher';
 initKeyboardDispatcher();
+
+// Initialize the overview of the keyboard shortcuts, opened by `?` and from the user menu.
+import { initShortcutsOverview } from './bridge/shortcuts-overview';
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', () => initShortcutsOverview(), { once: true });
+} else {
+  initShortcutsOverview();
+}
 
 // Initialize the "select view" picker (cross-window pick mode for the View Designer).
 import { initElementPicker } from './bridge/element-picker';

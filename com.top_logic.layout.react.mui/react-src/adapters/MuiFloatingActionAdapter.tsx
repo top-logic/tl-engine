@@ -82,7 +82,7 @@ function ActionGesture({ state, onPress }: { state: ActionState; onPress: () => 
     }
     onPress();
     return true;
-  });
+  }, () => (state.disabled === true || state.hidden === true ? null : state.label ?? state.tooltip));
   return null;
 }
 

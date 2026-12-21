@@ -1091,6 +1091,118 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.key.end")
 	public static ResKey JS_KEY_END;
 
+	// -- Overview of the keyboard shortcuts (bridge/shortcuts-overview.tsx) --
+
+	/**
+	 * @en Keyboard shortcuts
+	 */
+	@CustomKey("js.shortcuts.title")
+	public static ResKey JS_SHORTCUTS_TITLE;
+
+	/**
+	 * @en Close
+	 */
+	@CustomKey("js.shortcuts.close")
+	public static ResKey JS_SHORTCUTS_CLOSE;
+
+	/**
+	 * @en There are no keyboard shortcuts on this page.
+	 */
+	@CustomKey("js.shortcuts.none")
+	public static ResKey JS_SHORTCUTS_NONE;
+
+	/**
+	 * @en Page
+	 */
+	@CustomKey("js.shortcuts.page")
+	public static ResKey JS_SHORTCUTS_PAGE;
+
+	/**
+	 * @en Everywhere
+	 */
+	@CustomKey("js.shortcuts.everywhere")
+	public static ResKey JS_SHORTCUTS_EVERYWHERE;
+
+	/**
+	 * @en Key
+	 */
+	@CustomKey("js.shortcuts.key")
+	public static ResKey JS_SHORTCUTS_KEY;
+
+	/**
+	 * @en Command
+	 */
+	@CustomKey("js.shortcuts.command")
+	public static ResKey JS_SHORTCUTS_COMMAND;
+
+	// -- Names of the keys of a table in the overview of the keyboard shortcuts --
+
+	/**
+	 * @en Table
+	 */
+	@CustomKey("js.table.label")
+	public static ResKey JS_TABLE_LABEL;
+
+	/**
+	 * @en Previous row
+	 */
+	@CustomKey("js.table.key.up")
+	public static ResKey JS_TABLE_KEY_UP;
+
+	/**
+	 * @en Next row
+	 */
+	@CustomKey("js.table.key.down")
+	public static ResKey JS_TABLE_KEY_DOWN;
+
+	/**
+	 * @en First row
+	 */
+	@CustomKey("js.table.key.first")
+	public static ResKey JS_TABLE_KEY_FIRST;
+
+	/**
+	 * @en Last row
+	 */
+	@CustomKey("js.table.key.last")
+	public static ResKey JS_TABLE_KEY_LAST;
+
+	/**
+	 * @en One page up
+	 */
+	@CustomKey("js.table.key.pageUp")
+	public static ResKey JS_TABLE_KEY_PAGE_UP;
+
+	/**
+	 * @en One page down
+	 */
+	@CustomKey("js.table.key.pageDown")
+	public static ResKey JS_TABLE_KEY_PAGE_DOWN;
+
+	/**
+	 * @en Extend the selection
+	 */
+	@CustomKey("js.table.key.extend")
+	public static ResKey JS_TABLE_KEY_EXTEND;
+
+	/**
+	 * @en Move without selecting
+	 */
+	@CustomKey("js.table.key.cursor")
+	public static ResKey JS_TABLE_KEY_CURSOR;
+
+	/**
+	 * @en Select or deselect the row
+	 */
+	@CustomKey("js.table.key.toggle")
+	public static ResKey JS_TABLE_KEY_TOGGLE;
+
+	/**
+	 * @en Open the row
+	 */
+	@CustomKey("js.table.key.open")
+	public static ResKey JS_TABLE_KEY_OPEN;
+
 	// -- Table client-side i18n keys --
 
 	/**

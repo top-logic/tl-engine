@@ -13,6 +13,11 @@
  * page — a scope to bind their gestures in. Dialogs, windows and tables stack above
  * it with their own {@code KeyboardScopeProvider}: a modal window traps every
  * gesture, so page bindings stay dormant while it is open.</p>
+ *
+ * <p>Beside the stack, the global scope ({@link globalScope}) holds the keys that hold on every
+ * surface, also behind a modal one: it is asked when no scope of the stack ran the key, so a binding
+ * of the same key on the page or in a dialog wins. {@link activeShortcuts} lists the keys in force
+ * for the overview of the keyboard shortcuts.</p>
  */
 
 import { isApplePlatform } from './platform';
@@ -20,24 +25,49 @@ import { isApplePlatform } from './platform';
 /** A gesture handler. Returning {@code false} declines so the dispatcher keeps looking. */
 export type GestureHandler = () => boolean | void;
 
+/**
+ * The name of what a binding does, as the overview of the keyboard shortcuts lists it (see
+ * {@link activeShortcuts}). It answers nothing (`null`, `undefined`, empty) while the binding is not
+ * in force, e.g. for a hidden or disabled button, which declines its key.
+ */
+export type BindingDescription = () => string | null | undefined;
+
+/** A gesture binding of a scope: its handler and the name of what it does. */
+export interface KeyBinding {
+  /** Runs on the gesture; see {@link GestureHandler}. */
+  readonly handler: GestureHandler;
+  /** The name of what the binding does; absent for a binding the overview does not list. */
+  readonly describe?: BindingDescription;
+}
+
 export interface KeyboardScope {
   /** Monotonic id; larger == created later == deeper/more-inner == higher priority. */
   readonly id: number;
   /** Whether this scope currently wants gestures (e.g. a focus check for tables). */
   isActive(): boolean;
-  /** Canonical-gesture -&gt; stack of handlers (last registered wins within a scope). */
-  readonly bindings: Map<string, GestureHandler[]>;
+  /** Canonical-gesture -&gt; stack of bindings (last registered wins within a scope). */
+  readonly bindings: Map<string, KeyBinding[]>;
   /** When true, the scope traps all gestures: unbound keys do not fall through to scopes below. */
   readonly modal: boolean;
+  /**
+   * The name of the area the scope stands for (the title of a dialog), as the overview of the
+   * keyboard shortcuts heads its keys with; absent: none.
+   */
+  label?(): string | null | undefined;
 }
 
 const _scopes: KeyboardScope[] = [];
 let _nextScopeId = 1;
 let _installed = false;
 
-/** Allocates a new, not-yet-registered scope. Called during render so ids track tree depth. */
-export function createScope(isActive: () => boolean, modal = false): KeyboardScope {
-  return { id: _nextScopeId++, isActive, bindings: new Map(), modal };
+/**
+ * Allocates a new, not-yet-registered scope. Called during render so ids track tree depth.
+ *
+ * @param label The name of the area of the scope, see {@link KeyboardScope.label}.
+ */
+export function createScope(isActive: () => boolean, modal = false,
+    label?: () => string | null | undefined): KeyboardScope {
+  return { id: _nextScopeId++, isActive, bindings: new Map(), modal, label };
 }
 
 /** Pushes a scope onto the dispatcher stack; returns an unregister function. */
@@ -67,21 +97,49 @@ export function pageScope(): KeyboardScope {
   return _pageScope;
 }
 
-/** Adds a gesture binding to a scope; returns a remover. */
-export function addBinding(scope: KeyboardScope, gesture: string, handler: GestureHandler): () => void {
+/**
+ * The global scope: the bindings that hold on every surface of the page, also behind a modal scope,
+ * e.g. `?` opening the overview of the keyboard shortcuts.
+ *
+ * <p>It is not on the stack of the scopes: the dispatcher asks it after no other scope ran the key,
+ * also when a modal scope ended the walk (see {@link dispatchKeydown}). So a binding of the same key
+ * on any surface wins over it.</p>
+ */
+const _globalScope: KeyboardScope = createScope(() => true);
+
+/** The scope of the keys that hold on every surface; see {@link _globalScope}. */
+export function globalScope(): KeyboardScope {
+  return _globalScope;
+}
+
+/** Runs the binding of the given gesture in the given scope; whether it took the key. */
+function runBinding(scope: KeyboardScope, gesture: string): boolean {
+  const bindings = scope.bindings.get(gesture);
+  return bindings !== undefined && bindings.length > 0 && bindings[bindings.length - 1].handler() !== false;
+}
+
+/**
+ * Adds a gesture binding to a scope; returns a remover.
+ *
+ * @param describe The name of what the binding does, for the overview of the keyboard shortcuts
+ *     (see {@link activeShortcuts}); absent: the binding is not listed there.
+ */
+export function addBinding(scope: KeyboardScope, gesture: string, handler: GestureHandler,
+    describe?: BindingDescription): () => void {
   const canonical = normalizeGesture(gesture);
   let list = scope.bindings.get(canonical);
   if (!list) {
     list = [];
     scope.bindings.set(canonical, list);
   }
-  list.push(handler);
+  const binding: KeyBinding = { handler, describe };
+  list.push(binding);
   return () => {
     const arr = scope.bindings.get(canonical);
     if (!arr) {
       return;
     }
-    const i = arr.lastIndexOf(handler);
+    const i = arr.lastIndexOf(binding);
     if (i >= 0) {
       arr.splice(i, 1);
     }
@@ -140,6 +198,19 @@ export interface ParsedGesture {
   readonly key: string;
 }
 
+/** Letters and digits, whose character does not say whether Shift was held. */
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
+/**
+ * Whether Shift is not part of a gesture with the given key: a printable character that is neither
+ * a letter nor a digit (`?`, `+`, `/`). Its character already tells which level of the key was
+ * typed, and the key it lies on differs between keyboard layouts (`?` is Shift+ß on a German
+ * keyboard, Shift+/ on an American one). So `?` and `Shift+?` name the same gesture.
+ */
+function withoutShift(key: string): boolean {
+  return [...key].length === 1 && !LETTER_OR_DIGIT.test(key);
+}
+
 /** Splits a binding spec ("ENTER", "Ctrl+S", "Shift+ArrowDown") into its modifiers and its key. */
 export function parseGesture(spec: string): ParsedGesture {
   const parts = spec.split('+').map(p => p.trim()).filter(Boolean);
@@ -154,7 +225,8 @@ export function parseGesture(spec: string): ParsedGesture {
       default: key = p;
     }
   }
-  return { ctrl, alt, shift, meta, key: canonicalKeyName(key) };
+  const name = canonicalKeyName(key);
+  return { ctrl, alt, shift: shift && !withoutShift(name), meta, key: name };
 }
 
 /**
@@ -164,14 +236,18 @@ export function parseGesture(spec: string): ParsedGesture {
  * command key of that platform, so that a binding `Ctrl+S` is pressed as ⌘S there. A key pressed
  * with the control key gives a gesture no binding matches. With the Option key, a letter or digit
  * key gives its own name (see {@link appleOptionKey}).</p>
+ *
+ * <p>Shift is not part of the gesture of a printable character that is neither a letter nor a digit
+ * (see {@link withoutShift}).</p>
  */
 export function eventToGesture(e: KeyboardEvent): string {
   if (isApplePlatform()) {
     const key = canonicalKeyName(e.altKey ? appleOptionKey(e) : e.key);
-    const gesture = withModifiers(key, e.metaKey, e.altKey, e.shiftKey, false);
+    const gesture = withModifiers(key, e.metaKey, e.altKey, e.shiftKey && !withoutShift(key), false);
     return e.ctrlKey ? APPLE_CONTROL_PREFIX + gesture : gesture;
   }
-  return withModifiers(canonicalKeyName(e.key), e.ctrlKey, e.altKey, e.shiftKey, e.metaKey);
+  const key = canonicalKeyName(e.key);
+  return withModifiers(key, e.ctrlKey, e.altKey, e.shiftKey && !withoutShift(key), e.metaKey);
 }
 
 /** The physical key code of a letter key (`KeyS`) or a digit key (`Digit1`) and its character. */
@@ -325,6 +401,19 @@ function isMultilineEntry(el: Element | null): boolean {
   return node.isContentEditable || node.tagName === 'TEXTAREA';
 }
 
+/** Whether the element is a native select, which seeks an option by the characters typed. */
+function isSelect(el: Element | null): boolean {
+  return el?.tagName === 'SELECT';
+}
+
+/**
+ * Whether the key types a character: a single printable character pressed without Ctrl, Meta and
+ * Alt (Shift only selects its level).
+ */
+function isTypedCharacter(e: KeyboardEvent): boolean {
+  return [...e.key].length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey;
+}
+
 const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 
 /** Keys that delete text in a caret editor; there they never reach a gesture binding. */
@@ -375,6 +464,13 @@ export function dispatchKeydown(e: KeyboardEvent): void {
   if ((NAV_KEYS.has(e.key) || TEXT_DELETE_KEYS.has(e.key) || e.key === ' ') && isTextEntry(active)) {
     return;
   }
+  // A character typed into a caret editor or a select without Ctrl, Meta or Alt is the element's: `?`
+  // types a question mark there (a select seeks the option starting with it), while it opens the
+  // overview of the keyboard shortcuts elsewhere. Function keys, Enter, Escape and gestures with
+  // Ctrl, Meta or Alt reach the bindings from there.
+  if (isTypedCharacter(e) && (isTextEntry(active) || isSelect(active))) {
+    return;
+  }
   // Ctrl/Meta+A inside a caret editor selects that editor's text, whatever a scope binds it to
   // (a table binds it to "select every row").
   if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A') && isTextEntry(active)) {
@@ -387,19 +483,84 @@ export function dispatchKeydown(e: KeyboardEvent): void {
     if (!scope.isActive()) {
       continue;
     }
-    const handlers = scope.bindings.get(gesture);
-    if (handlers && handlers.length > 0) {
-      const result = handlers[handlers.length - 1]();
-      if (result !== false) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
+    if (runBinding(scope, gesture)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
     }
     if (scope.modal) {
       // A modal surface traps all gestures; do not let unbound keys reach the background.
-      return;
+      break;
     }
+  }
+  // The keys holding on every surface, the modal ones too.
+  if (runBinding(_globalScope, gesture)) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}
+
+/** A key of the overview of the keyboard shortcuts, see {@link activeShortcuts}. */
+export interface ActiveShortcut {
+  /** The gesture in canonical form (see {@link normalizeGesture}), e.g. `Ctrl+S`. */
+  readonly gesture: string;
+  /** What the key does, see {@link BindingDescription}. */
+  readonly label: string;
+}
+
+/** The keys of one scope in the overview of the keyboard shortcuts, see {@link activeShortcuts}. */
+export interface ShortcutGroup {
+  /** The scope the keys are bound in. */
+  readonly scope: KeyboardScope;
+  /** The keys, in the order their gestures were first bound in the scope. */
+  readonly shortcuts: readonly ActiveShortcut[];
+}
+
+/**
+ * The keys that are in force on the page now, with what they do: the overview of the keyboard
+ * shortcuts.
+ *
+ * <p>The groups follow the active scopes from the innermost outward, as the dispatcher asks them
+ * (see {@link dispatchKeydown}), and end with the first modal scope, which keeps every key from the
+ * scopes behind it; the keys of the {@link globalScope global scope} follow as the last group. Of the
+ * bindings of a gesture within a scope, the one bound last is in force. A
+ * key is listed once, by the binding that would run: a binding answering no name
+ * ({@link BindingDescription}) declines its key, which then belongs to the next scope outward; a
+ * binding without description is not listed and leaves its key to the scopes outward as well. A
+ * scope without listed keys is left out.</p>
+ */
+export function activeShortcuts(): ShortcutGroup[] {
+  const groups: ShortcutGroup[] = [];
+  const taken = new Set<string>();
+  const ordered = _scopes.slice().sort((a, b) => b.id - a.id);
+  for (const scope of ordered) {
+    if (!scope.isActive()) {
+      continue;
+    }
+    collectShortcuts(scope, taken, groups);
+    if (scope.modal) {
+      break;
+    }
+  }
+  collectShortcuts(_globalScope, taken, groups);
+  return groups;
+}
+
+/** Adds the group of the listed keys of the given scope not taken by an inner scope, if any. */
+function collectShortcuts(scope: KeyboardScope, taken: Set<string>, groups: ShortcutGroup[]): void {
+  const shortcuts: ActiveShortcut[] = [];
+  for (const [gesture, bindings] of scope.bindings) {
+    if (taken.has(gesture) || bindings.length === 0) {
+      continue;
+    }
+    const label = bindings[bindings.length - 1].describe?.();
+    if (label) {
+      taken.add(gesture);
+      shortcuts.push({ gesture, label });
+    }
+  }
+  if (shortcuts.length > 0) {
+    groups.push({ scope, shortcuts });
   }
 }
 

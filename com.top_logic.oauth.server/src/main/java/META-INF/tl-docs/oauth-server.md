@@ -1,5 +1,5 @@
 ---
-description: Read before letting MCP, A2A or REST clients sign in to an application through OAuth instead of a personal access token, or when changing the authorization server of tl-oauth-server - the OAuthAuthorizationServer service and its settings (token lifetimes, consent page, dynamic client registration, client ID metadata documents and their fetcher), the endpoints /.well-known/oauth-authorization-server, /oauth/authorize, /oauth/token and /oauth/register, the consent page oauth-consent.view.xml of tl-oauth-server-view with the TL-Script functions oauthRefusal, oauthRequest, oauthScopes, oauthPreselectedScopes, oauthApprove and oauthDeny, the authentication scheme oauth-access-token-authentication with its resource and scope-prefix (scopes from access token permissions, the scope chosen on the consent page and stored in the grant, reported to the endpoint through GrantedScopes), the protected resource metadata /.well-known/oauth-protected-resource (ProtectedResources, scopes_supported, resource_metadata in the challenge), how an MCP client such as Claude Code discovers the server, grants as tl.accounts:Connection in the settings tab connections and the administration list with oauthRevoke, and the stored model tl.oauth.server (OAuthPendingAuthorization, OAuthGrant, OAuthToken, OAuthAuthorizationCode, OAuthClient), and protecting a servlet of an application module with personal access tokens and OAuth (an AccessTokenPermissions permission, personal-access-token-authentication and personal-access-token-basic-authentication with their mandatory scope-prefix, EndpointAuthentication.build / resolve / Caller.requireScope with the insufficient_scope challenge, EndpointSecret in <secrets>).
+description: Read before letting MCP, A2A or REST clients sign in to an application through OAuth instead of a personal access token, or when changing the authorization server of tl-oauth-server - the OAuthAuthorizationServer service and its settings (token lifetimes, consent page, dynamic client registration, client ID metadata documents and their fetcher), the endpoints /.well-known/oauth-authorization-server, /oauth/authorize, /oauth/token and /oauth/register, the consent page oauth-consent.view.xml of tl-oauth-server-view with the TL-Script functions oauthRefusal, oauthRequest, oauthScopes, oauthPreselectedScopes, oauthApprove and oauthDeny, the authentication scheme oauth-access-token-authentication with its resource and scope-prefix (scopes from access token permissions, the scope chosen on the consent page and stored in the grant, reported to the endpoint through GrantedScopes), the protected resource metadata /.well-known/oauth-protected-resource (ProtectedResources, scopes_supported, resource_metadata in the challenge), how an MCP client such as Claude Code discovers the server, grants as tl.accounts:Connection in the settings tab connections and the administration list with oauthRevoke, and the stored model tl.oauth.server (OAuthPendingAuthorization, OAuthGrant, OAuthToken, OAuthAuthorizationCode, OAuthClient), redirect URIs with a private-use scheme for native apps (private-use-redirect-schemes, %OAUTH_PRIVATE_USE_REDIRECT_SCHEMES%, tl_oauth_private_use_redirect_schemes, state as data of the client), the issuer parameter iss in every authorization response (RFC 9207, %HOST% for a decision outside a request), the revocation endpoint /oauth/revoke (RFC 7009), and protecting a servlet of an application module with personal access tokens and OAuth (an AccessTokenPermissions permission, personal-access-token-authentication and personal-access-token-basic-authentication with their mandatory scope-prefix, EndpointAuthentication.build / resolve / Caller.requireScope with the insufficient_scope challenge, EndpointSecret in <secrets>).
 ---
 
 # OAuth authorization server
@@ -29,10 +29,13 @@ absolute application URL including the context path, built like every URL of the
 | `/oauth/token` | POST | Token endpoint: grants `authorization_code` and `refresh_token`. |
 | `/oauth/register` | POST | Dynamic client registration (RFC 7591); `404` when switched off. |
 | `/oauth/authorize` | GET | Authorization endpoint: checks the request and sends the browser to the [consent page](#consent-page). |
+| `/oauth/revoke` | POST | Revocation of a token by its client (RFC 7009), see [revocation by the client](#revocation-by-the-client). |
 
 The metadata announces `code_challenge_methods_supported: ["S256"]`,
-`token_endpoint_auth_methods_supported: ["none"]` (public clients only) and
-`client_id_metadata_document_supported`. While the service runs, `llms.txt` contains a section
+`token_endpoint_auth_methods_supported: ["none"]` (public clients only),
+`client_id_metadata_document_supported`, `authorization_response_iss_parameter_supported` (see
+[answers to the redirect URI](#answers-to-the-redirect-uri)) and the `revocation_endpoint` with
+`revocation_endpoint_auth_methods_supported: ["none"]`. While the service runs, `llms.txt` contains a section
 naming the metadata URL.
 
 ## Clients
@@ -58,10 +61,39 @@ token request with a grant other than `authorization_code` or `refresh_token` is
 ones of `authorization_code` and `refresh_token` (both if none are requested) and the response type
 `code` - and its response reports them.
 
-A redirect URI is an `https` URI or an `http` URI of the loopback interface (`localhost`,
-`127.0.0.1`, `[::1]`), without fragment. A request matches a registered redirect URI only as the
-same string, except that the port of a loopback URI is ignored (RFC 8252, section 7.3), because a
-native client listens on an ephemeral port.
+A redirect URI has no fragment and is one of three kinds:
+
+- an `https` URI with a host;
+- an `http` URI of the loopback interface (`localhost`, `127.0.0.1`, `[::1]`), for a command line
+  or desktop client listening on the device;
+- a URI with a *private-use scheme* (RFC 8252, section 7.1), for a native app on a phone or
+  desktop, e.g. `com.example.app:/cb`: the scheme contains at least one dot (a reversed domain name
+  of the app's vendor), the URI is not opaque and its path starts with `/`; it needs no host. The
+  dot rule alone excludes `http`, `https`, `javascript`, `data`, `file` and every other standard
+  scheme, so `myapp:/cb` (no dot) and `com.example.app:cb` (opaque) are refused.
+
+The setting `private-use-redirect-schemes` (on by default) switches the third kind off: then the
+registration of such a URI is refused - dynamic registration and client ID metadata document alike -
+and so is an authorization request of a client registered with one before. An operator sets it
+through the variable `%OAUTH_PRIVATE_USE_REDIRECT_SCHEMES%`, defined in `tl-oauth-server.conf.xml`
+from the environment variable `tl_oauth_private_use_redirect_schemes` (`true` if unset):
+
+```
+tl_oauth_private_use_redirect_schemes=false
+```
+
+A request matches a registered redirect URI only as the same string (RFC 8252, section 8.4),
+except that the port of a loopback URI is ignored (RFC 8252, section 7.3), because a native client
+listens on an ephemeral port. A private-use URI has no such exception: `com.example.app:/other` does
+not match a registered `com.example.app:/cb`, and the request is refused with the page, not sent
+anywhere. Another app on the device may claim the same scheme and receive the answer; PKCE, which
+the server always demands, makes the intercepted code worthless without the verifier the real
+client kept (RFC 8252, section 8.1).
+
+The `state` of the authorization request is the client's own data carrier through the sign-in:
+the server returns it unchanged and without a length limit with every answer to the redirect URI,
+for a private-use scheme as for the other kinds, and no other parameter of the client is passed
+through.
 
 ## Consent page
 
@@ -84,7 +116,8 @@ The authorization endpoint checks the request with `validateAuthorizationRequest
   fetched; the log names the reason in any case. A rejected document is not cached: the next
   request fetches it again.
 - Any other refusal - wrong response type, missing PKCE challenge or method other than `S256`, no
-  or a foreign resource - goes back to the redirect URI with `error` and the `state` of the client.
+  or a foreign resource - goes back to the redirect URI with `error`, the `state` of the client and
+  `iss`.
 - An accepted request is stored as *pending authorization* (`OAuthPendingAuthorization`) under a
   random identifier (`tlopa_...`, only its hash is stored) and the browser is sent to the
   `consent-page` with the identifier in the query parameter `pending`. The pending authorization
@@ -99,17 +132,35 @@ an entry point (not anonymous) and sets `consent-page="/view/oauth-consent.view.
   the request afterwards. In an application with a login view, the login view stands in for the
   page and returns to it the same way, also through an external login (SSO);
 - shows a logged-in person the client (and for a client ID metadata document the host publishing
-  it), the host the answer goes to, the endpoint (resource) and the account, with the buttons
-  *Allow* and *Deny*;
+  it), where the answer goes, the endpoint (resource) and the account, with the buttons *Allow* and
+  *Deny*. The answer goes to the host of the redirect URI, or, for a private-use scheme, to the
+  *app `com.example.app` on this device*, with the hint that the answer goes to an app on this
+  device and not to a website;
 - lets the person choose the [scopes](#scopes) the client gets, as checkboxes with the label of
   each and its description as tooltip, the preselected ones ticked in advance. An endpoint without scopes
   offers no choice.
 
 Both buttons are commands of the page, so another site cannot trigger them. *Allow* issues the
 code for the logged-in account and the chosen scopes and sends the browser to the redirect URI with
-`code` and `state`;
-*Deny* sends `error=access_denied` and `state`. Either answers the pending authorization, so it
-cannot be decided twice.
+`code`, `state` and `iss`; *Deny* sends `error=access_denied`, `state` and `iss`. Either answers
+the pending authorization, so it cannot be decided twice. The page then shows, instead of the
+buttons, that the answer was handed to the application and the window can be closed: for an
+`https` or loopback redirect URI the browser leaves the page anyway, but an address with a
+private-use scheme is handed to the app while the browser stays on the page. A new authorization
+request in the same browser tab shows the buttons again.
+
+### Answers to the redirect URI
+
+Every answer to the redirect URI - the code, the refusal `access_denied`, and an error such as a
+missing PKCE challenge - carries the parameter `iss` with the `issuer` of the
+[metadata](#endpoints) (RFC 9207). A client that signs in at several servers compares it with the
+issuer it sent the person to and so detects an answer of another server (mix-up attack).
+
+The issuer is the application URL. A decision outside a request - `approve` / `deny` of the
+[API](#api-for-an-authorization-endpoint) called from a background task or a test - takes it from
+the configured application address, the alias `%HOST%` (environment variable `tl_host`); without
+it, the call fails with an `IllegalStateException` naming the alias, before anything is stored, and
+the pending authorization stays open.
 
 The page uses these TL-Script functions (`com.top_logic.oauth.server.OAuthFunctions`), each
 taking the identifier of the pending authorization; an application builds its own consent page
@@ -118,7 +169,7 @@ from them:
 | Function | Result |
 |----------|--------|
 | `oauthRefusal($pending)` | Why the request cannot be decided (a message), `null` for an open request. |
-| `oauthRequest($pending)` | Dictionary with `client`, `clientId`, `clientHost`, `redirectUri`, `redirectHost`, `resource`, `scope`; `null` if it cannot be decided. |
+| `oauthRequest($pending)` | Dictionary with `client`, `clientId`, `clientHost`, `redirectUri`, `redirectHost`, `redirectScheme` (private-use scheme of an app on the device, else `null`), `resource`, `scope`; `null` if it cannot be decided. |
 | `oauthScopes($pending)` | The scopes the current user may grant (access token permissions, shown by label with the description as tooltip); empty for an endpoint without scopes. |
 | `oauthPreselectedScopes($pending)` | Those of `oauthScopes` that are ticked in advance. |
 | `oauthApprove($pending, $scopes)` | Issues the code for the current user and the chosen scopes (as returned by `oauthScopes`, or their names; a scope that was not offered is dropped), returns the address to send the browser to (e.g. with `<open-url new-window="false"/>`). |
@@ -149,6 +200,34 @@ Tokens and codes are opaque random strings with a prefix that names their kind (
 token, `tlort_` refresh token, `tloac_` authorization code), see
 `com.top_logic.element.accesstoken.SecretTokens` (`tl-element`). Only their SHA-256 is stored, so a copy of the
 database yields no usable token; nothing writes a token to a log.
+
+## Revocation by the client
+
+A client that signs its user out revokes its authorization at `/oauth/revoke` (RFC 7009), a form
+`POST` with the `token` (an access or a refresh token, `token_type_hint` is optional) and its
+`client_id`:
+
+```
+POST /app/oauth/revoke
+Content-Type: application/x-www-form-urlencoded
+
+token=tlort_...&client_id=tlocl_...
+```
+
+The server revokes the whole grant the token belongs to, with all its tokens, as *Revoke* in the
+user interface does: the connection disappears from *Connected applications*, and the access token
+is refused at the endpoint from then on. The answers:
+
+| Request | Answer |
+|---------|--------|
+| A token of the client | `200`, the grant is revoked. An expired token that the [clean-up](#clean-up) has not removed yet revokes its grant as well. |
+| An unknown token, a token of another client, or a token without `client_id` | `200` without effect (RFC 7009, section 2.2): the answer tells nothing about tokens of others. |
+| No `token` | `400`, `invalid_request`. |
+| A client authentication (`Authorization` header, client secret) | `401`, `invalid_client`: the server knows only public clients. |
+| The grant cannot be deleted (storage failure) | `503`, `temporarily_unavailable`; the client may try again. A grant deleted at the same time by another request counts as revoked (`200`). |
+
+The endpoint needs no session, answers any origin, and neither its answers nor the log contain the
+token; the log names client, account and resource of a revoked grant.
 
 ## Accepting the tokens at an endpoint
 
@@ -447,6 +526,7 @@ Configured on the service `com.top_logic.oauth.server.OAuthAuthorizationServer`:
 | `refusal-page` | none | Context-relative path of the page telling the person why a request is refused, with the query parameters `reason` and `detail`; contributed by `tl-oauth-server-view` (`oauth-refused.view.xml`). Without it, the authorization endpoint answers with a plain page of its own. |
 | `pending-authorization-lifetime` | `10min` | How long a person has to decide about a request, logging in included. |
 | `dynamic-client-registration` | `true` | Whether `/oauth/register` accepts registrations. |
+| `private-use-redirect-schemes` | `true` | Whether a redirect URI with a private-use scheme (`com.example.app:/cb`) is accepted, see [clients](#clients); variable `%OAUTH_PRIVATE_USE_REDIRECT_SCHEMES%`, environment variable `tl_oauth_private_use_redirect_schemes`. |
 | `client-id-metadata-documents` | `true` | Whether an `https` URL is accepted as client ID. |
 | `client-metadata-fetcher` | `HttpClientMetadataFetcher` | How a metadata document is fetched. |
 | `client-metadata-cache-size` | `1000` | Number of fetched documents kept in memory. |
@@ -524,5 +604,8 @@ The authorization endpoint and its consent dialog use the service:
   authorization.
 - `approve(String, Person, Collection<String>)` issues the code for the logged-in person and the
   chosen scopes (only offered ones are granted) and `deny(String)` refuses; both end the pending
-  authorization and return the URI to send the browser to.
+  authorization and return the URI to send the browser to, with `iss` (outside a request only with
+  `%HOST%` configured, see [answers to the redirect URI](#answers-to-the-redirect-uri)).
+- `revoke(TokenRevocationRequest)` answers a [revocation by the client](#revocation-by-the-client);
+  `revoke(OAuthGrant)` deletes a grant with its tokens.
 - `issueCode(ValidatedAuthorization, Person)` issues the code once the person agreed.

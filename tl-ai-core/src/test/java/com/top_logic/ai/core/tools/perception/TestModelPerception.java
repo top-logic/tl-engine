@@ -214,14 +214,14 @@ public class TestModelPerception extends TestCase {
 			throws ConfigurationException {
 		return parse(OpenAICompatibleProviderConfig.Config.class, OpenAICompatibleProviderConfig.class, name,
 			attributes + " models='" + models + "'",
-			FixedSecretSource.element(OpenAICompatibleProviderConfig.Config.API_KEY, "key"));
+			FixedSecretSource.apiKeyAuthentication("key"));
 	}
 
 	private static LLMProviderConfig.Config anthropic(String name, String attributes, String models)
 			throws ConfigurationException {
 		return parse(AnthropicProviderConfig.Config.class, AnthropicProviderConfig.class, name,
 			attributes + " models='" + models + "'",
-			FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "key"));
+			FixedSecretSource.apiKeyAuthentication("key"));
 	}
 
 	private static LLMProviderConfig.Config parse(Class<?> configInterface, Class<?> implementation, String name,
@@ -244,7 +244,6 @@ public class TestModelPerception extends TestCase {
 			(LLMProviderService.Config<LLMProviderService>) TypedConfiguration.newConfigItem(
 				LLMProviderService.Config.class);
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		set(catalog, ModelCatalogConfig.FETCH_REMOTE_CATALOG, Boolean.FALSE);
 		for (LLMProviderConfig.Config provider : providers) {
 			result.getProviders().put(provider.getName(), provider);
 			String listed = listed(provider.getName());

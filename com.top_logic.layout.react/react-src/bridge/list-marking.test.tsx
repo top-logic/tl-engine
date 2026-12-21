@@ -4,6 +4,7 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { markGestureOf, useListMarking } from './list-marking';
 import type { ListMarking } from './list-marking';
+import { APPLE_PLATFORM_NAME, WINDOWS_PLATFORM_NAME, setPlatform } from './platform-testing';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -165,12 +166,20 @@ describe('useListMarking', () => {
     expect(latest.markedIn(['e', 'd', 'c', 'b', 'a'])).toEqual(['e', 'b']);
   });
 
-  it('takes the gesture of a click from its modifier keys', () => {
-    const none = { ctrlKey: false, metaKey: false, shiftKey: false };
-    expect(markGestureOf(none)).toBeNull();
-    expect(markGestureOf({ ...none, ctrlKey: true })).toBe('toggle');
-    expect(markGestureOf({ ...none, metaKey: true })).toBe('toggle');
-    expect(markGestureOf({ ...none, shiftKey: true })).toBe('range');
+  it.each([
+    ['an Apple platform', APPLE_PLATFORM_NAME, 'metaKey', 'ctrlKey'],
+    ['another platform', WINDOWS_PLATFORM_NAME, 'ctrlKey', 'metaKey'],
+  ])('takes the gesture of a click from its modifier keys on %s', (_, platform, commandKey, otherKey) => {
+    setPlatform(platform);
+    try {
+      const none = { ctrlKey: false, metaKey: false, shiftKey: false };
+      expect(markGestureOf(none)).toBeNull();
+      expect(markGestureOf({ ...none, [commandKey]: true })).toBe('toggle');
+      expect(markGestureOf({ ...none, [otherKey]: true })).toBeNull();
+      expect(markGestureOf({ ...none, shiftKey: true })).toBe('range');
+    } finally {
+      setPlatform(null);
+    }
   });
 
   it('starts the range of a Shift click at the anchor, else at the cursor, else at the item clicked', () => {

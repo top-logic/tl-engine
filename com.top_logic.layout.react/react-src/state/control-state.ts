@@ -250,6 +250,13 @@ export interface ButtonStateJson extends ControlStateJson {
 	keyGesture: string;
 
 	/**
+	 * Whether the button shows its {@link ButtonStateJson.keyGesture} to the user: in its tooltip, and in its menu
+	 * entry. Only a key configured for the command is shown, not a key a button gets by convention
+	 * (Enter for the default button of a dialog).
+	 */
+	keyHint: boolean;
+
+	/**
 	 * The badge of the button. Absent: none. Beside a visible label it is visible text of the
 	 * button; at a button showing its icon alone it is part of the accessible name.
 	 */

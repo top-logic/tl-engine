@@ -102,6 +102,8 @@ public class ReactButtonControl extends ReactControl {
 		setTooltip(model.getTooltip());
 		setBadge(model.getBadge());
 		setKeyGesture(model.getKeyGesture());
+		// The command's own key is shown; a key set later by convention (markAsDefault()) is not.
+		setKeyHint(model.getKeyGesture() != null);
 		_requestedDisplay = model.getDisplayMode();
 		setDisplayMode(offered(model, _requestedDisplay, true));
 		setCssClasses(model.getCssClasses());
@@ -245,6 +247,19 @@ public class ReactButtonControl extends ReactControl {
 	 */
 	public void setKeyGesture(KeyStroke keyGesture) {
 		putState(ButtonState.KEY_GESTURE__PROP, keyGesture == null ? null : keyGesture.toString());
+	}
+
+	/**
+	 * Sets whether this button shows its {@link #setKeyGesture(KeyStroke) key gesture} to the user,
+	 * in its tooltip and its menu entry.
+	 *
+	 * <p>
+	 * A key configured for the command is shown, a key the button gets by convention (see
+	 * {@link #markAsDefault()}) is not.
+	 * </p>
+	 */
+	public void setKeyHint(boolean keyHint) {
+		putState(ButtonState.KEY_HINT__PROP, keyHint ? Boolean.TRUE : null);
 	}
 
 	/**

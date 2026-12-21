@@ -278,3 +278,15 @@ message OpenUrlEvent extends SSEEvent {
 	 */
 	boolean newWindow = true;
 }
+
+/**
+ * Tells the client to open the overview of the keyboard shortcuts of the page: the keys in force
+ * where the user is, with what they do.
+ *
+ * <p>
+ * Sent by a command of the user, e.g. the entry "Keyboard shortcuts" of the user menu. The client
+ * opens the same overview as with the key {@code ?}.
+ * </p>
+ */
+message ShowShortcutsEvent extends SSEEvent {
+}

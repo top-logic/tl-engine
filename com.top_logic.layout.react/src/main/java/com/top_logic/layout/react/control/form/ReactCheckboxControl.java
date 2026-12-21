@@ -7,8 +7,8 @@ package com.top_logic.layout.react.control.form;
 
 import java.util.Set;
 
+import com.top_logic.layout.form.I18NConstants;
 import com.top_logic.layout.form.model.FieldModel;
-import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;

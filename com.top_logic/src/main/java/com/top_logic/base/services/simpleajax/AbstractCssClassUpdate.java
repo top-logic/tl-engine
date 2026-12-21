@@ -10,6 +10,7 @@ import java.io.IOException;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.mig.html.CssClassBuffer;
 import com.top_logic.mig.html.HTMLConstants;
 
 /**
@@ -57,14 +58,25 @@ public abstract class AbstractCssClassUpdate extends DOMAction {
 	}
 
 	/**
+	 * The new value of the {@link HTMLConstants#CLASS_ATTR}: all classes written by
+	 * {@link #writeCssClassContent(DisplayContext, Appendable)}, separated by a space.
+	 */
+	public final String getCssClasses(DisplayContext context) throws IOException {
+		CssClassBuffer buffer = new CssClassBuffer();
+		writeCssClassContent(context, buffer);
+		return buffer.toString();
+	}
+
+	/**
 	 * Creates the content of the {@link HTMLConstants#CLASS_ATTR}.
 	 *
 	 * <p>
-	 * The given {@link Appendable} is either a {@link TagWriter} in CSS class mode (when called
-	 * during XML rendering) or a plain {@link Appendable} (when called externally). Multiple
-	 * classes can be written using multiple {@link Appendable#append(CharSequence)} calls without
-	 * caring about separators.
+	 * The given {@link Appendable} is either a {@link TagWriter} in CSS class mode or a
+	 * {@link CssClassBuffer}. Both separate the classes written with multiple
+	 * {@link Appendable#append(CharSequence)} calls.
 	 * </p>
+	 *
+	 * @see #getCssClasses(DisplayContext)
 	 */
 	public abstract void writeCssClassContent(DisplayContext context, Appendable out) throws IOException;
 }

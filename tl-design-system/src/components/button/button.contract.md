@@ -21,7 +21,8 @@ Vom Server über `useTLState()`:
 | `active` | boolean | Der Button ist gedrückt oder die geltende Alternative: `aria-pressed="true"`. |
 | `hidden` | boolean | Rendert nichts. Die Tastenbindung bleibt registriert und lehnt ab. |
 | `tooltip` | string, optional | Tooltip-Text; bei icon-only Rückfall auf `label`. |
-| `keyGesture` | string, optional | Tastengeste im umgebenden Scope (`useKeyboardBinding`). |
+| `keyGesture` | string, optional | Tastengeste im umgebenden Scope (`useKeyboardBinding`); die Übersicht der Tastenkürzel nennt sie mit dem Label (sonst dem Tooltip), solange der Knopf weder `disabled` noch `hidden` ist. |
+| `keyHint` | boolean, optional | Die Taste ist die eigene des Kommandos (`key` der Konfiguration) und wird gezeigt: im Tooltip nach dem Text in Klammern, im Menüeintrag als Wert am Zeilenende (`tl-menu__value`). Eine abgeleitete Taste (Enter am einzigen Knopf eines Dialogs, Escape am Abbrechen) zeigt der Knopf nicht. |
 | `navigateUrl`, `navigateNewWindow` | string, boolean, optional | Klick navigiert statt zu senden. |
 | `cssClasses` | string, optional | Zusätzliche Klassen des Kommandos; werden an `className` durchgereicht. |
 
@@ -65,7 +66,8 @@ Hinweisstreifen vorbehalten (siehe Kommentarkopf in `button.css`).
 | `tl-button--icon` | quadratisch, ohne `__label`; Pflicht `aria-label` und Tooltip; mit `--sm` 24 px. Auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) eine unsichtbare Trefffläche von mindestens `--tl-size-touch-target` (44 px) je Achse um die Mitte (Marker `@tl-touch-target`, WCAG 2.5.5); Maße und Layout bleiben, mit Maus und Trackpad gilt sie nicht. Zur Seite eines Nachbarn wächst sie nicht (ein Geschwister davor oder danach, auch eines Vorfahren bis drei Ebenen hinauf): Nachbarn überlappen nie, ein Tipp trifft das Ziel, auf dem er liegt. Ein Behälter, dessen Rand sie nicht überschreiten darf, begrenzt sie mit `within` (Chip, Feld, Leiste, Kopf, Fläche eines Overlays) |
 | Kopfknopf | `tl-button--ghost tl-button--sm tl-button--icon` mit `ThemeIcon` in `tl-titlebar` (Maximieren, Schließen) und als `tl-alert__close`: 24 px (`--tl-size-control-sm`), `aria-label` und Tooltip Pflicht |
 | `aria-label` | bei icon-only oder wenn ein Icon gesetzt ist: der `label`. |
-| `data-tooltip` | `text:<tooltip>`; das Tooltip-System liest es. |
+| `data-tooltip` | `text:<tooltip>`; das Tooltip-System liest es. Mit `keyHint` folgt dem Text die Taste in der Darstellung der Plattform („Speichern (Strg+S)“, auf dem Mac „Speichern (⌘S)“), auch bei einem Knopf mit sichtbarem Label. |
+| `aria-keyshortcuts` | `keyGesture` in der Schreibweise von ARIA (`Control+S`, auf dem Mac `Meta+S`); am Knopf und am Menüeintrag. |
 | `:focus-visible` | den Ring liefert `base.css`; die Komponente setzt und entfernt keinen Fokusstil. |
 
 ## Leser: Medienknöpfe

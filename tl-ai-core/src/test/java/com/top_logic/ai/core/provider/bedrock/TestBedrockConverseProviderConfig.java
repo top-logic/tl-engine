@@ -17,6 +17,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.LLMProvider;
 
@@ -44,8 +45,8 @@ public class TestBedrockConverseProviderConfig extends TestCase {
 	public void testCreateProviderReturnsBedrockConverseProvider() {
 		BedrockConverseProviderConfig.Config config =
 			TypedConfiguration.newConfigItem(BedrockConverseProviderConfig.Config.class);
-		config.setBaseUrl("https://genai-nexus.api.corpinter.net");
-		config.setApiKey(FixedSecretSource.config("test-key"));
+		config.setBaseUrl("https://gateway.example.com");
+		config.getAuthentication().add(ApiKey.config(FixedSecretSource.config("test-key")));
 		config.setModels(List.of("claude-sonnet-4.6"));
 
 		BedrockConverseProviderConfig providerConfig =
@@ -59,7 +60,7 @@ public class TestBedrockConverseProviderConfig extends TestCase {
 	public void testGetConfiguredModels() {
 		BedrockConverseProviderConfig.Config config =
 			TypedConfiguration.newConfigItem(BedrockConverseProviderConfig.Config.class);
-		config.setBaseUrl("https://genai-nexus.api.corpinter.net");
+		config.setBaseUrl("https://gateway.example.com");
 		config.setModels(List.of("claude-sonnet-4.6"));
 
 		BedrockConverseProviderConfig providerConfig =

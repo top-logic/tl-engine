@@ -7,12 +7,15 @@ package com.top_logic.layout.configedit;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.copy.ConfigCopier;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.AbstractResourceProvider;
@@ -306,6 +309,50 @@ public class PolymorphicOptions {
 				.thenComparing(byLabel);
 		}
 		return byLabel;
+	}
+
+	/**
+	 * Gives a configuration the user creates in the editor a value for each mandatory polymorphic
+	 * item property that its options name a {@link Choices#defaultOption() default} for.
+	 *
+	 * <p>
+	 * A new value is created as the user would create it by picking the default type, e.g. a secret
+	 * source as the {@link com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault
+	 * implementation class default} of {@link com.top_logic.basic.credential.SecretSource}, and is
+	 * given its own defaults in the same way. So the usual case needs no type picked by hand, while
+	 * what the default type still requires, e.g. the name of the secret, is reported as missing
+	 * like any other mandatory value. A property that already has a value, an optional property,
+	 * and a property whose options name no default stay as they are.
+	 * </p>
+	 *
+	 * @param item
+	 *        The new configuration, not yet part of a stored configuration.
+	 * @return The given configuration.
+	 */
+	public static <C extends ConfigurationItem> C withDefaults(C item) {
+		fillDefaults(item, new HashSet<>());
+		return item;
+	}
+
+	private static void fillDefaults(ConfigurationItem item, Set<Class<?>> path) {
+		if (item == null || !path.add(item.descriptor().getConfigurationInterface())) {
+			// A default containing a default of its own type would never end.
+			return;
+		}
+		for (PropertyDescriptor property : item.descriptor().getProperties()) {
+			if (property.kind() != PropertyKind.ITEM || !property.isMandatory() || item.value(property) != null) {
+				continue;
+			}
+			Choices choices = compute(item, property);
+			Object option = choices.defaultOption();
+			if (!choices.hasOptions() || option == null || !choices.options().contains(option)) {
+				continue;
+			}
+			ConfigurationItem value = (ConfigurationItem) choices.mapping().toSelection(option);
+			fillDefaults(value, path);
+			item.update(property, value);
+		}
+		path.remove(item.descriptor().getConfigurationInterface());
 	}
 
 	/**

@@ -1,0 +1,46 @@
+/* Tastenkürzel — Vertrag shortcuts.contract.md. Leser ist die Übersicht der Tastenkürzel (shortcuts-overview.tsx).
+   Eine Tabelle über die ganze Breite: je Gruppe (ein Bereich der Seite) eine Überschriftzeile, darunter je Kommando
+   eine Zeile mit seinen Tasten und seinem Namen. Alle Gruppen teilen die Spalten, die Tasten stehen untereinander
+   bündig. Die Schrift kommt aus den Typo-Klassen am Element. */
+
+/* Die Tabelle füllt den Körper des Dialogs, ist aber höchstens so breit wie ein Inhalts-Popover: der Dialog, der sich
+   nach ihr richtet, bleibt so schmal wie ein Fenster, auch wenn ein Kommando viele Tasten hat. */
+.tl-shortcuts {
+  inline-size: 100%;
+  max-inline-size: var(--tl-size-14);
+  border-collapse: collapse;
+}
+
+.tl-shortcuts th,
+.tl-shortcuts td {
+  padding: var(--tl-space-2xs) var(--tl-space-xs);
+  text-align: start;
+  vertical-align: top;
+}
+
+/* Die Überschrift einer Gruppe hält Abstand zur Gruppe davor; die erste schließt bündig an den Behälter an. */
+.tl-shortcuts__group {
+  padding-block-start: var(--tl-space-md);
+}
+
+.tl-shortcuts > tbody:first-of-type .tl-shortcuts__group {
+  padding-block-start: 0;
+}
+
+/* Eine Zeile je Kommando, durch eine Linie von der vorigen getrennt. */
+.tl-shortcuts__row > * {
+  border-block-start: var(--tl-border-width-sm) solid var(--tl-border-separator);
+}
+
+/* Die Tasten eines Kommandos nehmen höchstens die Breite einer schmalen Spalte ein und brechen dann zwischen den
+   Tasten um; so bleibt dem Namen des Kommandos der übrige Platz. Die Grenze steht an einem Block in der Zelle, denn
+   eine Tabellenzelle selbst kennt keine Höchstbreite. */
+.tl-shortcuts__key-list {
+  display: block;
+  max-inline-size: var(--tl-size-12);
+}
+
+/* Eine Taste bricht nicht um; zwischen den Tasten eines Kommandos bricht die Zeile. */
+.tl-shortcuts__key {
+  white-space: nowrap;
+}

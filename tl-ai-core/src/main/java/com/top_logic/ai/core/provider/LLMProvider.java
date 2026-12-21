@@ -39,4 +39,21 @@ public interface LLMProvider {
 	default boolean isAvailable() {
 		return true;
 	}
+
+	/**
+	 * Whether a request of this provider to the given model must state an
+	 * {@link ProviderRequest#maxOutputTokens() output limit}.
+	 *
+	 * <p>
+	 * A request to a model whose output limit is neither stated nor known from the catalog states
+	 * none if the protocol allows that. Otherwise it is given the room the context window leaves
+	 * beside the input, see {@link OutputLimit#room(int, int)}.
+	 * </p>
+	 *
+	 * @param model
+	 *        The model the request is for.
+	 */
+	default boolean requiresOutputLimit(String model) {
+		return false;
+	}
 }

@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +36,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.basic.thread.LiveThreads;
 import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
@@ -45,9 +48,15 @@ import com.top_logic.ai.core.provider.catalog.ResolvedModel;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
 
 /**
- * Tests that the remote model catalog never holds the start of {@link LLMProviderService} (issue
- * #898), and that the catalog the service resolves is service state - with the origin of every
- * entry and the state of the remote load - rather than part of its configuration (ticket #29954).
+ * Tests that the start of {@link LLMProviderService} sends no request for the model catalog, that
+ * the download of a catalog update ends at its deadline, and that the catalog the service resolves
+ * is service state - with the origin of every entry - rather than part of its configuration.
+ *
+ * <p>
+ * Without a database, as here, no updated catalog is stored and the bundled copy applies.
+ * </p>
+ *
+ * @see TestModelCatalogUpdate
  */
 public class TestModelCatalogLoad extends TestCase {
 
@@ -90,6 +99,9 @@ public class TestModelCatalogLoad extends TestCase {
 
 	private LLMProviderService _service;
 
+	/** The file a test downloads to. */
+	private Path _file;
+
 	/**
 	 * Instantiating a provider configuration needs the module system.
 	 */
@@ -108,6 +120,7 @@ public class TestModelCatalogLoad extends TestCase {
 		_serverThreads = Executors.newCachedThreadPool();
 		_server.setExecutor(_serverThreads);
 		_server.start();
+		_file = Files.createTempFile("catalog", ".json");
 	}
 
 	@Override
@@ -119,141 +132,105 @@ public class TestModelCatalogLoad extends TestCase {
 		_releaseStalled.countDown();
 		_server.stop(0);
 		_serverThreads.shutdownNow();
+		Files.deleteIfExists(_file);
 		super.tearDown();
 	}
 
 	/**
-	 * A server that sends its headers at once and then one byte a second neither holds the start
-	 * nor the stop of the service; the bundled catalog answers meanwhile.
-	 */
-	public void testSlowCatalogDoesNotHoldTheStart() {
-		long start = System.nanoTime();
-		_service = start(url("/slow.json"), true);
-		long startMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-
-		assertTrue("The start took " + startMillis + " ms.", startMillis < 1000);
-		ModelInfo info = _service.getModel(MODEL);
-		assertNotNull("The bundled catalog answers until the remote one arrives.", info);
-		assertTrue(info.limits().contextWindow() != REMOTE_CONTEXT);
-		assertEquals(ResolvedModel.Origin.BUNDLED, _service.getCatalogEntry(MODEL).origin());
-		assertEquals(CatalogStatus.State.LOADING, _service.catalogStatus().state());
-	}
-
-	/**
-	 * The whole fetch, body included, ends at its deadline, and the request is cancelled.
+	 * The whole download, body included, ends at its deadline, and the request is cancelled.
 	 */
 	public void testDeadlineCoversTheBody() throws Exception {
 		long start = System.nanoTime();
 		try {
-			ModelsDevFetcher.fetch(url("/slow.json"), Map.of("anthropic", Set.of(MODEL)), Duration.ofSeconds(1));
+			ModelsDevFetcher.download(url("/slow.json"), _file, Duration.ofSeconds(1));
 			fail("A body that never ends must not be read to its end.");
 		} catch (IOException expected) {
 			// The deadline.
 		}
 		long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-		assertTrue("The fetch took " + millis + " ms.", millis < 3000);
+		assertTrue("The download took " + millis + " ms.", millis < 3000);
 		assertTrue("The cancelled request must close its connection.", _slowClientGone.await(10, TimeUnit.SECONDS));
 	}
 
 	/**
-	 * The client of a fetch ends with the fetch, whether it succeeds or runs into its deadline.
+	 * The client of a download ends with the download, whether it succeeds or runs into its
+	 * deadline.
 	 */
-	public void testFetchLeavesNoClient() throws Exception {
+	public void testDownloadLeavesNoClient() throws Exception {
 		Set<Thread> before = LiveThreads.httpClientSelectors().live();
-		ModelsDevFetcher.fetch(url("/catalog.json"), Map.of("anthropic", Set.of(MODEL)), Duration.ofSeconds(10));
-		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the fetch", before);
+		ModelsDevFetcher.download(url("/catalog.json"), _file, Duration.ofSeconds(10));
+		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the download", before);
+		assertTrue(Files.readString(_file).contains(String.valueOf(REMOTE_CONTEXT)));
 
 		try {
-			ModelsDevFetcher.fetch(url(STALLED_PATH), Map.of("anthropic", Set.of(MODEL)), Duration.ofSeconds(1));
+			ModelsDevFetcher.download(url(STALLED_PATH), _file, Duration.ofSeconds(1));
 			fail("A body that stops arriving must not be waited for.");
 		} catch (IOException expected) {
 			// The deadline.
 		}
 
-		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the timed out fetch", before);
+		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the timed out download", before);
 	}
 
 	/**
-	 * A body that stops arriving after its first part ends the fetch at its deadline, with the
+	 * A body that stops arriving after its first part ends the download at its deadline, with the
 	 * deadline as reason.
 	 */
 	public void testDeadlineEndsAStalledBody() throws Exception {
 		long start = System.nanoTime();
 		try {
-			ModelsDevFetcher.fetch(url(STALLED_PATH), Map.of("anthropic", Set.of(MODEL)), Duration.ofSeconds(1));
+			ModelsDevFetcher.download(url(STALLED_PATH), _file, Duration.ofSeconds(1));
 			fail("A body that stops arriving must not be waited for.");
 		} catch (IOException expected) {
 			assertTrue(expected.getMessage(), expected.getMessage().startsWith("no complete answer within"));
 		}
 		long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-		assertTrue("The fetch took " + millis + " ms.", millis < 5000);
+		assertTrue("The download took " + millis + " ms.", millis < 5000);
 	}
 
 	/**
-	 * A catalog that arrives replaces the bundled one.
+	 * A server answering with an error fails the download, naming the status.
 	 */
-	public void testRemoteCatalogIsInstalled() throws InterruptedException {
-		String url = url("/catalog.json");
-		_service = start(url, true);
-		CatalogStatus bundledStatus = _service.catalogStatus();
-
-		awaitState(CatalogStatus.State.LOADED);
-		assertEquals(1, _requests.get());
-
-		ResolvedModel entry = _service.getCatalogEntry(MODEL);
-		assertEquals(ResolvedModel.Origin.REMOTE, entry.origin());
-		assertEquals(REMOTE_CONTEXT, entry.info().limits().contextWindow());
-		assertSame(entry.info(), _service.getModel(MODEL));
-
-		CatalogStatus status = _service.catalogStatus();
-		assertEquals(url, status.catalogUrl());
-		assertNull(status.failure());
-		assertFalse("The remote catalog is installed after the bundled one.",
-			status.installedAt().isBefore(bundledStatus.installedAt()));
+	public void testDownloadReportsAnError() throws Exception {
+		try {
+			ModelsDevFetcher.download(url(BROKEN_PATH), _file, Duration.ofSeconds(10));
+			fail("An error answer is no catalog.");
+		} catch (IOException expected) {
+			assertTrue(expected.getMessage(), expected.getMessage().contains("500"));
+		}
 	}
 
 	/**
-	 * Switched off, the service sends no request and works from the bundled catalog.
+	 * The start of the service sends no request for the catalog.
 	 */
-	public void testSwitchedOffSendsNoRequest() throws InterruptedException {
-		_service = start(url("/catalog.json"), false);
+	public void testStartSendsNoRequest() throws InterruptedException {
+		_service = start(url("/catalog.json"), List.of(MODEL), null);
 
 		assertNotNull(_service.getModel(MODEL));
-		Thread.sleep(1000);
+		Thread.sleep(500);
 		assertEquals(0, _requests.get());
 	}
 
 	/**
-	 * Without a setting, the service does not load the remote catalog: it sends no request.
+	 * Without an updated catalog, every model the bundled catalog lists is marked as bundled, and
+	 * the status says that the bundled copy applies.
 	 */
-	public void testNoRequestByDefault() throws InterruptedException {
-		_service = startWith(url("/catalog.json"), null, List.of(MODEL), null);
-
-		assertEquals(CatalogStatus.State.DISABLED, _service.catalogStatus().state());
-		assertEquals(ResolvedModel.Origin.BUNDLED, _service.getCatalogEntry(MODEL).origin());
-		Thread.sleep(1000);
-		assertEquals(0, _requests.get());
-	}
-
-	/**
-	 * Switched off, every model the bundled catalog lists is marked as bundled, and the status says
-	 * that no remote catalog is loaded.
-	 */
-	public void testSwitchedOffUsesTheBundledCatalog() {
+	public void testBundledCatalogApplies() {
 		ModelInfo snapshot =
 			ModelsDevFetcher.loadSnapshot(Map.of("anthropic", Set.of(MODEL))).get(MODEL);
 		assertNotNull("The bundled catalog lists the test model.", snapshot);
 
-		_service = start(url("/catalog.json"), false);
+		_service = start(url("/catalog.json"), List.of(MODEL), null);
 
 		ResolvedModel entry = _service.getCatalogEntry(MODEL);
 		assertEquals(ResolvedModel.Origin.BUNDLED, entry.origin());
 		assertEquals(snapshot, entry.info());
 
 		CatalogStatus status = _service.catalogStatus();
-		assertEquals(CatalogStatus.State.DISABLED, status.state());
+		assertEquals(CatalogStatus.Source.BUNDLED, status.source());
+		assertNull(status.updatedAt());
+		assertEquals(url("/catalog.json"), status.catalogUrl());
 		assertNotNull(status.installedAt());
-		assertNull(status.failure());
 		assertSame(status, _service.catalog().status());
 	}
 
@@ -262,7 +239,7 @@ public class TestModelCatalogLoad extends TestCase {
 	 * nothing describes is listed with its provider but has no catalog entry.
 	 */
 	public void testOverrideTakesPrecedence() {
-		_service = start(url("/catalog.json"), false, List.of(MODEL, LOCAL_MODEL), MODEL);
+		_service = start(url("/catalog.json"), List.of(MODEL, LOCAL_MODEL), MODEL);
 
 		ResolvedModel entry = _service.getCatalogEntry(MODEL);
 		assertEquals(ResolvedModel.Origin.OVERRIDE, entry.origin());
@@ -274,26 +251,11 @@ public class TestModelCatalogLoad extends TestCase {
 	}
 
 	/**
-	 * A remote catalog that cannot be loaded leaves the bundled catalog in use and says why.
-	 */
-	public void testFailedRemoteCatalog() throws InterruptedException {
-		_service = start(url(BROKEN_PATH), true);
-
-		awaitState(CatalogStatus.State.FAILED);
-
-		CatalogStatus status = _service.catalogStatus();
-		assertEquals(url(BROKEN_PATH), status.catalogUrl());
-		assertTrue(status.failure(), status.failure().contains("500"));
-		assertEquals(ResolvedModel.Origin.BUNDLED, _service.getCatalogEntry(MODEL).origin());
-	}
-
-	/**
 	 * Saving the configuration of the running service writes no model metadata: the catalog is not
 	 * part of the configuration.
 	 */
-	public void testSavedConfigurationHoldsNoCatalog() throws InterruptedException {
-		_service = start(url("/catalog.json"), true);
-		awaitState(CatalogStatus.State.LOADED);
+	public void testSavedConfigurationHoldsNoCatalog() {
+		_service = start(url("/catalog.json"), List.of(MODEL), null);
 
 		ApplicationConfig.Config application = TypedConfiguration.newConfigItem(ApplicationConfig.Config.class);
 		application.getServices().put(LLMProviderService.class,
@@ -305,16 +267,7 @@ public class TestModelCatalogLoad extends TestCase {
 		assertFalse(written, written.contains("<model "));
 		assertFalse(written, written.contains(ModelCatalogEntry.OverrideConfig.CONTEXT_WINDOW));
 		assertFalse(written, written.contains(ModelCatalogEntry.OverrideConfig.MAX_OUTPUT));
-		assertFalse(written, written.contains(String.valueOf(REMOTE_CONTEXT)));
-	}
-
-	private void awaitState(CatalogStatus.State expected) throws InterruptedException {
-		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-		while (_service.catalogStatus().state() != expected) {
-			assertTrue("The catalog did not reach the state " + expected + ": " + _service.catalogStatus(),
-				System.nanoTime() < deadline);
-			Thread.sleep(20);
-		}
+		assertFalse(written, written.contains("context-window"));
 	}
 
 	private void answerCatalog(HttpExchange exchange) throws IOException {
@@ -374,10 +327,6 @@ public class TestModelCatalogLoad extends TestCase {
 		return "http://127.0.0.1:" + _server.getAddress().getPort() + path;
 	}
 
-	private static LLMProviderService start(String catalogUrl, boolean fetchRemote) {
-		return start(catalogUrl, fetchRemote, List.of(MODEL), null);
-	}
-
 	/**
 	 * Starts a service with one Anthropic provider named "anthropic" exposing the given models.
 	 *
@@ -386,29 +335,14 @@ public class TestModelCatalogLoad extends TestCase {
 	 * </p>
 	 *
 	 * @param catalogUrl
-	 *        The URL of the remote catalog.
-	 * @param fetchRemote
-	 *        Whether the service loads the remote catalog.
+	 *        The URL an update of the catalog downloads from.
 	 * @param models
 	 *        The models the provider is configured to serve.
 	 * @param overridden
 	 *        The model to give a model override with the context window {@link #OVERRIDE_CONTEXT},
 	 *        or <code>null</code> for none.
 	 */
-	public static LLMProviderService start(String catalogUrl, boolean fetchRemote, List<String> models,
-			String overridden) {
-		return startWith(catalogUrl, Boolean.valueOf(fetchRemote), models, overridden);
-	}
-
-	/**
-	 * Starts a service like {@link #start(String, boolean, List, String)}.
-	 *
-	 * @param fetchRemote
-	 *        Whether the service loads the remote catalog, or <code>null</code> to leave the
-	 *        setting at its default.
-	 */
-	private static LLMProviderService startWith(String catalogUrl, Boolean fetchRemote, List<String> models,
-			String overridden) {
+	public static LLMProviderService start(String catalogUrl, List<String> models, String overridden) {
 		@SuppressWarnings("unchecked")
 		LLMProviderService.Config<LLMProviderService> config =
 			(LLMProviderService.Config<LLMProviderService>) TypedConfiguration.newConfigItem(
@@ -418,14 +352,11 @@ public class TestModelCatalogLoad extends TestCase {
 		set(provider, PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME, AnthropicProviderConfig.class);
 		provider.setName("anthropic");
 		set(provider, LLMProviderConfig.Config.MODELS, models);
-		set(provider, AnthropicProviderConfig.Config.API_KEY, FixedSecretSource.config("test"));
+		provider.getAuthentication().add(ApiKey.config(FixedSecretSource.config("test")));
 		config.getProviders().put(provider.getName(), provider);
 
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
 		set(catalog, ModelCatalogConfig.CATALOG_URL, catalogUrl);
-		if (fetchRemote != null) {
-			set(catalog, ModelCatalogConfig.FETCH_REMOTE_CATALOG, fetchRemote);
-		}
 		if (overridden != null) {
 			ModelCatalogEntry.OverrideConfig override =
 				TypedConfiguration.newConfigItem(ModelCatalogEntry.OverrideConfig.class);
@@ -442,7 +373,7 @@ public class TestModelCatalogLoad extends TestCase {
 	}
 
 	/**
-	 * Stops a service {@link #start(String, boolean, List, String) started} by a test.
+	 * Stops a service {@link #start(String, List, String) started} by a test.
 	 */
 	public static void stop(LLMProviderService service) {
 		service.shutDown();

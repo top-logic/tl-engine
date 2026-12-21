@@ -25,6 +25,7 @@ import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
@@ -146,6 +147,61 @@ public class TestReplyWithoutAnswer extends TestCase {
 		assertEquals(AgentLoop.CONTINUE_NOTICE_OUTPUT_LIMIT, text(sent.get(sent.size() - 1)));
 	}
 
+	/**
+	 * A model whose thinking uses up the output limit again after the request to continue ends the
+	 * run at the output limit, not without an answer: the limit is what the user has to change.
+	 */
+	public void testSecondReplyCutOffWhileThinkingEndsAtTheOutputLimit() {
+		ScriptedModel provider = scripted(thinkingCutOff(), thinkingCutOff(), answer("never asked for"));
+		List<AgentEvent> events = new ArrayList<>();
+
+		AgentResult result = loop(provider).run(asked("Explain."), events::add);
+
+		assertEquals(StopReason.OUTPUT_LIMIT, result.stopReason());
+		assertEquals("One request to continue, then the run ends.", 2, provider.requests().size());
+		assertEquals("The result names the limit of the last request.",
+			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS, result.outputLimit());
+		AgentEvent end = events.get(events.size() - 1);
+		assertEquals(StopReason.OUTPUT_LIMIT, ((AgentEvent.RunCompleted) end).reason());
+	}
+
+	/**
+	 * A reply the context window cut off ends the run at the limit like one the output limit cut off,
+	 * and the result tells which of the two it was: a higher output limit would not help.
+	 */
+	public void testAnswerCutOffByTheContextWindow() {
+		ScriptedModel provider = scripted(Reply.text("The first half of the")
+			.withFinishReason(AssistantMessage.FINISH_CONTEXT_WINDOW));
+
+		AgentResult result = loop(provider).run(asked("Explain."), NONE);
+
+		assertEquals(StopReason.OUTPUT_LIMIT, result.stopReason());
+		assertTrue(result.contextWindowFull());
+		assertEquals("No request to continue after text.", 1, provider.requests().size());
+	}
+
+	/** A reply without text that the context window cut off is asked to continue, as at the output limit. */
+	public void testThinkingCutOffByTheContextWindowIsContinued() {
+		Reply cutOff = Reply.of(new ThinkingContent("Let me think about this at length", null))
+			.withFinishReason(AssistantMessage.FINISH_CONTEXT_WINDOW);
+		ScriptedModel provider = scripted(cutOff, cutOff);
+
+		AgentResult result = loop(provider).run(asked("Explain."), NONE);
+
+		assertEquals(StopReason.OUTPUT_LIMIT, result.stopReason());
+		assertTrue(result.contextWindowFull());
+		List<Message> sent = provider.requests().get(1).messages();
+		assertEquals(AgentLoop.CONTINUE_NOTICE_OUTPUT_LIMIT, text(sent.get(sent.size() - 1)));
+	}
+
+	/** A thinking-only reply that ended for another reason than the output limit has no answer. */
+	public void testReplyWithoutTextEndingOtherwiseHasNoAnswer() {
+		assertEquals(StopReason.NO_ANSWER, AgentLoop.unfinished(message(thinkingOnly())));
+		assertEquals(StopReason.OUTPUT_LIMIT, AgentLoop.unfinished(message(thinkingCutOff())));
+		assertEquals(StopReason.OUTPUT_LIMIT, AgentLoop.unfinished(message(answerCutOff("Half"))));
+		assertNull(AgentLoop.unfinished(message(answer("Whole."))));
+	}
+
 	/** Text cut off at the output limit is kept, but the run does not read as complete. */
 	public void testAnswerCutOffAtTheOutputLimitIsNotComplete() {
 		ScriptedModel provider = scripted(answerCutOff("The first half of the"));
@@ -156,6 +212,8 @@ public class TestReplyWithoutAnswer extends TestCase {
 		assertEquals(StopReason.OUTPUT_LIMIT, result.stopReason());
 		assertEquals("The answer has started: asking again would only start a second one.",
 			1, provider.requests().size());
+		assertEquals(AgentParams.DEFAULT_MAX_OUTPUT_TOKENS, result.outputLimit());
+		assertFalse(result.contextWindowFull());
 		assertEquals("The first half of the", AgentFactory.extractResponseText(conversation, 0));
 	}
 
@@ -187,6 +245,12 @@ public class TestReplyWithoutAnswer extends TestCase {
 
 		assertEquals(shape(live), shape(rebuilt));
 		assertEquals(AgentLoop.CONTINUE_NOTICE, text(rebuilt.messages().get(2)));
+	}
+
+	/** The reply the model sends for the given scripted one. */
+	private static AssistantMessage message(Reply reply) {
+		return new AssistantMessage(UUID.randomUUID().toString(), Instant.now(), reply.content(),
+			TokenUsage.EMPTY, reply.finishReason());
 	}
 
 	/** The roles of the messages, in order. */

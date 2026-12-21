@@ -404,7 +404,6 @@ public class TestVertexProvider extends TestCase {
 				LLMProviderService.Config.class);
 		config.getProviders().put(vertex.getName(), vertex);
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		catalog.update(catalog.descriptor().getProperty(ModelCatalogConfig.FETCH_REMOTE_CATALOG), Boolean.FALSE);
 		config.update(config.descriptor().getProperty(LLMProviderService.Config.MODEL_CATALOG), catalog);
 		_service = LLMProviderServiceFixture.start(new DefaultInstantiationContext(TestVertexProvider.class), config);
 
@@ -477,7 +476,7 @@ public class TestVertexProvider extends TestCase {
 			+ " class='" + VertexProviderConfig.class.getName() + "' name='test'"
 			+ " base-url='" + baseUrl + "' project='my-project' location='eu'"
 			+ models + " " + attributes + ">"
-			+ FixedSecretSource.element(VertexProviderConfig.Config.API_KEY, "vertex-key")
+			+ FixedSecretSource.apiKeyAuthentication("vertex-key")
 			+ content + "</provider>";
 		return (LLMProviderConfig.Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 	}

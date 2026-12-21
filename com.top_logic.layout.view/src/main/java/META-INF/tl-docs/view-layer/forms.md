@@ -241,7 +241,7 @@ stays in the list with a check mark, and a line at the end of the list counts th
 | Gesture | Effect |
 |---|---|
 | click | takes the clicked option alone, as without marks; the marks stay |
-| Ctrl / Cmd + click, Ctrl + Space | toggles the mark of the option (Space alone in a dropdown without filter input) |
+| Ctrl + click (⌘ + click on an Apple platform), Ctrl + Space | toggles the mark of the option (Space alone in a dropdown without filter input) |
 | Shift + click | marks the range of the listed options from the anchor to the clicked one; the anchor is the option whose mark was toggled last (also when that removed the mark) or the start of the last range, without one the clicked option |
 | arrow key, PageUp, PageDown, Home, End | moves the highlight by one option, by a page, to the first or the last option; the marks stay |
 | Shift + one of these keys | moves the highlight and marks the range from where it stood when Shift was pressed; going back unmarks what the range marked |
@@ -264,7 +264,7 @@ A dropdown drawn as a button - the "Add" button of a table of references, whose 
 the rows of the table (`triggerLabel` of `DropdownSelectState`) - is a command adding objects: a
 plain click on an option, and Enter, take the option together with the marked ones and close the
 list, the focus back on the button, so that the rows and their remove buttons are in reach again.
-Marking with Ctrl / Cmd, Shift and the keys works as in the table above, so several objects are
+Marking with Ctrl (⌘ on an Apple platform), Shift and the keys works as in the table above, so several objects are
 still added in one go. The demo is the field "Many options" in the section "Display variants of an
 input" of the view Demos › Styling of `tl-demo-react` (`demo/styling-demo.view.xml`).
 
@@ -1062,6 +1062,8 @@ and empty check are computed per call from the owner of the description they are
 ## Fields with a fallback
 
 An attribute with a `<fallback-storage>` (any storage implementing `StorageWithFallback`) inherits its value from another attribute until a value is entered for it. Its `<field>` edits only the entered (explicit) value: an empty field stores nothing, and the inherited value applies. While the field is empty, the input shows the inherited value the way it shows a value of its own - a text or number as placeholder, a select (single or multiple, of classifiers or objects) in place of its "choose" text, a date as greyed hint beside the input, a slider with its handle greyed at the inherited value, a formatted text or code editor as placeholder in the editor. A boolean field is tri-state: its third state stands for "no explicit value" and describes the inherited value in its tooltip; a group of radio buttons labels its "none" option with the inherited value.
+
+The storage attribute must be able to hold "no value". A `tl.core:Boolean` cannot: it reads an empty value as `false`. Give an attribute of type `tl.core:Boolean` a storage attribute of type `tl.core:Tristate`, and a fallback attribute of type `tl.core:Boolean`. With a storage attribute that is never empty, each stored object has an explicit value: the field shows no inherited value and offers no reset, and the log names the attribute when the model is loaded.
 
 The inherited value follows the form: it is computed over the values entered there and recomputed when an attribute it reads changes, also through a derived fallback attribute. While an explicit value is entered, the field offers a reset button beside the input, which removes the explicit value - also for an input that has no empty state of its own, like a checkbox or a slider. The container of the field carries the `css-explicit` or `css-fallback` class of the storage. A field that is not editable shows the value in force, explicit or inherited.
 

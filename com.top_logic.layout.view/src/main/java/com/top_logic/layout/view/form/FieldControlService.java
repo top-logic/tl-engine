@@ -89,6 +89,7 @@ import com.top_logic.model.annotate.ui.TLAcceptedTypes;
 import com.top_logic.model.annotate.ui.TLDimensions;
 import com.top_logic.model.annotate.util.ValueCountConstraintCheck;
 import com.top_logic.model.annotate.util.ValueNormalizer;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -797,7 +798,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * that names the control editing it.
 	 *
 	 * <p>
-	 * A boolean attribute with a {@link com.top_logic.model.fallback.StorageWithFallback} is
+	 * A boolean attribute that can {@link StorageWithFallback#canInherit() inherit} a value is
 	 * {@link FieldSpec#isTriState() tri-state}: its third state is "no explicit value", in which the
 	 * fallback applies, see {@link FallbackPlaceholder}.
 	 * </p>
@@ -812,7 +813,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		FieldSpec spec =
 			fieldSpec(part.getType(), annotations, MetaLabelProvider.INSTANCE.getLabel(part), multiple, model);
 		return spec
-			.setTriState(spec.isTriState() || isBoolean(part.getType()) && FallbackPlaceholder.storage(part) != null)
+			.setTriState(spec.isTriState() || isInheritingBoolean(part))
 			.setOrdered(multiple && part.isOrdered())
 			.setOptionOrder(optionOrder(part, fieldControl))
 			.setValueOrder(valueOrder(part, fieldControl))
@@ -1290,6 +1291,22 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			annotation = type.getAnnotation(annotationType);
 		}
 		return annotation;
+	}
+
+	/**
+	 * Whether the given attribute is a {@link #isBoolean(TLType) boolean} that can
+	 * {@link StorageWithFallback#canInherit() inherit} a value.
+	 *
+	 * <p>
+	 * Only a boolean attribute is asked for its storage.
+	 * </p>
+	 */
+	private static boolean isInheritingBoolean(TLStructuredTypePart part) {
+		if (!isBoolean(part.getType())) {
+			return false;
+		}
+		StorageWithFallback fallback = FallbackPlaceholder.storage(part);
+		return fallback != null && fallback.canInherit();
 	}
 
 	/**

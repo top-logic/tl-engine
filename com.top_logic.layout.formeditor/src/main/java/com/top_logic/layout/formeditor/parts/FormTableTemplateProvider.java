@@ -27,6 +27,7 @@ import com.top_logic.element.layout.formeditor.implementation.FieldDefinitionTem
 import com.top_logic.element.meta.AttributeUpdateContainer;
 import com.top_logic.element.meta.form.AttributeFormContext;
 import com.top_logic.element.meta.form.MetaControlProvider;
+import com.top_logic.element.meta.form.overlay.FormValueAccessor;
 import com.top_logic.element.meta.form.overlay.ObjectEditing;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
 import com.top_logic.element.meta.gui.MetaAttributeGUIHelper;
@@ -37,7 +38,6 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.ImageProvider;
-import com.top_logic.layout.ReadOnlyAccessor;
 import com.top_logic.layout.basic.ErrorFragmentGenerator;
 import com.top_logic.layout.editor.config.OptionalTypeTemplateParameters;
 import com.top_logic.layout.form.FormContainer;
@@ -420,19 +420,7 @@ public class FormTableTemplateProvider extends AbstractFormElementProvider<FormT
 						arg.setFieldProvider(
 							new FieldProviderImpl(part, col, attributeFormContext, contentGroup, rowGroups));
 						arg.setControlProvider(MetaControlProvider.INSTANCE);
-						arg.setAccessor(new ReadOnlyAccessor<>() {
-							@Override
-							public Object getValue(Object row, String property) {
-								TLObject rowObject = (TLObject) row;
-								TLFormObject overlay =
-									attributeFormContext.getAttributeUpdateContainer().getOverlay(rowObject, null);
-								if (overlay != null) {
-									return overlay.getFieldValue(part);
-								} else {
-									return rowObject.tValueByName(property);
-								}
-							}
-						});
+						arg.setAccessor(new FormValueAccessor(attributeFormContext.getAttributeUpdateContainer()));
 
 						// Classes are displayed dynamically by the fields in the cells.
 						CellClassProvider cssClassProvider = arg.getCssClassProvider();

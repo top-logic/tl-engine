@@ -172,6 +172,7 @@ const MODIFIERS = {
   'tl-time-bands': new Set([]), // Gewählt: aria-selected; leer, unter dem Finger, in der Mitte: data-tl-state.
   'tl-data-grid': new Set([]), // Gewählt: aria-selected am tl-item; Ziehen und Ablegen: data-tl-state (drag.css).
   'tl-dashboard': new Set([]), // Bearbeiten: data-tl-state~="edit"; Aktion deaktiviert: disabled/aria-disabled am Knopf.
+  'tl-shortcuts': new Set([]), // Übersicht der Tastenkürzel: eine Form, kein Zustand.
   'tl-value-list': new Set(['block']), // Untereinander statt in einer Zeile: eine Form, kein Zustand.
   'tl-drop-hint': new Set([]),
   'tl-tooltip': new Set([]), // Interaktiv: data-tl-state~="interactive".

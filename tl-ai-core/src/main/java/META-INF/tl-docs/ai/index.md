@@ -1,5 +1,5 @@
 ---
-description: Read before adding AI agents to a TopLogic application or working on the AI modules (tl-ai-core, tl-ai-classic, tl-ai-tool-api, tl-ai-browser, tl-chat, tl-ai-mcp-server, tl-ai-a2a, tl-ai-views, tl-ai-vector-index, tl-ai-index, tl-ai-eval) - which module provides what, the LLM providers tl-ai-core ships (anthropic, openai, mistral, xai) with their API key secrets (tl_anthropic_api_key, tl_openai_api_key, tl_mistral_api_key, tl_xai_api_key), the model variables (tl_<provider>_models, tl_ai_default_model), loading the current model catalog from models.dev (tl_ai_fetch_model_catalog), inactive providers without a key, overriding the providers of LLMProviderService, and where each topic of the chapter is.
+description: Read before adding AI agents to a TopLogic application or working on the AI modules (tl-ai-core, tl-ai-classic, tl-ai-tool-api, tl-ai-browser, tl-chat, tl-ai-mcp-server, tl-ai-a2a, tl-ai-views, tl-ai-vector-index, tl-ai-index, tl-ai-eval) - which module provides what, the LLM providers tl-ai-core ships (anthropic, openai, mistral, xai) with their API key secrets (tl_anthropic_api_key, tl_openai_api_key, tl_mistral_api_key, tl_xai_api_key), the model variables (tl_<provider>_models, tl_ai_default_model), the model catalog bundled from models.dev and its update by an administrator in the view AI models, inactive providers without a key, overriding the providers of LLMProviderService, and where each topic of the chapter is.
 order: 50
 ---
 
@@ -48,14 +48,13 @@ export tl_anthropic_api_key="sk-ant-..."
 export tl_openai_models="gpt-5.5"           # optional: other models, comma separated
 export tl_ai_default_model="gpt-5.5"        # optional: the model the agents run on
 export tl_ai_chat_title_agent=""            # optional: empty switches off the titles a model gives the chats
-export tl_ai_fetch_model_catalog=true      # optional: load the current model catalog from models.dev
 ```
 
-The API keys are named secrets: the shipped providers carry `<api-key name="tl_anthropic_api_key"/>` and so on, a `NamedSecretSource`, which fetches the secret of that name at each request from the secret store of the installation (see [secret stores](doc:credentials/secret-stores)). The default store reads the system property or environment variable of that name, which holds the plain key; in development the key can also be a file of that name in `~/.top-logic/secrets` ([development secrets](doc:credentials/secret-stores#development-secrets)). The model variables are read once at startup, through the aliases `%ANTHROPIC_MODELS%`, `%OPENAI_MODELS%`, `%MISTRAL_MODELS%` and `%XAI_MODELS%` of `tl-ai-core.conf.xml`.
+The API keys are named secrets: the shipped providers carry an `<api-key>` entry in their `<authentication>` whose `<secret name="tl_anthropic_api_key"/>` and so on is a `NamedSecretSource`, which fetches the secret of that name at each request from the secret store of the installation (see [secret stores](doc:credentials/secret-stores)). The default store reads the system property or environment variable of that name, which holds the plain key; in development the key can also be a file of that name in `~/.top-logic/secrets` ([development secrets](doc:credentials/secret-stores#development-secrets)). The model variables are read once at startup, through the aliases `%ANTHROPIC_MODELS%`, `%OPENAI_MODELS%`, `%MISTRAL_MODELS%` and `%XAI_MODELS%` of `tl-ai-core.conf.xml`.
 
 A provider whose key is not set is **inactive**: the application starts, the provider is never called, the chat does not offer its models, failover passes over it, and a run that needs a model of it is refused with a message naming the missing secret. A key provided later is used from the next run on, without a restart. The agents run on `default-model` of `AgentRuntimeService`, which the variable `tl_ai_default_model` sets (alias `%AI_DEFAULT_MODEL%`), written `provider/model` or only `model` ([model references](doc:ai/providers#model-references)); left empty, each run takes the first model of the first available provider, in the order of the table. Without any key, a chat message is answered with the names of the secrets that would make a provider available. [Providers and failover](doc:ai/providers#the-shipped-providers) describes the rule.
 
-The metadata of the models - context window, output limit, prices - comes from the copy of the [models.dev](https://models.dev) catalog bundled with the release. The variable `tl_ai_fetch_model_catalog` (alias `%AI_FETCH_MODEL_CATALOG%`, `false` by default) set to `true` makes the application load the current catalog from `https://models.dev/api.json` in the background after the start; the operation of the installation must allow that request. Without it, no request leaves the application for the catalog.
+The metadata of the models - context window, output limit, prices - comes from the copy of the [models.dev](https://models.dev) catalog bundled with the release. No request leaves the application for the catalog unless an administrator asks for one: *Update catalog* in the view *AI models* of the administration downloads the current catalog from `catalog-url` of the `<model-catalog>` (`https://models.dev/api.json` by default), which the operation of the installation must allow for that moment, and stores it in the database, so that it applies after a restart as well. [The model catalog](doc:ai/providers#the-model-catalog) describes how the two catalogs and the model overrides combine.
 
 An application changes the providers in its own configuration of `LLMProviderService`, typically in `WEB-INF/autoconf/com.top_logic.ai.core.provider.LLMProviderService.config.xml`. The providers are keyed by name: an entry of a shipped name merges into the shipped one (what it sets wins), an entry of another name is added.
 
@@ -83,19 +82,35 @@ An application changes the providers in its own configuration of `LLMProviderSer
 
 This is the recommended form of a key, because the configuration then holds the name of the secret, not the key: a key resolved from an alias would be part of the effective configuration, and the Service Editor would write it into the file it stores. The chapter [secrets and credentials](doc:credentials) describes all forms a key can take and where it can come from.
 
-The variables `tl_openai_api_key`, `tl_anthropic_api_key`, `tl_mistral_api_key` and `tl_xai_api_key` hold the plain key. `tl-ai-core` defines no alias for them; a configuration names the secret with the `<api-key>` element above. An application that referenced one of the former aliases `%OPENAI_API_KEY%`, `%ANTHROPIC_API_KEY%`, `%MISTRAL_API_KEY%` or `%XAI_API_KEY%` replaces it by that element ([migration](doc:credentials/migration#aliases-referencing-a-key)).
+The variables `tl_openai_api_key`, `tl_anthropic_api_key`, `tl_mistral_api_key` and `tl_xai_api_key` hold the plain key. `tl-ai-core` defines no alias for them; a configuration names the secret in the `<secret>` of an `<api-key>` entry, see below. An application that referenced one of the former aliases `%OPENAI_API_KEY%`, `%ANTHROPIC_API_KEY%`, `%MISTRAL_API_KEY%` or `%XAI_API_KEY%` replaces it by that element ([migration](doc:credentials/migration#aliases-referencing-a-key)).
 
-The key itself is never part of the configuration: an `api-key` attribute is a configuration error, see [no secret in the configuration](doc:credentials#no-secret-in-the-configuration).
+The key itself is never part of the configuration: a `secret` attribute is a configuration error, see [no secret in the configuration](doc:credentials#no-secret-in-the-configuration).
 
-An `api-key` is a shorthand: the provider sends the key in the header its API expects (`x-api-key` for Anthropic, `api-key` for Azure OpenAI with `auth-scheme="API_KEY"`, otherwise `Authorization: Bearer`). The `<api-key>` element selects a secret source (`SecretSource`), read at each request, like the named secret above or a mounted secret file:
+A provider takes its whole authentication as one list `<authentication>` ([the authentication list](doc:credentials/credential-providers#the-authentication-list)). An `<api-key>` entry names only the secret; the provider sends the key in the header its API expects (`x-api-key` for Anthropic, `api-key` for Azure OpenAI with `auth-scheme="API_KEY"`, otherwise `Authorization: Bearer`). Its `<secret>` selects a secret source (`SecretSource`), read at each request, like the named secret above or a mounted secret file:
 
 ```xml
 <provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig" name="openai">
-	<api-key class="com.top_logic.basic.credential.FileSecretSource" path="/run/secrets/openai-api-key"/>
+	<authentication>
+		<api-key>
+			<secret class="com.top_logic.basic.credential.FileSecretSource" path="/run/secrets/openai-api-key"/>
+		</api-key>
+	</authentication>
 </provider>
 ```
 
-Instead of a key, a provider takes `<credentials>` (a `CredentialProvider`, see [credential providers](doc:credentials/credential-providers)), so that the application owns no long-lived secret; a provider that configures both does not start. A provider with neither sends its requests without credentials, e.g. to a gateway that adds them.
+Instead of a key, or next to it, the list takes the other kinds of authentication: a secret in a header of its own choice (`<header-credentials>`), basic authentication (`<basic-credentials>`), an access token of a token provider, so that the application owns no long-lived secret (see [credential providers](doc:credentials/credential-providers)), and a client certificate for the connection (`<client-tls>` of the module `tl-credential-tls`). All entries apply together, e.g. a client certificate and an API key, or an API key and the token of a gateway in another header; at most one entry is a client certificate. A provider with an empty or no list sends its requests without credentials, e.g. to a gateway that adds them.
+
+The entries an application gives a shipped provider are added to its API key, since the entries of a list merge by appending. To authenticate a shipped provider differently, the application replaces the list:
+
+```xml
+<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig" name="anthropic">
+	<authentication config:override="true">
+		<header-credentials scheme="Bearer">
+			<secret name="tl_anthropic_gateway_token"/>
+		</header-credentials>
+	</authentication>
+</provider>
+```
 
 In development, the requests go through the central [credential gateway](doc:credentials/gateway), which checks the token of the developer's device login and adds the provider key of the route (here `/anthropic/`). The OAuth credential providers come from the module `tl-credential-oauth`:
 
@@ -105,13 +120,15 @@ In development, the requests go through the central [credential gateway](doc:cre
 	base-url="https://llm-gateway.example.com/anthropic"
 	models="claude-sonnet-4-6"
 >
-	<credentials class="com.top_logic.credential.oauth.DeviceLoginProvider"
-		issuer="https://login.example.com/realms/my-realm"
-		client-id="dev-gateway"
-		scope="openid offline_access"
-	>
-		<refresh-token-store class="com.top_logic.credential.oauth.FileRefreshTokenStore"/>
-	</credentials>
+	<authentication>
+		<device-login
+			issuer="https://login.example.com/realms/my-realm"
+			client-id="dev-gateway"
+			scope="openid offline_access"
+		>
+			<refresh-token-store class="com.top_logic.credential.oauth.FileRefreshTokenStore"/>
+		</device-login>
+	</authentication>
 </provider>
 ```
 
@@ -122,14 +139,16 @@ In production, the application authenticates itself at the same gateway with the
 	name="openai"
 	base-url="https://llm-gateway.example.com/openai"
 >
-	<credentials class="com.top_logic.credential.oauth.ClientCredentialsProvider"
-		issuer="https://login.example.com/realms/my-realm"
-		client-id="my-app"
-	>
-		<client-authentication class="com.top_logic.credential.oauth.ClientAssertionAuthentication">
-			<assertion class="com.top_logic.basic.credential.FileSecretSource" path="/var/run/secrets/tokens/keycloak"/>
-		</client-authentication>
-	</credentials>
+	<authentication>
+		<client-credentials
+			issuer="https://login.example.com/realms/my-realm"
+			client-id="my-app"
+		>
+			<client-authentication class="com.top_logic.credential.oauth.ClientAssertionAuthentication">
+				<assertion class="com.top_logic.basic.credential.FileSecretSource" path="/var/run/secrets/tokens/keycloak"/>
+			</client-authentication>
+		</client-credentials>
+	</authentication>
 </provider>
 ```
 
@@ -141,9 +160,9 @@ On Azure, Azure OpenAI accepts the token of the managed identity of the applicat
 	base-url="https://my-resource.openai.azure.com"
 	models="gpt-5.1"
 >
-	<credentials class="com.top_logic.credential.azure.ManagedIdentityCredentials"
-		resource="https://cognitiveservices.azure.com"
-	/>
+	<authentication>
+		<azure-managed-identity resource="https://cognitiveservices.azure.com"/>
+	</authentication>
 </provider>
 ```
 
@@ -151,7 +170,7 @@ A request rejected with HTTP 401 is repeated once with fresh credentials, so tha
 
 Which model an agent runs on (`default-model`, `<agent-overrides>`), the turn limit and the chat entry point are set on `AgentRuntimeService`; where a run goes when its model cannot answer is the `<failover>` section of `LLMProviderService`. [Providers and failover](doc:ai/providers) describes the four configuration services and the provider system.
 
-The other HTTP services of the agents authenticate the same way. The search engines of `webSearch` (`BraveSearchEngine`, `TavilySearchEngine` on `WebToolsService`) take an `api-key` - best `<api-key name="tl_brave_api_key"/>`, the named secret holding the plain key - or `<credentials>`. A remote MCP server (`HttpMcpTransport`) and a remote A2A agent (`<remote-agent>` of `A2AService`, module `tl-ai-a2a`) take `<credentials>`, e.g. `HeaderCredentials` with `scheme="Bearer"` and a named secret `<secret name="..."/>`. The HTTP embedder of `tl-ai-index` (`OpenAiCompatibleEmbedder`) takes an `api-key`, sent as bearer token, or `<credentials>`. All of them repeat a request rejected with HTTP 401 once with fresh credentials. The vector index of `tl-ai-vector-index` takes its key as `<mistral-api-key name="tl_mistral_api_key"/>` and reads it when it starts; without a key it is disabled - the application starts, a warning is logged, nothing is indexed and a search reports that the index is not available.
+The other HTTP services of the agents authenticate the same way. The search engines of `webSearch` (`BraveSearchEngine`, `TavilySearchEngine` on `WebToolsService`) take an `api-key` - best `<api-key name="tl_brave_api_key"/>`, the named secret holding the plain key - or `<credentials>`. A remote MCP server (`HttpMcpTransport`) and a remote A2A agent (`<remote-agent>` of `A2AService`, module `tl-ai-a2a`) take `<credentials>`, e.g. `HeaderCredentials` with `scheme="Bearer"` and a named secret `<secret name="..."/>`. The LLM providers are the consumers taking an [authentication list](doc:credentials/credential-providers#the-authentication-list). The HTTP embedder of `tl-ai-index` (`OpenAiCompatibleEmbedder`) takes an `api-key`, sent as bearer token, or `<credentials>`. All of them repeat a request rejected with HTTP 401 once with fresh credentials. The vector index of `tl-ai-vector-index` takes its key as `<mistral-api-key name="tl_mistral_api_key"/>` and reads it when it starts; without a key it is disabled - the application starts, a warning is logged, nothing is indexed and a search reports that the index is not available.
 
 The tool `createGiteaIssue` (factory `gitea`, group `egress`) files issues in a Gitea repository named by the environment variables `tl_gitea_url`, `tl_gitea_repo_owner` and `tl_gitea_repo_name`; without them the tool answers with an error and creates nothing. It authenticates with the access token in the secret `tl_gitea_token`, or with the `<credentials>` of its `<tool class="com.top_logic.ai.core.tools.integration.GiteaIssueTool">` in the factory.
 

@@ -119,7 +119,7 @@ oder Kästchen im Raster gehören sie dem Bedienelement.
 | `Space` | wählt die Cursorzeile bzw. wählt sie ab |
 | Strg + `A` | alle Zeilen (`selectAll`) |
 | `Enter` | öffnet die Cursorzeile (`activate`) |
-| Alt + `ArrowUp` / `ArrowDown` | verschiebt die Cursorzeile um einen Schritt (`moveRow`), wo sich die Zeilen durch Ziehen umordnen lassen; sonst bleiben die Tasten dem umgebenden Bereich |
+| Alt + `ArrowUp` / `ArrowDown` | verschiebt die Cursorzeile um einen Schritt (`moveRow`), wo sich die Zeilen durch Ziehen umordnen lassen, und nur dort steht sie in der Übersicht der Tastenkürzel („Zeile verschieben“); sonst bleiben die Tasten dem umgebenden Bereich |
 | `ArrowRight` / `ArrowLeft` | klappt eine Baum- oder Gruppenzeile auf bzw. zu; an jeder anderen Zeile schiebt der Körper waagerecht |
 
 | Taste | im Kopf |

@@ -472,11 +472,12 @@ describe('Marking options of a multi-valued field in the MUI Autocomplete', () =
     await user.keyboard(modifier.replace('{', '{/').replace('>', ''));
   }
 
-  it('toggles a mark with Ctrl or Cmd + click, sending nothing and keeping the list and the typed text', async () => {
+  // Ctrl is the command key of the platform (isCommandKeyHeld); the test environment is no Apple platform.
+  it('toggles a mark with Ctrl + click, sending nothing and keeping the list and the typed text', async () => {
     const sent = mountMarking(MANY);
     await userEvent.type(input(), 'a');
     await clickWith('{Control>}', 'Alpha');
-    await clickWith('{Meta>}', 'Gamma');
+    await clickWith('{Control>}', 'Gamma');
     await settle();
 
     expect(sent).not.toHaveBeenCalled();

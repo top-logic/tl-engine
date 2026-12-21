@@ -127,7 +127,6 @@ public class TestApiFamily extends TestCase {
 			result.getProviders().put(provider.getName(), provider);
 		}
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		set(catalog, ModelCatalogConfig.FETCH_REMOTE_CATALOG, Boolean.FALSE);
 		set(result, LLMProviderService.Config.MODEL_CATALOG, catalog);
 		return result;
 	}

@@ -97,11 +97,11 @@ public interface LLMProviderConfig {
 		List<String> getModels();
 
 		/**
-		 * The provider ID used to look up model metadata from the remote catalog (models.dev).
+		 * The provider ID used to look up model metadata in the model catalog (models.dev).
 		 *
 		 * <p>
 		 * Each provider supplies a sensible default matching its models.dev entry. Leave empty
-		 * for providers that have no remote catalog (e.g. local servers) — their models must be
+		 * for providers that models.dev does not list (e.g. local servers) — their models must be
 		 * defined in the model catalog manually.
 		 * </p>
 		 */

@@ -22,8 +22,12 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.LabelPosition;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
+import com.top_logic.layout.react.control.common.ReactAlertControl;
+import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.view.form.AttributeOptions;
+import com.top_logic.layout.view.form.BoundFieldModel;
+import com.top_logic.layout.view.form.CompositionFieldModel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.RowSetBinding;
@@ -32,6 +36,7 @@ import com.top_logic.layout.view.form.RowSetEditor;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.util.Resources;
 
 /**
  * {@link ReactStackControl} showing the parts of a composition as one multi-select field per
@@ -39,11 +44,20 @@ import com.top_logic.model.TLStructuredTypePart;
  *
  * <p>
  * The fields stand side by side in a wrapping row. The parts are edited by a {@link RowSetEditor},
- * which this control is the presentation of. Each field is a select field of its own, whose value is the values of the part of its category.
- * An input in a field changes the parts in the edit session of the form; a change of the parts -
- * by the form's cancel, a save, or a script writing into the session - is shown in the fields.
- * While the form is edited, the fields are built again when the categories offered for the edited
- * object change.
+ * which this control is the presentation of. While the form is edited, the field of a category
+ * with a part edits the values of that part through the field model of the editor (see
+ * {@link RowSetEditor#attributeModel(TLObject, TLStructuredTypePart)}), so that it shows the errors
+ * of the constraints of the values attribute and its mandatory state; taking back the last option
+ * removes the part. The field of a category without a part is a select field of its own: choosing
+ * the first option creates the part, and the field switches to the field model of the new part. A
+ * change of the parts - by the form's cancel, a save, or a script writing into the session - is
+ * shown in the fields. While the form is edited, the fields are built again when the categories
+ * offered for the edited object change.
+ * </p>
+ *
+ * <p>
+ * An error of the composition itself - a constraint of the composition attribute - is shown in a
+ * line below the fields.
  * </p>
  */
 public class DemoSelectionPerCategoryControl extends ReactStackControl {
@@ -59,6 +73,12 @@ public class DemoSelectionPerCategoryControl extends ReactStackControl {
 	private final DemoSelectionPerCategoryElement.Keys _keys;
 
 	private final DemoSelectionPerCategoryElement.Options _options;
+
+	/** The row of the fields of the categories. */
+	private final ReactStackControl _fieldRow;
+
+	/** The line showing the error of the composition, hidden while it has none. */
+	private final ReactAlertControl _error;
 
 	/** The displayed fields, one per category, in display order. */
 	private final List<CategoryField> _fields = new ArrayList<>();
@@ -98,8 +118,13 @@ public class DemoSelectionPerCategoryControl extends ReactStackControl {
 	public DemoSelectionPerCategoryControl(ReactContext context, FormModel formModel, RowSetBinding binding,
 			String keyName, String valuesName, DemoSelectionPerCategoryElement.Keys keys,
 			DemoSelectionPerCategoryElement.Options options) {
-		super(context, StackDirection.ROW, StackGap.LOOSE, StackAlign.START, true, List.of());
+		super(context, StackDirection.COLUMN, StackGap.DEFAULT, StackAlign.STRETCH, false, List.of());
 		_context = context;
+		_fieldRow = new ReactStackControl(context, StackDirection.ROW, StackGap.LOOSE, StackAlign.START, true,
+			List.of());
+		_error = new ReactAlertControl(context);
+		_error.setVariant(Variant.ERROR);
+		setChildren(List.of(_fieldRow, _error));
 		_editor = new RowSetEditor(this, new Presentation(), formModel, binding);
 		_keyName = keyName;
 		_valuesName = valuesName;
@@ -135,7 +160,7 @@ public class DemoSelectionPerCategoryControl extends ReactStackControl {
 		TLClass rowType = rowType(owner);
 		if (rowType == null) {
 			_builtKeys = List.of();
-			setChildren(List.of());
+			_fieldRow.setChildren(List.of());
 			return;
 		}
 		TLStructuredTypePart keyPart = rowType.getPartOrFail(_keyName);
@@ -145,12 +170,12 @@ public class DemoSelectionPerCategoryControl extends ReactStackControl {
 		_builtEditable = editMode;
 		List<ReactControl> chromes = new ArrayList<>();
 		for (Object key : _builtKeys) {
-			CategoryField field = new CategoryField(key, keyPart, valuesPart,
-				options(owner, key, valuesPart), valuesOf(rows, key, keyPart, valuesPart), editMode);
+			CategoryField field = new CategoryField(key, keyPart, valuesPart, options(owner, key, valuesPart));
+			field.bind(rows);
 			_fields.add(field);
 			chromes.add(field.chrome());
 		}
-		setChildren(chromes);
+		_fieldRow.setChildren(chromes);
 	}
 
 	/**
@@ -163,7 +188,20 @@ public class DemoSelectionPerCategoryControl extends ReactStackControl {
 		}
 		List<TLObject> rows = session.currentRows();
 		for (CategoryField field : _fields) {
-			field.show(valuesOf(rows, field.key(), field.keyPart(), field.valuesPart()));
+			field.bind(rows);
+		}
+	}
+
+	/**
+	 * Shows the error of the composition below the fields, hides the line while there is none.
+	 */
+	private void updateErrorDisplay() {
+		CompositionFieldModel compositionModel = _editor.fieldModel();
+		if (compositionModel != null && compositionModel.hasError()) {
+			_error.setMessage(Resources.getInstance().getString(compositionModel.getError()));
+			_error.show();
+		} else {
+			_error.hide();
 		}
 	}
 
@@ -232,41 +270,23 @@ public class DemoSelectionPerCategoryControl extends ReactStackControl {
 	}
 
 	/**
-	 * Takes the options the user chose in the field of the given category into the parts.
-	 *
-	 * <p>
-	 * A category without a part gets one, an emptied category loses its part, otherwise the values
-	 * of the part are written.
-	 * </p>
+	 * Creates the part of the given category with the options the user chose in its field, which
+	 * has no part yet.
 	 */
-	private void takeInput(CategoryField field, Object newValue) {
-		RowSetEditSession session = _editor.session();
-		if (!_editor.isEditable()) {
+	private void createPart(CategoryField field, List<?> chosen) {
+		if (!_editor.isEditable() || chosen.isEmpty()) {
 			return;
 		}
-		List<?> chosen = CollectionUtil.asList(newValue);
 		TLStructuredTypePart keyPart = field.keyPart();
 		TLStructuredTypePart valuesPart = field.valuesPart();
-		TLObject row = rowOf(session.currentRows(), field.key(), keyPart);
-		if (chosen.isEmpty()) {
-			if (row != null) {
-				_editor.removeRow(row);
-			}
-		} else if (row == null) {
-			Object stored = storedValue(valuesPart, chosen);
-			TLObject created = _editor.addRow(part -> {
-				part.tUpdate(keyPart, field.key());
-				part.tUpdate(valuesPart, stored);
-			});
-			if (created == null) {
-				// No part may be created: the field shows the parts as they are.
-				refreshRows();
-			}
-		} else {
-			TLObject buffer = session.editObject(row);
-			if (buffer != null) {
-				buffer.tUpdate(valuesPart, storedValue(valuesPart, chosen));
-			}
+		Object stored = storedValue(valuesPart, chosen);
+		TLObject created = _editor.addRow(part -> {
+			part.tUpdate(keyPart, field.key());
+			part.tUpdate(valuesPart, stored);
+		});
+		if (created == null) {
+			// No part may be created: the field shows the parts as they are.
+			refreshRows();
 		}
 	}
 
@@ -331,10 +351,22 @@ public class DemoSelectionPerCategoryControl extends ReactStackControl {
 		public void rowChanged(TLObject row, Collection<TLStructuredTypePart> parts) {
 			DemoSelectionPerCategoryControl.this.refreshRows();
 		}
+
+		@Override
+		public void updateErrorDisplay() {
+			DemoSelectionPerCategoryControl.this.updateErrorDisplay();
+		}
 	}
 
 	/**
 	 * The field of one category.
+	 *
+	 * <p>
+	 * While the form is edited and the category has a part, the field edits the values of the part
+	 * through the field model the {@link RowSetEditor} offers for them. Otherwise it is a select
+	 * field of its own, showing the values of the part and, while the form is edited, creating the
+	 * part with the first option chosen.
+	 * </p>
 	 */
 	private final class CategoryField implements FieldModelListener {
 
@@ -344,27 +376,30 @@ public class DemoSelectionPerCategoryControl extends ReactStackControl {
 
 		private final TLStructuredTypePart _valuesPart;
 
-		private final SimpleSelectFieldModel _model;
+		private final List<?> _options;
+
+		private final String _label;
 
 		private final ReactFormFieldChromeControl _chrome;
 
-		CategoryField(Object key, TLStructuredTypePart keyPart, TLStructuredTypePart valuesPart, List<?> options,
-				List<Object> values, boolean editable) {
+		/** The part whose values the field edits, {@code null} for a field of its own. */
+		private TLObject _row;
+
+		/** The model of the field shown, {@code null} before the field is {@link #bind(List) bound}. */
+		private FieldModel _model;
+
+		/** Whether {@link #_model} is a select field of its own. */
+		private boolean _ownModel;
+
+		CategoryField(Object key, TLStructuredTypePart keyPart, TLStructuredTypePart valuesPart, List<?> options) {
 			_key = key;
 			_keyPart = keyPart;
 			_valuesPart = valuesPart;
-			_model = new SimpleSelectFieldModel(values, options, true);
-			_model.setEditable(editable);
-			_model.addListener(this);
-
-			String label = MetaLabelProvider.INSTANCE.getLabel(key);
-			FieldSpec spec = FieldControlService.fieldSpec(valuesPart.getType(), valuesPart, label, true, _model);
-			// The options are offered in the order they are computed in.
-			spec.setOptionOrder(null);
-			ReactControl input = FieldControlService.getInstance().createFieldControl(_context,
-				valuesPart.getType(), valuesPart, spec, _model, null);
-			_chrome = new ReactFormFieldChromeControl(_context, label, false, false, null, null, LabelPosition.TOP,
-				false, true, input);
+			_options = options;
+			_label = MetaLabelProvider.INSTANCE.getLabel(key);
+			_chrome = new ReactFormFieldChromeControl(_context, _label, false, false, null, null, LabelPosition.TOP,
+				false, true, null);
+			_chrome.addCleanupAction(this::unbind);
 		}
 
 		Object key() {
@@ -384,9 +419,63 @@ public class DemoSelectionPerCategoryControl extends ReactStackControl {
 		}
 
 		/**
-		 * Shows the given values in the field, without taking them as input.
+		 * Shows the part of the category among the given rows: edited through the field model of
+		 * the editor while the form is edited, as values of a field of its own otherwise.
 		 */
-		void show(List<Object> values) {
+		void bind(List<? extends TLObject> rows) {
+			TLObject row = rowOf(rows, _key, _keyPart);
+			BoundFieldModel partModel = row == null ? null : _editor.attributeModel(row, _valuesPart);
+			if (partModel != null) {
+				if (partModel != _model) {
+					showModel(row, partModel, false);
+				}
+				return;
+			}
+			List<Object> values = valuesOf(rows, _key, _keyPart, _valuesPart);
+			boolean editable = row == null && _builtEditable;
+			if (!_ownModel || _row != row || _model.isEditable() != editable) {
+				SimpleSelectFieldModel ownModel = new SimpleSelectFieldModel(values, _options, true);
+				ownModel.setEditable(editable);
+				showModel(row, ownModel, true);
+			} else {
+				show(values);
+			}
+		}
+
+		/**
+		 * Shows the given model in the field, replacing the one shown before.
+		 */
+		private void showModel(TLObject row, FieldModel model, boolean ownModel) {
+			unbind();
+			_row = row;
+			_model = model;
+			_ownModel = ownModel;
+			model.addListener(this);
+
+			FieldSpec spec = FieldControlService.fieldSpec(_valuesPart.getType(), _valuesPart, _label, true, model);
+			// The options are offered in the order they are computed in.
+			spec.setOptionOrder(null);
+			ReactControl input = FieldControlService.getInstance().createFieldControl(_context,
+				_valuesPart.getType(), _valuesPart, spec, model, null);
+			_chrome.setField(input);
+			// The chrome shows the error of the model below the input.
+			_chrome.setFieldModel(model);
+			_chrome.setRequired(model.isMandatory());
+		}
+
+		/**
+		 * Stops following the model shown.
+		 */
+		private void unbind() {
+			if (_model != null) {
+				_model.removeListener(this);
+			}
+		}
+
+		/**
+		 * Shows the given values in a field of its own, without taking them as input.
+		 */
+		private void show(List<Object> values) {
 			if (sameValues(_model.getValue(), values)) {
 				return;
 			}
@@ -402,22 +491,35 @@ public class DemoSelectionPerCategoryControl extends ReactStackControl {
 			return new HashSet<>(CollectionUtil.asList(current)).equals(new HashSet<>(values));
 		}
 
+		/**
+		 * Creates the part of a field of its own with the first option chosen, removes the part
+		 * whose last option was taken back. Any other input reaches the part through its field
+		 * model.
+		 */
 		@Override
 		public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-			if (_updating) {
+			if (_updating || source != _model) {
 				return;
 			}
-			takeInput(this, newValue);
+			List<?> chosen = CollectionUtil.asList(newValue);
+			if (_ownModel) {
+				if (_row == null) {
+					createPart(this, chosen);
+				}
+			} else if (chosen.isEmpty()) {
+				_editor.removeRow(_row);
+			}
 		}
 
 		@Override
 		public void onEditabilityChanged(FieldModel source, boolean editable) {
-			// The editability follows the session, see buildContent(List, boolean).
+			// The editability follows the session, see bind(List).
 		}
 
 		@Override
 		public void onValidationChanged(FieldModel source) {
-			// The field checks nothing of its own.
+			// The error is shown by the chrome, which follows the model itself.
+			_chrome.setRequired(source.isMandatory());
 		}
 	}
 

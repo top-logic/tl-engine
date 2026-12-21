@@ -26,6 +26,9 @@ import com.top_logic.model.annotate.ModeSelector;
  * form is edited, the stored rows otherwise. The presentation is free in how it shows the rows - a
  * table, a field per row, a field per category of rows - and changes them through
  * {@link #addRow(Consumer)}, {@link #removeRow(TLObject)} and the buffers of the {@link #session()}.
+ * An attribute of a row shown in a field of its own is edited through the field model
+ * {@link #attributeModel(TLObject, TLStructuredTypePart)} provides, which shows the errors of the
+ * constraints of the attribute and the mandatory state at the field, as a table cell does.
  * </p>
  *
  * <p>
@@ -838,6 +841,23 @@ public final class RowSetEditor implements FormModelListener {
 	 */
 	public CompositionRowModel findRowModel(TLObject rowObject) {
 		return _session == null ? null : _session.findRowModel(rowObject);
+	}
+
+	/**
+	 * The field model editing an attribute of a row, for a presentation showing that attribute in
+	 * a field of its own: the input of the field is written into the row and checked by the
+	 * constraints of the attribute, whose errors the model shows.
+	 *
+	 * @param rowObject
+	 *        The row object (the overlay it is edited in).
+	 * @param part
+	 *        The attribute of the row to edit.
+	 * @return The field model, or {@code null} if no edit session is running or the attribute
+	 *         cannot be edited on the row.
+	 * @see RowSetEditSession#attributeModel(TLObject, TLStructuredTypePart)
+	 */
+	public BoundFieldModel attributeModel(TLObject rowObject, TLStructuredTypePart part) {
+		return _session == null ? null : _session.attributeModel(rowObject, part);
 	}
 
 	/**

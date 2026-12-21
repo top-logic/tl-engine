@@ -31,6 +31,7 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.view.command.I18NConstants;
 import com.top_logic.layout.view.command.ViewCommitMessage;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
+import com.top_logic.layout.view.table.AttributeCellEditing;
 import com.top_logic.layout.view.table.CellEditing;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.model.TLClass;
@@ -42,6 +43,7 @@ import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.ValidationResult;
 import com.top_logic.model.security.DeleteRight;
 import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
@@ -2302,7 +2304,48 @@ public class RowSetEditSession implements FormParticipant {
 	 *         the session).
 	 */
 	public BoundFieldModel cellModel(TLObject row, ColumnSetup column) {
-		CellEditing editing = column.editing();
+		return editedModel(row, column.name(), column.label(), column.editing());
+	}
+
+	/**
+	 * The field model holding the edited value of an attribute of a row, for a presentation of the
+	 * rows that shows the attribute in a field of its own instead of a table cell.
+	 *
+	 * <p>
+	 * The model is the one the cell of a table column of the attribute has, see
+	 * {@link AttributeCellEditing}: it writes an input into the buffer of the row, shows the errors
+	 * of the constraints of the attribute (and its mandatory state), follows the mode of the
+	 * attribute on the row, makes the session dirty, and is named by the row and the label of the
+	 * attribute in the errors the session reports when the form is saved. It is created once per row
+	 * and attribute, shared with a table column named like the attribute, and disposed when the row
+	 * is removed or the session ends.
+	 * </p>
+	 *
+	 * @param row
+	 *        The row object (the overlay it is edited in).
+	 * @param part
+	 *        The attribute of the row whose value is edited. It is resolved by its name at the type
+	 *        of the row.
+	 * @return The field model of the attribute, or {@code null} if it cannot be edited (the rows may
+	 *         not be changed, the row does not hold the attribute, the user may not read or change
+	 *         it there, or the row is not part of the session).
+	 */
+	public BoundFieldModel attributeModel(TLObject row, TLStructuredTypePart part) {
+		String name = part.getName();
+		return editedModel(row, name, TLModelI18N.getI18NKey(part),
+			new AttributeCellEditing(name, part.isMandatory()));
+	}
+
+	/**
+	 * The field model of the value of a row the given {@link CellEditing} edits.
+	 *
+	 * @param columnName
+	 *        The name the model is registered under in the row, the name of the column showing it.
+	 * @param label
+	 *        The label naming the value in an error.
+	 * @see #cellModel(TLObject, ColumnSetup)
+	 */
+	private BoundFieldModel editedModel(TLObject row, String columnName, ResKey label, CellEditing editing) {
 		if (!_editable || editing == null || !editing.canEdit(row)) {
 			return null;
 		}
@@ -2310,8 +2353,7 @@ public class RowSetEditSession implements FormParticipant {
 		if (rowModel == null) {
 			return null;
 		}
-		String columnName = column.name();
-		_columnLabels.put(columnName, column.label());
+		_columnLabels.put(columnName, label);
 		BoundFieldModel cellFieldModel = rowModel.getColumnModel(columnName);
 		_cellEditings.put(columnName, editing);
 		if (cellFieldModel != null) {

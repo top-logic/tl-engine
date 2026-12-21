@@ -7,8 +7,11 @@
 	of fields editing the parts through the public class RowSetEditor, without any change to the
 	engine. Each part of
 	the composition holds the options chosen in one category; choosing the first option of a category
-	creates its part, taking back the last one removes it. The parts are saved and cancelled with the
-	form embedding the view.
+	creates its part, taking back the last one removes it. The field of a category with a part edits
+	the selection of the part through the field model RowSetEditor offers for it, so the constraint of
+	the selection (diesel and electric exclude each other) shows its error at the field. An error of
+	the composition (a feature of a category the product does not offer) is shown below the fields.
+	The parts are saved and cancelled with the form embedding the view.
 -->
 <view>
 	<demo-selection-per-category key="category"

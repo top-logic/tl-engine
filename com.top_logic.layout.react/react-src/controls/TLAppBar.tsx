@@ -8,7 +8,8 @@ import type { TLCellProps, AppBarStateJson, ChildControlJson } from 'tl-react-br
  * toolbar collapses them to their icons when short of room.
  *
  * When the bar is short of room, a collapsing toolbar gives way first, down to its overflow button;
- * then the title, down to its minimum, then the children (design system, app-bar.css). Children that
+ * then the children, down to their minimum, then the title, down to its minimum (design system,
+ * app-bar.css). Children that
  * no longer fit their minimum are not shown at all: the bar measures whether the content of the
  * children overflows their box ({@link childrenClipped}) and then hides them as a whole and makes
  * them inert, instead of leaving a clipped fragment of a control under its neighbours. They come back

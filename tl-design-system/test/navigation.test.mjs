@@ -57,10 +57,10 @@ test('tl-app-bar: eine überlaufende Toolbar nimmt nur den Rest und hält am Üb
   assert.match(a, /flex:\s*1 1 0/);
   assert.match(a, /min-width:\s*var\(--tl-size-control\)/);
   assert.match(decl('app-bar', '.tl-app-bar__title'), /width:\s*var\(--tl-size-app-bar-title-min\)/);
-  // Der Titel gibt vor den Kindern nach, bis auf sein Minimum; die Kinder schneiden zur Seite ab, ihr Inhalt hält sein
-  // Minimum (#30940).
+  // Freier Platz geht an den Titel vor den Kindern, die von ihrem Minimum aus wachsen; die Kinder schneiden zur Seite
+  // ab, ihr Inhalt hält sein Minimum (#30940).
   assert.match(decl('app-bar', '.tl-app-bar__title'), /flex:\s*0 1000 content/);
-  assert.match(decl('app-bar', '.tl-app-bar__children'), /flex:\s*0 1 auto/);
+  assert.match(decl('app-bar', '.tl-app-bar__children'), /flex:\s*1 1 calc\(var\(--tl-size-app-bar-content-min\)/);
   assert.match(decl('app-bar', '.tl-app-bar__children'), /overflow-x:\s*clip/);
   assert.match(decl('app-bar', '.tl-app-bar > .tl-app-bar__children > *'), /min-width:\s*var\(--tl-size-app-bar-content-min\)/);
   assert.match(decl('app-bar', '.tl-app-bar__actions:empty'), /display:\s*none/);

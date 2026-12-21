@@ -23,11 +23,16 @@ Keine eigenen; die Kinder senden ihre.
 ## Verhalten
 
 - Wird die Leiste schmal, gibt zuerst eine Toolbar mit `data-tl-overflow` nach (Labels, dann Überlaufmenü) bis zu
-  ihrem Überlaufknopf; dann kürzt der Titel mit Ellipse bis auf `--tl-size-app-bar-title-min` (ein kürzerer Titel
-  bleibt ganz); dann geben die Kinder nach, deren Inhalt `--tl-size-app-bar-content-min` breit bleibt.
+  ihrem Überlaufknopf. Freier Platz geht an den ganzen Titel, bevor die Kinder über `--tl-size-app-bar-content-min`
+  hinaus wachsen (bis zu ihrer natürlichen Breite). Schmaler geben erst die Kinder bis auf dieses Minimum nach, dann
+  kürzt der Titel mit Ellipse bis auf `--tl-size-app-bar-title-min` (ein kürzerer Titel bleibt ganz).
 - Reicht der Platz auch dafür nicht, läuft der Inhalt der Kinder über ihre Hülle; das Control verbirgt sie dann ganz
   (`data-tl-state="clipped"` und `inert` an `__children`): kein halb gezeichnetes Bedienelement, nichts Erreichbares
   unter einem Nachbarn. Wird die Leiste wieder breit genug, zeigt es sie wieder.
+- Eine Breadcrumb unter den Kindern ist Navigation und verschwindet nicht: kompakt zeigt sie nur den Sprung zurück
+  (siehe Breadcrumb), und ihr Minimum ist dann `--tl-size-touch-target` statt `--tl-size-app-bar-content-min`. Dieses
+  Minimum samt dem Innenabstand des Fokusrings hält `__children`, bevor der Titel auf sein Minimum geht: der Sprung
+  zurück wird nie verborgen, ein langer Name kürzt.
 - Eine Toolbar ohne Befehl rendert nichts; ihre Hülle verschwindet.
 
 ## Tokens

@@ -50,3 +50,25 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Kompakt (ein Telefon): der Pfad zeigt nur den Weg zurück, den Link zur Stufe vor der aktuellen Seite mit einem Pfeil
+   zurück darin. Die übrigen Stufen, ihre Trenner und die aktuelle Seite (die die Seite selbst nennt) entfallen; so
+   bleibt der Sprung zurück auch dort erreichbar, wo der ganze Pfad keinen Platz hat (#30940). Der Link ist selbst
+   mindestens size-touch-target groß: seine Trefffläche ist seine Box und reicht über nichts hinaus, auch nicht über
+   den Rand eines Behälters, der abschneidet (die Kinder der AppBar). */
+.tl-breadcrumb__entry > .tl-button > .tl-breadcrumb__back {
+  display: none;
+  color: var(--tl-icon-secondary);
+}
+[data-tl-display~="compact"] .tl-breadcrumb__entry > .tl-button > .tl-breadcrumb__back {
+  display: inline-block;
+}
+[data-tl-display~="compact"] .tl-breadcrumb__entry:not(:nth-last-child(2)),
+[data-tl-display~="compact"] .tl-breadcrumb__entry > .tl-breadcrumb__separator {
+  display: none;
+}
+[data-tl-display~="compact"] .tl-breadcrumb__entry:nth-last-child(2) > .tl-button {
+  gap: var(--tl-space-2xs);
+  min-width: var(--tl-size-touch-target);
+  min-height: var(--tl-size-touch-target);
+}

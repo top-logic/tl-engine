@@ -319,3 +319,11 @@ test('Kopf der Tabelle: Sortierknopf und Trichter 44 px hoch, der Griff der Brei
   })()`);
   assert.equal(verdeckt, 0, `${verdeckt} Trichter liegen zum Teil unter dem Griff der Breite`);
 });
+
+for (const page of ['choice/choice', 'calendar/calendar'])
+  test(`Segmente [${page}]: ${TOUCH} px hoch`, async () => {
+    await open(`/src/components/${page}.spec.html`);
+    const m = await browser.evaluate(EXTENTS('.tl-segmented__segment'));
+    assert.ok(m.length > 1, `nur ${m.length} Segmente gefunden`);
+    assert.deepEqual(m.filter((t) => t.height < TOUCH - 0.5).map((t) => `${t.name}: ${t.height} px`), []);
+  });

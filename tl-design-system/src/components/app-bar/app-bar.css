@@ -29,10 +29,10 @@
 }
 
 .tl-app-bar__title {
-  /* Der Titel gibt als Erster nach (Gewicht 1000 gegen 1 der Kinder), bis auf size-app-bar-title-min, ein kürzerer
-     Titel bis auf seine Breite: die Basis ist sein Inhalt, die Breite zählt nur für das automatische Minimum eines
-     Flex-Elements (das kleinere aus Inhalt und Breite). overflow: clip macht ihn nicht zum Scroll-Container, dessen
-     Minimum 0 wäre. */
+  /* Der Titel bekommt freien Platz vor den Kindern (die erst darüber hinaus wachsen, siehe unten) und gibt nach, bis
+     auf size-app-bar-title-min, ein kürzerer Titel bis auf seine Breite: die Basis ist sein Inhalt, die Breite zählt
+     nur für das automatische Minimum eines Flex-Elements (das kleinere aus Inhalt und Breite). overflow: clip macht ihn
+     nicht zum Scroll-Container, dessen Minimum 0 wäre. */
   flex: 0 1000 content;
   width: var(--tl-size-app-bar-title-min);
   margin: 0;
@@ -41,14 +41,18 @@
   white-space: nowrap;
 }
 
-/* Die Kinder (Breadcrumb, ein Eingabefeld) wachsen nicht: den Rest der Leiste nehmen die Aktionen. Sie geben nach,
-   wenn der Titel bei seinem Minimum angekommen ist; ihr Inhalt hält dabei size-app-bar-content-min (oder seine ganze
-   Breite, wenn sie kleiner ist). Reicht der Platz auch dafür nicht, zeigt die Leiste die Kinder gar nicht
-   (data-tl-state="clipped", gesetzt von TLAppBar): kein halb gezeichnetes Bedienelement, nichts Erreichbares unter
-   einem Nachbarn. Die Hülle schneidet bis dahin ab, was übersteht, statt über Titel und Ende zu laufen. */
+/* Die Kinder (Breadcrumb, ein Eingabefeld) gehen von size-app-bar-content-min aus und wachsen in den Platz, den der
+   ganze Titel übrig lässt, bis zu ihrer natürlichen Breite; den Rest nehmen die Aktionen. Wird die Leiste schmaler,
+   geben erst die Kinder diesen Zuwachs her, dann der Titel bis zu seinem Minimum (Gewicht 1000 gegen 1 beim
+   Schrumpfen), und erst wenn der Titel an seinem Minimum steht, schrumpfen die Kinder unter ihr eigenes. Die Basis
+   zählt den Innenabstand für den Fokusring mit. Dann läuft
+   ihr Inhalt über, und die Leiste zeigt die Kinder gar nicht (data-tl-state="clipped", gesetzt von TLAppBar): kein
+   halb gezeichnetes Bedienelement, nichts Erreichbares unter einem Nachbarn. Die Hülle schneidet bis dahin ab, was
+   übersteht, statt über Titel und Ende zu laufen. */
 .tl-app-bar__children {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 calc(var(--tl-size-app-bar-content-min) + 2 * (var(--tl-focus-width) + var(--tl-focus-offset)));
+  max-width: max-content;
   align-items: center;
   gap: var(--tl-space-xs);
   min-width: 0;
@@ -64,6 +68,19 @@
    dem ein Inhalt (tl-field-group) sonst nachgibt. */
 .tl-app-bar > .tl-app-bar__children > * {
   min-width: var(--tl-size-app-bar-content-min);
+}
+
+/* Kompakt zeigt eine Breadcrumb nur den Sprung zurück (breadcrumb.css); er kürzt mit Ellipse und hält bei der Breite
+   einer Trefffläche. So bleibt er in der Leiste eines Telefons, statt mit den Kindern verborgen zu werden: eine
+   Navigation verschwindet nicht. */
+[data-tl-display~="compact"] .tl-app-bar > .tl-app-bar__children > :is(.tl-breadcrumb, :has(.tl-breadcrumb)) {
+  min-width: var(--tl-size-touch-target);
+}
+
+/* Den Platz dafür hält die Hülle, bevor der Titel auf sein Minimum geht: sie gibt nicht unter den Sprung zurück samt dem
+   Innenabstand des Fokusrings nach, so wird er nie verborgen. */
+[data-tl-display~="compact"] .tl-app-bar > .tl-app-bar__children:has(.tl-breadcrumb) {
+  min-width: calc(var(--tl-size-touch-target) + 2 * (var(--tl-focus-width) + var(--tl-focus-offset)));
 }
 
 /* Unsichtbar und nicht erreichbar (TLAppBar setzt dazu inert), aber in der Leiste: die Hülle behält ihr Maß, an dem

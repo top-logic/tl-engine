@@ -24,6 +24,25 @@
   border-block-end: var(--tl-border-width-sm) solid var(--tl-border-separator);
 }
 
+/* Kompakt (ein Telefon) bricht die Leiste um: Heute, Zurück, Vor und das Anlegen in der ersten Zeile, der Titel in
+   einer Zeile für sich, darunter die Wahl der Ansicht. So breit wie der Kalender zeigen Titel und Wahl ihren ganzen
+   Text (ein Zeitraum wie „21. Dez. – 27. Dez. 2026“), statt sich einen schmalen Rest der Leiste zu teilen (#30940). Ist
+   auch die Zeile zu schmal, kürzt der Titel mit Ellipse und rollt die Wahl wie sonst (choice.css). */
+[data-tl-display~="compact"] .tl-calendar__toolbar {
+  flex-wrap: wrap;
+}
+[data-tl-display~="compact"] .tl-calendar__toolbar > .tl-calendar__title {
+  flex: 1 0 100%;
+  order: 1;
+}
+[data-tl-display~="compact"] .tl-calendar__toolbar > .tl-segmented {
+  flex: 1 0 100%;
+  order: 2;
+}
+[data-tl-display~="compact"] .tl-calendar__toolbar > .tl-toolbar__group:last-child:not(:first-child) {
+  margin-inline-start: auto;
+}
+
 .tl-calendar__title {
   flex: 1;
   min-width: 0;
@@ -129,12 +148,17 @@
 }
 .tl-calendar__all-day[hidden] { display: none; }
 
+/* Die Beschriftung bleibt in der Spalte der Uhrzeiten: ein Wort, das länger ist als sie, trennt nur an einer
+   Trennstelle mit Bindestrich - nach der Sprache des Dokuments oder an einem weichen Trennstrich der Übersetzung
+   („Ganz­tägig“) -, nie mitten in einer Silbe (#30940). */
 .tl-calendar__all-day-label {
   display: flex;
   align-items: center;
   justify-content: end;
-  padding-inline-end: var(--tl-space-2xs);
+  padding-inline: var(--tl-space-2xs);
   color: var(--tl-text-secondary);
+  text-align: end;
+  hyphens: auto;
 }
 .tl-calendar__all-day-label[hidden] { display: none; }
 

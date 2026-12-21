@@ -69,8 +69,8 @@ test('AppBar kompakt: Ende ohne Labels, kurzer Titel ganz, Kinder abgeschnitten 
   assert.ok(m.trailingRight <= m.barRight + 0.5, `Ende läuft über die Leiste: ${m.trailingRight} > ${m.barRight}`);
 });
 
-// Ein Feld in den Kindern (#30940): erst gibt der Titel nach, bis auf size-app-bar-title-min; dann das Feld, bis auf
-// size-app-bar-content-min. Darunter läuft sein Inhalt über die Hülle - das Zeichen, an dem TLAppBar die Kinder ganz
+// Ein Feld in den Kindern (#30940): freier Platz geht erst an den Titel. Wird die Leiste schmaler, gibt erst das Feld
+// nach, bis auf size-app-bar-content-min, dann der Titel bis auf size-app-bar-title-min, dann das Feld unter sein Minimum. Darunter läuft sein Inhalt über die Hülle - das Zeichen, an dem TLAppBar die Kinder ganz
 // verbirgt (data-tl-state="clipped"): unsichtbar, und kein Punkt der Leiste trifft das Feld.
 const JUMP = (px) => `(() => {
   const stage = document.querySelector('#jump');
@@ -83,19 +83,20 @@ const JUMP = (px) => `(() => {
   return {
     title: title.clientWidth, titleText: title.scrollWidth, titleMin: token('--tl-size-app-bar-title-min'),
     field: children.firstElementChild.getBoundingClientRect().width, fieldMin: token('--tl-size-app-bar-content-min'),
+    fieldNatural: children.firstElementChild.scrollWidth,
     clipped: children.scrollWidth > children.clientWidth + 0.5,
   };
 })()`;
 
-test('AppBar mit Feld: der Titel gibt bis auf sein Minimum nach, dann das Feld bis auf seins, darunter läuft es über', async () => {
+test('AppBar mit Feld: freier Platz geht an den Titel, dann gibt das Feld bis auf sein Minimum nach, dann der Titel', async () => {
   await browser.goto(origin + '/src/components/app-bar/app-bar.spec.html');
   const breit = await browser.evaluate(JUMP(560));
-  assert.ok(breit.title < breit.titleText - 1, `Titel ganz (${breit.title} px), obwohl er vor dem Feld nachgibt`);
-  assert.ok(breit.title > breit.titleMin + 1, `Titel ${breit.title} px schon am Minimum ${breit.titleMin} px`);
+  assert.ok(Math.abs(breit.title - breit.titleText) < 1, `Titel ${breit.title} px statt ganz (${breit.titleText} px), obwohl das Feld über seinem Minimum steht`);
+  assert.ok(breit.field > breit.fieldMin + 1, `Feld ${breit.field} px schon am Minimum ${breit.fieldMin} px`);
   assert.equal(breit.clipped, false);
   const mittel = await browser.evaluate(JUMP(430));
-  assert.ok(Math.abs(mittel.title - mittel.titleMin) < 1, `Titel ${mittel.title} px statt ${mittel.titleMin} px`);
-  assert.ok(mittel.field >= mittel.fieldMin - 0.5, `Feld ${mittel.field} px unter ${mittel.fieldMin} px`);
+  assert.ok(Math.abs(mittel.field - mittel.fieldMin) < 1, `Feld ${mittel.field} px statt ${mittel.fieldMin} px`);
+  assert.ok(mittel.title < mittel.titleText - 1 && mittel.title > mittel.titleMin + 1, `Titel ${mittel.title} px`);
   assert.equal(mittel.clipped, false, 'das Feld hat noch sein Minimum, die Kinder laufen nicht über');
   const schmal = await browser.evaluate(JUMP(320));
   assert.ok(Math.abs(schmal.title - schmal.titleMin) < 1, `Titel ${schmal.title} px statt ${schmal.titleMin} px`);
@@ -120,3 +121,57 @@ test('AppBar: verborgene Kinder sind unsichtbar und von keinem Punkt der Leiste 
   assert.equal(m.visibility, 'hidden');
   assert.equal(m.hits, 0, 'ein Punkt der Leiste trifft die verborgenen Kinder');
 });
+
+// Eine Breadcrumb in der Leiste eines Telefons (#30940): sie zeigt nur den Sprung zurück zur Stufe davor, mit Pfeil
+// zurück darin; er bleibt sichtbar, wird nicht verborgen und ist mindestens size-touch-target groß zu treffen - mit kurzem
+// und mit langem Namen, neben kurzem und langem Titel, auch bei 320 px.
+const BREADCRUMB = (label, title, width) => `(() => {
+  const stage = document.querySelector('#breadcrumb');
+  stage.style.width = '${width}px';
+  const bar = stage.querySelector('.tl-app-bar');
+  bar.querySelector('.tl-app-bar__title').textContent = ${JSON.stringify(title)};
+  bar.scrollIntoView();
+  const children = bar.querySelector('.tl-app-bar__children');
+  const shown = [...bar.querySelectorAll('.tl-breadcrumb__entry')].filter((e) => e.getClientRects().length > 0);
+  const link = shown[0].querySelector('.tl-button');
+  link.querySelector('.tl-button__label').textContent = ${JSON.stringify(label)};
+  const back = link.querySelector('.tl-breadcrumb__back');
+  const sep = shown[0].querySelector('.tl-breadcrumb__separator');
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const touch = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tl-size-touch-target')) * rem;
+  const r = link.getBoundingClientRect();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let x = Math.floor(r.left) - 30; x < r.right + 30; x++) {
+    for (let y = Math.floor(r.top) - 30; y < r.bottom + 30; y++) {
+      const e = document.elementFromPoint(x + 0.5, y + 0.5);
+      if (e && link.contains(e)) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+    }
+  }
+  return {
+    shown: shown.length, back: !!back && back.getClientRects().length > 0, sep: !!sep && sep.getClientRects().length > 0,
+    current: bar.querySelector('.tl-breadcrumb__current').getClientRects().length,
+    clipped: children.scrollWidth > children.clientWidth + 0.5, touch,
+    hitWidth: maxX - minX + 1, hitHeight: maxY - minY + 1,
+  };
+})()`;
+
+for (const [label, title, width] of [['P1', 'Projekte', 390], ['P1', 'Objektliste der offenen Aufträge', 390],
+  ['Erneuerung des Kundenportals', 'Objektliste der offenen Aufträge', 390],
+  ['Erneuerung des Kundenportals', 'Objektliste der offenen Aufträge', 320]]) {
+  test(`AppBar kompakt bei ${width} px mit Breadcrumb „${label}“ neben „${title}“: nur der Sprung zurück, nie verborgen, groß genug`, async () => {
+    await browser.emulateTouch(true);
+    try {
+      await browser.goto(origin + '/src/components/app-bar/app-bar.spec.html');
+      const m = await browser.evaluate(BREADCRUMB(label, title, width));
+      assert.equal(m.shown, 1, `${m.shown} Stufen sichtbar statt nur der davor`);
+      assert.equal(m.back, true, 'kein Pfeil zurück');
+      assert.equal(m.sep, false, 'Trenner sichtbar');
+      assert.equal(m.current, 0, 'die aktuelle Seite ist sichtbar');
+      assert.equal(m.clipped, false, 'die Kinder laufen über, TLAppBar verbärge sie');
+      assert.ok(m.hitWidth >= m.touch - 1 && m.hitHeight >= m.touch - 1,
+        `Trefffläche ${m.hitWidth} x ${m.hitHeight} px statt mindestens ${m.touch} px`);
+    } finally {
+      await browser.emulateTouch(false);
+    }
+  });
+}

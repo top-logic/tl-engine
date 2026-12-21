@@ -43,6 +43,11 @@ Stufen und aktuelle Seite, jede auf einer Zeile mit Ellipse (`tl-button__label` 
 Größe. Die aktuelle Seite trägt ihre Beschriftung als einziges Element, so zeigt der Tooltip
 abgeschnittenen Texts sie ungekürzt.
 
+Kompakt (`data-tl-display~="compact"`, ein Telefon) zeigt der Pfad nur den Weg zurück: die Stufe vor der aktuellen
+Seite, mit dem Pfeil `tl-breadcrumb__back` in ihrem Knopf vor dem Label. Die übrigen Stufen, die Trenner und die
+aktuelle Seite entfallen; die Seite nennt sich selbst. Der Knopf ist dann selbst mindestens `--tl-size-touch-target`
+breit und hoch, seine Trefffläche ist seine Box; ein langes Label kürzt mit Ellipse wie sonst.
+
 Die Stufen sind `tl-button--link` und tragen dessen Tokens; Text liefert `tl-type-body` an Stufe und
 aktueller Seite. Das Breadcrumb hat keine eigene Schrift und keine eigene Fokusregel; den Ring liefert
 `base.css` über `:focus-visible`.
@@ -56,6 +61,7 @@ aktueller Seite. Das Breadcrumb hat keine eigene Schrift und keine eigene Fokusr
 | `tl-breadcrumb__entry` | an jedem `<li>`: Stufe samt ihrem Trenner |
 | `tl-button tl-button--link tl-type-body` | an der Stufe, ein `<button type="button">` |
 | `tl-breadcrumb__separator` | am Trenner, zusammen mit `tl-icon-sm`; `aria-hidden="true"` |
+| `tl-breadcrumb__back` | am Pfeil zurück im Knopf der Stufe vor der aktuellen Seite, vor dem Label, zusammen mit `tl-button__icon tl-icon-sm`; `aria-hidden="true"`; nur kompakt sichtbar |
 | `tl-breadcrumb__current tl-type-body` | an der aktuellen Seite, ein `<span>` mit `aria-current="page"` |
 
 ## Konformität

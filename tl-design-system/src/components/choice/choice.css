@@ -366,8 +366,11 @@
     overscroll-behavior-x: contain;
   }
 
+  /* Die Leiste schneidet an der Innenkante ihres Rahmens, eine unsichtbare Trefffläche über das Segment hinaus fiele
+     weg: das Segment ist selbst size-touch-target hoch, die Leiste mit ihrem Rahmen etwas höher (#30940). */
   .tl-segmented__segment {
     flex-shrink: 0;
+    min-height: var(--tl-size-touch-target);
   }
 
   /* Die Leiste scrollt und schneidet: der Ring liegt innen, wie in der Reiterreihe. */

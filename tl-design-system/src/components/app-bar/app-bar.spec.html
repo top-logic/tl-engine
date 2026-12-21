@@ -84,6 +84,20 @@
       </header>
     </div>
   </section>
+  <section class="specimen__panel"><p class="tl-type-heading-sm">Breadcrumb auf einem Telefon (app-bar-shrink.test.mjs setzt 390 px): nur der Sprung zurück zur Stufe davor, er bleibt in der Leiste</p>
+    <div class="stage" id="breadcrumb" data-tl-display="compact">
+      <header class="tl-app-bar">
+        <div class="tl-app-bar__leading"><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Navigation öffnen" aria-expanded="false" data-tooltip="text:Navigation öffnen"><i class="tl-icon-md bi bi-list tl-button__icon" aria-hidden="true"></i></button></div>
+        <h1 class="tl-app-bar__title tl-type-heading-sm">Projekte</h1>
+        <div class="tl-app-bar__children"><div><nav class="tl-breadcrumb" aria-label="Breadcrumb"><ol class="tl-breadcrumb__list">
+          <li class="tl-breadcrumb__entry"><button type="button" class="tl-button tl-button--link tl-type-body"><span class="tl-button__label">Projekte</span></button></li>
+          <li class="tl-breadcrumb__entry"><i class="bi bi-chevron-right tl-breadcrumb__separator tl-icon-sm" aria-hidden="true"></i><button type="button" class="tl-button tl-button--link tl-type-body"><i class="bi bi-chevron-left tl-breadcrumb__back tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Erneuerung des Kundenportals</span></button></li>
+          <li class="tl-breadcrumb__entry"><i class="bi bi-chevron-right tl-breadcrumb__separator tl-icon-sm" aria-hidden="true"></i><span class="tl-breadcrumb__current tl-type-body" aria-current="page">Liefergegenstände</span></li>
+        </ol></nav></div></div>
+        <div class="tl-app-bar__trailing"><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Hilfe" data-tooltip="text:Hilfe"><i class="tl-icon-md bi bi-question-circle tl-button__icon" aria-hidden="true"></i></button><button type="button" class="tl-button tl-button--ghost"><i class="tl-icon-md bi bi-tools tl-button__icon" aria-hidden="true"></i><span class="tl-button__label">Entwicklung</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-avatar" aria-hidden="true">RO</span><span class="tl-button__label">root</span></button></div>
+      </header>
+    </div>
+  </section>
 </main>
 <script>
   const html = document.documentElement;

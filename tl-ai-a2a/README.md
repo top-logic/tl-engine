@@ -20,7 +20,7 @@ Both are closed until an application configures them. `tl-ai-demo` carries a rea
 	>
 		<!-- Who may call: the schemes of /mcp/*. A run acts as the account the credential names. -->
 		<authentications>
-			<personal-access-token-authentication domain="tokens"/>
+			<personal-access-token-authentication domain="tokens" scope-prefix="agent-endpoints:"/>
 		</authentications>
 		<!-- What this application exposes at /a2a/{path}. -->
 		<agents>

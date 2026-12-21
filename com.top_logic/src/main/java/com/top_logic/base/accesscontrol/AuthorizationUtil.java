@@ -146,11 +146,17 @@ public class AuthorizationUtil {
 	}
 
 	/**
+	 * The error code of a {@link #setBearerAuthenticationRequestHeader(HttpServletResponse, String,
+	 * String) bearer challenge} for an access token that is expired, revoked, malformed, or invalid
+	 * for other reasons (RFC 6750, section 3.1).
+	 */
+	public static final String BEARER_ERROR_INVALID_TOKEN = "invalid_token";
+
+	/**
 	 * Sets the response header that requests <code>Bearer</code> authentication.
 	 * 
 	 * @param error
-	 *        Error code like "invalid_request","invalid_token", or "insufficient_scope". May be
-	 *        <code>null</code>.
+	 *        Error code like {@link #BEARER_ERROR_INVALID_TOKEN}. May be <code>null</code>.
 	 * @param errorDescription
 	 *        Additional description of the error. May be <code>null</code>.
 	 */

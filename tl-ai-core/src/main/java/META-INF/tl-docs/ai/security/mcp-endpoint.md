@@ -100,7 +100,7 @@ With `tl-oauth-server` (and `tl-oauth-server-view` for the consent page) on the 
     <instance>
         <authentications>
             <oauth-access-token-authentication domain="oauth" resource="/mcp" scope-prefix="agent-endpoints:"/>
-            <personal-access-token-authentication domain="tokens"/>
+            <personal-access-token-authentication domain="tokens" scope-prefix="agent-endpoints:"/>
         </authentications>
     </instance>
 </config>
@@ -162,7 +162,7 @@ A personal access token lets a person connect an MCP client - Claude Code, Curso
 <config service-class="com.top_logic.ai.mcp.server.MCPServerService">
     <instance>
         <authentications>
-            <personal-access-token-authentication domain="tokens"/>
+            <personal-access-token-authentication domain="tokens" scope-prefix="agent-endpoints:"/>
         </authentications>
     </instance>
 </config>

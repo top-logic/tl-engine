@@ -19,6 +19,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.service.openapi.common.authentication.SecretConfiguration;
 import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
@@ -179,6 +180,11 @@ public final class EndpointAuthentication {
 	 * reason.
 	 * </p>
 	 *
+	 * <p>
+	 * The {@link Caller#scopes() scopes} of the caller are those the accepting authenticator
+	 * {@link GrantedScopes reported}, together with all they imply.
+	 * </p>
+	 *
 	 * @param requester
 	 *        The class that resolves, named on the interaction.
 	 * @return The caller, or <code>null</code> if the credential authenticated but names no account -
@@ -201,8 +207,28 @@ public final class EndpointAuthentication {
 				} catch (AccountLockedException ex) {
 					throw new AuthenticationFailure(ex.getReason(), ex);
 				}
-				return new Caller(account, account.getName(), GrantedScopes.reported(req));
+				return new Caller(account, account.getName(), withImplied(GrantedScopes.reported(req)));
 			});
+	}
+
+	/**
+	 * The given scopes together with the {@link AccessTokenPermissions access token permissions}
+	 * they imply.
+	 *
+	 * <p>
+	 * Done once here, so that the permissions of a personal access token and the scope of an OAuth
+	 * grant are treated alike, and no endpoint has to form the closure itself.
+	 * </p>
+	 *
+	 * @param scopes
+	 *        The reported scopes, or <code>null</code> if nothing was reported.
+	 * @return The closure, or <code>null</code> for a credential that names nothing.
+	 */
+	private static Set<String> withImplied(Set<String> scopes) {
+		if (scopes == null) {
+			return null;
+		}
+		return Set.copyOf(AccessTokenPermissions.getInstance().withImplied(scopes));
 	}
 
 	/**
@@ -215,8 +241,8 @@ public final class EndpointAuthentication {
 	 *        The login name of {@code account}.
 	 * @param scopes
 	 *        The scopes the credential grants, as the accepting authenticator reported them, see
-	 *        {@link GrantedScopes}, or <code>null</code> for a credential that names none and acts
-	 *        with what the roles of its account grant.
+	 *        {@link GrantedScopes}, together with all they imply, or <code>null</code> for a
+	 *        credential that names none and acts with what the roles of its account grant.
 	 */
 	public record Caller(Person account, String name, Set<String> scopes) {
 		// Pure value.

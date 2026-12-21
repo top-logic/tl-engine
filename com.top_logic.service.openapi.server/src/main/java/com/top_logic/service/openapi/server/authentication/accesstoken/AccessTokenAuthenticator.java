@@ -70,16 +70,16 @@ public class AccessTokenAuthenticator implements Authenticator {
 		}
 		String presented = header.substring(BEARER.length()).strip();
 		if (!AccessTokens.hasFormat(presented)) {
-			throw failure(I18NConstants.ERROR_NOT_AN_ACCESS_TOKEN, "invalid_token");
+			throw failure(I18NConstants.ERROR_NOT_AN_ACCESS_TOKEN, AuthorizationUtil.BEARER_ERROR_INVALID_TOKEN);
 		}
 
 		AccessToken token = AccessTokens.find(presented);
 		if (token == null || !admits(token)) {
-			throw failure(I18NConstants.ERROR_ACCESS_TOKEN_UNKNOWN, "invalid_token");
+			throw failure(I18NConstants.ERROR_ACCESS_TOKEN_UNKNOWN, AuthorizationUtil.BEARER_ERROR_INVALID_TOKEN);
 		}
 		Instant now = Instant.now();
 		if (AccessTokens.isExpired(token, now)) {
-			throw failure(I18NConstants.ERROR_ACCESS_TOKEN_EXPIRED, "invalid_token");
+			throw failure(I18NConstants.ERROR_ACCESS_TOKEN_EXPIRED, AuthorizationUtil.BEARER_ERROR_INVALID_TOKEN);
 		}
 
 		try {

@@ -175,3 +175,49 @@ for (const [label, title, width] of [['P1', 'Projekte', 390], ['P1', 'Objektlist
     }
   });
 }
+
+// Der Platz des Sprungs zurück kommt aus dem Anteil des Titels (#30940): bei 320 px bleibt die Leiste so breit wie das
+// Fenster, jeder Knopf am Ende steht ganz darin und trifft; bei 390 px hält der Titel weiter sein Minimum.
+const BAR_FITS = (width, title) => `(() => {
+  const stage = document.querySelector('#breadcrumb');
+  stage.style.width = '${width}px';
+  const bar = stage.querySelector('.tl-app-bar');
+  bar.querySelector('.tl-app-bar__title').textContent = ${JSON.stringify(title)};
+  bar.querySelector('.tl-breadcrumb__entry:nth-child(2) .tl-button__label').textContent = 'P1';
+  bar.scrollIntoView();
+  const b = bar.getBoundingClientRect();
+  const trailing = [...bar.querySelectorAll('.tl-app-bar__trailing .tl-button')].map((button) => {
+    const r = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { inside: r.left >= b.left - 0.5 && r.right <= b.right + 0.5, hit: !!hit && button.contains(hit) };
+  });
+  const children = bar.querySelector('.tl-app-bar__children');
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const titleMin = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tl-size-app-bar-title-min')) * rem;
+  const titleEl = bar.querySelector('.tl-app-bar__title');
+  return {
+    overflow: bar.scrollWidth > bar.clientWidth + 0.5 || b.width > ${width} + 0.5, trailing,
+    clipped: children.scrollWidth > children.clientWidth + 0.5,
+    title: titleEl.clientWidth, titleText: titleEl.scrollWidth, titleMin,
+  };
+})()`;
+
+for (const title of ['Projekte', 'Objektliste der offenen Aufträge']) {
+  test(`AppBar kompakt mit Sprung zurück und „${title}“: bei 320 px passt die Leiste, das Ende ist ganz zu treffen`, async () => {
+    await browser.emulateTouch(true);
+    try {
+      await browser.goto(origin + '/src/components/app-bar/app-bar.spec.html');
+      const m = await browser.evaluate(BAR_FITS(320, title));
+      assert.equal(m.overflow, false, 'die Leiste ist breiter als das Fenster');
+      assert.ok(m.trailing.length > 0);
+      assert.deepEqual(m.trailing.filter((t) => !t.inside || !t.hit), [], 'ein Knopf am Ende steht nicht ganz in der Leiste');
+      assert.equal(m.clipped, false, 'der Sprung zurück ist verborgen');
+      const breit = await browser.evaluate(BAR_FITS(390, title));
+      assert.equal(breit.overflow, false);
+      assert.ok(breit.title >= Math.min(breit.titleText, breit.titleMin) - 1,
+        `bei 390 px gibt der Titel unter sein Minimum nach: ${breit.title} px`);
+    } finally {
+      await browser.emulateTouch(false);
+    }
+  });
+}

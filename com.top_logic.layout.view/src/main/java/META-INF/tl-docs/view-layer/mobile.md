@@ -1,0 +1,165 @@
+---
+description: Read before composing the first page of an application in a .view.xml, and before reviewing existing pages for a phone - which element a page is built from so that it works on a phone and on a wide screen (<adaptive-detail> for a list with its detail, <split-panel> for panes that belong together, nested <adaptive-detail> with <home-label>, <display-switch>, a dialog for rarely used settings), what each element does on a phone (sidebar, panel toolbar, table with fixed-columns and hide-when-compact, form, window, split-panel, pdf, app bar, breadcrumb), where commands on the selected object belong, and how to check a page at 390 x 844.
+order: 12
+---
+
+# Pages for a phone and a wide screen
+
+A page of the view layer works on a phone and on a wide screen without a second version, when it is built from the elements that adapt. Most of that is decided by one choice per page: is it a selection with its detail, or panes that belong together? This article starts from that choice, then lists what each element does on a phone, shows a complete page, and ends with the review of an existing user interface.
+
+## The display classes
+
+A browser window up to 768 px wide has the display class `COMPACT` (a phone), a wider one `REGULAR`. The application shell reports the class to the server when the page loads and whenever the window crosses the breakpoint (`useDisplayClass`, `DisplayClass`), and the elements switch their presentation. Only the width counts: a phone held sideways (844 x 390) is `REGULAR` and shows the wide presentation, with the sidebar beside the content.
+
+Independent of the width, a device whose only pointer is a finger (the media query `(hover: none) and (pointer: coarse)`) gets touch targets of at least 44 px: buttons, links, the cells of the selection column, menu and sidebar items, tabs, segments, calendar days, the handles of a split panel and the headings of a table can be hit with a finger, also where they are drawn smaller. A mouse and a trackpad keep the dense presentation.
+
+## Which element a page is built from
+
+| The page shows | Element |
+| --- | --- |
+| A list (table, tree) and the detail of its selected object | [`<adaptive-detail>`](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail): side by side or as a drawer on a wide screen, a drill-in with a link back on a phone. |
+| Panes that belong together (an input and its result, an element and its configuration, a form and its preview) | [`<split-panel>`](doc:view-layer/layout#panes-the-user-resizes-split-panel): side by side on a wide screen, below each other on a phone. |
+| A tree, a list of the selected node, the detail of the selected entry | Nested `<adaptive-detail>`: the `<detail>` of the outer one holds the inner one, which names the outer selection in `reset-on`. `detail-display="drawer"` on the inner one keeps the list wide when its detail is a short form. |
+| Levels that are pages of their own, with an address of their own, or a depth not known in advance | [`<tile-stack>`](doc:view-layer/navigation#drill-down-navigation-with-tile-stack). |
+| A form with a preview (a PDF, a picture, a document) | A `<split-panel>` inside the `<detail>`: beside the form on a wide screen, below it on a phone. |
+| Rarely used properties of the selected object | A command in the toolbar that opens a [`<window>`](doc:view-layer/layout#the-frame-of-a-dialog-window), not more fields in the form. On a phone the window takes the whole screen. |
+| Another arrangement per display class | [`<display-switch>`](doc:view-layer/navigation#different-arrangements-per-display-class-display-switch). |
+
+The deciding question for a page with two panes is whether the second pane matters before something is selected in the first. If not, it is a detail, and `<adaptive-detail>` gives each side the whole screen of a phone. A `<split-panel>` around a list and its detail shows both below each other on a phone: the user scrolls past the whole list to reach the detail, and the detail shows "nothing selected" until then.
+
+## What each element does on a phone
+
+Nothing is configured for any of this; it follows the display class.
+
+- **Sidebar.** The sidebar moves into a drawer that the button at the start of the app bar opens; choosing an item closes it.
+- **App bar.** The buttons at its end (help, development, account) show their icons only. Content placed in the app bar with `<slot-content to="appbar-content">` keeps a minimum width; where the bar has no room for it, it is hidden as a whole, never drawn in part. An input that matters on a phone therefore goes into the page there, see [content of the app bar on a phone](#content-of-the-app-bar-on-a-phone).
+- **Breadcrumb.** A `<breadcrumb>` or `<tile-breadcrumb>` shows only the way back on a phone: a link to the entry before the current page, with a back chevron, at least 44 x 44 px, its name cut with an ellipsis. In the app bar it is never hidden: the title of the bar gives way first, down to nothing.
+- **Panel.** The title bar keeps its toolbar. When the commands do not fit, the toolbar first drops their labels and shows the icons, then moves commands into its overflow menu. The button to maximize a panel is not offered. The buttons at the foot of a window and a panel keep their labels and move into the overflow menu instead.
+- **Table.** Columns marked `hide-when-compact="true"` are left out ([columns left out on a phone](doc:view-layer/tables#column-declarations)). The other columns keep their widths, and the table scrolls sideways. `fixed-columns="1"` keeps the column naming the row in view while the others are swiped; fixed columns together take at most half of the table's width, beyond that they scroll with the others ([fixed columns in a narrow table](doc:view-layer/tables#fixed-columns-in-a-narrow-table)). The filter bar wraps its search and chips.
+- **Form.** The fields share as many columns as the width holds, on a phone mostly one. A label of `label-position="side"` or `"auto"` stands beside its input while the column is at least 320 px wide, above it in a narrower one (`resolveLabelPosition`).
+- **Window.** A `<window>` fills the screen without margin, whatever its `width` and `height`; the title bar and the button bar stay, the body scrolls ([the frame of a dialog](doc:view-layer/layout#the-frame-of-a-dialog-window)).
+- **Split panel.** A horizontal split panel places its panes below each other, a vertical one keeps its arrangement. A `<job-status>` in a pane of its own therefore stands below the content it reports on.
+- **PDF viewer.** On a touch screen, the toolbar of `<pdf>` grows its buttons towards 44 px as far as the width of the frame allows; PDF.js moves the paging, print and download buttons into its menu "Tools" ([PDF documents](doc:view-layer/display#pdf-documents-pdf)).
+- **`<adaptive-detail>`.** The selector fills the screen; selecting an object replaces it by the detail, with a link back to the previous level above it ([the back link](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail)).
+
+## Commands on the selected object belong in the detail
+
+On a phone, `<adaptive-detail>` shows the detail while its selection channel holds an object, and the link back to the list clears that channel. While the list is shown, nothing is selected. A command in the toolbar of the list that acts on the selected object - Delete, Edit in a dialog, Close, Reset - is therefore never enabled on a phone.
+
+- A command that acts on the selected object goes into the toolbar of the detail's panel. There it works on both screen sizes: beside the list on a wide screen, in the drill-in on a phone.
+- A command that needs no selection - New, Generate samples, a command over all rows - stays in the toolbar of the list.
+- A command that uses the selection of the level above (New milestone in the milestones of the selected scope) stays in the list as well: while that list is shown, the level above is selected.
+- A command over several selected rows (`selection-mode="multi"`) goes into the detail too. On a wide screen, the detail with its toolbar stands beside the list and acts on all selected rows; on a phone, where a tap opens the detail of one row, it acts on that row.
+- A delete in the detail ends by clearing the selection (`<write-channel name="…" clear="true"/>`); on a phone the user then sees the list again, without the deleted row.
+
+## Content of the app bar on a phone
+
+An input in the app bar - a field to jump to an object by its name, say - has little room on a phone, and the bar hides it when the title and the buttons at its end leave too little. Write the input once in a view of its own and place it per display class with `<display-switch>`: in the app bar on a wide screen, first in the page on a phone. The `<view-ref>` binds the channels of the page, so both places read and write the same values.
+
+```xml
+<display-switch>
+	<regular>
+		<slot-content to="appbar-content">
+			<view-ref view="tickets/jump.view.xml">
+				<bind channel="jump" to="jump"/>
+				<bind channel="ticket" to="ticket"/>
+			</view-ref>
+		</slot-content>
+	</regular>
+	<compact>
+		<view-ref view="tickets/jump.view.xml">
+			<bind channel="jump" to="jump"/>
+			<bind channel="ticket" to="ticket"/>
+		</view-ref>
+	</compact>
+</display-switch>
+```
+
+Only the content of the current class is built; crossing the breakpoint builds the other one, and its contribution to the app bar is removed with it (`tickets.view.xml` of `com.top_logic.demo.react`).
+
+## A complete page
+
+`demo/responsive-md-demo.view.xml` of `com.top_logic.demo.react` (*Demos* → *Responsive Master-Detail-Demo*) is a page of three levels: project scopes, the milestones of the selected scope, and the selected milestone as a form beside a preview. On a wide screen the levels stand side by side as columns; on a phone each level fills the screen, with a link back to the one before.
+
+```xml
+<adaptive-detail selection="selectedScope">
+	<home-label>
+		<en>Project Scopes</en>
+		<de>Projekt-Scopes</de>
+	</home-label>
+	<selector min-size="200" size="22">
+		<panel>
+			<title>…</title>
+			<commands><!-- "New project scope": needs no selection --></commands>
+			<table selection="selectedScope" types="tl.demo.projectManagement:ProjectScope">…</table>
+		</panel>
+	</selector>
+	<detail>
+		<adaptive-detail reset-on="selectedScope" selection="selectedMilestone">
+			<selector min-size="200" size="28">
+				<panel>
+					<title>…</title>
+					<commands><!-- "New milestone": uses the selected scope --></commands>
+					<table selection="selectedMilestone" types="tl.demo.projectManagement:Milestone">…</table>
+				</panel>
+			</selector>
+			<detail>
+				<split-panel orientation="horizontal" resizable="true">
+					<panes>
+						<pane min-size="360" size="60" unit="%">
+							<panel>
+								<title>…</title>
+								<commands>
+									<!-- "Display settings": opens demo/milestone-settings.view.xml -->
+									<generic-command inputs="selectedMilestone" placement="TOOLBAR">
+										…
+										<open-dialog bind-input-to="model" dialog-view="demo/milestone-settings.view.xml"/>
+									</generic-command>
+								</commands>
+								<form input="selectedMilestone" label-position="side" max-columns="1" with-inset="true">
+									<field attribute="name"/>
+									<field attribute="dueDate"/>
+									<field attribute="approved"/>
+								</form>
+							</panel>
+						</pane>
+						<pane min-size="240" size="40" unit="%">
+							<panel>
+								<title>…</title>
+								<html display="document" input="milestoneReport" print="true"/>
+							</panel>
+						</pane>
+					</panes>
+				</split-panel>
+			</detail>
+		</adaptive-detail>
+	</detail>
+</adaptive-detail>
+```
+
+- **`<home-label>`** names the first level in the link back ("‹ Project Scopes"); the deeper levels are named by the selected objects.
+- **`reset-on`** clears the milestone when another scope is selected, so the detail never shows a milestone of the previous scope.
+- **The sizes** give the room to the form: the list of scope names is narrow, the milestones take 28 % of the rest, the form 60 % of the third column. Form and preview stand side by side while the third column holds their `min-size`s (360 and 240 px plus the handle), in a window from about 1350 px on; a narrower window, and every phone, shows the preview below the form.
+- **The preview fills** its pane, so on a phone it is as high as the visible area below the form.
+- **The display settings** of a milestone are rarely changed and stay out of the form: a command in the toolbar of the form's panel opens them in a `<window>`, which takes the whole screen on a phone.
+
+## Typical mistakes
+
+- **A list and its detail in a `<split-panel>`.** On a phone both stand below each other; the detail is reached by scrolling past the list and is empty until a row is selected. Use `<adaptive-detail>`.
+- **Everything visible at once.** A tree, its list, the form of the entry and a preview in nested split panels are five panes side by side on a wide screen and a long column on a phone. Nest `<adaptive-detail>` per level, and keep only what belongs together (form and preview) in a split panel.
+- **A command on the selection in the list's toolbar.** It is never enabled on a phone, see [above](#commands-on-the-selected-object-belong-in-the-detail).
+- **A detail that does not fill.** A form as the whole detail is as high as its content; the title bar of its panel scrolls out of view on a long form. Put content that fills (a table, a preview) into the detail where its title and toolbar must stay in view, see [the drill-in](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail).
+- **An input only in the app bar.** On a phone the bar may have no room for it; place it with `<display-switch>`.
+
+## Checking a page
+
+- **In a desktop browser,** switch on the device mode of the developer tools with a phone (Chrome: "iPhone 12 Pro", 390 x 844). The page switches to the compact presentation at once. Touch targets appear only with touch emulation (the device mode turns it on).
+- **In an automated check,** set the window to at most 768 px width (390 x 844 with touch emulation) and look at every changed page there and at 1600 x 900.
+- On the phone, go through each page: select in each list, open the detail, use each command of the detail, go back. Nothing may be cut off or reachable only by scrolling the whole page sideways, every command that matters must be enabled somewhere, and a delete must lead back to the list.
+
+## Reviewing an existing user interface
+
+1. **Find the candidates.** Every view with a `<split-panel>` whose panes hold a table or tree with a `selection` and something bound to that selection: `grep -rlE '<split-panel' WEB-INF/views | xargs grep -l 'selection="'`. Decide per view: a selection and its detail becomes an `<adaptive-detail>`; panes that belong together stay a `<split-panel>`.
+2. **Convert a page.** Replace the `<split-panel>` by `<adaptive-detail selection="…">`, the pane of the list by `<selector>`, the pane of the detail by `<detail>`; `size`, `unit` and `min-size` of the panes move onto them. Keep the `id`s of panels, tables and forms: overlays of the view and the stored personalization of tables refer to them. Name the first level with `<home-label>`.
+3. **Move the commands** that act on the selected object from the list's toolbar into the detail's, see [above](#commands-on-the-selected-object-belong-in-the-detail).
+4. **Check** each converted page at 1600 x 900 (list and detail side by side, selecting shows the detail, the commands work as before) and at 390 x 844 (the list, after a tap the detail with the link back, back shows the list).

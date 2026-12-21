@@ -696,6 +696,8 @@ Demo: *Attributes* → *Table* (export with an export renderer and two suppresse
 
 ## Fixed columns in a narrow table
 
+`fixed-columns="1"` on a `<table>` or `<tree-table>` freezes its leading columns, here the first one: on a phone the column naming the row stays in view while the others are swiped sideways. The user changes the count in the column menu (*Freeze up to here*) or by dragging a heading across the frozen boundary. Only a count the user chose that differs from the configured one is stored with the table's personalization (`TableViewState#isFrozenCountPersonal()`): a user who never changed it follows the configuration, also when `fixed-columns` is changed later, and a user who set it back to the configured count, or reset the arrangement of the table, follows it again.
+
 The frozen columns, the selection column in front of them and the pinned columns stay in place while the rest scrolls sideways. Together they take at most half of the table's width (`MAX_FIXED_SHARE` in `fixedColumns.ts`), so that the scrolling columns keep room - on a phone as in a narrow pane or window on the desktop. Where they would take more, the table releases columns from fixing until they fit: first the frozen columns, the last one first, then the pinned columns, the first one first. The last pinned column stays fixed, as its heading holds the column button, and so does the selection column. A released column scrolls with the others in its place; nothing of the arrangement changes, and the columns are fixed again as soon as the table is wide enough. The column menu and the column selection show the frozen columns as the user arranged them.
 
 ## Rearranging columns in the header

@@ -32,7 +32,9 @@ Keine eigenen; die Kinder senden ihre.
 - Eine Breadcrumb unter den Kindern ist Navigation und verschwindet nicht: kompakt zeigt sie nur den Sprung zurück
   (siehe Breadcrumb), und ihr Minimum ist dann `--tl-size-touch-target` statt `--tl-size-app-bar-content-min`. Dieses
   Minimum samt dem Innenabstand des Fokusrings hält `__children`, bevor der Titel auf sein Minimum geht: der Sprung
-  zurück wird nie verborgen, ein langer Name kürzt.
+  zurück wird nie verborgen, ein langer Name kürzt. Der Platz dafür kommt aus dem Anteil des Titels: neben dem
+  Sprung zurück gibt der Titel auch unter `--tl-size-app-bar-title-min` nach, im äußersten Fall bis auf nichts; die
+  Leiste wird nie breiter als das Fenster, das Ende (`__trailing`) steht ganz darin.
 - Eine Toolbar ohne Befehl rendert nichts; ihre Hülle verschwindet.
 
 ## Tokens

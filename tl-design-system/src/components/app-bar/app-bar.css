@@ -83,6 +83,13 @@
   min-width: calc(var(--tl-size-touch-target) + 2 * (var(--tl-focus-width) + var(--tl-focus-offset)));
 }
 
+/* Der Platz kommt aus dem Anteil des Titels, nicht obendrauf: neben dem Sprung zurück gibt der Titel auch unter
+   size-app-bar-title-min nach, im äußersten Fall ganz (Ellipse). Die Navigation geht dem Titel vor, und die Leiste
+   bleibt so breit wie das Fenster, das Ende ganz darin. */
+[data-tl-display~="compact"] .tl-app-bar:has(> .tl-app-bar__children .tl-breadcrumb) > .tl-app-bar__title {
+  min-width: 0;
+}
+
 /* Unsichtbar und nicht erreichbar (TLAppBar setzt dazu inert), aber in der Leiste: die Hülle behält ihr Maß, an dem
    TLAppBar misst, ob der Inhalt wieder hineinpasst. */
 .tl-app-bar__children[data-tl-state~="clipped"] {

@@ -1,9 +1,11 @@
 ---
-description: Read before writing any .view.xml - when composing existing controls instead of writing React components, choosing panel insets (spacing model, with-inset), making content fill the available height (the fill contract), or styling one element with css-class.
+description: Read before writing any .view.xml (and view-layer/mobile before composing the first page - a list with its detail is an <adaptive-detail>) - when composing existing controls instead of writing React components, choosing panel insets (spacing model, with-inset), making content fill the available height (the fill contract), or styling one element with css-class.
 order: 10
 ---
 
 # Basics: composition, spacing, height and styling
+
+Before composing the first page of an application, read [pages for a phone and a wide screen](doc:view-layer/mobile): which element a page of a selection and its detail, of panes that belong together, or of a three-level drill-in is built from.
 
 ## The `.view.xml` layer is a composition layer, not a place for new React components
 

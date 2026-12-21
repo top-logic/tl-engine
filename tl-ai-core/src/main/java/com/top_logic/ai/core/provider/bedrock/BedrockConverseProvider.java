@@ -18,6 +18,7 @@ import java.util.Map;
 
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
 import com.top_logic.ai.core.provider.ContentBlockAccumulator;
@@ -51,6 +52,12 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 
 	/** Block type of the {@link ContentBlockAccumulator} for a tool call. */
 	private static final String TOOL_USE_BLOCK = "tool_use";
+
+	/**
+	 * The {@code stopReason} of a reply that the context window of the model cut off: input and
+	 * reply filled it before the output limit of the request was reached.
+	 */
+	static final String STOP_CONTEXT_WINDOW_EXCEEDED = "model_context_window_exceeded";
 
 	/** Field of a {@code contentBlockDelta} payload with the delta. */
 	private static final String DELTA = "delta";
@@ -498,15 +505,19 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 	 * Extracts and normalises {@code stopReason} from a {@code messageStop} payload.
 	 *
 	 * <p>Maps {@code stop_sequence} to {@code "end_turn"} for consistency with the rest of the
-	 * agent loop; all other values are returned as-is.</p>
+	 * agent loop, {@link #STOP_CONTEXT_WINDOW_EXCEEDED} to
+	 * {@link AssistantMessage#FINISH_CONTEXT_WINDOW}; all other values are returned as-is.</p>
 	 */
-	private static String parseStopReason(String payload) {
+	static String parseStopReason(String payload) {
 		// payload: {"stopReason":"end_turn"|"tool_use"|"max_tokens"|"stop_sequence"|...}
 		try (JsonReader json = jsonReader(payload)) {
 			json.beginObject();
 			while (json.hasNext()) {
 				if ("stopReason".equals(json.nextName())) {
 					String raw = json.nextString();
+					if (STOP_CONTEXT_WINDOW_EXCEEDED.equals(raw)) {
+						return AssistantMessage.FINISH_CONTEXT_WINDOW;
+					}
 					return "stop_sequence".equals(raw) ? "end_turn" : raw;
 				}
 				json.skipValue();

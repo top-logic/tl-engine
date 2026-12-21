@@ -261,6 +261,12 @@ public class AgentLoop {
 	 */
 	private boolean _finalTurn;
 
+	/**
+	 * The output limit of the last request this loop sent, {@link OutputLimit#NONE} for a request
+	 * without limit; reported with a run that ends at it, see {@link AgentResult#outputLimit()}.
+	 */
+	private int _lastOutputLimit = OutputLimit.NONE;
+
 	/** Ids of the messages {@link #logChangedPrefixes} has reported on info level. */
 	private final Set<String> _reportedChangedPrefixes = ConcurrentHashMap.newKeySet();
 
@@ -595,23 +601,56 @@ public class AgentLoop {
 	 * <p>
 	 * A reply without a tool call used to end every run as {@link StopReason#COMPLETE}, whatever it
 	 * held. A model that thinks and then stops - a local model, most of all - left the user a
-	 * finished turn with nothing in it (#677). Text that was cut off at the output limit is not an
-	 * answer the model chose to end either.
+	 * finished turn with nothing in it (#677). A reply that ended at the output limit is not an
+	 * answer the model chose to end either, whether its text was cut off or its thinking used up the
+	 * limit before any text.
 	 * </p>
 	 *
-	 * @return {@link StopReason#NO_ANSWER} for a reply without any text (only thinking, or nothing),
-	 *         {@link StopReason#OUTPUT_LIMIT} for text cut off at the output limit.
+	 * @return {@link StopReason#OUTPUT_LIMIT} for a reply that was cut off - at the output limit or
+	 *         by the context window of the model -, {@link StopReason#NO_ANSWER} for another reply
+	 *         without any text (only thinking, or nothing).
 	 */
 	static StopReason unfinished(AssistantMessage reply) {
-		boolean saysSomething = reply.content().stream()
-			.anyMatch(part -> part instanceof TextContent text && !text.text().isBlank());
-		if (!saysSomething) {
-			return StopReason.NO_ANSWER;
-		}
-		if (FINISH_MAX_TOKENS.equals(reply.finishReason())) {
+		if (cutOff(reply)) {
 			return StopReason.OUTPUT_LIMIT;
 		}
+		if (holdsNoText(reply)) {
+			return StopReason.NO_ANSWER;
+		}
 		return null;
+	}
+
+	/**
+	 * Whether the given reply was cut off by a limit: the output limit of its request, or the context
+	 * window of the model, which the input and the reply filled first.
+	 */
+	static boolean cutOff(AssistantMessage reply) {
+		String finish = reply.finishReason();
+		return AssistantMessage.FINISH_MAX_TOKENS.equals(finish)
+			|| AssistantMessage.FINISH_CONTEXT_WINDOW.equals(finish);
+	}
+
+	/**
+	 * The result of a run whose last reply called no tool, ending for the given reason.
+	 */
+	private AgentResult endWithReply(StopReason stopReason, int turn, TokenUsage totalUsage,
+			AssistantMessage reply) {
+		return new AgentResult(stopReason, turn, totalUsage, _lastOutputLimit,
+			stopReason == StopReason.OUTPUT_LIMIT
+				&& AssistantMessage.FINISH_CONTEXT_WINDOW.equals(reply.finishReason()));
+	}
+
+	/**
+	 * Whether the given reply holds no text: only thinking, or nothing.
+	 *
+	 * <p>
+	 * Such a reply is answered with one request to continue, see
+	 * {@link #askToContinue(Conversation, AssistantMessage, String, int)}, whatever ended it.
+	 * </p>
+	 */
+	static boolean holdsNoText(AssistantMessage reply) {
+		return reply.content().stream()
+			.noneMatch(part -> part instanceof TextContent text && !text.text().isBlank());
 	}
 
 	/**
@@ -626,7 +665,7 @@ public class AgentLoop {
 	 */
 	private static void askToContinue(Conversation conversation, AssistantMessage reply, String runId,
 			int turn) {
-		String text = FINISH_MAX_TOKENS.equals(reply.finishReason())
+		String text = cutOff(reply)
 			? CONTINUE_NOTICE_OUTPUT_LIMIT
 			: CONTINUE_NOTICE;
 		Logger.info("Run " + runId + " turn " + turn + ": the reply held no text and no tool call"
@@ -897,7 +936,7 @@ public class AgentLoop {
 			if (toolCalls.isEmpty()) {
 				emit(listener, new AgentEvent.TurnCompleted(runId, turn, now(), assistantMsg.usage(), assistantMsg.content()));
 				StopReason unfinished = unfinished(assistantMsg);
-				if (unfinished == StopReason.NO_ANSWER && continuations < MAX_EMPTY_REPLY_CONTINUATIONS
+				if (holdsNoText(assistantMsg) && continuations < MAX_EMPTY_REPLY_CONTINUATIONS
 					&& turn < maxTurns) {
 					continuations++;
 					askToContinue(conversation, assistantMsg, runId, turn);
@@ -913,7 +952,7 @@ public class AgentLoop {
 						AgentLoop.class);
 				}
 				emit(listener, new AgentEvent.RunCompleted(runId, turn, now(), stopReason, totalUsage, totalCost));
-				return new AgentResult(stopReason, turn, totalUsage);
+				return endWithReply(stopReason, turn, totalUsage, assistantMsg);
 			}
 			continuations = 0;
 
@@ -1080,7 +1119,7 @@ public class AgentLoop {
 				afterReply.accept(assistantMsg);
 			}
 
-			if (!lastTurn || answerRequest != null || unfinished(assistantMsg) != StopReason.NO_ANSWER) {
+			if (!lastTurn || answerRequest != null || !holdsNoText(assistantMsg)) {
 				break;
 			}
 			answerRequest = askForFinalAnswer(conversation, runId, turn);
@@ -1155,9 +1194,6 @@ public class AgentLoop {
 	/** How often in a row the model is asked to go on after a reply that said nothing. */
 	private static final int MAX_EMPTY_REPLY_CONTINUATIONS = AgentTuning.MAX_EMPTY_REPLY_CONTINUATIONS;
 
-	/** The finish reason every provider reports for a reply cut off at the output limit. */
-	private static final String FINISH_MAX_TOKENS = "max_tokens";
-
 	/**
 	 * What the model is told after a reply that held no text and called no tool.
 	 *
@@ -1171,7 +1207,10 @@ public class AgentLoop {
 		+ " the user and no tool call, so the user has received no answer yet. Continue the task now:"
 		+ " call the tool you need next, or write your answer to the user.";
 
-	/** {@link #CONTINUE_NOTICE} for a reply that was cut off at the output limit before it said anything. */
+	/**
+	 * {@link #CONTINUE_NOTICE} for a reply that was cut off - at the output limit or by the context
+	 * window - before it said anything.
+	 */
 	static final String CONTINUE_NOTICE_OUTPUT_LIMIT = "[Framework notice] Your last reply reached the"
 		+ " output limit before it contained any text for the user or a tool call, so the user has"
 		+ " received no answer yet. Keep your reasoning short and continue the task now: call the tool"
@@ -1252,7 +1291,7 @@ public class AgentLoop {
 			if (toolCalls.isEmpty()) {
 				emit(listener, new AgentEvent.TurnCompleted(runId, turn, now(), assistantMsg.usage(), assistantMsg.content()));
 				StopReason unfinished = unfinished(assistantMsg);
-				if (unfinished == StopReason.NO_ANSWER && continuations < MAX_EMPTY_REPLY_CONTINUATIONS
+				if (holdsNoText(assistantMsg) && continuations < MAX_EMPTY_REPLY_CONTINUATIONS
 					&& turn < maxTurns) {
 					continuations++;
 					askToContinue(conversation, assistantMsg, runId, turn);
@@ -1268,7 +1307,7 @@ public class AgentLoop {
 						AgentLoop.class);
 				}
 				emit(listener, new AgentEvent.RunCompleted(runId, turn, now(), stopReason, totalUsage, totalCost));
-				return new AgentResult(stopReason, turn, totalUsage);
+				return endWithReply(stopReason, turn, totalUsage, assistantMsg);
 			}
 			continuations = 0;
 
@@ -2899,13 +2938,14 @@ public class AgentLoop {
 		AgentEvent.ContextComposition composition = contextComposition(runId, turn, systemPrompt,
 			offer.visible(history), history, offer.loadedSkills());
 		emit(listener, composition);
+		_lastOutputLimit = outputLimit(composition);
 
 		ProviderRequest request = new ProviderRequest(
 			_config.model(),
 			systemPrompt,
 			history,
 			filteredTools,
-			outputLimit(composition),
+			_lastOutputLimit,
 			_config.modelOptions(),
 			_config.responseFormat(),
 			_finalTurn ? ToolChoice.NONE : _config.toolChoice(),

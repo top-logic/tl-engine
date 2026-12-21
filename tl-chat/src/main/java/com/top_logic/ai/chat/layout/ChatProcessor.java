@@ -1550,7 +1550,7 @@ public class ChatProcessor {
 	/**
 	 * The answer, with a line saying why it stops there when the run did not end with a whole one:
 	 * the account's budget ran out mid-run, the model stopped without an answer, its answer was
-	 * cut off at the output limit (#677), or the run reached its limit of turns or tool calls and
+	 * cut off at the output limit (#677) or by a full context window, or the run reached its limit of turns or tool calls and
 	 * answered with what it had.
 	 *
 	 * <p>
@@ -1567,7 +1567,9 @@ public class ChatProcessor {
 		ResKey notice = switch (result.stopReason()) {
 			case BUDGET_EXHAUSTED -> RunLimits.budgetStopNotice(context.security());
 			case NO_ANSWER -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_NO_ANSWER;
-			case OUTPUT_LIMIT -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_OUTPUT_LIMIT;
+			case OUTPUT_LIMIT -> result.contextWindowFull()
+				? com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_CONTEXT_WINDOW
+				: com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_OUTPUT_LIMIT;
 			case MAX_TURNS -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_TURN_LIMIT;
 			default -> null;
 		};

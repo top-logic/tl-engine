@@ -74,6 +74,43 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ERROR_MAX_TOKENS_NOT_POSITIVE__ARGUMENT_VALUE;
 
 	/**
+	 * A run of a script function ended at the output limit of its last request, so that its answer
+	 * is cut off or missing.
+	 *
+	 * @en The answer was cut off at the output limit of {0} tokens. The limit comes from the argument
+	 *     maxTokens or the setting "Max. Tokens" of the agent, otherwise from the model catalog
+	 *     (max-output in model-overrides).
+	 * @de Die Antwort wurde an der Ausgabegrenze von {0} Token abgeschnitten. Die Grenze kommt aus
+	 *     dem Argument maxTokens oder der Einstellung „Max. Tokens“ des Agenten, sonst aus dem
+	 *     Modellkatalog (max-output in model-overrides).
+	 */
+	public static ResKey1 ERROR_OUTPUT_LIMIT_REACHED__TOKENS;
+
+	/**
+	 * A run of a script function whose request stated no output limit ended at the output limit of
+	 * the model, so that its answer is cut off or missing.
+	 *
+	 * @en The answer was cut off at the output limit of the model, which the model catalog does not
+	 *     know. Set a limit with the argument maxTokens or the setting "Max. Tokens" of the agent,
+	 *     or give the model max-output in model-overrides.
+	 * @de Die Antwort wurde an der Ausgabegrenze des Modells abgeschnitten, die der Modellkatalog
+	 *     nicht kennt. Setzen Sie eine Grenze mit dem Argument maxTokens oder der Einstellung
+	 *     „Max. Tokens“ des Agenten, oder geben Sie dem Modell max-output in model-overrides.
+	 */
+	public static ResKey ERROR_MODEL_OUTPUT_LIMIT_REACHED;
+
+	/**
+	 * A run of a script function ended because its input and the answer filled the context window
+	 * of the model, before the output limit was reached; a higher output limit does not help.
+	 *
+	 * @en The answer was cut off because the input and the answer fill the context window of the
+	 *     model. Shorten the input or choose a model with a larger context window.
+	 * @de Die Antwort wurde abgeschnitten, weil Eingabe und Antwort das Kontextfenster des Modells
+	 *     füllen. Kürzen Sie die Eingabe oder wählen Sie ein Modell mit größerem Kontextfenster.
+	 */
+	public static ResKey ERROR_CONTEXT_WINDOW_FULL;
+
+	/**
 	 * The response format of an {@code aiChat} call is a map, but carries no JSON schema.
 	 *
 	 * @en A response format map needs a "schema" entry holding the JSON schema of the answer.

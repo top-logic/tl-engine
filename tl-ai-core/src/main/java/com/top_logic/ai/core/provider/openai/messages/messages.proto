@@ -32,6 +32,8 @@ message ResponseInfo {
 	json usage [Name = "usage"];
 	/** Error details if the response failed. */
 	json error [Name = "error"];
+	/** Why an incomplete response stopped, with the field {@code reason} ({@code max_output_tokens}, {@code content_filter}). */
+	json incomplete_details [Name = "incomplete_details"];
 }
 
 /** {@code response.output_item.added} and {@code response.output_item.done}. */

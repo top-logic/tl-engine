@@ -18,9 +18,13 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.message.AssistantMessage;
+import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderRequest;
+import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
 import com.top_logic.ai.core.provider.ScriptedProviderOverride;
@@ -29,6 +33,7 @@ import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.search.expr.config.ExprFormat;
@@ -41,7 +46,7 @@ import com.top_logic.util.model.ModelService;
 /**
  * The output limit of a TL-Script call of {@code aiChat}: the one of the model catalog, or the
  * argument {@value AIScriptFunctions#MAX_TOKENS_ARGUMENT}, which cannot ask for more than the model
- * allows.
+ * allows, and the failure of a call that ends at it.
  */
 public class TestAIScriptChatOutputLimit extends BasicTestCase {
 
@@ -123,6 +128,66 @@ public class TestAIScriptChatOutputLimit extends BasicTestCase {
 
 		assertEquals(ANSWER, eval("aiChat(['Hello'], '" + UNKNOWN_MODEL + "', maxTokens: 700)"));
 		assertEquals(List.of(Integer.valueOf(OutputLimit.NONE), Integer.valueOf(700)), sentLimits());
+	}
+
+	/**
+	 * A model whose thinking uses up the limit before it writes anything ends the call at the output
+	 * limit, not without an answer: the failure names the limit it was given.
+	 */
+	public void testThinkingCutOffFails() {
+		ScriptedProvider.install((request, turn) -> Reply.of(new ThinkingContent("Thinking at length", null))
+			.withFinishReason(ScriptedModel.MAX_TOKENS));
+
+		assertFailure(I18NConstants.ERROR_OUTPUT_LIMIT_REACHED__TOKENS.fill(Integer.valueOf(500)),
+			"aiChat(['Hello'], maxTokens: 500)");
+		assertEquals("A call without tools is one exchange.", List.of(Integer.valueOf(500)), sentLimits());
+	}
+
+	/** An answer cut off at the limit is no answer: the call fails with the limit of the model. */
+	public void testTextCutOffFails() {
+		ScriptedProvider.install(
+			(request, turn) -> Reply.text("The first half of the").withFinishReason(ScriptedModel.MAX_TOKENS));
+
+		assertFailure(I18NConstants.ERROR_OUTPUT_LIMIT_REACHED__TOKENS.fill(Integer.valueOf(MODEL_MAX_OUTPUT)),
+			"aiChat(['Hello'])");
+		assertEquals(List.of(Integer.valueOf(MODEL_MAX_OUTPUT)), sentLimits());
+	}
+
+	/** A model without known limit cut off at its own one: the failure tells how to set a limit. */
+	public void testUnknownModelCutOffFails() {
+		ScriptedProvider.install(
+			(request, turn) -> Reply.text("The first half of the").withFinishReason(ScriptedModel.MAX_TOKENS));
+
+		assertFailure(I18NConstants.ERROR_MODEL_OUTPUT_LIMIT_REACHED, "aiChat(['Hello'], '" + UNKNOWN_MODEL + "')");
+	}
+
+	/**
+	 * An answer the context window cut off fails with what the user can change: the input or the
+	 * model, not the output limit.
+	 */
+	public void testContextWindowFullFails() {
+		ScriptedProvider.install((request, turn) -> Reply.text("The first half of the")
+			.withFinishReason(AssistantMessage.FINISH_CONTEXT_WINDOW));
+
+		assertFailure(I18NConstants.ERROR_CONTEXT_WINDOW_FULL, "aiChat(['Hello'], maxTokens: 500)");
+	}
+
+	/** A reply without text that did not reach the limit keeps failing without an answer. */
+	public void testNoAnswerFails() {
+		ScriptedProvider.install((request, turn) -> Reply.of(new ThinkingContent("Done thinking.", null))
+			.withFinishReason("stop"));
+
+		assertFailure(I18NConstants.ERROR_RUN_WITHOUT_ANSWER__REASON.fill(StopReason.NO_ANSWER.name()),
+			"aiChat(['Hello'])");
+	}
+
+	private static void assertFailure(ResKey expected, String script) {
+		try {
+			Object answer = eval(script);
+			fail("Expected '" + script + "' to fail, but it answered '" + answer + "'.");
+		} catch (TopLogicException ex) {
+			assertEquals(expected, ex.getErrorKey());
+		}
 	}
 
 	/** TL-Script takes the name of the argument from the Java parameter, which the constant names. */

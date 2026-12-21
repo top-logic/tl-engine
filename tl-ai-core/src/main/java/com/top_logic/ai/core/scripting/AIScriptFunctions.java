@@ -691,7 +691,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * Every stop reason but {@link StopReason#COMPLETE} is a failure here. The response text of
 	 * such a run is the empty string, which a script cannot tell apart from a model that answered
 	 * nothing - so the failure is raised, with the provider's own kind and message where there is
-	 * one (Gitea #389).
+	 * one (Gitea #389). A run that ended at the output limit names the limit of its last request,
+	 * also when the model wrote some text before; a run whose input and answer filled the context
+	 * window says so instead.
 	 * </p>
 	 *
 	 * @param result
@@ -700,6 +702,16 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	static void checkRunSucceeded(AgentResult result) {
 		if (result == null || result.isComplete()) {
 			return;
+		}
+		if (result.stopReason() == StopReason.OUTPUT_LIMIT) {
+			// Also with text: an answer cut off is no answer, and a script cannot tell it is cut off.
+			if (result.contextWindowFull()) {
+				// A higher output limit would not help: the input is what has to shrink.
+				throw new TopLogicException(I18NConstants.ERROR_CONTEXT_WINDOW_FULL);
+			}
+			throw new TopLogicException(OutputLimit.isSet(result.outputLimit())
+				? I18NConstants.ERROR_OUTPUT_LIMIT_REACHED__TOKENS.fill(Integer.valueOf(result.outputLimit()))
+				: I18NConstants.ERROR_MODEL_OUTPUT_LIMIT_REACHED);
 		}
 		String kind = result.errorKind() != null ? result.errorKind() : result.stopReason().name();
 		if (result.errorMessage() != null && !result.errorMessage().isBlank()) {

@@ -3,14 +3,13 @@
 <!--
 	The models the configured LLM providers serve, with the metadata the model catalog of the LLM
 	provider service holds for them (ticket #29954): limits, prices, capabilities and dates, and where
-	each entry comes from - the bundled catalog, the remote catalog or a model override of the service
+	each entry comes from - the bundled catalog, the updated catalog or a model override of the service
 	configuration. A model without an origin is one the catalog does not describe; the service works
 	without limits and prices for it.
-	- The line above the table tells the state of the remote catalog (aiModelCatalogStatus()), and why
-	loading it failed, if it did.
+	- The line above the table tells which catalog applies (aiModelCatalogStatus()).
 	- The table lists one row per provider and configured model (aiModelCatalog()), grouped by provider.
 	- Reload writes the current time to the reload channel, which the status and the rows read as
-	input, so both are computed again - e.g. once the remote catalog has arrived after the start.
+	input, so both are computed again.
 	The model overrides themselves are edited in the configuration of the LLM provider service.
 -->
 <view help="admin/ai-models">
@@ -25,14 +24,10 @@
 		>
 			<expr><![CDATA[switch {
 	$status == null: #('The LLM provider service is not running.'@en, 'Der LLM-Anbieterdienst läuft nicht.'@de);
-	default: #('Remote catalog: {0} ({1}). Model metadata in use since {2}.'@en, 'Remote-Katalog: {0} ({1}). Modell-Metadaten in Gebrauch seit {2}.'@de)
-		.fill(label($status['state']), if($status['url'] == null, '-', $status['url']), configuredFormat('medium-date-time').format($status['installedAt']));
+	default: #('Model catalog: {0} ({1}). Model metadata in use since {2}.'@en, 'Modellkatalog: {0} ({1}). Modell-Metadaten in Gebrauch seit {2}.'@de)
+		.fill(label($status['source']), if($status['url'] == null, '-', $status['url']), configuredFormat('medium-date-time').format($status['installedAt']));
 }]]></expr>
 		</derived-channel>
-		<derived-channel name="failure"
-			expr="if($status == null, null, $status['failure'])"
-			inputs="status"
-		/>
 	</channels>
 	<panel>
 		<title>
@@ -49,8 +44,8 @@
 					<de>Neu laden</de>
 				</label>
 				<tooltip>
-					<en>Reads the state of the model catalog and the configured models again, e.g. once the remote catalog has arrived.</en>
-					<de>Liest den Zustand des Modellkatalogs und die konfigurierten Modelle neu ein, z. B. sobald der Remote-Katalog eingetroffen ist.</de>
+					<en>Reads the state of the model catalog and the configured models again.</en>
+					<de>Liest den Zustand des Modellkatalogs und die konfigurierten Modelle neu ein.</de>
 				</tooltip>
 				<execute-script function="now()">
 					<with-result>
@@ -62,10 +57,6 @@
 		<inset>
 			<stack>
 				<text input="statusText"/>
-				<text
-					input="failure"
-					tone="error"
-				/>
 			</stack>
 		</inset>
 		<table

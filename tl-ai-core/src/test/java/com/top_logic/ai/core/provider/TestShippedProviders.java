@@ -53,9 +53,6 @@ public class TestShippedProviders extends TestCase {
 	/** The variable of the default model of the agents. */
 	private static final String DEFAULT_MODEL_VARIABLE = "tl_ai_default_model";
 
-	/** The variable that switches on loading the current model catalog. */
-	private static final String FETCH_CATALOG_VARIABLE = "tl_ai_fetch_model_catalog";
-
 	/** The variable for the way the provider anthropic offers the tools of skills. */
 	private static final String TOOL_LOADING_VARIABLE = "tl_anthropic_tool_loading";
 
@@ -138,17 +135,15 @@ public class TestShippedProviders extends TestCase {
 	}
 
 	/**
-	 * Without its variable, the shipped configuration does not load the current model catalog: no
-	 * request leaves the application for it.
+	 * The shipped configuration switches the model catalog on, and an update downloads it from
+	 * models.dev.
 	 */
-	public void testTheCatalogIsNotFetchedWithoutItsVariable() throws ConfigurationException {
-		if (isSet(FETCH_CATALOG_VARIABLE)) {
-			return;
-		}
+	public void testTheCatalogIsSwitchedOn() throws ConfigurationException {
 		LLMProviderService.Config<?> config = (LLMProviderService.Config<?>) ApplicationConfig.getInstance()
 			.getServiceConfiguration(LLMProviderService.class);
 		assertNotNull("The shipped configuration switches the catalog on.", config.getModelCatalog());
-		assertFalse(config.getModelCatalog().getFetchRemoteCatalog());
+		assertEquals(LLMProviderService.ModelCatalogConfig.DEFAULT_CATALOG_URL,
+			config.getModelCatalog().getCatalogUrl());
 	}
 
 	private static boolean isSet(String variable) {

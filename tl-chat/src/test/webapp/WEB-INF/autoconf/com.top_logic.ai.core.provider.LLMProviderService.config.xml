@@ -49,7 +49,7 @@
 						<api-key name="test_chat_gated_api_key"/>
 					</provider>
 				</providers>
-				<model-catalog fetch-remote-catalog="false">
+				<model-catalog>
 					<model-overrides>
 						<model name="test-scripted-model"
 							context-window="200000"

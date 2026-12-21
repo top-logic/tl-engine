@@ -244,7 +244,6 @@ public class TestModelPerception extends TestCase {
 			(LLMProviderService.Config<LLMProviderService>) TypedConfiguration.newConfigItem(
 				LLMProviderService.Config.class);
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		set(catalog, ModelCatalogConfig.FETCH_REMOTE_CATALOG, Boolean.FALSE);
 		for (LLMProviderConfig.Config provider : providers) {
 			result.getProviders().put(provider.getName(), provider);
 			String listed = listed(provider.getName());

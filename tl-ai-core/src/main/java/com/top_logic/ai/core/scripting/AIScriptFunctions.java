@@ -207,20 +207,29 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 */
 	public static final String MODEL_STATUS = "status";
 
-	/** Key of the {@link #modelCatalogStatus()} map: the {@link CatalogStatus.State}. */
-	public static final String CATALOG_STATE = "state";
+	/**
+	 * Key of the {@link #modelCatalogStatus()} map: where the applied catalog comes from, a
+	 * {@link CatalogStatus.Source}.
+	 */
+	public static final String CATALOG_SOURCE = "source";
 
-	/** Key of the {@link #modelCatalogStatus()} map: the URL of the remote catalog. */
+	/**
+	 * Key of the {@link #modelCatalogStatus()} map: when the applied catalog was downloaded, a
+	 * {@link Date}; absent for the bundled copy.
+	 */
+	public static final String CATALOG_UPDATED_AT = "updatedAt";
+
+	/**
+	 * Key of the {@link #modelCatalogStatus()} map: the URL the applied catalog was downloaded
+	 * from, or for the bundled copy the URL an update downloads from.
+	 */
 	public static final String CATALOG_URL = "url";
 
 	/**
-	 * Key of the {@link #modelCatalogStatus()} map: when the metadata in use was installed, a
-	 * {@link Date}.
+	 * Key of the {@link #modelCatalogStatus()} map: when the metadata in use was installed in the
+	 * running service, a {@link Date}.
 	 */
 	public static final String CATALOG_INSTALLED_AT = "installedAt";
-
-	/** Key of the {@link #modelCatalogStatus()} map: why loading the remote catalog failed. */
-	public static final String CATALOG_FAILURE = "failure";
 
 	/** The TL-Script name of {@link #agentRunStatus(Object, boolean)}, for the log of a denial. */
 	private static final String RUN_STATUS_FUNCTION = "aiAgentRunStatus";
@@ -1464,7 +1473,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * One map per pair of a configured provider and a model it is configured to serve, the providers
 	 * and their models in configuration order; a model served by two providers appears twice. The
 	 * keys are {@link #MODEL_PROVIDER}, {@link #MODEL_NAME}, {@link #MODEL_ORIGIN} (where the metadata
-	 * comes from: the bundled catalog, the remote catalog or a model override of the service
+	 * comes from: the bundled catalog, the updated catalog or a model override of the service
 	 * configuration), the limits {@link #MODEL_CONTEXT_WINDOW} and {@link #MODEL_MAX_OUTPUT}, the
 	 * prices in US dollars per million tokens {@link #MODEL_INPUT_PRICE}, {@link #MODEL_OUTPUT_PRICE},
 	 * {@link #MODEL_CACHE_READ_PRICE} and {@link #MODEL_CACHE_WRITE_PRICE}, the capabilities
@@ -1555,14 +1564,15 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The state of the model catalog that {@link #modelCatalog()} reports from.
+	 * Which model catalog {@link #modelCatalog()} reports from.
 	 *
 	 * <p>
-	 * The keys are {@link #CATALOG_STATE} (whether the remote catalog is switched off, being loaded,
-	 * loaded or failed to load), {@link #CATALOG_URL} (the remote catalog), {@link #CATALOG_INSTALLED_AT}
-	 * (when the metadata in use was installed: at the start of the service, or when the remote
-	 * catalog arrived) and {@link #CATALOG_FAILURE} (why loading the remote catalog failed, only in
-	 * the state "failed").
+	 * The keys are {@link #CATALOG_SOURCE} (the copy bundled with the application, or the catalog
+	 * an administrator updated and stored in the database), {@link #CATALOG_UPDATED_AT} (when the
+	 * updated catalog was downloaded; absent for the bundled copy), {@link #CATALOG_URL} (where the
+	 * updated catalog was downloaded from, or for the bundled copy where an update downloads from)
+	 * and {@link #CATALOG_INSTALLED_AT} (when the metadata in use was installed in the running
+	 * service: at its start, or at the last update or reset).
 	 * </p>
 	 *
 	 * <p>
@@ -1570,6 +1580,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @return The status; <code>null</code> while the LLM provider service is not running.
+	 *
+	 * @see #modelCatalogUpdate()
+	 * @see #modelCatalogReset()
 	 */
 	@SideEffectFree
 	public static Map<String, Object> modelCatalogStatus() {
@@ -1583,16 +1596,83 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * The map of {@link #modelCatalogStatus()} for the given service.
 	 */
 	static Map<String, Object> modelCatalogStatus(LLMProviderService service) {
-		CatalogStatus status = service.catalogStatus();
+		return statusMap(service.catalogStatus());
+	}
+
+	/**
+	 * The map of {@link #modelCatalogStatus()} for the given status.
+	 */
+	private static Map<String, Object> statusMap(CatalogStatus status) {
 		if (status == null) {
 			return null;
 		}
 		Map<String, Object> result = new LinkedHashMap<>();
-		result.put(CATALOG_STATE, status.state());
+		result.put(CATALOG_SOURCE, status.source());
+		putPresent(result, CATALOG_UPDATED_AT, status.updatedAt() == null ? null : Date.from(status.updatedAt()));
 		result.put(CATALOG_URL, status.catalogUrl());
 		result.put(CATALOG_INSTALLED_AT, Date.from(status.installedAt()));
-		result.put(CATALOG_FAILURE, status.failure());
 		return result;
+	}
+
+	/**
+	 * Downloads the current model catalog from the catalog URL of the LLM provider service, stores
+	 * it in the database and applies it at once.
+	 *
+	 * <p>
+	 * From then on the downloaded catalog applies, also after a restart, completed by the copy
+	 * bundled with the application for the models it does not list; the model overrides of the
+	 * service configuration still take precedence. A catalog that cannot be downloaded or read
+	 * changes nothing. The request goes to the configured catalog URL, which the operation of the
+	 * installation must allow.
+	 * </p>
+	 *
+	 * <p>
+	 * Administrators only: the catalog decides about the limits and prices of every model of the
+	 * installation.
+	 * </p>
+	 *
+	 * @return The status after the update, as {@link #modelCatalogStatus()} reports it.
+	 * @throws TopLogicException
+	 *         If the acting account does not administer the application, the LLM providers are not
+	 *         running, or the catalog cannot be downloaded, read or stored.
+	 *
+	 * @see #modelCatalogReset()
+	 */
+	@Label("Update model catalog")
+	public static Map<String, Object> modelCatalogUpdate() {
+		return statusMap(catalogService().updateCatalog());
+	}
+
+	/**
+	 * Removes the updated model catalog from the database and applies the copy bundled with the
+	 * application again, at once.
+	 *
+	 * <p>
+	 * Administrators only, as {@link #modelCatalogUpdate()}.
+	 * </p>
+	 *
+	 * @return The status after the reset, as {@link #modelCatalogStatus()} reports it.
+	 * @throws TopLogicException
+	 *         If the acting account does not administer the application, the LLM providers are not
+	 *         running, or the stored catalog cannot be removed.
+	 */
+	@Label("Reset model catalog")
+	public static Map<String, Object> modelCatalogReset() {
+		return statusMap(catalogService().resetCatalog());
+	}
+
+	/**
+	 * The running {@link LLMProviderService}, for an administrator changing its model catalog.
+	 */
+	private static LLMProviderService catalogService() {
+		Person actor = TLContext.currentUser();
+		if (actor == null || !actor.isAdmin()) {
+			throw new TopLogicException(I18NConstants.ERROR_MODEL_CATALOG_NOT_ADMIN);
+		}
+		if (!LLMProviderService.Module.INSTANCE.isActive()) {
+			throw new TopLogicException(I18NConstants.ERROR_MODEL_CATALOG_UNAVAILABLE);
+		}
+		return LLMProviderService.getInstance();
 	}
 
 	/**

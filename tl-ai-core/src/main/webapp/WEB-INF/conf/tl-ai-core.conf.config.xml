@@ -414,10 +414,10 @@
 					The metadata of a model models.dev does not know goes into
 					<model-catalog><model-overrides>, where a run goes when its model cannot answer into
 					<failover>. The catalog element switches the catalog on: the copy of models.dev
-					bundled with the release. Only with fetch-remote-catalog="true" (alias
-					%AI_FETCH_MODEL_CATALOG%, variable tl_ai_fetch_model_catalog, default false) is the
-					current catalog loaded in the background from its catalog-url
-					(https://models.dev/api.json); that request must be allowed by the operation.
+					bundled with the release, until an administrator updates it in the view "AI models"
+					from its catalog-url (https://models.dev/api.json); that request must be allowed by
+					the operation. The updated catalog is stored in the database and applies from then
+					on, also after a restart.
 				-->
 				<providers>
 					<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
@@ -450,7 +450,7 @@
 						<api-key name="tl_xai_api_key"/>
 					</provider>
 				</providers>
-				<model-catalog fetch-remote-catalog="%AI_FETCH_MODEL_CATALOG%"/>
+				<model-catalog/>
 			</instance>
 		</config>
 

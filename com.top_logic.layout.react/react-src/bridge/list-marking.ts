@@ -26,8 +26,9 @@
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { isCommandKeyHeld } from './platform';
 
-/** What a click with a modifier key does to the marks: Ctrl or Cmd toggles, Shift marks a range. */
+/** What a click with a modifier key does to the marks: Ctrl (⌘ on an Apple platform) toggles, Shift marks a range. */
 export type MarkGesture = 'toggle' | 'range';
 
 /**
@@ -35,7 +36,7 @@ export type MarkGesture = 'toggle' | 'range';
  * the caller handles as its plain click.
  */
 export function markGestureOf(event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): MarkGesture | null {
-  if (event.ctrlKey || event.metaKey) return 'toggle';
+  if (isCommandKeyHeld(event)) return 'toggle';
   if (event.shiftKey) return 'range';
   return null;
 }

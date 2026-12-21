@@ -14,6 +14,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.Authentications;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.ai.core.provider.LLMProvider;
@@ -41,7 +42,7 @@ public class LocalProviderConfig implements LLMProviderConfig {
 	@DisplayOrder({
 		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
 		LLMProviderConfig.Config.BASE_URL,
-		LLMProviderConfig.Config.CREDENTIALS,
+		LLMProviderConfig.Config.AUTHENTICATION,
 		LLMProviderConfig.Config.MODELS,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
@@ -69,8 +70,10 @@ public class LocalProviderConfig implements LLMProviderConfig {
 	@CalledByReflection
 	public LocalProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
-		_credentials = LLMProviderConfig.createCredentials(context, config);
-		_tls = context.getInstance(config.getTls());
+		Authentications.Resolved authentication = LLMProviderConfig.createAuthentication(context, config,
+			CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+		_credentials = authentication.credentials();
+		_tls = authentication.tls();
 	}
 
 	@Override

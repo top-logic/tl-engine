@@ -11,17 +11,12 @@ import java.util.Map;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
-import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.Authentications;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
-import com.top_logic.basic.credential.SecretSource;
-import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
@@ -34,7 +29,8 @@ import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
  *
  * <p>
  * Unlike {@link OpenAIProviderConfig}, the base URL is mandatory (there is no sensible default).
- * The API key is optional since some services use different authentication mechanisms.
+ * The {@link Config#getAuthentication() authentication} is optional, since some services need none
+ * or use their own mechanisms.
  * Produces a {@link ChatCompletionsProvider} targeting {@code /v1/chat/completions}.
  * </p>
  */
@@ -48,8 +44,7 @@ public class OpenAICompatibleProviderConfig implements LLMProviderConfig {
 	@DisplayOrder({
 		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
 		LLMProviderConfig.Config.BASE_URL,
-		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
+		LLMProviderConfig.Config.AUTHENTICATION,
 		LLMProviderConfig.Config.MODELS,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
@@ -58,21 +53,6 @@ public class OpenAICompatibleProviderConfig implements LLMProviderConfig {
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
-
-		/** Configuration property name for {@link #getApiKey()}. */
-		String API_KEY = "api-key";
-
-		/**
-		 * The API key for authentication.
-		 *
-		 * <p>
-		 * Optional — some services use different authentication mechanisms.
-		 * </p>
-		 */
-		@Name(API_KEY)
-		@Nullable
-		@Format(SecretSourceFormat.class)
-		PolymorphicConfiguration<? extends SecretSource> getApiKey();
 
 		@Override
 		@Mandatory
@@ -92,8 +72,10 @@ public class OpenAICompatibleProviderConfig implements LLMProviderConfig {
 	@CalledByReflection
 	public OpenAICompatibleProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
-		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
-		_tls = context.getInstance(config.getTls());
+		Authentications.Resolved authentication = LLMProviderConfig.createAuthentication(context, config,
+			CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+		_credentials = authentication.credentials();
+		_tls = authentication.tls();
 	}
 
 	@Override

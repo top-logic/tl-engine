@@ -226,6 +226,7 @@ public class PolymorphicItemControl extends ReactFormGroupControl {
 		if (oldConfig != null) {
 			PolymorphicOptions.carryOver(oldConfig, newConfig);
 		}
+		PolymorphicOptions.withDefaults(newConfig);
 		_parentConfig.update(_property, newConfig);
 
 		_nestedEditor = _editorFactory.apply(_context, newConfig);

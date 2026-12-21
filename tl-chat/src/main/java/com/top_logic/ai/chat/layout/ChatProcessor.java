@@ -1550,7 +1550,7 @@ public class ChatProcessor {
 	/**
 	 * The answer, with a line saying why it stops there when the run did not end with a whole one:
 	 * the account's budget ran out mid-run, the model stopped without an answer, its answer was
-	 * cut off at the output limit (#677), or the run reached its limit of turns or tool calls and
+	 * cut off at the output limit (#677) or by a full context window, or the run reached its limit of turns or tool calls and
 	 * answered with what it had.
 	 *
 	 * <p>
@@ -1561,21 +1561,37 @@ public class ChatProcessor {
 	 * </p>
 	 */
 	private static String withStopNotice(String response, AgentResult result, ToolContext context) {
-		if (result == null) {
-			return response;
-		}
-		ResKey notice = switch (result.stopReason()) {
-			case BUDGET_EXHAUSTED -> RunLimits.budgetStopNotice(context.security());
-			case NO_ANSWER -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_NO_ANSWER;
-			case OUTPUT_LIMIT -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_OUTPUT_LIMIT;
-			case MAX_TURNS -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_TURN_LIMIT;
-			default -> null;
-		};
+		ResKey notice = stopNotice(result, context);
 		if (notice == null) {
 			return response;
 		}
 		String text = Resources.getInstance().getString(notice);
 		return response == null || response.isBlank() ? text : response + "\n\n" + text;
+	}
+
+	/**
+	 * The notice {@link #withStopNotice(String, AgentResult, ToolContext)} appends for a run that
+	 * ended with the given result, or <code>null</code> for a run that needs none.
+	 *
+	 * @param result
+	 *        What the loop reported; <code>null</code> if no loop ran.
+	 * @param context
+	 *        The context of the run, which tells the budget notice whose budget ran out; only read
+	 *        for {@link StopReason#BUDGET_EXHAUSTED}.
+	 */
+	static ResKey stopNotice(AgentResult result, ToolContext context) {
+		if (result == null) {
+			return null;
+		}
+		return switch (result.stopReason()) {
+			case BUDGET_EXHAUSTED -> RunLimits.budgetStopNotice(context.security());
+			case NO_ANSWER -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_NO_ANSWER;
+			case OUTPUT_LIMIT -> result.contextWindowFull()
+				? com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_CONTEXT_WINDOW
+				: com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_OUTPUT_LIMIT;
+			case MAX_TURNS -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_TURN_LIMIT;
+			default -> null;
+		};
 	}
 
 	/**

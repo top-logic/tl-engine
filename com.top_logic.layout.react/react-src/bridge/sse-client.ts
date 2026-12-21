@@ -31,6 +31,7 @@ import {
 import { handlePick, type PickEventData } from './element-picker';
 import { handleDownload, type DownloadEventData } from './download';
 import { handleOpenUrl, type OpenUrlEventData } from './open-url';
+import { showShortcuts } from './shortcuts';
 import {
   afterNavigationGrace, isPageLeaving, mayBeNavigating, onPageLeave, reloadForStaleUi, unlessClosingWithOpener,
 } from './page-leave';
@@ -92,6 +93,12 @@ const AFTER_PARAM = 'after';
  * {@code PageNavigationEvent#PAGE_NAVIGATION_EVENT__TYPE}.
  */
 const PAGE_NAVIGATION_EVENT = 'PageNavigationEvent';
+
+/**
+ * Type code of the event telling the page to open the overview of the keyboard shortcuts. Must match
+ * {@code ShowShortcutsEvent#SHOW_SHORTCUTS_EVENT__TYPE}.
+ */
+const SHOW_SHORTCUTS_EVENT = 'ShowShortcutsEvent';
 
 /**
  * Session-storage key marking a tab that had to poll. The proxy between the browser and the server
@@ -636,6 +643,9 @@ function dispatch(data: unknown): void {
       break;
     case 'OpenUrlEvent':
       handleOpenUrl(payload as unknown as OpenUrlEventData);
+      break;
+    case SHOW_SHORTCUTS_EVENT:
+      showShortcuts();
       break;
     case PAGE_NAVIGATION_EVENT:
       leavePageWhenAnswered((payload as unknown as PageNavigationEventData).url);

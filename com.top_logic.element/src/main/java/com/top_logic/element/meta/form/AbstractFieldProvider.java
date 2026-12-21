@@ -5,10 +5,7 @@
  */
 package com.top_logic.element.meta.form;
 
-import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.AttributeWithFallbackStorage;
-import com.top_logic.element.meta.StorageImplementation;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 
@@ -31,13 +28,10 @@ public abstract class AbstractFieldProvider implements FieldProvider {
 	 */
 	protected void initValue(EditContext editContext, FormMember member) {
 		if (!editContext.isSearchUpdate() && member instanceof FormField field) {
-			TLStorage storage = editContext.getAnnotation(TLStorage.class);
-			if (storage != null) {
-				PolymorphicConfiguration<? extends StorageImplementation> implementation = storage.getImplementation();
-				if (implementation instanceof AttributeWithFallbackStorage.Config<?> fallbackConfig) {
-					FallbackFieldDisplay.install(editContext, field, fallbackConfig);
-					return;
-				}
+			AttributeWithFallbackStorage.Config<?> fallbackConfig = FallbackFieldDisplay.getFallbackStorage(editContext);
+			if (fallbackConfig != null) {
+				FallbackFieldDisplay.install(editContext, field, fallbackConfig);
+				return;
 			}
 
 			AttributeFormFactory.initFieldValue(editContext, (FormField) member);

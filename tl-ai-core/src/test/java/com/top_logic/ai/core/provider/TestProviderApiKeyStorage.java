@@ -17,15 +17,13 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
-import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
-import com.top_logic.ai.core.provider.mistral.MistralProviderConfig;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -79,12 +77,20 @@ public class TestProviderApiKeyStorage extends TestCase {
 								models="claude-sonnet-4-6"
 								name="anthropic"
 							>
-								<api-key name="test_provider_api_key_storage"/>
+								<authentication>
+									<api-key>
+										<secret name="test_provider_api_key_storage"/>
+									</api-key>
+								</authentication>
 							</provider>
 							<provider class="com.top_logic.ai.core.provider.mistral.MistralProviderConfig"
 								name="mistral"
 							>
-								<api-key name="test_provider_api_key_storage_unset"/>
+								<authentication>
+									<api-key>
+										<secret name="test_provider_api_key_storage_unset"/>
+									</api-key>
+								</authentication>
 							</provider>
 						</providers>
 						<model-catalog/>
@@ -133,10 +139,9 @@ public class TestProviderApiKeyStorage extends TestCase {
 		assertFalse(written, written.contains(API_KEY));
 		assertEquals(written, storeEffective(_file, LLMProviderService.class));
 
-		AnthropicProviderConfig.Config provider =
-			(AnthropicProviderConfig.Config) service(config).getProviders().get(ANTHROPIC);
-		assertEquals(API_KEY, secretSource(provider.getApiKey()).getSecret());
-		assertEquals(VARIABLE, ((NamedSecretSource.Config) provider.getApiKey()).getName());
+		LLMProviderConfig.Config provider = service(config).getProviders().get(ANTHROPIC);
+		assertEquals(API_KEY, secretSource(apiKey(provider)).getSecret());
+		assertEquals(VARIABLE, ((NamedSecretSource.Config) apiKey(provider)).getName());
 	}
 
 	/**
@@ -151,8 +156,6 @@ public class TestProviderApiKeyStorage extends TestCase {
 		@SuppressWarnings("unchecked")
 		LLMProviderService.Config<LLMProviderService> config =
 			(LLMProviderService.Config<LLMProviderService>) service(InAppServiceConfigStore.read(_file));
-		ModelCatalogConfig catalog = config.getModelCatalog();
-		catalog.update(catalog.descriptor().getProperty(ModelCatalogConfig.FETCH_REMOTE_CATALOG), false);
 
 		LLMProviderService service =
 			new LLMProviderService(new DefaultInstantiationContext(TestProviderApiKeyStorage.class), config);
@@ -164,14 +167,22 @@ public class TestProviderApiKeyStorage extends TestCase {
 			service.shutDown();
 		}
 
-		MistralProviderConfig.Config mistral = (MistralProviderConfig.Config) config.getProviders().get(MISTRAL);
-		SecretSource unset = secretSource(mistral.getApiKey());
+		SecretSource unset = secretSource(apiKey(config.getProviders().get(MISTRAL)));
 		try {
 			unset.getSecret();
 			fail("An unset variable has no secret.");
 		} catch (I18NRuntimeException ex) {
 			assertTrue(ex.getMessage(), ex.getMessage().contains(UNSET_VARIABLE));
 		}
+	}
+
+	/**
+	 * The key of the {@link ApiKey} entry, the only entry of the authentication of the given
+	 * provider.
+	 */
+	private static PolymorphicConfiguration<? extends SecretSource> apiKey(LLMProviderConfig.Config provider) {
+		assertEquals(1, provider.getAuthentication().size());
+		return ((ApiKey.Config) provider.getAuthentication().get(0)).getSecret();
 	}
 
 	private static SecretSource secretSource(PolymorphicConfiguration<? extends SecretSource> config) {

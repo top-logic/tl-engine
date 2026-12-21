@@ -13,10 +13,6 @@
 	<url>https://github.com/top-logic/tl-engine/</url>
   <packaging>pom</packaging>
 
-	<properties>
-		<dependency-check.skip>true</dependency-check.skip>
-	</properties>
-
   <dependencies>
 	<dependency>
 	  <groupId>com.ibm.db2.jcc</groupId>

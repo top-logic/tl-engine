@@ -13,9 +13,11 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
-import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.Positive;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.OutputLimit;
 
 /**
  * Configuration of the model metadata an administrator gives the {@link LLMProviderService} in
@@ -109,7 +111,7 @@ public class ModelCatalogEntry {
 
 	/**
 	 * Editable model metadata for manually configured models (e.g. local or <code>OpenAI</code>-compatible
-	 * endpoints) that are not in the remote catalog.
+	 * endpoints) that are not in the model catalog.
 	 *
 	 * <p>
 	 * An override takes precedence over the catalog entry of the same model.
@@ -120,6 +122,14 @@ public class ModelCatalogEntry {
 	 * budget. The price properties give it one, in US dollars per million tokens like the catalog.
 	 * An override that sets an input or an output price replaces the catalog's prices of that model;
 	 * one that sets neither keeps them.
+	 * </p>
+	 *
+	 * <p>
+	 * <b>Limits.</b> The same holds for the context window and the output limit: a limit the override
+	 * sets replaces the catalog's, one it leaves empty is the catalog's. A model the catalog does not
+	 * list has a context window of {@value #DEFAULT_CONTEXT_WINDOW} tokens unless the override sets
+	 * one, and no known output limit unless the override sets one, see
+	 * {@link OutputLimit}.
 	 * </p>
 	 */
 	@DisplayOrder({
@@ -152,22 +162,42 @@ public class ModelCatalogEntry {
 		String TEMPERATURE = "temperature";
 
 		/**
+		 * The context window of a model the catalog does not list and whose override sets none.
+		 *
+		 * @see #getContextWindow()
+		 */
+		int DEFAULT_CONTEXT_WINDOW = 128_000;
+
+		/**
 		 * Maximum input context window size in tokens.
+		 *
+		 * <p>
+		 * Empty means the context window of the catalog, and {@value #DEFAULT_CONTEXT_WINDOW} for a
+		 * model the catalog does not list.
+		 * </p>
 		 *
 		 * @see #CONTEXT_WINDOW
 		 */
 		@Name(CONTEXT_WINDOW)
-		@IntDefault(128_000)
-		int getContextWindow();
+		@Nullable
+		@Constraint(Positive.class)
+		Integer getContextWindow();
 
 		/**
 		 * Maximum output tokens per response.
 		 *
+		 * <p>
+		 * Empty means the output limit of the catalog. For a model the catalog does not list, the
+		 * output limit is then not known: a request asks for no limit where the protocol of the
+		 * provider allows that, and otherwise for what the context window leaves beside the input.
+		 * </p>
+		 *
 		 * @see #MAX_OUTPUT
 		 */
 		@Name(MAX_OUTPUT)
-		@IntDefault(16_384)
-		int getMaxOutput();
+		@Nullable
+		@Constraint(Positive.class)
+		Integer getMaxOutput();
 
 		/**
 		 * Whether the model supports extended thinking / chain-of-thought reasoning.
@@ -205,7 +235,8 @@ public class ModelCatalogEntry {
 	 *        The override.
 	 * @param catalog
 	 *        What the catalog says about the same model, or {@code null} when it does not list it.
-	 *        Only its prices are read: an override that names no price keeps them.
+	 *        Only its prices and limits are read: an override that names no price or no limit keeps
+	 *        the catalog's.
 	 */
 	public static ModelInfo overrideToModelInfo(OverrideConfig config, ModelInfo catalog) {
 		ModelInfo.ModelCost cost = priceOf(config);
@@ -215,11 +246,28 @@ public class ModelCatalogEntry {
 		return new ModelInfo(
 			config.getName(),
 			null,
-			new ModelInfo.ModelLimits(config.getContextWindow(), config.getMaxOutput(), 0),
+			limitsOf(config, catalog == null ? null : catalog.limits()),
 			new ModelInfo.ModelCapabilities(
 				config.getReasoning(), config.getToolCall(), config.getTemperature(),
 				false, false, null, null),
 			cost, null, false, null);
+	}
+
+	/**
+	 * The limits of a model with the given override.
+	 *
+	 * @param catalog
+	 *        The limits the catalog lists for the model, <code>null</code> if it does not list it.
+	 */
+	private static ModelInfo.ModelLimits limitsOf(OverrideConfig config, ModelInfo.ModelLimits catalog) {
+		Integer contextWindow = config.getContextWindow();
+		Integer maxOutput = config.getMaxOutput();
+		return new ModelInfo.ModelLimits(
+			contextWindow != null ? contextWindow.intValue()
+				: catalog != null ? catalog.contextWindow() : OverrideConfig.DEFAULT_CONTEXT_WINDOW,
+			maxOutput != null ? maxOutput.intValue()
+				: catalog != null ? catalog.maxOutput() : OutputLimit.NONE,
+			catalog != null ? catalog.maxInput() : 0);
 	}
 
 	/**

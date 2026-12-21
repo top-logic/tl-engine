@@ -226,7 +226,7 @@ public final class SignatureCheckingServer implements AutoCloseable {
 			+ " config:interface='" + AnthropicProviderConfig.Config.class.getName() + "'"
 			+ " class='" + AnthropicProviderConfig.class.getName() + "' name='claude'"
 			+ " base-url='" + baseUrl() + "' models='" + models + "' " + attributes + ">"
-			+ FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "key") + "</provider>";
+			+ FixedSecretSource.apiKeyAuthentication("key") + "</provider>";
 		return (LLMProviderConfig.Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 	}
 

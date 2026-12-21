@@ -17,6 +17,9 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.Authentication;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
@@ -52,9 +55,6 @@ public class TestShippedProviders extends TestCase {
 
 	/** The variable of the default model of the agents. */
 	private static final String DEFAULT_MODEL_VARIABLE = "tl_ai_default_model";
-
-	/** The variable that switches on loading the current model catalog. */
-	private static final String FETCH_CATALOG_VARIABLE = "tl_ai_fetch_model_catalog";
 
 	/** The variable for the way the provider anthropic offers the tools of skills. */
 	private static final String TOOL_LOADING_VARIABLE = "tl_anthropic_tool_loading";
@@ -138,17 +138,15 @@ public class TestShippedProviders extends TestCase {
 	}
 
 	/**
-	 * Without its variable, the shipped configuration does not load the current model catalog: no
-	 * request leaves the application for it.
+	 * The shipped configuration switches the model catalog on, and an update downloads it from
+	 * models.dev.
 	 */
-	public void testTheCatalogIsNotFetchedWithoutItsVariable() throws ConfigurationException {
-		if (isSet(FETCH_CATALOG_VARIABLE)) {
-			return;
-		}
+	public void testTheCatalogIsSwitchedOn() throws ConfigurationException {
 		LLMProviderService.Config<?> config = (LLMProviderService.Config<?>) ApplicationConfig.getInstance()
 			.getServiceConfiguration(LLMProviderService.class);
 		assertNotNull("The shipped configuration switches the catalog on.", config.getModelCatalog());
-		assertFalse(config.getModelCatalog().getFetchRemoteCatalog());
+		assertEquals(LLMProviderService.ModelCatalogConfig.DEFAULT_CATALOG_URL,
+			config.getModelCatalog().getCatalogUrl());
 	}
 
 	private static boolean isSet(String variable) {
@@ -156,10 +154,14 @@ public class TestShippedProviders extends TestCase {
 	}
 
 	/**
-	 * The API key of the given provider, a property of the same name in each provider type.
+	 * The API key of the given provider, the only entry of its authentication.
 	 */
 	private static NamedSecretSource.Config apiKey(LLMProviderConfig.Config provider) {
-		Object apiKey = provider.value(provider.descriptor().getProperty(AnthropicProviderConfig.Config.API_KEY));
+		List<PolymorphicConfiguration<? extends Authentication>> authentication = provider.getAuthentication();
+		assertEquals(provider.getName() + ": " + authentication, 1, authentication.size());
+		Object entry = authentication.get(0);
+		assertTrue(provider.getName() + ": " + entry, entry instanceof ApiKey.Config);
+		Object apiKey = ((ApiKey.Config) entry).getSecret();
 		assertTrue(provider.getName() + ": " + apiKey, apiKey instanceof NamedSecretSource.Config);
 		return (NamedSecretSource.Config) apiKey;
 	}

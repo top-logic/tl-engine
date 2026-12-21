@@ -25,6 +25,7 @@ import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ToolChoice;
 
@@ -450,6 +451,26 @@ public class TestBedrockConverseRequestBuilder extends TestCase {
 		java.util.Map<String, Object> tr1 = (java.util.Map<String, Object>) block1.get("toolResult");
 		assertNotNull("second block must be a toolResult", tr1);
 		assertEquals(id2, tr1.get("toolUseId"));
+	}
+
+	/** A request without output limit has no {@code maxTokens}, and no empty {@code inferenceConfig}. */
+	@SuppressWarnings("unchecked")
+	public void testNoOutputLimit() throws Exception {
+		UserMessage user = new UserMessage(UUID.randomUUID().toString(), Instant.now(),
+			List.of(new TextContent("Hi.")));
+
+		java.util.Map<String, Object> plain = (java.util.Map<String, Object>) JsonUtil.parseJsonValue(
+			BedrockConverseRequestBuilder.buildRequestJson(new ProviderRequest("amazon.nova-pro-v1:0", null,
+				List.of(user), List.of(), OutputLimit.NONE)));
+		assertFalse(plain.toString(), plain.containsKey("inferenceConfig"));
+
+		java.util.Map<String, Object> sampled = (java.util.Map<String, Object>) JsonUtil.parseJsonValue(
+			BedrockConverseRequestBuilder.buildRequestJson(new ProviderRequest("amazon.nova-pro-v1:0", null,
+				List.of(user), List.of(), OutputLimit.NONE, java.util.Map.of("temperature", "0.5"))));
+		java.util.Map<String, Object> inferenceConfig =
+			(java.util.Map<String, Object>) sampled.get("inferenceConfig");
+		assertFalse(inferenceConfig.toString(), inferenceConfig.containsKey("maxTokens"));
+		assertEquals(0.5, ((Number) inferenceConfig.get("temperature")).doubleValue(), 1e-9);
 	}
 
 	/** Test G: temperature and topP from modelOptions appear in inferenceConfig. */

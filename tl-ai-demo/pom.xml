@@ -14,10 +14,6 @@
   <description>Demo application of the AI modules: chat, MCP server, A2A, living views, hybrid search and AI-powered business logic.</description>
   <url>https://github.com/top-logic/tl-engine/</url>
 
-  <properties>
-    <dependency-check.skip>true</dependency-check.skip>
-  </properties>
-
   <dependencies>
     <!-- Chat, MCP server, A2A and Living Views (agents build and change the demo's views; see views-demo.config.xml). -->
     <dependency>
@@ -93,6 +89,11 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-oauth-server-view</artifactId>
+    </dependency>
+    <!-- Client certificates: a client TLS entry in the authentication of an LLM provider. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-credential-tls</artifactId>
     </dependency>
 
     <!-- Tests -->

@@ -48,7 +48,7 @@ import BadgePart from './chip/BadgePart';
 import TLDatePicker from './TLDatePicker';
 import MonthGridPart from './calendar/MonthGridPart';
 import TimeBandsPart from './calendar/TimeBandsPart';
-import { initKeyboardDispatcher } from '../bridge/keyboard-dispatcher';
+import { activeShortcuts, initKeyboardDispatcher } from '../bridge/keyboard-dispatcher';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -1006,5 +1006,40 @@ describe('the density switch of a table scrolling its body', () => {
       document.documentElement.removeAttribute('data-tl-density');
       vi.restoreAllMocks();
     }
+  });
+});
+
+describe('the keys of a table in the overview of the keyboard shortcuts', () => {
+  /** The keys the overview lists for the table, with their names. */
+  function tableShortcuts(): string[] | undefined {
+    return activeShortcuts().find(group => group.scope.label?.() === 'Table')?.shortcuts.map(s => s.gestures.join(','));
+  }
+
+  afterEach(() => {
+    act(() => unmount(TABLE_ID));
+    findMountPoint(TABLE_ID)?.remove();
+  });
+
+  it('are listed while the table has the focus, under the name of the table', () => {
+    mountTable({});
+    expect(tableShortcuts()).toBeUndefined();
+
+    act(() => document.querySelector<HTMLElement>(`#${TABLE_ID} [role="grid"]`)!.focus());
+
+    // Without a cursor row, Space and Enter have no row to act on and are not listed.
+    expect(tableShortcuts()).toEqual(['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+  });
+
+  it('include the keys of a multiple selection only in a table with one', () => {
+    mountTable({ selectionMode: 'multi' });
+
+    act(() => document.querySelector<HTMLElement>(`#${TABLE_ID} [role="grid"]`)!.focus());
+
+    // The keys of one command form one entry, in the order they are bound.
+    expect(tableShortcuts()).toEqual(expect.arrayContaining([
+      'Shift+ArrowUp,Shift+ArrowDown,Shift+Home,Shift+End,Shift+PageUp,Shift+PageDown',
+      'Ctrl+ArrowUp,Ctrl+ArrowDown',
+      'Ctrl+A',
+    ]));
   });
 });

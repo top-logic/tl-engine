@@ -42,6 +42,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { register, registerPart } from 'tl-react-bridge';
 import TLDropdownSelect from './TLDropdownSelect';
+import { APPLE_PLATFORM_NAME, WINDOWS_PLATFORM_NAME, setPlatform } from '../bridge/platform-testing';
 import ButtonPart from './button/ButtonPart';
 import TextInputPart from './form/TextInputPart';
 import ProgressBarPart from './progress/ProgressBarPart';
@@ -705,13 +706,13 @@ describe('marking options of a multi select', () => {
     return { command: CMD_VALUE_CHANGED, args: { value: values } };
   }
 
-  it('toggles a mark with Ctrl or Cmd + click, sending nothing and keeping the list and its search', async () => {
+  it('toggles a mark with Ctrl + click, sending nothing and keeping the list and its search', async () => {
     mountSelect(MANY);
     open();
     expect(listbox()!.getAttribute('aria-multiselectable')).toBe('true');
     type('Al');
     clickRow('Alpha', { ctrlKey: true });
-    clickRow('Alpine', { metaKey: true });
+    clickRow('Alpine', { ctrlKey: true });
     await settle();
 
     expect(sent).toEqual([]);
@@ -721,6 +722,31 @@ describe('marking options of a multi select', () => {
 
     clickRow('Alpha', { ctrlKey: true });
     expect(markedRows()).toEqual(['Alpine']);
+  });
+
+  it.each([
+    ['an Apple platform', APPLE_PLATFORM_NAME, 'metaKey', 'ctrlKey'],
+    ['another platform', WINDOWS_PLATFORM_NAME, 'ctrlKey', 'metaKey'],
+  ])('toggles a mark with a click holding the command key of %s, not the other key', async (_, platform, commandKey, otherKey) => {
+    setPlatform(platform);
+    try {
+      mountSelect(MANY);
+      open();
+      clickRow('Alpha', { [commandKey]: true });
+      await settle();
+
+      expect(sent).toEqual([]);
+      expect(markedRows()).toEqual(['Alpha']);
+
+      // The other key makes a plain click, which chooses the option.
+      clickRow('Beta', { [otherKey]: true });
+      await settle();
+
+      expect(sent).not.toEqual([]);
+      expect(markedRows()).not.toContain('Beta');
+    } finally {
+      setPlatform(null);
+    }
   });
 
   it('marks the range from the option toggled last to the one clicked with Shift', async () => {

@@ -13,19 +13,18 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.EnumDefaultValue;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.Authentication;
+import com.top_logic.basic.credential.Authentications;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
-import com.top_logic.basic.credential.SecretSource;
-import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.provider.AuthScheme;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
@@ -67,8 +66,7 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 	@DisplayOrder({
 		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
 		LLMProviderConfig.Config.BASE_URL,
-		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
+		LLMProviderConfig.Config.AUTHENTICATION,
 		Config.API_VERSION,
 		Config.AUTH_SCHEME,
 		LLMProviderConfig.Config.MODELS,
@@ -80,9 +78,6 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 	})
 	public interface Config extends LLMProviderConfig.Config {
 
-		/** Configuration property name for {@link #getApiKey()}. */
-		String API_KEY = "api-key";
-
 		/** Configuration property name for {@link #getApiVersion()}. */
 		String API_VERSION = "api-version";
 
@@ -90,18 +85,18 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 		String AUTH_SCHEME = "auth-scheme";
 
 		/**
-		 * The API key for authentication.
+		 * How the requests to the deployment are authenticated.
 		 *
-		 * <p>For Azure <code>OpenAI</code> with {@link AuthScheme#API_KEY} this is the Azure subscription key.
-		 * For gateway deployments using {@link AuthScheme#BEARER} this is the bearer token.</p>
+		 * <p>
+		 * An {@link ApiKey API key} entry is sent in the header given by the
+		 * {@link #getAuthScheme() authentication scheme}: the Azure subscription key with
+		 * {@link AuthScheme#API_KEY}, the bearer token of a gateway with {@link AuthScheme#BEARER}.
+		 * The other entries define their header themselves. If empty, the requests are sent
+		 * without authentication.
+		 * </p>
 		 */
-		@Name(API_KEY)
-		@Nullable
-		@Format(SecretSourceFormat.class)
-		PolymorphicConfiguration<? extends SecretSource> getApiKey();
-
-		/** @see #getApiKey() */
-		void setApiKey(PolymorphicConfiguration<? extends SecretSource> value);
+		@Override
+		List<PolymorphicConfiguration<? extends Authentication>> getAuthentication();
 
 		@Override
 		@Mandatory
@@ -124,15 +119,15 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 		void setApiVersion(String value);
 
 		/**
-		 * The HTTP authentication scheme used to send the {@link #getApiKey() API key}.
+		 * The HTTP authentication scheme used to send an {@link ApiKey API key} entry of the
+		 * {@link #getAuthentication() authentication}.
 		 *
 		 * <p>{@link AuthScheme#BEARER} (the default) places the key in the {@code Authorization}
 		 * header, which is what Nexus and Carina gateways expect. {@link AuthScheme#API_KEY}
 		 * places it in the {@code api-key} header, which is required by real Azure
 		 * <code>OpenAI</code> resource endpoints.</p>
 		 *
-		 * <p>Not used for {@link #getCredentials() credentials}, which define their header
-		 * themselves.</p>
+		 * <p>Not used for the other entries, which define their header themselves.</p>
 		 */
 		@Name(AUTH_SCHEME)
 		@ComplexDefault(BearerDefault.class)
@@ -152,8 +147,10 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 	@CalledByReflection
 	public AzureOpenAIProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
-		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), config.getAuthScheme().getHeader(), config.getAuthScheme().getScheme());
-		_tls = context.getInstance(config.getTls());
+		Authentications.Resolved authentication = LLMProviderConfig.createAuthentication(context, config,
+			config.getAuthScheme().getHeader(), config.getAuthScheme().getScheme());
+		_credentials = authentication.credentials();
+		_tls = authentication.tls();
 	}
 
 	@Override

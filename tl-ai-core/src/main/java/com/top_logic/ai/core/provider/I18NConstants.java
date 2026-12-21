@@ -180,6 +180,44 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey3 ERROR_MODEL_REF_NOT_OFFERED__PROVIDER_MODEL_REFS;
 
+	/**
+	 * Error of an update of the model catalog whose download failed.
+	 *
+	 * @en The model catalog could not be downloaded from {0}: {1}. The catalog in use stays
+	 *     unchanged.
+	 * @de Der Modellkatalog konnte nicht von {0} heruntergeladen werden: {1}. Der verwendete Katalog
+	 *     bleibt unverändert.
+	 */
+	public static ResKey2 ERROR_MODEL_CATALOG_DOWNLOAD_FAILED__URL_REASON;
+
+	/**
+	 * Error of an update of the model catalog whose download is no readable catalog.
+	 *
+	 * @en The answer of {0} is no readable model catalog: {1}. The catalog in use stays unchanged.
+	 * @de Die Antwort von {0} ist kein lesbarer Modellkatalog: {1}. Der verwendete Katalog bleibt
+	 *     unverändert.
+	 */
+	public static ResKey2 ERROR_MODEL_CATALOG_UNREADABLE__URL_REASON;
+
+	/**
+	 * Error of an update or a reset of the model catalog that the database refused.
+	 *
+	 * @en The model catalog could not be stored in the database: {0}. The catalog in use stays
+	 *     unchanged.
+	 * @de Der Modellkatalog konnte nicht in der Datenbank gespeichert werden: {0}. Der verwendete
+	 *     Katalog bleibt unverändert.
+	 */
+	public static ResKey1 ERROR_MODEL_CATALOG_NOT_STORED__REASON;
+
+	/**
+	 * Error of an update or a reset of the model catalog without a database.
+	 *
+	 * @en The model catalog cannot be stored: The application has no database connection.
+	 * @de Der Modellkatalog kann nicht gespeichert werden: Die Anwendung hat keine
+	 *     Datenbankverbindung.
+	 */
+	public static ResKey ERROR_MODEL_CATALOG_NO_DATABASE;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

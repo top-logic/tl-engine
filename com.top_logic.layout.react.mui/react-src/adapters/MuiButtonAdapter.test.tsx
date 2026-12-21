@@ -5,7 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import React from 'react';
 import { screen, cleanup, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ButtonDefaults, useButtonDefaults, TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, replacePart } from 'tl-react-bridge';
+import { ButtonDefaults, useButtonDefaults, TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, formatGesture, replacePart } from 'tl-react-bridge';
 import type { ButtonStateJson, ButtonDefaultsValue, ToggleButtonStateJson } from 'tl-react-bridge';
 import TLButton from '../../../com.top_logic.layout.react/react-src/controls/TLButton';
 import TLToggleButton from '../../../com.top_logic.layout.react/react-src/controls/TLToggleButton';
@@ -466,3 +466,33 @@ describe('buttons in a table row (ButtonDefaults small)', () => {
   });
 });
 
+
+describe('TLButton with a key as MUI Button', () => {
+  it('ends the tooltip with the configured key and announces it', () => {
+    mountButton({ label: 'Speichern', keyGesture: GESTURE_SAVE, keyHint: true });
+
+    const button = screen.getByRole('button', { name: 'Speichern' });
+    // The names of the keys are the ones the test environment answers (formatGesture).
+    expect(button.getAttribute(TOOLTIP_ATTR)).toBe(`text:Speichern (${formatGesture(GESTURE_SAVE)})`);
+    expect(button.hasAttribute(TOOLTIP_WHEN_ATTR)).toBe(false);
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+S');
+  });
+
+  it('announces a key by convention but leaves it out of the tooltip', () => {
+    mountButton({ label: 'OK', keyGesture: 'ENTER' });
+
+    const button = screen.getByRole('button', { name: 'OK' });
+    expect(button.getAttribute(TOOLTIP_ATTR)).toBe('text:OK');
+    expect(button.getAttribute(TOOLTIP_WHEN_ATTR)).toBe(WHEN_TRUNCATED);
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('Enter');
+  });
+
+  it('shows the key of a menu entry at its end, not in its tooltip', () => {
+    mountInContainer({ label: 'Archivieren', keyGesture: 'F8', keyHint: true }, IN_MENU);
+
+    const entry = screen.getByRole('menuitem', { name: 'Archivieren' });
+    expect(entry.textContent).toBe('ArchivierenF8');
+    expect(entry.getAttribute(TOOLTIP_ATTR)).toBe('text:Archivieren');
+    expect(entry.getAttribute('aria-keyshortcuts')).toBe('F8');
+  });
+});

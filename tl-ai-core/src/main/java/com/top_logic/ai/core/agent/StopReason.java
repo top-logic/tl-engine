@@ -53,7 +53,8 @@ public enum StopReason {
 
 	/**
 	 * The model ended its turn without saying anything: its last reply held no text and called no
-	 * tool, and asking it to continue did not change that (#677).
+	 * tool, and asking it to continue did not change that (#677). A reply that ended at the output
+	 * limit ends the run with {@link #OUTPUT_LIMIT} instead, whether it held text or not.
 	 *
 	 * <p>
 	 * A reply of that shape - typically nothing but a thinking block - used to end the run as
@@ -67,14 +68,20 @@ public enum StopReason {
 	NO_ANSWER,
 
 	/**
-	 * The model's last reply was cut off at the output limit while it was writing its answer
-	 * (#677).
+	 * The model's last reply was cut off at the output limit, while it was writing its answer or
+	 * before it wrote any (#677). A reply cut off because input and reply filled the context window
+	 * of the model ends here as well.
 	 *
 	 * <p>
 	 * The text it wrote is kept, but it is not the whole answer, and a reply that ends there must
-	 * not read as one the model chose to end. The loop does not ask for the rest by itself: the
-	 * rest would be a second answer, and only the last one of a run is the one a surface shows.
+	 * not read as one the model chose to end. The loop does not ask for the rest of a text by
+	 * itself: the rest would be a second answer, and only the last one of a run is the one a surface
+	 * shows. A reply without text - the model spent the limit on thinking - gets the one request to
+	 * continue that {@link #NO_ANSWER} describes; a run whose reply still ends at the limit ends with
+	 * this reason.
 	 * </p>
+	 *
+	 * @see AgentResult#outputLimit()
 	 */
 	OUTPUT_LIMIT;
 

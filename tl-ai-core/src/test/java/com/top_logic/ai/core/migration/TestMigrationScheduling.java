@@ -99,6 +99,8 @@ public class TestMigrationScheduling extends BasicTestCase {
 
 	/** The migration that creates the attribute holding the system prompt of a conversation. */
 	private static final String CONVERSATION_PROMPT = "Ticket_30869_conversation_prompt";
+
+	/** The migration that creates the type of a file a user gives to the agent. */
 	private static final String AGENT_FILE = "Ticket_30843_create_agent_file";
 
 	/**

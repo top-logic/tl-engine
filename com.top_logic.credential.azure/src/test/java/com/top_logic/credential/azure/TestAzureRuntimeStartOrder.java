@@ -17,6 +17,7 @@ import test.com.top_logic.credential.azure.AbstractAzureMockTest;
 import test.com.top_logic.credential.azure.TestingCredentials;
 
 import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretStore;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.exception.I18NRuntimeException;
@@ -99,7 +100,7 @@ public class TestAzureRuntimeStartOrder extends AbstractAzureMockTest {
 		SecretStore store = store("<store class='" + KeyVaultSecretStore.class.getName() + "' vault-url='"
 			+ url("/") + "'><credentials class='" + TestingCredentials.class.getName() + "'/></store>");
 		SecretReader._read = null;
-		SecretReader._secret = () -> store.getSecret(SECRET);
+		SecretReader._secret = () -> store.getSecret(SECRET, SecretPhase.RUNTIME);
 	}
 
 	@Override

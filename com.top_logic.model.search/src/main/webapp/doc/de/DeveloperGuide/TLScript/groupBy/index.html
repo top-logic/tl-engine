@@ -6,6 +6,7 @@ $list.groupBy($key-fun, $map-fun)</code>
 <h2>Beschreibung</h2>
 <p>Gruppiert eine Liste nach Schlüsselwerten, die durch eine Schlüsselfunktion berechnet werden. Falls eine Abbildungsfunktion angegeben wird, wird diese anschließend auf jede Gruppe ausgeführt.</p>
 <p>Die Werte der Liste werden entsprechend der Schlüsselfunktion gefiltert und in einem Wörterbuch gespeichert. Wenn man sich nur für einen bestimmten Schüsselwert interessiert, ist eine einfache <a class="tlObject" data-custom="false" href="?page=filter&amp;uuid=9db99671-644d-4dfd-bd1b-694c57ed9588">Filterung</a> ausreichend. Eine Gruppierung nutzt man nur dann, wenn wenn das Gruppierungsergebnis mehrfach verwendet wird, d.h. auf viele Schlüssel zugegriffen wird.</p>
+<p>Bei einer Auswertung mit Sicherheit gehört ein Element, für das die Schlüsselfunktion <code class="hljs inlineCode">key-fun</code> ein Attribut liest, das der aktuelle Benutzer nicht lesen darf, zu keiner Gruppe und wird im Ergebnis ausgelassen. Die Abbildungsfunktion <code class="hljs inlineCode">map-fun</code> wird auf eine ganze Gruppe angewendet; liest sie ein solches Attribut, wird der Abbruch nicht abgefangen, und auch die Auswertung von <code class="hljs inlineCode">groupBy()</code> bricht ab, siehe <a class="tlObject" data-custom="true" href="?page=get&amp;uuid=b726cba0-21fb-4b2d-b5ad-1c6e87b17077">Fehlende Leseberechtigung</a>.</p>
 <h2>Parameter</h2>
 <table class="tlDocTable">
  <thead>

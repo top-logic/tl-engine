@@ -44,11 +44,13 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.form.definition.FormDefinition;
 import com.top_logic.model.form.implementation.FormEditorContext;
 import com.top_logic.model.form.implementation.FormElementTemplateProvider;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.MacroFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.TextWithEmbeddedExpressionsFormat;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.html.RenderExpression;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelPartRef;
@@ -190,12 +192,20 @@ public class DefaultPDFExportCommand extends AbstractCommandHandler {
 	private QueryExecutor _pdfName;
 
 	/**
+	 * The default of {@link Config#getPDFName()}, used when the configured name reads a value the
+	 * user must not read.
+	 */
+	private QueryExecutor _defaultPdfName;
+
+	/**
 	 * Creates a new {@link DefaultPDFExportCommand}.
 	 */
 	public DefaultPDFExportCommand(InstantiationContext context, Config config) {
 		super(context, config);
 		_configuredExportForms = FormDefinitionUtil.createTypedFormMapping(config.getExportDescriptions());
 		_pdfName = QueryExecutor.compile(config.getPDFName());
+		_defaultPdfName =
+			QueryExecutor.compile((Expr) config.descriptor().getProperty(Config.PDF_NAME).getDefaultValue());
 	}
 
 	/**
@@ -232,9 +242,13 @@ public class DefaultPDFExportCommand extends AbstractCommandHandler {
 	 *        {@link LayoutComponent} creating the PDF export.
 	 * @param model
 	 *        The exported model.
+	 * @return The file name. If the name expression reads a value the user must not read
+	 *         ({@link ReadDenied}), the name computed by the default of {@link Config#getPDFName()},
+	 *         as if no name was configured. A placeholder would not be a valid file name.
 	 */
 	protected String getExportName(LayoutComponent component, TLObject model) {
-		String fileName = _pdfName.execute(model).toString();
+		String fileName =
+			ReadDenied.orElseGet(() -> _pdfName.execute(model), () -> _defaultPdfName.execute(model)).toString();
 		// Replace illegal file name characters
 		return fileName.replaceAll("[/;:\\\\]", "_");
 	}
@@ -300,8 +314,15 @@ public class DefaultPDFExportCommand extends AbstractCommandHandler {
 				TLModel tlModel = model.tType().getModel();
 				SearchExpression expr = SearchBuilder.toSearchExpression(tlModel, header);
 				QueryExecutor executor = QueryExecutor.compile(knowledgeBase, tlModel, expr);
-				// Executing writes the content to the TagWriter of the evalContext
-				executor.executeWith(context, out, Args.some(model));
+				int tagDepth = out.getDepth();
+				try {
+					// Executing writes the content to the TagWriter of the evalContext
+					executor.executeWith(context, out, Args.some(model));
+				} catch (ReadDenied ex) {
+					// The header reads a value the user must not read: Show the placeholder
+					// instead of the rest of the header and close the elements opened so far.
+					RenderExpression.writeReadDeniedRest(out, tagDepth);
+				}
 
 				out.beginTag(HTMLConstants.DIV);
 				super.writeBodyContent(context, out, exportDescription, renderContext);

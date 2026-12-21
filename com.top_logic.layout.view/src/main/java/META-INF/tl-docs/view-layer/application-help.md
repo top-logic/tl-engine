@@ -177,7 +177,8 @@ generated pages with the sources: the build writes them into `src/main/webapp`.
 | `tl.help.sourceLanguage` | `en` | the language translated from |
 | `tl.javadoc.targetLanguages` | `de` | comma-separated languages translated to, shared with the translation of the message resources |
 | `tl.javadoc.skipTranslate` | `false` | `true` switches all translations of the build off |
-| `tl.javadoc.glossaries` | empty | DeepL glossaries, `source:target:name;...` |
+| `tl.javadoc.glossaries` | empty | DeepL glossaries, `source:target:name;...` or `source:target:file.tsv;...`, see [DeepL glossaries](doc:engine/deepl-glossaries) |
+| `tl.deepl.glossaryMaxAgeDays` | `30` | days after which the glossary of an earlier contents of a glossary file is deleted at DeepL |
 
 The DeepL API key is taken from the `passphrase` of the server `deepl` of the Maven
 `settings.xml` (another server with `tl.deepl.serverId`) or from `tl.deepl.apiKey`. Without a key the goal logs the pages that need a translation

@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.channel;
 
 import java.util.List;
+import java.util.function.Function;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
@@ -15,7 +16,6 @@ import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.JsonValueCodec;
 import com.top_logic.model.util.TLModelPartRef;
 
@@ -25,7 +25,8 @@ import com.top_logic.model.util.TLModelPartRef;
  * <p>
  * Creates a {@link DefaultViewChannel} for a channel without initialization function, and an
  * {@link InitializedViewChannel} for one with an initialization function, which is compiled once at
- * configuration parse time.
+ * configuration parse time. An initialization function that reads a value the user must not
+ * read leaves the channel empty, see {@link InputScript}.
  * </p>
  *
  * <p>
@@ -56,7 +57,7 @@ public class ValueChannelFactory implements ChannelFactory {
 	/**
 	 * The compiled initialization function, {@code null} for a channel that starts empty.
 	 */
-	private final QueryExecutor _init;
+	private final InputFunction _init;
 
 	private final List<TLModelPartRef> _observedTypeRefs;
 
@@ -73,7 +74,7 @@ public class ValueChannelFactory implements ChannelFactory {
 		_valueType = ChannelFactory.resolveValueType(context, config);
 		_inputRefs = config.getInputs();
 		_observedTypeRefs = config.getObservedTypes();
-		_init = InputScript.compile(config, ValueChannelConfig.INIT);
+		_init = context.getInstance(config.getInit());
 		_personalize = config.isPersonalize();
 		_personalizationKey = config.getPersonalizationKey();
 		if (_init == null && (!_inputRefs.isEmpty() || !_observedTypeRefs.isEmpty())) {
@@ -98,7 +99,10 @@ public class ValueChannelFactory implements ChannelFactory {
 	@Override
 	public void bindChannel(ViewContext context, ViewChannel channel) {
 		if (_init != null) {
-			((InitializedViewChannel) channel).bind(ChannelInputs.resolve(context, _inputRefs), _init::execute,
+			// A denied read leaves the channel empty, see InputScript.valueOrNone(...).
+			Function<Object[], Object> init = ChannelInputs.evaluator(_inputRefs, _init);
+			((InitializedViewChannel) channel).bind(ChannelInputs.resolve(context, _inputRefs),
+				arguments -> InputScript.valueOrNone(() -> init.apply(arguments)),
 				ObservedTypes.resolve(_observedTypeRefs));
 		}
 		if (_personalize) {

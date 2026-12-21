@@ -6,22 +6,24 @@
 package com.top_logic.layout.view;
 
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
-import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.view.channel.ChannelBindingConfig;
+import com.top_logic.layout.view.form.EmbeddedViewAnnotation;
+import com.top_logic.layout.view.form.FormObjectBinding;
 
 /**
  * A {@link UIElement} that embeds another view as an isolated component.
@@ -85,13 +87,25 @@ public class ReferenceElement implements UIElement {
 	private final String _cssClass;
 
 	/**
+	 * The channel of the referenced view holding the object of the form the view is embedded in,
+	 * {@code null} for none.
+	 */
+	private final String _formObjectChannel;
+
+	/**
 	 * Creates a new {@link ReferenceElement} from configuration.
 	 */
 	@CalledByReflection
 	public ReferenceElement(InstantiationContext context, Config config) {
-		_view = config.getView();
-		_bindings = config.getBindings();
-		_cssClass = config.getCssClass();
+		this(config.getView(), config.getBindings(), config.getCssClass(), null);
+	}
+
+	private ReferenceElement(ViewRef view, List<ChannelBindingConfig> bindings, String cssClass,
+			String formObjectChannel) {
+		_view = view;
+		_bindings = bindings;
+		_cssClass = cssClass;
+		_formObjectChannel = formObjectChannel;
 	}
 
 	/**
@@ -101,9 +115,24 @@ public class ReferenceElement implements UIElement {
 	 *        The view file to embed.
 	 */
 	public static ReferenceElement of(ViewRef view) {
-		Config config = TypedConfiguration.newConfigItem(Config.class);
-		config.setView(view);
-		return (ReferenceElement) TypedConfigUtil.createInstance(config);
+		return new ReferenceElement(view, List.of(), null, null);
+	}
+
+	/**
+	 * A {@link ReferenceElement} embedding the view file a model annotation names into a form.
+	 *
+	 * <p>
+	 * The fields of the view edit the object of the form the element is built in. If the annotation
+	 * names a {@link EmbeddedViewAnnotation#getSelfChannel() self channel}, that channel of the view
+	 * holds the object of the form, see {@link FormObjectBinding}; the view must declare it.
+	 * </p>
+	 *
+	 * @param annotation
+	 *        The annotation naming the view.
+	 */
+	public static ReferenceElement of(EmbeddedViewAnnotation annotation) {
+		return new ReferenceElement(annotation.getView(), List.of(), null,
+			StringServices.nonEmpty(annotation.getSelfChannel()));
 	}
 
 	@Override
@@ -128,11 +157,21 @@ public class ReferenceElement implements UIElement {
 		}
 
 		ViewContext childContext = ViewBindings.embeddedContext(parentContext, _bindings);
+		Set<String> boundChannels = ViewBindings.boundChannels(_bindings);
+		FormObjectBinding formObject = null;
+		if (_formObjectChannel != null) {
+			boundChannels.add(_formObjectChannel);
+			formObject = FormObjectBinding.register(childContext, _formObjectChannel, parentContext.getFormModel());
+		}
 
-		// A view that fails while it is built replaces only itself as well.
-		ViewUnitControl viewControl = ViewUnitControl.forView(childContext, fullPath, referencedView);
+		// A view that fails while it is built - or does not declare a bound channel - replaces only
+		// itself as well.
+		ViewUnitControl viewControl = ViewUnitControl.forView(childContext, fullPath, referencedView, boundChannels);
 		viewControl.setViewSource(fullPath);
 		viewControl.setCssClass(_cssClass);
+		if (formObject != null) {
+			viewControl.addCleanupAction(formObject::release);
+		}
 		return viewControl;
 	}
 }

@@ -33,6 +33,7 @@ import com.top_logic.basic.col.ArrayStack;
 import com.top_logic.basic.col.Stack;
 import com.top_logic.basic.config.DefaultConfigConstructorScheme.Factory;
 import com.top_logic.basic.config.annotation.GlobalKey;
+import com.top_logic.basic.config.script.MethodReference;
 import com.top_logic.basic.config.script.ScriptImplementationFormat;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -386,6 +387,7 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 									+ atLocation(reader) + ".");
 							}
 							if (!ScriptImplementations.isClassName(configValue)) {
+								ScriptImplementations.checkMethodReferenceAccepted(property, configValue);
 								String scriptExclusion = ScriptImplementations.getScriptExclusionHint(property);
 								if (scriptExclusion != null && !configValue.isBlank()) {
 									throw new ConfigurationException(scriptExclusion);
@@ -2258,6 +2260,13 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 							 * Otherwise, an previously explicit stated implementation class would
 							 * be "forgotten". */
 							return newBuilder(expectedDescriptor);
+						}
+						if (reader.getAttributeValue(null, MethodReference.Config.METHOD) != null) {
+							ConfigBuilder methodBuilder =
+								ScriptImplementations.createMethodBuilder(owningProperty, defaultDescriptor);
+							if (methodBuilder != null) {
+								return methodBuilder;
+							}
 						}
 						ConfigBuilder scriptBuilder = createScriptBuilder(defaultDescriptor, owningProperty);
 						if (scriptBuilder != null) {

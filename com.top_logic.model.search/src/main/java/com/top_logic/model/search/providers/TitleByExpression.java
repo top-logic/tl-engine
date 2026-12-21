@@ -14,7 +14,9 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.channel.ComponentChannel;
 import com.top_logic.layout.component.title.ModelTitle;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.mig.html.layout.DisplayChannelValue;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -68,9 +70,23 @@ public class TitleByExpression<C extends TitleByExpression.Config<?>> extends Mo
 	protected HTMLFragment createTitle(ComponentChannel channel) {
 		DisplayChannelValue control = new DisplayChannelValue(channel) {
 
+			/**
+			 * Evaluates the configured expression on the channel value.
+			 *
+			 * <p>
+			 * If the expression reads a value the user must not read ({@link ReadDenied}), the
+			 * title is the {@link MaskedValues#placeholder()}.
+			 * </p>
+			 */
 			@Override
 			protected String label(DisplayContext context, Object channelValue) {
-				return super.label(context, _expr.execute(channelValue));
+				Object title;
+				try {
+					title = _expr.execute(channelValue);
+				} catch (ReadDenied ex) {
+					return MaskedValues.placeholder();
+				}
+				return super.label(context, title);
 			}
 
 		};

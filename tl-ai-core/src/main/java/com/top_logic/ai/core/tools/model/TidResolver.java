@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.tools.model;
 
+import java.util.function.Predicate;
+
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.TLID;
 import com.top_logic.dob.MetaObject;
@@ -31,7 +33,8 @@ import com.top_logic.ai.core.security.ReadFilter;
  * </p>
  *
  * <p>
- * <b>Every resolution is a read check.</b> Which object a tool reaches is decided by a TID the
+ * <b>Every resolution is an access check</b> - a read check, or a discover check for a tool that
+ * discloses only what {@link ReadFilter} allows for a discoverable object. Which object a tool reaches is decided by a TID the
  * language model produced, so this is the point at which an untrusted identifier turns into a live
  * model object, and it is the only such point in this module. The {@link ModelSecurity} parameter is
  * therefore mandatory and there is no single-argument form: a tool cannot reach an object with the
@@ -72,6 +75,33 @@ public final class TidResolver {
 	 *         read. The message says which of those it is; see {@link TidDiagnostics}.
 	 */
 	public static TLObject resolve(String tid, ModelSecurity security) {
+		return resolve(tid, security, security == null ? null : security::canRead);
+	}
+
+	/**
+	 * Resolves the given TID, if the principal may discover what it names.
+	 *
+	 * <p>
+	 * For a tool that discloses no more of the object than its identity and the attributes the
+	 * principal may read one by one, see {@link ReadFilter#attributesOf(TLObject)}. An object the
+	 * principal may not discover is reported exactly like one that does not exist, as by
+	 * {@link #resolve(String, ModelSecurity)}.
+	 * </p>
+	 *
+	 * @param tid
+	 *        The identifier in the format {@code "TypeName:id"}.
+	 * @param security
+	 *        The rights of the run's principal.
+	 * @return The resolved object, never {@code null}.
+	 * @throws IllegalArgumentException
+	 *         If the TID is malformed, names no existing object, or names one the principal may not
+	 *         discover.
+	 */
+	public static TLObject resolveDiscoverable(String tid, ModelSecurity security) {
+		return resolve(tid, security, security == null ? null : security::canDiscover);
+	}
+
+	private static TLObject resolve(String tid, ModelSecurity security, Predicate<TLObject> visible) {
 		if (tid == null || tid.isEmpty()) {
 			throw new IllegalArgumentException(TidDiagnostics.explain(tid, TidDiagnostics.Types.NONE));
 		}
@@ -116,7 +146,7 @@ public final class TidResolver {
 			throw new IllegalArgumentException(diagnosis(identifier, kb));
 		}
 		TLObject result = WrapperFactory.getWrapper(ko);
-		if (!security.canRead(result)) {
+		if (!visible.test(result)) {
 			throw new IllegalArgumentException(diagnosis(identifier, kb));
 		}
 		return result;

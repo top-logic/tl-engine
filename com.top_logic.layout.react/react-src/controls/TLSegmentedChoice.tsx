@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, CMD_VALUE_CHANGED, rootClassName, useFieldLabelProps, OptionValues, optionTooltipProps, useScrollStrip } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useChoiceValue, rootClassName, useFieldLabelProps, OptionValues, optionTooltipProps, useScrollStrip } from 'tl-react-bridge';
 import type { TLCellProps, DropdownSelectStateJson } from 'tl-react-bridge';
 import { ARG_OPTION, CMD_GOTO, OptionContent, optionRoleAttr } from './selectOptions';
 import type { OptionDescriptor } from './selectOptions';
@@ -44,16 +44,11 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
   const labelProps = useFieldLabelProps(controlId, controlId);
   const sendCommand = useTLCommand();
 
-  const value = (state.value ?? []) as OptionDescriptor[];
+  const { value, choose, press } = useChoiceValue();
   const options = (state.options ?? []) as OptionDescriptor[];
   const multiSelect = state.multiSelect === true;
   const mandatory = state.mandatory === true;
   const disabled = state.disabled === true;
-
-  // Tracks the latest selection so that a second click lands on what the first one produced, even
-  // while the echo of the first has not arrived yet.
-  const valueRef = useRef(value);
-  valueRef.current = value;
 
   const segmentRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -70,33 +65,6 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
   const strip = useScrollStrip({
     revealKey: multiSelect ? undefined : selectedIndex, target: selectedSegment, wheel: false,
   });
-
-  const send = useCallback(
-    (selection: OptionDescriptor[]) => {
-      valueRef.current = selection;
-      sendCommand(CMD_VALUE_CHANGED, { value: selection.map((v) => v.value) });
-    },
-    [sendCommand]
-  );
-
-  const choose = useCallback(
-    (option: OptionDescriptor) => {
-      if (disabled) return;
-      const selection = valueRef.current;
-      const selected = selection.some((v) => v.value === option.value);
-      if (multiSelect) {
-        send(selected ? selection.filter((v) => v.value !== option.value) : [...selection, option]);
-        return;
-      }
-      if (!selected) {
-        send([option]);
-      } else if (!mandatory) {
-        // The only way to empty a single-valued field: there is no separate clear button to do it.
-        send([]);
-      }
-    },
-    [disabled, multiSelect, mandatory, send]
-  );
 
   /** Leads to the place the given option is displayed at. */
   const goto = useCallback(
@@ -115,9 +83,9 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
       // Without scrolling: the bar reveals the focused segment by itself, a focus scrolling into view
       // would scroll every ancestor as well.
       segmentRefs.current[next]?.focus({ preventScroll: true });
-      send([options[next]]);
+      choose([options[next]]);
     },
-    [multiSelect, disabled, options, selectedIndex, send]
+    [multiSelect, disabled, options, selectedIndex, choose]
   );
 
   if (showsValueOnly(state)) {
@@ -160,7 +128,7 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
             onClick={(e) => {
               // iOS Safari gives a tapped button no focus, so the focus reveal does not apply there.
               strip.reveal(e.currentTarget, true);
-              choose(option);
+              press(option);
             }}
             {...optionTooltipProps(option)}
           >

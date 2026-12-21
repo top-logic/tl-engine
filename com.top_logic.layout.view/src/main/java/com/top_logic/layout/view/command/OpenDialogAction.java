@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
@@ -33,6 +34,7 @@ import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.ViewBindings;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
@@ -105,7 +107,10 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		 * Dialog channel name to receive the action's input object.
 		 *
 		 * <p>
-		 * Defaults to {@code "model"} if not specified.
+		 * Defaults to {@value OpenDialogAction#DEFAULT_INPUT_CHANNEL} if not specified. A channel
+		 * named here must be declared by the dialog view, like a channel of the
+		 * {@link #getBindings() bindings}. A dialog view that does not declare the default channel
+		 * ignores the input.
 		 * </p>
 		 */
 		@Name("bind-input-to")
@@ -128,11 +133,22 @@ public class OpenDialogAction extends InterruptibleViewAction {
 	 */
 	private static final String DIALOG_SEGMENT = "dialog";
 
+	/**
+	 * The dialog channel receiving the input of the action, if {@link Config#getBindInputTo()} is
+	 * not specified.
+	 */
+	public static final String DEFAULT_INPUT_CHANNEL = "model";
+
 	private final String _dialogViewPath;
 
 	private final boolean _closeOnBackdrop;
 
 	private final String _bindInputTo;
+
+	/**
+	 * Whether the dialog view must declare {@link #_bindInputTo}: the channel is named explicitly.
+	 */
+	private final boolean _checkInputChannel;
 
 	private final List<ChannelBindingConfig> _bindings;
 
@@ -152,7 +168,8 @@ public class OpenDialogAction extends InterruptibleViewAction {
 			List<ChannelBindingConfig> bindings) {
 		_dialogViewPath = dialogView.fullPath();
 		_closeOnBackdrop = closeOnBackdrop;
-		_bindInputTo = bindInputTo != null ? bindInputTo : "model";
+		_checkInputChannel = bindInputTo != null;
+		_bindInputTo = _checkInputChannel ? bindInputTo : DEFAULT_INPUT_CHANNEL;
 		_bindings = bindings != null ? bindings : Collections.emptyList();
 	}
 
@@ -200,7 +217,10 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		// Inject the chain's input into the configured dialog channel.
 		Map<String, ?> channelValues =
 			input != null ? Collections.singletonMap(_bindInputTo, input) : Collections.emptyMap();
-		openDialog(context, _dialogViewPath, _closeOnBackdrop, channelValues, _bindings);
+		Set<String> declaredChannels = _checkInputChannel ? Set.of(_bindInputTo) : Set.of();
+		openDialog(context, _dialogViewPath, _closeOnBackdrop, channelValues, declaredChannels, _bindings, result -> {
+			// Dialog closed.
+		});
 		return input;
 	}
 
@@ -255,14 +275,34 @@ public class OpenDialogAction extends InterruptibleViewAction {
 	 */
 	public static DialogHandle openDialog(ReactContext context, String dialogViewPath, boolean closeOnBackdrop,
 			Map<String, ?> channelValues, List<ChannelBindingConfig> bindings, DialogResultHandler<Void> onClose) {
+		return openDialog(context, dialogViewPath, closeOnBackdrop, channelValues, Set.of(), bindings, onClose);
+	}
+
+	/**
+	 * Opens a modal dialog like
+	 * {@link #openDialog(ReactContext, String, boolean, Map, List, DialogResultHandler)}, checking
+	 * that the dialog view declares the given channels besides the bound ones.
+	 *
+	 * @param declaredChannels
+	 *        Names of channels the dialog view must declare in addition to the channels of the
+	 *        bindings, e.g. the channel of a value named explicitly by the configuration. A view not
+	 *        declaring one of the bound or given channels fails like a view that cannot be loaded,
+	 *        see {@link ViewBindings#checkDeclared(ViewElement, String, java.util.Collection)}.
+	 */
+	private static DialogHandle openDialog(ReactContext context, String dialogViewPath, boolean closeOnBackdrop,
+			Map<String, ?> channelValues, Set<String> declaredChannels, List<ChannelBindingConfig> bindings,
+			DialogResultHandler<Void> onClose) {
 		DialogManager mgr = context.getDialogManager();
 		if (mgr == null) {
 			return null;
 		}
 
+		Set<String> boundChannels = ViewBindings.boundChannels(bindings);
+		boundChannels.addAll(declaredChannels);
 		ViewElement dialogView;
 		try {
 			dialogView = ViewLoader.getOrLoadView(dialogViewPath);
+			ViewBindings.checkDeclared(dialogView, dialogViewPath, boundChannels);
 		} catch (ConfigurationException ex) {
 			throw new RuntimeException("Failed to load dialog view: " + dialogViewPath, ex);
 		}
@@ -315,7 +355,7 @@ public class OpenDialogAction extends InterruptibleViewAction {
 			parameterChannels.add(channel);
 		}
 
-		ReactControl dialogControl = ViewUnitControl.forView(dialogContext, dialogViewPath, dialogView);
+		ReactControl dialogControl = ViewUnitControl.forView(dialogContext, dialogViewPath, dialogView, boundChannels);
 
 		// The parameters are the dialog's own channels and outlive a reload of its view; the bound
 		// channels of the opener are observed while the opener is displayed.

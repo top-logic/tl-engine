@@ -387,8 +387,7 @@ public class ModelResolver extends ManagedClass {
 
 		Maybe<? extends ModelName> result = getInstance().buildModelNameImpl(valueContext, model);
 		if (!result.hasValue()) {
-			throw ApplicationAssertions.fail(null,
-				"No model naming scheme available for '" + model + "'.");
+			throw new NoModelNameException(model);
 		}
 		return result.get();
 	}
@@ -528,6 +527,11 @@ public class ModelResolver extends ManagedClass {
 			ModelNamingScheme<Object, Object, ?> genericScheme) {
 		try {
 			return genericScheme.buildName(valueContext, model);
+		} catch (NoModelNameException ex) {
+			// The scheme requires the name of another object that has none.
+			Logger.debug("Model naming scheme '" + genericScheme + "' not applicable to object '" + model + "'.", ex,
+				ModelResolver.class);
+			return Maybe.none();
 		} catch (RuntimeException ex) {
 			/* Unable to use this ModelNamingScheme. This can happen, as not every NamingScheme can
 			 * be used in every situation. The caller will try the next one. */

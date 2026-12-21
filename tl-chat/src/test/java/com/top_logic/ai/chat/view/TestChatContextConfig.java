@@ -36,7 +36,7 @@ public class TestChatContextConfig extends TestCase {
 	 */
 	public void testTheDocumentedShapeParses() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'>"
+			+ " config:interface='" + ChatConversationElement.Config.class.getName() + "' input='chatSession'>"
 			+ "<context>"
 			+ "<inputs><input channel='project'/></inputs>"
 			+ "<fact name='Project' stable='true'><value>p -> f -> $p.label()</value></fact>"
@@ -76,7 +76,7 @@ public class TestChatContextConfig extends TestCase {
 	 */
 	public void testAFactIsStableByDefault() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'>"
+			+ " config:interface='" + ChatConversationElement.Config.class.getName() + "' input='chatSession'>"
 			+ "<context><fact name='Tenant'><value>\"ACME\"</value></fact></context>"
 			+ "</chat-conversation>";
 

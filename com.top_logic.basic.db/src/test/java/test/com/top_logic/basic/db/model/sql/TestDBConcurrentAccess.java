@@ -13,7 +13,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 
-import junit.framework.AssertionFailedError;
 import junit.framework.Test;
 
 import test.com.top_logic.basic.BasicTestCase;
@@ -33,7 +32,6 @@ import com.top_logic.basic.db.sql.SQLSelect;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.sql.DBType;
-import com.top_logic.basic.sql.MSSQLHelper;
 import com.top_logic.basic.sql.PooledConnection;
 
 /**
@@ -193,25 +191,7 @@ public class TestDBConcurrentAccess extends BasicTestCase {
 	 * access new rows in a foreign transaction.
 	 */
 	public void testConcurrentAccess() throws SQLException, InterruptedException {
-		try {
-			doTestAccess(true);
-			if (isMSSQL()) {
-				fail(
-					"Test should fail due to the known bug in ticket #3780: Concurrent access failed: Test execution did not terminate in time.");
-			}
-		} catch (AssertionFailedError exception) {
-			if (isMSSQL()) {
-				/* Expected due to the known bug in ticket #3780: Concurrent access failed: Test
-				 * execution did not terminate in time. */
-				return;
-			}
-
-			throw exception;
-		}
-	}
-	
-	private boolean isMSSQL() throws SQLException {
-		return pool.getSQLDialect() instanceof MSSQLHelper;
+		doTestAccess(true);
 	}
 
 	private void doTestAccess(final boolean concurrent) throws SQLException, InterruptedException {
@@ -240,7 +220,7 @@ public class TestDBConcurrentAccess extends BasicTestCase {
 				}
 			});
 			
-			result.check("Ticket #3780: Concurrent access failed.", 10000);
+			result.check("Reader must not wait for the writing transaction.", 10000);
 			
 			writeConnection.commit();
 		} finally {

@@ -76,7 +76,7 @@ public interface DropArguments extends ReactCommand {
 
 	/**
 	 * The ids of the dragged items in the {@link #getSource() source control}: the row ids of a
-	 * table, the node ids of a tree, the card keys of a board.
+	 * table, the node ids of a tree, the card keys of a data grid.
 	 *
 	 * @implNote Resolved through {@link DragSourceControl#dragObjects(List)}.
 	 */
@@ -101,7 +101,7 @@ public interface DropArguments extends ReactCommand {
 
 	/**
 	 * The id of the item of the receiving control the drop was made on - a row of a table, a node
-	 * of a tree, a card or a column of a board -, absent when it was made beside the items.
+	 * of a tree, a card or a column of a data grid -, absent when it was made beside the items.
 	 */
 	@Name(TARGET_KEY)
 	@Nullable

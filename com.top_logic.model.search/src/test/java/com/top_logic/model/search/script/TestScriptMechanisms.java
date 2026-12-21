@@ -44,6 +44,7 @@ import com.top_logic.basic.config.script.ScriptArgumentConversion;
 import com.top_logic.basic.config.script.ScriptArgumentConverter;
 import com.top_logic.basic.config.script.ScriptConversion;
 import com.top_logic.basic.config.script.ScriptHidden;
+import com.top_logic.basic.config.script.ScriptIntermediateResult;
 import com.top_logic.basic.config.script.ScriptWithoutSecurity;
 import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.basic.func.Function0;
@@ -123,6 +124,25 @@ public class TestScriptMechanisms extends AbstractSearchExpressionTest {
 	public interface ForcedSub extends Forced {
 		@Override
 		Object forced(Object probe);
+	}
+
+	/**
+	 * Interface with a method whose script computes an intermediate result.
+	 */
+	public interface Intermediate {
+		@ScriptIntermediateResult
+		Object step(Object probe);
+
+		Object normal(Object probe);
+	}
+
+	/**
+	 * Sub interface overriding the method computing an intermediate result without repeating the
+	 * annotation.
+	 */
+	public interface IntermediateSub extends Intermediate {
+		@Override
+		Object step(Object probe);
 	}
 
 	/**
@@ -265,6 +285,10 @@ public class TestScriptMechanisms extends AbstractSearchExpressionTest {
 
 		String FORCED_SUB = "forced-sub";
 
+		String INTERMEDIATE = "intermediate";
+
+		String INTERMEDIATE_SUB = "intermediate-sub";
+
 		String CONVERTED = "converted";
 
 		String WITH_FORMAT = "with-format";
@@ -297,6 +321,12 @@ public class TestScriptMechanisms extends AbstractSearchExpressionTest {
 
 		@Name(FORCED_SUB)
 		PolymorphicConfiguration<? extends ForcedSub> getForcedSub();
+
+		@Name(INTERMEDIATE)
+		PolymorphicConfiguration<? extends Intermediate> getIntermediate();
+
+		@Name(INTERMEDIATE_SUB)
+		PolymorphicConfiguration<? extends IntermediateSub> getIntermediateSub();
 
 		@Name(CONVERTED)
 		PolymorphicConfiguration<? extends ConvertedArguments> getConverted();
@@ -434,6 +464,35 @@ public class TestScriptMechanisms extends AbstractSearchExpressionTest {
 		assertTrue(forced.isWithoutSecurity());
 		assertTrue(ScriptImplementation.isWithoutSecurity(Forced.class, forced, false));
 		assertFalse(ScriptImplementation.isWithoutSecurity(Forced.class, methodProperty(Forced.class, "normal"), false));
+	}
+
+	/**
+	 * The script of a method annotated {@link ScriptIntermediateResult} is evaluated with access
+	 * checks, on behalf of the current user: only its result is not filtered (see
+	 * <code>TestTLScriptSecurity</code> for the result). The option of the configuration still
+	 * switches the access checks off.
+	 */
+	public void testIntermediateResultKeepsAccessChecks() throws Exception {
+		Intermediate secured = instance(
+			read("<uses><intermediate step=\"p -> $p(1)\" normal=\"p -> $p(1)\"/></uses>").getIntermediate());
+		assertEquals("user", secured.step(new SecurityProbe()));
+		assertEquals("user", secured.normal(new SecurityProbe()));
+
+		Intermediate unsecured = instance(read(
+			"<uses><intermediate without-security=\"true\" step=\"p -> $p(1)\" normal=\"p -> $p(1)\"/></uses>")
+				.getIntermediate());
+		assertEquals("system", unsecured.step(new SecurityProbe()));
+		assertEquals("system", unsecured.normal(new SecurityProbe()));
+
+		MethodProperty step = methodProperty(Intermediate.class, "step");
+		assertTrue(step.isIntermediateResult());
+		assertFalse(step.isWithoutSecurity());
+		assertFalse(methodProperty(Intermediate.class, "normal").isIntermediateResult());
+		assertTrue("The annotation holds for overriding declarations.",
+			methodProperty(IntermediateSub.class, "step").isIntermediateResult());
+		assertEquals("user", instance(
+			read("<uses><intermediate-sub step=\"p -> $p(1)\" normal=\"p -> $p(1)\"/></uses>").getIntermediateSub())
+				.step(new SecurityProbe()));
 	}
 
 	/**

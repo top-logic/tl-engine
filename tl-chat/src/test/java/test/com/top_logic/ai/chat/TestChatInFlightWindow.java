@@ -44,6 +44,8 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.RunRecording;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
@@ -214,6 +216,38 @@ public class TestChatInFlightWindow extends BasicTestCase {
 			body.contains("Ich pruefe das gerade"));
 		assertEquals("The snapshot must not have written it into the log.",
 			"Ich pruefe das gerade", _listener.bufferedText());
+	}
+
+	/** While the run waits for the approval, the restored transcript says so. */
+	public void testTheApprovalOfTheRunningTurnStillWaits() throws Exception {
+		String turns = turnsOf(_restored);
+
+		assertTrue("The approval the run is parked on must be restored: " + turns, turns.contains(_approvalId));
+		assertFalse("The run still waits for the answer: " + turns, turns.contains("INTERRUPTED"));
+	}
+
+	/**
+	 * An approval of a run that has ended waits for nobody: the transcript says it lapsed, so that no
+	 * window offers a card whose answer reaches no run.
+	 */
+	public void testAnApprovalOfARunThatEndedLapses() throws Exception {
+		TaskProgressTracker windowB = new TaskProgressTracker();
+		assertTrue(windowB.getSessionManager().switchSession(chatId(), nina));
+		String approvalId = UUID.randomUUID().toString();
+		// The window's copy of the conversation shows the approval as it was announced.
+		Turn copy = windowB.getSessionManager().getOrCreateConversationLog().startTurn();
+		copy.setUserParts(List.of(new Part.TextPart(
+			UUID.randomUUID().toString(), Instant.now(), "Bitte loesche den Beleg")));
+		copy.addAssistantPart(Part.ApprovalPart.pending(approvalId, Instant.now(), "call-2",
+			"deleteObject", "{\"id\":\"Invoice:2\"}", "Modifies shared application data.",
+			ToolMode.DATA_WRITE));
+		runEnded();
+
+		String turns = turnsOf(windowB);
+
+		assertTrue("The approval must still be shown: " + turns, turns.contains(approvalId));
+		assertTrue("Nobody waits for its answer any more: " + turns,
+			turns.contains("\"decision\":\"INTERRUPTED\""));
 	}
 
 	/** A run that has ended leaves the persisted transcript to answer, as it always did. */
@@ -443,6 +477,66 @@ public class TestChatInFlightWindow extends BasicTestCase {
 			chatId(), windowB.getActiveSessionId());
 	}
 
+	/**
+	 * A second tab shows the chat while the first one's run streams its answer into both. When the run
+	 * ends, the second tab reads the chat back - and must find the turn the run recorded, not its own
+	 * copy from before the run.
+	 */
+	public void testAWindowShowingTheChatReadsTheRunAnotherWindowRecorded() throws Exception {
+		AgentSession chat = (AgentSession) ChatHistoryService.createSession("Zwei Tabs", nina);
+		String chatId = chat.tHandle().getObjectName().toExternalForm();
+		ConversationLog runs = new ConversationLog();
+		recordRun(chat, runs, "Was war gestern?", "Gestern war Ruhe.");
+		HistoryUtils.updateSessionRevision();
+		TaskProgressTracker windowB = new TaskProgressTracker();
+		assertTrue(windowB.getSessionManager().switchSession(chatId, nina));
+
+		recordRun(chat, runs, "Und heute?", "Heute kamen zwei Belege.");
+		HistoryUtils.updateSessionRevision();
+		windowB.getSessionManager().markChangedElsewhere(chatId);
+
+		String turns = ChatTranscripts.sessionDetail(windowB, nina, chatId).getTurnsJson();
+		assertTrue("The run of the other window must be shown: " + turns, turns.contains("Heute kamen zwei Belege."));
+		assertTrue("The window still shows the chat.", chatId.equals(windowB.getActiveSessionId()));
+	}
+
+	/**
+	 * The window whose own run works keeps the copy of the chat that run writes into, even when the
+	 * copy is marked as changed elsewhere; the mark waits for a read after the run.
+	 */
+	public void testTheWindowOfTheRunningRunKeepsItsCopyOfTheChat() throws Exception {
+		ConversationLog copy = _windowA.getSessionManager().getOrCreateConversationLog();
+		_windowA.getSessionManager().markChangedElsewhere(chatId());
+
+		ChatTranscripts.sessionDetail(_windowA, nina, chatId());
+
+		assertSame("The copy the run writes into is not replaced while the run works.",
+			copy, _windowA.getSessionManager().getOrCreateConversationLog());
+
+		_run.completeSuccessfully();
+		ChatTranscripts.sessionDetail(_windowA, nina, chatId());
+
+		assertNotSame("After the run the copy marked as changed elsewhere is read afresh.",
+			copy, _windowA.getSessionManager().getOrCreateConversationLog());
+	}
+
+	/** Records one finished run of the given chat, as a run of another window leaves it behind. */
+	private static void recordRun(AgentSession chat, ConversationLog log, String question, String answer) {
+		Turn turn = log.startTurn();
+		turn.setUserParts(List.of(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), question)));
+		RunRecording recording = RunRecording.open("TL_SingleAgent", chat, null, null, log, null);
+		String runId = UUID.randomUUID().toString();
+		Instant now = Instant.now();
+		TokenUsage usage = new TokenUsage(100, 20, 0, 0, 0);
+		recording.onEvent(new AgentEvent.RunStarted(runId, 0, now, "claude-opus-5-5"));
+		recording.onEvent(new AgentEvent.TurnStarted(runId, 1, now));
+		recording.onEvent(new AgentEvent.TextDelta(runId, 1, now, answer));
+		recording.onEvent(new AgentEvent.TurnCompleted(runId, 1, now, usage, List.of()));
+		recording.onEvent(new AgentEvent.RunCompleted(runId, 1, now, StopReason.COMPLETE, usage,
+			new Money(0.002, Money.USD)));
+		recording.finish(answer);
+	}
+
 	/** Passes an event through the run's listeners in the order {@code ChatProcessor} chains them. */
 	private void stream(AgentEvent event) {
 		_listener.onEvent(event);
@@ -495,6 +589,14 @@ public class TestChatInFlightWindow extends BasicTestCase {
 		ChatSessionDetailResponse detail = ChatTranscripts.sessionDetail(_restored, nina, chatId());
 		assertNotNull("Nina's chat must be found.", detail);
 		return DtoMapper.toJson(detail);
+	}
+
+	/** The turns the given window reads when Nina opens the chat there, as JSON. */
+	private String turnsOf(TaskProgressTracker window) throws Exception {
+		assertTrue(window.getSessionManager().switchSession(chatId(), nina));
+		ChatSessionDetailResponse detail = ChatTranscripts.sessionDetail(window, nina, chatId());
+		assertNotNull("Nina's chat must be found.", detail);
+		return detail.getTurnsJson();
 	}
 
 	/**

@@ -36,6 +36,8 @@ import com.top_logic.ai.core.provider.I18NConstants;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ToolChoice;
+import com.top_logic.ai.core.provider.ToolLoading;
+import com.top_logic.ai.core.provider.anthropic.ToolLoadingConfig;
 
 /**
  * {@link LLMProviderConfig} for models on Google Vertex AI, reached directly or through a gateway.
@@ -114,9 +116,12 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		Config.ANTHROPIC_VERSION,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
+		ToolLoadingConfig.TOOL_LOADING,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
-	public interface Config extends LLMProviderConfig.Config {
+	public interface Config extends LLMProviderConfig.Config, ToolLoadingConfig {
 
 		/** Configuration property name for {@link #getProject()}. */
 		String PROJECT = "project";
@@ -358,9 +363,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		return value == null || value.isBlank();
 	}
 
-	/**
-	 * The configuration of this provider.
-	 */
+	@Override
 	public Config getConfig() {
 		return _config;
 	}
@@ -376,7 +379,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public LLMProvider newProvider() {
 		// All configured models are of the only supported publisher, see publishers(Config).
 		return new VertexAnthropicProvider(_config.getName(), _credentials, _tls, baseUrl(),
 			modelsPath(PUBLISHER_ANTHROPIC), _config.getAnthropicVersion(), toolChoices(),
@@ -411,6 +414,15 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	@Override
 	public String getCatalogProviderId() {
 		return _config.getCatalogProviderId();
+	}
+
+	/**
+	 * The {@link ToolLoadingConfig#getToolLoading() configured} way, by default the one that fits the
+	 * model.
+	 */
+	@Override
+	public ToolLoading getToolLoading(String model) {
+		return ToolLoadingConfig.toolLoading(_config, model);
 	}
 
 	/**

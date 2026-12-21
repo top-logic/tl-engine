@@ -19,6 +19,7 @@ import com.top_logic.html.template.TagTemplate;
 import com.top_logic.html.template.VariableTemplate;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.basic.TemplateVariable;
 import com.top_logic.layout.form.CollapsedListener;
 import com.top_logic.layout.form.Collapsible;
@@ -28,8 +29,8 @@ import com.top_logic.layout.form.MemberChangedListener;
 import com.top_logic.layout.form.RemovedListener;
 import com.top_logic.layout.form.control.AbstractFormMemberControl;
 import com.top_logic.layout.form.template.ControlProvider;
-import com.top_logic.layout.form.template.model.Templates;
 import com.top_logic.mig.html.HTMLConstants;
+import com.top_logic.mig.html.HTMLUtil;
 import com.top_logic.mig.html.layout.VisibilityListener;
 
 /**
@@ -51,6 +52,11 @@ public class TemplateControl extends AbstractFormMemberControl implements Collap
 		new CssTagAttributeTemplate(0, 0, HTMLConstants.CLASS_ATTR, CSS_CLASS_EXPR);
 
 	private final HTMLTemplateFragment _template;
+
+	/**
+	 * The CSS classes the template defines for its top-level tag, <code>null</code> for none.
+	 */
+	private final HTMLTemplateFragment _templateClasses;
 
 	private List<FormMember> _parts = null;
 
@@ -77,6 +83,18 @@ public class TemplateControl extends AbstractFormMemberControl implements Collap
 		super(model, COMMANDS);
 		_controlProvider = controlProvider;
 		_template = ensureTechnicalAttributes(template);
+		_templateClasses = topLevelClasses(template);
+	}
+
+	private static HTMLTemplateFragment topLevelClasses(HTMLTemplateFragment template) {
+		if (template instanceof TagTemplate tag) {
+			for (TagAttributeTemplate attr : tag.getStart().getAttributes()) {
+				if (HTMLConstants.CLASS_ATTR.equals(attr.getName())) {
+					return attr.getContent();
+				}
+			}
+		}
+		return null;
 	}
 
 	private static HTMLTemplateFragment ensureTechnicalAttributes(HTMLTemplateFragment template) {
@@ -88,25 +106,19 @@ public class TemplateControl extends AbstractFormMemberControl implements Collap
 		StartTagTemplate customStart = tag.getStart();
 		StartTagTemplate syntheticsStart = customStart.copy();
 		syntheticsStart.addAttribute(ID_EXPR_ATTR);
-		boolean hasClassAttr = false;
 		for (TagAttributeTemplate attr : customStart.getAttributes()) {
 			switch (attr.getName()) {
 				case HTMLConstants.ID_ATTR:
 					// Added explicitly above.
 					break;
 				case HTMLConstants.CLASS_ATTR:
-					hasClassAttr = true;
-					syntheticsStart.addAttribute(
-						new CssTagAttributeTemplate(attr.getLine(), attr.getColumn(), HTMLConstants.CLASS_ATTR,
-							Templates.fragment(CSS_CLASS_EXPR, attr.getContent())));
+					// Part of the control classes, see writeControlClassesContent().
 					break;
 				default:
 					syntheticsStart.addAttribute(attr);
 			}
 		}
-		if (!hasClassAttr) {
-			syntheticsStart.addAttribute(CSS_CLASS_EXPR_ATTR);
-		}
+		syntheticsStart.addAttribute(CSS_CLASS_EXPR_ATTR);
 
 		return new TagTemplate(syntheticsStart, tag.getContent());
 	}
@@ -142,6 +154,26 @@ public class TemplateControl extends AbstractFormMemberControl implements Collap
 	@Override
 	protected void internalWrite(DisplayContext context, TagWriter out) throws IOException {
 		this.writeTopLevelTag(context, out);
+	}
+
+	/**
+	 * Writes the classes of the template in addition to the classes of the control, so that an update
+	 * of the classes keeps the classes of the template.
+	 */
+	@Override
+	protected void writeControlClassesContent(Appendable out) throws IOException {
+		super.writeControlClassesContent(out);
+		if (_templateClasses == null) {
+			return;
+		}
+		DisplayContext context = DefaultDisplayContext.getDisplayContext();
+		if (out instanceof TagWriter writer) {
+			_templateClasses.write(context, writer, this);
+		} else {
+			TagWriter buffer = new TagWriter();
+			_templateClasses.write(context, buffer, this);
+			HTMLUtil.appendCSSClass(out, buffer.toString());
+		}
 	}
 
 	void writeTopLevelTag(DisplayContext context, TagWriter out) throws IOException {

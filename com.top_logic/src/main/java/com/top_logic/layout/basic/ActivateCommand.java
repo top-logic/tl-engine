@@ -61,18 +61,10 @@ public class ActivateCommand extends ControlCommand {
 		ButtonControl theButtonControl = (ButtonControl) control;
 		CommandModel commandModel = theButtonControl.getModel();
 		if (theButtonControl.isDisabled() || !theButtonControl.isVisible()) {
-			HandlerResult result = new HandlerResult();
-			result.addErrorMessage(NOT_EXECUTABLE_ERROR_KEY);
-			ResKey reason = commandModel.getNotExecutableReasonKey();
-			String errorMsg;
-			if (reason != null) {
-				result.addErrorMessage(reason);
-				errorMsg = "CommandModel not executable: " + commandModel;
-			} else {
-				errorMsg = "CommandModel not executable (without reason key): " + commandModel;
-			}
-			Logger.error(errorMsg, new Exception(), ActivateCommand.class);
-			return result;
+			Logger.error("CommandModel not executable"
+				+ (commandModel.getNotExecutableReasonKey() == null ? " (without reason key)" : "") + ": "
+				+ commandModel, new Exception(), ActivateCommand.class);
+			return notExecutable(commandModel);
 		}
 
 		// install executing control into the context
@@ -96,6 +88,22 @@ public class ActivateCommand extends ControlCommand {
 		ContextDescription description = new CustomContextDescription(
 			com.top_logic.util.error.I18NConstants.COMMAND_FAILED_TITLE__COMMAND.fill(commandModel.getLabel()), null);
 		result.init(description);
+		return result;
+	}
+
+	/**
+	 * The result of activating a button whose command is not executable.
+	 * 
+	 * @param commandModel
+	 *        The model of the button.
+	 */
+	public static HandlerResult notExecutable(CommandModel commandModel) {
+		HandlerResult result = new HandlerResult();
+		result.addErrorMessage(NOT_EXECUTABLE_ERROR_KEY);
+		ResKey reason = commandModel.getNotExecutableReasonKey();
+		if (reason != null) {
+			result.addErrorMessage(reason);
+		}
 		return result;
 	}
 

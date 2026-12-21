@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestDynamicBinaryStorage">
+			<types>
+				<class name="Node">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<attributes>
+						<property name="plain"
+							type="tl.core:Binary"
+						/>
+						<property name="annotated"
+							type="tl.core:Binary"
+						>
+							<annotations>
+								<binary-storage
+									store="other"
+									threshold="100"
+								/>
+							</annotations>
+						</property>
+						<property name="storeOnly"
+							type="tl.core:Binary"
+						>
+							<annotations>
+								<binary-storage store="other"/>
+							</annotations>
+						</property>
+						<property name="inline"
+							type="tl.core:Binary"
+						>
+							<annotations>
+								<binary-storage
+									kind="binary-inline"
+									store="other"
+									threshold="100"
+								/>
+							</annotations>
+						</property>
+						<property name="ref"
+							type="tl.core:Binary"
+						>
+							<annotations>
+								<binary-storage
+									kind="binary-ref"
+									store="other"
+								/>
+							</annotations>
+						</property>
+						<property name="refFiles"
+							multiple="true"
+							ordered="true"
+							type="tl.core:Binary"
+						>
+							<annotations>
+								<binary-storage
+									kind="binary-ref"
+									store="other"
+								/>
+							</annotations>
+						</property>
+						<property name="inlineFiles"
+							multiple="true"
+							ordered="true"
+							type="tl.core:Binary"
+						>
+							<annotations>
+								<binary-storage kind="binary-inline"/>
+							</annotations>
+						</property>
+						<property name="plainFiles"
+							multiple="true"
+							ordered="true"
+							type="tl.core:Binary"
+						/>
+					</attributes>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

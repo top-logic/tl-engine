@@ -48,6 +48,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.json.JsonConfigurationReader;
 import com.top_logic.basic.config.json.JsonConfigurationWriter;
+import com.top_logic.basic.config.script.MethodReference;
 import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.config.script.ScriptImplementationProvider;
 import com.top_logic.basic.config.script.ScriptImplementations;
@@ -524,7 +525,7 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		assertScript("x -> 42", a.getFun());
 	}
 
-	public void testNoScriptImplementation() {
+	public void testNoScriptImplementation() throws ConfigurationException {
 		assertFalse(ScriptImplementations.isScriptImplementable(JavaOnly.class));
 		assertFalse("The exclusion holds for sub interfaces.",
 			ScriptImplementations.isScriptImplementable(JavaOnlySub.class));
@@ -534,7 +535,12 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		for (String name : new String[] { B.JAVA_ONLY, B.JAVA_ONLY_SUB, B.JAVA_ONLY_LIST, B.JAVA_ONLY_INSTANCE }) {
 			PropertyDescriptor property = getProperty(B.class, name);
 			assertFalse(name, ScriptImplementations.acceptsScript(property));
-			assertNull("No text form: " + name, property.getValueProvider());
+			assertTrue("A static method is a Java implementation: " + name,
+				ScriptImplementations.acceptsMethodReference(property));
+			if (property.getValueProvider() != null) {
+				assertFalse("No text form of a script: " + name,
+					property.getValueProvider().isLegalValue(new StubProvider().parse(property, "x -> 42")));
+			}
 			try {
 				assertNull("No script to edit: " + name, ScriptImplementations.createScriptConfig(property));
 			} catch (ConfigurationException ex) {
@@ -546,7 +552,7 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 	}
 
 	public void testNoScriptImplementationRejectsScriptAttribute() {
-		Pattern error = Pattern.compile("Property 'java-only' accepts no script, only an implementation class: "
+		Pattern error = Pattern.compile("Property 'java-only' accepts no script, only an implementation class or a static method: "
 			+ "the interface '" + Pattern.quote(JavaOnly.class.getName()) + "' cannot be implemented by a script");
 		assertIllegalXml("Script in attribute form.", "<B java-only='x -> 42'/>", error, B.class);
 		assertIllegalXml("Script as element text.", "<B><java-only>x -> 42</java-only></B>", error, B.class);
@@ -560,7 +566,7 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 	}
 
 	public void testNoScriptImplementationOfSubInterface() {
-		Pattern error = Pattern.compile("accepts no script, only an implementation class: the interface '"
+		Pattern error = Pattern.compile("accepts no script, only an implementation class or a static method: the interface '"
 			+ Pattern.quote(JavaOnlySub.class.getName()) + "' cannot be implemented by a script \\(it extends '"
 			+ Pattern.quote(JavaOnly.class.getName()) + "'\\)");
 		assertIllegalXml("Script for a sub interface.", "<B java-only-sub='x -> 42'/>", error, B.class);
@@ -575,7 +581,7 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 	public void testNoScriptImplementationOfProperty() throws ConfigurationException {
 		PropertyDescriptor property = getProperty(B.class, B.EXCLUDED_PROPERTY);
 		assertFalse(ScriptImplementations.acceptsScript(property));
-		assertNull(property.getValueProvider());
+		assertTrue(ScriptImplementations.acceptsMethodReference(property));
 		assertNull(ScriptImplementations.createScriptConfig(property));
 		assertTrue(ScriptImplementations.isScriptImplementable(Fun.class));
 		assertTrue(ScriptImplementations.acceptsScript(getProperty(B.class, "fun")));
@@ -584,7 +590,7 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		assertEquals(JavaFun.class, java.getExcludedProperty().getImplementationClass());
 
 		Pattern error =
-			Pattern.compile("Property 'excluded-property' accepts no script, only an implementation class(?!:)");
+			Pattern.compile("Property 'excluded-property' accepts no script, only an implementation class or a static method(?!:)");
 		assertIllegalXml("Script in attribute form.", "<B excluded-property='x -> 42'/>", error, B.class);
 		assertIllegalXml("Script in element form.", "<B><excluded-property text='x -> 42'/></B>", error, B.class);
 	}
@@ -629,6 +635,48 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		assertScript("z -> 7", a.getKnown());
 		assertTrue("Script config must be an instance of the property type.",
 			a.getKnown() instanceof StubScript.FunScript);
+	}
+
+	/**
+	 * Method referenced in {@link #testMethodReferenceBesideScripts()}.
+	 */
+	public static Object echo(Object arg) {
+		return "echo:" + arg;
+	}
+
+	/**
+	 * A reference to a static method is neither a class name nor a script, and it is accepted by a
+	 * property that accepts no script.
+	 */
+	public void testMethodReferenceBesideScripts() throws Exception {
+		String reference = TestScriptImplementation.class.getName() + "#echo";
+		A a = read("<A fun='" + reference + "' instance='" + reference + "'>"
+			+ "<funs><fun method='" + reference + "'/><fun text='x -> 42'/></funs>"
+			+ "</A>");
+		assertTrue(ScriptImplementations.acceptsMethodReference(getProperty(A.class, A.FUN)));
+		assertFalse("The script configuration is of a specific type.",
+			ScriptImplementations.acceptsMethodReference(getProperty(A.class, "known")));
+		assertTrue(a.getFun() instanceof MethodReference.Config<?>);
+		assertEquals("echo:x", ((Fun) getInstance(a.getFun())).call("x"));
+		assertEquals("echo:x", a.getInstance().call("x"));
+		assertTrue(a.getFuns().get(0) instanceof MethodReference.Config<?>);
+		assertScript("x -> 42", a.getFuns().get(1));
+
+		String xml = toXML(a);
+		assertTrue(xml, xml.contains("fun=\"" + reference + "\""));
+		assertTrue(xml, xml.contains("<fun method=\"" + reference + "\""));
+		assertEquals(a, fromXML(xml));
+
+		B b = read(createDescriptorMap(B.class), "<B java-only='" + reference + "' excluded-property='" + reference
+			+ "'><java-only-list><entry method='" + reference + "'/></java-only-list></B>");
+		for (String name : new String[] { B.JAVA_ONLY, B.EXCLUDED_PROPERTY, B.JAVA_ONLY_LIST }) {
+			PropertyDescriptor property = getProperty(B.class, name);
+			assertFalse(name, ScriptImplementations.acceptsScript(property));
+			assertTrue(name, ScriptImplementations.acceptsMethodReference(property));
+		}
+		assertEquals("echo:x", ((JavaOnly) getInstance(b.getJavaOnly())).call("x"));
+		assertEquals("echo:x", ((Fun) getInstance(b.getExcludedProperty())).call("x"));
+		assertEquals("echo:x", ((JavaOnly) getInstance(b.getJavaOnlyList().get(0))).call("x"));
 	}
 
 	public void testScriptVariableIsNoClassName() throws ConfigurationException {
@@ -788,7 +836,7 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 			assertNull(ScriptImplementations.getProvider());
 			PropertyDescriptor property = getProperty(WithoutProvider.class, "fun");
 			assertFalse(ScriptImplementations.acceptsScript(property));
-			assertNull(property.getValueProvider());
+			assertTrue("A static method needs no provider.", ScriptImplementations.acceptsMethodReference(property));
 			assertIllegalXml("Script text without provider.", "<WithoutProvider fun='x -> 42'/>",
 				Pattern.compile("x -> 42"), WithoutProvider.class);
 		} finally {

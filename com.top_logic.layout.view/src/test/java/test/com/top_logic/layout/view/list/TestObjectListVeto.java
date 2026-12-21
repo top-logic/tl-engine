@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.list;
 
+import java.util.ArrayList;
+import com.top_logic.layout.view.channel.InputRef;
 import java.util.List;
 
 import junit.framework.Test;
@@ -170,7 +172,7 @@ public class TestObjectListVeto extends BasicTestCase {
 	 */
 	public void testReadOnlyListAsksNothing() {
 		List<ViewChannel> inputs = List.of(_container);
-		ObjectListScope scope = new ObjectListScope(inputs, null, null);
+		ObjectListScope scope = new ObjectListScope(refs(inputs), inputs, null, null);
 		new ObjectListItems(_context.withScope(ObjectListScope.class, scope), scope, Layout.LIST, gridOptions(),
 			inputs, List.of(), List.of(), ELEMENT_CHANNEL, NEW_ELEMENT_CHANNEL, null, null);
 
@@ -211,7 +213,7 @@ public class TestObjectListVeto extends BasicTestCase {
 	 * </p>
 	 */
 	private ObjectListItems list(DraftForm form, List<ViewChannel> inputs) {
-		ObjectListScope scope = new ObjectListScope(inputs, null, null);
+		ObjectListScope scope = new ObjectListScope(refs(inputs), inputs, null, null);
 		ObjectListItems items =
 			new ObjectListItems(_context.withScope(ObjectListScope.class, scope), scope, Layout.LIST, gridOptions(),
 				inputs, List.of(), List.of(form), ELEMENT_CHANNEL, NEW_ELEMENT_CHANNEL, _commentType, null);
@@ -303,6 +305,15 @@ public class TestObjectListVeto extends BasicTestCase {
 		test = ServiceTestSetup.createSetup(test, CompatibilityService.Module.INSTANCE,
 			AttributeSettings.Module.INSTANCE);
 		return TLTestSetup.createTLTestSetup(test);
+	}
+
+	/** References naming the given channels, in their order. */
+	private static List<InputRef> refs(List<ViewChannel> inputs) {
+		List<InputRef> result = new ArrayList<>();
+		for (int n = 0; n < inputs.size(); n++) {
+			result.add(new InputRef(new ChannelRef("input" + n)));
+		}
+		return result;
 	}
 
 }

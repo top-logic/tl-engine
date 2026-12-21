@@ -38,9 +38,14 @@ import com.top_logic.layout.view.designer.FileDesignSource;
 import com.top_logic.layout.view.designer.ViewLinkDesignTreeNode;
 import com.top_logic.layout.view.designer.VirtualDesignTreeNode;
 import com.top_logic.layout.view.element.ButtonElement;
+import com.top_logic.layout.view.element.CompositionTableElement;
+import com.top_logic.layout.view.form.TLAttributeView;
+import com.top_logic.layout.view.table.AttributeColumn;
+import com.top_logic.layout.view.table.ColumnsConfig;
 import com.top_logic.layout.view.tiles.FrameRouteConfig;
 import com.top_logic.layout.view.tiles.NavigatePushCommand;
 import com.top_logic.layout.view.tiles.TileStackElement;
+import com.top_logic.model.annotate.AnnotatedConfig;
 
 /**
  * Tests that {@link DesignTreeBuilder} shows the views a configuration refers to through its
@@ -175,6 +180,91 @@ public class TestDesignTreeViewRefs extends TestCase {
 		DesignTreeNode dialog = linkTo(root, "d-dialog.view.xml");
 		assertTrue("The dialog is shown below the action opening it.",
 			configOf(dialog.getParent()) instanceof OpenDialogAction.Config);
+	}
+
+	/**
+	 * The view an <code>&lt;attribute-view&gt;</code> among the annotations of a table column names is a
+	 * link below that annotation, which is an element of the column.
+	 */
+	public void testAttributeViewOfColumnIsLink() throws Exception {
+		view("f-root.view.xml",
+			"<composition-table attribute='parts'><columns>"
+				+ "<column attribute='name'><annotations><attribute-view view='f-cell.view.xml'/></annotations></column>"
+				+ "</columns></composition-table>");
+		view("f-cell.view.xml", "<panel title='Cell'/>");
+
+		DesignTreeNode root = build("f-root.view.xml");
+
+		DesignTreeNode cellView = linkTo(root, "f-cell.view.xml");
+		DesignTreeNode annotation = cellView.getParent();
+		assertTrue("The view is shown below the annotation naming it.",
+			configOf(annotation) instanceof TLAttributeView);
+		DesignTreeNode column = annotation.getParent();
+		assertTrue("The annotation is shown below its column.", configOf(column) instanceof AttributeColumn.Config);
+		assertEquals("The annotations are the elements of the column.", AnnotatedConfig.ANNOTATIONS,
+			column.getChildContainer().getProperty().getPropertyName());
+		assertSame(annotation, single(root, node -> configOf(node) instanceof TLAttributeView));
+		assertTrue("Further annotations can be added to the column.", AddChildCommand.canExecute(column));
+		assertOnlyFile(root, "f-root.view.xml");
+
+		assertColumnsOfTable(root, column);
+	}
+
+	/**
+	 * The columns of a table are its children, or the children of the group of its columns: the
+	 * configuration only holding the list of the columns gets no node of its own, and the list is
+	 * the child container the columns are edited in.
+	 */
+	private static void assertColumnsOfTable(DesignTreeNode root, DesignTreeNode column) {
+		assertEquals("The configuration holding the columns gets no node.", List.of(),
+			all(root, node -> configOf(node) instanceof ColumnsConfig));
+		DesignTreeNode holder = column.getParent();
+		assertEquals("The columns are edited in the list of the columns.", ColumnsConfig.COLUMNS,
+			holder.getChildContainer().getProperty().getPropertyName());
+		assertTrue(holder.getChildContainer().getOwner() instanceof ColumnsConfig);
+		DesignTreeNode table = holder instanceof VirtualDesignTreeNode ? holder.getParent() : holder;
+		assertTrue("The columns belong to the table: " + table,
+			configOf(table) instanceof CompositionTableElement.Config);
+		assertTrue("A column can be added.", AddChildCommand.canExecute(holder));
+	}
+
+	/**
+	 * A table without declared columns shows the place of its columns as for declared ones: a
+	 * column is added there in one step, which creates the configuration holding the columns. No
+	 * choice of that configuration is offered.
+	 */
+	public void testColumnCanBeAddedToTableWithoutColumns() throws Exception {
+		view("k-root.view.xml", "<composition-table attribute='parts'/>");
+
+		DesignTreeNode root = build("k-root.view.xml");
+
+		DesignTreeNode table = single(root, node -> configOf(node) instanceof CompositionTableElement.Config);
+		CompositionTableElement.Config tableConfig = (CompositionTableElement.Config) configOf(table);
+		assertNull("No columns are declared.", tableConfig.getColumns());
+		DesignTreeNode holder = table.getChildContainer() != null ? table
+			: group(table, CompositionTableElement.Config.COLUMNS);
+		assertEquals("The columns are edited in the list of the columns.", ColumnsConfig.COLUMNS,
+			holder.getChildContainer().getProperty().getPropertyName());
+		assertFalse("The configuration holding the columns is not offered as an element.",
+			holder.getChildContainer().allowedTypes().options().contains(ColumnsConfig.class));
+
+		DesignTreeNode column = AddChildCommand.execute(holder, option(holder, AttributeColumn.class));
+
+		assertTrue("A column is added.", configOf(column) instanceof AttributeColumn.Config);
+		assertNotNull("The configuration holding the columns is created.", tableConfig.getColumns());
+		assertSame(ColumnsConfig.class, tableConfig.getColumns().descriptor().getConfigurationInterface());
+		assertEquals(List.of(configOf(column)), tableConfig.getColumns().getColumns());
+	}
+
+	/**
+	 * The option of the child container of the given node creating the given type: a configuration
+	 * interface, or the implementation of a polymorphic configuration.
+	 */
+	private static Object option(DesignTreeNode node, Class<?> type) {
+		Object result = node.getChildContainer().allowedTypes().options().stream()
+			.filter(option -> option == type || implementationOf(option) == type).findFirst().orElse(null);
+		assertNotNull("Offered: " + type, result);
+		return result;
 	}
 
 	/**

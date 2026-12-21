@@ -456,7 +456,7 @@ public class TestPageCommandTool extends BasicTestCase {
 		_conversation = new ChatConversationControl(view, (ChatConversationElement.Config) TypedConfiguration.parse(
 			CharacterContents.newContent(
 				"<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-					+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'>"
+					+ " config:interface='" + ChatConversationElement.Config.class.getName() + "' " + ChatCommandDriver.ownInput(view) + ">"
 					+ "<agent-commands>"
 					+ "<agent-command name='" + OPEN + "' description='" + OPEN_DESCRIPTION + "'>"
 					+ "<open-dialog dialog-view='" + DIALOG + "'/>"

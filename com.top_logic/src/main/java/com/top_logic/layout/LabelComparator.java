@@ -129,6 +129,22 @@ public class LabelComparator implements Comparator<Object> {
 	}
 
 	/**
+	 * A comparator establishing the same order from the labels the objects have now.
+	 *
+	 * <p>
+	 * To be called before each sort by a display that keeps its order for a long time: a
+	 * {@link #newCachingInstance(LabelProvider) caching} comparator may still compare the labels the
+	 * objects had in an earlier sort. Within the sort, the labels are cached as by this comparator.
+	 * </p>
+	 */
+	public LabelComparator withCurrentLabels() {
+		if (_labelProvider instanceof CachedLabelProvider cached) {
+			return new LabelComparator(CachedLabelProvider.newInstance(cached.getUncached()), _collator);
+		}
+		return this;
+	}
+
+	/**
 	 * Compares objects via their labels
 	 * 
 	 * @see java.util.Comparator#compare(java.lang.Object, java.lang.Object)

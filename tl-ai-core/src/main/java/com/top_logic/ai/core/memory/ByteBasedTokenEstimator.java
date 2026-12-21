@@ -18,6 +18,7 @@ import com.top_logic.ai.core.message.SystemMessage;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
@@ -51,11 +52,12 @@ public class ByteBasedTokenEstimator implements TokenEstimator {
 	 * </p>
 	 *
 	 * <p>
-	 * The page count is not available here, nor anywhere on the path that builds the part - it costs a
-	 * parse of the document, and a PDF-parsing dependency is not worth taking on for an estimate. So
+	 * The estimate does not parse the document to count its pages: a parse costs far more than an
+	 * estimate is worth, and the provider's reported usage corrects the estimate after each response
+	 * ({@link ConversationMemory#updateTokenBaseline(com.top_logic.ai.core.message.TokenUsage)}). So
 	 * this is a flat per-document figure of roughly two to three pages, the size of the documents that
 	 * actually get looked at. It understates a long manual; that error is bounded and in the same
-	 * order as the estimator's other heuristics, unlike the one it replaces.
+	 * order as the estimator's other heuristics.
 	 * </p>
 	 */
 	static final int PDF_TOKENS = 5000;
@@ -100,10 +102,13 @@ public class ByteBasedTokenEstimator implements TokenEstimator {
 		for (ContentPart part : parts) {
 			int partTokens;
 			if (part instanceof TextContent t) partTokens = estimateText(t.text());
-			else if (part instanceof ThinkingContent t) partTokens = estimateText(t.text());
+			else if (part instanceof ThinkingContent t) partTokens =
+				estimateText(t.redacted() ? t.continuityToken() : t.text());
 			else if (part instanceof ImageContent) partTokens = IMAGE_TOKENS;
 			else if (part instanceof ToolCall tc) partTokens = estimateText(tc.name()) + estimateJson(tc.arguments());
 			else if (part instanceof PdfContent) partTokens = PDF_TOKENS;
+			// The definition of the tool counts among the tools, not among the messages.
+			else if (part instanceof ToolReferenceContent r) partTokens = estimateText(r.toolName());
 			else throw new IllegalArgumentException("Unknown content part type: " + part.getClass());
 			total += partTokens;
 		}

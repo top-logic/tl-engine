@@ -19,9 +19,12 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ColumnExport;
@@ -35,7 +38,6 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
@@ -231,9 +233,9 @@ public class TestDynamicColumns extends TestCase {
 	public void testUnsortableColumnsWithAComparatorAreReported() {
 		DynamicColumns.Config config = TypedConfiguration.newConfigItem(DynamicColumns.Config.class);
 		set(config, DynamicColumns.Config.NAME, "milestones");
-		set(config, DynamicColumns.Config.COLUMNS, TypedConfiguration.newConfigItem(Expr.Null.class));
+		set(config, DynamicColumns.Config.COLUMNS, script(config, DynamicColumns.Config.COLUMNS, "null"));
 		set(config, DynamicColumns.Config.SORTABLE, false);
-		set(config, DynamicColumns.Config.COMPARATOR, TypedConfiguration.newConfigItem(Expr.Null.class));
+		set(config, DynamicColumns.Config.COMPARATOR, script(config, DynamicColumns.Config.COMPARATOR, "null"));
 
 		BufferingProtocol log = new BufferingProtocol();
 		new DefaultInstantiationContext(log).getInstance(config);
@@ -256,7 +258,7 @@ public class TestDynamicColumns extends TestCase {
 
 		DynamicColumns.Config config = TypedConfiguration.newConfigItem(DynamicColumns.Config.class);
 		set(config, DynamicColumns.Config.NAME, "milestones");
-		set(config, DynamicColumns.Config.COLUMNS, TypedConfiguration.newConfigItem(Expr.Null.class));
+		set(config, DynamicColumns.Config.COLUMNS, script(config, DynamicColumns.Config.COLUMNS, "null"));
 		set(config, DynamicColumns.Config.FILTER, filterConfig);
 		BufferingProtocol log = new BufferingProtocol();
 		DynamicColumns declaration = new DefaultInstantiationContext(log).getInstance(config);
@@ -285,6 +287,15 @@ public class TestDynamicColumns extends TestCase {
 		String kind = state instanceof TextFilterState ? ColumnFilter.KIND_TEXT : null;
 		Predicate<V> predicate = column.filter(kind).get().predicate(state);
 		return Arrays.stream(rows).filter(row -> predicate.test(column.value(row))).toList();
+	}
+
+	/** The function of the given property that the given script implements. */
+	private static PolymorphicConfiguration<?> script(ConfigurationItem config, String property, String source) {
+		try {
+			return ScriptImplementations.getProvider().parse(config.descriptor().getProperty(property), source);
+		} catch (ConfigurationException ex) {
+			throw new AssertionError(ex);
+		}
 	}
 
 	private static void set(ConfigurationItem config, String property, Object value) {

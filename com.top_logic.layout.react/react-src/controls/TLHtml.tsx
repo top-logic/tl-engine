@@ -62,7 +62,9 @@ const I18N_KEYS = {
  *
  * A document is not inserted into the page at all and does not travel with the state: the frame
  * fetches it from the control's data endpoint and keeps it isolated - it brings its own styles, takes none of the page's, and its
- * sandbox runs no script in it, which is why a document reaches the browser unchecked. The sandbox
+ * sandbox runs no script in it, which is why a document reaches the browser unchecked. The data
+ * endpoint serves it with a Content-Security-Policy that lets it load nothing from another origin
+ * (ReactServlet.DOCUMENT_POLICY), so its images and fonts cannot carry data out. The sandbox
  * keeps the frame same-origin so the page can hand it to the print dialog, which is also where the
  * browser offers saving the document as a PDF file.
  *

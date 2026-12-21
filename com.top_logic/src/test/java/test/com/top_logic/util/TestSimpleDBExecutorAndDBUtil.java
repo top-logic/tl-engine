@@ -337,120 +337,120 @@ public class TestSimpleDBExecutorAndDBUtil extends BasicTestCase {
 
 			String testIDColumnRef = sqlDialect.columnRef("TEST_ID");
 
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST11'"));
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST12'"));
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST13'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST11'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST12'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST13'"));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM "
-				+ testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef
+				+ testDBUtiltableRef + " WHERE " + testIDColumnRef
 				+ " = 'TEST11'", null));
 			assertTrue(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM " + testDBUtiltableRef
-				+ " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST12'", null));
+				+ " WHERE " + testIDColumnRef + " = 'TEST12'", null));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM "
-				+ testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef
+				+ testDBUtiltableRef + " WHERE " + testIDColumnRef
 				+ " = 'TEST13'", null));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(),
-				"SELECT 1 FROM " + testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE "
+				"SELECT 1 FROM " + testDBUtiltableRef + " WHERE "
 					+ testIDColumnRef + " = ?",
 				params("TEST11")));
 			assertTrue(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(),
-				"SELECT 1 FROM " + testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE "
+				"SELECT 1 FROM " + testDBUtiltableRef + " WHERE "
 					+ testIDColumnRef + " = ?",
 				params("TEST12")));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(),
-				"SELECT 1 FROM " + testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE "
+				"SELECT 1 FROM " + testDBUtiltableRef + " WHERE "
 					+ testIDColumnRef + " = ?",
 				params("TEST13")));
 
             kb.commit();
             assertNotNull(db.getTransactionConnection());
             // assert nothing has changed as this is a own connection
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST11'"));
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST12'"));
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST13'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST11'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST12'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST13'"));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM "
-				+ testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef
+				+ testDBUtiltableRef + " WHERE " + testIDColumnRef
 				+ " = 'TEST11'", null));
 			assertTrue(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM " + testDBUtiltableRef
-				+ " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST12'", null));
+				+ " WHERE " + testIDColumnRef + " = 'TEST12'", null));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM "
-				+ testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef
+				+ testDBUtiltableRef + " WHERE " + testIDColumnRef
 				+ " = 'TEST13'", null));
 
             kb.rollback();
             assertNotNull(db.getTransactionConnection());
             // assert nothing has changed as this is a own connection
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST11'"));
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST12'"));
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST13'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST11'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST12'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST13'"));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM "
-				+ testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef
+				+ testDBUtiltableRef + " WHERE " + testIDColumnRef
 				+ " = 'TEST11'", null));
 			assertTrue(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM " + testDBUtiltableRef
-				+ " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST12'", null));
+				+ " WHERE " + testIDColumnRef + " = 'TEST12'", null));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM "
-				+ testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef
+				+ testDBUtiltableRef + " WHERE " + testIDColumnRef
 				+ " = 'TEST13'", null));
 
             db.commitTransaction();
             assertNotNull(db.getTransactionConnection());
 
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST11'"));
-			assertTrue(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST12'"));
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST13'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST11'"));
+			assertTrue(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST12'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST13'"));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM "
-				+ testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef
+				+ testDBUtiltableRef + " WHERE " + testIDColumnRef
 				+ " = 'TEST11'", null));
 			assertTrue(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM " + testDBUtiltableRef
-				+ " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST12'", null));
+				+ " WHERE " + testIDColumnRef + " = 'TEST12'", null));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM "
-				+ testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef
+				+ testDBUtiltableRef + " WHERE " + testIDColumnRef
 				+ " = 'TEST13'", null));
 
 			assertEquals(1, db.executeUpdate(
 				"INSERT INTO " + testDBUtiltableRef + " VALUES (?, NULL, NULL, NULL, NULL)", params("TEST13")));
 
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST11'"));
-			assertTrue(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST12'"));
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST13'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST11'"));
+			assertTrue(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST12'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST13'"));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM "
-				+ testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef
+				+ testDBUtiltableRef + " WHERE " + testIDColumnRef
 				+ " = 'TEST11'", null));
 			assertTrue(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM " + testDBUtiltableRef
-				+ " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST12'", null));
+				+ " WHERE " + testIDColumnRef + " = 'TEST12'", null));
 			assertTrue(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM " + testDBUtiltableRef
-				+ " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST13'", null));
+				+ " WHERE " + testIDColumnRef + " = 'TEST13'", null));
 
             db.rollbackTransaction();
             assertNotNull(db.getTransactionConnection());
 
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST11'"));
-			assertTrue(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST12'"));
-			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef + " "
-				+ sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST13'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST11'"));
+			assertTrue(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST12'"));
+			assertFalse(DBUtil.executeQueryAsBoolean("SELECT 1 FROM " + testDBUtiltableRef
+				+ " WHERE " + testIDColumnRef + " = 'TEST13'"));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM "
-				+ testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef
+				+ testDBUtiltableRef + " WHERE " + testIDColumnRef
 				+ " = 'TEST11'", null));
 			assertTrue(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM " + testDBUtiltableRef
-				+ " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef + " = 'TEST12'", null));
+				+ " WHERE " + testIDColumnRef + " = 'TEST12'", null));
 			assertFalse(DBUtil.executeQueryAsBoolean(db.getTransactionConnection(), "SELECT 1 FROM "
-				+ testDBUtiltableRef + " " + sqlDialect.selectNoBlockHint() + " WHERE " + testIDColumnRef
+				+ testDBUtiltableRef + " WHERE " + testIDColumnRef
 				+ " = 'TEST13'", null));
 
             db.closeTransaction();

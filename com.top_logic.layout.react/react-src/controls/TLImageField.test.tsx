@@ -368,7 +368,7 @@ describe('image field', () => {
       handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true, cancelable: true }));
     });
     await settle();
-    expect(sent[1]).toEqual({ command: 'moveImage', args: { index: 0, targetIndex: 1 } });
+    expect(sent[1]).toEqual({ command: 'moveImage', args: { key: '0', targetIndex: 1 } });
 
     clickText(editor()!, 'Done');
     expect(editor()).toBeNull();

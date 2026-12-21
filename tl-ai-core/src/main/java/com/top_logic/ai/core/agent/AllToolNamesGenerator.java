@@ -19,7 +19,7 @@ import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.kbbased.filtergen.ListGeneratorAdaptor;
 
 /**
- * {@link ListGeneratorAdaptor} providing all available tool names as options.
+ * {@link ListGeneratorAdaptor} providing all available tool names as options, in alphabetical order.
  *
  * <p>
  * Provides the options for the {@code tools} attribute of {@code tl.ai.core:Agent}.
@@ -50,6 +50,8 @@ public class AllToolNamesGenerator extends ListGeneratorAdaptor {
 		if (!ToolRegistryService.Module.INSTANCE.isActive()) {
 			return Collections.emptyList();
 		}
-		return new ArrayList<>(ToolRegistryService.getInstance().getToolNames());
+		List<String> names = new ArrayList<>(ToolRegistryService.getInstance().getToolNames());
+		names.sort(String.CASE_INSENSITIVE_ORDER);
+		return names;
 	}
 }

@@ -8,6 +8,7 @@ package test.com.top_logic.layout.view.table;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 import junit.framework.Test;
 
@@ -27,7 +28,11 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.gui.ThemeFactory;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
+import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.form.model.SelectFieldModel;
@@ -50,6 +55,7 @@ import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.table.CellContent;
+import com.top_logic.util.Resources;
 
 /**
  * Tests that a table edited in place locks the object of a row while it writes a value of its
@@ -187,6 +193,39 @@ public class TestInPlaceLocking extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A value written in place carries the message configured for the table, filled with the label
+	 * the row has before the change.
+	 */
+	public void testConfiguredCommitMessage() throws Exception {
+		ResKey1 message = com.top_logic.layout.form.component.I18NConstants.PERFORMED__OPERATION;
+		String stored = name();
+
+		cell(table("", "tl.core:String", NAME, message)).setValue("changed");
+
+		assertEquals("changed", name());
+		assertLastMessage(message.fill(stored));
+	}
+
+	/**
+	 * Without a configured message, a value written in place names the updated row.
+	 */
+	public void testDefaultCommitMessage() throws Exception {
+		String stored = name();
+
+		cell(table("")).setValue("changed");
+
+		assertEquals("changed", name());
+		assertLastMessage(com.top_logic.layout.form.component.I18NConstants.UPDATED__MODEL.fill(stored));
+	}
+
+	private static void assertLastMessage(ResKey expected) {
+		HistoryManager history = kb().getHistoryManager();
+		Resources resources = Resources.getInstance(Locale.ENGLISH);
+		assertEquals(resources.getString(expected),
+			resources.getString(history.getRevision(history.getLastRevision()).getLog()));
+	}
+
+	/**
 	 * A form in another window that edits the project, holding its lock.
 	 */
 	private FormControl lockingForm() {
@@ -236,8 +275,16 @@ public class TestInPlaceLocking extends AbstractModelAccessTest {
 	 */
 	private TableViewControl<?> table(String lockHandler, String type, String attributeName)
 			throws ConfigurationException {
+		return table(lockHandler, type, attributeName, null);
+	}
+
+	private TableViewControl<?> table(String lockHandler, String type, String attributeName, ResKey1 commitMessage)
+			throws ConfigurationException {
 		String attribute = "`" + qualified(PROJECT) + "#" + attributeName + "`";
-		String xml = "<table inputs='" + PROJECT_CHANNEL + "' rows='[$" + PROJECT_CHANNEL + "]' edit-in-place='true'>"
+		String xml = "<table inputs='" + PROJECT_CHANNEL + "' rows='[$" + PROJECT_CHANNEL + "]' edit-in-place='true'"
+			+ (commitMessage == null ? ""
+				: " " + WithCommitMessage.COMMIT_MESSAGE + "='" + commitMessage.getKey() + "'")
+			+ ">"
 			+ lockHandler
 			+ "<columns><computed-column name='" + COLUMN + "' type='" + type + "'>"
 			+ "<value>$row.get(" + attribute + ")</value>"

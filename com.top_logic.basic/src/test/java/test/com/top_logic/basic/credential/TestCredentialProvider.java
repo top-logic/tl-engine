@@ -41,6 +41,7 @@ import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.credential.I18NConstants;
 import com.top_logic.basic.credential.NoCredentials;
 import com.top_logic.basic.credential.RequestAuthentication;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.exception.I18NRuntimeException;
@@ -359,7 +360,7 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 		}
 
 		@Override
-		public String getSecret() {
+		public String getSecret(SecretPhase phase) {
 			return "s3cr3t";
 		}
 

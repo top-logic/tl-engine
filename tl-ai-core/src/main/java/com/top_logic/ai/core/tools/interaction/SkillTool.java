@@ -8,6 +8,7 @@ package com.top_logic.ai.core.tools.interaction;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.Logger;
 import com.top_logic.ai.core.agent.skills.Skill;
 import com.top_logic.ai.core.tools.DynamicToolCatalog;
@@ -57,6 +59,14 @@ import com.top_logic.ai.core.tools.ToolCatalog;
  * overlay used longest ago when a load would take it over its ceiling, and this tool says so in the
  * answer it gives the model - an eviction it kept quiet about would look like a tool that stopped
  * existing.
+ * </p>
+ *
+ * <p>
+ * The answer to a load also references the tools of the skill ({@link ToolResult#referencing}). A
+ * model whose tools are deferred sees them through these references, see
+ * {@link com.top_logic.ai.core.provider.ToolLoading}. The answer holds them for every model, because the
+ * conversation may go on with another one. For this the tools of all skills are declared to the catalog
+ * up front: exactly those that loading the skill would hand over.
  * </p>
  */
 public class SkillTool {
@@ -137,12 +147,13 @@ public class SkillTool {
 		_absenceReason = absenceReason != null ? absenceReason : skillId -> null;
 
 		dynamicCatalog.onHistoryCompacted(this::forgetDeliveredContent);
+		dynamicCatalog.declareSkills(permittedTools(), this::loadedSkills, this::forgetLoaded);
 
 		if (preloadedSkillIds != null) {
 			for (String skillId : preloadedSkillIds) {
 				Skill skill = _skills.get(skillId);
 				if (skill != null) {
-					addSkillTools(skill);
+					addSkillTools(skill, true);
 					// The session continues the conversation the previous run loaded this skill in,
 					// so its instructions are still in it. A compaction takes this mark away again.
 					_deliveredContent.add(skillId);
@@ -221,7 +232,8 @@ public class SkillTool {
 	 *
 	 * @param skillId
 	 *        The skill id from the catalog.
-	 * @return The full skill content with a summary of added tools, or an error message.
+	 * @return The full skill content with a summary of added tools and references to the tools of the
+	 *         skill, or an error message.
 	 */
 	@ToolMethod(
 		description = "Loads a skill by its id. Returns specialized instructions you MUST follow for the related task. When a skill provides tools, they become available immediately. Check the Available Skills section in your system instructions for skill ids and when to use them.",
@@ -230,20 +242,20 @@ public class SkillTool {
 		truncationHint = Integer.MAX_VALUE, group = ToolGroups.INTERACTION,
 		// A skill's text is instructions to follow; marking it would switch the mechanism off.
 		marking = AnswerMarking.NONE)
-	public String loadSkill(@P("Skill id from the catalog") String skillId) {
+	public ToolResult loadSkill(@P("Skill id from the catalog") String skillId) {
 		Skill skill = _skills.get(skillId);
 		if (skill == null) {
-			return absenceMessage(skillId);
+			return ToolResult.of(absenceMessage(skillId));
 		}
 
 		// Return short message if the instructions are still in the conversation (avoid dumping
 		// the content twice).
 		if (_deliveredContent.contains(skill.id())) {
-			return "Skill \"" + skillId + "\" is already loaded. Its tools are available. "
-				+ "Do not call loadSkill for this skill again.";
+			return ToolResult.of("Skill \"" + skillId + "\" is already loaded. Its tools are available. "
+				+ "Do not call loadSkill for this skill again.");
 		}
 
-		Load load = addSkillTools(skill);
+		Load load = addSkillTools(skill, false);
 		_deliveredContent.add(skill.id());
 
 		StringBuilder result = new StringBuilder();
@@ -270,7 +282,8 @@ public class SkillTool {
 		}
 
 		result.append(skill.content());
-		return result.toString();
+		return ToolResult.referencing(result.toString(),
+			permittedTools(skill, false).tools().stream().map(Tool::name).toList());
 	}
 
 	/**
@@ -312,8 +325,11 @@ public class SkillTool {
 	 * sense the model cares about, and a skill that never counted as loaded had its whole content
 	 * repeated into the conversation on every {@code loadSkill} of it.
 	 * </p>
+	 *
+	 * @param restore
+	 *        Whether an earlier run of the session loaded the skill.
 	 */
-	private Load addSkillTools(Skill skill) {
+	private Load addSkillTools(Skill skill, boolean restore) {
 		if (_loadedSkills.contains(skill.id())) {
 			return Load.NOTHING;
 		}
@@ -324,44 +340,73 @@ public class SkillTool {
 
 		ToolCatalog overlay = new ToolCatalog();
 		List<String> added = new ArrayList<>();
-		List<String> withheld = new ArrayList<>();
 
-		for (String toolName : skill.tools()) {
-			Tool tool = _toolResolver.apply(toolName);
-			if (tool == null) {
-				Logger.warn("Skill '" + skill.id() + "' references unknown tool: " + toolName,
-					SkillTool.class);
-				continue;
-			}
-			// A tool the principal may not use is neither registered nor reported as available:
-			// the per-turn schema filter would remove it again anyway, and an authoritative tool
-			// result naming a tool the model cannot call is worse than not mentioning it.
-			if (!_permitted.test(tool)) {
-				withheld.add(tool.name());
-				continue;
-			}
+		for (Tool tool : permittedTools(skill, true).tools()) {
 			// Skip if already in the catalog (from another skill)
-			if (_dynamicCatalog.getTool(tool.name()) != null) {
+			if (_dynamicCatalog.carriedTool(tool.name()) != null) {
 				continue;
 			}
 			overlay.register(tool);
 			added.add(tool.name());
 		}
 
-		if (!withheld.isEmpty()) {
-			Logger.info("Skill '" + skill.id() + "' loaded without " + withheld.size()
-				+ " tools the current user may not use: " + withheld, SkillTool.class);
-		}
-
 		if (overlay.tools().isEmpty()) {
 			return Load.NOTHING;
 		}
 		overlay.freeze();
+		if (restore) {
+			_dynamicCatalog.restoreSkillOverlay(skill.id(), overlay);
+			return new Load(added, List.of());
+		}
 		List<String> evicted = _dynamicCatalog.addSkillOverlay(skill.id(), overlay);
 		for (String evictedSkill : evicted) {
 			forgetLoaded(evictedSkill);
 		}
 		return new Load(added, evicted);
+	}
+
+	/** The tools each of the skills hands over, by skill ID in the order of the skills. */
+	private Map<String, ToolCatalog> permittedTools() {
+		Map<String, ToolCatalog> result = new LinkedHashMap<>();
+		for (Skill skill : _skills.values()) {
+			result.put(skill.id(), permittedTools(skill, false));
+		}
+		return result;
+	}
+
+	/**
+	 * The tools the skill hands over.
+	 *
+	 * <p>
+	 * A tool the principal may not use is not among them: the per-turn schema filter would remove it
+	 * again anyway, and an authoritative tool result naming a tool the model cannot call is worse than
+	 * not mentioning it.
+	 * </p>
+	 *
+	 * @param report
+	 *        Whether to log the tools the skill names but does not hand over.
+	 */
+	private ToolCatalog permittedTools(Skill skill, boolean report) {
+		ToolCatalog result = new ToolCatalog();
+		List<String> withheld = new ArrayList<>();
+		for (String toolName : skill.tools()) {
+			Tool tool = _toolResolver.apply(toolName);
+			if (tool == null) {
+				if (report) {
+					Logger.warn("Skill '" + skill.id() + "' references unknown tool: " + toolName,
+						SkillTool.class);
+				}
+			} else if (!_permitted.test(tool)) {
+				withheld.add(tool.name());
+			} else if (result.getTool(tool.name()) == null) {
+				result.register(tool);
+			}
+		}
+		if (report && !withheld.isEmpty()) {
+			Logger.info("Skill '" + skill.id() + "' loaded without " + withheld.size()
+				+ " tools the current user may not use: " + withheld, SkillTool.class);
+		}
+		return result.freeze();
 	}
 
 	/** Records a skill as loaded, here and in the session state the next run restores from. */
@@ -371,10 +416,12 @@ public class SkillTool {
 	}
 
 	/**
-	 * Forgets an evicted skill, so that loading it again works and the next run does not restore it.
+	 * Forgets a skill whose tools the model does not have any more, so that loading it again works and
+	 * the next run does not restore it: an evicted one, or one whose references are gone from the
+	 * conversation.
 	 *
 	 * <p>
-	 * The instructions are forgotten with the tools although they are still in the conversation: a
+	 * The instructions are forgotten with the tools even if they are still in the conversation: a
 	 * reload has to bring the tools back, and the short "already loaded" answer would not.
 	 * </p>
 	 */
@@ -385,13 +432,19 @@ public class SkillTool {
 	}
 
 	/**
-	 * Answers a compaction: the instructions may have been summarized away, the tools have not moved.
+	 * Answers a compaction: the instructions may have been summarized away.
 	 *
 	 * <p>
 	 * Dropping the tools here instead would take a capability away from the model for a reason it
 	 * cannot see, in the middle of the task it loaded the skill for. What a compaction really costs
 	 * is the text, so that is what is re-delivered on the next {@code loadSkill} - at most one
 	 * repetition per skill per compaction, and only if the model asks.
+	 * </p>
+	 *
+	 * <p>
+	 * A model with deferred tools loses the tools as well if the compaction took the references to
+	 * them. The catalog finds that out with the next request and has the skill
+	 * {@link #forgetLoaded(String) forgotten}; the model is told to load it again.
 	 * </p>
 	 */
 	private void forgetDeliveredContent() {

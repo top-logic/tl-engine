@@ -27,7 +27,9 @@ import com.top_logic.html.i18n.HtmlResKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.visit.LabelKeyVisitor;
 
 /**
  * This is a class for providing language specific translations for words.
@@ -149,6 +151,11 @@ public class Resources extends DefaultBundle {
 
 	@Override
 	public Object transformMessageArgument(Object obj) {
+		if (obj instanceof TLModelPart part) {
+			// The label has translations: the one in the language of this bundle is needed, not in the one of the
+			// session, which the label provider uses.
+			return getString(LabelKeyVisitor.labelKey(part));
+		}
 		if (obj instanceof TLObject || obj instanceof KnowledgeItem) {
 			return MetaLabelProvider.INSTANCE.getLabel(obj);
 		}
@@ -378,23 +385,40 @@ public class Resources extends DefaultBundle {
 	 * @return The negotiated supported locale, never <code>null</code>.
 	 */
 	public static Locale getAcceptLanguageLocale(String headerValue) {
-		ResourcesModule resources = ResourcesModule.getInstance();
-		if (headerValue == null || headerValue.isBlank()) {
-			return resources.getDefaultLocale();
+		Locale result = findSupportedLocale(headerValue);
+		return result != null ? result : ResourcesModule.getInstance().getDefaultLocale();
+	}
+
+	/**
+	 * Finds the supported locale of the application that matches the language a client asks for.
+	 *
+	 * <p>
+	 * The value is matched as described for {@link #getAcceptLanguageLocale(String)}, but a value
+	 * matching no supported locale is told apart from one asking for the default locale. The value
+	 * may be untrusted input: whatever it contains, the result is a supported locale or
+	 * <code>null</code>.
+	 * </p>
+	 *
+	 * @param languages
+	 *        A language tag such as <code>de</code> or <code>de-AT</code>, or several of them in the
+	 *        syntax of the "Accept-Language" header. May be <code>null</code>.
+	 *
+	 * @return The matching supported locale, or <code>null</code> if there is none, or if the value
+	 *         is missing, empty or malformed.
+	 */
+	public static Locale findSupportedLocale(String languages) {
+		if (languages == null || languages.isBlank()) {
+			return null;
 		}
 
 		List<Locale.LanguageRange> ranges;
 		try {
-			ranges = Locale.LanguageRange.parse(headerValue);
-		} catch (IllegalArgumentException ex) {
-			return resources.getDefaultLocale();
+			ranges = Locale.LanguageRange.parse(languages);
+		} catch (IllegalArgumentException | IndexOutOfBoundsException ex) {
+			// The parser fails with an index error for a range consisting of hyphens only.
+			return null;
 		}
-
-		Locale result = Locale.lookup(ranges, resources.getSupportedLocales());
-		if (result == null) {
-			return resources.getDefaultLocale();
-		}
-		return result;
+		return Locale.lookup(ranges, ResourcesModule.getInstance().getSupportedLocales());
 	}
 
 	/**

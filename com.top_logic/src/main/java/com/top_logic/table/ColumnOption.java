@@ -23,8 +23,10 @@ import com.top_logic.basic.util.ResKey;
  *        The column header label.
  * @param visible
  *        Whether the column is part of the displayed columns.
+ * @param groupable
+ *        Whether the rows may be grouped by the column, see {@link Column#groupable()}.
  * @see TableView#columnOptions()
  */
-public record ColumnOption(String name, ResKey label, boolean visible) {
+public record ColumnOption(String name, ResKey label, boolean visible, boolean groupable) {
 	// Pure value type.
 }

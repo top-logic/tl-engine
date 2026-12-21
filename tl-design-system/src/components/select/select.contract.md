@@ -20,6 +20,7 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier. Aus `ReactDropd
 | `options` | Liste von Deskriptoren | Alle Optionen; erst nach `loadOptions` aktuell. |
 | `optionsLoaded` | boolean | Ob `options` aktuell ist. `false`: der Client fordert die Liste beim Öffnen an und zeigt solange den Ladezustand. Der Server setzt es zurück, wenn der Wert oder die Optionen sich ändern. |
 | `multiSelect` | boolean | Mehrfachwahl: die Werte erscheinen als Wert-Chips, jeder mit Entfernen-Knopf. |
+| `compact` | boolean | Wenig Platz, etwa eine Tabellenzelle. Bei `multiSelect` bleibt das Feld eine Zeile hoch: die Wurzel zeigt die Werte als einen Text, der mit Ellipse endet (`tl-select__values--line`), die Wert-Chips stehen im Popup über dem Suchfeld (`tl-select__chosen`), wo alle zu erreichen sind. |
 | `customOrder` | boolean | Die Wahl behält ihre Reihenfolge: Wert-Chips lassen sich ziehen und mit der Tastatur verschieben (`tl-select__drag-handle`). Sonst sortiert der Server. |
 | `emptyOptionLabel` | string | Beschriftung für „nichts gewählt“: Platzhalter der Wurzel. |
 | `display` | string, optional | Fehlt bei `TLDropdownSelect`; `chips` bzw. `segmented` wählen die anderen Formen. |
@@ -57,6 +58,7 @@ mit `aria-label` (`button.contract.md`); das Popup trägt `tl-popover tl-select_
 |---|---|
 | erstes Öffnen, solange `optionsLoaded: false` | `sendCommand('loadOptions')`; der Server antwortet mit `options` und `optionsLoaded: true`. |
 | „Erneut versuchen“ im Ladefehler | `sendCommand('loadOptions')` noch einmal. |
+| Übernahme der markierten Optionen einer Mehrfachauswahl (`Enter`, Verlassen des Popups) | ein `sendCommand('valueChanged', { value })` mit den gewählten und dahinter allen markierten Optionen in der Reihenfolge von `options`, auch den gerade weggefilterten. |
 | Wahl einer Option, Entfernen eines Wert-Chips, Löschen, Umordnen | `sendCommand('valueChanged', { value })`, `value` die Liste der gewählten Options-Ids in ihrer Reihenfolge. Eine Option behält ihre Id, solange sie angeboten wird oder zum Wert gehört; Agent und Wiedergabe senden denselben Befehl, eine Aufzeichnung speichert statt der Ids die Schlüssel der Optionen. |
 | Link einer Option im Lesewert | `sendCommand('goto', { option })`, `option` die Id; nur bei `editable: false` und `link` im Deskriptor. |
 
@@ -69,12 +71,16 @@ Chip an die Wurzel (WCAG 2.4.3; derselbe Helfer wie bei der Filterkapsel der Tab
 
 | Taste | geschlossen | offen |
 |---|---|---|
-| `ArrowDown` / `ArrowUp` | öffnet | bewegt die Hervorhebung, am Ende weiter am Anfang |
-| `Enter` / Leertaste | öffnet (auf einem Knopf in der Wurzel: löst den Knopf aus) | `Enter` wählt die hervorgehobene Option |
-| `Escape` | — | schließt, der Fokus kehrt zur Wurzel zurück |
-| `Tab` | verlässt das Feld | schließt und verlässt das Feld |
+| `ArrowDown` / `ArrowUp` | öffnet | bewegt die Hervorhebung, am Ende weiter am Anfang; Markierungen bleiben |
+| `Shift` + `ArrowDown` / `ArrowUp` | öffnet | bei `multiSelect`: bewegt die Hervorhebung und markiert den Bereich von der Option, auf der sie zu Beginn der Shift-Folge stand, bis zur neuen; geht die Folge zurück, verliert, was sie selbst markiert hat, die Markierung wieder |
+| `Enter` / Leertaste | öffnet (auf einem Knopf in der Wurzel: löst den Knopf aus) | `Enter` wählt die hervorgehobene Option; bei `multiSelect` mit Markierungen übernimmt es stattdessen alle markierten in einem `valueChanged`, leert Markierungen und Suche, das Popup bleibt offen |
+| `Ctrl` + Leertaste | — | bei `multiSelect`: schaltet die Markierung der hervorgehobenen Option um; ohne Suchfeld (`noFilter`) auch die Leertaste allein, solange keine Typeahead-Folge läuft |
+| `Escape` | — | mit Markierungen: hebt sie auf, das Popup bleibt offen; sonst schließt es, der Fokus kehrt zur Wurzel zurück |
+| `Tab` | verlässt das Feld | übernimmt die markierten Optionen, schließt und verlässt das Feld |
 | `Backspace` | — | im leeren Suchfeld bei `multiSelect`: entfernt den letzten Wert-Chip |
-| `Alt` + `ArrowLeft` / `ArrowRight` | auf dem Ziehgriff eines Wert-Chips (`customOrder`): verschiebt den Chip um eine Stelle und sendet dasselbe `valueChanged` wie das Ziehen; an den Enden nichts | — |
+| `Alt` + Pfeiltaste | auf dem Ziehgriff eines Wert-Chips (`customOrder`): verschiebt den Chip um eine Stelle, `ArrowLeft` / `ArrowUp` nach vorn, `ArrowRight` / `ArrowDown` nach hinten, weil die Chips umbrechen, und sendet dasselbe `valueChanged` wie das Ziehen; an den Enden nichts | — |
+| `Shift` + `Tab` | verlässt das Feld | im kompakten Feld mit Wert-Chips im Popup: zum letzten Wert-Chip; `Tab` führt durch die Chips zurück zum Suchfeld, wer sie anders verlässt, schließt das Popup. Sonst wie `Tab` |
+| Klick auf eine Option | — | wählt genau sie (Markierungen bleiben). Bei `multiSelect` schaltet `Ctrl` / `Cmd` + Klick ihre Markierung um und behält die Suche; `Shift` + Klick markiert den Bereich der gelisteten Optionen vom Anker (der zuletzt umgeschalteten Option bzw. dem Anfang des letzten Bereichs) bis zu ihr. In der Einfachauswahl wirkt ein Klick mit `Ctrl` oder `Shift` wie ein Klick |
 | Tippen | — | filtert die Optionen im Suchfeld (Filter: `filterOptions` — trim, Kleinschreibung, enthält); der Treffer im Label nimmt die kräftige Variante der Typo-Klasse seines Trägers: `tl-type-body-strong` in einem schlichten Label, `tl-type-label-strong` in einer Pill |
 
 ## Tokens
@@ -84,6 +90,8 @@ Chip an die Wurzel (WCAG 2.4.3; derselbe Helfer wie bei der Filterkapsel der Tab
 | Wurzel | Rahmen aus `tl-field` (`field.contract.md`); Abstand der Teile `--tl-space-xs`; `--tl-space-control-y` liest sie nicht (nur mehrzeilig, im `tl-field--multiline`) |
 | Höhe | `--tl-size-control`, Wert-Chips `--tl-size-control-sm`: Innenabstand oben und unten (`--tl-size-control` − `--tl-size-control-sm`) / 2 − `--tl-border-width-sm`, damit eine Reihe Wert-Chips das Feld nicht über `--tl-size-control` wachsen lässt |
 | Werte, Wert-Chips, Knöpfe | Lücke `--tl-space-2xs`; Einzelwert `--tl-space-xs` |
+| Wert-Chips im Popup | Lücke `--tl-space-2xs`, höchstens 4,5 Chip-Reihen (`--tl-size-control-sm`) hoch: vier passen ganz, bei mehr zeigt die halbe fünfte, dass der Bereich rollt; Innenabstand `--tl-space-2xs` für Fokusring und Einfügemarke, Abstand zum Suchfeld `--tl-space-2xs` |
+| Link in der einzeiligen Werteliste | Fokusring nach innen (`--tl-focus-offset` negativ), weil die Zeile abschneidet |
 | Platzhalter | `--tl-text-placeholder` |
 | Entfernen, Löschen | `tl-button--icon` mit `--sm` und `--ghost`: Trefferfläche `--tl-size-control-sm` im Quadrat (WCAG 2.5.8), Farben, Zeigen und Deaktiviert aus `button.contract.md`. Der Entfernen-Knopf weicht davon ab: er liegt ganz innerhalb des Pillenrandes, ein Kreis (`--tl-radius-round`) mit Durchmesser `--tl-size-control-sm` − 2 × `--tl-border-width-sm` − `--tl-space-2xs` (18 px), konzentrisch zum runden Ende; die Lücke zum Rand ist oben, unten und am Ende `--tl-space-2xs` / 2 (2 px), am Ende als Innenabstand des Chips. Das Icon bleibt `tl-icon-sm`. Dasselbe Modell trägt `tl-chip__remove` der Filterkapsel (`choice.contract.md`) |
 | Knöpfe im Feld: Löschen und Pfeil | am Ende der Wurzel, `--tl-space-2xs` vom Rand (Innenabstand am Ende der Wurzel); beim Zeigen `--tl-surface-interactive-strong`, beim Drücken `--tl-surface-interactive-active` statt der Ghost-Stufen, die auf `surface-field` hell nicht zu sehen sind (`docs/skalen.md` „Knöpfe im Feld zeigen eine Stufe kräftiger“). Nicht am deaktivierten Knopf und nicht in der Wurzel mit `aria-disabled="true"` |
@@ -91,14 +99,15 @@ Chip an die Wurzel (WCAG 2.4.3; derselbe Helfer wie bei der Filterkapsel der Tab
 | Pfeil | Quadrat `--tl-size-control-sm`, Ecke `--tl-radius-sm`, das Icon mittig; Übergang der Fläche `--tl-duration-fast`, `--tl-easing-standard`. Er bleibt `aria-hidden` und ohne Fokus; der Klick trifft die Wurzel |
 | Ziehgriff, Pfeil, Icon eines Vorschlags | `--tl-icon-secondary` |
 | Beschreibung eines Vorschlags | `--tl-text-secondary` |
-| Ziehgriff im Wert-Chip | Der Chip-Griff ist ein Knopf (`useListReorder`, Alt + Pfeil links/rechts): `tl-button--icon --sm --ghost` und derselbe Kreis wie das Entfernen (Durchmesser, `--tl-radius-round`, Zeigen und Drücken `--tl-surface-interactive-active`); am Anfang der Pille trägt der Chip dieselbe Lücke `--tl-space-2xs` / 2 als Innenabstand wie am Ende |
+| Ziehgriff im Wert-Chip | Der Chip-Griff ist ein Knopf (`useListReorder`, Alt + Pfeiltaste): `tl-button--icon --sm --ghost` und derselbe Kreis wie das Entfernen (Durchmesser, `--tl-radius-round`, Zeigen und Drücken `--tl-surface-interactive-active`); am Anfang der Pille trägt der Chip dieselbe Lücke `--tl-space-2xs` / 2 als Innenabstand wie am Ende |
 | Gezogen, Einfügemarke | aus `drag.css` (`drag.contract.md`); `tl-select__values` trägt `data-tl-axis="horizontal"`, die Marke steht links oder rechts |
 | Popup | aus `tl-popover` (`popover.contract.md`): Fläche, Schatten, Ebene, Ecke, Rand, Innenabstand, Text; `tl-select__popup` setzt nur Spalte und Höhe |
 | Popup-Höhe | höchstens 8 × `--tl-size-row` + `--tl-size-control` + 2 × `--tl-space-xs` (acht Optionen und das Suchfeld) |
 | Suchfeld | ein `tl-field`; Abstand zur Liste `--tl-space-xs` |
 | Option | Höhe `--tl-size-row` (als `min-height`), Innenabstand `--tl-space-control-x`, Ecke `--tl-radius-sm`, Lücke `--tl-space-xs`; beim Zeigen `--tl-surface-interactive-hover` |
 | hervorgehobene Option (Tastaturposition) | Fläche `--tl-surface-interactive-strong`; den Fokusring innen zeichnet `base.css` am `::after` der Option (der eine Ring des Pakets, kein eigener); Zeigen bleibt `--tl-surface-interactive-hover`; Markenton und Kante heißen im Paket „gewählt“, die Wahl ist der Haken |
-| Status (Laden, keine Treffer, Ladefehler) | eine `tl-status`-Zeile, siehe `status.contract.md` |
+| markierte Option (`multiSelect`) | Fläche `--tl-surface-selected`, Kante `--tl-border-selected` (innerer Schatten `--tl-border-width-accent` an der Anfangsseite) wie die Auswahl in Liste und Baum, dazu der Haken; beim Zeigen `--tl-surface-selected-hover`. Die Fläche gewinnt gegen die der Hervorhebung, deren Ring bleibt: hervorgehoben und markiert sind zugleich zu sehen |
+| Status (Laden, keine Treffer, Ladefehler, Anzahl der Markierten) | eine `tl-status`-Zeile, siehe `status.contract.md` |
 | Trefffläche im Chip auf Finger-Geräten | Griff und Entfernen tragen die Trefffläche `--tl-size-touch-target` (Vertrag des Buttons), aber nur bis an den Rand der Pille (`--tl-border-width-sm` plus `--tl-space-2xs` / 2) und nicht über die Beschriftung; ebenso das Entfernen der Filterkapsel (`tl-chip__remove`). Ein Tipp auf Beschriftung oder Feld entfernt keinen Wert |
 
 Schrift: Klasse `.tl-type-body` an Wurzel, Suchfeld und Liste, `.tl-type-label` an Pill und Wert-Chip, von
@@ -116,16 +125,19 @@ außen gesetzt; `tl-select` hat keine Schriftregel. Laden, keine Treffer und Lad
 | `aria-activedescendant` | am Suchfeld: die Id der hervorgehobenen Option. |
 | `role="listbox"` | an `tl-select__list`. |
 | `role="option"` | an jeder `tl-select__option`. |
-| `aria-selected` | an jeder `tl-select__option`: `"true"` an der gewählten Option einer Einfachauswahl (mit Haken), sonst `"false"`. Die Liste einer Einfachauswahl führt alle Optionen; die einer Mehrfachauswahl nur die ungewählten, das Gewählte steht als Wert-Chip in der Wurzel. Hervorgehoben ist nicht gewählt (#29859). |
+| `aria-multiselectable="true"` | an `tl-select__list` einer Mehrfachauswahl. |
+| `aria-selected` | an jeder `tl-select__option`: `"true"` an der gewählten Option einer Einfachauswahl (mit Haken) und an den markierten Optionen einer Mehrfachauswahl (mit Haken, Markenton und Kante), sonst `"false"`. Die Liste einer Einfachauswahl führt alle Optionen; die einer Mehrfachauswahl nur die ungewählten, das Gewählte steht als Wert-Chip in der Wurzel, im kompakten Feld im Popup über der Liste. Markiert gehört noch nicht zum Wert: erst `Enter` oder das Verlassen des Popups übernimmt die markierten Optionen. Hervorgehoben ist nicht gewählt (#29859). |
 | `data-tl-state="highlighted"` | an der hervorgehobenen Option (Tastatur oder Zeiger). Die Tastaturposition ist Fokus, nicht Auswahl: Fläche `--tl-surface-interactive-strong`, dazu der Fokusring innen, den `base.css` am `::after` der Option zeichnet (Gate 3,0 `focus-ring` auf `surface-interactive-strong`); sie trägt weder Markenton noch Kante, die Wahl zeigt der Haken. |
 | `data-tl-state="dragging"` | am Wert-Chip, der gerade gezogen wird; die Optik zeichnet `drag.css`. |
 | `data-tl-state="drop-before"` / `"drop-after"` | am Wert-Chip, vor bzw. hinter dem der gezogene landet; die Optik zeichnet `drag.css`. |
-| `data-tl-axis="horizontal"` | an `tl-select__values`: die Wert-Chips stehen nebeneinander, die Einfügemarke links oder rechts. |
+| `role="group"` | an `tl-select__chosen`, benannt wie das Feld. |
+| `data-tl-axis="horizontal"` | an `tl-select__values` bzw. `tl-select__chosen`: die Wert-Chips stehen nebeneinander, die Einfügemarke links oder rechts. |
 | `aria-invalid="true"` | `hasError`, an der Wurzel. Das CSS von `tl-field` liest es selbst. |
 | `data-tl-state="warning"` | `hasWarnings && !hasError`, an der Wurzel. Der Fehler verdrängt die Warnung. |
 | `aria-required="true"` | `mandatory`, an der Wurzel. |
 | `aria-busy="true"` | am `tl-progress` im `tl-status`, solange `optionsLoaded: false`. |
 | `role="alert"` | am `tl-status` des Ladefehlers; darin ein Link „Erneut versuchen“. |
+| `role="status"`, `aria-live="polite"` | am `tl-status` unter der Liste einer Mehrfachauswahl, solange Optionen markiert sind: „{0} markiert“, gezählt auch die gerade weggefilterten. |
 | `aria-label` | an Entfernen- und Löschen-Knopf, am Ziehgriff, am Suchfeld. |
 | `aria-disabled="true"` | `state.disabled`, wie beim Button. Die Wurzel ist ein `div` und kennt `:disabled` nicht: sie trägt `aria-disabled="true"` und `tabindex="-1"`, öffnet kein Popup und zeigt weder Entfernen- noch Löschen-Knopf. Offen: `aria-disabled` bekommt in dieser Welle keine Regel. |
 | `:focus-visible` | den Ring liefert `base.css`; Wurzel und Suchfeld setzen und entfernen keinen Fokusstil. |
@@ -140,6 +152,7 @@ Klassen:
 |---|---|
 | `tl-select` | die Wurzel, zusammen mit `tl-field` |
 | `tl-select__values` | `span` um Platzhalter, Einzelwert oder Wert-Chips |
+| `tl-select__values--line` | an `tl-select__values` im kompakten Feld mit Mehrfachwahl (in der Tabellenzelle gilt dasselbe ohne die Klasse): die Werte als Lesewerte (`tl-field-value`, `tl-select__separator`) in einer Zeile, die mit Ellipse endet |
 | `tl-select__placeholder` | `span` mit `emptyOptionLabel` |
 | `tl-select__value` | `span` um den gewählten Einzelwert: Text oder `tl-pill` |
 | `tl-select__separator` | `span` mit „, “ zwischen zwei schreibgeschützten Werten, die beide Text sind (keine Pill); folgt dem Wert davor ohne Spalt, der Spalt der Reihe steht danach |
@@ -148,16 +161,17 @@ Klassen:
 | `tl-select__controls` | `span` um Löschen-Knopf und Pfeil; Entfernen- und Löschen-Knopf sind `button type="button"` mit `tl-button--icon` (oben) |
 | `tl-select__arrow` | `span` mit `aria-hidden="true"` um das Pfeil-Icon: das Quadrat, das beim Zeigen die Fläche trägt |
 | `tl-select__popup` | das schwebende Popup, zusammen mit `tl-popover` |
+| `tl-select__chosen` | `div` um die Wert-Chips im Popup des kompakten Felds, vor der Suchgruppe |
 | `tl-select__search-group` | `span.tl-field-group` um Lupe und Suchfeld; trägt den Abstand zur Liste |
 | `tl-select__search` | das Suchfeld, zusammen mit `tl-field` |
 | `tl-select__list` | die Liste, `role="listbox"` |
 | `tl-select__option` | eine Option, `role="option"` |
-| `tl-select__option-check` | der Haken der gewählten Option einer Einfachauswahl, am Zeilenende (`ThemeIcon` `ICON_CONFIRM` in `tl-icon-sm`) |
+| `tl-select__option-check` | der Haken der gewählten Option einer Einfachauswahl und der markierten Optionen einer Mehrfachauswahl, am Zeilenende (`ThemeIcon` `ICON_CONFIRM` in `tl-icon-sm`) |
 | `tl-select__option-icon` | das Icon eines Vorschlags des Teils `Listbox` vor der Beschriftung, in `tl-icon-sm` mit `aria-hidden="true"`; in `--tl-icon-secondary`. Fehlt ohne Icon |
 | `tl-select__option-text` | an einem Vorschlag mit Beschreibung: `span` um `tl-select__option-label` und `tl-select__option-description`, die untereinander stehen, `--tl-space-2xs` darüber und darunter |
 | `tl-select__option-label` | die Beschriftung eines Vorschlags mit Beschreibung; sie bricht um. Ohne Beschreibung steht die Beschriftung als Text in der Option |
 | `tl-select__option-description` | die zweite Zeile eines Vorschlags unter der Beschriftung, mit `tl-type-label`, `aria-hidden="true"` und einer `id`, auf die `aria-describedby` der Option zeigt: sie beschreibt die Option und gehört nicht zu ihrem Namen. In `--tl-text-secondary`, bricht um, höchstens `--tl-size-popover-content-max` breit |
-| `tl-status` | Laden, keine Treffer, Ladefehler |
+| `tl-status` | Laden, keine Treffer, Ladefehler, Anzahl der Markierten |
 
 Symbole (Pfeil, Löschen, Entfernen, Suche, Ziehgriff) sind `ThemeIcon` in `tl-icon-sm`. Das Control
 setzt feste ThemeImages (`css:fa-solid fa-chevron-down` / `fa-chevron-up`, `fa-xmark`,

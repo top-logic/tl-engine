@@ -8,11 +8,13 @@ package com.top_logic.ai.core.tools.perception;
 import java.util.Locale;
 import java.util.Objects;
 
+import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 
 /**
- * What a model can perceive, according to the model catalogue.
+ * What a model can perceive, according to the provider serving it and the model catalogue.
  *
  * <p>
  * A tool that returns content the model has to look at asks this before attaching it: showing a
@@ -24,8 +26,11 @@ import com.top_logic.ai.core.provider.catalog.ModelInfo;
  *        The model the run talks to.
  * @param modelInfo
  *        The model's catalogue entry, or {@code null} when the catalogue does not know it.
+ * @param pdfInput
+ *        How a PDF reaches the model, according to the provider serving it; {@code null} when that
+ *        is not known, e.g. for a model no provider or several disagreeing providers expose.
  */
-public record ModelPerception(String model, ModelInfo modelInfo) {
+public record ModelPerception(String model, ModelInfo modelInfo, PdfInput pdfInput) {
 
 	/** */
 	public ModelPerception {
@@ -33,7 +38,21 @@ public record ModelPerception(String model, ModelInfo modelInfo) {
 	}
 
 	/**
-	 * Looks up the given model in the catalogue via {@link LLMProviderService}.
+	 * Creates a {@link ModelPerception} that knows nothing about the provider of the model, so that
+	 * the catalogue alone decides.
+	 *
+	 * @param model
+	 *        The model the run talks to.
+	 * @param modelInfo
+	 *        The model's catalogue entry, or {@code null} when the catalogue does not know it.
+	 */
+	public ModelPerception(String model, ModelInfo modelInfo) {
+		this(model, modelInfo, null);
+	}
+
+	/**
+	 * Looks up the given model in the catalogue and its provider configuration via
+	 * {@link LLMProviderService}.
 	 *
 	 * <p>
 	 * When the service is not running or does not know the model, capability answers degrade to
@@ -43,17 +62,30 @@ public record ModelPerception(String model, ModelInfo modelInfo) {
 	 * @param model
 	 *        The model the run talks to, or {@code null} when the caller runs outside an agent loop.
 	 * @return The lookup, or {@code null} when no model is known.
+	 *
+	 * @see LLMProviderService#getPdfInput(String)
 	 */
 	public static ModelPerception forModel(String model) {
 		if (model == null || model.isBlank()) {
 			return null;
 		}
 		LLMProviderService service = LLMProviderService.getInstance();
-		return new ModelPerception(model, service == null ? null : service.getModel(model));
+		if (service == null) {
+			return new ModelPerception(model, null, null);
+		}
+		return new ModelPerception(model, service.getModel(model), service.getPdfInput(model));
 	}
 
 	/**
 	 * Whether the model can perceive the given modality.
+	 *
+	 * <p>
+	 * <b>A PDF is perceivable for every model of a provider that converts it.</b> With
+	 * {@link PdfInput#CONVERT}, the provider sends the pages of a PDF as text and images, or as text
+	 * only for a model that reads no images (see {@link LLMProviderConfig#pdfInput()}), so the
+	 * catalogue's answer about PDF input does not matter for such a model. For every other model
+	 * and modality the catalogue decides:
+	 * </p>
 	 *
 	 * <p>
 	 * Prefers the catalogue's declared
@@ -77,6 +109,9 @@ public record ModelPerception(String model, ModelInfo modelInfo) {
 	 * </p>
 	 */
 	public PerceptionSupport support(Modality modality) {
+		if (modality == Modality.PDF && pdfInput == PdfInput.CONVERT) {
+			return PerceptionSupport.SUPPORTED;
+		}
 		if (modelInfo == null || modelInfo.capabilities() == null) {
 			return PerceptionSupport.UNKNOWN;
 		}

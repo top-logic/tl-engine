@@ -8,48 +8,29 @@ package com.top_logic.model.search.expr.config.operations;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSourceProxy;
+import com.top_logic.util.ResourceAccess;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * TL-Script functions reading the resources of the web application.
+ * TL-Script functions accessing the resources of the web application.
  *
  * <p>
- * A resource is a file of the web application, for example an image, a template or a
- * configuration file. Its path is relative to the root of the web application, such as
- * <code>/images/logo.png</code>. A resource provided by several modules of the application is read
- * in its effective version, the one of the module that overrides all others.
+ * A resource is a file of the web application, for example an image, a template or a data file. Its
+ * path is relative to the root of the web application, such as <code>/images/logo.png</code>. A
+ * resource provided by several modules of the application is read in its effective version, the one
+ * of the module that overrides all others.
  * </p>
  *
  * <p>
- * The resources are read-only. Only resources of the web application are accessible, no other files
- * of the server.
+ * Only resources in the folders released by {@link com.top_logic.util.ResourceAccess.Config} are
+ * accessible, neither other resources of the web application nor other files of the server.
  * </p>
  */
 @ScriptPrefix("web")
 public class WebResourceFunctions extends TLScriptFunctions {
-
-	/**
-	 * Separator of the segments of a resource path.
-	 */
-	public static final String PATH_SEPARATOR = "/";
-
-	/**
-	 * Path segment naming the parent directory, which is not allowed in a resource path.
-	 */
-	public static final String PARENT_SEGMENT = "..";
-
-	/**
-	 * Character not allowed in a resource path.
-	 */
-	public static final char BACKSLASH = '\\';
-
-	/**
-	 * Path prefix that makes the {@link FileManager} resolve a name in the file system of the server
-	 * instead of the web application, which is not allowed in a resource path.
-	 */
-	public static final String DIRECT_FILE_PREFIX = "file://";
 
 	/**
 	 * The resource of the web application with the given path as binary value.
@@ -61,8 +42,9 @@ public class WebResourceFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * The path must start with {@link #PATH_SEPARATOR}; it must neither contain a segment
-	 * {@link #PARENT_SEGMENT}, nor a backslash, nor start with {@link #DIRECT_FILE_PREFIX}.
+	 * Only resources in a folder released for reading are accessible, by default those below
+	 * <code>/WEB-INF/data/</code> and <code>/images/</code>. The application can release further
+	 * folders in its configuration. Any other path is an error.
 	 * </p>
 	 *
 	 * <p>
@@ -71,8 +53,8 @@ public class WebResourceFunctions extends TLScriptFunctions {
 	 *
 	 * @param path
 	 *        The path of the resource relative to the root of the web application.
-	 * @return The contents of the resource, or <code>null</code> if no path is given or the
-	 *         resource does not exist.
+	 * @return The contents of the resource, or <code>null</code> if no path is given, the
+	 *         resource does not exist, or the path names a folder.
 	 */
 	@Label("Resource of the web application")
 	@RequiresOperation(FunctionOperations.ADMINISTRATION)
@@ -81,14 +63,18 @@ public class WebResourceFunctions extends TLScriptFunctions {
 		if (path == null) {
 			return null;
 		}
-		checkPath(path);
+		String resource = ResourceAccess.normalize(path);
+		if (!ResourceAccess.getInstance().isReadable(resource)) {
+			throw new TopLogicException(I18NConstants.ERROR_WEB_RESOURCE_NOT_READABLE__PATH.fill(path));
+		}
 
-		BinaryData data = FileManager.getInstance().getDataOrNull(path);
-		if (data == null) {
+		FileManager fileManager = FileManager.getInstance();
+		BinaryData data = fileManager.getDataOrNull(resource);
+		if (data == null || isFolder(fileManager, resource)) {
 			return null;
 		}
 
-		String fileName = path.substring(path.lastIndexOf(PATH_SEPARATOR) + PATH_SEPARATOR.length());
+		String fileName = FileUtilities.getFilenameOfResource(resource);
 		return new BinaryDataSourceProxy(data) {
 			@Override
 			public String getName() {
@@ -97,22 +83,44 @@ public class WebResourceFunctions extends TLScriptFunctions {
 		};
 	}
 
-	private static void checkPath(String path) {
-		if (!path.startsWith(PATH_SEPARATOR)
-			|| path.startsWith(DIRECT_FILE_PREFIX)
-			|| path.indexOf(BACKSLASH) >= 0
-			|| hasParentSegment(path)) {
-			throw new TopLogicException(I18NConstants.ERROR_INVALID_WEB_RESOURCE_PATH__PATH.fill(path));
-		}
+	/**
+	 * Whether the given path names a folder, which the {@link FileManager} lists in its parent folder
+	 * with a trailing separator.
+	 */
+	private static boolean isFolder(FileManager fileManager, String resource) {
+		String fileName = FileUtilities.getFilenameOfResource(resource);
+		String parent = resource.substring(0, resource.length() - fileName.length());
+		return fileManager.getResourcePaths(parent).contains(resource + FileUtilities.PATH_SEPARATOR);
 	}
 
-	private static boolean hasParentSegment(String path) {
-		for (String segment : path.split(PATH_SEPARATOR, -1)) {
-			if (PARENT_SEGMENT.equals(segment)) {
-				return true;
-			}
-		}
-		return false;
+	/**
+	 * Whether the resource of the web application with the given path can be written back to the
+	 * development checkout of the application.
+	 *
+	 * <p>
+	 * This is the case if the application runs in a development checkout that contains the resource
+	 * as a file, and the resource is in a folder released for writing, by default those below
+	 * <code>/WEB-INF/data/</code>. In a deployed application, no resource can be written back.
+	 * </p>
+	 *
+	 * <p>
+	 * The function can be used to offer a command for writing a resource in the development checkout
+	 * only.
+	 * </p>
+	 *
+	 * <p>
+	 * Example: <code>webResourceEditable("/WEB-INF/data/contacts.objects.xml")</code>
+	 * </p>
+	 *
+	 * @param path
+	 *        The path of the resource relative to the root of the web application.
+	 * @return Whether the resource can be written back. <code>false</code>, if no path is given, the
+	 *         resource does not exist, or its folder is not released for writing.
+	 */
+	@Label("Web resource can be written back")
+	@SideEffectFree
+	public static boolean resourceEditable(@Mandatory String path) {
+		return ResourceAccess.getInstance().isEditable(path);
 	}
 
 }

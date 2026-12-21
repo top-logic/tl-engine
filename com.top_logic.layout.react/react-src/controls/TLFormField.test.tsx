@@ -1,11 +1,28 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
+
+/** The SSE listeners subscribed by the bridge, by control ID: a patch of the server is delivered to them. */
+const sse = vi.hoisted(() => {
+  const listeners = new Map<string, Set<(data: Record<string, unknown>) => void>>();
+  return {
+    listeners,
+    deliver(controlId: string, data: Record<string, unknown>): void {
+      for (const listener of listeners.get(controlId) ?? []) {
+        listener(data);
+      }
+    },
+  };
+});
 
 vi.mock('../bridge/sse-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../bridge/sse-client')>()),
   connect: () => {},
-  subscribe: () => {},
-  unsubscribe: () => {},
+  subscribe: (controlId: string, listener: (data: Record<string, unknown>) => void) => {
+    sse.listeners.set(controlId, (sse.listeners.get(controlId) ?? new Set()).add(listener));
+  },
+  unsubscribe: (controlId: string, listener: (data: Record<string, unknown>) => void) => {
+    sse.listeners.get(controlId)?.delete(listener);
+  },
 }));
 
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
@@ -15,6 +32,7 @@ import { React, register, registerPart, useFieldLabelProps, useTLState, TLChild,
   EXPLANATION_ICON } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLFormField from './TLFormField';
+import TLValueList from './TLValueList';
 import ButtonPart from './button/ButtonPart';
 
 declare global {
@@ -74,6 +92,7 @@ beforeAll(() => {
   }
   register('TLFormField', TLFormField);
   register('TestInput', TestInput);
+  register('TLValueList', TLValueList);
   register(READ_ONLY_FORM, TestReadOnlyForm);
   registerPart('Button', ButtonPart);
   // The field fetches the labels of its buttons; the server answers with none.
@@ -248,6 +267,74 @@ describe('a compact form field', () => {
   });
 });
 
+describe('the focus on a button of the field that vanishes', () => {
+  /** The elements in the tab order before and after the field. */
+  let before: HTMLInputElement;
+  let after: HTMLInputElement;
+
+  beforeEach(() => {
+    // jsdom lays nothing out: every element is visible.
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+    before = document.body.appendChild(document.createElement('input'));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    before.remove();
+    after.remove();
+  });
+
+  async function mountBetween(state: Record<string, unknown>): Promise<void> {
+    await mountField(state);
+    after = document.body.appendChild(document.createElement('input'));
+  }
+
+  async function patch(state: Record<string, unknown>): Promise<void> {
+    act(() => sse.deliver(FIELD_ID, state));
+    await settle();
+  }
+
+  it('goes on to what follows the field when Tab led from the corrected input to the marker', async () => {
+    await mountBetween({ compact: true, error: ERROR });
+    act(() => input().focus());
+    act(() => marker()!.focus());
+    await patch({ error: null });
+
+    expect(marker()).toBeNull();
+    expect(document.activeElement).toBe(after);
+  });
+
+  it('goes to the input when it came to the marker from elsewhere', async () => {
+    await mountBetween({ compact: true, error: ERROR });
+    act(() => after.focus());
+    act(() => marker()!.focus());
+    await patch({ error: null });
+
+    expect(document.activeElement).toBe(input());
+  });
+
+  it('stays where the user has moved it', async () => {
+    await mountBetween({ compact: true, error: ERROR });
+    act(() => input().focus());
+    act(() => marker()!.focus());
+    act(() => before.focus());
+    await patch({ error: null });
+
+    expect(document.activeElement).toBe(before);
+  });
+
+  it('goes to the input when the reset button vanishes with the entered value', async () => {
+    await mountBetween({ resetLabel: 'Reset' });
+    const button = root().querySelector<HTMLButtonElement>('.tl-form-field__reset')!;
+    act(() => button.focus());
+    act(() => button.click());
+    await patch({ resetLabel: null });
+
+    expect(root().querySelector('.tl-form-field__reset')).toBeNull();
+    expect(document.activeElement).toBe(input());
+  });
+});
+
 describe('a form field that is not compact', () => {
   it('shows its error as message line below the input, without marker', async () => {
     await mountField({ labelPosition: 'top', error: ERROR });
@@ -348,5 +435,40 @@ describe('the explanation of a form field', () => {
     await mountField({ compact: true, helpText: EXPLANATION, tooltipText: EXPLANATION });
 
     expect(root().querySelector('.tl-form-field__info')).toBeNull();
+  });
+});
+
+describe('a field holding a list of values', () => {
+  const LIST_ID = 'list';
+  const ERROR_STATE = { error: ERROR };
+
+  /** The list of values as the input of the field, every value edited in an input of its own. */
+  const list = (state: Record<string, unknown>) => ({
+    field: {
+      controlId: LIST_ID, module: 'TLValueList', state: {
+        elements: ['a', 'b'].map(key => ({ controlId: key, module: 'TestInput', state: {} })),
+        ...state,
+      },
+    },
+  });
+
+  it('names the input of every value by the label of the field, and the label the list', async () => {
+    for (const state of [{ editable: true }, { editable: false, disabled: true }]) {
+      await mountField({ ...list(state), ...ERROR_STATE });
+      const inputs = Array.from(root().querySelectorAll('input'));
+      expect(inputs).toHaveLength(2);
+      for (const input of inputs) {
+        expect(document.getElementById(input.getAttribute('aria-labelledby')!)!.textContent).toContain('E-Mail');
+        // What describes the field is told once, for the list.
+        expect(input.hasAttribute('aria-describedby')).toBe(false);
+      }
+      const group = document.getElementById(LIST_ID)!;
+      expect(group.getAttribute('aria-labelledby')).toBe(inputs[0].getAttribute('aria-labelledby'));
+      expect(group.hasAttribute('aria-describedby')).toBe(true);
+      expect(root().querySelector('label')!.getAttribute('for')).toBe(LIST_ID);
+      act(() => unmount(FIELD_ID));
+      findMountPoint(FIELD_ID)?.remove();
+      await settle();
+    }
   });
 });

@@ -32,9 +32,11 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.servlet.ContentDisposition;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.ScriptAbort;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.service.openapi.server.script.Response;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 
@@ -286,6 +288,11 @@ public class ServiceMethodByExpression implements ServiceMethod {
 				return resp;
 			}
 			throw new ComputationFailure(ex.getMessage(), ex);
+		} catch (ReadDenied ex) {
+			// The script reads a value the calling user must not read: the request is forbidden, and
+			// the caller is told why in the language of the user the request is processed for.
+			throw new ComputationFailure(Resources.getInstance().getString(ex.getErrorKey()), ex,
+				HttpServletResponse.SC_FORBIDDEN);
 		} catch (RuntimeException ex) {
 			// The message must be built here: Outside the interaction context, the objects referenced
 			// by the failure can no longer be accessed.

@@ -44,8 +44,8 @@ Vom Server (`ReactImageFieldControl`) über `useTLState()`; die Basisschlüssel 
 | Datei auf die Bühne gelegt | Ein einzelnes Bild wird ersetzt (Teil `replace` mit dem `key` des Bilds); bei mehreren Bildern ein Teil `after` mit dem `key` des gezeigten Bilds, die Dateien kommen dahinter. Die Bühne zeigt danach das erste neue Bild. |
 | Klick auf die Fläche, Datei gewählt oder auf die Fläche gelegt | Upload, Teile `file`; ein einzelnes Bild wird ersetzt, mehrere werden angefügt. |
 | Knopf „ersetzen“ an einer Kachel, Datei gewählt oder auf die Kachel gelegt | Upload mit einem Teil `file` und einem Teil `replace`, dessen Inhalt der `key` der Kachel ist: die Datei ersetzt deren Bild. |
-| Knopf „✕“ an einer Kachel | `removeImage` mit `key`. |
-| Griff ziehen oder Alt + Pfeiltaste am Griff | `moveImage` mit `index` und `targetIndex` (die Geste von `useListReorder`). |
+| Knopf „✕“ an einer Kachel | `removeImage` mit `key`; der Fokus geht auf den Knopf „✕“ der Nachbarkachel, ohne weitere Kachel auf „Fertig“. |
+| Griff ziehen oder Alt + Pfeiltaste am Griff | `moveImage` mit `key` und `targetIndex` (die Geste von `useListReorder`). |
 
 ## Klassen
 

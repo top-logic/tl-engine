@@ -31,6 +31,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.Turn;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -60,8 +61,6 @@ import com.top_logic.util.model.ModelService;
  * NOTE: These tests do NOT run in the Maven sandbox (bare {@code mvn test}) because the
  * TopLogic module cannot be started there. They are intended to run in the full CI/app
  * environment where {@link KBSetup} and {@link ServiceTestSetup} boot the framework.
- * This is consistent with the pre-existing {@code TestPublishHtmlPageTool} behavior on
- * this branch.
  * </p>
  */
 public class TestAsyncDelegationIntegration extends BasicTestCase {
@@ -301,13 +300,14 @@ public class TestAsyncDelegationIntegration extends BasicTestCase {
 			assertEquals("Child must be finalized as COMPLETE",
 				ExecutionStatus.COMPLETE.name(), child.getStatus().getName());
 
-			// The child's own transcript must be persisted (Bug 3): top-level runs serialize
-			// their ConversationLog turns; the async subagent path must do the same instead of
-			// storing a null transcript.
-			String transcript = child.getTranscript();
-			assertNotNull("Child transcript must be persisted", transcript);
-			assertTrue("Child transcript must contain the child's turns; got: " + transcript,
-				transcript.contains("recorded child answer"));
+			// The child's own turns must be persisted (Bug 3): top-level runs record their
+			// ConversationLog turns; the async subagent path must do the same instead of recording
+			// none.
+			List<String> answers = AgentExecutionStore.getInstance().turnsOf(child).stream()
+				.map(Turn::getAnswer).toList();
+			assertFalse("Child turns must be persisted", answers.isEmpty());
+			assertTrue("Child turns must hold the child's answer; got: " + answers,
+				answers.stream().anyMatch(answer -> answer != null && answer.contains("recorded child answer")));
 		} finally {
 			registry.shutdown();
 		}

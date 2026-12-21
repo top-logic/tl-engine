@@ -21,6 +21,12 @@ import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
  * what is unavailable and stop there. The operator's version, which also names the rule, is the
  * English sentence of {@link RoleAccessPolicy.Decision.Denied#message()} in the log.
  * </p>
+ *
+ * <p>
+ * The constants starting with {@code REFUSE_} are what is wrong with a policy itself, see
+ * {@link AiToolAccessService#refusals(ToolAccessPolicy)}. They are written for the administrator who
+ * edits the policy, and logged when the service refuses to start.
+ * </p>
  */
 public class I18NConstants extends I18NConstantsBase {
 
@@ -146,6 +152,99 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     erlauben.
 	 */
 	public static ResKey NO_AGENT_AVAILABLE;
+
+	/**
+	 * Refusal: the policy names a role the application does not have.
+	 *
+	 * @en The role {0} does not exist.
+	 * @de Die Rolle {0} gibt es nicht.
+	 */
+	public static ResKey1 REFUSE_UNKNOWN_ROLE__ROLE;
+
+	/**
+	 * Refusal of a policy naming an agent the application does not have.
+	 *
+	 * @en The agent {0} does not exist.
+	 * @de Den Agenten {0} gibt es nicht.
+	 */
+	public static ResKey1 REFUSE_UNKNOWN_AGENT__AGENT;
+
+	/**
+	 * Refusal of a policy naming a model the application does not have.
+	 *
+	 * @en The model {0} does not exist.
+	 * @de Das Modell {0} gibt es nicht.
+	 */
+	public static ResKey1 REFUSE_UNKNOWN_MODEL__MODEL;
+
+	/**
+	 * Refusal of a policy naming an MCP server the application does not have.
+	 *
+	 * @en The MCP server {0} does not exist.
+	 * @de Den MCP-Server {0} gibt es nicht.
+	 */
+	public static ResKey1 REFUSE_UNKNOWN_MCP_SERVER__SERVER;
+
+	/**
+	 * Refusal: an entry names neither a capability group nor tools.
+	 *
+	 * @en {0}, entry {1} names nothing. An entry names either a whole capability or single tools.
+	 * @de {0}, Eintrag {1} benennt nichts. Ein Eintrag nennt entweder eine ganze Tool-Gruppe oder einzelne
+	 *     Tools.
+	 */
+	public static ResKey2 REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION;
+
+	/**
+	 * Refusal: an entry names a capability group and tools at once.
+	 *
+	 * @en {0}, entry {1} names a capability and single tools at once. An entry names exactly one of the
+	 *     two.
+	 * @de {0}, Eintrag {1} benennt eine Tool-Gruppe und einzelne Tools zugleich. Ein Eintrag nennt genau
+	 *     eines von beiden.
+	 */
+	public static ResKey2 REFUSE_ENTRY_NAMES_BOTH__WHERE_POSITION;
+
+	/**
+	 * Refusal: the policy names roles and says nothing about unattended runs.
+	 *
+	 * @en No limit is stated for runs where nobody can confirm a call. A policy that names roles has to
+	 *     state one.
+	 * @de Für Läufe, in denen niemand einen Aufruf bestätigen kann, ist keine Obergrenze festgelegt. Eine
+	 *     Richtlinie, die Rollen nennt, muss eine festlegen.
+	 */
+	public static ResKey REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED;
+
+	/**
+	 * Names the baseline inside a message about one of its entries.
+	 *
+	 * @en Basic permissions
+	 * @de Grundberechtigungen
+	 */
+	public static ResKey WHERE_BASELINE;
+
+	/**
+	 * Names the background limit inside a message about one of its entries.
+	 *
+	 * @en Background allow list
+	 * @de Hintergrund-Zulassungsliste
+	 */
+	public static ResKey WHERE_BACKGROUND_ALLOWLIST;
+
+	/**
+	 * Names a role's permissions inside a message about one of its entries.
+	 *
+	 * @en Role {0}, permissions
+	 * @de Rolle {0}, Berechtigungen
+	 */
+	public static ResKey1 WHERE_ROLE_GRANTS__ROLE;
+
+	/**
+	 * Names a role's refusals inside a message about one of its entries.
+	 *
+	 * @en Role {0}, refusals
+	 * @de Rolle {0}, Verbote
+	 */
+	public static ResKey1 WHERE_ROLE_DENIES__ROLE;
 
 	/**
 	 * The refusal of one decision, in the acting user's language.

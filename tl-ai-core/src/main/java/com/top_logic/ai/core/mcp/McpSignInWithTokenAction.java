@@ -17,6 +17,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.WithValueArgument;
 import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
@@ -124,8 +125,9 @@ public class McpSignInWithTokenAction implements ViewAction {
 	 */
 	private static void forgetToken(ReactContext context, TLObject entry) {
 		entry.tUpdateByName(TOKEN_ATTR, null);
-		if (context instanceof ViewContext view && view.getFormModel() instanceof FormControl form
-			&& form.getOverlay() != null && form.getOverlay().getEditedObject() == entry) {
+		FormModel formModel = context instanceof ViewContext view ? view.getFormModel() : null;
+		FormControl form = formModel == null ? null : formModel.getCommandForm();
+		if (form != null && form.getOverlay() != null && form.getOverlay().getEditedObject() == entry) {
 			form.getOverlay().tUpdateByName(TOKEN_ATTR, null);
 		}
 	}

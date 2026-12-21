@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Overlay contributing the "A2A" section to the administration defined by tl-layout-view
-	(WEB-INF/views/admin/admin.view.xml): the A2A conversations of this application in both
-	directions. A same-path overlay, merged onto the base in dependency order - see the "Access
-	tokens" section of tl-ai-core for why a section of its own.
+	Overlay contributing the view "A2A" to the section "AI" of the administration: the A2A
+	conversations of this application in both directions. A same-path overlay, merged onto the base in
+	dependency order. It addresses the tab bar "ai-views", which tl-ai-core defines in its overlay of
+	the same view.
 -->
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">
-	<tab-bar config:ref="sections">
+	<tab-bar config:ref="ai-views">
 		<tabs>
 			<tab id="a2a"
 				config:operation="add"

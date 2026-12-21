@@ -132,39 +132,8 @@ public class TestUserMemories extends TestCase {
 
 		try (UserMemorySettings.Overridden overridden = UserMemorySettings.override(off)) {
 			assertFalse(UserMemorySettings.enabled());
-			assertEquals(List.of(), UserMemories.load(null));
-			assertEquals(List.of(), UserMemories.forRun(null));
+			assertEquals(List.of(), UserMemories.load(null, null));
 		}
 		assertTrue("The override is undone.", UserMemorySettings.enabled());
-	}
-
-	/**
-	 * The conversation's snapshot wins over the store, which is what keeps the block identical
-	 * across the turns of one conversation.
-	 */
-	public void testTheBoundSnapshotWins() {
-		List<Entry> snapshot = List.of(new Entry(MemoryKind.FACT, "From the snapshot."));
-		try (UserMemoryBinding.Binding bound = UserMemoryBinding.bind(snapshot)) {
-			assertEquals(snapshot, UserMemories.forRun(null));
-		}
-		assertEquals("Outside the binding the store answers again.", List.of(),
-			UserMemories.forRun(null));
-	}
-
-	/**
-	 * "Read, and there were none" is not "not read yet".
-	 *
-	 * <p>
-	 * A conversation that was opened with no memories must bind an empty list, not nothing, or
-	 * every run of it would read the store afresh and a memory written mid-conversation would
-	 * appear in the next turn's block.
-	 * </p>
-	 */
-	public void testAnEmptySnapshotIsStillASnapshot() {
-		try (UserMemoryBinding.Binding bound = UserMemoryBinding.bind(List.of())) {
-			assertEquals(List.of(), UserMemoryBinding.snapshot());
-			assertNotNull(UserMemoryBinding.snapshot());
-		}
-		assertNull(UserMemoryBinding.snapshot());
 	}
 }

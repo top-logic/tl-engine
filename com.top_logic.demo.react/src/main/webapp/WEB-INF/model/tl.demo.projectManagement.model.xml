@@ -71,6 +71,18 @@
 			</generalizations>
 			<annotations>
 				<instance-presentation icon="css:bi bi-flag"/>
+				<!--
+					The name identifies a milestone within its project only: an update compares it with the
+					milestones the project has before the import. An ID containing the name of the project
+					would not match any more, when the file renames the project. Outside of its project, the
+					name identifies no milestone, so the lookup among all milestones finds nothing.
+				-->
+				<instance-resolver>
+					<impl>
+						<build-id><![CDATA[milestone -> $milestone.get(`tl.demo.projectManagement:Milestone#name`)]]></build-id>
+						<resolve><![CDATA[context -> kind -> id -> null]]></resolve>
+					</impl>
+				</instance-resolver>
 				<main-properties properties="name, dueDate"/>
 				<form-definition>
 					<form>
@@ -161,6 +173,9 @@
 			</generalizations>
 			<annotations>
 				<instance-presentation icon="css:bi bi-folder2"/>
+				<instance-resolver>
+					<resolver-by-attribute attribute="tl.demo.projectManagement:ProjectScope#name"/>
+				</instance-resolver>
 			</annotations>
 			<attributes>
 				<property name="name"
@@ -262,6 +277,30 @@
 			<generalizations>
 				<generalization type="Deliverable"/>
 			</generalizations>
+		</class>
+		<class name="Task">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+			<annotations>
+				<instance-presentation icon="css:bi bi-check2-square"/>
+			</annotations>
+			<attributes>
+				<property name="name"
+					mandatory="true"
+					type="tl.core:String"
+				/>
+				<property name="done"
+					type="tl.core:Boolean"
+				/>
+				<reference name="subtasks"
+					composite="true"
+					kind="forwards"
+					multiple="true"
+					ordered="true"
+					type="Task"
+				/>
+			</attributes>
 		</class>
 		<class name="Ticket">
 			<generalizations>
@@ -390,6 +429,13 @@
 				<reference name="watchers"
 					multiple="true"
 					type="tl.accounts:Person"
+				/>
+				<reference name="tasks"
+					composite="true"
+					kind="forwards"
+					multiple="true"
+					ordered="true"
+					type="Task"
 				/>
 			</attributes>
 		</class>

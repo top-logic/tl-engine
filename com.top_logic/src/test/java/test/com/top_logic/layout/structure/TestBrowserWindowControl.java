@@ -8,6 +8,8 @@ package test.com.top_logic.layout.structure;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import junit.framework.Test;
 
@@ -22,6 +24,8 @@ import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.FrameScope;
+import com.top_logic.layout.URLPathParser;
+import com.top_logic.layout.servlet.TestContentDelivery;
 import com.top_logic.layout.structure.BrowserWindowControl;
 import com.top_logic.layout.structure.DefaultLayoutData;
 import com.top_logic.layout.structure.DefaultPopupDialogModel;
@@ -198,6 +202,25 @@ public class TestBrowserWindowControl extends TestControl {
 	 */
 	public void testNoSourceComponent() {
 		assertNull(BrowserWindowControl.findDefaultCommandComponent(null));
+	}
+
+	/**
+	 * Tests that a download whose content fails on the way does not complete the response.
+	 */
+	public void testFailingDownload() throws Exception {
+		BrowserWindowControl window = windowControl();
+
+		TestContentDelivery.checkFailingContent((response, data) -> {
+			window.deliverContent(data);
+
+			StringWriterNonNull updates = new StringWriterNonNull();
+			revalidate(window, updates);
+			Matcher download = Pattern.compile("requestDownload\\('([^']+)'").matcher(updates.toString());
+			assertTrue("No download requested: " + updates, download.find());
+
+			window.handleContent(TestContentDelivery.context(response), null,
+				URLPathParser.createURLPathParser("/" + download.group(1) + "/" + false));
+		});
 	}
 
 	private static Layout newLayout(boolean withDefaultCommand) {

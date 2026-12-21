@@ -35,6 +35,31 @@
 	<build>
 		<plugins>
 			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<executions>
+					<execution>
+						<!-- The tests simulate the DeepL API with the HTTP server of the JDK. -->
+						<id>default-testCompile</id>
+						<configuration>
+							<compilerArgs combine.children="append">
+								<arg>--add-modules</arg>
+								<arg>jdk.httpserver</arg>
+								<arg>--add-reads</arg>
+								<arg>com.top_logic.tools.resources=jdk.httpserver</arg>
+							</compilerArgs>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<argLine>--add-modules jdk.httpserver --add-reads com.top_logic.tools.resources=jdk.httpserver</argLine>
+				</configuration>
+			</plugin>
+			<plugin>
 				<groupId>de.haumacher.msgbuf</groupId>
 				<artifactId>msgbuf-generator-maven-plugin</artifactId>
 				<version>${msgbuf.version}</version>

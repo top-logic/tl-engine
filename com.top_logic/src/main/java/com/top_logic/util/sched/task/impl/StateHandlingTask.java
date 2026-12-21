@@ -79,7 +79,7 @@ public abstract class StateHandlingTask<T extends Config<?>> extends TaskImpl<T>
 	 * {@link TaskLog#taskEnded(ResultType, ResKey)} is called. More precisely: <br/>
 	 * When this method returns or throws any {@link Throwable} and the current result is not
 	 * {@link ResultType#NOT_FINISHED}, the result is untouched. (The {@link ResultType} cannot be
-	 * changed, once it is set.)
+	 * changed, once it is set.) A {@link Throwable} thrown in that state is logged as error.
 	 * </p>
 	 * 
 	 * <p>

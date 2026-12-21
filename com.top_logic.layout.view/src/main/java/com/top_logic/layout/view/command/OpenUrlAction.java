@@ -20,8 +20,6 @@ import com.top_logic.layout.react.protocol.OpenUrlEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.view.channel.NamedInputs;
 import com.top_logic.layout.view.table.AbstractColumnDeclaration;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * {@link ViewAction} that opens an address in the browser - a web page, e.g. the homepage of the
@@ -86,8 +84,7 @@ public class OpenUrlAction extends ArgumentsViewAction {
 		 */
 		@Name(URL)
 		@Label("Address")
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getUrl();
+		PolymorphicConfiguration<? extends ActionFunction> getUrl();
 
 		/**
 		 * Whether the address opens in a browser window (or tab) of its own instead of the window
@@ -112,7 +109,7 @@ public class OpenUrlAction extends ArgumentsViewAction {
 	@CalledByReflection
 	public OpenUrlAction(InstantiationContext context, Config config) {
 		this(config.getUrl() == null ? null
-			: ActionScript.compile(config.getUrl(), ActionScope.of(context), config.getInputs()),
+			: ActionScript.of(context.getInstance(config.getUrl()), config.getInputs()),
 			config.getNewWindow());
 	}
 

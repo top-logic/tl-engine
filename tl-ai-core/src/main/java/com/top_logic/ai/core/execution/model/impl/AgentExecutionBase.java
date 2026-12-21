@@ -54,6 +54,15 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	String CANCEL_REQUESTED_ATTR = "cancelRequested";
 
 	/**
+	 * Part <code>childCount</code> of <code>AgentExecution</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Integer</code> in configuration.
+	 * </p>
+	 */
+	String CHILD_COUNT_ATTR = "childCount";
+
+	/**
 	 * Part <code>cost</code> of <code>AgentExecution</code>
 	 * 
 	 * <p>
@@ -88,6 +97,15 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String DISPLAY_NAME_ATTR = "displayName";
+
+	/**
+	 * Part <code>durationSeconds</code> of <code>AgentExecution</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Long</code> in configuration.
+	 * </p>
+	 */
+	String DURATION_SECONDS_ATTR = "durationSeconds";
 
 	/**
 	 * Part <code>endedAt</code> of <code>AgentExecution</code>
@@ -151,6 +169,15 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String PARENT_EXECUTION_ATTR = "parentExecution";
+
+	/**
+	 * Part <code>pendingCount</code> of <code>AgentExecution</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Integer</code> in configuration.
+	 * </p>
+	 */
+	String PENDING_COUNT_ATTR = "pendingCount";
 
 	/**
 	 * Part <code>provider</code> of <code>AgentExecution</code>
@@ -225,13 +252,13 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	String THINKING_TOKENS_ATTR = "thinkingTokens";
 
 	/**
-	 * Part <code>transcript</code> of <code>AgentExecution</code>
+	 * Part <code>tokenCount</code> of <code>AgentExecution</code>
 	 * 
 	 * <p>
-	 * Declared as <code>tl.core:Text</code> in configuration.
+	 * Declared as <code>tl.core:Long</code> in configuration.
 	 * </p>
 	 */
-	String TRANSCRIPT_ATTR = "transcript";
+	String TOKEN_COUNT_ATTR = "tokenCount";
 
 	/**
 	 * Part <code>transcriptHtml</code> of <code>AgentExecution</code>
@@ -304,6 +331,13 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
+	 * Getter for part {@link #CHILD_COUNT_ATTR}.
+	 */
+	default Integer getChildCount() {
+		return (Integer) tValueByName(CHILD_COUNT_ATTR);
+	}
+
+	/**
 	 * Getter for part {@link #COST_ATTR}.
 	 */
 	default Double getCost() {
@@ -336,6 +370,13 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	 */
 	default String getDisplayName() {
 		return (String) tValueByName(DISPLAY_NAME_ATTR);
+	}
+
+	/**
+	 * Getter for part {@link #DURATION_SECONDS_ATTR}.
+	 */
+	default Long getDurationSeconds() {
+		return (Long) tValueByName(DURATION_SECONDS_ATTR);
 	}
 
 	/**
@@ -434,6 +475,13 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	 */
 	default void setParentExecution(com.top_logic.ai.core.execution.model.AgentExecution newValue) {
 		tUpdateByName(PARENT_EXECUTION_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #PENDING_COUNT_ATTR}.
+	 */
+	default Integer getPendingCount() {
+		return (Integer) tValueByName(PENDING_COUNT_ATTR);
 	}
 
 	/**
@@ -549,17 +597,10 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
-	 * Getter for part {@link #TRANSCRIPT_ATTR}.
+	 * Getter for part {@link #TOKEN_COUNT_ATTR}.
 	 */
-	default String getTranscript() {
-		return (String) tValueByName(TRANSCRIPT_ATTR);
-	}
-
-	/**
-	 * Setter for part {@link #TRANSCRIPT_ATTR}.
-	 */
-	default void setTranscript(String newValue) {
-		tUpdateByName(TRANSCRIPT_ATTR, newValue);
+	default Long getTokenCount() {
+		return (Long) tValueByName(TOKEN_COUNT_ATTR);
 	}
 
 	/**

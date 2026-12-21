@@ -6,14 +6,18 @@
 package com.top_logic.ai.core.provider.bedrock;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import junit.framework.TestCase;
 
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.core.message.AssistantMessage;
+import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.ImageContent;
+import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.PdfContent;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -650,7 +654,7 @@ public class TestBedrockConverseRequestBuilder extends TestCase {
 				.get("document");
 		assertNotNull("Expected a native document block inside the tool result.", documentBlock);
 		assertEquals("pdf", documentBlock.get("format"));
-		assertEquals("attachment", documentBlock.get("name"));
+		assertEquals("attachment 1", documentBlock.get("name"));
 		@SuppressWarnings("unchecked")
 		java.util.Map<String, Object> documentSource =
 			(java.util.Map<String, Object>) documentBlock.get("source");
@@ -710,6 +714,94 @@ public class TestBedrockConverseRequestBuilder extends TestCase {
 		@SuppressWarnings("unchecked")
 		java.util.Map<String, Object> source = (java.util.Map<String, Object>) document.get("source");
 		assertEquals(pdfBase64, source.get("bytes"));
+	}
+
+	/** Two PDFs in one user message have different names. */
+	public void testPdfsOfOneMessageHaveDifferentNames() throws Exception {
+		assertEquals(List.of("attachment 1", "attachment 2"),
+			documentNames(List.of(user(pdf(), new TextContent("Compare them."), pdf()))));
+	}
+
+	/** PDFs in different user messages have different names. */
+	public void testPdfsOfDifferentMessagesHaveDifferentNames() throws Exception {
+		assertEquals(List.of("attachment 1", "attachment 2"),
+			documentNames(List.of(user(pdf()), assistant(new TextContent("Read.")), user(pdf()))));
+	}
+
+	/** The PDFs of user messages and of tool results share one numbering. */
+	public void testPdfsOfUserAndToolResultsHaveDifferentNames() throws Exception {
+		assertEquals(List.of("attachment 1", "attachment 2", "attachment 3", "attachment 4"),
+			documentNames(List.of(
+				user(pdf()),
+				assistant(new ToolCall("call-1", "viewDocument", "{}"), new ToolCall("call-2", "viewDocument", "{}")),
+				toolResult("call-1", pdf()),
+				toolResult("call-2", pdf()),
+				assistant(new TextContent("Read.")),
+				user(pdf()))));
+	}
+
+	/**
+	 * A PDF keeps its name when messages are appended, otherwise the cached prefix of the prompt
+	 * would be invalid in every round.
+	 */
+	public void testDocumentNamesAreStableWhenMessagesAreAppended() throws Exception {
+		List<Message> messages = new ArrayList<>(List.of(
+			user(pdf()),
+			assistant(new ToolCall("call-1", "viewDocument", "{}")),
+			toolResult("call-1", pdf())));
+		List<String> before = documentNames(messages);
+		assertEquals(List.of("attachment 1", "attachment 2"), before);
+
+		messages.add(assistant(new TextContent("Read.")));
+		messages.add(user(pdf()));
+		List<String> after = documentNames(messages);
+
+		assertEquals(3, after.size());
+		assertEquals(before, after.subList(0, before.size()));
+	}
+
+	/** Only PDFs are counted, not the images between them. */
+	public void testImagesDoNotCountAsDocuments() throws Exception {
+		assertEquals(List.of("attachment 1", "attachment 2"), documentNames(List.of(
+			user(pdf(), new ImageContent("data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==", "image/png"), pdf()))));
+	}
+
+	private static PdfContent pdf() {
+		return new PdfContent("JVBERi0xLjcKZmFrZQ==", "application/pdf");
+	}
+
+	private static UserMessage user(ContentPart... content) {
+		return new UserMessage(UUID.randomUUID().toString(), Instant.now(), List.of(content));
+	}
+
+	private static AssistantMessage assistant(ContentPart... content) {
+		return new AssistantMessage(UUID.randomUUID().toString(), Instant.now(), List.of(content),
+			new TokenUsage(10, 20, 0, 0, 0), "end_turn");
+	}
+
+	private static ToolResultMessage toolResult(String callId, ContentPart... content) {
+		return new ToolResultMessage(UUID.randomUUID().toString(), Instant.now(), callId, "viewDocument",
+			new ToolState.Completed("PDF content.", Instant.now(), Instant.now(), false, null, -1, List.of(content)));
+	}
+
+	/** The names of all {@code document} blocks of the request built for the given messages, in order. */
+	private static List<String> documentNames(List<Message> messages) throws Exception {
+		String json = BedrockConverseRequestBuilder.buildRequestJson(new ProviderRequest(
+			"anthropic.claude-3-haiku-20240307-v1:0", null, messages, List.of(), 256));
+		List<String> names = new ArrayList<>();
+		collectDocumentNames(JsonUtil.parseJsonValue(json), names);
+		return names;
+	}
+
+	private static void collectDocumentNames(Object json, List<String> names) {
+		if (json instanceof Map<?, ?> map) {
+			if (map.get("document") instanceof Map<?, ?> document) {
+				names.add((String) document.get("name"));
+			}
+			map.values().forEach(value -> collectDocumentNames(value, names));
+		} else if (json instanceof List<?> list) {
+			list.forEach(value -> collectDocumentNames(value, names));
+		}
 	}
 
 	/** user &#x2192; assistant(toolUse) &#x2192; tool result carrying the given content parts. */

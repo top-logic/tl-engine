@@ -18,7 +18,7 @@ import java.util.Set;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.ThemeImage;
-import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
@@ -46,10 +46,13 @@ import com.top_logic.layout.view.list.DataListElement.TrailingDisplay;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
+import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.expr.ReadDenied;
+import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.Resources;
 
@@ -259,9 +262,9 @@ public class DataListControl extends ReactControl {
 			addDetachListener(() -> _commandModels.forEach(ViewCommandModel::detach));
 		}
 
-		// Row commands. The row reaches them through a channel registered here and visible only
-		// inside this list: a ViewCommandModel reads its input from a channel and takes none from
-		// the caller, so the row is written there just before the menu is composed.
+		// Row commands. The row reaches them through a channel visible only to them: a
+		// ViewCommandModel reads its input from a channel and takes none from the caller, so the row
+		// is written there just before the menu is composed.
 		RowActions rowActions = config.getRowActions() == null ? RowActions.HOVER : config.getRowActions();
 		_menuOpener = context.getContextMenuOpener();
 		boolean wanted = !rowCommands.isEmpty() && rowActions != RowActions.NONE;
@@ -278,14 +281,14 @@ public class DataListControl extends ReactControl {
 		} else {
 			String rowChannelName = blankToDefault(config.getRowChannel(), DEFAULT_ROW_CHANNEL);
 			_rowChannel = new DefaultViewChannel(rowChannelName);
-			context.registerChannel(rowChannelName, _rowChannel);
+			ViewContext rowContext = context.withLocalChannel(rowChannelName, _rowChannel);
 			// A row command names the row channel in its inputs, like a command of a <context-menu>
 			// names its target channel.
-			_rowCommandModels.addAll(ViewCommands.buildCommandModels(context, rowCommands, rowCommandConfigs));
-			// Each command runs in this list's context, which holds the row channel, although the
-			// opener dispatches it with the frame's own context.
+			_rowCommandModels.addAll(ViewCommands.buildCommandModels(rowContext, rowCommands, rowCommandConfigs));
+			// Each command runs in the context holding the row channel, although the opener
+			// dispatches it with the frame's own context.
 			_rowMenu = new ContextMenuContribution(row -> _rowChannel.set(row), _rowCommandModels);
-			addAttachListener(() -> _rowCommandModels.forEach(model -> model.attach(context.getModelScope())));
+			addAttachListener(() -> _rowCommandModels.forEach(model -> model.attach(rowContext.getModelScope())));
 			addDetachListener(() -> _rowCommandModels.forEach(ViewCommandModel::detach));
 		}
 		putState(DataListState.HAS_ROW_MENU__PROP, Boolean.valueOf(_rowMenu != null));
@@ -436,10 +439,12 @@ public class DataListControl extends ReactControl {
 			entry.put(DataListState.Row.ID__PROP, id);
 			entry.put(DataListState.Row.LINES__PROP, lines(object));
 			if (_groupBy != null) {
-				entry.put(DataListState.Row.GROUP__PROP, label(_groupBy.getValue(object)));
+				entry.put(DataListState.Row.GROUP__PROP,
+					label(ReadDenied.orElseGet(() -> _groupBy.getValue(object), MaskedValues::placeholder)));
 			}
 			if (_cssClass != null) {
-				entry.put(DataListState.Row.CSS_CLASS__PROP, text(_cssClass.getCssClass(object)));
+				entry.put(DataListState.Row.CSS_CLASS__PROP,
+					text(ReadDenied.orElse(() -> _cssClass.getCssClass(object), null)));
 			}
 			Map<String, Object> leading = leading(object);
 			if (leading != null) {
@@ -510,9 +515,12 @@ public class DataListControl extends ReactControl {
 		return value == null ? "" : value.trim();
 	}
 
-	/** The browser id of a row object: its stable knowledge-object name. */
+	/**
+	 * The browser id of a row object: its stable knowledge-object name; the empty string for an
+	 * object that has none - a transient one, which no row of the list can be.
+	 */
 	private static String idOf(TLObject object) {
-		if (object == null || object.tHandle() == null) {
+		if (object == null || object.tTransient()) {
 			return "";
 		}
 		return object.tHandle().getObjectName().toExternalForm();
@@ -540,8 +548,10 @@ public class DataListControl extends ReactControl {
 	 * </p>
 	 */
 	private Map<String, Object> leading(TLObject object) {
-		String name = _leadingName == null ? "" : label(_leadingName.getValue(object));
-		ThemeImage image = _leadingImage == null ? null : _leadingImage.getImage(object);
+		String name = _leadingName == null ? ""
+			: label(ReadDenied.orElseGet(() -> _leadingName.getValue(object), MaskedValues::placeholder));
+		ThemeImage image = _leadingImage == null ? null
+			: ReadDenied.orElse(() -> _leadingImage.getImage(object), null);
 		String encoded = image == null ? null : ReactImages.encode(getReactContext(), image);
 		if (NO_IMAGE.equals(encoded)) {
 			encoded = null;
@@ -605,10 +615,10 @@ public class DataListControl extends ReactControl {
 	/** The text the given line or trailing value shows for the given row. */
 	private static String text(LineSpec spec, TLObject object) {
 		if (spec.value() != null) {
-			return label(spec.value().getValue(object));
+			return label(ReadDenied.orElseGet(() -> spec.value().getValue(object), MaskedValues::placeholder));
 		}
 		TLStructuredTypePart part = attribute(object, spec.attribute());
-		return attributeLabel(part, part == null ? null : object.tValue(part));
+		return attributeLabel(part, part == null ? null : ColumnProviderService.attributeValue(object, spec.attribute()));
 	}
 
 	private static boolean blank(String value) {
@@ -661,13 +671,14 @@ public class DataListControl extends ReactControl {
 	/**
 	 * A display label for an expression result: a number in the number format of the user (a count
 	 * of TL-Script, a floating point number, without a fraction where it has none), dates, objects
-	 * and text by their label.
+	 * and text by their label, an object the current user may not discover by the
+	 * {@link MaskedValues#placeholder()}.
 	 */
 	private static String label(Object value) {
 		if (value instanceof Number number) {
 			return HTMLFormatter.getInstance().getNumberFormat().format(number);
 		}
-		return value == null ? "" : MetaLabelProvider.INSTANCE.getLabel(value);
+		return ColumnProviderService.label(value);
 	}
 
 	private static String labelOf(ResKey key) {
@@ -683,7 +694,8 @@ public class DataListControl extends ReactControl {
 	}
 
 	private static Collection<?> executeRowsQuery(QueryExecutor rowsExecutor, Object[] channelValues) {
-		Object result = rowsExecutor.execute(channelValues);
+		// A denied read shows no rows, see InputScript.valueOrNone(...).
+		Object result = rowsExecutor.executeWithOr(Args.some(channelValues), null);
 		if (result instanceof Collection<?> collection) {
 			return collection;
 		}

@@ -12,7 +12,7 @@
 		module="tl-demo"
 	/>
 	<dependencies>
-		<dependency name="Ticket_29492_enlarge_layout_key"
+		<dependency name="Ticket_29721_widen_flex_varchar"
 			module="tl"
 		/>
 		<dependency name="Ticket_30712_fulltext_relevant"
@@ -33,10 +33,10 @@
 		<dependency name="Ticket_30712_fulltext_relevant"
 			module="tl-security-auth-pac4j"
 		/>
-		<dependency name="Ticket_30513_full_text_annotations"
+		<dependency name="Ticket_29715_binary_inline"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="X05_Ticket_26702_fix_spelling_of_attachment"
+		<dependency name="Ticket_29715_mail_url"
 			module="tl-mail"
 		/>
 		<dependency name="Ticket_30712_fulltext_relevant"

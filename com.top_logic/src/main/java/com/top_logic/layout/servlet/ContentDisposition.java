@@ -5,8 +5,6 @@
  */
 package com.top_logic.layout.servlet;
 
-import java.nio.charset.StandardCharsets;
-
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
@@ -21,7 +19,7 @@ import jakarta.servlet.http.HttpServletResponse;
 public class ContentDisposition {
 
 	/** Name of the header. */
-	public static final String HEADER = "Content-Disposition";
+	public static final String HEADER = com.top_logic.basic.io.binary.ContentDisposition.HEADER;
 
 	/**
 	 * Marks the response as a file to save under the given name, rather than to display.
@@ -41,39 +39,14 @@ public class ContentDisposition {
 	 * The header value of an attachment of the given name.
 	 */
 	public static String attachment(String name) {
-		return value("attachment", name);
+		return com.top_logic.basic.io.binary.ContentDisposition.headerValue(true, name);
 	}
 
 	/**
 	 * The header value of an inline file of the given name.
 	 */
 	public static String inline(String name) {
-		return value("inline", name);
-	}
-
-	private static String value(String type, String name) {
-		StringBuilder result = new StringBuilder(type).append("; filename=\"");
-		for (int n = 0, length = name.length(); n < length; n++) {
-			char ch = name.charAt(n);
-			result.append(ch < 0x20 || ch > 0x7E || ch == '"' || ch == '\\' ? '_' : ch);
-		}
-		result.append("\"; filename*=UTF-8''");
-		for (byte b : name.getBytes(StandardCharsets.UTF_8)) {
-			int ch = b & 0xFF;
-			if (isAttributeChar(ch)) {
-				result.append((char) ch);
-			} else {
-				result.append('%').append(Character.toUpperCase(Character.forDigit(ch >> 4, 16)))
-					.append(Character.toUpperCase(Character.forDigit(ch & 0xF, 16)));
-			}
-		}
-		return result.toString();
-	}
-
-	/** Whether the given byte may stand unencoded in an RFC 5987 value. */
-	private static boolean isAttributeChar(int ch) {
-		return ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '.' || ch == '-'
-			|| ch == '_' || ch == '~';
+		return com.top_logic.basic.io.binary.ContentDisposition.headerValue(false, name);
 	}
 
 }

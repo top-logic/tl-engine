@@ -29,8 +29,8 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * Before this, the answer named the persisted object and nothing else, so the picture was
  * write-only from the user's point of view: a TID renders as nothing. The answer now carries the
- * viewing URL and the exact Markdown the model is to write, and both are pinned here - the second
- * because a URL the model does not know what to do with is the same gap again.
+ * exact Markdown image the model is to write, with the screenshot's reference, and that is pinned
+ * here.
  * </p>
  */
 public class TestBrowserScreenshotAnswer extends BasicTestCase {
@@ -48,8 +48,8 @@ public class TestBrowserScreenshotAnswer extends BasicTestCase {
 		0x42, 0x60, (byte) 0x82
 	};
 
-	/** The answer names the viewing URL, and the markdown image the model is to write with it. */
-	public void testAnswerCarriesTheViewableUrlAsAMarkdownImage() throws Exception {
+	/** The answer names the markdown image the model is to write, with the screenshot's reference. */
+	public void testAnswerCarriesTheReferenceAsAMarkdownImage() throws Exception {
 		Screenshot screenshot;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			screenshot = ScreenshotService.getInstance().createScreenshot(ScreenshotFixtures.newSession(null),
@@ -62,11 +62,8 @@ public class TestBrowserScreenshotAnswer extends BasicTestCase {
 		String answer = BrowserTool.screenshotAnswer("example.com.png", PNG_BYTES.length,
 			"https://example.com/", saved);
 
-		String url = ScreenshotService.viewUrl(screenshot);
-		assertTrue("the route is in the answer: " + answer,
-			answer.contains(ScreenshotService.URL_PREFIX + screenshot.getId()));
 		assertTrue("as a markdown image the chat can render: " + answer,
-			answer.contains("![example.com.png](" + url + ")"));
+			answer.contains("![example.com.png](" + ScreenshotService.REFERENCE_PREFIX + screenshot.getId() + ")"));
 		assertTrue("and the persisted object is still named: " + answer,
 			answer.contains(screenshot.tId().asString()));
 	}
@@ -79,10 +76,10 @@ public class TestBrowserScreenshotAnswer extends BasicTestCase {
 		String answer = new BrowserTool().browserScreenshot(null, null, ToolContext.EMPTY);
 
 		assertEquals(BrowserTool.NOT_RECORDED_ERROR, answer);
-		assertFalse("no viewing URL is handed out: " + answer, answer.contains(ScreenshotService.URL_PREFIX));
+		assertFalse("no reference is handed out: " + answer, answer.contains(ScreenshotService.REFERENCE_PREFIX));
 	}
 
-	/** The tool's own description tells the model to render the URL, not to repeat it. */
+	/** The tool's own description tells the model to render the reference, not to repeat it. */
 	public void testDescriptionAsksForTheMarkdownImage() throws Exception {
 		Method verb = null;
 		for (Method method : BrowserTool.class.getMethods()) {
@@ -95,7 +92,7 @@ public class TestBrowserScreenshotAnswer extends BasicTestCase {
 		assertNotNull("browserScreenshot is a @ToolMethod", annotation);
 		String description = String.join("", annotation.description());
 		assertTrue("the description asks for a markdown image: " + description,
-			description.contains("![name](url)"));
+			description.contains("![name](reference)"));
 	}
 
 	/** Creates the test suite with the KB, the model and the screenshot store. */

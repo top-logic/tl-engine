@@ -120,6 +120,44 @@ public class TestReactSnackbarControl extends TestCase {
 		assertTrue(visible(snackbar));
 	}
 
+	/**
+	 * The display time of a message follows the length of the text the user reads, whatever markup it
+	 * is written with; each message of a series has its own.
+	 */
+	public void testTheDisplayTimeFollowsTheLengthOfTheText() {
+		ReactSnackbarControl snackbar = snackbar();
+		String reasons = "reason ".repeat(100);
+
+		snackbar.showHtml("<div class=\"some-class\">Failed</div><ul><li>" + reasons + "</li></ul>", Variant.ERROR);
+		snackbar.showHtml("Saved", Variant.SUCCESS);
+
+		assertEquals(displayTime("Failed" + reasons), duration(snackbar));
+		dismiss(snackbar, generation(snackbar));
+		assertEquals(displayTime("Saved"), duration(snackbar));
+		dismiss(snackbar, generation(snackbar));
+
+		snackbar.show("A plain text.");
+		assertEquals(displayTime("A plain text."), duration(snackbar));
+	}
+
+	/** A snackbar whose messages stay until they are dismissed has no display time, however long the text is. */
+	public void testAStickySnackbarHasNoDisplayTime() {
+		ReactSnackbarControl snackbar = new ReactSnackbarControl(context(), "", Variant.INFO, 0, () -> _dismissed++);
+
+		snackbar.showHtml("only", Variant.ERROR);
+
+		assertEquals(0, duration(snackbar));
+	}
+
+	private static int displayTime(String text) {
+		return ReactSnackbarControl.DEFAULT_DURATION
+			+ text.length() * ReactSnackbarControl.READING_TIME_PER_CHARACTER;
+	}
+
+	private static int duration(ReactSnackbarControl snackbar) {
+		return ((Number) state(snackbar).get(SnackbarState.DURATION__PROP)).intValue();
+	}
+
 	private void dismiss(ReactSnackbarControl snackbar, int generation) {
 		snackbar.executeCommand(ReactSnackbarControl.DISMISS_COMMAND,
 			Map.of(DismissArguments.GENERATION, Integer.valueOf(generation)));
@@ -149,8 +187,11 @@ public class TestReactSnackbarControl extends TestCase {
 	}
 
 	private ReactSnackbarControl snackbar() {
-		ReactContext context = new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
-		return new ReactSnackbarControl(context, "", Variant.SUCCESS, () -> _dismissed++);
+		return new ReactSnackbarControl(context(), "", Variant.SUCCESS, () -> _dismissed++);
+	}
+
+	private static ReactContext context() {
+		return new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
 	}
 
 }

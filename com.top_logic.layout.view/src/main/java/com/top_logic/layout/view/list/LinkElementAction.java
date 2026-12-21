@@ -73,8 +73,9 @@ public class LinkElementAction implements ViewAction {
 		// session before switching the new-element channel, so the reset is not vetoed as
 		// discarding unsaved changes.
 		FormModel formModel = ((ViewContext) context).getFormModel();
-		if (formModel instanceof FormControl formControl) {
-			formControl.executeCancel();
+		FormControl form = formModel == null ? null : formModel.getCommandForm();
+		if (form != null) {
+			form.executeCancel();
 		}
 
 		scope.resetNewElement();

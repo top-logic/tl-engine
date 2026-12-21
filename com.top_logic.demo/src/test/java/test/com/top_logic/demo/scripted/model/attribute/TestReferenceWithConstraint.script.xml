@@ -335,7 +335,7 @@
 										/>
 									</object>
 									<labeled-member label="TL-Script"/>
-									<labeled-member label="Überprüfen"/>
+									<labeled-member label="Prüfen"/>
 								</path>
 							</field>
 							<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name">

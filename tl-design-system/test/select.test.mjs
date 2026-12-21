@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from '../tools/resolve.mjs';
+import { kontrastPaare } from '../tools/lib/pairs.mjs';
 import { readComponent, readGenerated, colorVarsOf, declarationsOf, specimenProblems, missingInContract } from './lib/component.mjs';
 
 const css = readComponent('select', 'select.css');
@@ -10,9 +11,26 @@ const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url)
 
 test('select.css liest genau diese Farbrollen', () => {
   assert.deepEqual(colorVarsOf(css), [
-    'icon-secondary', 'surface-interactive-active', 'surface-interactive-hover',
-    'surface-interactive-strong', 'text-placeholder', 'text-secondary',
+    'border-selected', 'focus-offset', 'icon-secondary', 'surface-interactive-active', 'surface-interactive-hover',
+    'surface-interactive-strong', 'surface-selected', 'surface-selected-hover', 'text-placeholder', 'text-secondary',
   ]);
+});
+
+test('markiert ist aria-selected in der Liste einer Mehrfachauswahl: Markenton und Kante, sichtbar neben der Hervorhebung', () => {
+  const MARKIERT = '.tl-select__list[aria-multiselectable="true"] > .tl-select__option[aria-selected="true"]';
+  const markiert = declarationsOf(css, MARKIERT) ?? '';
+  assert.match(markiert, /background:\s*var\(--tl-surface-selected\)/);
+  assert.match(markiert, /box-shadow:\s*inset var\(--tl-border-width-accent\) 0 0 0 var\(--tl-border-selected\)/);
+  assert.match(declarationsOf(css, `${MARKIERT}:hover`) ?? '', /background:\s*var\(--tl-surface-selected-hover\)/);
+  // Die Markierung ist ein Attribut wie jeder Zustand, keine Modifikator-Klasse; die Hervorhebung zieht nur die Fläche
+  // ab, ihren Ring zeichnet base.css auch auf der markierten Option.
+  assert.doesNotMatch(css, /--marked/);
+  const namen = new Set(kontrastPaare(T).map((p) => `${p.fg}|${p.bg}`));
+  for (const k of ['text-primary|surface-selected', 'text-primary|surface-selected-hover', 'border-selected|surface-selected',
+    'border-selected|surface-selected-hover', 'focus-ring|surface-selected', 'focus-ring|surface-selected-hover'])
+    assert.ok(namen.has(k), k);
+  const md = readComponent('select', 'select.contract.md');
+  assert.deepEqual(missingInContract(md, ['aria-multiselectable', 'Ctrl', 'Shift', 'tl-status']), []);
 });
 
 test('das Popup schwebt als tl-popover: der Vertrag nennt beide Klassen, kein z-index-Literal', () => {
@@ -57,6 +75,19 @@ test('eine Option ist eine Zeile hoch, ein Treffer ist fett über die Typo-Klass
   // Die Rolle surface-interactive-strong ist ein Name, kein Gewicht: Token-Namen fallen vor der Prüfung heraus.
   const ohneKommentare = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--tl-[\w-]+/g, '');
   assert.doesNotMatch(ohneKommentare, /\bstrong\b|font-weight/);
+});
+
+test('das kompakte Feld zeigt mehrere Werte in einer Zeile mit Ellipse, die Chips stehen im Popup und rollen', () => {
+  for (const leser of ['.tl-select__values--line', '.tl-table__cell > .tl-select__values']) {
+    const zeile = declarationsOf(css, leser) ?? '';
+    for (const r of [/display:\s*block/, /overflow:\s*hidden/, /text-overflow:\s*ellipsis/, /white-space:\s*nowrap/])
+      assert.match(zeile, r, leser);
+  }
+  const chips = declarationsOf(css, '.tl-select__chosen') ?? '';
+  assert.match(chips, /max-height:\s*calc\(4\.5 \* var\(--tl-size-control-sm\) \+ 5 \* var\(--tl-space-2xs\)\)/);
+  assert.match(chips, /overflow-y:\s*auto/);
+  const md = readComponent('select', 'select.contract.md');
+  assert.deepEqual(missingInContract(md, ['compact', 'tl-select__values--line', 'tl-select__chosen']), []);
 });
 
 test('Wurzel und Suchfeld schalten den Fokusring nicht ab', () => {

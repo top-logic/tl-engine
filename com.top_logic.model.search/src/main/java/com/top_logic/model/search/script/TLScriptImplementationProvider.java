@@ -7,12 +7,9 @@ package com.top_logic.model.search.script;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
-import java.lang.reflect.TypeVariable;
-import java.lang.reflect.WildcardType;
 import java.util.List;
 
 import com.top_logic.basic.config.ConfigBuilder;
-import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationValueProvider;
@@ -22,6 +19,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.script.MethodProperty;
 import com.top_logic.basic.config.script.ScriptImplementationProvider;
 import com.top_logic.basic.config.script.ScriptImplementations;
+import com.top_logic.basic.config.script.WithImplementedType;
 import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.layout.ScriptFunction0;
 import com.top_logic.layout.ScriptFunction4;
@@ -242,30 +240,10 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 	 *
 	 * @param property
 	 *        A {@link #supports(PropertyDescriptor) supported} property.
-	 * @return The {@link ConfigUtil#getGenericInstanceType(PropertyDescriptor) generic instance
-	 *         type} of the property (the type argument of {@link PolymorphicConfiguration} in the
-	 *         generic type of the property or of its entries, or the generic type of an
-	 *         instance-valued property), without wildcard and type variables, see
-	 *         {@link WithImplementedType#getImplementedType()}.
+	 * @return The implemented type, see {@link ScriptImplementations#getImplementedType(PropertyDescriptor)}.
 	 */
 	public static Type implementedType(PropertyDescriptor property) {
-		Type type = ConfigUtil.getGenericInstanceType(property);
-		while (true) {
-			if (type instanceof WildcardType wildcard) {
-				// A property type with a wildcard: PolymorphicConfiguration<? extends F>.
-				type = wildcard.getUpperBounds()[0];
-			} else if (type instanceof TypeVariable<?> variable) {
-				// A type variable, or the capture of a wildcard.
-				type = variable.getBounds()[0];
-			} else {
-				break;
-			}
-		}
-		type = JavaTypeUtil.eraseTypeVariables(type);
-		if (!JavaTypeUtil.getRawClass(type).isInterface()) {
-			return property.getInstanceType();
-		}
-		return type;
+		return ScriptImplementations.getImplementedType(property);
 	}
 
 	/**
@@ -299,7 +277,8 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 	 * arguments a script receives (see {@link MethodProperty#getScriptParameters(Method)}) and
 	 * returning <code>null</code>, e.g. <code>context -&gt; attribute -&gt; null</code> for a method
 	 * with the parameters <code>context</code> and <code>attribute</code>, and <code>null</code> for
-	 * a method whose script receives no arguments.
+	 * a method whose script receives no arguments or sees its values as variables (a method with a
+	 * {@link ScriptEnvironment}).
 	 *
 	 * <p>
 	 * An argument is named like its parameter, see
@@ -316,8 +295,10 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 	 */
 	public static Expr skeleton(Method method) throws ConfigurationException {
 		StringBuilder text = new StringBuilder();
-		for (Integer parameter : MethodProperty.getScriptParameters(method)) {
-			text.append(variableName(method, parameter.intValue())).append(" -> ");
+		if (ImplicitVariables.environment(method) == null) {
+			for (Integer parameter : MethodProperty.getScriptParameters(method)) {
+				text.append(variableName(method, parameter.intValue())).append(" -> ");
+			}
 		}
 		text.append("null");
 		return ExprFormat.INSTANCE.getValue(method.getName(), text);

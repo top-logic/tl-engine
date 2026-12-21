@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.configedit;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 
@@ -19,7 +20,13 @@ import com.top_logic.layout.react.control.ReactControl;
  * <p>
  * This is the configuration-side counterpart of {@code ReactFieldControlProvider}.
  * </p>
+ *
+ * <p>
+ * The interface is implemented in Java only: its result is a control, which a script cannot
+ * create.
+ * </p>
  */
+@NoScriptImplementation
 @FunctionalInterface
 public interface ConfigControlProvider {
 

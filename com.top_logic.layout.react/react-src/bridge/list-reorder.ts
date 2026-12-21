@@ -137,7 +137,7 @@ export interface ReorderZoneProps {
   onDrop?(event: React.DragEvent): void;
 }
 
-/** The direction of a keyboard step: back (`-1`) or forth (`1`) along the axis of the list. */
+/** The direction of a keyboard step: back (`-1`) or forth (`1`) in the order of the list. */
 export type ReorderDirection = -1 | 1;
 
 /** A keyboard step a control made itself, see {@link ListReorderOptions.onStep}. */
@@ -155,6 +155,13 @@ export interface ListReorderOptions {
 
   /** The direction the items follow each other in; decides which half of an item is its front. */
   axis?: ReorderAxis;
+
+  /**
+   * Whether the items of a horizontal list continue in further rows where the room ends, so that they may as well
+   * stand one below the other: both pairs of Alt + arrow then move an item, left and up back, right and down forth.
+   * Absent: only the pair along the {@link axis} does.
+   */
+  wraps?: boolean;
 
   /**
    * Called for a completed gesture that moves an item.
@@ -327,7 +334,7 @@ export function reorderState(state: ReorderItemState): 'dragging' | 'drop-before
  */
 export function useListReorder(options: ListReorderOptions): ListReorder {
   const {
-    axis = 'vertical', onMove, enabled = true, handle = false, count, labelOf, keyOf, accepts, reportUnmoved = false,
+    axis = 'vertical', wraps = false, onMove, enabled = true, handle = false, count, labelOf, keyOf, accepts, reportUnmoved = false,
     zoneOf, acceptsZone, onZoneDrop, onStep,
   } = options;
   const t = useI18N(I18N_KEYS);
@@ -645,20 +652,22 @@ export function useListReorder(options: ListReorderOptions): ListReorder {
   });
 
   // Alt + arrow moves the item by one position and announces where it landed. Back and forth follow the axis:
-  // up/down in a column, left/right in a row.
+  // up/down in a column, left/right in a row, both in a row that wraps.
   const keyboardMove = useCallback((index: number, event: React.KeyboardEvent) => {
     if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
       return;
     }
-    const back = axis === 'vertical' ? 'ArrowUp' : 'ArrowLeft';
-    const forth = axis === 'vertical' ? 'ArrowDown' : 'ArrowRight';
-    if (event.key !== back && event.key !== forth) {
+    const vertical = axis === 'vertical' || wraps;
+    const horizontal = axis === 'horizontal' || wraps;
+    const back = (vertical && event.key === 'ArrowUp') || (horizontal && event.key === 'ArrowLeft');
+    const forth = (vertical && event.key === 'ArrowDown') || (horizontal && event.key === 'ArrowRight');
+    if (!back && !forth) {
       return;
     }
     // The list takes Alt + arrow over from the page: no scrolling, no step in the browser history.
     event.preventDefault();
     event.stopPropagation();
-    const direction: ReorderDirection = event.key === back ? -1 : 1;
+    const direction: ReorderDirection = back ? -1 : 1;
     const pending = pendingFocusRef.current;
     if (pending !== null && keyOfRef.current && pending.key === keyOfRef.current(index)) {
       // The item waits for the server to place it: the step follows from there.
@@ -666,7 +675,7 @@ export function useListReorder(options: ListReorderOptions): ListReorder {
       return;
     }
     step(index, direction, 0, event.target instanceof HTMLElement ? event.target : null);
-  }, [axis, step]);
+  }, [axis, wraps, step]);
 
   const handleProps = useCallback((index: number): ReorderHandleProps => {
     if (!enabled) {

@@ -36,6 +36,29 @@ public class WellKnownTypes {
 
 	private static final String FACTORY_ANNOTATION = "com.top_logic.basic.config.annotation.Factory";
 
+	private static final String NO_SCRIPT_IMPLEMENTATION_ANNOTATION =
+		"com.top_logic.basic.config.script.NoScriptImplementation";
+
+	private static final String SCRIPT_HIDDEN_ANNOTATION = "com.top_logic.basic.config.script.ScriptHidden";
+
+	private static final String KEY_ANNOTATION = "com.top_logic.basic.config.annotation.Key";
+
+	private static final String FORMAT_ANNOTATION = "com.top_logic.basic.config.annotation.Format";
+
+	private static final String INSTANCE_FORMAT_ANNOTATION = "com.top_logic.basic.config.annotation.InstanceFormat";
+
+	private static final String BINDING_ANNOTATION = "com.top_logic.basic.config.annotation.Binding";
+
+	private static final String LIST_BINDING_ANNOTATION = "com.top_logic.basic.config.annotation.ListBinding";
+
+	private static final String MAP_BINDING_ANNOTATION = "com.top_logic.basic.config.annotation.MapBinding";
+
+	private static final String DERIVED_ANNOTATION = "com.top_logic.basic.config.annotation.Derived";
+
+	private static final String DERIVED_REF_ANNOTATION = "com.top_logic.basic.config.annotation.DerivedRef";
+
+	private static final String CONTAINER_ANNOTATION = "com.top_logic.basic.config.annotation.Container";
+
 	private static final String IN_APP_ANNOTATION = "com.top_logic.basic.annotation.InApp";
 
 	private static final String TEMPLATE_VARIABLE_ANNOTATION = "com.top_logic.layout.basic.TemplateVariable";
@@ -54,6 +77,8 @@ public class WellKnownTypes {
 	TypeMirror _exceptionType;
 
 	TypeMirror _polymorphicConfigurationType;
+
+	TypeMirror _configuredInstanceType;
 
 	TypeMirror _collectionType;
 
@@ -84,6 +109,20 @@ public class WellKnownTypes {
 	TypeMirror _externalAnnotation;
 
 	TypeMirror _factoryAnnotation;
+
+	TypeMirror _noScriptImplementationAnnotation;
+
+	TypeMirror _scriptHiddenAnnotation;
+
+	TypeMirror _keyAnnotation;
+
+	TypeMirror _formatAnnotation;
+
+	TypeMirror _instanceFormatAnnotation;
+
+	List<TypeMirror> _bindingAnnotations;
+
+	List<TypeMirror> _derivedAnnotations;
 
 	TypeMirror _labelAnnotation;
 
@@ -122,6 +161,7 @@ public class WellKnownTypes {
 		_deprecatedAnnotation = typeMirror("java.lang.Deprecated");
 		_configType = typeMirror("com.top_logic.basic.config.ConfigurationItem");
 		_polymorphicConfigurationType = typeMirror("com.top_logic.basic.config.PolymorphicConfiguration");
+		_configuredInstanceType = typeMirror("com.top_logic.basic.config.ConfiguredInstance");
 		_collectionType = typeMirror("java.util.Collection");
 		_mapType = typeMirror("java.util.Map");
 		_i18nConstantsType = typeMirror("com.top_logic.basic.i18n.I18NConstantsBase");
@@ -143,6 +183,19 @@ public class WellKnownTypes {
 		_abstractAnnotation = typeMirror(ABSTRACT_ANNOTATION);
 		_externalAnnotation = typeMirror(EXTERNAL_ANNOTATION);
 		_factoryAnnotation = typeMirror(FACTORY_ANNOTATION);
+		_noScriptImplementationAnnotation = typeMirror(NO_SCRIPT_IMPLEMENTATION_ANNOTATION);
+		_scriptHiddenAnnotation = typeMirror(SCRIPT_HIDDEN_ANNOTATION);
+		_keyAnnotation = typeMirror(KEY_ANNOTATION);
+		_formatAnnotation = typeMirror(FORMAT_ANNOTATION);
+		_instanceFormatAnnotation = typeMirror(INSTANCE_FORMAT_ANNOTATION);
+		_bindingAnnotations = Arrays.asList(
+			typeMirror(BINDING_ANNOTATION),
+			typeMirror(LIST_BINDING_ANNOTATION),
+			typeMirror(MAP_BINDING_ANNOTATION));
+		_derivedAnnotations = Arrays.asList(
+			typeMirror(DERIVED_ANNOTATION),
+			typeMirror(DERIVED_REF_ANNOTATION),
+			typeMirror(CONTAINER_ANNOTATION));
 		TypeElement name = typeElement(NAME_ANNOTATION);
 		if (name != null) {
 			_nameAnnotation = name.asType();
@@ -324,6 +377,67 @@ public class WellKnownTypes {
 	 */
 	public boolean hasFactoryAnnotation(Element elem) {
 		return hasAnnotation(elem, _factoryAnnotation);
+	}
+
+	/**
+	 * Whether the {@value #NO_SCRIPT_IMPLEMENTATION_ANNOTATION} annotation is present.
+	 */
+	public boolean hasNoScriptImplementationAnnotation(Element elem) {
+		return hasAnnotation(elem, _noScriptImplementationAnnotation);
+	}
+
+	/**
+	 * Whether the {@value #SCRIPT_HIDDEN_ANNOTATION} annotation is present.
+	 */
+	public boolean hasScriptHiddenAnnotation(Element elem) {
+		return hasAnnotation(elem, _scriptHiddenAnnotation);
+	}
+
+	/**
+	 * Whether the {@value #KEY_ANNOTATION} annotation is present.
+	 */
+	public boolean hasKeyAnnotation(Element elem) {
+		return hasAnnotation(elem, _keyAnnotation);
+	}
+
+	/**
+	 * Whether the {@value #FORMAT_ANNOTATION} annotation is present.
+	 */
+	public boolean hasFormatAnnotation(Element elem) {
+		return hasAnnotation(elem, _formatAnnotation);
+	}
+
+	/**
+	 * Whether the {@value #INSTANCE_FORMAT_ANNOTATION} annotation is present.
+	 */
+	public boolean hasInstanceFormatAnnotation(Element elem) {
+		return hasAnnotation(elem, _instanceFormatAnnotation);
+	}
+
+	/**
+	 * Whether one of the value binding annotations {@value #BINDING_ANNOTATION},
+	 * {@value #LIST_BINDING_ANNOTATION} or {@value #MAP_BINDING_ANNOTATION} is present.
+	 */
+	public boolean hasBindingAnnotation(Element elem) {
+		return hasAnyAnnotation(elem, _bindingAnnotations);
+	}
+
+	/**
+	 * Whether one of the annotations {@value #DERIVED_ANNOTATION},
+	 * {@value #DERIVED_REF_ANNOTATION} or {@value #CONTAINER_ANNOTATION} is present, which make a
+	 * property derived.
+	 */
+	public boolean hasDerivedAnnotation(Element elem) {
+		return hasAnyAnnotation(elem, _derivedAnnotations);
+	}
+
+	private boolean hasAnyAnnotation(Element elem, List<TypeMirror> annotations) {
+		for (TypeMirror annotation : annotations) {
+			if (hasAnnotation(elem, annotation)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private boolean hasAnnotation(Element doc, TypeMirror requiredAnnotation) {

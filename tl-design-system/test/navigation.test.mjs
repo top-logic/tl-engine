@@ -58,6 +58,7 @@ test('tl-app-bar: eine überlaufende Toolbar nimmt nur den Rest und hält am Üb
   assert.match(a, /min-width:\s*var\(--tl-size-control\)/);
   assert.match(decl('app-bar', '.tl-app-bar__title'), /min-width:\s*0/);
   assert.match(decl('app-bar', '.tl-app-bar__children'), /flex:\s*0 1 auto/);
+  assert.match(decl('app-bar', '.tl-app-bar__children > *'), /min-width:\s*0/);
   assert.match(decl('app-bar', '.tl-app-bar__actions:empty'), /display:\s*none/);
 });
 

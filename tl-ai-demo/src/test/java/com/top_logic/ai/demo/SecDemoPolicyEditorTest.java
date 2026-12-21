@@ -8,7 +8,6 @@ package com.top_logic.ai.demo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Predicate;
 
 import junit.framework.Test;
 
@@ -16,10 +15,8 @@ import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
-import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
 import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
 import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
@@ -33,15 +30,14 @@ import com.top_logic.ai.classic.security.layout.PolicyDraft.BaselineChoice;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.CellState;
 import com.top_logic.ai.classic.security.layout.PolicyMatrix;
 import com.top_logic.ai.classic.security.layout.PolicyMatrix.RowState;
-import com.top_logic.tool.boundsec.wrap.BoundedRole;
 
 /**
  * What the policy editor may save, and what it must refuse.
  *
  * <p>
- * Two properties are pinned here, and they are the ones the editor exists for. The <b>refusals</b> of
- * the editor are exactly the refusals of the next application start - anything else means a policy
- * that can be saved and then fails to boot, hours later and for somebody else. And every control is a
+ * Two properties are pinned here, and they are the ones the editor exists for. Every state of a draft
+ * that would stop the next application start is <b>refused</b> - anything else means a policy that can
+ * be saved and then fails to boot, hours later and for somebody else. And every control is a
  * <b>projection</b> of the stored policy: reading a state and writing it back changes nothing, so
  * opening the editor and applying it cannot silently rewrite a hand-written policy.
  * </p>
@@ -70,7 +66,7 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 		PolicyDraft draft = draft();
 
 		assertEquals("The fixture is a policy that starts, so the editor must accept it as it is.",
-			List.of(), keys(PolicyChecks.refusals(draft.config(), ROLE_EXISTS)));
+			List.of(), keys(AiToolAccessService.refusals(draft.config())));
 		assertFalse("A freshly opened draft has changed nothing.", draft.isModified());
 	}
 
@@ -83,8 +79,8 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 		nameUnknownRole(draft);
 
 		assertTrue("The role does not exist, so applying this would stop the next start.",
-			keys(PolicyChecks.refusals(draft.config(), ROLE_EXISTS))
-				.contains(key("REFUSE_UNKNOWN_ROLE__ROLE")));
+			keys(AiToolAccessService.refusals(draft.config()))
+				.contains(refusalKey("REFUSE_UNKNOWN_ROLE__ROLE")));
 		assertTrue("The draft has changed, so there is something to refuse.", draft.isModified());
 	}
 
@@ -100,13 +96,13 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 
 		Set<String> known = AiToolAccessService.knownNames(Dimension.MODEL);
 		assertTrue(models.columns(known).contains(UNKNOWN_MODEL));
-		assertTrue(keys(PolicyChecks.refusals(draft.config(), ROLE_EXISTS))
-			.contains(key("REFUSE_UNKNOWN_NAME__NAME")));
+		assertTrue(keys(AiToolAccessService.refusals(draft.config()))
+			.contains(refusalKey("REFUSE_UNKNOWN_MODEL__MODEL")));
 
 		models.setCell(READER, UNKNOWN_MODEL, CellState.ABSENT);
 		assertFalse("Clearing its last cell removes the name from the policy.",
 			models.columns(known).contains(UNKNOWN_MODEL));
-		assertEquals(List.of(), keys(PolicyChecks.refusals(draft.config(), ROLE_EXISTS)));
+		assertEquals(List.of(), keys(AiToolAccessService.refusals(draft.config())));
 	}
 
 	/** A policy that names roles and says nothing about unattended runs is refused. */
@@ -115,8 +111,8 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 		draft.setBackgroundChoice(BackgroundChoice.UNDECLARED);
 
 		assertTrue("Silence about unattended runs is what the boot check refuses.",
-			keys(PolicyChecks.refusals(draft.config(), ROLE_EXISTS))
-				.contains(key("REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED")));
+			keys(AiToolAccessService.refusals(draft.config()))
+				.contains(refusalKey("REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED")));
 	}
 
 	/** A hand-written entry that names neither a capability group nor a tool is refused. */
@@ -125,61 +121,32 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 		addEmptyEntry(draft, false);
 
 		assertTrue("An entry that names neither a group nor a tool grants nothing and says so nowhere.",
-			keys(PolicyChecks.refusals(draft.config(), ROLE_EXISTS))
-				.contains(key("REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION")));
+			keys(AiToolAccessService.refusals(draft.config()))
+				.contains(refusalKey("REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION")));
 	}
 
-	/**
-	 * The editor refuses exactly what the next application start refuses.
-	 *
-	 * <p>
-	 * The assertion that makes the promise of the apply button true. The two lists are computed by
-	 * different code - one for a log file, one for a form - so nothing but this keeps them in step.
-	 * </p>
-	 */
-	public void testTheEditorRefusesWhatTheBootRefuses() {
-		for (PolicyDraft draft : brokenAndSoundDrafts()) {
-			ToolAccessPolicy policy = draft.config();
-			boolean editorRefuses = !PolicyChecks.refusals(policy, ROLE_EXISTS).isEmpty();
-			boolean bootRefuses = !AiToolAccessService.refusals(policy, ROLE_EXISTS).isEmpty();
+	/** Every problem is told at once, in the order in which they are fixed. */
+	public void testEveryProblemIsToldAtOnce() {
+		PolicyDraft draft = draft();
+		nameUnknownRole(draft);
+		draft.setBackgroundChoice(BackgroundChoice.UNDECLARED);
+		addEmptyEntry(draft, true);
 
-			assertEquals("The editor and the boot check disagree about this policy: "
-				+ AiToolAccessService.refusals(policy, ROLE_EXISTS), bootRefuses, editorRefuses);
-		}
+		assertEquals(
+			List.of(refusalKey("REFUSE_UNKNOWN_ROLE__ROLE"), refusalKey("REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION"),
+				refusalKey("REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED")),
+			keys(AiToolAccessService.refusals(draft.config())));
 	}
 
-	/** One draft per authorable state, sound ones included, for the agreement check above. */
-	private List<PolicyDraft> brokenAndSoundDrafts() {
-		List<PolicyDraft> result = new ArrayList<>();
-		result.add(draft());
-
-		PolicyDraft unknownRole = draft();
-		nameUnknownRole(unknownRole);
-		result.add(unknownRole);
-
-		PolicyDraft noBackground = draft();
-		noBackground.setBackgroundChoice(BackgroundChoice.UNDECLARED);
-		result.add(noBackground);
-
-		PolicyDraft emptyEntry = draft();
-		addEmptyEntry(emptyEntry, true);
-		result.add(emptyEntry);
-
-		PolicyDraft everythingAtOnce = draft();
-		nameUnknownRole(everythingAtOnce);
-		everythingAtOnce.setBackgroundChoice(BackgroundChoice.UNDECLARED);
-		addEmptyEntry(everythingAtOnce, false);
-		result.add(everythingAtOnce);
-
-		PolicyDraft withoutRoles = draft();
+	/** A policy that names no role has nothing it could have forgotten, so it needs no limit. */
+	public void testAPolicyWithoutRolesNeedsNoBackgroundLimit() {
+		PolicyDraft draft = draft();
 		for (String roleName : draft().roleNames()) {
-			withoutRoles.setToolAccessNamed(roleName, false);
+			draft.setToolAccessNamed(roleName, false);
 		}
-		withoutRoles.setBackgroundChoice(BackgroundChoice.UNDECLARED);
-		// A policy that names no role has nothing it could have forgotten, so this one is sound.
-		result.add(withoutRoles);
+		draft.setBackgroundChoice(BackgroundChoice.UNDECLARED);
 
-		return result;
+		assertEquals(List.of(), keys(AiToolAccessService.refusals(draft.config())));
 	}
 
 	/**
@@ -289,7 +256,7 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 			draft().backgroundGroups(), draft.backgroundGroups());
 
 		assertEquals("Naming a tool must not make the policy unbootable.", List.of(),
-			keys(PolicyChecks.refusals(draft.config(), ROLE_EXISTS)));
+			keys(AiToolAccessService.refusals(draft.config())));
 	}
 
 	/**
@@ -580,7 +547,7 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 	 */
 	public void testSavedAndRunningAgreeUntilSomethingWrites() {
 		assertFalse("Nothing has been applied in this test run, so there is nothing to warn about.",
-			PolicyDraft.differsFromRunningService(AiToolAccessService.savedPolicy()));
+			AiToolAccessService.differsFromRunningPolicy(AiToolAccessService.savedPolicy()));
 		assertTrue("The running service reads the saved configuration, so the two are one policy.",
 			ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(AiToolAccessService.policy(),
 				AiToolAccessService.savedPolicy()));
@@ -608,10 +575,6 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 		return draft;
 	}
 
-	/** Whether a role of the given name exists, the oracle the boot check uses. */
-	private static final Predicate<String> ROLE_EXISTS =
-		name -> BoundedRole.getRoleByName(PersistencyLayer.getKnowledgeBase(), name) != null;
-
 	/** The plain resource keys of the given messages, so that an assertion names a check. */
 	private static List<String> keys(List<ResKey> messages) {
 		List<String> result = new ArrayList<>();
@@ -624,6 +587,11 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 	/** The plain resource key of the named constant of the view's resources. */
 	private static String key(String constant) {
 		return "class.com.top_logic.ai.classic.security.layout.I18NConstants." + constant;
+	}
+
+	/** The plain resource key of the named refusal of {@link AiToolAccessService}. */
+	private static String refusalKey(String constant) {
+		return "class.com.top_logic.ai.core.security.I18NConstants." + constant;
 	}
 
 	/** The capability groups the given role entry grants. */

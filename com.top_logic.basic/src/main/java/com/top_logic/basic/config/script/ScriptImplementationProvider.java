@@ -60,6 +60,12 @@ import com.top_logic.basic.reflect.JavaTypeUtil;
  * implemented in Java only.
  * </p>
  *
+ * <p>
+ * A static Java method as implementation of a functional interface (a {@link MethodReference},
+ * <code>filter="com.example.Filters#isDone"</code>) is no script: it is read by the configuration
+ * framework itself, with and without a provider.
+ * </p>
+ *
  * @see ScriptImplementations#getProvider()
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>

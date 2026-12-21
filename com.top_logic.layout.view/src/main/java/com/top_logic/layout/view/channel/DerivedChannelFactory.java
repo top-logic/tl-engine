@@ -13,18 +13,24 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
  * {@link ChannelFactory} for derived (computed, read-only) channels.
  *
  * <p>
- * Compiles the TL-Script expression once at configuration parse time. Per-session, creates a
+ * Creates the functions of the channel once at configuration parse time. Per-session, creates a
  * {@link DerivedViewChannel} and, when binding it, resolves the input channel references and the
  * observed types, so that the channel recomputes on input changes and, while displayed, on changes
  * of the observed objects.
  * </p>
+ *
+ * <p>
+ * An expression that reads a value the user must not read leaves the channel empty. The reverse
+ * function writes the value back and is an operation: a denied read there aborts it.
+ * </p>
+ *
+ * @see InputScript#valueOrNone(InputFunction, InputValues)
  */
 public class DerivedChannelFactory implements ChannelFactory {
 
@@ -34,9 +40,9 @@ public class DerivedChannelFactory implements ChannelFactory {
 
 	private final List<InputRef> _inputRefs;
 
-	private final QueryExecutor _executor;
+	private final InputFunction _function;
 
-	private final QueryExecutor _reverseExecutor;
+	private final ItemFunction _reverse;
 
 	private final List<TLModelPartRef> _observedTypeRefs;
 
@@ -44,7 +50,7 @@ public class DerivedChannelFactory implements ChannelFactory {
 	 * Creates a {@link DerivedChannelFactory} from configuration.
 	 *
 	 * <p>
-	 * The TL-Script expressions are compiled here (config time) and shared across all sessions.
+	 * The functions are created here (config time) and shared across all sessions.
 	 * </p>
 	 */
 	@CalledByReflection
@@ -52,8 +58,8 @@ public class DerivedChannelFactory implements ChannelFactory {
 		_name = config.getName();
 		_valueType = ChannelFactory.resolveValueType(context, config);
 		_inputRefs = config.getInputs();
-		_executor = InputScript.compile(config, DerivedChannelConfig.EXPR);
-		_reverseExecutor = InputScript.compile(config, DerivedChannelConfig.REVERSE);
+		_function = context.getInstance(config.getExpr());
+		_reverse = context.getInstance(config.getReverse());
 		_observedTypeRefs = config.getObservedTypes();
 	}
 
@@ -65,10 +71,13 @@ public class DerivedChannelFactory implements ChannelFactory {
 	@Override
 	public void bindChannel(ViewContext context, ViewChannel channel) {
 		List<ViewChannel> inputs = ChannelInputs.resolve(context, _inputRefs);
-		Function<Object, Object> reverse = _reverseExecutor != null
-			? value -> _reverseExecutor.execute(ChannelInputs.arguments(inputs, value))
-			: null;
-		((DerivedViewChannel) channel).bind(inputs, _executor::execute, reverse,
+		InputValues values = ChannelInputs.values(_inputRefs, inputs);
+		// Writing the value back is an operation: a denied read in the reverse function aborts it.
+		Function<Object, Object> reverse = _reverse != null ? value -> _reverse.apply(values, value) : null;
+		// A denied read leaves the channel empty, see InputScript.valueOrNone(...).
+		Function<Object[], Object> function = ChannelInputs.evaluator(_inputRefs, _function);
+		((DerivedViewChannel) channel).bind(inputs,
+			arguments -> InputScript.valueOrNone(() -> function.apply(arguments)), reverse,
 			ObservedTypes.resolve(_observedTypeRefs));
 	}
 }

@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.tiles;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.List;
 import java.util.Set;
 
@@ -17,17 +20,15 @@ import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -76,8 +77,7 @@ public class ScriptedTileLabel implements TileLabelProvider {
 		@Name(EXPR)
 		@Mandatory
 		@NonNullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getExpr();
+		PolymorphicConfiguration<? extends InputFunction> getExpr();
 
 		/** Configuration name for {@link #getObservedTypes()}. */
 		String OBSERVED_TYPES = "observed-types";
@@ -98,7 +98,7 @@ public class ScriptedTileLabel implements TileLabelProvider {
 
 	private final List<InputRef> _inputs;
 
-	private final QueryExecutor _executor;
+	private final InputFunction _executor;
 
 	private final List<TLModelPartRef> _observedTypeRefs;
 
@@ -108,14 +108,23 @@ public class ScriptedTileLabel implements TileLabelProvider {
 	@CalledByReflection
 	public ScriptedTileLabel(InstantiationContext context, Config config) {
 		_inputs = config.getInputs();
-		_executor = InputScript.compile(config, Config.EXPR);
+		_executor = context.getInstance(config.getExpr());
 		_observedTypeRefs = config.getObservedTypes();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), the label is the
+	 * {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
 	@Override
 	public ResKey compute(ViewContext context) {
-		Object[] args = ChannelInputs.arguments(ChannelInputs.resolve(context, _inputs));
-		return TileLabelProvider.toLabel(_executor.execute(args));
+		InputValues values = ChannelInputs.values(_inputs, ChannelInputs.resolve(context, _inputs));
+		Object result = ReadDenied.orElseGet(() -> _executor.compute(values), MaskedValues::placeholder);
+		return TileLabelProvider.toLabel(result);
 	}
 
 	/**

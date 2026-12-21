@@ -50,18 +50,28 @@ import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.equal.ConfigEquality;
+import com.top_logic.basic.db.model.DBColumn;
+import com.top_logic.basic.db.model.DBSchemaFactory;
+import com.top_logic.basic.db.model.DBTable;
+import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.schema.properties.DBProperties;
+import com.top_logic.basic.db.sql.SQLExpression;
+import com.top_logic.basic.db.sql.SQLFactory;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.shared.collection.CyclicDependencyException;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
+import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.tooling.ModuleLayout;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
 import com.top_logic.basic.xml.XMLPrettyPrinter;
+import com.top_logic.dob.meta.MOStructure;
+import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.dsa.DataAccessProxy;
 import com.top_logic.dsa.DatabaseAccessException;
+import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.migration.DumpReader;
 import com.top_logic.knowledge.service.migration.model.MigrationRef;
 import com.top_logic.knowledge.service.migration.model.VersionID;
@@ -1948,6 +1958,114 @@ public class MigrationUtil {
 		} catch (SQLException ex) {
 			log.error("Failed to analyze tables " + dbTableNames + ": " + ex.getMessage(), ex);
 		}
+	}
+
+	/**
+	 * The number of characters the regular text column of a table of dynamic attribute values has in
+	 * the database.
+	 *
+	 * <p>
+	 * The type of such a table is contributed by the application code. Therefore, the persistent
+	 * schema tells the size the column gets in a newly created table, not the size it has.
+	 * </p>
+	 *
+	 * @param connection
+	 *        The connection to read the size with.
+	 * @param flexType
+	 *        The type of the table with the layout of {@link AbstractFlexDataManager#FLEX_DATA}.
+	 *
+	 * @see AbstractFlexDataManager#VARCHAR_DATA
+	 */
+	public static long flexTextColumnSize(PooledConnection connection, MOStructure flexType) throws SQLException {
+		String tableName = flexType.getDBMapping().getDBName();
+		DBAttribute declared = flexType.getAttributeOrNull(AbstractFlexDataManager.VARCHAR_DATA).getDbMapping()[0];
+
+		DBTable table = DBSchemaUtils.extractTable(connection, DBSchemaFactory.createDBSchema(), tableName);
+		if (table == null) {
+			throw new SQLException("No table '" + tableName + "' in the database.");
+		}
+		for (DBColumn column : table.getColumns()) {
+			if (declared.getDBName().equalsIgnoreCase(column.getDBName())) {
+				return connection.getSQLDialect().analyzeStringSize(column.getSize(), declared.isBinary());
+			}
+		}
+		throw new SQLException("No column '" + declared.getDBName() + "' in table '" + tableName + "'.");
+	}
+
+	/**
+	 * The maximum number of characters of a text, with which a {@link MigrationProcessor} stores it
+	 * in the regular text column of a table of dynamic attribute values. A longer text is stored in
+	 * the column for long texts.
+	 *
+	 * <p>
+	 * The limit is that of the application,
+	 * {@link AbstractFlexDataManager#VARCHAR_DATA_ATTR_LEN}, unless the column in the database is
+	 * smaller because it is not yet migrated. The limit is valid for all texts written until the
+	 * column is changed, it needs to be requested only once per table.
+	 * </p>
+	 *
+	 * <p>
+	 * The length of a text is {@link String#length()}, in SQL
+	 * {@link SQLFactory#stringLength(SQLExpression)}.
+	 * </p>
+	 *
+	 * @param connection
+	 *        The connection to read the size of the column with.
+	 * @param flexType
+	 *        The type of the table with the layout of {@link AbstractFlexDataManager#FLEX_DATA}.
+	 */
+	public static int flexTextLimit(PooledConnection connection, MOStructure flexType) throws SQLException {
+		return (int) Math.min(flexTextColumnSize(connection, flexType), AbstractFlexDataManager.VARCHAR_DATA_ATTR_LEN);
+	}
+
+
+	/**
+	 * SQL expression computing the {@link AbstractFlexDataManager#textDataType(int, int) data type}
+	 * with which a text is stored in a table of dynamic attribute values.
+	 *
+	 * <p>
+	 * A <code>null</code> text gets the type {@link AbstractFlexDataManager#STRING_TYPE}.
+	 * </p>
+	 *
+	 * @param text
+	 *        The expression of the text.
+	 * @param limit
+	 *        See {@link #flexTextLimit(PooledConnection, MOStructure)}.
+	 *
+	 * @see #flexTextValue(SQLExpression, SQLExpression, byte)
+	 */
+	public static SQLExpression flexTextDataType(SQLExpression text, int limit) {
+		SQLExpression length = SQLFactory.stringLength(text);
+		return SQLFactory.sqlCase(SQLFactory.gt(length, SQLFactory.literalInteger(limit)),
+			dataTypeLiteral(AbstractFlexDataManager.CLOB_TYPE),
+			SQLFactory.sqlCase(SQLFactory.eqSQL(length, SQLFactory.literalInteger(0)),
+				dataTypeLiteral(AbstractFlexDataManager.EMPTY_STRING_TYPE),
+				dataTypeLiteral(AbstractFlexDataManager.STRING_TYPE)));
+	}
+
+	/**
+	 * SQL expression computing the value of one of the text columns of a table of dynamic attribute
+	 * values.
+	 *
+	 * @param text
+	 *        The expression of the text.
+	 * @param dataType
+	 *        The expression of its type, see {@link #flexTextDataType(SQLExpression, int)}.
+	 * @param columnType
+	 *        The type whose texts are stored in the column, i.e.
+	 *        {@link AbstractFlexDataManager#STRING_TYPE} for
+	 *        {@link AbstractFlexDataManager#VARCHAR_DATA} and
+	 *        {@link AbstractFlexDataManager#CLOB_TYPE} for
+	 *        {@link AbstractFlexDataManager#CLOB_DATA}.
+	 * @return The text, if it has the given type, <code>null</code> otherwise.
+	 */
+	public static SQLExpression flexTextValue(SQLExpression text, SQLExpression dataType, byte columnType) {
+		return SQLFactory.sqlCase(SQLFactory.eqSQL(dataType, dataTypeLiteral(columnType)),
+			text, SQLFactory.literalNull(DBType.CLOB));
+	}
+
+	private static SQLExpression dataTypeLiteral(byte dataType) {
+		return SQLFactory.literal(DBType.INT, dataType);
 	}
 
 }

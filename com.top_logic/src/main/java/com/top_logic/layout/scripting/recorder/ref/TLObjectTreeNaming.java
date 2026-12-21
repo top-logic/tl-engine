@@ -168,7 +168,8 @@ public class TLObjectTreeNaming
 
 	@Override
 	protected boolean isCompatibleModel(Object valueContext, TLObject model) {
-		if (model.tType().getModelKind() != ModelKind.CLASS) {
+		TLStructuredType type = model.tType();
+		if (type == null || type.getModelKind() != ModelKind.CLASS) {
 			return false;
 		}
 		return model.tContainer() != null;

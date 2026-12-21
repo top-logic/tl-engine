@@ -41,7 +41,12 @@
 							<de>Löschen</de>
 						</label>
 						<confirm expr="#('Delete the passkey &quot;{0}&quot;? The account can no longer log in with it.'@en, 'Den Passkey „{0}“ löschen? Das Konto kann sich damit nicht mehr anmelden.'@de).fill($selectedPasskey.get(`tl.security.passkey:Passkey#label`))"/>
-						<delete-object/>
+						<delete-object>
+							<commitMessage>
+								<en>Passkey deleted: {0}</en>
+								<de>Passkey gelöscht: {0}</de>
+							</commitMessage>
+						</delete-object>
 						<write-channel name="selectedPasskey"
 							clear="true"
 						/>

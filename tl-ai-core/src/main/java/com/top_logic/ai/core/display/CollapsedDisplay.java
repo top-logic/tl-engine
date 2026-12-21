@@ -18,13 +18,13 @@ import com.top_logic.model.annotate.util.TLAnnotations;
  * Says that the parts of a composition are shown folded away until the reader opens them.
  *
  * <p>
- * For parts that belong to an object but are not what a reader looks at first - the sources a
- * research run read and did not cite, say. A form that shows the object puts such a composition in a
- * group of its own, closed; the chat's side pane does.
+ * For parts that belong to an object but are not what a reader looks at first - the attachments of
+ * an order, say. A form that shows the object puts such a composition in a group of its own, closed;
+ * the chat's side pane does.
  * </p>
  *
  * <pre>
- * &lt;reference name="alsoRead" composite="true" ...&gt;
+ * &lt;reference name="attachments" composite="true" ...&gt;
  *     &lt;annotations&gt;
  *         &lt;collapsed/&gt;
  *     &lt;/annotations&gt;

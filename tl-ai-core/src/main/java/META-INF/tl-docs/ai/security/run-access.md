@@ -56,10 +56,11 @@ A request asks about very little - the chat sends a model and, when the user att
 
 ## Agents the chat runs for the user
 
-Only the agents a user is meant to **talk to** need a grant. Two agents the chat runs *for* the user are outside `<agent-access>`, because it decides which persona **answers**, and neither of them answers:
+Only the agents a user is meant to **talk to** need a grant. These agents the chat runs *for* the user are outside `<agent-access>`, because it decides which persona **answers**, and none of them is chosen to answer:
 
 - **The chat entry point.** A request that names no agent runs the configured entry point when the account may run it, and otherwise the first agent it may run - `AgentFactory.defaultAgentFor`, which the chat's capabilities report and `ChatProcessor` runs, so the menu and the run cannot name different agents. A restricted role therefore gets its own agent, not a refusal naming one it was never offered. An account that may run none at all is refused with a sentence of its own.
 - **The prompt improver**, and every agent a client hides from its picker. Its run is built with `SecurityContext.withoutAgentChoice()`, which drops the agent dimension and nothing else - the model, the MCP servers and every tool it calls stay decided. A `<deny>` on the model the improver is assigned therefore switches it off for that role, and the chat stops offering the "improve prompt" button rather than offering a refusal.
+- **The chat titler** (`TL_ChatTitler`), which [names a chat](doc:ai/chat-ui#the-title-of-a-chat) after its first answer. It runs the same way; a `<deny>` on its model leaves the chats of that role with the beginning of their first message as title.
 
 ### Infrastructure agents
 
@@ -99,7 +100,7 @@ The chat's capabilities (the state of a `<chat-conversation>`) list the agents a
 
 **Delegation is bounded by the acting principal too**, not only by the parent agent's `delegations` list: `buildAgentLoop` and `buildSubagentLoop` refuse an agent the account may not run, and `AgentCapabilities` drops such an agent from the delegate catalogue and from `list_agents`, so the model does not ask for it. The same holds for an agent whose own model or own server a role denies, and for an `infrastructure` agent, which is nobody's delegate. To let an orchestrator delegate to a specialist, grant the specialist to the same role.
 
-**Names are checked at boot.** An agent, a model or an MCP server the application does not have refuses the start, with the name in the log - unlike an unknown capability group, which is only a warning: these are closed sets the application can enumerate, so a name outside one of them is a typo, and a misspelled `<deny>` refuses nothing while reading like a prohibition. Agents can be configured or records in the knowledge base that the initial data import creates (for example `WEB-INF/data/agents.objects.xml`, which the agent editor's "Apply to development environment" writes), so the agent names are checked after that import, by the service `AgentNameCheck`.
+**Names are checked at boot.** An agent, a model or an MCP server the application does not have refuses the start, with the name in the log - unlike an unknown capability group, which is only a warning: these are closed sets the application can enumerate, so a name outside one of them is a typo, and a misspelled `<deny>` refuses nothing while reading like a prohibition. Agents can be configured or records in the knowledge base that the initial data import creates (for example `WEB-INF/data/agents.objects.xml`, which "Apply to development environment" in the administration of the agents writes), so the agent names are checked after that import, by the service `AgentNameCheck`.
 
 ## Recipe: one role, one agent, one model, no MCP server
 
@@ -185,4 +186,4 @@ The [security test bed](doc:ai/security/test-bed#stored-agents-of-a-project) of 
 4. As `dora`, execute `aiAgentChat("alpha-planner", "Hello")` in the script console. The script fails with `No agent found with name 'alpha-planner'.`, the same text as for a name that does not exist. As `anna`, the same call finds the agent and continues to the model.
 5. As `root`, create an agent of the base type with *execute and save changes*: ``new(`tl.ai.core:Agent`)..set(`tl.ai.core:Agent#name`, "shared-helper")..set(`tl.ai.core:Agent#systemPrompt`, "Answer short questions.")``. As `dora`, ``all(`tl.ai.core:Agent`)`` in the script console shows `shared-helper` and not `alpha-planner`. This is the behavior of an application without rules of its own.
 
-The tab [Effective permissions](doc:ai/security/tool-access-editor#effective-permissions) of the agent security view says for a selected account when it may not read a stored agent.
+The [effective rights](doc:ai/security/tool-access-editor#effective-rights) in the administration say for a selected account when it may not read a stored agent.

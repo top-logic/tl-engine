@@ -5,6 +5,10 @@
  */
 package com.top_logic.layout.tree.dnd;
 
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
+
 import com.top_logic.layout.tree.TreeData;
 import com.top_logic.layout.tree.dnd.TreeDropEvent.Position;
 import com.top_logic.mig.html.HTMLConstants;
@@ -110,6 +114,37 @@ public interface TreeDropTarget {
 	 */
 	default boolean canDrop(TreeDropEvent event) {
 		return true;
+	}
+
+	/**
+	 * The target that handles the given drop: the first one whose {@link #getDropType() type}
+	 * accepts the position of the drop and that {@link #canDrop(TreeDropEvent) can perform} it.
+	 *
+	 * @param targets
+	 *        The drop targets of the tree in which the drop happens.
+	 * @return The target, or empty if the drop is not possible.
+	 */
+	static Optional<TreeDropTarget> select(List<TreeDropTarget> targets, TreeDropEvent event) {
+		return select(targets, type -> type.accepts(event), target -> target.canDrop(event));
+	}
+
+	/**
+	 * The first of the given targets that has an accepted type and can perform the drop.
+	 *
+	 * @param targets
+	 *        The drop targets of the tree in which the drop happens.
+	 * @param acceptedType
+	 *        Whether the drop is a drop of the given type.
+	 * @param canDrop
+	 *        Whether a target of an accepted type can perform the drop.
+	 * @return The target, or empty if the drop is not possible.
+	 */
+	static Optional<TreeDropTarget> select(List<TreeDropTarget> targets, Predicate<DropType> acceptedType,
+			Predicate<? super TreeDropTarget> canDrop) {
+		return targets.stream()
+			.filter(target -> acceptedType.test(target.getDropType()))
+			.filter(canDrop)
+			.findFirst();
 	}
 
 }

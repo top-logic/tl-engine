@@ -55,10 +55,11 @@ import com.top_logic.model.TLObject;
  * <ul>
  * <li><code>module</code> - The module name</li>
  * <li><code>type</code> - The type name</li>
- * <li><code>totalCount</code> - The total number of instances</li>
+ * <li><code>totalCount</code> - The number of instances the calling account may discover</li>
  * <li><code>limit</code> - The page size used</li>
  * <li><code>offset</code> - The starting offset for this page</li>
- * <li><code>instances</code> - An array of TIDs for instances on this page</li>
+ * <li><code>instances</code> - An array of TIDs for instances on this page, each one the calling
+ * account may discover, as the tool <code>listInstances</code> lists them</li>
  * <li><code>briefs</code> - For the instances whose type has an {@link AgentRepresentation} with a
  * brief description, this description by TID; absent if there is none</li>
  * <li><code>nextCursor</code> - Cursor for next page (null if last page)</li>
@@ -101,7 +102,8 @@ public class TypeInstancesResource {
 	 * Handles requests to read the type instances resource.
 	 *
 	 * <p>
-	 * Establishes the calling account's TopLogic context and delegates to {@link #readTypeInstances}.
+	 * Establishes the calling account's TopLogic context and delegates to
+	 * {@link #read(ReadFilter, String)} with the account's {@link McpCaller#readFilter() read filter}.
 	 * </p>
 	 *
 	 * @param caller
@@ -111,6 +113,25 @@ public class TypeInstancesResource {
 	 * @return The resource content with the list of instance TIDs.
 	 */
 	private static List<McpResourceContents> read(McpCaller caller, String uri) {
+		// Read as the account this request was authenticated as, so that model access rights
+		// apply. The system interaction this used to open is the engine's super-user bypass.
+		return McpCaller.require(caller).inContext(() -> read(caller.readFilter(), uri));
+	}
+
+	/**
+	 * Reads the type instances resource with the given URI as the given read filter allows.
+	 *
+	 * <p>
+	 * Must be called in the context of the account the read filter belongs to.
+	 * </p>
+	 *
+	 * @param readFilter
+	 *        What the calling account may see.
+	 * @param uri
+	 *        The URI of the resource, with module and type parameters.
+	 * @return The resource content with the list of instance TIDs, or an error message.
+	 */
+	static List<McpResourceContents> read(ReadFilter readFilter, String uri) {
 		// Strip query string before path matching
 		String baseUri = uri;
 		if (uri.contains("?")) {
@@ -125,9 +146,7 @@ public class TypeInstancesResource {
 		// Extract query parameters
 		QueryParams queryParams = extractQueryParameters(uri);
 
-		// Read as the account this request was authenticated as, so that model access rights
-		// apply. The system interaction this used to open is the engine's super-user bypass.
-		return McpCaller.require(caller).inContext(() -> readTypeInstances(caller, params.moduleName, params.typeName, queryParams, uri));
+		return readTypeInstances(readFilter, params.moduleName, params.typeName, queryParams, uri);
 	}
 
 	/**
@@ -203,11 +222,11 @@ public class TypeInstancesResource {
 	 * Reads instances of a specific type from the TopLogic knowledge base with pagination.
 	 *
 	 * <p>
-	 * This method must be called within a TopLogic thread context (see {@link #read}).
+	 * This method must be called within a TopLogic thread context (see {@link #read(McpCaller, String)}).
 	 * </p>
 	 *
-	 * @param caller
-	 *        The account the request was authenticated as.
+	 * @param readFilter
+	 *        What the calling account may see.
 	 * @param moduleName
 	 *        The name of the module containing the type.
 	 * @param typeName
@@ -218,8 +237,8 @@ public class TypeInstancesResource {
 	 *        The URI of the resource.
 	 * @return The resource content with paginated instance TIDs as JSON, or an error message.
 	 */
-	private static List<McpResourceContents> readTypeInstances(McpCaller caller, String moduleName, String typeName,
-			QueryParams queryParams, String uri) {
+	private static List<McpResourceContents> readTypeInstances(ReadFilter readFilter, String moduleName,
+			String typeName, QueryParams queryParams, String uri) {
 		try {
 			// Validate and normalize limit
 			int effectiveLimit = queryParams.limit != null ? queryParams.limit : DEFAULT_LIMIT;
@@ -245,13 +264,12 @@ public class TypeInstancesResource {
 					"Type '" + typeName + "' not found in module '" + moduleName + "'");
 			}
 
-			// Get the instances of this type the calling account may read. Filtered *before* the
+			// Get the instances of this type the calling account may discover. Filtered *before* the
 			// count and the pagination: a total taken over the unfiltered list would disclose a
 			// cardinality the account may not see, and a page taken from it would come back short
 			// with no explanation.
-			ReadFilter readFilter = caller.readFilter();
 			List<TLObject> allInstances =
-				readFilter.readable(MetaElementUtil.getAllInstancesOf(type, TLObject.class));
+				readFilter.discoverable(MetaElementUtil.getAllInstancesOf(type, TLObject.class));
 			int totalCount = allInstances.size();
 
 			// Apply pagination

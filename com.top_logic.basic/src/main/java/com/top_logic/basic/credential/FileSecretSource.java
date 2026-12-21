@@ -101,7 +101,7 @@ public class FileSecretSource extends AbstractConfiguredInstance<FileSecretSourc
 	}
 
 	@Override
-	public String getSecret() {
+	public String getSecret(SecretPhase phase) {
 		String secret = _file.lookup();
 		if (secret == null) {
 			throw new I18NRuntimeException(
@@ -111,7 +111,7 @@ public class FileSecretSource extends AbstractConfiguredInstance<FileSecretSourc
 	}
 
 	@Override
-	public String lookup() {
+	public String lookup(SecretPhase phase) {
 		return _file.lookup();
 	}
 

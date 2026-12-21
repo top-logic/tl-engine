@@ -766,6 +766,7 @@
 							<field attribute="statusLabel"/>
 							<field attribute="publicStatus"/>
 							<field attribute="headline"/>
+							<field attribute="latestComment"/>
 							<field attribute="resolution"/>
 							<field attribute="category"/>
 							<field attribute="tags"/>

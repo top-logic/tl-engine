@@ -98,13 +98,14 @@ public class TestSubagentSSE extends TestCase {
 		List<String> frames = new ArrayList<>();
 		ChatSSEHandler handler = frames(frames);
 
-		handler.onEventForTest(new AgentEvent.LeadWoken("", 0, Instant.now(), 1, 1, List.of(
+		handler.sendLeadWoken(new AgentEvent.LeadWoken("", 0, Instant.now(), 1, 1, List.of(
 			new SubagentNews("sa-1", "Counter", SubagentNews.Reason.FINISHED, "call-1", ""),
-			new SubagentNews("sa-2", "Writer", SubagentNews.Reason.ASKS, "call-2", "Welche?"))));
+			new SubagentNews("sa-2", "Writer", SubagentNews.Reason.ASKS, "call-2", "Welche?"))), "turn-7");
 
 		assertEquals(1, frames.size());
 		String frame = frames.get(0);
 		assertTrue(frame, frame.startsWith("lead_woken "));
+		assertTrue(frame, frame.contains("\"turnId\":\"turn-7\""));
 		assertTrue(frame, frame.contains("\"subagentId\":\"sa-1\""));
 		assertTrue(frame, frame.contains("\"reason\":\"FINISHED\""));
 		assertTrue(frame, frame.contains("\"reason\":\"ASKS\""));

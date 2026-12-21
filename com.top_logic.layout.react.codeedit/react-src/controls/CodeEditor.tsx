@@ -133,6 +133,8 @@ export interface CodeEditorProps {
   onBlur?: () => void;
   /** CSS class of the editor container. */
   className?: string;
+  /** Inline style of the editor container, e.g. a height for a number of lines. */
+  style?: React.CSSProperties;
   /**
    * Attributes of the editable content element, e.g. the id and `aria-labelledby` associating it
    * with the label of the form field around the editor (see `useFieldLabelProps`).
@@ -193,7 +195,7 @@ function replacement(current: string, value: string): { from: number; to: number
 const CodeEditor: React.FC<CodeEditorProps> = (props) => {
   const {
     controlId, value, readOnly, languageSupport, extraExtensions, completionSource, hoverSource,
-    diagnostics, debounceMs, className, invalid = false, placeholder,
+    diagnostics, debounceMs, className, style, invalid = false, placeholder,
   } = props;
 
   // The attributes of the content element: those of the host, and the error as the host reports it.
@@ -333,6 +335,7 @@ const CodeEditor: React.FC<CodeEditorProps> = (props) => {
       ref={editorRef}
       id={controlId}
       className={['tlCodeEditorSurface', className ?? 'tlCodeEditor'].join(' ')}
+      style={style}
       aria-invalid={invalid ? true : undefined}
     />
   );

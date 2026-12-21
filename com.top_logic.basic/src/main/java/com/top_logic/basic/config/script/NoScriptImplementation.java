@@ -17,8 +17,14 @@ import java.lang.annotation.Target;
  * <p>
  * A configuration property whose values are implementations of the annotated interface, or of a
  * sub interface of it, does not accept a script: the methods of the interface take or return values
- * a script cannot work with. Such a property is configured with an implementation class only, and
- * a configuration editor does not offer a script for it.
+ * a script cannot work with. Such a property is configured with a Java implementation only, and a
+ * configuration editor does not offer a script for it.
+ * </p>
+ *
+ * <p>
+ * The annotation excludes scripts only. A Java implementation is an implementation class or, for a
+ * functional interface, a static method (see {@link MethodReference}), which is accepted with and
+ * without this annotation.
  * </p>
  *
  * <p>
@@ -28,6 +34,7 @@ import java.lang.annotation.Target;
  *
  * @see ScriptImplementations#isScriptImplementable(Class)
  * @see ScriptImplementations#acceptsScript(com.top_logic.basic.config.PropertyDescriptor)
+ * @see ScriptImplementations#acceptsMethodReference(com.top_logic.basic.config.PropertyDescriptor)
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ ElementType.TYPE, ElementType.METHOD })

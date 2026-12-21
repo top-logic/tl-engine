@@ -5,6 +5,9 @@
  */
 package test.com.top_logic.layout.react.chartjs;
 
+import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +36,6 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
 import com.top_logic.util.model.ModelService;
@@ -90,10 +92,17 @@ public class TestChartTooltipScripts extends BasicTestCase {
 	}
 
 	private static void assertScope(List<String> expected, ConfigurationItem config, String property) {
-		assertEquals("Editor scope of '" + property + "'.", expected, ScriptContextVariablesResolver
-			.resolve(new DefaultValueModel(config, config.descriptor().getProperty(property))));
-		assertEquals("Runtime scope of '" + property + "'.", expected,
-			InputScript.variables(config, config.descriptor().getProperty(property)));
+		PolymorphicConfiguration<?> function =
+			(PolymorphicConfiguration<?>) config.value(config.descriptor().getProperty(property));
+		// The editor edits the script of the implementation.
+		for (PropertyDescriptor script : function.descriptor().getProperties()) {
+			if (function.value(script) instanceof Expr) {
+				assertEquals("Scope of '" + property + "'.", expected,
+					ScriptContextVariablesResolver.resolve(new DefaultValueModel(function, script)));
+				return;
+			}
+		}
+		fail("No script in '" + property + "'.");
 	}
 
 	private static ChartElement.Config parse(String xml) throws ConfigurationException {

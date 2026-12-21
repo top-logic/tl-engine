@@ -12,7 +12,7 @@
 	server closes. The token stays valid at the service; the next tool of the server the person
 	uses asks the person to sign in again.
 -->
-<view>
+<view help="admin/ai-mcp-sign-ins">
 	<channels>
 		<channel name="selectedSignIn"/>
 	</channels>

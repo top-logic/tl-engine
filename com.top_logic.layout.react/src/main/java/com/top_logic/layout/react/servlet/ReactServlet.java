@@ -6,13 +6,14 @@
 package com.top_logic.layout.react.servlet;
 
 import java.io.IOException;
-import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import jakarta.servlet.MultipartConfigElement;
 import jakarta.servlet.ServletException;
@@ -36,6 +37,7 @@ import com.top_logic.base.services.simpleajax.PropertyUpdate;
 import com.top_logic.base.services.simpleajax.RangeReplacement;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.DirectDownload;
 import com.top_logic.basic.io.binary.scan.UploadGuardRequest;
 import com.top_logic.basic.io.binary.scan.UploadRejectedException;
 import com.top_logic.basic.json.JSON;
@@ -64,6 +66,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.protocol.RouteRefusal;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue.PendingDownload;
+import com.top_logic.layout.servlet.ContentDelivery;
 import com.top_logic.layout.servlet.ContentDisposition;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.scripting.ReactWindowReplay;
@@ -180,6 +183,22 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	public static final String MISSING_WINDOW_NAME_MESSAGE = "Missing windowName parameter.";
 
+	/**
+	 * The Content-Security-Policy of a document the data endpoint serves, see
+	 * {@link #contentSecurityPolicy(String)}.
+	 *
+	 * <p>
+	 * The document may load images, styles, fonts and media of the application and from
+	 * {@code data:} URLs, and inline styles; nothing from another origin, no script, no frame, no
+	 * connection, no form submission. A document a frame shows is content the application does not
+	 * vouch for - a mail, a page an agent wrote - and an image or font URL to another host would
+	 * hand that host whatever the content put into the URL.
+	 * </p>
+	 */
+	public static final String DOCUMENT_POLICY = "default-src 'none'; img-src 'self' data:; "
+		+ "style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data:; "
+		+ "base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+
 	/** Name of the global command the client sends when the browser navigated in its history. */
 	private static final String CMD_NAVIGATE_TO_ROUTE = "navigateToRoute";
 
@@ -214,6 +233,15 @@ public class ReactServlet extends TopLogicServlet {
 
 	/** Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the size of the refused file. */
 	private static final String ARG_SIZE = "size";
+
+	/** Name of the HTTP header controlling the caching of a response. */
+	private static final String HEADER_CACHE_CONTROL = "Cache-Control";
+
+	/**
+	 * Value of the {@link #HEADER_CACHE_CONTROL} header of a redirect to a direct download, whose
+	 * target URL is valid for a short time only.
+	 */
+	private static final String CACHE_CONTROL_NO_STORE = "private, no-store";
 
 	/**
 	 * Request attribute through which Jetty takes the {@link MultipartConfigElement} to apply to
@@ -309,21 +337,64 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 
+		URI directDownloadUrl = DirectDownload.getDirectDownloadUrl(data, false);
+		if (directDownloadUrl != null) {
+			// The browser fetches the content from the storage. The target URL expires soon, so the
+			// redirect must not be cached.
+			response.setHeader(HEADER_CACHE_CONTROL, CACHE_CONTROL_NO_STORE);
+			response.sendRedirect(directDownloadUrl.toASCIIString());
+			return;
+		}
+
 		sendData(response, data);
 	}
 
 	/**
 	 * Sends the content of the given file as the response, with its content type and - where it is
 	 * known - its size.
+	 *
+	 * <p>
+	 * The browser takes the declared content type as it is ({@code nosniff}), so a file of the user
+	 * cannot become a script or a page by its content. The response is not stored in any cache: its
+	 * URL names a window and a control, not a content, and the same URL serves another content once
+	 * the control shows another file; the content may also be confidential to the user.
+	 * </p>
+	 *
+	 * @see ContentDelivery#sendContent(HttpServletResponse, com.top_logic.basic.io.binary.BinaryDataSource)
 	 */
-	private static void sendData(HttpServletResponse response, BinaryData data) throws IOException {
+	static void sendData(HttpServletResponse response, BinaryData data) throws IOException {
 		response.setContentType(data.getContentType());
+		response.setHeader("X-Content-Type-Options", "nosniff");
+		response.setHeader("Cache-Control", "no-store");
+		String policy = contentSecurityPolicy(data.getContentType());
+		if (policy != null) {
+			response.setHeader("Content-Security-Policy", policy);
+		}
 		long size = data.getSize();
 		if (size >= 0) {
 			response.setContentLengthLong(size);
 		}
-		try (OutputStream out = response.getOutputStream()) {
-			data.deliverTo(out);
+		ContentDelivery.sendContent(response, data);
+	}
+
+	/**
+	 * The Content-Security-Policy a response of the data endpoint with the given content type is
+	 * sent with: {@link #DOCUMENT_POLICY} for a type the browser displays as a document that loads
+	 * further resources (HTML, and every XML type: an XML document may hold XHTML script, an SVG
+	 * image is XML too), none for any other type.
+	 */
+	public static String contentSecurityPolicy(String contentType) {
+		if (contentType == null) {
+			return null;
+		}
+		String mimeType = contentType.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
+		switch (mimeType) {
+			case "text/html":
+			case "text/xml":
+			case "application/xml":
+				return DOCUMENT_POLICY;
+			default:
+				return mimeType.endsWith("+xml") ? DOCUMENT_POLICY : null;
 		}
 	}
 
@@ -351,8 +422,14 @@ public class ReactServlet extends TopLogicServlet {
 		}
 		try {
 			BinaryData data = download.data();
+			response.setHeader(HEADER_CACHE_CONTROL, CACHE_CONTROL_NO_STORE);
+			URI directDownloadUrl = DirectDownload.getDirectDownloadUrl(data, true);
+			if (directDownloadUrl != null) {
+				// The browser fetches the file from the storage, which announces it as attachment.
+				response.sendRedirect(directDownloadUrl.toASCIIString());
+				return;
+			}
 			ContentDisposition.setAttachment(response, data.getName());
-			response.setHeader("Cache-Control", "no-store");
 			sendData(response, data);
 		} finally {
 			download.discard();
@@ -621,8 +698,13 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 		if ("windowBlocked".equals(commandName)) {
-			// Popup was blocked by the browser. Could enqueue a snackbar event.
-			// For now, just acknowledge.
+			// The browser refused to open the window. Whoever opened it learns so, and the window,
+			// which never displayed anything, is torn down like a closed one.
+			String blockedWindowId = arguments != null ? (String) arguments.get("windowId") : null;
+			ReactWindowRegistry registry = ReactWindowRegistry.forSession(request.getSession());
+			try (Interaction interaction = registry.beginInteraction()) {
+				registry.windowBlocked(blockedWindowId);
+			}
 			sendSuccess(response);
 			return;
 		}
@@ -917,7 +999,7 @@ public class ReactServlet extends TopLogicServlet {
 
 					RefusedNavigation.askAndResume(queue, veto, RouteResumeEvent.create().setUrl(url));
 				} catch (Exception ex) {
-					Logger.info("Route navigation failed for url '" + url + "': " + ex.getMessage(),
+					Logger.info("Route navigation failed for url '" + url + "': " + CommandErrors.logText(ex),
 						ReactServlet.class);
 
 					sendRefused(response, RefusedNavigation.restoreUrl(routeManager));
@@ -1443,7 +1525,7 @@ public class ReactServlet extends TopLogicServlet {
 	 * rendering to after revalidation would cause an "already attached to another scope" crash.
 	 * </p>
 	 */
-	private static class SSEForwardingUpdateWriter extends UpdateWriter {
+	static class SSEForwardingUpdateWriter extends UpdateWriter {
 
 		private final SSEUpdateQueue _queue;
 
@@ -1513,15 +1595,15 @@ public class ReactServlet extends TopLogicServlet {
 			// CssClassUpdate: evaluate CSS class content to string.
 			if (action instanceof AbstractCssClassUpdate) {
 				AbstractCssClassUpdate cssUpdate = (AbstractCssClassUpdate) action;
-				StringBuilder sb = new StringBuilder();
+				String cssClasses = "";
 				try {
-					cssUpdate.writeCssClassContent(context, sb);
+					cssClasses = cssUpdate.getCssClasses(context);
 				} catch (IOException ex) {
 					Logger.error("Failed to evaluate CSS class update.", ex, ReactServlet.class);
 				}
 				return com.top_logic.layout.react.protocol.CssClassUpdate.create()
 					.setElementId(cssUpdate.getElementID())
-					.setCssClass(sb.toString());
+					.setCssClass(cssClasses);
 			}
 
 			// JSFunctionCall: extract fields and serialize arguments as JSON.

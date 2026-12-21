@@ -38,7 +38,7 @@ Before this change that was impossible:
 | Attribute right | An operation granted on a single attribute (`<part>` grant): `Read`, `Write`. |
 | Object source | Every place an object enters a computation: reference navigation, backward references (`referers`), `all`, database queries (`kbQuery`), resolving by ID (`objectResolve`), script functions, the callers handing objects to a script (model, channels, command arguments), option lists, table and tree models in the UI. |
 | Secured evaluation | A computation on behalf of a user (UI, script console, options, commands). |
-| Unsecured evaluation | A computation on behalf of the system (derived attributes, constraints, labels, access rules, BPE execution), see R12. |
+| Unsecured evaluation | A computation on behalf of the system (derived attributes, constraints, labels, icons, access rules, BPE execution), see R12. |
 
 ## Rules
 
@@ -417,7 +417,7 @@ the script itself:
 |---|---|
 | derived attributes (`AttributeByExpression`, `AttributeValueLocatorByExpression`) | option lists (`OptionsByExpression`, `TreeOptionsByExpression`, `DefaultSelectionProviderByExpression`, `CreateTypeOptionsByExpression`) |
 | constraints, including uniqueness checks (a script implementing `ConstraintCheck`, `ConstraintCheckByExpression`, `DeleteConstraintByExpression`), object initializers (`<object-initializers>`, `InitializerByExpression`), change and lifecycle handlers (`ChangeHandlerByExpression`, `LifecycleHandlerByExpression`) | default values (`DefaultByExpression`) |
-| **labels** (`LabelProviderByExpression`, the label script of `LabelByExpression`), the header labels of dynamic table columns (`column-label` of `<dynamic-columns>`, `columnLabel` of `DynamicColumnProviderByExpression`, `dynamicColumnLabel` of `ComputedColumnProviderByExpression`) | executability (a script implementing `ExecutabilityRule`, `ExecutabilityByExpression`) |
+| **labels** (`LabelProviderByExpression`, the label script of `LabelByExpression`), the header labels of dynamic table columns (`column-label` of `<dynamic-columns>`, `columnLabel` of `DynamicColumnProviderByExpression`, `dynamicColumnLabel` of `ComputedColumnProviderByExpression`), **icons** (`IconProviderByExpression`) | executability (a script implementing `ExecutabilityRule`, `ExecutabilityByExpression`) |
 | role rules and access parents (`PathByExpression`, `ScriptAccessParent`, `SecurityObjectByExpression`, a script implementing `SecurityObjectProvider`) | process initialisation (`ProcessInitializerByExpression`) |
 | lock strategies (`LockStrategyByExpression`) | scripts in layouts and views, commands, the script console |
 | BPE execution, scheduled tasks (`ScriptTask`), migration scripts, message consumers | tooltips and titles (`TooltipProviderByExpression`, `TitleByExpression`, the tooltip script of `LabelByExpression`) |
@@ -447,9 +447,15 @@ Rules for the individual kinds:
   `DynamicColumnProviderByExpression` and the `dynamicColumnLabel` of
   `ComputedColumnProviderByExpression`. Which columns exist, their cell values and their tooltips
   are still computed secured, so a column exists only for an object the user may discover.
-- **Tooltips and titles are computed secured.** Only the label belongs to `Discover` (R1). A tooltip
-  or title script typically shows attribute values (a budget, a description) and would disclose them
-  to a user holding only `Discover`.
+- **Icons are computed unsecured.** An icon is shown together with the label of an object and,
+  like the label, belongs to its display for every user holding `Discover`: an icon script
+  (`IconProviderByExpression`) reading an attribute delivers the same icon to a user holding only
+  `Discover` as to a user who may read the attribute. Like a label script, an icon script can thus
+  show a user holding only `Discover` something about an attribute the user may not read; the model
+  decides what the icon shows.
+- **Tooltips and titles are computed secured.** Only the label and the icon belong to `Discover`.
+  A tooltip or title script typically shows attribute values (a budget, a description) and would
+  disclose them to a user holding only `Discover`.
 - **Default values are computed secured.** An unsecured default could set a reference to an object
   the user may not discover and thereby bypass R7. The default is user dependent (R6).
 - **Constraint messages name only discoverable objects.** A constraint is evaluated unsecured (a

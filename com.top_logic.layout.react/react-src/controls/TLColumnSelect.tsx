@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, useI18N, useListReorder, reorderState, filterOptions, rootClassName, stateAttr, usePart, tooltipProps, ICON_HANDLE, ICON_MINUS, ICON_ADD, ICON_LOCK, ICON_UNLOCK, ICON_GROUP } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, useListReorder, reorderState, usePendingValue, filterOptions, rootClassName, stateAttr, usePart, tooltipProps, ICON_HANDLE, ICON_MINUS, ICON_ADD, ICON_LOCK, ICON_UNLOCK, ICON_GROUP } from 'tl-react-bridge';
 import type { TLCellProps, ReorderDirection, ReorderDropTarget, ReorderStep } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
 import { applyColumnMove, lockedCount } from './columnMove';
@@ -78,6 +78,14 @@ const SECTIONS: readonly { zone: Section; heading: string; empty: string }[] = [
 
 /** The list of a control whose state holds none yet. */
 const NO_ENTRIES: readonly ColumnEntry[] = [];
+
+/** The grouping of a table whose rows are not grouped, shared so that it keeps its identity. */
+const NO_GROUPING: string[] = [];
+
+/** The columns the rows are grouped by, outermost group level first. */
+function groupingOf(state: Record<string, unknown>): string[] {
+  return (state[STATE_GROUPING] as string[] | undefined) ?? NO_GROUPING;
+}
 
 /** Fills the placeholders {0}, {1}, ... of a translated text. */
 function format(template: string, ...args: string[]): string {
@@ -163,8 +171,8 @@ interface Sync {
  * at a time: up from the first movable column freezes it, down from the last frozen one releases it, down from the
  * last movable one hides it, up from a hidden one shows it at the end of "Movable"; within "Hidden" it moves nothing.
  *
- * Unless the table is a tree (state `groupable` false), each row also offers a toggle grouping the rows by its column,
- * hidden or shown; the toggle of a column the rows are not grouped by groups them by it, as the innermost group level
+ * Unless the table is a tree (state `groupable` false), each row of a column the rows can be grouped by (entry
+ * `groupable`) also offers a toggle grouping the rows by its column, hidden or shown; the toggle of a column the rows are not grouped by groups them by it, as the innermost group level
  * if they are grouped already, the toggle of a grouping column removes the level of that column alone. Like lock and
  * minus it appears on hover or focus, but on a grouped row it always stands, so the current grouping is in sight.
  * Grouped by several columns, the toggle of each grouping column carries the number of its group level as a badge
@@ -206,14 +214,14 @@ const TLColumnSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const visibleCount = display.filter((entry) => entry.visible).length;
   const lockedVisible = display.filter((entry) => entry.visible && entry.locked).length;
   const groupable = state.groupable !== false;
-  const grouping = (state[STATE_GROUPING] as string[] | undefined) ?? [];
+  const { value: grouping, edit: editGrouping } = usePendingValue(groupingOf);
 
   const [search, setSearch] = React.useState('');
   const searching = search.trim() !== '';
   const matches = new Set(filterOptions(display, search));
 
-  // Every command counts towards the revision the server answers with, the move carries the list it leads to.
-  const send = React.useCallback((command: string, args: Record<string, unknown>, prediction?: readonly ColumnEntry[]) => {
+  // Counts a command towards the revision the server answers with; the move carries the list it leads to.
+  const count = React.useCallback((prediction?: readonly ColumnEntry[]) => {
     setSync((prev) => {
       const sent = prev !== null && prev.controlId === controlId ? prev : null;
       const open = sent !== null && revisionRef.current < sent.expected;
@@ -223,8 +231,12 @@ const TLColumnSelect: React.FC<TLCellProps> = ({ controlId }) => {
         predicted: prediction ?? (open ? sent.predicted : null),
       };
     });
+  }, [controlId]);
+
+  const send = React.useCallback((command: string, args: Record<string, unknown>, prediction?: readonly ColumnEntry[]) => {
+    count(prediction);
     sendCommand(command, args);
-  }, [controlId, sendCommand]);
+  }, [count, sendCommand]);
 
   // A click on lock, plus or minus can reorder the list (the column joins or leaves the frozen block; hiding a frozen
   // column releases it), and React then moves the row's node, which takes the focus from the button. The clicked button
@@ -285,9 +297,12 @@ const TLColumnSelect: React.FC<TLCellProps> = ({ controlId }) => {
   }, [send]);
 
   const handleGroup = React.useCallback((name: string, grouped: boolean) => {
-    const columns = grouped ? grouping.filter((column) => column !== name) : [...grouping, name];
-    send(CMD_GROUP, { [ARG_COLUMNS]: columns });
-  }, [send, grouping]);
+    count();
+    editGrouping(CMD_GROUP, (columns) => {
+      const others = columns.filter((column) => column !== name);
+      return grouped ? others : [...others, name];
+    }, (columns) => ({ [ARG_COLUMNS]: columns }));
+  }, [count, editGrouping]);
 
   // Sends a move of a drag or an Alt + arrow and shows the list it leads to; `null` where the move changes nothing
   // shown, which sends nothing - also a move that would only change the place of a column relative to a hidden one on
@@ -457,7 +472,7 @@ const TLColumnSelect: React.FC<TLCellProps> = ({ controlId }) => {
     const lockLabel = format(i18n[entry.locked ? 'js.table.columnUnlock'
       : entry.visible ? 'js.table.columnLock' : 'js.table.columnShowLock'], entry.label);
     const lockTip = i18n[entry.locked ? 'js.table.columnUnlockShort' : 'js.table.columnLockShort'];
-    const grouped = groupable && entry.grouped === true;
+    const grouped = groupable && grouping.includes(entry.name);
     // The hook registers the handle for the focus after a keyboard move, the list for the focus after the server's answer.
     const { ref: handleRef, ...handle } = reorder.handleProps(index);
     const handleKey = `${entry.name}:handle`;
@@ -503,7 +518,7 @@ const TLColumnSelect: React.FC<TLCellProps> = ({ controlId }) => {
         />
         <span className="tl-reorder-list__label">{entry.label}</span>
         <span className="tl-reorder-list__actions">
-          {groupable && (
+          {groupable && entry.groupable !== false && (
             <Button
               label={i18n[grouped ? 'js.table.ungroupColumn'
                 : grouping.length > 0 ? 'js.table.groupByAlso' : 'js.table.groupBy']}

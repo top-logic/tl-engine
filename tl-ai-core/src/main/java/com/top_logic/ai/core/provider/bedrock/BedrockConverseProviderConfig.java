@@ -27,6 +27,7 @@ import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.provider.ApiFamilies;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
+import com.top_logic.ai.core.provider.ToolLoading;
 
 /**
  * {@link LLMProviderConfig} preset for the AWS Bedrock Converse streaming API.
@@ -58,6 +59,8 @@ public class BedrockConverseProviderConfig implements LLMProviderConfig {
 		LLMProviderConfig.Config.MODELS,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -130,7 +133,12 @@ public class BedrockConverseProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public Config getConfig() {
+		return _config;
+	}
+
+	@Override
+	public LLMProvider newProvider() {
 		// Do NOT run through normalizeBaseUrl — that strips /v1 which may be valid for some
 		// Bedrock gateway paths. AbstractStreamingProvider trims trailing slashes internally.
 		String baseUrl = _config.getBaseUrl();
@@ -167,6 +175,17 @@ public class BedrockConverseProviderConfig implements LLMProviderConfig {
 	@Override
 	public String getApiFamily(String model) {
 		return isClaude(model) ? ApiFamilies.ANTHROPIC : getCatalogProviderId();
+	}
+
+	/**
+	 * {@link ToolLoading#UPFRONT} for a Claude model, whose thinking is bound to the tools of the
+	 * request: the Converse API has no deferred tools.
+	 *
+	 * @see #isClaude(String)
+	 */
+	@Override
+	public ToolLoading getToolLoading(String model) {
+		return isClaude(model) ? ToolLoading.UPFRONT : ToolLoading.APPEND;
 	}
 
 	/**

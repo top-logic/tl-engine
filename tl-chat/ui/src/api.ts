@@ -2,7 +2,6 @@ import type { CommandResponse } from 'tl-react-bridge'
 import type { ChatCommand } from './chat-stream'
 import type { ConversationFeatures } from './features'
 import { argsSummary } from './plain-text'
-import { draftToText, parseDraft, referenceSummary } from './reference'
 import { hasTokens, keepLast, MAX_CHILD_STEPS, subagentStatus } from './types'
 import type {
   ApprovalOutcome,
@@ -139,6 +138,12 @@ export const DATA_SESSION = 'session'
 /** First part of the data key of a subagent's transcript. Must match `ChatControl#DATA_SUBAGENT`. */
 export const DATA_SUBAGENT = 'subagent'
 
+/** First part of the data key of a screenshot. Must match `ChatControl#DATA_SCREENSHOT`. */
+export const DATA_SCREENSHOT = 'screenshot'
+
+/** First part of the data key of an archived web page. Must match `ChatControl#DATA_ARCHIVED_PAGE`. */
+export const DATA_ARCHIVED_PAGE = 'archived-page'
+
 /** Separator of the parts of a data key. Must match `ChatControl#DATA_KEY_SEPARATOR`. */
 export const DATA_KEY_SEPARATOR = '/'
 
@@ -147,16 +152,68 @@ export function dataKey(kind: string, ...ids: string[]): string {
   return [kind, ...ids.map((id) => encodeURIComponent(id))].join(DATA_KEY_SEPARATOR)
 }
 
+/** The address of one data item of a chat control, from the bridge's data URL of the element. */
+export function dataHref(dataUrl: string, key: string): string {
+  return `${dataUrl}&key=${encodeURIComponent(key)}`
+}
+
+/**
+ * The reference of a screenshot a tool writes (`ScreenshotService#reference`): `/screenshot/<id>`.
+ * Matched at the end of an image's address, so the absolute address an older answer carries counts
+ * too.
+ */
+const SCREENSHOT_REFERENCE = /\/screenshot\/([A-Za-z0-9_-]+)$/
+
+/**
+ * Where the chat element reads the screenshot an image's address refers to, or `null` for an
+ * address that is no screenshot reference, or no element to read from.
+ */
+export function screenshotHref(dataUrl: string, src: string): string | null {
+  const id = SCREENSHOT_REFERENCE.exec(src)?.[1]
+  return id && dataUrl ? dataHref(dataUrl, dataKey(DATA_SCREENSHOT, id)) : null
+}
+
+/** The start of the reference of an archived copy (`PageArchive#reference`). */
+const ARCHIVE_REFERENCE = '/archived-page/'
+
+/**
+ * Where the chat element reads the archived copy a citation refers to (`archiveUrl`), or `null` for
+ * a citation without one, or no element to read from. An older citation carries the reference with
+ * host and context path in front, which names the same handle.
+ */
+export function archivedPageHref(dataUrl: string, archiveUrl: string | undefined): string | null {
+  const at = archiveUrl?.indexOf(ARCHIVE_REFERENCE) ?? -1
+  if (!archiveUrl || at < 0 || !dataUrl) return null
+  const handle = archiveUrl.slice(at + ARCHIVE_REFERENCE.length).split('?')[0]
+  return handle ? dataHref(dataUrl, dataKey(DATA_ARCHIVED_PAGE, handle)) : null
+}
+
+/**
+ * A command got no reply: its control is not displayed any more, or the server did not process it. The
+ * command channel has reported that already.
+ */
+export class NoReplyError extends Error {
+  constructor(command: string) {
+    super(`no reply to ${command}`)
+    this.name = 'NoReplyError'
+  }
+}
+
 /**
  * Opens a chat in the window's conversation: from now on its runs, approval mode, ratings and effort
  * are the conversation's.
  *
+ * Sent as a command the user waits for: to a page the server does not know any more it has to bring
+ * the page back, so it does not ignore a stale UI.
+ *
  * @returns the chat's run state, applied once its transcript is on screen.
- * @throws when the chat was not opened - it is not this account's, or does not exist.
+ * @throws NoReplyError when there was no reply, as from an element that has left the display.
+ * @throws when the server refused - the chat is not this account's, or does not exist.
  */
 export async function openSession(command: ChatCommand, id: string): Promise<RunState | undefined> {
   const answer = await command(CMD_SELECT_SESSION, { [ARG_SESSION_ID]: id })
-  if (answer?.[FIELD_OPENED] !== true) throw new Error(`chat ${id} was not opened`)
+  if (answer === undefined) throw new NoReplyError(CMD_SELECT_SESSION)
+  if (answer[FIELD_OPENED] !== true) throw new Error(`chat ${id} was not opened`)
   const run = answer[FIELD_RUN_STATE]
   return run == null ? undefined : readRunState(run)
 }
@@ -173,7 +230,7 @@ export async function deleteSession(command: ChatCommand, id: string): Promise<v
  */
 async function readData<T>(dataUrl: string, key: string): Promise<T> {
   if (!dataUrl) throw new Error('no chat element to read from')
-  const res = await fetch(`${dataUrl}&key=${encodeURIComponent(key)}`, { credentials: 'include' })
+  const res = await fetch(dataHref(dataUrl, key), { credentials: 'include' })
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
   return (await res.json()) as T
 }
@@ -234,9 +291,6 @@ export const CMD_REMOVE_ATTACHMENT = 'removeAttachment'
 /** Argument: the message. Must match `ChatControl#ARG_TEXT`. */
 export const ARG_TEXT = 'text'
 
-/** Argument: the title of a chat the send creates. Must match `ChatControl#ARG_TITLE`. */
-export const ARG_TITLE = 'title'
-
 /** Argument: the agent of the turn. Must match `ChatControl#ARG_AGENT`. */
 export const ARG_AGENT = 'agent'
 
@@ -275,6 +329,12 @@ export const FIELD_REASON = 'reason'
  * `messages.proto`).
  */
 export const FIELD_SESSION_ID = 'sessionId'
+
+/**
+ * Field of the answer: the title of the chat the send created. Must match `ChatSendReply.title`
+ * (chat `messages.proto`).
+ */
+export const FIELD_TITLE = 'title'
 
 /**
  * Field of the answer: what that chat supports. Must match `ChatSendReply.features` (chat
@@ -348,8 +408,6 @@ export interface SendRequest extends TurnSettings {
   text: string
   /** The chat to send into; empty creates one. */
   sessionId: string
-  /** The title of the chat the send creates. */
-  title?: string
   /** The position of the auto-approve switch at the send; the turn runs with it. */
   approvalMode?: 'AUTO_APPROVE' | 'MANUAL'
 }
@@ -358,6 +416,8 @@ export interface SendRequest extends TurnSettings {
 export interface TurnAnswer {
   /** The chat the message went to; for a send that created it, the new chat. */
   sessionId: string
+  /** The title of the chat the send created; empty for a message that went to an existing chat. */
+  title: string
   /** Which functions beyond sending that chat supports. */
   features?: Partial<ConversationFeatures>
   /** How many turns an edit or a regenerate dropped. */
@@ -396,8 +456,10 @@ async function turn(command: ChatCommand, name: string, args: Record<string, unk
   if (status !== STATUS_PROCESSING) throw new TurnError(typeof status === 'string' ? status : `${name} failed`, kept)
   const removed = answer?.[FIELD_REMOVED_TURNS]
   const text = answer?.[FIELD_TEXT]
+  const title = answer?.[FIELD_TITLE]
   return {
     sessionId: kept,
+    title: typeof title === 'string' ? title : '',
     features: (answer?.[FIELD_FEATURES] ?? undefined) as Partial<ConversationFeatures> | undefined,
     removedTurns: typeof removed === 'number' ? removed : 0,
     text: typeof text === 'string' ? text : '',
@@ -406,13 +468,12 @@ async function turn(command: ChatCommand, name: string, args: Record<string, unk
 
 /**
  * Sends a message, with the files attached to it on the server; a request without a chat creates
- * one, titled `title`, and answers with its id.
+ * one and answers with its id and its title.
  */
 export function sendMessage(command: ChatCommand, request: SendRequest): Promise<TurnAnswer> {
   return turn(command, CMD_SEND, {
     [ARG_TEXT]: request.text,
     [ARG_SESSION_ID]: request.sessionId,
-    [ARG_TITLE]: request.title,
     [ARG_APPROVAL_MODE]: request.approvalMode,
     ...settingsArgs(request),
   })
@@ -521,6 +582,11 @@ export interface PendingInteraction {
    */
   toolMode: string
   /**
+   * For an approval still being waited on, what the call changes, in the user's language and
+   * naming objects by their labels. Empty when the tool's commit message is the same for every call.
+   */
+  summary: string
+  /**
    * For a question of type `choice`, whether it takes more than one answer. Read off the waiting
    * run, like `toolMode`: a rebuilt card that turned a multi-select question into a single-select
    * one would ask something the agent did not (#466).
@@ -612,6 +678,7 @@ export function readRunState(data: unknown): RunState {
       prompt: item.prompt ?? '',
       payload: item.payload ?? '',
       toolMode: item.toolMode ?? '',
+      summary: item.summary ?? '',
       multiSelect: item.multiSelect === true,
       options: item.options ?? [],
       signIn: readSignIn(item.signIn),
@@ -1034,6 +1101,8 @@ interface PersistedPart {
     displayReason: string
     /** The `ToolMode` the approval was asked for; empty for a turn recorded before #512. */
     mode?: string
+    /** What the call changes, in the language of the user who was asked; empty for none. */
+    summary?: string
     decision: string
   }
   interactionData?: {
@@ -1075,6 +1144,8 @@ interface PersistedTurn {
   turnNumber: number
   timestamp: number
   userParts: PersistedPart[]
+  /** Whether the user sent the message in place of an earlier one they changed. */
+  edited?: boolean
   assistantParts: PersistedPart[]
 }
 
@@ -1187,12 +1258,6 @@ function parseJsonArray(text: string | undefined): unknown {
   }
 }
 
-/** Whether a recorded turn was started for subagents' news: its first part is their delivery. */
-function opensWithSubagentNews(turn: PersistedTurn): boolean {
-  const first = (turn.assistantParts ?? [])[0]
-  return first?.type === 'system' && first.systemData?.eventType === 'SUBAGENT_RESULT'
-}
-
 /** The cost and token fields of a recorded run, none of what it did not report. */
 function totalsOf(run: RecordedRun | undefined): { cost?: number; currency?: string; usage?: TokenUsage } {
   if (!run) return {}
@@ -1241,7 +1306,31 @@ function restoredRunSpan(
   return lastPartAt > turn.timestamp ? { startedAt: turn.timestamp, durationMs: lastPartAt - turn.timestamp } : null
 }
 
-export function turnsJsonToMessages(turnsJson: string | undefined, runs?: RecordedRun[]): ChatMessage[] {
+/** The id of the message a turn of the transcript opens with, when the user wrote it. */
+export function userMessageId(turnId: string): string {
+  return `${turnId}-u`
+}
+
+/** The id of the line a turn of the transcript opens with, when subagents' news started it. */
+export function wokenNoticeId(turnId: string): string {
+  return `${turnId}-w`
+}
+
+/**
+ * The messages of a recorded conversation.
+ *
+ * Each recorded turn opens with a message that opens a turn in `groupTurns` - the user's bubble or
+ * the line of a woken lead -, whatever else there is to show of it: the position of a turn on screen
+ * is how an edit or a rating names it to the server, so a turn without one would shift all after it.
+ *
+ * @param attachmentOnly What stands in the bubble of a message without text, whose attachments are
+ *   not recorded; the window it was sent from shows the same.
+ */
+export function turnsJsonToMessages(
+  turnsJson: string | undefined,
+  runs?: RecordedRun[],
+  attachmentOnly = '',
+): ChatMessage[] {
   if (!turnsJson) return []
   let turns: PersistedTurn[]
   try {
@@ -1255,17 +1344,24 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
       .filter((p) => p.type === 'text' && p.textData)
       .map((p) => p.textData!.text)
       .join('\n')
-    if (userText) {
-      msgs.push({ type: 'user', id: `${turn.id}-u`, text: userText, timestamp: turn.timestamp })
-    } else if (opensWithSubagentNews(turn)) {
-      // Started by subagents reporting back, not by the user: drawn as the live wake line is.
+    if (turn.userParts?.length) {
+      msgs.push({
+        type: 'user',
+        id: userMessageId(turn.id),
+        text: userText || attachmentOnly,
+        timestamp: turn.timestamp,
+        ...(turn.edited ? { edited: true } : {}),
+      })
+    } else {
+      // Started by subagents reporting back, not by the user: drawn as the live wake line is, also
+      // while their news is not recorded yet, or when the run ended before it was.
       const recorded = (turn.assistantParts ?? []).find(
         (part) => part.type === 'system' && part.systemData?.eventType === 'LEAD_WOKEN',
       )
       const woken = wokenList(parseJsonArray(recorded?.systemData?.details))
       msgs.push({
         type: 'notice',
-        id: `${turn.id}-w`,
+        id: wokenNoticeId(turn.id),
         kind: 'lead_woken',
         detail: '',
         timestamp: turn.timestamp,
@@ -1358,6 +1454,7 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
             // What lets the recorded entry be phrased in the reader's language, the way the live
             // card is: the reason the security context wrote is English for everyone (#512).
             toolMode: d.mode ? d.mode : undefined,
+            summary: d.summary ? d.summary : undefined,
             outcome: mapApprovalDecision(d.decision),
             timestamp: part.timestamp,
           })
@@ -1484,21 +1581,4 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
 export function userMessageText(details: string): string {
   const start = details.indexOf('\n\n')
   return start < 0 ? details : details.slice(start + 2)
-}
-
-/**
- * The title a new chat gets from its first message.
- *
- * Long enough to be recognisable in the thread header, which shows it in full: the rail truncates
- * with an ellipsis of its own, so a title cut short here was cut short everywhere. A chat is only
- * created once something has been said in it, so there is always a message to name it after.
- */
-export function autoTitle(text: string): string {
-  // What the user read, not what travelled: a reference token names its source in the title rather
-  // than showing the `<quote/>` it serialises to.
-  const plain = draftToText(parseDraft(text).map((part) =>
-    part.type === 'text' ? part : { type: 'text' as const, text: referenceSummary(part.token) },
-  ))
-  const trimmed = plain.trim().replace(/\s+/g, ' ')
-  return trimmed.length > 72 ? `${trimmed.slice(0, 72)}…` : trimmed
 }

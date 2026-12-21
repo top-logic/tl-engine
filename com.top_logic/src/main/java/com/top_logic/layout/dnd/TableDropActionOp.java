@@ -5,23 +5,25 @@
  */
 package com.top_logic.layout.dnd;
 
-import static com.top_logic.basic.util.Utils.*;
-
-import java.util.List;
-import java.util.function.Function;
+import java.util.Collection;
+import java.util.Optional;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.layout.scripting.action.ApplicationAction;
-import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.scripting.runtime.action.AbstractApplicationActionOp;
 import com.top_logic.layout.scripting.runtime.action.ApplicationActionOp;
 import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.dnd.BusinessObjectTableDrop;
 import com.top_logic.layout.table.dnd.TableDropTarget;
+import com.top_logic.layout.table.dnd.TableDropTarget.DropType;
+import com.top_logic.layout.tree.model.TLTreeModelUtil;
 
 /**
  * The {@link ApplicationActionOp} for dropping an object in a {@link TableData table}.
@@ -36,22 +38,46 @@ public class TableDropActionOp extends DropActionOp<TableDropActionOp.TableDropA
 	/** {@link ApplicationAction} for the {@link TableDropActionOp}. */
 	public interface TableDropAction extends DropActionOp.DropAction {
 
+		/** Property name of {@link #getDropType()}. */
+		String DROP_TYPE = "drop-type";
+
 		@Override
 		@ClassDefault(TableDropActionOp.class)
 		Class<? extends AbstractApplicationActionOp<?>> getImplementationClass();
 
 		/**
+		 * The kind of the drop, i.e. whether the objects are dropped before a row or onto it.
+		 * 
+		 * <p>
+		 * The drop is performed by the first {@link TableDropTarget} of this
+		 * {@link TableDropTarget#getDropType() type} that accepts the dropped objects. If not given,
+		 * it is performed by the first target of any type that accepts them.
+		 * </p>
+		 */
+		@Name(DROP_TYPE)
+		@Nullable
+		@NullDefault
+		DropType getDropType();
+
+		/** @see #getDropType() */
+		void setDropType(DropType dropType);
+
+		/**
 		 * Builds a {@link TableDropAction}.
 		 * <p>
 		 * See
-		 * {@link DropActionOp.DropAction#fill(DropActionOp.DropAction, Object, Object, Object, Function)}
-		 * for the parameters.
+		 * {@link DropActionOp.DropAction#fill(DropActionOp.DropAction, Object, DndData, Object)}
+		 * for the other parameters.
 		 * </p>
+		 * 
+		 * @param dropType
+		 *        See: {@link #getDropType()}
 		 */
-		static TableDropAction create(TableData dropView, Object dragView, Object dropPosition,
-				Function<Object, ModelName> function) {
+		static TableDropAction create(TableData dropView, DndData dragData, Object dropPosition,
+				DropType dropType) {
 			TableDropAction action = TypedConfiguration.newConfigItem(TableDropAction.class);
-			DropActionOp.DropAction.fill(action, dropView, dragView, dropPosition, function);
+			DropActionOp.DropAction.fill(action, dropView, dragData, dropPosition);
+			action.setDropType(dropType);
 			return action;
 		}
 
@@ -65,35 +91,19 @@ public class TableDropActionOp extends DropActionOp<TableDropActionOp.TableDropA
 	@Override
 	protected void processDrop(ActionContext context, Object dropView, Object dropPosition, Object droppedObject) {
 		TableData dropTable = (TableData) dropView;
-		List<?> droppedObjects = CollectionUtilShared.asList(droppedObject);
+		Collection<?> droppedObjects =
+			TLTreeModelUtil.getInnerBusinessObjects(CollectionUtilShared.asList(droppedObject));
 
-		for (TableDropTarget dropTarget : dropTable.getDropTargets()) {
-			BusinessObjectTableDrop tlScriptDropHandler = assertTLScriptDrop(dropTarget);
-			assertDropEnabled(dropTable, tlScriptDropHandler);
-
-			if (tlScriptDropHandler.canDrop(droppedObjects, dropPosition)) {
-				tlScriptDropHandler.handleDrop(droppedObjects, dropPosition);
-
-				return;
-			}
+		DropType dropType = getConfig().getDropType();
+		Optional<TableDropTarget> dropTarget = TableDropTarget.select(dropTable.getDropTargets(),
+			type -> dropType == null || type == dropType,
+			target -> target instanceof BusinessObjectTableDrop drop && drop.dropEnabled(dropTable)
+				&& drop.canDrop(droppedObjects, dropPosition));
+		if (dropTarget.isEmpty()) {
+			fail(noDropTarget(dropTable.getDropTargets(), TableDropTarget::getDropType, dropType, droppedObjects,
+				dropPosition));
 		}
-
-		fail("The object cannot be droppped here."
-			+ " Dropped object: " + droppedObjects + ". Drop position: " + dropPosition);
-	}
-
-	private BusinessObjectTableDrop assertTLScriptDrop(TableDropTarget dropHandler) {
-		if (dropHandler instanceof BusinessObjectTableDrop) {
-			return (BusinessObjectTableDrop) dropHandler;
-		}
-		throw fail("The drop handler has to be TL-Script based, i.e. it has to be a "
-			+ BusinessObjectTableDrop.class.getSimpleName() + ". But it is: " + debug(dropHandler));
-	}
-
-	private void assertDropEnabled(TableData dropTable, BusinessObjectTableDrop dropHandler) {
-		if (!dropHandler.dropEnabled(dropTable)) {
-			fail("Dropping is here not possible. Context:" + dropTable.getOwner());
-		}
+		((BusinessObjectTableDrop) dropTarget.get()).handleDrop(droppedObjects, dropPosition);
 	}
 
 }

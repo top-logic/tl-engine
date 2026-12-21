@@ -12,7 +12,6 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 import com.top_logic.element.model.DynamicModelService;
@@ -317,6 +316,14 @@ public class BufferSave {
 	}
 
 	/**
+	 * The overlays a {@link #save(List) save} of the given buffers reaches: the overlays among them
+	 * and those in their compositions.
+	 */
+	static List<TLObjectOverlay> reachedOverlays(List<? extends TLObject> buffers) {
+		return new BufferSave().reach(buffers, null, null)._overlays;
+	}
+
+	/**
 	 * Ensures that the current user may delete each part that {@link #write(Reach)} deletes: each
 	 * part that a changed composition of an existing object no longer holds.
 	 *
@@ -512,7 +519,7 @@ public class BufferSave {
 					continue;
 				}
 				Object value = resolve(newObject.tValue(part));
-				if (!Objects.equals(target.tValue(part), value)) {
+				if (TLObjectOverlay.isChange(part, value, target.tValue(part))) {
 					target.tUpdate(part, value);
 				}
 			}

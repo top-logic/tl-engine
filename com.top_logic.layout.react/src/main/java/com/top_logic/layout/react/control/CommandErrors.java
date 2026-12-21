@@ -17,6 +17,7 @@ import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.tool.execution.ExecutableState;
@@ -197,12 +198,35 @@ public final class CommandErrors {
 	}
 
 	/**
+	 * Logs an exception thrown by application code and shows it in the given window below a summary
+	 * of the caller, e.g. one naming the object the operation failed for.
+	 *
+	 * @param sink
+	 *        Where to display the message, see {@link #show(ErrorSink, Throwable)}.
+	 * @param title
+	 *        The summary of the failure. What the exception gives as {@link #reason(Throwable)
+	 *        reason} is listed below it, one line for each message.
+	 * @param ex
+	 *        The exception that terminated the operation.
+	 * @param description
+	 *        Names the operation that failed, see {@link #log(Throwable, String, Class)}.
+	 * @param caller
+	 *        The class to log the entry for.
+	 */
+	public static void report(ErrorSink sink, ResKey title, Throwable ex, String description, Class<?> caller) {
+		log(ex, description, caller);
+		show(sink, error(title, reasons(ex, Resources.getInstance())));
+	}
+
+	/**
 	 * Writes the log entry for an exception thrown by application code.
 	 *
 	 * <p>
 	 * Only {@linkplain ErrorHandlingHelper#isInternalError(Throwable) internal errors} are logged
 	 * as errors; user-level failures (e.g. a rejected login) are logged at info level, since the
-	 * window shows them to the user anyway.
+	 * window shows them to the user anyway. Such an entry has no stack trace, but contains all
+	 * {@link #messages(Throwable) messages} of the failure in the
+	 * {@link ResourcesModule#getLogLocale() language of the log}.
 	 * </p>
 	 *
 	 * @param ex
@@ -219,8 +243,24 @@ public final class CommandErrors {
 		} else {
 			// A user-level problem (e.g. invalid input, denied login) that the UI reports to
 			// the user anyway - not a malfunction worth an error log entry.
-			Logger.info(description + " rejected: " + ex.getMessage(), caller);
+			Logger.info(description + " rejected: " + logText(ex), caller);
 		}
+	}
+
+	/**
+	 * The text of a log entry about the given exception that has no stack trace: everything the
+	 * exception says about the failure, in the {@link ResourcesModule#getLogLocale() language of the
+	 * log}.
+	 *
+	 * @param ex
+	 *        The exception to describe.
+	 * @return The {@link #messages(Throwable) messages} of the exception separated by blanks. For an
+	 *         exception without a message for the user, its {@link ExceptionUtil#reasonKey(Throwable)
+	 *         reason}.
+	 */
+	public static String logText(Throwable ex) {
+		Resources resources = Resources.getLogInstance();
+		return text(reasons(ex, resources), resources);
 	}
 
 	/**
@@ -272,10 +312,17 @@ public final class CommandErrors {
 	 * @see #show(ErrorSink, Throwable)
 	 */
 	public static List<ResKey> messages(Throwable ex) {
+		return messages(ex, Resources.getInstance());
+	}
+
+	/**
+	 * The {@link #messages(Throwable) messages} about the given exception, each distinct message in
+	 * the language of the given {@link Resources} once.
+	 */
+	private static List<ResKey> messages(Throwable ex, Resources resources) {
 		I18NFailure failure = ExceptionUtil.findI18NFailure(ex);
 		ResKey titleKey = failure != null ? failure.getErrorKey() : I18NConstants.ERROR_COMMAND_FAILED;
 
-		Resources resources = Resources.getInstance();
 		Set<String> seen = new HashSet<>();
 		seen.add(resources.getString(titleKey));
 		List<ResKey> messages = new ArrayList<>();
@@ -293,6 +340,34 @@ public final class CommandErrors {
 			}
 		}
 		return messages;
+	}
+
+	/**
+	 * What the given exception says about why an operation failed as one message, for a caller that
+	 * can pass on only a single one.
+	 *
+	 * <p>
+	 * These are the {@link #messages(Throwable) messages} of the exception, separated by blanks. An
+	 * exception without a message for the user gives its {@link ExceptionUtil#reasonKey(Throwable)
+	 * reason} alone: the generic summary would only repeat the one of the caller.
+	 * </p>
+	 *
+	 * @param ex
+	 *        The exception to describe.
+	 * @return The joined messages, never <code>null</code>.
+	 */
+	public static ResKey reason(Throwable ex) {
+		return reasons(ex, Resources.getInstance()).stream()
+			.reduce(com.top_logic.basic.I18NConstants.JOIN__A_B::fill)
+			.get();
+	}
+
+	/**
+	 * The messages {@link #reason(Throwable)} consists of, never empty.
+	 */
+	private static List<ResKey> reasons(Throwable ex, Resources resources) {
+		return ExceptionUtil.findI18NFailure(ex) != null ? messages(ex, resources)
+			: List.of(ExceptionUtil.reasonKey(ex));
 	}
 
 	/**
@@ -314,8 +389,15 @@ public final class CommandErrors {
 		if (ExceptionUtil.findI18NFailure(ex) == null) {
 			return resources.getString(I18NConstants.ERROR_COMMAND_FAILED);
 		}
+		return text(messages(ex, resources), resources);
+	}
+
+	/**
+	 * The given messages as one text, separated by blanks.
+	 */
+	private static String text(List<ResKey> messages, Resources resources) {
 		StringBuilder result = new StringBuilder();
-		for (ResKey message : messages(ex)) {
+		for (ResKey message : messages) {
 			if (result.length() > 0) {
 				result.append(' ');
 			}

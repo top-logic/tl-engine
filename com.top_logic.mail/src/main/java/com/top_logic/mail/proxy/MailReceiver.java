@@ -181,7 +181,19 @@ public class MailReceiver implements ConnectionListener {
 	 */
 	private final SecretSource _password;
 
-	MailReceiver(InstantiationContext context, ServerConfig config) {
+	/**
+	 * Creates a {@link MailReceiver} accessing the server of the given configuration.
+	 *
+	 * <p>
+	 * The connection is opened on {@link #login()} or on first access.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context to instantiate the source of the password in.
+	 * @param config
+	 *        The server configuration.
+	 */
+	public MailReceiver(InstantiationContext context, ServerConfig config) {
 		_config = config;
 		_password = context.getInstance(config.getPassword());
 	}

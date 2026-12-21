@@ -97,6 +97,9 @@ public interface SvgConstants {
 	 */
 	String STROKE_DASHARRAY_ATTR = "stroke-dasharray";
 
+	/** The <code>stroke-dashoffset</code> attribute. */
+	String STROKE_DASHOFFSET_ATTR = "stroke-dashoffset";
+
 	/**
 	 * Group.
 	 */

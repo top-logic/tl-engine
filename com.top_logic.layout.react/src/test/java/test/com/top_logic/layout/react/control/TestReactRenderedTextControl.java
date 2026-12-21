@@ -48,14 +48,33 @@ public class TestReactRenderedTextControl extends TestCase {
 	}
 
 	public void testReadOnlyShowsTheRenderedText() {
-		AbstractFieldModel model = new AbstractFieldModel("A **bold** word.");
+		AbstractFieldModel model = new AbstractFieldModel("A **bold** ~~old~~ ++new++ word.");
 		model.setEditable(false);
 		ReactRenderedTextControl control = create(model, CommonMark::toHtml);
 
 		assertEquals(DISPLAY_PANE, control.getActiveIndex());
 		Map<String, Object> state = display(control);
 		assertNull("CommonMark output must pass the HTML safety check.", state.get(ReactHtmlControl.ERROR));
-		assertTrue(((String) state.get(ReactHtmlControl.HTML)).contains("<strong>bold</strong>"));
+		String html = (String) state.get(ReactHtmlControl.HTML);
+		assertTrue(html, html.contains("<strong>bold</strong>"));
+		assertTrue(html, html.contains("<del>old</del>"));
+		assertTrue(html, html.contains("<ins>new</ins>"));
+	}
+
+	public void testTaskListPassesTheSafetyCheck() {
+		AbstractFieldModel model = new AbstractFieldModel("- [ ] open\n- [x] done\n");
+		model.setEditable(false);
+		ReactRenderedTextControl control = create(model, CommonMark::toHtml);
+
+		Map<String, Object> state = display(control);
+		assertNull("A task list must pass the HTML safety check.", state.get(ReactHtmlControl.ERROR));
+		String html = (String) state.get(ReactHtmlControl.HTML);
+		assertTrue(html, html.contains("type=\"checkbox\""));
+		assertTrue(html, html.contains("checked"));
+	}
+
+	public void testEditableInputIsRejectedBySafetyCheck() {
+		assertRejected("<input type=\"checkbox\">");
 	}
 
 	public void testSwitchesWithTheEditability() {
@@ -121,6 +140,25 @@ public class TestReactRenderedTextControl extends TestCase {
 			state.get(ReactHtmlControl.ERROR));
 		assertEquals("HTML the safety check rejects must not be displayed.", "",
 			state.get(ReactHtmlControl.HTML) == null ? "" : state.get(ReactHtmlControl.HTML));
+	}
+
+	/**
+	 * HTML computed for the object the value belongs to follows that object, whether the display
+	 * is built before or after the object changes.
+	 */
+	public void testDisplayFollowsTheOwner() {
+		AbstractFieldModel model = new AbstractFieldModel("text");
+		ReactContext context = createContext();
+		ReactRenderedTextControl control = ReactRenderedTextControl.displayingHtmlOf(context, model,
+			() -> new ReactTextInputControl(context, model), "first", (owner, value) -> "<p>" + owner + "</p>");
+
+		// The display is built only when it is shown: it takes the object given meanwhile.
+		control.ownerChanged("second");
+		model.setEditable(false);
+		assertEquals("<p>second</p>", display(control).get(ReactHtmlControl.HTML));
+
+		control.ownerChanged("third");
+		assertEquals("<p>third</p>", display(control).get(ReactHtmlControl.HTML));
 	}
 
 	private static Map<String, Object> display(ReactRenderedTextControl control) {

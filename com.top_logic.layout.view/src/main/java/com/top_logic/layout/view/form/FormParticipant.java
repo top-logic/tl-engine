@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.basic.util.ResKey;
@@ -145,6 +146,21 @@ public interface FormParticipant {
 	}
 
 	/**
+	 * The buffers of the {@link FormControl#editLevel() level of the form} this participant edits
+	 * along with the object of the form, which no value of the form's object reaches.
+	 *
+	 * <p>
+	 * A form editing on top of the {@link FormControl#setParentLevel(EditLevel) level of its
+	 * object} stores nothing itself: it commits its level into that level, and these buffers with
+	 * it, see {@link EditLevel#commit(TLObjectOverlay, Collection)}. The fields of the object a
+	 * reference of the form's object points to are an example.
+	 * </p>
+	 */
+	default Collection<TLObjectOverlay> levelBuffers() {
+		return List.of();
+	}
+
+	/**
 	 * Performs KB-specific operations within the given transaction.
 	 *
 	 * <p>
@@ -215,7 +231,8 @@ public interface FormParticipant {
 	void revealAll();
 
 	/**
-	 * Whether this participant has uncommitted changes.
+	 * Whether this participant has uncommitted changes, be it an input that was rejected: the form
+	 * asks before it is left, and a save refuses naming the error instead of dropping the input.
 	 *
 	 * @return {@code true} if dirty.
 	 */

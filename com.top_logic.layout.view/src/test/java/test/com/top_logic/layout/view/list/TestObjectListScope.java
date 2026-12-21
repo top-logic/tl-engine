@@ -5,6 +5,10 @@
  */
 package test.com.top_logic.layout.view.list;
 
+import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -12,16 +16,10 @@ import junit.framework.Test;
 
 import test.com.top_logic.knowledge.service.db2.AbstractDBKnowledgeBaseTest;
 
-import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.list.ObjectListScope;
-import com.top_logic.model.TLModel;
 import com.top_logic.model.TransientObject;
-import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -119,7 +117,7 @@ public class TestObjectListScope extends AbstractDBKnowledgeBaseTest {
 	 * Tests that a list refuses what it has no function for.
 	 */
 	public void testMissingFunctions() {
-		ObjectListScope scope = new ObjectListScope(List.of(_first), null, null);
+		ObjectListScope scope = new ObjectListScope(refs(List.of(_first)), List.of(_first), null, null);
 
 		try {
 			scope.linkElement("element");
@@ -140,13 +138,13 @@ public class TestObjectListScope extends AbstractDBKnowledgeBaseTest {
 	 * A scope over the given inputs, whose link and remove functions both record their arguments.
 	 */
 	private ObjectListScope scope(List<ViewChannel> inputs) {
-		return new ObjectListScope(inputs, _function, _function);
+		return new ObjectListScope(refs(inputs), inputs, _function, _function);
 	}
 
 	/**
-	 * A compiled function recording the arguments it is applied to.
+	 * A function recording the arguments it is applied to.
 	 */
-	private static class RecordingFunction extends QueryExecutor {
+	private static class RecordingFunction implements ItemFunction {
 
 		private final List<List<Object>> _calls = new ArrayList<>();
 
@@ -163,40 +161,22 @@ public class TestObjectListScope extends AbstractDBKnowledgeBaseTest {
 		}
 
 		/**
-		 * The arguments of each application so far, in application order.
+		 * The arguments of each application so far, in application order: the values of the inputs
+		 * followed by the element.
 		 */
 		public List<List<Object>> calls() {
 			return _calls;
 		}
 
 		@Override
-		protected Object internalExecuteWith(EvalContext definitions, Args args) {
+		public Object apply(InputValues inputs, Object item) {
 			List<Object> arguments = new ArrayList<>();
-			for (Args current = args; current.hasValue(); current = current.next()) {
-				arguments.add(current.value());
+			for (int n = 0; n < inputs.names().size(); n++) {
+				arguments.add(inputs.get(n));
 			}
+			arguments.add(item);
 			_calls.add(arguments);
 			return _result;
-		}
-
-		@Override
-		public SearchExpression getSearch() {
-			throw new UnsupportedOperationException();
-		}
-
-		@Override
-		protected KnowledgeBase getKnowledgeBase() {
-			return null;
-		}
-
-		@Override
-		protected TLModel getTLModel() {
-			return null;
-		}
-
-		@Override
-		protected void internalDisableSecurity() {
-			// Nothing to switch off, the function accesses no data.
 		}
 	}
 
@@ -225,6 +205,15 @@ public class TestObjectListScope extends AbstractDBKnowledgeBaseTest {
 	 */
 	public static Test suite() {
 		return suiteDefaultDB(TestObjectListScope.class);
+	}
+
+	/** References naming the given channels, in their order. */
+	private static List<InputRef> refs(List<ViewChannel> inputs) {
+		List<InputRef> result = new ArrayList<>();
+		for (int n = 0; n < inputs.size(); n++) {
+			result.add(new InputRef(new ChannelRef("input" + n)));
+		}
+		return result;
 	}
 
 }

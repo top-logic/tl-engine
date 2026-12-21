@@ -100,23 +100,17 @@ class TreeValueScope implements ValueScope {
 		List<?> path = pathWithRoot.subList(1, pathWithRoot.size());
 		List<ModelName> namePath = new ArrayList<>();
 		for (Object nodeObject : path) {
-			Object businessObject;
-			if (nodeObject instanceof TLTreeNode) {
-				businessObject = ((TLTreeNode<?>) nodeObject).getBusinessObject();
-			} else if (nodeObject instanceof DefaultMutableTreeNode) {
-				businessObject = ((DefaultMutableTreeNode) nodeObject).getUserObject();
-			} else {
-				businessObject = nodeObject;
-			}
 			Maybe<? extends ModelName> valueRef =
-				ModelResolver.buildModelNameIfAvailable(getSiblings(nodeObject), businessObject);
+				ModelResolver.buildModelNameIfAvailable(getSiblings(nodeObject), businessObject(nodeObject));
 			if (valueRef.hasValue()) {
 				namePath.add(valueRef.get());
 			} else {
 				return Maybe.none();
 			}
 		}
-		if (!namePath.isEmpty()) {
+		// The name of the business object alone does not identify the node displaying it.
+		boolean nameOfObjectSufficient = _asBusinessObject || businessObject(targetNode) == targetNode;
+		if (nameOfObjectSufficient && !namePath.isEmpty()) {
 			ModelName lastStep = namePath.get(namePath.size() - 1);
 			if (lastStep instanceof TLObjectTreeNaming.TLObjectTreeName
 				|| lastStep instanceof IndexedObjectNaming.Name
@@ -142,6 +136,16 @@ class TreeValueScope implements ValueScope {
 			return _treeModel.createPathToRoot(targetNode);
 		} catch (ClassCastException ex) {
 			return null;
+		}
+	}
+
+	private static Object businessObject(Object nodeObject) {
+		if (nodeObject instanceof TLTreeNode) {
+			return ((TLTreeNode<?>) nodeObject).getBusinessObject();
+		} else if (nodeObject instanceof DefaultMutableTreeNode) {
+			return ((DefaultMutableTreeNode) nodeObject).getUserObject();
+		} else {
+			return nodeObject;
 		}
 	}
 

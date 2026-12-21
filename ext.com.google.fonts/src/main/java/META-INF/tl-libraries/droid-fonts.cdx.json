@@ -1,0 +1,112 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/droid-sans@1.00%20build%20114",
+      "authors": [
+        {
+          "name": "Ascender Corporation"
+        }
+      ],
+      "name": "Droid Sans",
+      "version": "1.00 build 114",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "copyright": "Digitized data copyright © 2007, Google Corporation.",
+      "purl": "pkg:generic/droid-sans@1.00%20build%20114",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.fontsquirrel.com/fonts/droid-sans"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/droid-sans-bold@1.00%20build%20113",
+      "authors": [
+        {
+          "name": "Ascender Corporation"
+        }
+      ],
+      "name": "Droid Sans Bold",
+      "version": "1.00 build 113",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "copyright": "Digitized data copyright © 2007, Google Corporation.",
+      "purl": "pkg:generic/droid-sans-bold@1.00%20build%20113",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.fontsquirrel.com/fonts/droid-sans"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/droid-sans-mono@1.00%20build%20113",
+      "authors": [
+        {
+          "name": "Ascender Corporation"
+        }
+      ],
+      "name": "Droid Sans Mono",
+      "version": "1.00 build 113",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "copyright": "Digitized data copyright © 2007, Google Corporation.",
+      "purl": "pkg:generic/droid-sans-mono@1.00%20build%20113",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.fontsquirrel.com/fonts/droid-sans-mono"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/droid-serif@1.00%20build%20113",
+      "authors": [
+        {
+          "name": "Ascender Corporation"
+        }
+      ],
+      "name": "Droid Serif",
+      "version": "1.00 build 113",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "copyright": "Digitized data copyright © 2007, Google Corporation.",
+      "purl": "pkg:generic/droid-serif@1.00%20build%20113",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.fontsquirrel.com/fonts/droid-serif"
+        }
+      ]
+    }
+  ]
+}

@@ -13,6 +13,7 @@ import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelUtil;
@@ -30,6 +31,11 @@ import com.top_logic.model.util.TLModelUtil;
  * <p>
  * This is equivalent to <code>collection.map($func).flatten()</code> but more efficient as it
  * avoids creating intermediate collections.
+ * </p>
+ * 
+ * <p>
+ * An element for which the function reads a value the user must not read ({@link ReadDenied}) is
+ * dropped.
  * </p>
  * 
  * <p>
@@ -72,7 +78,13 @@ public class FlatMap extends GenericMethod {
 		
 		// Apply the function to each element and flatten the results
 		for (Object element : inputCollection) {
-			Object functionResult = function.eval(definitions, element);
+			Object functionResult;
+			try {
+				functionResult = function.eval(definitions, element);
+			} catch (ReadDenied ex) {
+				// The element depends on a value the user must not read.
+				continue;
+			}
 			result.addAll(asCollection(functionResult));
 		}
 		

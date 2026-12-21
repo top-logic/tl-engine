@@ -24,6 +24,7 @@ import com.top_logic.layout.Validator;
 import com.top_logic.layout.basic.ActivateCommand;
 import com.top_logic.layout.form.control.ButtonControl;
 import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
+import com.top_logic.layout.scripting.recorder.ScriptingRecorder.Event;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.HandlerResult;
 
@@ -221,7 +222,10 @@ public class ControlSupport implements AJAXSupport, ControlScope {
 			if (ScriptingRecorder.isRecordingActive()
 				&& commandListener instanceof ButtonControl
 				&& ActivateCommand.COMMAND_ID.equals(commandName)) {
-				ScriptingRecorder.recordButtonCommand(component, (ButtonControl) commandListener);
+				Event event = ScriptingRecorder.recordButtonCommand(component, (ButtonControl) commandListener);
+				if (event != null) {
+					return executeRecorded(context, event, commandListener, commandName, arguments);
+				}
 			}
 
         	return commandListener.executeCommand(context, commandName, arguments);
@@ -253,6 +257,19 @@ public class ControlSupport implements AJAXSupport, ControlScope {
 			return result;
         }
     }
+
+	private static HandlerResult executeRecorded(DisplayContext context, Event event, CommandListener commandListener,
+			String commandName, Map<String, Object> arguments) {
+		HandlerResult result;
+		try {
+			result = commandListener.executeCommand(context, commandName, arguments);
+		} catch (RuntimeException | Error ex) {
+			ScriptingRecorder.recordFailure(context, event, HandlerResult.error(ex));
+			throw ex;
+		}
+		ScriptingRecorder.recordFailure(context, event, result);
+		return result;
+	}
 
 	@Override
 	public void invalidate() {

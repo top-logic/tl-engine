@@ -17,6 +17,7 @@ import Link from '@tiptap/extension-link';
 import type { DOMOutputSpec } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
+import { isCommandKeyHeld } from 'tl-react-bridge';
 
 /** CSS class marking an anchor as a link to an application object. Must match {@code TLObjectLinkUtil#TL_OBJECT}. */
 export const TL_OBJECT = 'tlObject';
@@ -138,9 +139,12 @@ export function objectLinkAt(root: Element, event: Event): HTMLAnchorElement | n
   return anchor !== null && root.contains(anchor) && anchor.classList.contains(TL_OBJECT) ? anchor : null;
 }
 
-/** Whether the given event is a press with the modifier following a link in the edited text. */
+/**
+ * Whether the given event is a press with the modifier following a link in the edited text: Ctrl,
+ * ⌘ on an Apple platform.
+ */
 function withFollowModifier(event: MouseEvent): boolean {
-  return event.ctrlKey || event.metaKey;
+  return isCommandKeyHeld(event);
 }
 
 /**

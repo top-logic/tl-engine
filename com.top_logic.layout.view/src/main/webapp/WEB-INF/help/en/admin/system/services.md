@@ -37,6 +37,9 @@ A saved configuration does not change the running service - a notice says so, an
 applies it. *Discard changes* in that notice drops everything saved since the service was started,
 without a restart.
 
+A configuration that would prevent the service from starting is not saved. A message shows the
+reasons, and the form stays open so that you can correct it.
+
 *Remove in-app configuration* is shown once a configuration has been saved here. It removes it, so
 that after the next restart of the service the configuration delivered with the application applies
 again. A service without settings says so instead of showing an empty form.

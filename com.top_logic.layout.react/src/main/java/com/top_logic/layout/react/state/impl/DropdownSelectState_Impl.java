@@ -158,6 +158,8 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 
 	private boolean _freeEntry = false;
 
+	private String _rejectedText = "";
+
 	private String _emptyOptionLabel = "";
 
 	/**
@@ -318,6 +320,22 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 	}
 
 	@Override
+	public final String getRejectedText() {
+		return _rejectedText;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DropdownSelectState setRejectedText(String value) {
+		internalSetRejectedText(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getRejectedText()} without chain call utility. */
+	protected final void internalSetRejectedText(String value) {
+		_rejectedText = value;
+	}
+
+	@Override
 	public final String getEmptyOptionLabel() {
 		return _emptyOptionLabel;
 	}
@@ -457,6 +475,8 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 		out.value(isNoFilter());
 		out.name(FREE_ENTRY__PROP);
 		out.value(isFreeEntry());
+		out.name(REJECTED_TEXT__PROP);
+		out.value(getRejectedText());
 		out.name(EMPTY_OPTION_LABEL__PROP);
 		out.value(getEmptyOptionLabel());
 	}
@@ -481,6 +501,7 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 			case MULTI_SELECT__PROP: setMultiSelect(in.nextBoolean()); break;
 			case NO_FILTER__PROP: setNoFilter(in.nextBoolean()); break;
 			case FREE_ENTRY__PROP: setFreeEntry(in.nextBoolean()); break;
+			case REJECTED_TEXT__PROP: setRejectedText(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case EMPTY_OPTION_LABEL__PROP: setEmptyOptionLabel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}

@@ -3037,7 +3037,7 @@
 										<component config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
 									</field>
 									<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.BooleanNaming$Name"
-										value="true"
+										value="false"
 									/>
 								</action>
 								<action class="com.top_logic.layout.scripting.action.FormInput$Op"
@@ -3049,7 +3049,7 @@
 										<component config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
 									</field>
 									<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.BooleanNaming$Name"
-										value="false"
+										value="true"
 									/>
 								</action>
 								<action class="com.top_logic.layout.scripting.action.FormInput$Op"

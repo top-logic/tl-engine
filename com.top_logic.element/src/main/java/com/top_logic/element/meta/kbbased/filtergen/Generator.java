@@ -9,6 +9,7 @@ import com.top_logic.basic.config.script.NoScriptImplementation;
 import java.util.Comparator;
 
 import com.top_logic.element.config.annotation.TLOptions;
+import com.top_logic.basic.col.Equality;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.layout.LabelProvider;
@@ -43,6 +44,24 @@ public interface Generator {
 	 */
 	default Comparator<?> getOptionOrder() {
 		return null;
+	}
+
+	/**
+	 * The order explicitly stated for the options, which therefore also applies to the values chosen
+	 * from them where the attribute holds several and is not ordered.
+	 * 
+	 * <p>
+	 * An order the options are only presented in because nothing else was asked for is not stated:
+	 * the values then have the order of what they are, classifiers the one of their enumeration.
+	 * </p>
+	 * 
+	 * @return The {@link #getOptionOrder()} where it is stated, <code>null</code> if no order is
+	 *         stated.
+	 */
+	default Comparator<?> getStatedOrder() {
+		Comparator<?> order = getOptionOrder();
+		// The order keeping the options as they are generated does not sort anything.
+		return order == Equality.INSTANCE ? null : order;
 	}
 
 	/**

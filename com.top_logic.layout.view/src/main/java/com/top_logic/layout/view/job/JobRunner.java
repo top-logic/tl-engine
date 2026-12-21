@@ -311,7 +311,7 @@ public class JobRunner implements JobControl, JobMonitor {
 		if (ErrorHandlingHelper.isInternalError(ex)) {
 			Logger.error("Background job failed.", ex, JobRunner.class);
 		} else {
-			Logger.warn("Background job failed: " + CommandErrors.text(ex), ex, JobRunner.class);
+			Logger.warn("Background job failed: " + CommandErrors.logText(ex), ex, JobRunner.class);
 		}
 	}
 

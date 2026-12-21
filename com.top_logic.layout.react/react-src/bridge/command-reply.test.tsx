@@ -86,6 +86,32 @@ describe('the command function of useTLCommand', () => {
 
     await expect(hooks.command!('click')).resolves.toBeUndefined();
   });
+
+  it('builds arguments given as a function once the commands before have been answered', async () => {
+    const order: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      order.push('sent ' + JSON.stringify(JSON.parse(String(init!.body)).arguments));
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      order.push('answered');
+      return new Response('{"success":true}');
+    }));
+
+    void hooks.command!('first', { n: 1 });
+    await hooks.command!('second', async () => {
+      order.push('built');
+      return { n: 2 };
+    });
+
+    expect(order).toEqual(['sent {"n":1}', 'answered', 'built', 'sent {"n":2}', 'answered']);
+  });
+
+  it('sends the commands following one whose arguments cannot be built', async () => {
+    answer('{"success":true}');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(hooks.command!('broken', () => { throw new Error('no arguments'); })).resolves.toBeUndefined();
+    await expect(hooks.command!('click')).resolves.toEqual({ success: true });
+  });
 });
 
 describe('the upload function of useTLUpload', () => {

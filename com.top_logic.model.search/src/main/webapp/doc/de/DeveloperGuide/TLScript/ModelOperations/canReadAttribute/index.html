@@ -13,6 +13,8 @@ canReadAttribute($object, $attribute)
 
 <p>Die Pr&uuml;fung erfolgt f&uuml;r den aktuell angemeldeten Nutzer und folgt denselben Regeln wie die implizite Berechtigungspr&uuml;fung: standardm&auml;&szlig;ige Verweigerung, Rollenvererbung entlang der Sicherheitshierarchie sowie Vollzugriff f&uuml;r Administratoren oder Ausf&uuml;hrungen im Systemkontext.</p>
 
+<p>Das Lesen eines Attributs, das der Nutzer nicht lesen darf, bricht eine Auswertung mit Sicherheit ab, statt den leeren Wert zu liefern (siehe <a class="tlObject" data-custom="true" href="?page=get&amp;uuid=b726cba0-21fb-4b2d-b5ad-1c6e87b17077">Fehlende Leseberechtigung</a>). Mit dieser Funktion l&auml;sst sich ein solches Attribut als leer behandeln, siehe das Beispiel unten.</p>
+
 <h2>Parameter</h2>
 
 <table class="tlDocTable">

@@ -11,6 +11,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.form.EditContext;
+import com.top_logic.element.meta.form.FallbackFieldDisplay;
 import com.top_logic.layout.form.tag.CheckboxInputTag;
 import com.top_logic.layout.form.template.ControlProvider;
 import com.top_logic.model.annotate.ui.BooleanPresentation;
@@ -84,13 +85,18 @@ public class BooleanTagProvider extends IndirectDisplayProvider {
 	 * </pre>
 	 * 
 	 * (1) Only as optimized internal value replacing <code>false</code> in flex storage.
+	 * 
+	 * <p>
+	 * A non-mandatory attribute that can {@link FallbackFieldDisplay#canInherit(EditContext) inherit}
+	 * a value is edited like a tristate: without a value, the inherited value applies.
+	 * </p>
 	 */
 	private boolean isResetable(EditContext editContext) {
 		boolean search = editContext.isSearchUpdate();
 		if (search) {
 			return _tristate;
 		} else {
-			return _tristate && !editContext.isMandatory();
+			return !editContext.isMandatory() && (_tristate || FallbackFieldDisplay.canInherit(editContext));
 		}
 	}
 

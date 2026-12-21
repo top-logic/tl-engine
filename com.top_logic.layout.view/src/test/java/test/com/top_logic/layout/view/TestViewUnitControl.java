@@ -34,14 +34,20 @@ import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
+import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.layout.ReactPanelControl;
+import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
+import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
@@ -50,6 +56,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.responsive.DisplayClass;
 import com.top_logic.layout.responsive.DisplayClassModel;
+import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.UIElement;
@@ -60,6 +67,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ReactAdaptiveDetailControl;
 import com.top_logic.model.listen.ModelScope;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.Resources;
 
 /**
@@ -106,6 +114,18 @@ public class TestViewUnitControl extends BasicTestCase {
 	/** Names of the {@link UnitProbe}s failing when built. */
 	static final Set<String> FAILING = new HashSet<>();
 
+	/**
+	 * Names of the {@link UnitProbe}s failing when built because they read a value the user must
+	 * not read.
+	 */
+	static final Set<String> DENIED = new HashSet<>();
+
+	/**
+	 * Names of the {@link UnitProbe}s failing when built with a problem that has several messages
+	 * for the user.
+	 */
+	static final Set<String> REFUSED = new HashSet<>();
+
 	/** Names of the {@link UnitProbe}s built successfully, in build order. */
 	static final List<String> BUILT = new ArrayList<>();
 
@@ -123,6 +143,8 @@ public class TestViewUnitControl extends BasicTestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		FAILING.clear();
+		DENIED.clear();
+		REFUSED.clear();
 		BUILT.clear();
 
 		_webapp = Files.createTempDirectory("tl-view-unit").toFile();
@@ -206,6 +228,44 @@ public class TestViewUnitControl extends BasicTestCase {
 		assertFalse("A user who is no administrator does not see the view: " + alert.getMessage(),
 			alert.getMessage().contains(BROKEN_VIEW));
 		assertEquals("The placeholder offers to try again.", 1, alert.actions().size());
+	}
+
+	/**
+	 * Tests that a view failing because a script reads a value the user must not read is replaced
+	 * by a placeholder showing the message of that problem, also to a user who is no
+	 * administrator, instead of an internal error.
+	 */
+	public void testReadDeniedShowsItsMessage() {
+		DENIED.add(BROKEN);
+
+		_root = buildAsUser(OUTER_VIEW);
+		render();
+
+		assertEquals("The enclosing view is built.", List.of(SIBLING), BUILT);
+		ReactAlertControl alert = find(_root, ReactAlertControl.class);
+		assertNotNull("The failing view is replaced by a placeholder.", alert);
+		assertEquals(Resources.getInstance().getString(I18NConstants.ERROR_VIEW_NOT_DISPLAYED), alert.getTitle());
+		assertEquals("The placeholder shows the message of the problem.",
+			Resources.getInstance().getString(ReadDenied.INSTANCE.getErrorKey()), alert.getMessage());
+		assertEquals("The placeholder offers to try again.", 1, alert.actions().size());
+
+		DENIED.clear();
+		retry(alert);
+		assertEquals("Trying again builds the view.", List.of(SIBLING, BROKEN), BUILT);
+	}
+
+	/**
+	 * Tests that the placeholder of a view failing with a problem the user is told about shows all
+	 * messages of that problem.
+	 */
+	public void testAllReasonsOfAProblemAreShown() {
+		REFUSED.add(BROKEN);
+
+		_root = buildAsUser(OUTER_VIEW);
+
+		ReactAlertControl alert = find(_root, ReactAlertControl.class);
+		assertNotNull("The failing view is replaced by a placeholder.", alert);
+		assertEquals("The object is incomplete. It has no owner.", alert.getMessage());
 	}
 
 	/**
@@ -363,9 +423,12 @@ public class TestViewUnitControl extends BasicTestCase {
 			assertFalse(selector.isDisposed());
 			assertTrue("The kept selector stays displayed.", selector.isAttached());
 
+			List<ReactControl> detail = adaptive.visibleChildren();
 			selection.set("other");
 			writtenState();
 			assertTrue(adaptive.displayedChildren().contains(selector));
+			assertEquals("The detail follows the channel and is kept.", detail, adaptive.visibleChildren());
+			assertFalse(detail.get(0).isDisposed());
 
 			selection.set(null);
 			writtenState();
@@ -408,6 +471,38 @@ public class TestViewUnitControl extends BasicTestCase {
 			assertFalse("A new compact presentation builds a selector of its own.", compactAgain.contains(selector));
 			assertTrue(compactAgain.stream().noneMatch(ReactControl::isDisposed));
 		});
+	}
+
+	/**
+	 * Tests that a panel included with a view reference frees the pane of the split panel it
+	 * stands in when it leaves its place, just like a panel standing in the pane itself.
+	 */
+	public void testIncludedPanelFreesItsPane() {
+		ViewContext context = new DefaultViewContext(new PageContext(_sseQueue), "unit-split");
+		ReactPanelControl panel = new ReactPanelControl(context, "Panel",
+			new ReactTextControl(context, "content"), null, null, true, false, false);
+		ReactSplitPanelControl split = new ReactSplitPanelControl(context, Orientation.VERTICAL, true);
+		split.addChild(new ViewUnitControl(context, ctx -> panel), ChildConstraint.percent(50));
+		split.addChild(new ReactTextControl(context, SIBLING), ChildConstraint.percent(50));
+		_root = split;
+		assertFalse(paneHidden(split, 0));
+
+		panel.setDetached(true);
+		assertTrue("The pane of the included panel leaves the layout.", paneHidden(split, 0));
+		assertFalse(paneHidden(split, 1));
+
+		panel.setDetached(false);
+		assertFalse("The pane comes back with the panel.", paneHidden(split, 0));
+	}
+
+	private static boolean paneHidden(ReactSplitPanelControl split, int index) {
+		try {
+			Map<?, ?> state = (Map<?, ?>) JSON.fromString(split.stateAsJSON());
+			Map<?, ?> pane = (Map<?, ?>) ((List<?>) state.get("children")).get(index);
+			return Boolean.TRUE.equals(pane.get("hidden"));
+		} catch (JSON.ParseException ex) {
+			throw new AssertionError("The state of the split panel is not JSON.", ex);
+		}
 	}
 
 	private static void inDisplayClass(DisplayClass displayClass, Runnable test) {
@@ -524,6 +619,13 @@ public class TestViewUnitControl extends BasicTestCase {
 		public IReactControl createControl(ViewContext context) {
 			if (FAILING.contains(_name)) {
 				throw new IllegalStateException(FAILURE_MESSAGE);
+			}
+			if (DENIED.contains(_name)) {
+				throw ReadDenied.INSTANCE;
+			}
+			if (REFUSED.contains(_name)) {
+				throw CommandErrors.error(ResKey.text("The object is incomplete."),
+					List.of(ResKey.text("It has no owner.")));
 			}
 			BUILT.add(_name);
 			return new ReactStackControl(context, List.of());

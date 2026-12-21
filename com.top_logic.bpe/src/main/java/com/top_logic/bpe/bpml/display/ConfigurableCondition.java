@@ -19,6 +19,7 @@ import com.top_logic.bpe.bpml.model.SequenceFlow;
 import com.top_logic.bpe.execution.model.ProcessExecution;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * {@link RuleCondition} that determines either a {@link SequenceFlow} can be accessed or not and
@@ -147,9 +148,18 @@ public class ConfigurableCondition extends AbstractConfiguredInstance<Configurab
 		}
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * If the condition reads a value the user must not read ({@link ReadDenied}), the condition is
+	 * not satisfied and the message is {@link ReadDenied#getErrorKey()}.
+	 * </p>
+	 */
 	@Override
 	public ResKey getMessage(ProcessExecution process) {
-		Object resultMessage = _condition.check(process, _message);
+		Object resultMessage =
+			ReadDenied.orElse(() -> _condition.check(process, _message), ReadDenied.INSTANCE.getErrorKey());
 		if (resultMessage instanceof ResKey key) {
 			return key;
 		}

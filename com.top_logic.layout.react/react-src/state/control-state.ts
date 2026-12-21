@@ -27,7 +27,6 @@
  *   TLAlert           - AlertState
  *   TLFormField       - FormFieldState
  *   TLText            - TextState
- *   TLCard            - CardState
  *   TLAppBar          - AppBarState
  *   TLBreadcrumb      - BreadcrumbState
  *   TLSlider          - SliderState
@@ -96,7 +95,8 @@ export interface ControlStateJson {
 export interface FieldStateJson extends ControlStateJson {
 	/**
 	 * The value of the field. Its JSON form depends on the kind of the field, see the state of the
-	 * concrete field component.
+	 * concrete field component. While the field refuses an input it cannot read (e.g. a text that is
+	 * no number), the value is this input as the component has sent it.
 	 */
 	value?: unknown;
 
@@ -248,6 +248,13 @@ export interface ButtonStateJson extends ControlStateJson {
 	 * The keyboard gesture that triggers the button (e.g. `ENTER`, `Ctrl+S`).
 	 */
 	keyGesture: string;
+
+	/**
+	 * Whether the button shows its {@link ButtonStateJson.keyGesture} to the user: in its tooltip, and in its menu
+	 * entry. Only a key configured for the command is shown, not a key a button gets by convention
+	 * (Enter for the default button of a dialog).
+	 */
+	keyHint: boolean;
 
 	/**
 	 * The badge of the button. Absent: none. Beside a visible label it is visible text of the
@@ -504,8 +511,9 @@ export interface TypingFieldStateJson extends FieldStateJson {
 	debounceMs: number;
 
 	/**
-	 * Whether a typed value is held back until the field loses focus, instead of being sent while
-	 * the user is still typing. Takes precedence over {@link TypingFieldStateJson.debounceMs}.
+	 * Whether a typed value is held back until the field loses focus or Enter is pressed in a
+	 * single-line input, instead of being sent while the user is still typing. Takes precedence over
+	 * {@link TypingFieldStateJson.debounceMs}.
 	 */
 	sendValueOnBlur: boolean;
 
@@ -657,7 +665,22 @@ export interface SuggestionEntryJson {
  *
  * The {@link FieldStateJson.value} is the password typed, a string.
  */
-export interface PasswordInputStateJson extends ClearableFieldStateJson {}
+export interface PasswordInputStateJson extends ClearableFieldStateJson {
+	/**
+	 * Whether the field holds a password the client does not know. The {@link FieldStateJson.value} is then
+	 * empty: the input shows a mask in place of the password. Focusing the input empties it, so that
+	 * a new password is entered as a whole; leaving it without typing shows the mask again and sends
+	 * nothing, so that the password is kept. While the mask is shown, an input that is not
+	 * {@link FieldStateJson.mandatory} offers the clear button, which removes the password.
+	 *
+	 * A typed password is held back until the field is left, see {@link TypingFieldStateJson.sendValueOnBlur}. The
+	 * input keeps showing what the user has typed until the edit mode ends, also when the state is
+	 * sent anew: the state never holds it.
+	 *
+	 * Absent for a password the client knows, which it edits as text.
+	 */
+	concealed: boolean;
+}
 
 /**
  * State of a number field, the component `TLNumberInput`.
@@ -701,15 +724,16 @@ export namespace NumberInputStateJson {
 /**
  * State of a field for a date, a time of day, or both, the component `TLDatePicker`.
  *
- * The {@link FieldStateJson.value} is the ISO form of the value for the HTML input of the {@link DatePickerStateJson.inputType}, a
+ * The {@link FieldStateJson.value} is the ISO form of the value for the {@link DatePickerStateJson.inputType}, a
  * string (e.g. `2026-06-01`, `14:30`, `2026-06-01T14:30`). A time of day is
  * written with its seconds when the field has the {@link DatePickerStateJson.precision} of seconds (e.g.
- * `14:30:15`, `2026-06-01T14:30:15`).
+ * `14:30:15`, `2026-06-01T14:30:15`). The client sends a value in this form, or as the
+ * text the user has typed in the format of the {@link DatePickerStateJson.displayValue}.
  *
- * A value typed segment by segment is held back until the field is left or Enter is pressed
- * ({@link TypingFieldStateJson.sendValueOnBlur}); a value chosen in a picker is sent at once.
+ * A typed value is held back until the field is left or Enter is pressed
+ * ({@link TypingFieldStateJson.sendValueOnBlur}); a value chosen in the popover of the field is sent at once.
  *
- * The input is emptied segment by segment only, so a field that is not {@link FieldStateJson.mandatory} offers a
+ * A field that is not {@link FieldStateJson.mandatory} offers a
  * button that empties it at once while it is editable and holds a value.
  */
 export interface DatePickerStateJson extends TypingFieldStateJson {
@@ -727,15 +751,33 @@ export interface DatePickerStateJson extends TypingFieldStateJson {
 	precision: DatePickerStateJson.Precision;
 
 	/**
-	 * The value written in the display format of the current user, shown while the field is not
-	 * editable.
+	 * The text the field shows, whether it is editable or not: the value written in the display
+	 * format of the field, or the input the field has rejected, as the user has entered it. Absent:
+	 * the field is empty.
 	 */
 	displayValue: string;
+
+	/**
+	 * The language of the names of months and weekdays, the one of the current user, as a language
+	 * tag (e.g. `de-DE`).
+	 */
+	locale: string;
+
+	/**
+	 * The day a week starts with for the current user, from 0 (Sunday) to 6 (Saturday).
+	 */
+	firstDayOfWeek: number;
+
+	/**
+	 * How the hours of a time of day are counted, the way the display format of the field writes
+	 * them. A date without a time of day has `'h23'`.
+	 */
+	hourCycle: DatePickerStateJson.HourCycle;
 }
 
 export namespace DatePickerStateJson {
 	/**
-	 * The part of a point in time a field edits, the `type` of the HTML input.
+	 * The part of a point in time a field edits.
 	 */
 	export type InputType =
 		/**
@@ -763,6 +805,19 @@ export namespace DatePickerStateJson {
 		 * A time of day is edited in hours, minutes and seconds.
 		 */
 		| 'seconds';
+
+	/**
+	 * How a clock counts the hours.
+	 */
+	export type HourCycle =
+		/**
+		 * From 0 to 23.
+		 */
+		| 'h23'
+		/**
+		 * From 1 to 12 in each half of the day.
+		 */
+		| 'h12';
 }
 
 /**
@@ -856,6 +911,14 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	 * `'dropdown'` reads it.
 	 */
 	freeEntry: boolean;
+
+	/**
+	 * The text the user has entered as {@link DropdownSelectStateJson.freeEntry free entry} last, if the field refuses it;
+	 * absent or `null` otherwise. The field shows it beside its error in place of the value -
+	 * in a field choosing several options in addition to it -, and offers it for correction. An empty
+	 * text sent with the command `enterText` withdraws it.
+	 */
+	rejectedText: string;
 
 	/**
 	 * The label of the choice of no object: the option of its own a group of radio buttons offers
@@ -1478,7 +1541,11 @@ export interface SnackbarStateJson extends ControlStateJson {
 
 	/**
 	 * The time after which the message is dismissed, in milliseconds; zero for a message that stays
-	 * until it is dismissed.
+	 * until it is dismissed. The server counts the time to read the text in.
+	 *
+	 * The component holds the message while the user points at it or the keyboard focus is within it.
+	 * Holding never shortens the time: once released, the message stays for what is left of it, at
+	 * least for a short grace period.
 	 */
 	duration: number;
 
@@ -1751,6 +1818,14 @@ export interface FormFieldStateJson extends ControlStateJson {
 	 * beside the input.
 	 */
 	compact: boolean;
+
+	/**
+	 * Whether the {@link FormFieldStateJson.field} shows an input that was rejected and that Escape discards. The key
+	 * sends the command `discardInput`, upon which the field shows its value again, without the
+	 * {@link FormFieldStateJson.error}; the focus stays in the field. Absent or `false`: Escape is not handled by
+	 * the field.
+	 */
+	discardInput: boolean;
 }
 
 export namespace FormFieldStateJson {
@@ -2002,73 +2077,6 @@ export namespace LinkStateJson {
 		 * A telephone number, the link calls it (`tel:`), the number without its spaces.
 		 */
 		| 'tel';
-}
-
-/**
- * State of a card: a container grouping its content visually, with an optional header, the
- * component `TLCard`.
- *
- * A card has no behaviour of its own (no minimizing, maximizing or popping out); it sends no
- * commands.
- */
-export interface CardStateJson extends ControlStateJson {
-	/**
-	 * The title shown in the header, plain text. Absent: no title. The header is shown while there
-	 * is a title or {@link CardStateJson.headerActions}.
-	 */
-	title: string;
-
-	/**
-	 * How the card sets itself off. Absent means `'outlined'`, a thin border.
-	 */
-	variant: CardStateJson.Variant;
-
-	/**
-	 * The space around the content. Absent means `'default'`, the standard space.
-	 */
-	padding: CardStateJson.Padding;
-
-	/**
-	 * The buttons in the header, in display order. Absent: none.
-	 */
-	headerActions: ChildControlJson[];
-
-	/**
-	 * The content of the card.
-	 */
-	child?: ChildControlJson;
-}
-
-export namespace CardStateJson {
-	/**
-	 * How a card sets itself off from its surroundings.
-	 */
-	export type Variant =
-		/**
-		 * A thin border.
-		 */
-		| 'outlined'
-		/**
-		 * A drop shadow.
-		 */
-		| 'elevated';
-
-	/**
-	 * The space between the edge of a card and its content.
-	 */
-	export type Padding =
-		/**
-		 * The standard space.
-		 */
-		| 'default'
-		/**
-		 * A reduced space.
-		 */
-		| 'compact'
-		/**
-		 * No space.
-		 */
-		| 'none';
 }
 
 /**
@@ -2702,6 +2710,14 @@ export namespace SideRailStateJson {
 		 * bar of its own.
 		 */
 		headless: boolean;
+
+		/**
+		 * The largest height of the section in pixels, header included. Above zero, the section takes
+		 * the height of its content up to this height, and the other expanded sections share the
+		 * rest of the column. Zero: the expanded section shares the height of the column equally
+		 * with the other expanded sections.
+		 */
+		maxHeight: number;
 
 		/**
 		 * The content of the section. Present in {@link SideRailSectionsStateJson.sections} only.

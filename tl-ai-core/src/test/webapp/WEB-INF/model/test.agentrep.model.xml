@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Types with and without an agent-representation, for TestAgentRepresentations.
+	Types with and without an agent-representation, for TestAgentRepresentations and
+	TestInstanceBrowserRepresentation.
 -->
 <model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
 	<module name="test.agentrep">
@@ -52,6 +53,9 @@
 				<reference name="parts"
 					multiple="true"
 					ordered="true"
+					type="Part"
+				/>
+				<reference name="lead"
 					type="Part"
 				/>
 			</attributes>

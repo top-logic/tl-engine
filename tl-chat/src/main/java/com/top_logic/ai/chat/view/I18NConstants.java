@@ -93,8 +93,8 @@ public class I18NConstants extends I18NConstantsBase {
 	 * A file was not attached to a message because the message already carries as many files as it
 	 * may.
 	 *
-	 * @en {0}: at most {1} files can be attached to one message.
-	 * @de {0}: An eine Nachricht können höchstens {1} Dateien angehängt werden.
+	 * @en {0}: at most {1,choice,1#1 file|2#{1} files} can be attached to one message.
+	 * @de {0}: An eine Nachricht {1,choice,1#kann höchstens 1 Datei|2#können höchstens {1} Dateien} angehängt werden.
 	 */
 	public static ResKey2 ERROR_TOO_MANY_ATTACHMENTS__FILE_MAX;
 
@@ -124,6 +124,15 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @de Der Chat konnte nicht begonnen werden: Seine Fabrik für das Bezugsobjekt hat kein Objekt vom Typ {0} angelegt.
 	 */
 	public static ResKey1 ERROR_SUBJECT_NOT_OF_TYPE__TYPE;
+
+	/**
+	 * The {@code writable} function of a {@code <chat-conversation>} refuses a new conversation about
+	 * its subject, so the first message was not sent and no conversation was created.
+	 *
+	 * @en You cannot start a conversation here.
+	 * @de Hier kannst du keine Unterhaltung beginnen.
+	 */
+	public static ResKey ERROR_NEW_CONVERSATION_NOT_WRITABLE;
 
 	/**
 	 * A {@code <chat>} holds a number of elements other than one; it only names the conversation of

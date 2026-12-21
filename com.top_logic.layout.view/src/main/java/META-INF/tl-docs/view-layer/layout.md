@@ -1,5 +1,5 @@
 ---
-description: Read before arranging content in a .view.xml with <stack>, <grid>, <divider> (a horizontal or vertical line, with a text in the line or inset), <columns>, <split-panel> (pane sizes, stacking when too narrow, vertical layout on a phone), minimizing and maximizing a <panel> (minimizable, maximizable, the maximize area of <app-shell> and <sidebar>), <object-list> (with <link-access> / <remove-access>, opening an element with <on-activate> and activation-button), <kanban-board>, <visible-if>, <accordion> or <popover> (content on a non-modal surface opened from a button, closed by <close-popover>), sizing a dialog with <window width height>, or displaying content of a view in an enclosing region with <slot> / <slot-content> (SlotRegistry routing by tree distance, the <empty> fallback of a slot, the app bar slots appbar-content and appbar-leading).
+description: Read before arranging content in a .view.xml with <stack>, <grid>, <divider> (a horizontal or vertical line, with a text in the line or inset), <columns>, <split-panel> (pane sizes, stacking when too narrow, vertical layout on a phone), minimizing and maximizing a <panel> (minimizable, maximizable, the maximize area of <app-shell> and <sidebar>), opening a <panel> in a browser window of its own (detachable, ViewContext.inWindow), <object-list> (with <link-access> / <remove-access>, opening an element with <on-activate> and activation-button), <data-grid> (cards in columns, a Kanban board, or in the cells of columns and rows - swimlanes - with rows / row / hide-empty-rows / hide-empty-columns), <visible-if>, <accordion> or <popover> (content on a non-modal surface opened from a button, closed by <close-popover>), sizing a dialog with <window width height>, or displaying content of a view in an enclosing region with <slot> / <slot-content> (SlotRegistry routing by tree distance, the <empty> fallback of a slot, the app bar slots appbar-content and appbar-leading).
 order: 20
 ---
 
@@ -110,9 +110,9 @@ library that replaces the part draws it as well; colour and width come from the 
 </divider>
 
 <stack direction="row">
-	<card>...</card>
+	<panel appearance="card">...</panel>
 	<divider orientation="vertical"/>
-	<card>...</card>
+	<panel appearance="card">...</panel>
 </stack>
 ```
 
@@ -142,7 +142,10 @@ Which of the arrangement elements fits:
 	gap="default"
 >
 	<column weight="2">
-		<card variant="outlined">
+		<panel
+			appearance="card"
+			with-inset="true"
+		>
 			<title>
 				<en>Main</en>
 			</title>
@@ -151,10 +154,13 @@ Which of the arrangement elements fits:
 					<en>The wide column.</en>
 				</label>
 			</text>
-		</card>
+		</panel>
 	</column>
 	<column>
-		<card variant="outlined">
+		<panel
+			appearance="card"
+			with-inset="true"
+		>
 			<title>
 				<en>Side</en>
 			</title>
@@ -163,7 +169,7 @@ Which of the arrangement elements fits:
 					<en>Half as wide as the main column.</en>
 				</label>
 			</text>
-		</card>
+		</panel>
 	</column>
 </columns>
 ```
@@ -192,12 +198,12 @@ the area is narrow, opens as a modal drawer; in a split panel its pane shrinks t
 
 ## Minimizing and maximizing a `<panel>`: `minimizable`, `maximizable`
 
-A `<panel>` offers to be minimized or maximized only where it is switched on, each for itself: `minimizable="true"` shows "Minimize" in its title bar, `maximizable="true"` "Maximize". Both are off by default. Like a window, a double click on the head maximizes and restores, Escape restores a maximized panel, and a click on the head of a minimized panel opens it.
+A `<panel>` with a `<title>` that is the content of a pane of a `<split-panel>`, or of a side of an [`<adaptive-detail>`](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail) displayed as split, shows "Minimize" in its title bar: its place shrinks with it, and the other panes take the room. `minimizable="false"` switches it off, for a panel that must stay open. Elsewhere, and for a panel without a title, `minimizable="true"` switches it on. `maximizable="true"` shows "Maximize"; it is off by default. Like a window, a double click on the head maximizes and restores, Escape restores a maximized panel, and a click on the head of a minimized panel opens it.
 
 ```xml
 <split-panel orientation="horizontal">
   <panes>
-    <pane size="40"><panel minimizable="true" maximizable="true">…list…</panel></pane>
+    <pane size="40"><panel maximizable="true"><title>…</title>…list…</panel></pane>
     <pane size="60"><panel maximizable="true">…preview…</panel></pane>
   </panes>
 </split-panel>
@@ -208,6 +214,28 @@ A `<panel>` offers to be minimized or maximized only where it is switched on, ea
 - **Where a panel maximizes to.** An element that offers an area for maximized panels puts a `ReactMaximizeRootControl` into the scope of its content (`ViewContext.withScope`, built with `MaximizeArea`): the `<app-shell>` around its content, a `<sidebar>` around the content of each of its items. A panel maximizes into the nearest such area, so in the standard shell a maximized panel leaves the sidebar in view. A panel outside every such area — in a dialog, in a view shown without shell — does not offer "Maximize", even with `maximizable="true"`. At most one panel is maximized in an area; maximizing another one restores the first.
 - **Small screens.** In the compact display class (a phone) "Maximize" is not offered: the panel fills the screen there anyway.
 - **What is remembered.** A maximized panel is never stored; a newly built view (new tab, new login) starts with all panels in place, while reloading the same browser tab shows the window as it was. A minimized panel is not remembered by the panel itself, only by a `<split-panel>` that remembers its collapsed panes per user: a panel minimized in a pane starts minimized the next time, a panel minimized elsewhere starts open.
+
+## A `<panel>` in a browser window of its own: `detachable`
+
+With `detachable="true"`, a `<panel>` offers "Open in a window of its own" in its title bar - to keep a list or a form open on a second screen next to the main view, or to make room in the main window. The option is off by default.
+
+```xml
+<pane size="30" unit="%">
+  <panel detachable="true" minimizable="true" maximizable="true">…list…</panel>
+</pane>
+```
+
+- **Its place.** Detached, the panel leaves its place in the main window the way a minimized one shrinks it, only completely: in a pane of a `<split-panel>` the pane disappears and the other panes share the room (the split panel reports the pane `hidden`, see `CollapseContainer#hidden`), a split panel whose panels are all detached disappears as a whole, and a panel elsewhere - in a `<stack>` - leaves the layout, so the content after it moves up. Brought back, the pane gets its former size.
+- **Bringing it back.** The panel in the window has "Bring back to the main window" in its title bar; closing the window does the same. While panels are detached, the app bar shows a button with their number; its menu lists them by title, an entry brings the window of a panel to the front or the panel back to its place. Closing or logging out the main window closes the windows of its panels.
+- **Channels stay coupled.** The window builds the panel anew in a context of its own window that shares the channels of the view it was taken from (`ViewContext#inWindow`): a selection made in the main window shows in the window, a selection made in the window reaches the main window. In the demo application, the document list of the document viewer (`demo/pdf-demo.view.xml`) still selects the document the preview in the main window shows after it was detached.
+- **What survives the move.** The panel is built anew, in the window and again in its place when it comes back. Only one of the two exists at a time. What lives in channels - a selection, an `editMode` bound to a channel - and what is stored for the user - column widths, sort order - stays; what lives only in the content - a scroll position, the expanded rows of a tree, the edit mode of a form not bound to a channel - starts over. A panel holding unsaved changes asks to save or discard them before it moves; closing its window discards them.
+- **Where it is offered.** Within an `<app-shell>`, which lists the detached panels in its app bar, and in a React view shown in a tab of the classic layout (`ReactViewComponent` of `tl-chat-classic`), which has no app bar: there the window itself is the only way back. Not in the compact display class, where a window of its own would cover the application. A panel in a dialog or in a view shown without shell does not offer it. The panel in the window offers neither "Maximize" nor "Open in a window of its own".
+- **Blocked windows.** Where the browser refuses the window (a pop-up blocker), the panel stays in its place and the snackbar says why.
+- **What is remembered.** A detached panel is never stored: a newly built view (new tab, new login) shows all panels in place. Reloading the main window or the panel's window keeps the arrangement.
+
+### Other elements in a window of their own: `ViewDetachment`
+
+The mechanism is not tied to `<panel>`: `ViewDetachment` (package `com.top_logic.layout.view.element`) moves any `UIElement` into a window of its own and back, with everything said above. The element builds its control in the context `ViewDetachment.context(element, context)` returns. There, `ViewDetachment.shownIn(element, context)` answers the detachment whose window the element is built in - the element then offers to go back with `dock()` - and otherwise `ViewDetachment.inPlace(element, context, title, place)` creates the detachment of the element in its place, `null` where it cannot leave. The element's button calls its `detach(width, height)`, and the control disposes it with itself (`dispose()`). The `ViewDetachment.Place` says what leaving means: `leave()` disposes the content and frees the room, `comeBack()` builds the content anew. An element whose title changes while it is in its window - another step, a `setTitle` of the panel - reports the new one with `titleChanged(title)`: the window shows it as its document title (`ReactWindowRegistry.setWindowTitle`, also after a reload), and the menu of the app-bar names it. The presentation pane of the chat (`<presentation-pane detachable="true">`, `tl-chat`) is such an element (developer article `ai/chat-ui` of `tl-ai-core`).
 
 ## Repeating a template over a computed list: `<object-list>`
 
@@ -255,9 +283,12 @@ A `<panel>` offers to be minimized or maximized only where it is switched on, ea
 	observed-types="test.flowchart:FlowNode"
 >
 	<item>
-		<card>
+		<panel
+			appearance="card"
+			with-inset="true"
+		>
 			<text input="element"/>
-		</card>
+		</panel>
 	</item>
 	<empty-text>
 		<en>No flow node matches the search.</en>
@@ -286,24 +317,38 @@ A `<panel>` offers to be minimized or maximized only where it is switched on, ea
 
 The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/repeater-demo.view.xml` with `style/tl-demo-react.css`.
 
-## Cards in columns: `<kanban-board>`
+## Cards in columns and rows: `<data-grid>`
 
-`<kanban-board>` (`KanbanBoardElement`, control `ReactKanbanBoardControl`, client `TLKanbanBoard`) distributes computed objects into columns of cards. Over its `inputs`, which these two scripts see as variables named after the channels (or by their `as` names), `columns` computes the column values (the classifiers of an enumeration - `all(\`my:Status\`)` - or arbitrary objects), `items` the objects, whose order is their order within a column, and `column` maps an object - `$element`, renamed by `element-as` - to its column value; an object whose column value is none of the columns is not shown. The header shows `column-label` (computed from the column value `$column`, renamed by `column-as`; the label of the column value by default) and the number of cards. These scripts see the inputs as well (see [which names a script sees](doc:view-layer/channels#which-names-a-script-sees)).
+`<data-grid>` (`DataGridElement`, control `ReactDataGridControl`, client `TLDataGrid`) distributes computed objects into columns of cards. Over its `inputs`, which these two scripts see as variables named after the channels (or by their `as` names), `columns` computes the column values (the classifiers of an enumeration - `all(\`my:Status\`)` - or arbitrary objects), `items` the objects, whose order is their order within a column, and `column` maps an object - `$element`, renamed by `element-as` - to its column value; an object whose column value is none of the columns is not shown. The header shows `column-label` (computed from the column value `$column`, renamed by `column-as`; the label of the column value by default) and the number of cards. These scripts see the inputs as well (see [which names a script sees](doc:view-layer/channels#which-names-a-script-sees)). A grid without rows is a Kanban board: one list of cards per column.
 
-The `<card>` content is instantiated per object with the object on `element-channel` (`element` by default, as for `<object-list>`), by the same keyed `TemplateInstances` the items of `<object-list>` use: a card of an object that stays keeps its controls, also when the object moves to another column. `selection` names the channel a clicked card writes its object to; the card of the object the channel holds is highlighted (`ItemSelectionBinding`, a `SelectionChannelBinding`). The board follows its displayed objects and the `observed-types`, so changing the attribute the column is computed from moves the card. A card selection is recorded as `selectCard` with the key of the object in place of the client card key, which is allocated per session, see [object ids and keys](doc:view-layer/headless-interface#object-ids-and-keys).
+**Rows (swimlanes).** `rows` computes the row values the same way `columns` computes the column values, and `row` maps an object (`$element`) to its row value; the grid then has a cell for every row and column, and an object is shown in the cell of its row and column - an object whose row value is none of the rows is not shown. `rows` and `row` are given together, one of them alone is a configuration error. The row header shows `row-label` (computed from the row value `$row`, renamed by `row-as`; the label of the row value by default) and the number of cards of the row; the column headers stand once above all rows and count the cards of their column over all rows. `hide-empty-rows="true"` leaves out the rows without any card, `hide-empty-columns="true"` the columns without any card (in a grid without rows, the columns without a card).
 
-**Drag and drop.** `<drag kind=…/>` (`KanbanDragConfig`: the optional `kind` of the drag; board-wide `executability`; per-card `card-executability`) makes the cards drag sources exactly like table rows - same payload, so a card can be dropped on a `<table>` accepting its kind and table rows on the board. Each `<drop accept=… as=… target-as=… refuse-if=…>` (`accept` lists the kinds taken, none for every drag; see [tables](doc:view-layer/tables#drag-and-drop-of-table-rows); the shared `DropConfig`, compiled with `DropSignature.ONTO`) makes the columns drop targets: the **column value** is the target - the argument `target` (renamed by `target-as`) beside the dragged `objects` (renamed by `as`) - and the point coordinates `x` / `y`, always `null` on a board (see [the arguments of a drop](doc:view-layer/tables#drag-and-drop-of-table-rows)) -, which `refuse-if` and the action chain use as variables, and the input of `target-executability`, whose script rules see it under the same name; `card-executability` rules see the card's object as `element` (renamed by `element-as`); `target-channel` additionally writes it to a channel before the chain runs. ``<drop accept="ticket" as="tickets" target-as="column" refuse-if="…"><with-transaction><execute-script function="$tickets.foreach(t -> $t.set(`demo.tickets:Ticket#status`, $column))"/></with-transaction></drop>`` moves the dropped tickets into the column's status. While a drag hovers a column, the client probes the server (`dropProbe`), and a refusal is shown at the column with its reason next to the pointer. A recorded drop names the card or the column it was made on by the key of its object or column value, see [object ids and keys](doc:view-layer/headless-interface#object-ids-and-keys). On the wire, a drop beside a card is reported as its `upper` or `lower` zone, a drop on the column beside the cards as `none`.
+A row or column the grid does not show - one `rows` / `columns` does not compute, or an empty one left out - has no cell to drop into. In a grid whose drops set the row and column value of an object, compute the rows and columns as the values an object can take, not only the values the objects already have, and do not leave out empty ones: otherwise no object can be moved to a value no object has yet. The rows of tickets by their category, a free-text attribute, are the categories offered for new tickets plus any other category a ticket has:
 
-**Order within a column: `on-reorder`.** Run in a transaction, it sees the column value as `$column` (renamed by `column-as`) and the objects of that column in their new order as `$objects`: those displayed when the drop was made, with the dropped objects placed where they were dropped. It typically numbers the objects in an attribute `items` sorts by. Order of execution:
+```xml
+<data-grid
+	column="$element.get(`demo.tickets:Ticket#status`)"
+	columns="all(`demo.tickets:TicketStatus`)"
+	items="all(`demo.tickets:Ticket`)"
+	row="$element.get(`demo.tickets:Ticket#category`)"
+	rows="concat(['Bug', 'Feature', 'Question'], all(`demo.tickets:Ticket`).map(t -> $t.get(`demo.tickets:Ticket#category`))).filter(c -> $c != null).toSet().sort()"
+>
+```
 
-- a drop of cards within the column they are in runs `on-reorder` alone (no `<drop>` chain); without `on-reorder` such a drop is not accepted, and the client shows no insertion line there. With `on-reorder`, the board accepts the kind of its own drags; a board dragging without a kind accepts any drag then, and a drag from elsewhere is decided by the `<drop>`s;
-- a drop on another column (or from another control) runs the matching `<drop>` chain first and, once that chain has run to its end (not after an abort), `on-reorder` with the new order of the target column - so the card lands where it was dropped.
+The `<card>` content is instantiated per object with the object on `element-channel` (`element` by default, as for `<object-list>`), by the same keyed `TemplateInstances` the items of `<object-list>` use: a card of an object that stays keeps its controls, also when the object moves to another column. `selection` names the channel a clicked card writes its object to; the card of the object the channel holds is highlighted (`ItemSelectionBinding`, a `SelectionChannelBinding`). The grid follows its displayed objects and the `observed-types`, so changing the attribute the column is computed from moves the card. A card selection is recorded as `selectCard` with the key of the object in place of the client card key, which is allocated per session, see [object ids and keys](doc:view-layer/headless-interface#object-ids-and-keys).
 
-With `on-reorder`, the client draws an insertion line before or after the card under the pointer, or at the end of the column; without it, a drop is made on the column as a whole.
+**Drag and drop.** `<drag kind=…/>` (`DataGridDragConfig`: the optional `kind` of the drag; grid-wide `executability`; per-card `card-executability`) makes the cards drag sources exactly like table rows - same payload, so a card can be dropped on a `<table>` accepting its kind and table rows on the grid. Each `<drop accept=… as=… column-as=… refuse-if=…>` (`accept` lists the kinds taken, none for every drag; see [tables](doc:view-layer/tables#drag-and-drop-of-table-rows); the shared `DropConfig`, compiled with `DropSignature.CELL`) makes the cells drop targets - the columns of a grid without rows, every cell of a grid with rows. A drop onto a cell refers to the **column value** - the argument `column` (renamed by `column-as`) beside the dragged `objects` (renamed by `as`) -, to the **row value** `row` (renamed by `row-as`), `null` in a grid without rows, and to the point coordinates `x` / `y`, always `null` on a grid (see [the arguments of a drop](doc:view-layer/tables#drag-and-drop-of-table-rows)); `refuse-if` and the action chain use them as variables, and `column-channel` / `row-channel` additionally write them to a channel before the chain runs. A drop onto a cell has no target item: `target-channel`, `target-as` and `target-executability` are configuration errors there. `card-executability` rules see the card's object as `element` (renamed by `element-as`). ``<drop accept="ticket" as="tickets" refuse-if="…"><with-transaction><execute-script function="$tickets.foreach(t -> $t.set(`demo.tickets:Ticket#status`, $column))"/></with-transaction></drop>`` moves the dropped tickets into the column's status; in a grid with rows, ``$tickets.foreach(t -> { $t.set(`demo.tickets:Ticket#status`, $column); $t.set(`demo.tickets:Ticket#category`, $row); })`` sets status and category of the cell in one transaction. While a drag hovers a column, the client probes the server (`dropProbe`), and a refusal is shown at the column with its reason next to the pointer. A recorded drop names the card or the column it was made on by the key of its object or column value, see [object ids and keys](doc:view-layer/headless-interface#object-ids-and-keys). On the wire, a drop beside a card is reported as its `upper` or `lower` zone, a drop on the column beside the cards as `none`.
 
-The shared server half of the drop protocol (wire names, resolving the dragged objects, probe verdicts, recording) is `com.top_logic.layout.react.control.dnd.DropSupport`, used by `TableViewControl` and `ReactKanbanBoardControl` alike; the refusal hint of both clients is `react-src/controls/DropHint.tsx`.
+**Order within a cell: `on-reorder`.** Run in a transaction, it sees the column value as `$column` (renamed by `column-as`), the row value as `$row` (renamed by `row-as`; `null` in a grid without rows) and the objects of that cell - the column of a grid without rows - in their new order as `$objects`: those displayed when the drop was made, with the dropped objects placed where they were dropped. It typically numbers the objects in an attribute `items` sorts by. Order of execution:
 
-The demo is `com.top_logic.demo.react`'s `WEB-INF/views/board.view.xml` (nav item "Board"): dragging a ticket to another column sets its status, a closed ticket cannot be dropped on "Open", and `on-reorder` numbers the tickets in the `order` attribute.
+- a drop of cards within the cell they are in runs `on-reorder` alone (no `<drop>` chain); without `on-reorder` such a drop is not accepted, and the client shows no insertion line there. With `on-reorder`, the grid accepts the kind of its own drags; a grid dragging without a kind accepts any drag then, and a drag from elsewhere is decided by the `<drop>`s;
+- a drop on another cell (or from another control) runs the matching `<drop>` chain first and, once that chain has run to its end (not after an abort), `on-reorder` with the new order of the target cell - so the card lands where it was dropped.
+
+With `on-reorder`, the client draws an insertion line before or after the card under the pointer, or at the end of the cell; without it, a drop is made on the cell as a whole.
+
+The shared server half of the drop protocol (wire names, resolving the dragged objects, probe verdicts, recording) is `com.top_logic.layout.react.control.dnd.DropSupport`, used by `TableViewControl` and `ReactDataGridControl` alike; the refusal hint of both clients is `react-src/controls/DropHint.tsx`.
+
+The demo is `com.top_logic.demo.react`'s `WEB-INF/views/board.view.xml` (nav item "Board"): dragging a ticket to another column sets its status, a closed ticket cannot be dropped on "Open", and `on-reorder` numbers the tickets in the `order` attribute. `WEB-INF/views/demo/swimlane-demo.view.xml` (nav item "Swimlanes") is the grid with rows: the tickets in the rows of their category and the columns of their status, all statuses and the usual categories shown also while empty; a ticket dropped into a cell takes the status and the category of that cell, and `on-reorder` numbers the tickets of a cell.
 
 ## Content shown under one condition: `<visible-if>`
 

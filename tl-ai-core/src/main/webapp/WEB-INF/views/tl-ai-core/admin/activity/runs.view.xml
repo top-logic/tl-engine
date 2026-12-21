@@ -1,0 +1,617 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The agent runs started in the period, sub-agents included, the latest first, and the details of the
+	selected one: its data, its transcript, its turns and the sub-agents it started. The tokens and the
+	result are shown once the run has ended.
+	
+	"Request cancellation" asks a running run to end; it ends as cancelled at its next turn. "Show parent
+	run" and the table of the sub-agents lead from a run to those it belongs to, "Show session" to the
+	session it ran in. Activating a turn opens it in a dialog (turn.view.xml).
+	
+	A command of another view leads to an object here by showing this view with the channel "run". The object
+	is displayed even if the period does not contain it. The address bar carries it, so that a link opens it.
+	
+	A same-path overlay addresses the master-detail "main", the panels "list-panel" and "detail-panel", the
+	table "table", the tab bar "details" and the forms by their ids, and the commands by their names.
+-->
+<view>
+	<channels>
+		<channel name="period"/>
+		<channel name="run"
+			type="tl.ai.execution:AgentExecution"
+		/>
+		<derived-channel name="runId"
+			expr="objectId($run)"
+			inputs="run"
+			reverse="$value.objectResolve(`tl.ai.execution:AgentExecution`)"
+		/>
+	</channels>
+	<param-bindings>
+		<bind
+			channel="runId"
+			prefix="run"
+			route-param="run"
+		/>
+	</param-bindings>
+	<adaptive-detail id="main"
+		selection="run"
+	>
+		<home-label>
+			<en>Runs</en>
+			<de>Läufe</de>
+		</home-label>
+		<selector
+			min-size="200"
+			size="50"
+		>
+			<panel id="list-panel">
+				<title>
+					<en>Runs</en>
+					<de>Läufe</de>
+				</title>
+				<commands>
+					<generic-command name="cancel-run"
+						image="css:bi bi-stop-circle"
+						inputs="run"
+						observed-types="tl.ai.execution:AgentExecution"
+						placement="TOOLBAR"
+					>
+						<label key="class.com.top_logic.ai.core.activity.I18NConstants.REQUEST_CANCEL"/>
+						<executability>
+							<disabled-if expr="aiActivityCancelObstacle($run)"/>
+						</executability>
+						<confirm expr="#&quot;class.com.top_logic.ai.core.activity.I18NConstants.REQUEST_CANCEL_CONFIRM&quot;"/>
+						<execute-script function="aiActivityRequestCancel($run)">
+							<with-result>
+								<notify expr="$result"/>
+							</with-result>
+						</execute-script>
+					</generic-command>
+				</commands>
+				<table id="table"
+					filter-bar="true"
+					fixed-columns="1"
+					inputs="period"
+					observed-types="tl.ai.execution:AgentExecution"
+					personalization-key="admin-ai-activity-runs"
+					selection="run"
+					types="tl.ai.execution:AgentExecution"
+				>
+					<columns>
+						<column
+							attribute="displayName"
+							width="190"
+						/>
+						<column
+							attribute="status"
+							width="130"
+						/>
+						<column
+							attribute="session"
+							width="160"
+						/>
+						<column
+							attribute="model"
+							width="155"
+						/>
+						<column
+							attribute="startedAt"
+							sort="DESC"
+							width="145"
+						/>
+						<column
+							attribute="durationSeconds"
+							width="95"
+						/>
+						<column
+							attribute="tokenCount"
+							width="100"
+						/>
+						<column
+							attribute="displayCost"
+							width="90"
+						/>
+						<column
+							attribute="displayCurrency"
+							width="100"
+						/>
+						<column
+							attribute="agentName"
+							visible="false"
+							width="150"
+						/>
+						<column
+							attribute="provider"
+							visible="false"
+							width="130"
+						/>
+						<column
+							attribute="parentExecution"
+							visible="false"
+							width="190"
+						/>
+						<column
+							attribute="endedAt"
+							visible="false"
+							width="145"
+						/>
+						<column
+							attribute="stopReason"
+							visible="false"
+							width="150"
+						/>
+						<column
+							attribute="cancelRequested"
+							visible="false"
+							width="110"
+						/>
+						<column
+							attribute="inputTokens"
+							visible="false"
+							width="110"
+						/>
+						<column
+							attribute="outputTokens"
+							visible="false"
+							width="110"
+						/>
+						<column
+							attribute="thinkingTokens"
+							visible="false"
+							width="110"
+						/>
+						<column
+							attribute="cacheReadTokens"
+							visible="false"
+							width="110"
+						/>
+						<column
+							attribute="cacheWriteTokens"
+							visible="false"
+							width="110"
+						/>
+						<column
+							attribute="cost"
+							visible="false"
+							width="110"
+						/>
+						<column
+							attribute="childCount"
+							visible="false"
+							width="100"
+						/>
+						<column
+							attribute="pendingCount"
+							visible="false"
+							width="110"
+						/>
+						<column
+							attribute="runId"
+							visible="false"
+							width="260"
+						/>
+						<column
+							attribute="errorMessage"
+							visible="false"
+							width="320"
+						/>
+						<column
+							attribute="environment"
+							visible="false"
+							width="320"
+						/>
+					</columns>
+					<rows>aiActivityRuns($period)</rows>
+					<export download-name="#('Runs'@en, 'Läufe'@de)"/>
+				</table>
+			</panel>
+		</selector>
+		<detail size="50">
+			<panel id="detail-panel">
+				<title>
+					<en>Run details</en>
+					<de>Laufdetail</de>
+				</title>
+				<commands>
+					<generic-command name="show-parent-run"
+						image="css:bi bi-arrow-90deg-up"
+						inputs="run"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Show parent run</en>
+							<de>Übergeordneten Lauf anzeigen</de>
+						</label>
+						<executability>
+							<visible-if expr="$run != null &amp;&amp; $run.get(`tl.ai.execution:AgentExecution#parentExecution`) != null"/>
+						</executability>
+						<execute-script function="$run.get(`tl.ai.execution:AgentExecution#parentExecution`)">
+							<with-result>
+								<write-channel name="run"/>
+							</with-result>
+						</execute-script>
+					</generic-command>
+					<generic-command name="show-session"
+						image="css:bi bi-chat-left-text"
+						inputs="run"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Show session</en>
+							<de>Sitzung anzeigen</de>
+						</label>
+						<executability>
+							<visible-if expr="$run != null &amp;&amp; $run.get(`tl.ai.execution:AgentExecution#session`) != null"/>
+						</executability>
+						<show-view view="tl-ai-core/admin/activity/sessions.view.xml">
+							<bind
+								channel="session"
+								expr="$run.get(`tl.ai.execution:AgentExecution#session`)"
+							/>
+						</show-view>
+					</generic-command>
+				</commands>
+				<tab-bar id="details"
+					active-tab="run-data"
+				>
+					<tabs>
+						<tab id="run-data">
+							<label>
+								<en>Details</en>
+								<de>Details</de>
+							</label>
+							<access-control operation="Administration"/>
+							<form id="form"
+								input="run"
+								with-inset="true"
+								withEditMode="false"
+							>
+								<group>
+									<label>
+										<en>Run</en>
+										<de>Lauf</de>
+									</label>
+									<field attribute="displayName"/>
+									<field attribute="agentName"/>
+									<field attribute="status"/>
+									<field attribute="stopReason"/>
+									<field attribute="cancelRequested"/>
+									<field attribute="model"/>
+									<field attribute="provider"/>
+									<field attribute="session"/>
+									<field attribute="parentExecution"/>
+									<field attribute="startedAt"/>
+									<field attribute="endedAt"/>
+									<field attribute="durationSeconds"/>
+									<field
+										attribute="runId"
+										full-line="true"
+									/>
+								</group>
+								<visible-if
+									expr="$run != null &amp;&amp; $run.get(`tl.ai.execution:AgentExecution#endedAt`) != null"
+									input="run"
+								>
+									<group>
+										<label>
+											<en>Result</en>
+											<de>Ergebnis</de>
+										</label>
+										<field
+											attribute="response"
+											full-line="true"
+										/>
+										<field
+											attribute="errorMessage"
+											full-line="true"
+										/>
+									</group>
+								</visible-if>
+								<visible-if
+									expr="$run != null &amp;&amp; $run.get(`tl.ai.execution:AgentExecution#endedAt`) != null"
+									input="run"
+								>
+									<group>
+										<label>
+											<en>Tokens</en>
+											<de>Token</de>
+										</label>
+										<field attribute="inputTokens"/>
+										<field attribute="outputTokens"/>
+										<field attribute="thinkingTokens"/>
+										<field attribute="cacheReadTokens"/>
+										<field attribute="cacheWriteTokens"/>
+										<field attribute="displayCost"/>
+										<field attribute="displayCurrency"/>
+										<field attribute="cost"/>
+									</group>
+								</visible-if>
+								<group
+									collapsed="true"
+									collapsible="true"
+								>
+									<label>
+										<en>Environment</en>
+										<de>Umgebung</de>
+									</label>
+									<field
+										attribute="environment"
+										full-line="true"
+										label-position="hide-label"
+									/>
+								</group>
+							</form>
+						</tab>
+						<tab id="run-transcript">
+							<label>
+								<en>Transcript</en>
+								<de>Transkript</de>
+							</label>
+							<access-control operation="Administration"/>
+							<form id="transcript"
+								input="run"
+								with-inset="true"
+								withEditMode="false"
+							>
+								<field
+									attribute="transcriptHtml"
+									full-line="true"
+									label-position="hide-label"
+								/>
+							</form>
+						</tab>
+						<tab id="run-turns">
+							<label>
+								<en>Turns</en>
+								<de>Turns</de>
+							</label>
+							<access-control operation="Administration"/>
+							<table id="turns-table"
+								fixed-columns="1"
+								inputs="run"
+								observed-types="tl.ai.execution:Turn"
+								personalization-key="admin-ai-activity-turns"
+								types="tl.ai.execution:Turn"
+							>
+								<columns>
+									<column
+										attribute="turnNumber"
+										sort="ASC"
+										width="80"
+									/>
+									<column
+										attribute="startedAt"
+										width="145"
+									/>
+									<column
+										attribute="model"
+										width="155"
+									/>
+									<column
+										attribute="tokenCount"
+										width="100"
+									/>
+									<column
+										attribute="rating"
+										width="110"
+									/>
+									<column
+										attribute="ratingNote"
+										width="240"
+									/>
+									<column
+										attribute="provider"
+										visible="false"
+										width="130"
+									/>
+									<column
+										attribute="question"
+										visible="false"
+										width="320"
+									/>
+									<column
+										attribute="inputTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="outputTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="thinkingTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="cacheReadTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="cacheWriteTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="ratedAt"
+										visible="false"
+										width="145"
+									/>
+								</columns>
+								<rows>if($run == null, [], $run.referers(`tl.ai.execution:Turn#execution`))</rows>
+								<export download-name="#('Turns of the run'@en, 'Turns des Laufs'@de)"/>
+								<on-activate class="com.top_logic.layout.view.command.GenericViewCommand"
+									image="css:bi bi-card-text"
+								>
+									<label>
+										<en>Show turn</en>
+										<de>Turn anzeigen</de>
+									</label>
+									<open-dialog
+										bind-input-to="turn"
+										close-on-backdrop="true"
+										dialog-view="tl-ai-core/admin/activity/turn.view.xml"
+									/>
+								</on-activate>
+							</table>
+						</tab>
+						<tab id="run-sub-agents">
+							<label>
+								<en>Sub-agents</en>
+								<de>Teilagenten</de>
+							</label>
+							<access-control operation="Administration"/>
+							<table id="sub-agents-table"
+								fixed-columns="1"
+								inputs="run"
+								observed-types="tl.ai.execution:AgentExecution"
+								personalization-key="admin-ai-activity-sub-agents"
+								types="tl.ai.execution:AgentExecution"
+							>
+								<columns>
+									<column
+										attribute="displayName"
+										width="190"
+									/>
+									<column
+										attribute="status"
+										width="130"
+									/>
+									<column
+										attribute="model"
+										width="155"
+									/>
+									<column
+										attribute="startedAt"
+										sort="ASC"
+										width="145"
+									/>
+									<column
+										attribute="durationSeconds"
+										width="95"
+									/>
+									<column
+										attribute="tokenCount"
+										width="100"
+									/>
+									<column
+										attribute="displayCost"
+										width="90"
+									/>
+									<column
+										attribute="displayCurrency"
+										width="100"
+									/>
+									<column
+										attribute="agentName"
+										visible="false"
+										width="150"
+									/>
+									<column
+										attribute="session"
+										visible="false"
+										width="160"
+									/>
+									<column
+										attribute="provider"
+										visible="false"
+										width="130"
+									/>
+									<column
+										attribute="parentExecution"
+										visible="false"
+										width="190"
+									/>
+									<column
+										attribute="endedAt"
+										visible="false"
+										width="145"
+									/>
+									<column
+										attribute="stopReason"
+										visible="false"
+										width="150"
+									/>
+									<column
+										attribute="cancelRequested"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="inputTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="outputTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="thinkingTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="cacheReadTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="cacheWriteTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="cost"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="childCount"
+										visible="false"
+										width="100"
+									/>
+									<column
+										attribute="pendingCount"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="runId"
+										visible="false"
+										width="260"
+									/>
+									<column
+										attribute="errorMessage"
+										visible="false"
+										width="320"
+									/>
+									<column
+										attribute="environment"
+										visible="false"
+										width="320"
+									/>
+								</columns>
+								<rows>if($run == null, [], $run.referers(`tl.ai.execution:AgentExecution#parentExecution`))</rows>
+								<export download-name="#('Sub-agents of the run'@en, 'Teilagenten des Laufs'@de)"/>
+								<on-activate class="com.top_logic.layout.view.command.GenericViewCommand"
+									image="css:bi bi-play-circle"
+								>
+									<label>
+										<en>Show run</en>
+										<de>Lauf anzeigen</de>
+									</label>
+									<write-channel name="run"/>
+								</on-activate>
+							</table>
+						</tab>
+					</tabs>
+				</tab-bar>
+			</panel>
+		</detail>
+	</adaptive-detail>
+</view>

@@ -317,7 +317,7 @@ describe('a poll refused by a proxy', () => {
     const realLocation = window.location;
     Object.defineProperty(window, 'location', {
       configurable: true,
-      value: { pathname: '/ctx/view/', search: '?tl-window=v1a2b', hash: '', href: 'http://localhost/ctx/view/?tl-window=v1a2b', replace, reload },
+      value: { origin: 'http://localhost', pathname: '/ctx/view/', search: '?tl-window=v1a2b', hash: '', href: 'http://localhost/ctx/view/?tl-window=v1a2b', replace, reload },
     });
     try {
       const { connect, isPageLeaving } = await load();
@@ -342,18 +342,111 @@ describe('a poll refused by a proxy', () => {
     const realLocation = window.location;
     Object.defineProperty(window, 'location', {
       configurable: true,
-      value: { pathname: '/ctx/view/', search: '?tl-window=v1a2b', hash: '', href: 'http://localhost/ctx/view/?tl-window=v1a2b', replace, reload: vi.fn() },
+      value: { origin: 'http://localhost', pathname: '/ctx/view/', search: '?tl-window=v1a2b', hash: '', href: 'http://localhost/ctx/view/?tl-window=v1a2b', replace, reload: vi.fn() },
     });
     try {
       const { connect } = await load();
       connect('/ctx/react-api/events?windowName=v1a2b');
       await vi.advanceTimersByTimeAsync(0);
 
-      expect(replace).toHaveBeenCalledWith('/ctx/view/');
+      expect(replace).toHaveBeenCalledWith('http://localhost/ctx/view/');
       // A tab entered again for a lost session tries the stream first again.
       expect(window.sessionStorage.getItem(POLLING_KEY)).toBeNull();
     } finally {
       Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
     }
+  });
+});
+
+describe('the wait for the events of an answer', () => {
+  /** A state event with the given number. */
+  function event(source: FakeEventSource, seq: number): void {
+    source.onmessage?.(new MessageEvent('message', {
+      data: JSON.stringify(['PatchEvent', { controlId: 'c', patch: '{"value":1}' }]), lastEventId: String(seq),
+    }));
+  }
+
+  it('ends once the event with the given number has reached the controls', async () => {
+    const { connect, subscribe, eventsDelivered } = await load();
+    connect('/ctx/react-api/events?windowName=v1a2b');
+    heartbeat(sources[0]);
+    const order: string[] = [];
+    subscribe('c', () => order.push('state'));
+    const waited = eventsDelivered(3).then(() => order.push('delivered'));
+
+    event(sources[0], 2);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(order).toEqual(['state']);
+
+    event(sources[0], 3);
+    await waited;
+    expect(order).toEqual(['state', 'state', 'delivered']);
+  });
+
+  it('is none for an event received before, and on a page that receives no events', async () => {
+    const { connect, eventsDelivered } = await load();
+    await eventsDelivered(7);
+    connect('/ctx/react-api/events?windowName=v1a2b');
+    heartbeat(sources[0]);
+    await eventsDelivered(1);
+  });
+});
+
+describe('a message carrying the events the server had waiting', () => {
+  it('dispatches each of them, in their order', async () => {
+    const { connect, subscribe } = await load();
+    connect('/ctx/react-api/events?windowName=v1a2b');
+    heartbeat(sources[0]);
+    const received: unknown[] = [];
+    subscribe('a', (patch) => received.push(['a', patch]));
+    subscribe('b', (patch) => received.push(['b', patch]));
+
+    sources[0].onmessage?.(new MessageEvent('message', {
+      data: JSON.stringify([
+        ['PatchEvent', { controlId: 'a', patch: '{"value":1}' }],
+        ['PatchEvent', { controlId: 'b', patch: '{"value":2}' }],
+      ]),
+      lastEventId: '3',
+    }));
+
+    expect(received).toEqual([['a', { value: 1 }], ['b', { value: 2 }]]);
+  });
+
+  it('dispatches the events after one that fails', async () => {
+    const { connect, subscribe } = await load();
+    connect('/ctx/react-api/events?windowName=v1a2b');
+    heartbeat(sources[0]);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const received: unknown[] = [];
+    subscribe('b', (patch) => received.push(patch));
+
+    sources[0].onmessage?.(new MessageEvent('message', {
+      data: JSON.stringify([
+        ['PatchEvent', { controlId: 'a', patch: 'not json' }],
+        ['PatchEvent', { controlId: 'b', patch: '{"value":2}' }],
+      ]),
+      lastEventId: '3',
+    }));
+
+    expect(received).toEqual([{ value: 2 }]);
+  });
+});
+
+describe('the event ShowShortcutsEvent', () => {
+  it('opens the overview of the keyboard shortcuts', async () => {
+    const { connect } = await load();
+    const shortcuts = await import('./shortcuts');
+    connect('/ctx/react-api/events?windowName=v1a2b');
+    heartbeat(sources[0]);
+    expect(shortcuts.shownShortcuts()).toBeNull();
+
+    sources[0].onmessage?.(new MessageEvent('message', {
+      data: JSON.stringify([['ShowShortcutsEvent', {}]]),
+      lastEventId: '3',
+    }));
+
+    expect(shortcuts.shownShortcuts()).not.toBeNull();
+    shortcuts.closeShortcuts();
   });
 });

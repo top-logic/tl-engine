@@ -19,6 +19,7 @@ import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.editor.config.OptionalTypeTemplateParameters;
 import com.top_logic.layout.editor.config.TypeTemplateParameters;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.table.DefaultTableData;
 import com.top_logic.layout.table.TableData;
@@ -33,6 +34,7 @@ import com.top_logic.layout.table.model.TableConfigurationProvider;
 import com.top_logic.layout.table.provider.GenericTableConfigurationProvider;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.form.definition.NamedPartNames;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.AllTypeAttributes;
 
 /**
@@ -172,8 +174,23 @@ public class TableContentProvider extends AbstractPreviewContent<TableContentPro
 		return defaultPreview(table, "tablePreview");
 	}
 
+	/**
+	 * The title of the table, {@code null} if no title is configured.
+	 *
+	 * <p>
+	 * If the title reads a value the user must not read ({@link ReadDenied}), the title is the
+	 * {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
+	private ResKey title(Object model) {
+		if (_title == null) {
+			return null;
+		}
+		return ReadDenied.orElseGet(() -> _title.getTitle(model), () -> ResKey.text(MaskedValues.placeholder()));
+	}
+
 	private TableConfigurationProvider disableTableCustomizations(Object model) {
-		ResKey titleKey = _title != null ? _title.getTitle(model) : null;
+		ResKey titleKey = title(model);
 		return new TableConfigurationProvider() {
 
 			@Override

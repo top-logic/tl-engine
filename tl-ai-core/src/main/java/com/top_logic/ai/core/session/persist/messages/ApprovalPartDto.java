@@ -30,6 +30,9 @@ public class ApprovalPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 	/** @see #getMode() */
 	public static final String MODE__PROP = "mode";
 
+	/** @see #getSummary() */
+	public static final String SUMMARY__PROP = "summary";
+
 	/** @see #getDecision() */
 	public static final String DECISION__PROP = "decision";
 
@@ -51,6 +54,8 @@ public class ApprovalPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 	private String _displayReason = "";
 
 	private String _mode = "";
+
+	private String _summary = "";
 
 	private String _decision = "";
 
@@ -177,6 +182,28 @@ public class ApprovalPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 	}
 
 	/**
+	 * What the call changes, in the language of the user who was asked, named by labels; empty when
+	 * the tool's commit message is the same for every call, and in a transcript written before it was
+	 * recorded.
+	 */
+	public final String getSummary() {
+		return _summary;
+	}
+
+	/**
+	 * @see #getSummary()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.ApprovalPartDto setSummary(String value) {
+		internalSetSummary(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getSummary()} without chain call utility. */
+	protected final void internalSetSummary(String value) {
+		_summary = value;
+	}
+
+	/**
 	 * The user's decision.
 	 */
 	public final String getDecision() {
@@ -269,6 +296,7 @@ public class ApprovalPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 			ARGS_JSON__PROP, 
 			DISPLAY_REASON__PROP, 
 			MODE__PROP, 
+			SUMMARY__PROP, 
 			DECISION__PROP, 
 			USER_COMMENT__PROP, 
 			RESOLVED_AT__PROP, 
@@ -302,6 +330,7 @@ public class ApprovalPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 			case ARGS_JSON__PROP: return getArgsJson();
 			case DISPLAY_REASON__PROP: return getDisplayReason();
 			case MODE__PROP: return getMode();
+			case SUMMARY__PROP: return getSummary();
 			case DECISION__PROP: return getDecision();
 			case USER_COMMENT__PROP: return getUserComment();
 			case RESOLVED_AT__PROP: return getResolvedAt();
@@ -318,6 +347,7 @@ public class ApprovalPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 			case ARGS_JSON__PROP: internalSetArgsJson((String) value); break;
 			case DISPLAY_REASON__PROP: internalSetDisplayReason((String) value); break;
 			case MODE__PROP: internalSetMode((String) value); break;
+			case SUMMARY__PROP: internalSetSummary((String) value); break;
 			case DECISION__PROP: internalSetDecision((String) value); break;
 			case USER_COMMENT__PROP: internalSetUserComment((String) value); break;
 			case RESOLVED_AT__PROP: internalSetResolvedAt((long) value); break;
@@ -350,6 +380,8 @@ public class ApprovalPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 		out.value(getDisplayReason());
 		out.name(MODE__PROP);
 		out.value(getMode());
+		out.name(SUMMARY__PROP);
+		out.value(getSummary());
 		out.name(DECISION__PROP);
 		out.value(getDecision());
 		out.name(USER_COMMENT__PROP);
@@ -368,6 +400,7 @@ public class ApprovalPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 			case ARGS_JSON__PROP: setArgsJson(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case DISPLAY_REASON__PROP: setDisplayReason(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case MODE__PROP: setMode(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case SUMMARY__PROP: setSummary(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case DECISION__PROP: setDecision(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case USER_COMMENT__PROP: setUserComment(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case RESOLVED_AT__PROP: setResolvedAt(in.nextLong()); break;

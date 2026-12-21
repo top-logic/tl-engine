@@ -21,6 +21,7 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 
 /**
  * The recording of one agent run: its {@link AgentExecution} row and its transcript, fed by the
@@ -89,13 +90,13 @@ public final class RunRecording implements AgentEventListener {
 	/**
 	 * The run's transcript as it stands, or <code>null</code> if the run keeps none.
 	 */
-	private final Supplier<String> _transcript;
+	private final Supplier<List<PersistedTurn>> _transcript;
 
 	/**
 	 * Fixes the run's final transcript when the run ends; the result is asked when the row is
 	 * written.
 	 */
-	private final Supplier<Supplier<String>> _finalTranscript;
+	private final Supplier<Supplier<List<PersistedTurn>>> _finalTranscript;
 
 	/**
 	 * The run id the run's events named last, <code>null</code> before the first event.
@@ -118,7 +119,7 @@ public final class RunRecording implements AgentEventListener {
 	private AgentEvent.ProviderError _lastError;
 
 	private RunRecording(AgentEventListener listener, ExecutionRecorder recorder, ExecutionHandle handle,
-			Supplier<String> transcript, Supplier<Supplier<String>> finalTranscript) {
+			Supplier<List<PersistedTurn>> transcript, Supplier<Supplier<List<PersistedTurn>>> finalTranscript) {
 		_listener = listener;
 		_recorder = recorder;
 		_handle = handle;
@@ -182,25 +183,25 @@ public final class RunRecording implements AgentEventListener {
 	 * @param handle
 	 *        See {@link #open(String, AgentSession, AgentExecution, ExecutionHandle, ConversationLog, AgentEventListener)}.
 	 * @param transcript
-	 *        The run's serialized transcript as it stands, asked when the run ends; <code>null</code>
+	 *        The turns of the run's transcript as they stand, asked when the run ends; <code>null</code>
 	 *        keeps no transcript.
 	 * @param listener
 	 *        Receives every event of the run after it is recorded; may be <code>null</code>.
 	 */
 	public static RunRecording open(String agentName, AgentSession session, AgentExecution parentExecution,
-			ExecutionHandle handle, Supplier<String> transcript, AgentEventListener listener) {
+			ExecutionHandle handle, Supplier<List<PersistedTurn>> transcript, AgentEventListener listener) {
 		ExecutionHandle runHandle = handle != null ? handle : new ExecutionHandle();
-		Supplier<Supplier<String>> finalTranscript = transcript == null
+		Supplier<Supplier<List<PersistedTurn>>> finalTranscript = transcript == null
 			? () -> () -> null
 			: () -> {
-				String text = transcript.get();
-				return () -> text;
+				List<PersistedTurn> turns = transcript.get();
+				return () -> turns;
 			};
 		return create(agentName, session, parentExecution, runHandle, transcript, finalTranscript, listener);
 	}
 
 	private static RunRecording create(String agentName, AgentSession session, AgentExecution parentExecution,
-			ExecutionHandle handle, Supplier<String> transcript, Supplier<Supplier<String>> finalTranscript,
+			ExecutionHandle handle, Supplier<List<PersistedTurn>> transcript, Supplier<Supplier<List<PersistedTurn>>> finalTranscript,
 			AgentEventListener downstream) {
 		ExecutionRecorder recorder = null;
 		if (session != null) {
@@ -371,7 +372,7 @@ public final class RunRecording implements AgentEventListener {
 	}
 
 	/**
-	 * The run's final transcript, serialized when the store writes it rather than now.
+	 * The run's final turns, converted when the store writes them rather than now.
 	 *
 	 * <p>
 	 * The run's turns are fixed now, so that a run the same log starts next does not end up in this
@@ -380,7 +381,7 @@ public final class RunRecording implements AgentEventListener {
 	 *
 	 * @see ExecutionRecorder#completeWithLatestTranscript(Supplier, String, Throwable)
 	 */
-	private static Supplier<String> finalTranscript(ConversationLog log, int turnsBefore) {
+	private static Supplier<List<PersistedTurn>> finalTranscript(ConversationLog log, int turnsBefore) {
 		List<Turn> runTurns = List.copyOf(runTurns(log, turnsBefore));
 		return () -> serialize(runTurns);
 	}
@@ -391,16 +392,16 @@ public final class RunRecording implements AgentEventListener {
 	}
 
 	/**
-	 * Serializes the turns the run appended to the log, open turn included, or <code>null</code> if
+	 * The persisted form of the turns the run appended to the log, open turn included, or <code>null</code> if
 	 * serialization fails.
 	 */
-	private static String transcriptOf(ConversationLog log, int turnsBefore) {
+	private static List<PersistedTurn> transcriptOf(ConversationLog log, int turnsBefore) {
 		return serialize(runTurns(log, turnsBefore));
 	}
 
-	private static String serialize(List<Turn> turns) {
+	private static List<PersistedTurn> serialize(List<Turn> turns) {
 		try {
-			return ConversationLogSerializer.toJson(turns);
+			return ConversationLogSerializer.toDtos(turns);
 		} catch (RuntimeException ex) {
 			Logger.warn("Failed to serialize run transcript: " + ex.getMessage(), ex, RunRecording.class);
 			return null;

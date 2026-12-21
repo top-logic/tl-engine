@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.command;
 
+import com.top_logic.layout.view.channel.ItemFunction;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -281,7 +282,11 @@ public class TestElementCommitMessages extends AbstractModelAccessTest {
 			QueryExecutor onCreate) {
 		ExpressionCalendarModel.EventExprs exprs =
 			new ExpressionCalendarModel.EventExprs(null, null, null, null, null, null, null, null, null);
-		return new ExpressionCalendarModel(List.of(), List.of(), exprs, onMove, onResize, onCreate);
+		return new ExpressionCalendarModel(List.of(), List.of(), List.of(), exprs,
+			onMove == null ? null : (inputs, entry, start, end) -> onMove.execute(entry, start, end),
+			onResize == null ? null : (inputs, entry, end) -> onResize.execute(entry, end),
+			onCreate == null ? null
+				: (inputs, start, end, allDay, title) -> onCreate.execute(start, end, Boolean.valueOf(allDay), title));
 	}
 
 	private static CalendarEvent event(Object businessObject) {
@@ -289,7 +294,8 @@ public class TestElementCommitMessages extends AbstractModelAccessTest {
 	}
 
 	private static ObjectListScope list(QueryExecutor function) {
-		return new ObjectListScope(List.of(), function, function);
+		ItemFunction applied = (inputs, element) -> function.execute(element);
+		return new ObjectListScope(List.of(), List.of(), applied, applied);
 	}
 
 	private static QueryExecutor script(String function, String... variables) throws Exception {

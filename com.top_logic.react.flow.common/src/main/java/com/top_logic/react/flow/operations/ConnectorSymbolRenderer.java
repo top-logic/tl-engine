@@ -28,12 +28,27 @@ public class ConnectorSymbolRenderer {
 
 	/**
 	 * The space to reserve (inset) for the given symbol so the line does not overlap it.
+	 *
+	 * <p>
+	 * The line is drawn up to the tip of an open {@link ConnectorSymbol#ARROW}, no space is
+	 * reserved for it.
+	 * </p>
+	 *
+	 * @see #extent(ConnectorSymbol, double)
 	 */
 	public static double inset(ConnectorSymbol symbol, double scale) {
+		return symbol == ConnectorSymbol.ARROW ? 0 : extent(symbol, scale);
+	}
+
+	/**
+	 * The length of the given symbol along the line, as drawn by
+	 * {@link #drawSymbol(SvgWriter, double, double, double, double, ConnectorSymbol, String, double)}.
+	 */
+	public static double extent(ConnectorSymbol symbol, double scale) {
 		switch (symbol) {
 			case NONE:
-			case ARROW:
 				return 0;
+			case ARROW:
 			case CLOSED_ARROW:
 			case FILLED_ARROW:
 				return ARROW_LENGTH * scale;

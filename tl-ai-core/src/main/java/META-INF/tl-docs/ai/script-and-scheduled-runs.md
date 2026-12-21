@@ -1,5 +1,5 @@
 ---
-description: Read before running models or agents from TL-Script, on a schedule or from Java without a chat window, or before passing a run's approvals and questions to a person by the application's own way - aiChat with its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with its results and what an unattended run has and lacks, HeadlessChatRun, the chat run without a window as an account (start with its CompletionStage, run for a caller that waits, HeadlessChatRequest, SessionRecord, HeadlessChatOutcome) and its cancellation token after the end, and an application's own way to the person (a messaging system, e-mail) - the listener component of HeadlessChatRequest, InteractionListener (approvalAsked, questionAsked, ended, InteractionAnswer), the answer through AccountRuns.respond with its result, the thread and context of the listener calls and of the end callbacks, subagents after the end, and the limit in a cluster.
+description: Read before running models or agents from TL-Script, on a schedule or from Java without a chat window, or before passing a run's approvals and questions to a person by the application's own way - aiChat with files in a message (binary data, images, PDFs) and its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with its results and what an unattended run has and lacks, HeadlessChatRun, the chat run without a window as an account (start with its CompletionStage, run for a caller that waits, HeadlessChatRequest, SessionRecord, HeadlessChatOutcome) and its cancellation token after the end, and an application's own way to the person (a messaging system, e-mail) - the listener component of HeadlessChatRequest, InteractionListener (approvalAsked, questionAsked, ended, InteractionAnswer), the answer through AccountRuns.respond with its result, the thread and context of the listener calls and of the end callbacks, subagents after the end, and the limit in a cluster.
 order: 69
 ---
 
@@ -10,6 +10,18 @@ order: 69
 `aiChat(messages, model, responseFormat, tools)` runs one exchange with a model. `model` is a [model reference](doc:ai/providers#model-references), `provider/model` or only `model`, or `null` for the default model. A call without tools is one turn; a call that passes tools gets the default turn limit, because the answer comes after the tool results.
 
 The call acts as the account that executed the script, and `<model-access>` decides which models this account may name: the default model needs no grant, another model does ([run access](doc:ai/security/run-access)). A refused call sends no request and records no run; only the audit log gets a warning. A call without an account, from a system context or a scheduled `ScriptTask`, is refused: a run that names no principal cannot be authorized.
+
+### Attachments in a message
+
+The content of a message is a text, binary data, or a list of both; `aiAgentChat` and `aiAgentChatAsync` take the same as their message:
+
+```
+aiChat([{"role": "user", "content": ["Compare the offer with the invoice.", $offer, $invoice]}])
+```
+
+Binary data holding text is inlined. An image (PNG, JPEG, GIF, WebP) and a PDF are sent as such, together with the name of the binary data, so the prompt can refer to the files by name ([file names of attachments](doc:ai/providers#file-names-of-attachments)). Any other content type is refused with an error naming it.
+
+### Response format
 
 `responseFormat` takes four shapes:
 
@@ -66,7 +78,7 @@ The polling shape never reaches the exception:
 aiAgentRunStatus($handle) == "COMPLETE" ? aiAgentRunResult($handle) : null
 ```
 
-The model-based security decides who reads and who stops a run through its handle. A script that applies the access rights of the acting account reads a value of a run only with the right `Read` on the attribute that holds it (`status`, `response`, `errorMessage`, `transcript`), and stops a run (`aiAgentRunCancel`) only with the right `Write` on its attribute `cancelRequested`. Without a grant on the attribute, the right on the run decides. With the [shipped policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations), these are the owner of the run and an administrator; a restricted account, which may only read, cannot stop even its own run. For every other account, each function answers as for an unknown handle (`null`, `false`). A script without access checks (a scheduler task, a privileged function) reads and stops every run.
+The model-based security decides who reads and who stops a run through its handle. A script that applies the access rights of the acting account reads a value of a run only with the right `Read` on the attribute that holds it (`status`, `response`, `errorMessage`, and for the transcript `transcriptHtml`, which shows the same turns), and stops a run (`aiAgentRunCancel`) only with the right `Write` on its attribute `cancelRequested`. Without a grant on the attribute, the right on the run decides. With the [shipped policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations), these are the owner of the run and an administrator; a restricted account, which may only read, cannot stop even its own run. For every other account, each function answers as for an unknown handle (`null`, `false`). A script without access checks (a scheduler task, a privileged function) reads and stops every run.
 
 Read a handle in a later request than the one that started the run: the run's session is committed at a revision newer than the one the starting request read, so within that request `aiAgentRunStatus` answers `null`, however long the script waits. In the script console these are two executions in the same session, the handle carried over with `storeInSession` / `loadFromSession`. `aiAgentChat`, which runs inline, cannot be used from the script console for the same reason: its run commits past the revision the console request read, and the request fails rendering the result. `aiResearch` starts a [web research](doc:ai/deep-research#research-without-a-chat-window-airesearch) with the same kind of handle.
 
@@ -138,7 +150,7 @@ A `TaskProgressTracker` stands in for the browser window (approval mode, session
 |--|--|
 | `COMPLETED` | the agent finished with a complete answer (`StopReason.COMPLETE`), or a conversation backend answered |
 | `INCOMPLETE` | the run worked and ended in order without a complete answer: at a limit (`MAX_TURNS`, `BUDGET_EXHAUSTED`, `OUTPUT_LIMIT`), `NO_ANSWER`, `REJECTED`, `CONTEXT_OVERFLOW` |
-| `STOPPED` | the caller's token, or the run's own cancellation: `aiAgentRunCancel`, the stop button of a chat, the agent activity monitor |
+| `STOPPED` | the caller's token, or the run's own cancellation: `aiAgentRunCancel`, the stop button of a chat, *Request cancellation* in the agent activity of the administration |
 | `FAILED` | the run failed with an exception or in its model provider, or a limit of the installation refused it |
 
 Besides the status it carries the `stopReason`, the `answer`, the recorded `session`, and `problem()`, the message for the user of what went wrong.

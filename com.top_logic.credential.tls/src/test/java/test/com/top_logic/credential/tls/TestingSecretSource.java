@@ -13,6 +13,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
@@ -71,8 +72,8 @@ public class TestingSecretSource extends AbstractConfiguredInstance<TestingSecre
 	}
 
 	@Override
-	public String getSecret() {
-		String result = lookup();
+	public String getSecret(SecretPhase phase) {
+		String result = lookup(phase);
 		if (result == null) {
 			throw new I18NRuntimeException(ResKey.text("Secret missing: " + getConfig().getName()));
 		}
@@ -80,7 +81,7 @@ public class TestingSecretSource extends AbstractConfiguredInstance<TestingSecre
 	}
 
 	@Override
-	public String lookup() {
+	public String lookup(SecretPhase phase) {
 		return VALUES.get(getConfig().getName());
 	}
 

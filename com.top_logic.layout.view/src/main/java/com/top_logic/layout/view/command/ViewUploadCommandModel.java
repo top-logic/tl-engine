@@ -7,7 +7,6 @@ package com.top_logic.layout.view.command;
 
 import java.util.List;
 
-import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
@@ -30,7 +29,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * A file whose chain fails is reported to the user through the window's snackbar - naming the file
- * and the reason the chain gave - and the remaining files are processed regardless, see
+ * and all reasons the chain gave - and the remaining files are processed regardless, see
  * {@link CommandErrors}.
  * </p>
  *
@@ -128,12 +127,10 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 				_uploadCommand.getArguments().arguments(file, inputValues()), _uploadCommand.getChainTone(),
 				result -> processFile(context, files, index + 1), null);
 		} catch (RuntimeException ex) {
-			CommandErrors.log(ex, "Upload of '" + file.getName() + "'", ViewUploadCommandModel.class);
-
-			// The summary names the file that could not be uploaded, the reason the chain gave is
-			// listed below it as detail.
-			CommandErrors.show(context.getErrorSink(),
-				CommandErrors.error(I18NConstants.ERROR_UPLOAD_FAILED__FILE.fill(file.getName()), List.of(ExceptionUtil.reasonKey(ex))));
+			// The summary names the file that could not be uploaded, the reasons the chain gave are
+			// listed below it as details.
+			CommandErrors.report(context.getErrorSink(), I18NConstants.ERROR_UPLOAD_FAILED__FILE.fill(file.getName()),
+				ex, "Upload of '" + file.getName() + "'", ViewUploadCommandModel.class);
 
 			processFile(context, files, index + 1);
 		}

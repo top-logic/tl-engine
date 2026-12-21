@@ -19,7 +19,8 @@ import com.top_logic.element.meta.kbbased.filtergen.ListGeneratorAdaptor;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 
 /**
- * {@link ListGeneratorAdaptor} providing all configured MCP server names as options.
+ * {@link ListGeneratorAdaptor} providing all configured MCP server names as options, in alphabetical
+ * order.
  *
  * <p>
  * Provides the options for the {@code mcpServers} attribute of {@code tl.ai.core:Agent}.
@@ -50,6 +51,8 @@ public class AllMcpServerNamesGenerator extends ListGeneratorAdaptor {
 		if (!McpServerRegistry.Module.INSTANCE.isActive()) {
 			return Collections.emptyList();
 		}
-		return new ArrayList<>(McpServerRegistry.getInstance().getServerNames());
+		List<String> names = new ArrayList<>(McpServerRegistry.getInstance().getServerNames());
+		names.sort(String.CASE_INSENSITIVE_ORDER);
+		return names;
 	}
 }

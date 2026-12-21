@@ -5,13 +5,19 @@
  */
 package com.top_logic.layout.view.command;
 
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.config.InstantiationContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.Resources;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.ReactContext;
@@ -32,7 +38,6 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.table.AbstractColumnDeclaration;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
@@ -231,11 +236,12 @@ public class ViewCommandModel implements CommandModel {
 		CommandArguments arguments = new CommandArguments(config.getInputs(), trigger, config.parameterNames());
 		_executability = new LiveExecutability(rule, arguments,
 			inputChannels, ObservedTypes.resolve(config.getObservedTypes()), this::updateExecutableState);
-		ActionScope scope = arguments.scope();
-		_labelScript = compile(config.getLabelExpr(), scope);
-		_tooltipScript = compile(config.getTooltipExpr(), scope);
-		_imageScript = compile(config.getImageExpr(), scope);
-		_activeScript = compile(config.getActiveExpr(), scope);
+		InstantiationContext scoped =
+			arguments.scope().bind(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY);
+		_labelScript = script(scoped, config.getLabelExpr());
+		_tooltipScript = script(scoped, config.getTooltipExpr());
+		_imageScript = script(scoped, config.getImageExpr());
+		_activeScript = script(scoped, config.getActiveExpr());
 		Object input = resolveInput();
 		_label = label(input);
 		_tooltip = tooltip(input);
@@ -246,10 +252,14 @@ public class ViewCommandModel implements CommandModel {
 	}
 
 	/**
-	 * Compiles an expression over the arguments of the command, {@code null} for none.
+	 * Instantiates a function over the arguments of the command, {@code null} for none.
+	 *
+	 * @param scoped
+	 *        A context bound to the scope of the arguments of the command.
 	 */
-	private static ActionScript compile(Expr expr, ActionScope scope) {
-		return expr == null ? null : ActionScript.compile(expr, scope, List.of());
+	private static ActionScript script(InstantiationContext scoped,
+			PolymorphicConfiguration<? extends ActionFunction> function) {
+		return function == null ? null : ActionScript.of(scoped.getInstance(function), List.of());
 	}
 
 	/**
@@ -386,10 +396,12 @@ public class ViewCommandModel implements CommandModel {
 	 *        The command's main argument, see {@link #executability(Object)}.
 	 * @return The text the {@link ViewCommand.Config#getLabelExpr() label expression} computes for
 	 *         the arguments of a run with that main argument; where it yields nothing, the
-	 *         configured {@link ViewCommand.Config#getLabel() label}. {@code null} for neither.
+	 *         configured {@link ViewCommand.Config#getLabel() label}. {@code null} for neither. The
+	 *         {@link MaskedValues#placeholder()} where the expression reads a value the user must
+	 *         not read ({@link ReadDenied}).
 	 */
 	public String label(Object input) {
-		String computed = text(evaluate(_labelScript, input));
+		String computed = text(evaluate(_labelScript, input, MaskedValues::placeholder));
 		return computed != null ? computed : resolve(_config.getLabel());
 	}
 
@@ -404,10 +416,11 @@ public class ViewCommandModel implements CommandModel {
 	 *
 	 * @return The text the {@link ViewCommand.Config#getTooltipExpr() tooltip expression} computes;
 	 *         where it yields nothing, the configured {@link ViewCommand.Config#getTooltip()
-	 *         tooltip}. {@code null} for neither.
+	 *         tooltip}. {@code null} for neither. The {@link MaskedValues#placeholder()} where the
+	 *         expression reads a value the user must not read ({@link ReadDenied}).
 	 */
 	public String tooltip(Object input) {
-		String computed = text(evaluate(_tooltipScript, input));
+		String computed = text(evaluate(_tooltipScript, input, MaskedValues::placeholder));
 		return computed != null ? computed : resolve(_config.getTooltip());
 	}
 
@@ -415,11 +428,12 @@ public class ViewCommandModel implements CommandModel {
 	 * The icon of the command for a main argument the caller supplies, see {@link #label(Object)}.
 	 *
 	 * @return The icon the {@link ViewCommand.Config#getImageExpr() image expression} computes;
-	 *         where it yields no icon, the configured {@link ViewCommand.Config#getImage() image}.
+	 *         where it yields no icon or reads a value the user must not read
+	 *         ({@link ReadDenied}), the configured {@link ViewCommand.Config#getImage() image}.
 	 *         {@code null} for neither.
 	 */
 	public ThemeImage image(Object input) {
-		ThemeImage computed = ThemeImage.fromValue(evaluate(_imageScript, input));
+		ThemeImage computed = ThemeImage.fromValue(evaluate(_imageScript, input, () -> null));
 		return computed != null ? computed : _config.getImage();
 	}
 
@@ -454,21 +468,27 @@ public class ViewCommandModel implements CommandModel {
 	 * {@link #label(Object)}.
 	 *
 	 * @return Whether the {@link ViewCommand.Config#getActiveExpr() active expression} yields a value
-	 *         TL-Script takes as true; {@code false} without one.
+	 *         TL-Script takes as true; {@code false} without one and where it reads a value the
+	 *         user must not read ({@link ReadDenied}).
 	 */
 	public boolean active(Object input) {
-		return _activeScript != null && SearchExpression.isTrue(evaluate(_activeScript, input));
+		return _activeScript != null && SearchExpression.isTrue(evaluate(_activeScript, input, () -> null));
 	}
 
 	/**
 	 * Evaluates the given script over the arguments of a run with the given main argument,
 	 * {@code null} for no script.
+	 *
+	 * @param denied
+	 *        Computes the result where the script reads a value the user must not read
+	 *        ({@link ReadDenied}).
 	 */
-	private Object evaluate(ActionScript script, Object input) {
+	private Object evaluate(ActionScript script, Object input, Supplier<?> denied) {
 		if (script == null) {
 			return null;
 		}
-		return script.execute(_context, arguments(DeletedObjects.withoutDeleted(input)));
+		return ReadDenied.orElseGet(() -> script.execute(_context, arguments(DeletedObjects.withoutDeleted(input))),
+			denied);
 	}
 
 	/**

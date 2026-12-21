@@ -3,6 +3,7 @@
 </pre>
 <h2>Description</h2>
 <p>Filters <code class="hljs inlineCode">set</code> by applying the <code class="hljs inlineCode">func</code> predicate function to each of its elements. The resulting set contains only the elements that the <code class="hljs inlineCode">func</code> predicate function has evaluated as true.</p>
+<p>In a secured evaluation, an element whose predicate reads an attribute the current user may not read is not contained in the result, even if the predicate would be <code class="hljs inlineCode">true</code> for an empty value (e.g. <code class="hljs inlineCode">== null</code> or a negation), see <a class="tlObject" data-custom="true" href="?page=get&amp;uuid=b726cba0-21fb-4b2d-b5ad-1c6e87b17077">Missing read permission</a>.</p>
 <h2>Parameters</h2>
 <table class="tlDocTable">
  <thead>

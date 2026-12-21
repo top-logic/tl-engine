@@ -5,6 +5,9 @@
  */
 package com.top_logic.react.flow.operations;
 
+import java.util.Collections;
+import java.util.List;
+
 import com.top_logic.react.flow.model.Drawable;
 import com.top_logic.react.flow.data.Widget;
 
@@ -27,6 +30,14 @@ public interface WidgetOperations extends Drawable, MapLike {
 	 */
 	default boolean isDropTargetByDefinition() {
 		return self().getUserObject() != null;
+	}
+
+	/**
+	 * The elements to draw again when this element has changed: the element itself and those whose
+	 * drawing depends on it.
+	 */
+	default List<? extends Widget> drawnTogether() {
+		return Collections.singletonList(self());
 	}
 
 }

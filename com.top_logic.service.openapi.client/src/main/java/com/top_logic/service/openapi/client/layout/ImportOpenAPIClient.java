@@ -10,6 +10,7 @@ import static com.top_logic.service.openapi.common.schema.OpenAPISchemaConstants
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,17 +18,19 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.TupleFactory;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.json.JsonUtilities;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.layout.admin.component.TLServiceConfigEditorFormBuilder;
@@ -78,6 +81,7 @@ import com.top_logic.service.openapi.common.layout.ImportOpenAPIConfiguration;
 import com.top_logic.service.openapi.common.layout.MultiPartBodyTransferType;
 import com.top_logic.service.openapi.common.schema.ArraySchema;
 import com.top_logic.service.openapi.common.schema.ObjectSchema;
+import com.top_logic.service.openapi.common.schema.ObjectSchemaProperty;
 import com.top_logic.service.openapi.common.schema.PrimitiveSchema;
 import com.top_logic.service.openapi.common.schema.Schema;
 import com.top_logic.service.openapi.common.schema.SchemaVisitor;
@@ -125,6 +129,22 @@ public class ImportOpenAPIClient extends ImportOpenAPIConfiguration {
 		ServiceMethodRegistry.Config<?> serviceConfiguration =
 			(ServiceMethodRegistry.Config<?>) m.getServiceConfiguration();
 
+		importDocument(config, serviceConfiguration, warnings);
+	}
+
+	/**
+	 * Transfers the given <i>OpenAPI</i> document into the given client configuration.
+	 * 
+	 * @param config
+	 *        The imported <i>OpenAPI</i> document.
+	 * @param serviceConfiguration
+	 *        The client configuration to enhance: it receives an authentication for each security
+	 *        scheme and a method for each operation of the document.
+	 * @param warnings
+	 *        Log to add potential warnings to.
+	 */
+	public void importDocument(OpenapiDocument config, ServiceMethodRegistry.Config<?> serviceConfiguration,
+			List<ResKey> warnings) {
 		addAuthentications(config, serviceConfiguration, warnings);
 		addMethods(config, serviceConfiguration, warnings);
 	}
@@ -221,20 +241,7 @@ public class ImportOpenAPIClient extends ImportOpenAPIConfiguration {
 		Set<String> parameterNames = new HashSet<>();
 		for (ParameterObject parameter : mergeParameters(completeAPI, path, operation, warnings)) {
 			String requiredParameterName = getParameterName(parameter);
-			String parameterName = toValidParamName(paramNamePattern, requiredParameterName);
-
-			boolean newName = parameterNames.add(parameterName);
-			if (!newName) {
-				String clashingName = parameterName;
-				int nameIDX = 1;
-				do {
-					parameterName = clashingName + nameIDX;
-					if (parameterNames.add(parameterName)) {
-						break;
-					}
-					nameIDX++;
-				} while (true);
-			}
+			String parameterName = newParameterName(parameterNames, paramNamePattern, requiredParameterName);
 
 			ParameterDefinition paramDef = createParameter(parameterName, parameter, warnings, completeAPI);
 			boolean encodeBase64 = false;
@@ -335,6 +342,9 @@ public class ImportOpenAPIClient extends ImportOpenAPIConfiguration {
 			Set<String> parameterNames, RequestBodyObject requestBody, MediaTypeObject mediaObject,
 			OpenapiDocument completeAPI) {
 		String schema = mediaObject.getSchema();
+		// The name of the part by the name of the parameter delivering its content, where the
+		// imported API names the parts.
+		Map<String, String> partNames = new HashMap<>();
 		List<ParameterDefinition> newParams;
 		if (schema.isEmpty()) {
 			ParameterDefinition paramDef =
@@ -347,12 +357,16 @@ public class ImportOpenAPIClient extends ImportOpenAPIConfiguration {
 					defaultBodyParameter(schema, warnings, parameterNames, requestBody, completeAPI);
 				newParams = Collections.singletonList(paramDef);
 			} else if (parsedSchema instanceof ObjectSchema) {
-				newParams = ((ObjectSchema) parsedSchema).getProperties().stream().map(property -> {
+				Pattern paramNamePattern = Pattern.compile(ParameterDefinition.NAME_PATTERN);
+				newParams = new ArrayList<>();
+				for (ObjectSchemaProperty property : ((ObjectSchema) parsedSchema).getProperties()) {
 					Schema propSchema = property.getSchema();
 					String description = propSchema != null ? propSchema.getDescription() : null;
-					return createParameter(property.getName(), description, property.isRequired(), propSchema,
-						warnings);
-				}).collect(Collectors.toList());
+					String parameterName = newParameterName(parameterNames, paramNamePattern, property.getName());
+					partNames.put(parameterName, property.getName());
+					newParams.add(
+						createParameter(parameterName, description, property.isRequired(), propSchema, warnings));
+				}
 			} else {
 				warnings.add(I18NConstants.UNEXPECTED_SCHEMA_FOR_MULTIPART_BODY__METHOD.fill(newMethod.getName()));
 				return null;
@@ -363,12 +377,12 @@ public class ImportOpenAPIClient extends ImportOpenAPIConfiguration {
 		for (ParameterDefinition param : newParams) {
 			String parameterName = param.getName();
 			MultiPartContent part = TypedConfiguration.newConfigItem(MultiPartContent.class);
-			part.setName(parameterName);
+			part.setName(partNames.getOrDefault(parameterName, parameterName));
 			if (hasByteTypeWorkaround(param)) {
 				replaceByteTypeWorkaround(param);
-				part.setContent(newVariableBase64Encoded(parameterName));
+				setScript(part, MultiPartContent.CONTENT, variableBase64Encoded(parameterName));
 			} else {
-				part.setContent(newVariable(parameterName));
+				setScript(part, MultiPartContent.CONTENT, variable(parameterName));
 			}
 			bodyArgument.getParts().add(part);
 		}
@@ -377,19 +391,34 @@ public class ImportOpenAPIClient extends ImportOpenAPIConfiguration {
 		return bodyArgument;
 	}
 
-	private static Expr newVariable(String variableName) {
-		Expr.Var variable = TypedConfiguration.newConfigItem(Expr.Var.class);
-		variable.setName(variableName);
-		return variable;
+	/**
+	 * The script reading the variable with the given name.
+	 */
+	private static String variable(String variableName) {
+		return "$" + variableName;
 	}
 
-	private static Expr newVariableBase64Encoded(String variableName) {
-		return parseExpr("$" + variableName + ".base64Encode()");
+	/**
+	 * The script encoding the value of the variable with the given name.
+	 */
+	private static String variableBase64Encoded(String variableName) {
+		return variable(variableName) + ".base64Encode()";
 	}
 
-	private static Expr parseExpr(String expression) {
+	/**
+	 * Sets the given script as implementation of the function in the given property.
+	 *
+	 * @param config
+	 *        The configuration to update.
+	 * @param property
+	 *        The name of a property of the given configuration that is implemented by a function.
+	 * @param script
+	 *        The source code of the script.
+	 */
+	private static void setScript(ConfigurationItem config, String property, String script) {
+		PropertyDescriptor descriptor = config.descriptor().getProperty(property);
 		try {
-			return ExprFormat.INSTANCE.getValue(ImportOpenAPIClient.class.getSimpleName() + "#parseExpr", expression);
+			config.update(descriptor, ScriptImplementations.getProvider().parse(descriptor, script));
 		} catch (ConfigurationException ex) {
 			throw new ConfigurationError(ex);
 		}
@@ -407,9 +436,9 @@ public class ImportOpenAPIClient extends ImportOpenAPIConfiguration {
 		newMethod.getParameters().add(paramDef);
 		JSONRequestBody.Config<?> bodyArgument = newConfigForImplementation(JSONRequestBody.class);
 		if (encodeBase64) {
-			bodyArgument.setJson(newVariableBase64Encoded(paramDef.getName()));
+			setScript(bodyArgument, JSONRequestBody.Config.JSON, variableBase64Encoded(paramDef.getName()));
 		} else {
-			bodyArgument.setJson(newVariable(paramDef.getName()));
+			setScript(bodyArgument, JSONRequestBody.Config.JSON, variable(paramDef.getName()));
 		}
 		newMethod.getCallBuilders().add(bodyArgument);
 	}
@@ -442,6 +471,26 @@ public class ImportOpenAPIClient extends ImportOpenAPIConfiguration {
 		String description = requestBody.getDescription();
 		return createParameter(requestBodyParameterName(parameterNames), description, requestBody.isRequired(), schema,
 			warnings, completeAPI);
+	}
+
+	/**
+	 * Derives a valid name for a parameter that is not yet used and adds it to the given names.
+	 *
+	 * @param parameterNames
+	 *        The names of the parameters of the method created so far.
+	 * @param paramNamePattern
+	 *        Compiled Pattern fetched from {@link ParameterDefinition#NAME_PATTERN}.
+	 * @param requiredName
+	 *        The name the imported API uses.
+	 */
+	private String newParameterName(Set<String> parameterNames, Pattern paramNamePattern, String requiredName) {
+		String validName = toValidParamName(paramNamePattern, requiredName);
+		String parameterName = validName;
+		int index = 1;
+		while (!parameterNames.add(parameterName)) {
+			parameterName = validName + index++;
+		}
+		return parameterName;
 	}
 
 	/**
@@ -495,7 +544,7 @@ public class ImportOpenAPIClient extends ImportOpenAPIConfiguration {
 		} else {
 			ComputedValue.Config<?> result = newConfigForImplementation(ComputedValue.class);
 			result.getArguments().add(param);
-			result.setFunction(parseExpr("param -> $param.base64Encode()"));
+			setScript(result, ComputedValue.Config.FUNCTION, "param -> $param.base64Encode()");
 			return result;
 		}
 	}

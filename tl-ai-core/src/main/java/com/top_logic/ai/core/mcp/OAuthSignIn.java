@@ -314,8 +314,8 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 				discovered = server.discoverAuthorization();
 			} catch (IOException ex) {
 				if (issuer == null) {
-					Logger.info("Cannot ask MCP server '" + server.name() + "' which sign-in it expects: "
-						+ ex.getMessage(), OAuthSignIn.class);
+					Logger.warn("Cannot ask MCP server '" + server.name() + "' which sign-in it expects.",
+						ex, OAuthSignIn.class);
 					throw new I18NRuntimeException(
 						I18NConstants.ERROR_SIGN_IN_SERVER_UNREACHABLE__SERVER.fill(server.name()), ex);
 				}

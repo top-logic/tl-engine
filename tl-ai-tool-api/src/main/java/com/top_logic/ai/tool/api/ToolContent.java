@@ -12,14 +12,14 @@ import java.util.Objects;
  *
  * <p>
  * Deliberately smaller than the conversation-level content vocabulary of {@code tl-ai-core}: a tool
- * produces text, images and documents, never tool calls or thinking blocks. The request builders map
- * these to whatever the target provider accepts inside a tool result.
+ * produces text, images, documents and references to tools, never tool calls or thinking blocks. The
+ * request builders map these to whatever the target provider accepts inside a tool result.
  * </p>
  *
  * @see ToolResult#content()
  */
 public sealed interface ToolContent
-		permits ToolContent.Text, ToolContent.Image, ToolContent.Document {
+		permits ToolContent.Text, ToolContent.Image, ToolContent.Document, ToolContent.ToolReference {
 
 	/**
 	 * Text the model reads.
@@ -73,6 +73,29 @@ public sealed interface ToolContent
 			}
 			if (mediaType == null) {
 				mediaType = "application/pdf";
+			}
+		}
+	}
+
+	/**
+	 * Names a tool this result makes available to the model.
+	 *
+	 * <p>
+	 * A provider that holds back the definitions of tools until they are needed shows the model the
+	 * definition at this position; for every other provider the reference has no effect. The text of
+	 * the result must therefore name the tool as well.
+	 * </p>
+	 *
+	 * @param toolName
+	 *        The name of the tool, as the model calls it.
+	 */
+	record ToolReference(String toolName) implements ToolContent {
+
+		/** */
+		public ToolReference {
+			Objects.requireNonNull(toolName, "Tool name must not be null.");
+			if (toolName.isEmpty()) {
+				throw new IllegalArgumentException("Tool name must not be empty.");
 			}
 		}
 	}

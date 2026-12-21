@@ -53,8 +53,8 @@ public class TestShippedProviders extends TestCase {
 	/** The variable of the default model of the agents. */
 	private static final String DEFAULT_MODEL_VARIABLE = "tl_ai_default_model";
 
-	/** The variable that switches on loading the current model catalog. */
-	private static final String FETCH_CATALOG_VARIABLE = "tl_ai_fetch_model_catalog";
+	/** The variable for the way the provider anthropic offers the tools of skills. */
+	private static final String TOOL_LOADING_VARIABLE = "tl_anthropic_tool_loading";
 
 	/** The four providers, in this order, each referencing its secret by name. */
 	public void testTheProvidersAndTheirSecrets() throws ConfigurationException {
@@ -79,6 +79,32 @@ public class TestShippedProviders extends TestCase {
 			}
 			assertEquals(shipped.name(), shipped.models(), providers.get(shipped.name()).getModels());
 		}
+	}
+
+	/**
+	 * Without the variable of its PDF input, a provider has none configured, so its API decides.
+	 */
+	public void testThePdfInputIsNotSetWithoutItsVariable() throws ConfigurationException {
+		Map<String, LLMProviderConfig.Config> providers = providers();
+		for (Shipped shipped : SHIPPED) {
+			if (isSet(pdfInputVariable(shipped))) {
+				continue;
+			}
+			assertNull(shipped.name(), providers.get(shipped.name()).getPdfInput());
+		}
+	}
+
+	/** Without its variable, the way to offer the tools of skills is not set, so the model decides. */
+	public void testTheToolLoadingIsNotSetWithoutItsVariable() throws ConfigurationException {
+		if (isSet(TOOL_LOADING_VARIABLE)) {
+			return;
+		}
+		assertNull(((AnthropicProviderConfig.Config) providers().get("anthropic")).getToolLoading());
+	}
+
+	/** The variable of the PDF input of a shipped provider. */
+	private static String pdfInputVariable(Shipped shipped) {
+		return "tl_" + shipped.name() + "_pdf_input";
 	}
 
 	/** Every model a shipped provider exposes is one the bundled catalog lists as calling tools. */
@@ -109,17 +135,15 @@ public class TestShippedProviders extends TestCase {
 	}
 
 	/**
-	 * Without its variable, the shipped configuration does not load the current model catalog: no
-	 * request leaves the application for it.
+	 * The shipped configuration switches the model catalog on, and an update downloads it from
+	 * models.dev.
 	 */
-	public void testTheCatalogIsNotFetchedWithoutItsVariable() throws ConfigurationException {
-		if (isSet(FETCH_CATALOG_VARIABLE)) {
-			return;
-		}
+	public void testTheCatalogIsSwitchedOn() throws ConfigurationException {
 		LLMProviderService.Config<?> config = (LLMProviderService.Config<?>) ApplicationConfig.getInstance()
 			.getServiceConfiguration(LLMProviderService.class);
 		assertNotNull("The shipped configuration switches the catalog on.", config.getModelCatalog());
-		assertFalse(config.getModelCatalog().getFetchRemoteCatalog());
+		assertEquals(LLMProviderService.ModelCatalogConfig.DEFAULT_CATALOG_URL,
+			config.getModelCatalog().getCatalogUrl());
 	}
 
 	private static boolean isSet(String variable) {

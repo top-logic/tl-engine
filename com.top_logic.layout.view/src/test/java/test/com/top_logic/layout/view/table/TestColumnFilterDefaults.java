@@ -127,32 +127,80 @@ public class TestColumnFilterDefaults extends TestCase {
 	}
 
 	/**
-	 * Content - a rich text, a script, a text of several lines, a file - is filtered by its text
-	 * only, however few distinct values occur: two documents are hardly ever equal.
+	 * Content - a rich text, a script, a text of several lines, a file - is filtered by its text,
+	 * however few distinct values occur: two documents are hardly ever equal. Its list of values
+	 * holds only "no value", to find the empty cells.
 	 */
-	public void testContentFilteredByTextOnly() throws ConfigurationException {
-		TLModule wysiwyg = TLModelUtil.addModule(_module.getModel(), "tl.model.wysiwyg");
-		TLPrimitive html =
-			TLModelUtil.addDatatype(wysiwyg, wysiwyg, "Html", Kind.STRING, directMapping(StringBuilder.class));
-		assertKinds("Rich text, a listed content type", List.of(ColumnFilter.KIND_TEXT), html, false);
-		assertKinds("Several rich texts", List.of(ColumnFilter.KIND_TEXT), html, true);
+	public void testContentFilteredByTextAndNoValue() throws ConfigurationException {
+		List<String> textAndNoValue = List.of(ColumnFilter.KIND_TEXT, ColumnFilter.KIND_VALUES);
+		TLPrimitive html = html();
+		assertKinds("Rich text, a listed content type", textAndNoValue, html, false);
+		assertKinds("Several rich texts", textAndNoValue, html, true);
 
 		TLModule search = TLModelUtil.addModule(_module.getModel(), "tl.model.search");
 		TLPrimitive expr = TLModelUtil.addDatatype(search, search, "Expr", Kind.CUSTOM, directMapping(Object.class));
-		assertKinds("Script, a listed content type", List.of(ColumnFilter.KIND_TEXT), expr, false);
+		assertKinds("Script, a listed content type", textAndNoValue, expr, false);
 
 		TLPrimitive text = datatype("Text", Kind.STRING, directMapping(String.class));
 		text.setAnnotation(TypedConfiguration.newConfigItem(MultiLine.class));
-		assertKinds("Text of several lines, by the annotation of its type", List.of(ColumnFilter.KIND_TEXT), text,
-			false);
+		assertKinds("Text of several lines, by the annotation of its type", textAndNoValue, text, false);
 
 		TLProperty notes = TLModelUtil.addProperty(_rowType, "notes", _string);
 		notes.setAnnotation(TypedConfiguration.newConfigItem(MultiLine.class));
-		assertKindsOf("Text of several lines, by the annotation of its attribute", List.of(ColumnFilter.KIND_TEXT),
+		assertKindsOf("Text of several lines, by the annotation of its attribute", textAndNoValue,
 			ColumnType.of(notes));
 
 		TLPrimitive binary = datatype("Binary", Kind.BINARY, directMapping(Object.class));
-		assertKinds("File", List.of(ColumnFilter.KIND_TEXT), binary, false);
+		assertKinds("File", textAndNoValue, binary, false);
+
+		Column<Object, ?> column = column(html, false);
+		ListRowSource<Object> source = source(column, new StringBuilder("<p>a</p>"), null);
+		assertEquals("Only no value, no document.", List.of(Option.NO_VALUE),
+			valueOptions(column, source.matchCounts(VALUE, ColumnFilter.KIND_VALUES)));
+		TableView<Object> view = view(column, new StringBuilder("<p>a</p>"), null);
+		view.filter(VALUE, new ColumnFilterState(ColumnFilter.KIND_VALUES,
+			new OptionsFilterState(Set.of(Option.NO_VALUE)), false));
+		assertEquals(1, view.rowCount());
+
+		MatchCounts blank = source(column, new StringBuilder("<p>a</p>"), new StringBuilder(" \n"), null)
+			.matchCounts(VALUE, ColumnFilter.KIND_VALUES);
+		assertEquals("A document showing no text is no value.", 2, blank.count(Option.NO_VALUE));
+		TableView<Object> blankView = view(column, new StringBuilder("<p>a</p>"), new StringBuilder(" \n"), null);
+		blankView.filter(VALUE, new ColumnFilterState(ColumnFilter.KIND_VALUES,
+			new OptionsFilterState(Set.of(Option.NO_VALUE)), false));
+		assertEquals(2, blankView.rowCount());
+	}
+
+	/**
+	 * The list of values of every column that can be empty offers "no value" as its last option,
+	 * also while no cell is empty; a two-valued truth value has no list of values.
+	 */
+	public void testNoValueOfferedPerType() throws ConfigurationException {
+		assertNoValueOffered("Text", column(_string, false), "a");
+		assertNoValueOffered("Date", column(_date, false), date(2024, 1, 1, 0, 0));
+		assertNoValueOffered("Number", column(_integer, false), Long.valueOf(1));
+		assertNoValueOffered("Reference", column(_rowType, false), "row");
+		assertNoValueOffered("Rich text", column(html(), false), new StringBuilder("<p>a</p>"));
+		assertNoValueOffered("Enumeration", column(_level, false), _level.getClassifier("low"));
+		assertTrue("A truth value has no list of values.",
+			column(_boolean, false).filter(ColumnFilter.KIND_VALUES).isEmpty());
+	}
+
+	private static void assertNoValueOffered(String message, Column<Object, ?> column, Object value) {
+		MatchCounts counts = source(column, value).matchCounts(VALUE, ColumnFilter.KIND_VALUES);
+		List<Object> options = valueOptions(column, counts);
+		assertEquals(message, Option.NO_VALUE, options.get(options.size() - 1));
+		assertEquals(message, 0, counts.count(Option.NO_VALUE));
+	}
+
+	private static List<Object> valueOptions(Column<Object, ?> column, MatchCounts counts) {
+		OptionsColumnFilter<?> filter = (OptionsColumnFilter<?>) column.filter(ColumnFilter.KIND_VALUES).get();
+		return filter.options(counts, null).stream().map(Option::value).toList();
+	}
+
+	private TLPrimitive html() throws ConfigurationException {
+		TLModule wysiwyg = TLModelUtil.addModule(_module.getModel(), "tl.model.wysiwyg");
+		return TLModelUtil.addDatatype(wysiwyg, wysiwyg, "Html", Kind.STRING, directMapping(StringBuilder.class));
 	}
 
 	/**
@@ -262,15 +310,24 @@ public class TestColumnFilterDefaults extends TestCase {
 		assertEquals("The text kind matches the text of the cell.", 2, view.rowCount());
 	}
 
-	/** A column holding more distinct values than the maximum offers no list of values. */
+	/**
+	 * A column holding more distinct values than the maximum offers its list of values with a
+	 * search.
+	 */
 	public void testMaximumNumberOfValues() {
 		int max = ColumnProviderService.getInstance().getConfig().getMaxValueOptions();
-		assertEquals("Shipped maximum.", 50, max);
+		assertEquals("Shipped maximum.", 15, max);
 		Column<Object, ?> column = column(_string, false);
-		ColumnFilter<?> values = column.filter(ColumnFilter.KIND_VALUES).get();
+		OptionsColumnFilter<?> values = (OptionsColumnFilter<?>) column.filter(ColumnFilter.KIND_VALUES).get();
 
-		assertTrue(values.offered(source(column, texts(max)).matchCounts(VALUE, ColumnFilter.KIND_VALUES)));
-		assertFalse(values.offered(source(column, texts(max + 1)).matchCounts(VALUE, ColumnFilter.KIND_VALUES)));
+		MatchCounts atMaximum = source(column, texts(max)).matchCounts(VALUE, ColumnFilter.KIND_VALUES);
+		assertTrue(values.offered(atMaximum));
+		assertFalse(values.needsSearch(atMaximum));
+		MatchCounts beyond = source(column, texts(max + 1)).matchCounts(VALUE, ColumnFilter.KIND_VALUES);
+		assertTrue(values.offered(beyond));
+		assertTrue(values.needsSearch(beyond));
+		assertEquals("At most the maximum at a time, and no value.", max + 1,
+			values.options(beyond, null).size());
 	}
 
 	/** Points in time of the same day are one value; times of day are values of their own. */

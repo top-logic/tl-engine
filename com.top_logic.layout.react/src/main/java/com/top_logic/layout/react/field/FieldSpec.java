@@ -9,6 +9,7 @@ import java.text.DateFormat;
 import java.text.Format;
 import java.text.NumberFormat;
 import java.util.Comparator;
+import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.layout.LabelProvider;
@@ -16,6 +17,7 @@ import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
 import com.top_logic.layout.react.control.select.SelectDisplay;
+import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.ui.BooleanPresentation;
@@ -76,6 +78,8 @@ public final class FieldSpec {
 	private Orientation _selectOrientation = Orientation.VERTICAL;
 
 	private Comparator<?> _optionOrder;
+
+	private Comparator<?> _valueOrder;
 
 	private ReactDatePickerControl.Kind _dateKind = ReactDatePickerControl.Kind.DATE;
 
@@ -252,7 +256,8 @@ public final class FieldSpec {
 	 * <p>
 	 * Ignored by a field that
 	 * {@link com.top_logic.layout.react.control.form.ReactFormFieldControl#setSendValueOnBlur(boolean)
-	 * sends its value on blur}, which holds a typed value back entirely until the field is left.
+	 * sends its value on blur}, which holds a typed value back entirely until the field is left or
+	 * Enter is pressed.
 	 * The text, number and password inputs honour it.
 	 * </p>
 	 */
@@ -271,12 +276,12 @@ public final class FieldSpec {
 	}
 
 	/**
-	 * Whether a typed value is held back until the field is left.
+	 * Whether a typed value is held back until the field is left or Enter is pressed.
 	 *
 	 * <p>
 	 * For a field whose model rewrites what it is given - a text it trims, a rule it prints in its
 	 * canonical notation. Sending the value while the user types would bring back the rewritten
-	 * value and replace what is being typed, so the input sends its value when the field is left,
+	 * value and replace what is being typed, so the input sends its value when the edit is finished,
 	 * see {@link com.top_logic.layout.react.control.form.ReactFormFieldControl#setSendValueOnBlur(boolean)}.
 	 * The text, number and password inputs honour it.
 	 * </p>
@@ -514,6 +519,46 @@ public final class FieldSpec {
 	public FieldSpec setOptionOrder(Comparator<?> optionOrder) {
 		_optionOrder = optionOrder;
 		return this;
+	}
+
+	/**
+	 * The order the chosen values of a {@link #isMultiple() multi-valued} field are displayed in,
+	 * or {@code null} to display them in the {@link #getOptionOrder() order of the options}.
+	 *
+	 * <p>
+	 * Options offered as given have no order the values could be sorted by, so the order of the
+	 * values is stated separately, typically as {@link ValueOrder}. The values of an
+	 * {@link #isOrdered() ordered} field are displayed in the order the user gives them, whatever
+	 * is stated here. Only the display is sorted, the edited value keeps its order.
+	 * </p>
+	 */
+	public Comparator<?> getValueOrder() {
+		return _valueOrder;
+	}
+
+	/**
+	 * Sets the {@link #getValueOrder() order} the chosen values are displayed in.
+	 *
+	 * @return This specification for call chaining.
+	 */
+	public FieldSpec setValueOrder(Comparator<?> valueOrder) {
+		_valueOrder = valueOrder;
+		return this;
+	}
+
+	/**
+	 * The given values of this field in the order they are displayed in: the
+	 * {@link #getValueOrder() order of the values}, or as given where the field is
+	 * {@link #isOrdered() ordered} or states no such order.
+	 *
+	 * @param values
+	 *        The values, which are left as they are.
+	 * @return A new list of the values.
+	 *
+	 * @see ValueOrder#sorted(Collection, Comparator)
+	 */
+	public List<Object> inDisplayOrder(Collection<?> values) {
+		return ValueOrder.sorted(values, isOrdered() ? null : getValueOrder());
 	}
 
 	/**
@@ -819,11 +864,21 @@ public final class FieldSpec {
 	 * The object owning the edited value, {@code null} where it is not known.
 	 *
 	 * <p>
-	 * A value displayed apart from its object - in a table cell, or in the dialog a
-	 * {@link #isCompact() compact} field opens over a copy of the value - is held by a field model
-	 * that knows nothing of the object. A {@link ReactFieldControlProvider} whose control needs the
+	 * The same object wherever the value is shown: in a form field, in a table cell, and in the
+	 * dialog a {@link #isCompact() compact} field opens over a copy of the value, whose field model
+	 * knows nothing of the object. A {@link ReactFieldControlProvider} whose control needs the
 	 * surroundings of the value, the way an option function inside a configuration value looks at
-	 * the object it configures, reads the object here.
+	 * the object it configures, or the way a value computed for its object is computed, reads the
+	 * object here.
+	 * </p>
+	 *
+	 * <p>
+	 * The owner is the object when the control is created. A form field keeps its control when it
+	 * is bound to another object, and when its object changes: a control whose display depends on
+	 * the object learns about these through
+	 * {@link com.top_logic.layout.react.control.form.OwnerDependentDisplay}, never by holding on to
+	 * this object. A preview or an empty check computed from the description is computed for the
+	 * owner the description is given with at that call.
 	 * </p>
 	 */
 	public Object getOwner() {
@@ -892,6 +947,7 @@ public final class FieldSpec {
 		result._selectDisplay = _selectDisplay;
 		result._selectOrientation = _selectOrientation;
 		result._optionOrder = _optionOrder;
+		result._valueOrder = _valueOrder;
 		result._dateKind = _dateKind;
 		result._numberFormat = _numberFormat;
 		result._unit = _unit;

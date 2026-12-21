@@ -16,7 +16,6 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.listener.Registration;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.common.AvatarSize;
 import com.top_logic.layout.react.control.common.ReactAvatarControl;
@@ -129,6 +128,6 @@ public class AvatarElement implements UIElement {
 	}
 
 	private static String label(Object value) {
-		return value == null ? null : MetaLabelProvider.INSTANCE.getLabel(value);
+		return ValueLabel.label(value);
 	}
 }

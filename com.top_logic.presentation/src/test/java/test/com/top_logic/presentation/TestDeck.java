@@ -139,6 +139,7 @@ public class TestDeck extends AbstractSearchExpressionTest {
 			XSLFNotes notes = content.getNotes();
 			assertNotNull(notes);
 			assertEquals("Zeile 1\nZeile 2", notesText(notes));
+			assertNoFixedNotesFields(notes);
 			assertNull(title.getNotes());
 
 			XSLFAutoShape shape = (XSLFAutoShape) content.getShapes().stream()
@@ -302,6 +303,8 @@ public class TestDeck extends AbstractSearchExpressionTest {
 			assertEquals("Section Header", slides.get(2).getSlideLayout().getName());
 			assertEquals("Title and Content", slides.get(3).getSlideLayout().getName());
 			assertEquals("Ohne Vorlage", placeholderText(slides.get(3), "ftr", 11));
+			assertEquals("Titelfolie", notesText(slides.get(0).getNotes()));
+			assertNoFixedNotesFields(slides.get(0).getNotes());
 
 			// Content shapes stay on the slide and their texts are not cut.
 			for (int n = 0; n < slides.size(); n++) {
@@ -527,6 +530,24 @@ public class TestDeck extends AbstractSearchExpressionTest {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * POI copies the date and slide number placeholders of its default notes master onto a new
+	 * notes page as fixed text, which shows a wrong date and a "‹#›" instead of a number.
+	 */
+	private static void assertNoFixedNotesFields(XSLFNotes notes) {
+		for (XSLFTextShape shape : notes.getPlaceholders()) {
+			org.apache.poi.sl.usermodel.Placeholder type = shape.getTextType();
+			assertNotSame(org.apache.poi.sl.usermodel.Placeholder.DATETIME, type);
+			assertNotSame(org.apache.poi.sl.usermodel.Placeholder.SLIDE_NUMBER, type);
+		}
+		for (XSLFShape shape : notes.getShapes()) {
+			if (shape instanceof XSLFTextShape text) {
+				assertFalse(text.getText(), text.getText().contains("1.7.2013"));
+				assertFalse(text.getText(), text.getText().contains("‹#›"));
+			}
+		}
 	}
 
 	private static <T> T findShape(XSLFSlide slide, Class<T> type) {

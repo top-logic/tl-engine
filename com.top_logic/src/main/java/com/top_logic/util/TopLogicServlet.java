@@ -838,7 +838,12 @@ public class TopLogicServlet extends AbstractTopLogicServlet {
 			HttpSession testSession = request.getSession(true);
 			testSession.setAttribute(TEST_SESSION, true);
 
-			URLPathBuilder url = createRedirectURL(getEntryPage(request), request);
+			URLPathBuilder url = createRedirectURL(checkedEntryPage(request), request);
+			String startPage = request.getParameter(PARAM_START_PAGE);
+			if (startPage != null) {
+				// The target is evaluated when the request returns from the check.
+				url.appendParameter(PARAM_START_PAGE, startPage);
+			}
 			url.appendParameter(TopLogicServlet.SESSION_CHECK, "true");
 
 			response.sendRedirect(url.getURL());

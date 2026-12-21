@@ -107,6 +107,23 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_MEMORY_WRITE_DENIED;
 
 	/**
+	 * A document function was given something that is not a document an agent wrote.
+	 *
+	 * @en This is not a document of a conversation.
+	 * @de Das ist kein Dokument eines Gesprächs.
+	 */
+	public static ResKey ERROR_NOT_A_DOCUMENT;
+
+	/**
+	 * The acting account has no right to write the document (operation Write on the document in
+	 * the model-based security).
+	 *
+	 * @en You may not change this document.
+	 * @de Sie dürfen dieses Dokument nicht ändern.
+	 */
+	public static ResKey ERROR_DOCUMENT_WRITE_DENIED;
+
+	/**
 	 * A non-administrator asked to clear a model health mark.
 	 *
 	 * @en Only an administrator can reset the health of a model.
@@ -121,6 +138,23 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @de Die LLM-Anbieter laufen nicht, daher ist kein Modellzustand bekannt.
 	 */
 	public static ResKey ERROR_MODEL_HEALTH_UNAVAILABLE;
+
+	/**
+	 * A non-administrator asked to update or reset the model catalog.
+	 *
+	 * @en Only an administrator can update or reset the model catalog.
+	 * @de Nur eine Administratorin oder ein Administrator kann den Modellkatalog aktualisieren oder
+	 *     zurücksetzen.
+	 */
+	public static ResKey ERROR_MODEL_CATALOG_NOT_ADMIN;
+
+	/**
+	 * The model catalog was to be updated or reset while the LLM providers are not running.
+	 *
+	 * @en The LLM providers are not running, so their model catalog cannot be changed.
+	 * @de Die LLM-Anbieter laufen nicht, daher kann ihr Modellkatalog nicht geändert werden.
+	 */
+	public static ResKey ERROR_MODEL_CATALOG_UNAVAILABLE;
 
 	/**
 	 * Error when {@code aiResearch} is called without a question.

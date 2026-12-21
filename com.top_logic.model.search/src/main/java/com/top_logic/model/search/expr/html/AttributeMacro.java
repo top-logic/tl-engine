@@ -12,12 +12,18 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.Renderer;
 import com.top_logic.layout.basic.LabelRenderer;
 import com.top_logic.model.search.expr.EvalContext;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
 
 /**
  * {@link RenderExpression} creating an attribute of a {@link TagMacro}.
+ * 
+ * <p>
+ * If the value reads a value the user must not read ({@link ReadDenied}), the attribute value is
+ * the placeholder (nothing for a {@link #isCssAttribute() CSS attribute}).
+ * </p>
  * 
  * @see TagMacro#getAttributes()
  *
@@ -92,7 +98,13 @@ public class AttributeMacro extends RenderExpression {
 			throws IOException {
 		Renderer<Object> rendererBefore = definitions.setRenderer(LabelRenderer.INSTANCE);
 		try {
-			Object value = _value.eval(definitions);
+			Object value;
+			try {
+				value = _value.eval(definitions);
+			} catch (ReadDenied ex) {
+				writeReadDenied(out);
+				return;
+			}
 			writeValue(context, out, definitions.getRenderer(), value);
 		} finally {
 			definitions.setRenderer(rendererBefore);

@@ -27,6 +27,9 @@
 						<property name="approved"
 							type="tl.core:Boolean"
 						/>
+						<property name="estimate"
+							type="tl.core:String"
+						/>
 						<property name="rating"
 							type="tl.core:String"
 						/>
@@ -108,16 +111,76 @@
 								<free-entry create="text -> self -> new(`TestViewModelAccess:Category`, transient: true)..set(`TestViewModelAccess:Category#name`, $text)"/>
 							</annotations>
 						</reference>
+						<reference name="estimatedCategories"
+							multiple="true"
+							type="Category"
+						/>
 						<reference name="categories"
 							multiple="true"
 							type="Category"
 						/>
+						<reference name="explicitCategories"
+							multiple="true"
+							type="Category"
+						/>
+						<reference name="inheritedCategories"
+							multiple="true"
+							type="Category"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="categories"
+										storage-attribute="explicitCategories"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
 						<reference name="tasks"
 							composite="true"
 							multiple="true"
 							ordered="true"
 							type="Task"
 						/>
+						<reference name="openTasks"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Task"
+						/>
+						<reference name="closedTasks"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Task"
+						/>
+						<reference name="ownCategories"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Category"
+						/>
+						<reference name="viewedCategories"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Category"
+						>
+							<annotations>
+								<attribute-view view="test/attribute-view/viewed-categories.view.xml"/>
+							</annotations>
+						</reference>
+						<reference name="approvedSponsor"
+							type="Category"
+						>
+							<annotations>
+								<dynamic-visibility>
+									<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+										function="p -> if($p.get(`TestViewModelAccess:Project#approved`), &quot;default&quot;, &quot;hidden&quot;)"
+									/>
+								</dynamic-visibility>
+							</annotations>
+						</reference>
 						<reference name="mainTask"
 							type="Task"
 						/>
@@ -403,6 +466,20 @@
 						<reference name="reader"
 							type="tl.accounts:Person"
 						/>
+						<property name="valuation"
+							type="tl.core:String"
+						/>
+						<property name="valuationSummary"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[category -> $category.get(`TestViewModelAccess:Category#valuation`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
 						<reference name="notes"
 							composite="true"
 							multiple="true"
@@ -527,6 +604,11 @@
 					<generalizations>
 						<generalization type="tl.model:TLObject"/>
 					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
 				</class>
 
 				<class name="Remark">
@@ -592,6 +674,23 @@
 					</annotations>
 					<generalizations>
 						<generalization type="Named"/>
+					</generalizations>
+				</class>
+				<!-- A concrete type with a specialization, see TestCreateTypeChoice. -->
+				<class name="Memo">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+				</class>
+				<class name="SignedMemo">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Memo"/>
 					</generalizations>
 				</class>
 				<!-- A Named type with discover attributes, see TestDiscoverAttributesPolicy. -->

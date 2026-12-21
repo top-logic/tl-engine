@@ -72,7 +72,7 @@ public class AllAgentNamesGenerator extends ListGeneratorAdaptor {
 	}
 
 	/**
-	 * The given options, plus the names the edited attribute holds already.
+	 * The given options plus the names the edited attribute holds already, in alphabetical order.
 	 *
 	 * <p>
 	 * A value that is not an option is dropped when the form is saved. An editor who may not read a
@@ -90,6 +90,7 @@ public class AllAgentNamesGenerator extends ListGeneratorAdaptor {
 				}
 			}
 		}
+		options.sort(String.CASE_INSENSITIVE_ORDER);
 		return options;
 	}
 }

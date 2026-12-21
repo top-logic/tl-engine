@@ -6,11 +6,12 @@ import { wrapRoot } from './root-wrapper';
 import { installTouchDrag } from './touch-drag';
 import { connect, subscribe, unsubscribe } from './sse-client';
 import { getApiBase, setMountContext } from './page-context';
-import { createScope, registerScope, addBinding, pageScope, isCompositionKey, type GestureHandler, type KeyboardScope } from './keyboard-dispatcher';
+import { createScope, registerScope, addBinding, pageScope, isCompositionKey, type BindingDescription, type GestureHandler, type KeyboardScope } from './keyboard-dispatcher';
+import { useI18N } from './i18n';
 import { pushTrap, firstFocusable } from './focus-trap';
 import { FOCUS_STATE, useFocusRequest } from './focus-request';
 import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, parseResponse, registerPendingFlush, unregisterPendingFlush } from './command-channel';
-import type { CommandOptions, CommandResponse } from './command-channel';
+import type { CommandArguments, CommandOptions, CommandResponse } from './command-channel';
 import type { ChildControlJson } from '../state/control-state';
 
 /**
@@ -583,7 +584,7 @@ export function useTLState<T extends object = Record<string, unknown>>(): T {
  */
 export function useTLCommand(): (
   command: string,
-  args?: Record<string, unknown>,
+  args?: CommandArguments,
   options?: CommandOptions,
 ) => Promise<CommandResponse | undefined> {
   const ctx = useContext(TLControlContext);
@@ -594,7 +595,7 @@ export function useTLCommand(): (
   const windowName = ctx.windowName;
 
   return useCallback(
-    (command: string, args?: Record<string, unknown>, options?: CommandOptions) => {
+    (command: string, args?: CommandArguments, options?: CommandOptions) => {
       return enqueueCommand(getApiBase() + 'react-api/command', {
         controlId,
         command,
@@ -765,8 +766,8 @@ export interface TLFieldValueOptions {
 
   /**
    * When `true`, no typed value is sent while the user is still in the field: `setValue` only
-   * updates the local store, and the pending value is sent by `flush` (on blur), before any action
-   * command (see {@link enqueueCommand}), or on unmount. Overrides
+   * updates the local store, and the pending value is sent by `flush` (on blur, on Enter), before
+   * any action command (see {@link enqueueCommand}), or on unmount. Overrides
    * {@link TLFieldValueOptions.debounceMs}.
    *
    * For a field whose server-side model rewrites the text it is given - a value parsed and
@@ -778,6 +779,25 @@ export interface TLFieldValueOptions {
    * from under the cursor.
    */
   sendOnBlur?: boolean;
+
+  /** Called when the input is dropped by {@link revertPendingInput}, whether a value was pending or not. */
+  onRevert?: () => void;
+}
+
+/** Whether the given values of a field are the same to the user: an empty text is no value. */
+function sameInput(a: unknown, b: unknown): boolean {
+  return (a ?? '') === (b ?? '');
+}
+
+/** How a mounted field drops its input, by the ID of its control. */
+const _pendingInputReverts = new Map<string, () => void>();
+
+/**
+ * Drops the value the field of the given control holds back instead of sending it: the field shows
+ * the value the server holds. Does nothing for a field holding back none.
+ */
+export function revertPendingInput(controlId: string): void {
+  _pendingInputReverts.get(controlId)?.();
 }
 
 /**
@@ -788,9 +808,13 @@ export interface TLFieldValueOptions {
  * server `valueChanged` is debounced and `flush` sends any pending value at once (call it on
  * blur).</p>
  *
- * <p>`revert` drops a pending value instead of sending it: the local store gets back the value it
- * held before the first change that is still pending - the value the server holds - and `revert`
- * returns it. Without a pending value it returns the current value and changes nothing.</p>
+ * <p>`revert` drops a pending value instead of sending it: the local store gets back the value the
+ * server holds - the one sent last, also while the value was pending - and `revert` returns it. Without a pending value it returns the current value and changes nothing.</p>
+ *
+ * <p>A value the server sends while another one is pending - the answer to the edit before, for
+ * instance - does not replace what the user is typing: the pending value stays shown, and is sent.
+ * Only a held back value the user has changed back to the one the edit started with is dropped in
+ * favor of the value sent by the server.</p>
  */
 export function useTLFieldValue(
   options?: TLFieldValueOptions
@@ -803,7 +827,10 @@ export function useTLFieldValue(
   const debounceMs = sendOnBlur ? 0 : (options?.debounceMs ?? 0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRef = useRef<{ value: unknown } | null>(null);
-  // The value of the store before the first change still pending, restored by revert.
+  // The value of the store before the first change still pending.
+  const editedRef = useRef<unknown>(undefined);
+  // The value of the server while a change is pending, restored by revert: the edited one, until the
+  // server sends another.
   const baseRef = useRef<unknown>(undefined);
 
   // Identity-stable flush wrapper, registered on the command channel while a debounced value is
@@ -817,6 +844,17 @@ export function useTLFieldValue(
     [sendCommand]
   );
 
+  // Notes a value the server has sent since the last change, which the store holds in place of the
+  // pending one.
+  const followServer = useCallback((): void => {
+    if (pendingRef.current !== null && ctx !== null) {
+      const current = ctx.store.getSnapshot().value;
+      if (current !== pendingRef.current.value) {
+        baseRef.current = current;
+      }
+    }
+  }, [ctx]);
+
   const flush = useCallback((): Promise<void> => {
     if (stableFlushRef.current !== null) {
       unregisterPendingFlush(stableFlushRef.current);
@@ -827,11 +865,21 @@ export function useTLFieldValue(
     }
     const pending = pendingRef.current;
     if (pending !== null) {
+      followServer();
       pendingRef.current = null;
+      if (sendOnBlur && sameInput(pending.value, editedRef.current) && !sameInput(baseRef.current, editedRef.current)) {
+        // The user has changed nothing in the end, the server has: its value must not be overwritten.
+        ctx?.store.applyPatch({ value: baseRef.current });
+        return Promise.resolve();
+      }
+      if (ctx !== null && ctx.store.getSnapshot().value !== pending.value) {
+        // The server has sent another value meanwhile: the one sent now stays shown.
+        ctx.store.applyPatch({ value: pending.value });
+      }
       return send(pending.value);
     }
     return Promise.resolve();
-  }, [send]);
+  }, [send, ctx, sendOnBlur, followServer]);
 
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -841,8 +889,11 @@ export function useTLFieldValue(
 
   const setValue = useCallback(
     (newValue: unknown) => {
-      if (pendingRef.current === null && (sendOnBlur || debounceMs > 0)) {
-        baseRef.current = ctx?.store.getSnapshot().value;
+      if (pendingRef.current !== null) {
+        followServer();
+      } else if (sendOnBlur || debounceMs > 0) {
+        editedRef.current = ctx?.store.getSnapshot().value;
+        baseRef.current = editedRef.current;
       }
       // Optimistically update the local store so the controlled input reflects the new value
       // immediately, without waiting for a server round-trip.
@@ -866,8 +917,11 @@ export function useTLFieldValue(
         send(newValue);
       }
     },
-    [send, ctx, debounceMs, sendOnBlur]
+    [send, ctx, debounceMs, sendOnBlur, followServer]
   );
+
+  const onRevertRef = useRef(options?.onRevert);
+  onRevertRef.current = options?.onRevert;
 
   const revert = useCallback((): unknown => {
     if (pendingRef.current === null) {
@@ -880,16 +934,35 @@ export function useTLFieldValue(
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    followServer();
     pendingRef.current = null;
-    const base = baseRef.current;
-    ctx?.store.applyPatch({ value: base });
-    return base;
-  }, [ctx]);
+    ctx?.store.applyPatch({ value: baseRef.current });
+    return baseRef.current;
+  }, [ctx, followServer]);
+
+  const fieldId = ctx?.controlId;
+  useEffect(() => {
+    if (fieldId === undefined) {
+      return undefined;
+    }
+    const drop = (): void => {
+      revert();
+      onRevertRef.current?.();
+    };
+    _pendingInputReverts.set(fieldId, drop);
+    return () => {
+      if (_pendingInputReverts.get(fieldId) === drop) {
+        _pendingInputReverts.delete(fieldId);
+      }
+    };
+  }, [fieldId, revert]);
 
   // Flush a pending value if the field is unmounted mid-edit (e.g. a dialog closes before blur).
   useEffect(() => () => { void flushRef.current(); }, []);
 
-  return [state.value, setValue, flush, revert];
+  // A field that is not edited any longer shows the value of the server.
+  const pending = state.editable === false ? null : pendingRef.current;
+  return [pending !== null ? pending.value : state.value, setValue, flush, revert];
 }
 
 /**
@@ -907,13 +980,10 @@ export interface TLTypingFieldOptions {
   normalize?: (text: string) => string;
 
   /**
-   * Whether plain Enter in a single-line input finishes the edit - sends a value held back, and
-   * the {@link CMD_COMMIT} command as `state.commitEdits` says - even where the state asks for
-   * nothing on Enter. For a field whose value held back until it is left must also be sent from
-   * the keyboard. Default `false`: {@link TLTypingField.onKeyDown} exists only while the state asks
-   * for something on Enter.
+   * Called when the input is dropped by {@link revertPendingInput}, e.g. by Escape on a rejected
+   * one. For a field that keeps text of its own beyond the value and must drop it as well.
    */
-  finishOnEnter?: boolean;
+  onRevert?: () => void;
 }
 
 /**
@@ -939,7 +1009,7 @@ export interface TLTypingField {
   /**
    * Drops a value held back instead of sending it and ends the edit without a commit: the field
    * shows the value the server holds again. Returns that text, `''` for no value - for an input
-   * that keeps text of its own beyond the value (the segments of a native date input) and must be
+   * that keeps text of its own beyond the value (the segments of a date input) and must be
    * reset to it.
    */
   revert: () => string;
@@ -959,13 +1029,13 @@ export interface TLTypingField {
  *
  * <p>The text typed is shown at once. It is sent as {@link CMD_VALUE_CHANGED} after
  * `state.debounceMs` (default {@link VALUE_DEBOUNCE_MS}), or - with `state.sendValueOnBlur` - only
- * when the field is left; leaving the field always sends a value still held back.</p>
+ * when the edit is finished: when the field is left, or with plain Enter in a single-line input.
+ * Leaving the field always sends a value still held back.</p>
  *
  * <p>With `state.commitEdits` each finished edit sends {@link CMD_COMMIT} once: leaving the field
  * after a change, or plain Enter in a single-line input after a change. A field left right after
  * such an Enter, without typing in between, sends no second commit; Enter or leaving the field
- * without a change sends none. With the option {@link TLTypingFieldOptions.finishOnEnter} plain
- * Enter sends a value held back even without `state.commitEdits`.</p>
+ * without a change sends none.</p>
  *
  * <p>{@link TLTypingField.revert} drops a value held back, for a field whose input is left
  * holding something that is no value.</p>
@@ -989,17 +1059,22 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
     submitOnEnter?: boolean;
   }>();
   const sendCommand = useTLCommand();
+  const dirtyRef = useRef(false);
+  const sendOnBlur = state.sendValueOnBlur === true;
+  const onRevert = options?.onRevert;
   const [value, setValue, flush, revertValue] = useTLFieldValue({
     debounceMs: state.debounceMs ?? VALUE_DEBOUNCE_MS,
-    sendOnBlur: state.sendValueOnBlur === true,
+    sendOnBlur,
+    onRevert: () => {
+      dirtyRef.current = false;
+      onRevert?.();
+    },
   });
   // Not `??`: a `null` given is the value asked for.
   const emptyValue = options?.emptyValue === null ? null : '';
   const normalize = options?.normalize;
   const commitEdits = state.commitEdits === true;
   const submitOnEnter = state.submitOnEnter === true;
-  const finishOnEnter = options?.finishOnEnter === true;
-  const dirtyRef = useRef(false);
 
   const text = value == null ? '' : String(value);
 
@@ -1068,7 +1143,7 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
     commit: commitEdit,
     revert,
     onBlur,
-    onKeyDown: commitEdits || submitOnEnter || finishOnEnter ? handleKeyDown : undefined,
+    onKeyDown: commitEdits || submitOnEnter || sendOnBlur ? handleKeyDown : undefined,
   };
 }
 
@@ -1098,14 +1173,19 @@ const KeyboardScopeContext = createContext<KeyboardScope | null>(null);
  * @param modal
  *        When true, the scope traps all gestures: keys it does not bind do not fall through to
  *        scopes below (the page behind a dialog). Defaults to false.
+ * @param label
+ *        The name of the area of the scope (the title of a window, "Table"), which heads its keys in
+ *        the overview of the keyboard shortcuts; absent: none.
  */
-const KeyboardScopeProvider: React.FC<{ active?: () => boolean; modal?: boolean; children?: React.ReactNode }> =
-  ({ active, modal, children }) => {
-    // Keep the latest predicate without recreating the scope on every render.
+const KeyboardScopeProvider: React.FC<{ active?: () => boolean; modal?: boolean; label?: string; children?: React.ReactNode }> =
+  ({ active, modal, label, children }) => {
+    // Keep the latest predicate and label without recreating the scope on every render.
     const activeRef = React.useRef(active);
     activeRef.current = active;
+    const labelRef = React.useRef(label);
+    labelRef.current = label;
     const scope = React.useMemo(
-      () => createScope(() => (activeRef.current ? activeRef.current() : true), modal === true),
+      () => createScope(() => (activeRef.current ? activeRef.current() : true), modal === true, () => labelRef.current),
       []
     );
     React.useEffect(() => registerScope(scope), [scope]);
@@ -1118,21 +1198,30 @@ const KeyboardScopeProvider: React.FC<{ active?: () => boolean; modal?: boolean;
  * encloses (a page toolbar's button, a form on a page).
  *
  * <p>The handler runs when the gesture is pressed and this scope is the innermost
- * active scope binding it. Returning {@code false} from the handler declines, letting
- * the dispatcher continue to outer scopes (e.g. a disabled button declining Enter).
- * When several bindings in one scope share a gesture, the most recently mounted wins
- * (so a dialog's explicit Cancel action overrides the window's built-in Escape).</p>
+ * active scope binding it. When several bindings in one scope share a gesture, the most
+ * recently mounted is asked first (so a dialog's explicit Cancel action overrides the
+ * window's built-in Escape). Returning {@code false} from the handler declines, letting
+ * the dispatcher ask the binding mounted before it in the same scope, and after all of
+ * them the outer scopes (e.g. a disabled button declining Enter).</p>
  *
  * @param gesture
  *        A gesture spec ("ENTER", "ESCAPE", "Ctrl+S", "Shift+ArrowDown") or array
  *        thereof; {@code null}/empty disables the binding.
  * @param handler
  *        Invoked on the gesture. Need not be stable; the latest closure is always used.
+ * @param describe
+ *        The name of what the binding does, listed in the overview of the keyboard shortcuts; it
+ *        answers nothing while the binding is not in force (see {@link BindingDescription}). Need not
+ *        be stable; the latest closure is always used. Absent: the binding is not listed.
  */
-function useKeyboardBinding(gesture: string | string[] | null | undefined, handler: GestureHandler): void {
+function useKeyboardBinding(gesture: string | string[] | null | undefined, handler: GestureHandler,
+    describe?: BindingDescription): void {
   const scope = useContext(KeyboardScopeContext) ?? pageScope();
   const handlerRef = React.useRef(handler);
   handlerRef.current = handler;
+  const describeRef = React.useRef(describe);
+  describeRef.current = describe;
+  const described = describe !== undefined;
   const gestures = gesture == null ? [] : (Array.isArray(gesture) ? gesture : [gesture]);
   const key = gestures.join('|');
   React.useEffect(() => {
@@ -1140,10 +1229,11 @@ function useKeyboardBinding(gesture: string | string[] | null | undefined, handl
       return;
     }
     const stable: GestureHandler = () => handlerRef.current();
-    const removers = gestures.map(g => addBinding(scope, g, stable));
+    const stableDescribe: BindingDescription | undefined = described ? () => describeRef.current?.() : undefined;
+    const removers = gestures.map(g => addBinding(scope, g, stable, stableDescribe));
     return () => removers.forEach(r => r());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, key]);
+  }, [scope, key, described]);
 }
 
 /**
@@ -1170,6 +1260,12 @@ function useStandaloneKeyboardScope(active: boolean, bindings: Record<string, Ge
   }, [active]);
 }
 
+/** The name of Escape closing a dialog or window, in the overview of the keyboard shortcuts. */
+const KEY_DIALOG_CLOSE = 'js.dialog.close';
+
+/** The translations {@link EscapeToClose} uses. */
+const ESCAPE_TO_CLOSE_I18N = { [KEY_DIALOG_CLOSE]: 'Close' };
+
 /**
  * Binds Escape to {@code onClose} in the enclosing keyboard scope.
  *
@@ -1177,12 +1273,15 @@ function useStandaloneKeyboardScope(active: boolean, bindings: Record<string, Ge
  * {@link KeyboardScopeProvider} and renders this as the provider's first child, so the binding lands
  * in that scope - a hook called by the same component would bind into the scope around it. Being the
  * first child, it is overridden by an explicit action bound to Escape that mounts later.</p>
+ *
+ * <p>The overview of the keyboard shortcuts lists the key as "Close".</p>
  */
 const EscapeToClose: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const i18n = useI18N(ESCAPE_TO_CLOSE_I18N);
   useKeyboardBinding('ESCAPE', () => {
     onClose();
     return true;
-  });
+  }, () => i18n[KEY_DIALOG_CLOSE]);
   return null;
 };
 

@@ -35,7 +35,7 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * Tests that {@link ReadFilter} masks each object link of a formatted text that leads to an object
- * the principal may not read: the model reads neither its label nor its identity.
+ * the principal may not discover: the model reads neither its label nor its identity.
  */
 public class TestReadFilterFormattedText extends BasicTestCase {
 
@@ -45,7 +45,11 @@ public class TestReadFilterFormattedText extends BasicTestCase {
 
 	private static final String HIDDEN_LABEL = "hiddenBook";
 
+	private static final String DISCOVERED_LABEL = "discoveredBook";
+
 	private TLObject _shown;
+
+	private TLObject _discovered;
 
 	private TLObject _hidden;
 
@@ -54,6 +58,7 @@ public class TestReadFilterFormattedText extends BasicTestCase {
 		super.setUp();
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			_shown = newObject(BOOK);
+			_discovered = newObject(BOOK);
 			_hidden = newObject(BOOK);
 			tx.commit();
 		}
@@ -63,19 +68,21 @@ public class TestReadFilterFormattedText extends BasicTestCase {
 	protected void tearDown() throws Exception {
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			_shown.tDelete();
+			_discovered.tDelete();
 			_hidden.tDelete();
 			tx.commit();
 		}
 		_shown = null;
+		_discovered = null;
 		_hidden = null;
 		super.tearDown();
 	}
 
 	/**
-	 * A link to an object the principal may not read reaches the model as the placeholder of a
-	 * masked element, a link to a readable object as it is stored.
+	 * A link to an object the principal may not discover reaches the model as the placeholder of a
+	 * masked element, a link to a discoverable object as it is stored.
 	 */
-	public void testLinkToUnreadableObjectIsMasked() {
+	public void testLinkToUndiscoverableObjectIsMasked() {
 		ReadFilter filter = filter();
 
 		String source = ((StructuredText) filter.visible(mixedText())).getSourceCode();
@@ -87,6 +94,25 @@ public class TestReadFilterFormattedText extends BasicTestCase {
 		String json = ReadFilter.json(filter.disclose(mixedText()));
 		assertTrue(json, json.contains(SHOWN_LABEL));
 		assertFalse(json, json.contains(HIDDEN_LABEL));
+	}
+
+	/**
+	 * Of links to a readable, a discoverable and an undiscoverable object, only the last is masked:
+	 * an object the principal may discover shows its label and identity also without the read right.
+	 */
+	public void testOnlyLinkToUndiscoverableObjectIsMasked() {
+		StructuredText text = new StructuredText("<p>See " + link(_shown, SHOWN_LABEL) + ", "
+			+ link(_discovered, DISCOVERED_LABEL) + " and " + link(_hidden, HIDDEN_LABEL) + ".</p>");
+
+		String source = ((StructuredText) filter().visible(text)).getSourceCode();
+
+		assertTrue(source, source.contains(idArgument(_shown)));
+		assertTrue(source, source.contains(SHOWN_LABEL));
+		assertTrue(source, source.contains(idArgument(_discovered)));
+		assertTrue(source, source.contains(DISCOVERED_LABEL));
+		assertTrue(source, source.contains(MaskedValues.placeholder()));
+		assertFalse(source, source.contains(HIDDEN_LABEL));
+		assertFalse(source, source.contains(idArgument(_hidden)));
 	}
 
 	/**
@@ -117,7 +143,7 @@ public class TestReadFilterFormattedText extends BasicTestCase {
 	}
 
 	private ReadFilter filter() {
-		return ReadFilter.forSecurity(new ReadsOnly(_shown));
+		return ReadFilter.forSecurity(new ReadsOnly(_shown, _discovered));
 	}
 
 	private StructuredText mixedText() {
@@ -143,15 +169,23 @@ public class TestReadFilterFormattedText extends BasicTestCase {
 	}
 
 	/**
-	 * Reads the given object only and grants nothing else: what is under test is what the filter
-	 * does with a formatted text, not the engine's role evaluation.
+	 * Reads the given object only, discovers one more and grants nothing else: what is under test is
+	 * what the filter does with a formatted text, not the engine's role evaluation.
 	 */
 	private static final class ReadsOnly implements ModelSecurity {
 
 		private final TLObject _readable;
 
-		ReadsOnly(TLObject readable) {
+		private final TLObject _discoverable;
+
+		ReadsOnly(TLObject readable, TLObject discoverable) {
 			_readable = readable;
+			_discoverable = discoverable;
+		}
+
+		@Override
+		public boolean canDiscover(TLObject obj) {
+			return canRead(obj) || obj == _discoverable;
 		}
 
 		@Override

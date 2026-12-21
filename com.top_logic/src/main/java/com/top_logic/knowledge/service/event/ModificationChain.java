@@ -14,6 +14,12 @@ import com.top_logic.dob.DataObjectException;
 /**
  * Chain of multiple {@link Modification}s.
  * 
+ * <p>
+ * {@link #andThen(Modification)} does not change this chain but creates a new one, like for all
+ * other {@link Modification}s. A chain is built up with {@link #addModification(Modification)}
+ * before it is handed out.
+ * </p>
+ * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 public class ModificationChain implements Modification {
@@ -36,20 +42,30 @@ public class ModificationChain implements Modification {
 
 	/**
 	 * Adds the given {@link Modification} to the modifications to execute.
+	 * 
+	 * <p>
+	 * The modifications of a given {@link ModificationChain} are added one by one, so that the
+	 * chain stays flat.
+	 * </p>
 	 */
 	public void addModification(Modification modification) {
-		_modifications.add(modification);
+		if (modification instanceof ModificationChain chain) {
+			_modifications.addAll(chain._modifications);
+		} else {
+			_modifications.add(Objects.requireNonNull(modification));
+		}
 	}
 
 	@Override
 	public Modification andThen(Modification after) {
-		if (after instanceof ModificationChain chain) {
-			_modifications.addAll(chain._modifications);
-		} else {
-			Objects.requireNonNull(after);
-			_modifications.add(after);
+		Objects.requireNonNull(after);
+		if (after == NONE) {
+			return this;
 		}
-		return this;
+		ModificationChain result = new ModificationChain();
+		result._modifications.addAll(_modifications);
+		result.addModification(after);
+		return result;
 	}
 
 }

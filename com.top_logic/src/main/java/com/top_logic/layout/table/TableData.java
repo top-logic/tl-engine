@@ -15,6 +15,7 @@ import com.top_logic.basic.listener.PropertyObservable;
 import com.top_logic.layout.ResourceView;
 import com.top_logic.layout.basic.check.CheckScoped;
 import com.top_logic.layout.basic.contextmenu.ContextMenuProvider;
+import com.top_logic.layout.basic.contextmenu.ElementContextMenuOwner;
 import com.top_logic.layout.scripting.recorder.ref.NamedModel;
 import com.top_logic.layout.table.DefaultTableData.NoTableDataOwner;
 import com.top_logic.layout.table.control.SelectionVetoListener;
@@ -25,14 +26,14 @@ import com.top_logic.layout.table.model.TableConfig;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.toolbar.ToolBarOwner;
 import com.top_logic.mig.html.SelectionModel;
-import com.top_logic.mig.html.SelectionModelOwner;
 
 /**
  * Implementations of {@link TableData} serve as model for {@link TableControl}s.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public interface TableData extends ToolBarOwner, CheckScoped, NamedModel, TypedAnnotatable, SelectionModelOwner {
+public interface TableData extends ToolBarOwner, CheckScoped, NamedModel, TypedAnnotatable,
+		ElementContextMenuOwner {
 
 	/**
 	 * {@link EventType}, for observing {@link TableData#getViewModel()} changes.
@@ -128,7 +129,13 @@ public interface TableData extends ToolBarOwner, CheckScoped, NamedModel, TypedA
 	/**
 	 * The {@link ContextMenuProvider} used for table rows.
 	 */
+	@Override
 	ContextMenuProvider getContextMenu();
+
+	@Override
+	default boolean containsElement(Object element) {
+		return getTableModel().getAllRows().contains(element);
+	}
 
 	/**
 	 * Adds a {@link SelectionVetoListener} to this {@link TableData}.

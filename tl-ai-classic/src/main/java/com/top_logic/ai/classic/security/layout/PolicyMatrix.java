@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
+import com.top_logic.ai.core.security.report.SecurityRoleKind;
 import com.top_logic.ai.core.security.EffectiveToolAccess;
 import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BackgroundChoice;

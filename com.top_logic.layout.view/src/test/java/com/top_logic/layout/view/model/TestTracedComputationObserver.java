@@ -101,6 +101,23 @@ public class TestTracedComputationObserver extends AbstractDBKnowledgeBaseTest {
 	}
 
 	/**
+	 * Tests that a change of an object read before its creation is delivered runs the computation,
+	 * although only the creation is reported; the delivery of the creation alone runs nothing.
+	 */
+	public void testChangeOfJustCreatedObject() throws Exception {
+		BObj unchanged = createUndelivered("unchanged");
+		TracedComputationObserver<Object> observer = observer(readA1(unchanged));
+		observer.attach(_scope);
+		_scope.synthesizeModelEvents();
+		assertEquals("Nothing changed since the object was read.", List.of("unchanged"), _results);
+
+		BObj b1 = createUndelivered("b1");
+		observer.setComputation(counted(readA1(b1)));
+		setA1(b1, "b1 updated");
+		assertEquals(List.of("unchanged", "b1", "b1 updated"), _results);
+	}
+
+	/**
 	 * Tests that committing an attribute the computation did not read, of an object it read, runs
 	 * nothing.
 	 */
@@ -251,13 +268,17 @@ public class TestTracedComputationObserver extends AbstractDBKnowledgeBaseTest {
 	}
 
 	private BObj create(String name) throws Exception {
-		BObj result;
-		try (Transaction tx = begin()) {
-			result = BObj.newBObj(name);
-			tx.commit();
-		}
+		BObj result = createUndelivered(name);
 		_scope.synthesizeModelEvents();
 		return result;
+	}
+
+	private BObj createUndelivered(String name) throws Exception {
+		try (Transaction tx = begin()) {
+			BObj result = BObj.newBObj(name);
+			tx.commit();
+			return result;
+		}
 	}
 
 	private void setA1(BObj object, String value) throws Exception {

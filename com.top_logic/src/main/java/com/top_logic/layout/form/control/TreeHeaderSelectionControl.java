@@ -52,7 +52,7 @@ public class TreeHeaderSelectionControl extends TableHeaderSelectionControl {
 		if (treeModel.isRootVisible()) {
 			doSelectAll = rootState == NodeSelectionState.NONE;
 		} else {
-			doSelectAll = rootState.descendants() != DescendantState.NONE;
+			doSelectAll = rootState.descendants() == DescendantState.NONE;
 		}
 
 		Object update = selectionModel.startBulkUpdate();

@@ -5,14 +5,17 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.ViewChannel;
+import java.util.function.Supplier;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.InstantiationContext;
 import java.util.List;
 
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * The compiled {@link VisibilityCondition} of a UI unit.
@@ -25,24 +28,26 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  */
 public final class UnitVisibility {
 
-	private final QueryExecutor _expr;
+	private final InputFunction _expr;
 
 	private final List<InputRef> _inputs;
 
-	private UnitVisibility(VisibilityCondition config) {
-		_expr = InputScript.compile(config, VisibilityCondition.EXPR);
+	private UnitVisibility(InstantiationContext context, VisibilityCondition config) {
+		_expr = context.getInstance(config.getExpr());
 		_inputs = config.getInputs();
 	}
 
 	/**
 	 * Creates the {@link UnitVisibility} of the given configuration.
 	 *
+	 * @param context
+	 *        The context creating the configured predicate.
 	 * @param config
 	 *        The visibility condition of a unit, {@code null} for a unit without one.
 	 * @return {@code null} for a unit without visibility condition.
 	 */
-	public static UnitVisibility create(VisibilityCondition config) {
-		return config == null ? null : new UnitVisibility(config);
+	public static UnitVisibility create(InstantiationContext context, VisibilityCondition config) {
+		return config == null ? null : new UnitVisibility(context, config);
 	}
 
 	/**
@@ -50,10 +55,15 @@ public final class UnitVisibility {
 	 *
 	 * @param context
 	 *        The context the input channels are resolved in.
-	 * @see ChannelCondition#of(QueryExecutor, List, Object...)
+	 * @see ChannelCondition#of(Supplier, List)
 	 */
 	public ChannelCondition bind(ViewContext context) {
-		return ChannelCondition.of(_expr, ChannelInputs.resolve(context, _inputs));
+		if (_expr == null) {
+			return ChannelCondition.ALWAYS;
+		}
+		List<ViewChannel> channels = ChannelInputs.resolve(context, _inputs);
+		InputValues values = ChannelInputs.values(_inputs, channels);
+		return ChannelCondition.of(() -> _expr.compute(values), channels);
 	}
 
 	/**

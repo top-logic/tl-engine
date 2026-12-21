@@ -19,7 +19,6 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.IDBuilder;
 import com.top_logic.basic.listener.EventType.Bubble;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.basic.util.Utils;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
@@ -44,6 +43,7 @@ import com.top_logic.layout.form.tag.Icons;
 import com.top_logic.layout.provider.LabelResourceProvider;
 import com.top_logic.mig.html.HTMLUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.util.css.CssUtil;
 
 /**
  * Control for a dropdown view of a {@link FormField} model.
@@ -53,6 +53,12 @@ import com.top_logic.tool.boundsec.HandlerResult;
  * renders removable tags for all selected items.
  * </p>
  * 
+ * <p>
+ * While nothing is selected, the dropdown displays the inherited value of the field. The tooltip and
+ * the accessible description of the button and of the empty entry then name it as inherited. While
+ * the button is disabled, its surrounding element offers both.
+ * </p>
+ *
  * @author <a href="mailto:sha@top-logic.com">Simon Haneke</a>
  */
 public class DropDownControl extends AbstractSelectControl {
@@ -71,6 +77,13 @@ public class DropDownControl extends AbstractSelectControl {
 	public static final String DROPDOWN_CONTROL_CLASS = FormConstants.FORM_PACKAGE + ".DropDownControl";
 
 	private static final String CSS_CLASS_IMMUTABLE_ITEM = "ddwttImmutableItem";
+
+	private static final String CSS_CLASS_ITEM_LABEL = "ddwttItemLabel";
+
+	/**
+	 * CSS class of the label displaying the inherited value.
+	 */
+	private static final String CSS_CLASS_PLACEHOLDER = "ddwttPlaceholder";
 
 	private final boolean _preventClear;
 
@@ -95,7 +108,8 @@ public class DropDownControl extends AbstractSelectControl {
 	 *        The {@link FormField} model.
 	 * @param preventClear
 	 *        Whether the "no selection choice" should be suppressed for single select fields that
-	 *        are non-mandatory.
+	 *        are non-mandatory. If the field has an inherited value, the choice is offered
+	 *        nevertheless, because it selects the inherited value.
 	 */
 	public DropDownControl(FormField model, boolean preventClear) {
 		this(model, DD_TOOLTIP_COMMANDS, preventClear);
@@ -170,6 +184,9 @@ public class DropDownControl extends AbstractSelectControl {
 
 		out.beginBeginTag(SPAN);
 		writeControlAttributes(context, out);
+		if (dropdown.isDisabled()) {
+			writeButtonTooltip(context, out, dropdown);
+		}
 		out.endBeginTag();
 		{
 			if (isMultiple()) {
@@ -196,10 +213,9 @@ public class DropDownControl extends AbstractSelectControl {
 		out.writeAttribute(ID, getButtonID());
 		if (!isMultiple()) {
 			_selection = SelectFieldUtils.getSelectionList(dropdown);
-			if (_selection.size() > 0) {
-				Object item = _selection.get(0);
-				renderTooltip(context, out, dropdown, item);
-			}
+		}
+		if (!dropdown.isDisabled()) {
+			writeButtonTooltip(context, out, dropdown);
 		}
 		out.endBeginTag();
 		{
@@ -210,6 +226,20 @@ public class DropDownControl extends AbstractSelectControl {
 			}
 		}
 		out.endTag(BUTTON);
+	}
+
+	/**
+	 * Writes the tooltip describing the value displayed by the button.
+	 */
+	private void writeButtonTooltip(DisplayContext context, TagWriter out, FormField dropdown) throws IOException {
+		if (dropdown.isValueInherited() || displaysInheritedValue(dropdown)) {
+			writeTooltip(context, out, true);
+		} else if (!isMultiple()) {
+			List<?> selection = SelectFieldUtils.getSelectionList(dropdown);
+			if (!selection.isEmpty()) {
+				renderTooltip(context, out, dropdown, selection.get(0));
+			}
+		}
 	}
 
 	private void addButtonEvents(TagWriter out) throws IOException {
@@ -230,23 +260,22 @@ public class DropDownControl extends AbstractSelectControl {
 		out.endBeginTag();
 		{
 			String label;
+			String inherited = displaysInheritedValue(dropdown)
+				? SelectFieldUtils.getPlaceholderLabel(dropdown)
+				: null;
 			if (isMultiple()) {
-				label = SelectFieldUtils.getEmptySelectionLabel(dropdown, false);
+				label = inherited != null ? inherited : SelectFieldUtils.getEmptySelectionLabel(dropdown, false);
 			} else {
 				if (_selection.size() > 0) {
 					label = getItemLabel(dropdown, _selection.get(0));
 					renderItemIcon(context, out, dropdown, _selection.get(0), Flavor.DEFAULT);
 				} else {
-					Object placeholder = dropdown.getPlaceholder();
-					if (Utils.isEmpty(placeholder)) {
-						label = SelectFieldUtils.getEmptySelectionLabel(dropdown);
-					} else {
-						label = getItemLabel(dropdown, placeholder);
-					}
+					label = inherited != null ? inherited : SelectFieldUtils.getEmptySelectionLabel(dropdown);
 				}
 			}
 			out.beginBeginTag(SPAN);
-			out.writeAttribute(CLASS_ATTR, "ddwttItemLabel");
+			CssUtil.writeCombinedCssClasses(out, CSS_CLASS_ITEM_LABEL,
+				inherited != null ? CSS_CLASS_PLACEHOLDER : null);
 			out.endBeginTag();
 			out.writeText(label);
 			out.endTag(SPAN);
@@ -297,7 +326,7 @@ public class DropDownControl extends AbstractSelectControl {
 	}
 
 	private void fillDropDownList(DisplayContext context, TagWriter out, FormField dropdown) throws IOException {
-		if (!dropdown.isMandatory() && !isMultiple() && !_preventClear) {
+		if (!dropdown.isMandatory() && !isMultiple() && (!_preventClear || hasInheritedValue(dropdown))) {
 			renderItem(context, out, dropdown, SelectField.NO_OPTION);
 		}
 
@@ -311,6 +340,17 @@ public class DropDownControl extends AbstractSelectControl {
 		for (Object item : options) {
 			renderItem(context, out, dropdown, item);
 		}
+	}
+
+	/**
+	 * Whether the button displays the inherited value, because nothing is selected.
+	 */
+	private static boolean displaysInheritedValue(FormField dropdown) {
+		return SelectFieldUtils.getSelectionList(dropdown).isEmpty() && hasInheritedValue(dropdown);
+	}
+
+	private static boolean hasInheritedValue(FormField dropdown) {
+		return SelectFieldUtils.getPlaceholderLabel(dropdown) != null;
 	}
 
 	private boolean isInfiniteTree(OptionModel<?> _optionModel) {
@@ -374,7 +414,7 @@ public class DropDownControl extends AbstractSelectControl {
 	private void renderItemLabel(TagWriter out, FormField dropdown, Object item)
 			throws IOException {
 		out.beginBeginTag(SPAN);
-		out.writeAttribute(CLASS_ATTR, "ddwttItemLabel");
+		out.writeAttribute(CLASS_ATTR, CSS_CLASS_ITEM_LABEL);
 		out.endBeginTag();
 		{
 			out.writeText(getItemLabel(dropdown, item));
@@ -384,6 +424,11 @@ public class DropDownControl extends AbstractSelectControl {
 
 	private void renderTooltip(DisplayContext context, TagWriter out, FormField dropdown, Object item)
 			throws IOException {
+		if (item == SelectField.NO_OPTION && hasInheritedValue(dropdown)) {
+			// Choosing the empty entry selects the inherited value.
+			writeTooltip(context, out, true);
+			return;
+		}
 		LabelProvider lprovider = SelectFieldUtils.getOptionLabelProvider(dropdown);
 		ResourceProvider rprovider = LabelResourceProvider.toResourceProvider(lprovider);
 		String tooltip = item == SelectField.NO_OPTION ? null : rprovider.getTooltip(item);
@@ -491,19 +536,26 @@ public class DropDownControl extends AbstractSelectControl {
 	}
 
 	@Override
+	protected boolean displaysTooltip() {
+		return true;
+	}
+
+	@Override
 	protected String buildInputId() {
 		return getButtonID();
 	}
 
 	@Override
 	protected void internalHandleDisabledEvent(FormMember sender, Boolean oldValue, Boolean newValue) {
-		addDisabledUpdate(newValue.booleanValue());
+		// Moves the tooltip between the button and its surrounding element.
+		requestRepaint();
 	}
 
 	@Override
 	public void valueChanged(FormField field, Object oldValue, Object newValue) {
 		if (!skipEvent(field) && isAttached()) {
-			if (field.isImmutable()) {
+			if (!field.isActive()) {
+				// Also updates the tooltip of the top-level element.
 				requestRepaint();
 				return;
 			}

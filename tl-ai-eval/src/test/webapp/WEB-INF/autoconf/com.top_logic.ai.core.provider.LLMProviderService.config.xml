@@ -69,7 +69,7 @@
 						<api-key name="tl_qwen_api_key"/>
 					</provider>
 				</providers>
-				<model-catalog fetch-remote-catalog="false">
+				<model-catalog>
 					<model-overrides>
 						<model name="eval-scripted"
 							context-window="200000"

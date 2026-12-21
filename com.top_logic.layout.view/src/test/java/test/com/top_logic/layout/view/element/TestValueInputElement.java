@@ -5,6 +5,10 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.script.ScriptImplementations;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
@@ -47,6 +51,7 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.meta.form.constraint.I18NConstants;
+import com.top_logic.element.meta.kbbased.storage.mappings.LongMapping;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.SimpleSelectFieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -92,6 +97,7 @@ import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
+import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.GenericViewCommand;
@@ -105,6 +111,7 @@ import com.top_logic.layout.view.form.ChannelFieldBinding;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.NumberInputControlProvider;
 import com.top_logic.layout.view.form.SelectControlProvider;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
@@ -128,9 +135,6 @@ import com.top_logic.model.annotate.ui.ReferencePresentation;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.impl.TLModelImpl;
-import com.top_logic.model.search.expr.config.ExprFormat;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
@@ -318,7 +322,19 @@ public class TestValueInputElement extends TestCase {
 	private static final int UNORDERED_CHOICE = 27;
 
 	/** The number of inputs in the test view. */
-	private static final int INPUT_COUNT = 30;
+	private static final int INPUT_COUNT = 33;
+
+	/** Position of the mandatory text input whose command, run on Enter, empties the channel. */
+	private static final int CLEARED_TEXT_ON_ENTER = 30;
+
+	/**
+	 * Position of the mandatory text input whose command, run on every finished edit, empties the
+	 * channel.
+	 */
+	private static final int CLEARED_TEXT_ON_CHANGE = 31;
+
+	/** Position of the mandatory checkbox whose command empties the channel. */
+	private static final int CLEARED_FLAG = 32;
 
 	/** Name of the module a test creates to see it offered by an input displaying the modules. */
 	private static final String CREATED_MODULE = "test.input.created";
@@ -643,6 +659,32 @@ public class TestValueInputElement extends TestCase {
 		channel.set("a");
 		assertEquals("A value from the channel must reach the control as its selection.",
 			List.of("a"), field.getValue());
+	}
+
+	/**
+	 * A number is recognized among the options whatever Java type an expression computes it with:
+	 * the options as well as the value of the channel become numbers of the type of the input.
+	 */
+	public void testNumberIsRecognizedAmongTheOptions() {
+		TLType integer = TLModelUtil.addDatatype(_module, _module, "Number", Kind.INT, LongMapping.INSTANCE);
+		List<?> options =
+			AttributeOptions.optionsFor(integer, () -> List.of(Integer.valueOf(7), Double.valueOf(30)));
+		assertEquals(List.of(Long.valueOf(7), Long.valueOf(30)), options);
+
+		ViewChannel channel = new DefaultViewChannel("value");
+		channel.set(Integer.valueOf(7));
+		SimpleSelectFieldModel field = new SimpleSelectFieldModel(null, options, false);
+		ChannelFieldBinding.bindSelection(channel, field, integer, false);
+		assertEquals(List.of(Long.valueOf(7)), field.getValue());
+
+		channel.set(Double.valueOf(30));
+		assertEquals(List.of(Long.valueOf(30)), field.getValue());
+
+		field.setValue(List.of(Long.valueOf(7)));
+		assertEquals(Long.valueOf(7), channel.get());
+
+		assertEquals("What is no number of the type is offered as it is.", List.of("all"),
+			AttributeOptions.optionsFor(integer, () -> List.of("all")));
 	}
 
 	/** A multi-valued selection stays a collection on the channel. */
@@ -1147,6 +1189,30 @@ public class TestValueInputElement extends TestCase {
 		}
 	}
 
+	/**
+	 * A {@link TLAttributeView} among the annotations of an input is reported: the view of a field
+	 * view edits an object, and an input holds none. A view holding such an input is not loaded.
+	 */
+	public void testAttributeViewOfAnInputIsAnError() throws Exception {
+		ViewElement.Config view = ViewLoader.parseConfig(List.of(CharacterContents.newContent(
+			"<view><" + ValueInputElement.Config.TAG_NAME + " " + ValueInputElement.Config.VALUE + "='" + PICKED
+				+ "'><annotations><" + TLAttributeView.TAG_NAME + " " + TLAttributeView.VIEW
+				+ "='test/attribute-view/note.view.xml'/></annotations></" + ValueInputElement.Config.TAG_NAME
+				+ "></view>",
+			"test-input-attribute-view.view.xml")));
+
+		try {
+			ViewLoader.instantiateView(view);
+			fail("An attribute view of an input must be reported.");
+		} catch (ConfigurationException ex) {
+			Throwable problem = ex.getCause();
+			assertTrue("The input reports a configuration error: " + problem,
+				problem instanceof ConfigurationException);
+			assertEquals(com.top_logic.layout.view.I18NConstants.ERROR_ATTRIBUTE_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION,
+				((ConfigurationException) problem).getErrorKey().plain());
+		}
+	}
+
 	/** The option id of the option with the given label, as the client is handed it. */
 	private static String offeredId(ReactDropdownSelectControl control, String label) {
 		control.executeCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
@@ -1334,18 +1400,19 @@ public class TestValueInputElement extends TestCase {
 		TLStructuredTypePart single = _model.addClassProperty(_row, "single", gallery);
 		assertEquals("A single gallery image is a reference, displayed as an option.",
 			ReactDropdownSelectControl.class, service.createDisplayControl(_context, single, null).getClass());
+		// A reference is held by a select field, as its form builds it.
 		assertFalse(service.createFieldControl(_context, single,
-			new AbstractFieldModel(null)) instanceof ReactImageFieldControl);
+			new SimpleSelectFieldModel(null, List.of(), false)) instanceof ReactImageFieldControl);
 
 		TLStructuredTypePart unordered = _model.addClassProperty(_row, "unordered", gallery);
 		unordered.setMultiple(true);
 		assertEquals("A set of gallery images is a reference, displayed as options.",
 			ReactDropdownSelectControl.class, service.createDisplayControl(_context, unordered, List.of()).getClass());
 		assertFalse(service.createFieldControl(_context, unordered,
-			new AbstractFieldModel(List.of())) instanceof ReactImageFieldControl);
+			new SimpleSelectFieldModel(List.of(), List.of(), true)) instanceof ReactImageFieldControl);
 
 		ValueInputElement.Config declared = TypedConfiguration.newConfigItem(ValueInputElement.Config.class);
-		AbstractFieldModel several = new AbstractFieldModel(List.of());
+		AbstractFieldModel several = new SimpleSelectFieldModel(List.of(), List.of(), true);
 		assertFalse("An input of gallery images without order is no gallery.",
 			service.createFieldControl(_context, gallery, declared,
 				FieldControlService.fieldSpec(gallery, declared, LABEL, true, several), several,
@@ -1421,6 +1488,87 @@ public class TestValueInputElement extends TestCase {
 		assertFalse(field.hasError());
 		assertEquals("A given value runs the command.", List.of(ENTERED), RecordingCommand.EXECUTED);
 		assertSame(RecordingCommand.FAILURE, result);
+	}
+
+	/**
+	 * A mandatory input whose channel is emptied from elsewhere is untouched again, even if the user
+	 * edited it before: only emptying or submitting it by the user reports the missing value.
+	 */
+	public void testAValueFromTheChannelIsNotReported() throws Exception {
+		ReactFormFieldControl control = input(MANDATORY_TEXT_ON_ENTER);
+
+		_term.set("selected elsewhere");
+		_term.set(null);
+		assertUntouched(control);
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", ENTERED));
+		_term.set(null);
+		assertUntouched(control);
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", ENTERED));
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", ""));
+		assertMissing((AbstractFieldModel) control.getFieldModel());
+		assertHasError(control, true);
+
+		_term.set("selected elsewhere");
+		_term.set(null);
+		assertUntouched(control);
+	}
+
+	/**
+	 * A command that empties the channel on Enter leaves an input that is ready for the next value,
+	 * without an error. Submitting the emptied input reports the missing value.
+	 */
+	public void testAnInputEmptiedByItsSubmitIsNotReported() throws Exception {
+		ReactFormFieldControl control = input(CLEARED_TEXT_ON_ENTER);
+
+		control.executeCommand(ReactFormFieldControl.SUBMIT_COMMAND, Map.of("value", ENTERED));
+		assertNull("The command has emptied the channel.", _term.get());
+		assertUntouched(control);
+
+		control.executeCommand(ReactFormFieldControl.SUBMIT_COMMAND, Map.of("value", ""));
+		assertMissing((AbstractFieldModel) control.getFieldModel());
+		assertHasError(control, true);
+	}
+
+	/** A command that empties the channel on a finished edit leaves an input without an error. */
+	public void testAnInputEmptiedByItsCommitIsNotReported() throws Exception {
+		ReactFormFieldControl control = input(CLEARED_TEXT_ON_CHANGE);
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", ENTERED));
+		control.executeCommand(ReactFormFieldControl.COMMIT_COMMAND, Map.of());
+
+		assertNull("The command has emptied the channel.", _term.get());
+		assertUntouched(control);
+	}
+
+	/**
+	 * A command run from within the change of a picked value empties the channel while the field is
+	 * still reporting the picked value, and leaves an input without an error. Emptying it by the
+	 * user reports the missing value.
+	 */
+	public void testAnInputEmptiedWithinItsValueChangeIsNotReported() throws Exception {
+		ReactFormFieldControl control = input(CLEARED_FLAG);
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", Boolean.TRUE));
+		assertNull("The command has emptied the channel.", _flag.get());
+		assertUntouched(control);
+		assertNull("The control shows the emptied value, not the picked one.",
+			control.scriptingScalarState().get(FieldState.VALUE__PROP));
+
+		_flag.set(Boolean.TRUE);
+		control.getFieldModel().setValue(null);
+		assertMissing((AbstractFieldModel) control.getFieldModel());
+		assertHasError(control, true);
+	}
+
+	/** Checks that the given input is empty and does not report its missing value. */
+	private static void assertUntouched(ReactFormFieldControl control) {
+		AbstractFieldModel field = (AbstractFieldModel) control.getFieldModel();
+		assertNull("The input follows the channel.", field.getValue());
+		assertFalse("A value the user did not enter does not count as touching the input.", field.isRevealed());
+		assertFalse("The missing value is not reported.", field.hasError());
+		assertHasError(control, false);
 	}
 
 	/** A text input that may be empty runs its command on the empty value and reports nothing. */
@@ -1881,14 +2029,15 @@ public class TestValueInputElement extends TestCase {
 	}
 
 	/** The number the given constant expression computes. */
-	private static Double evaluated(Expr expr) {
-		return Double.valueOf(((Number) QueryExecutor.compile(expr).execute()).doubleValue());
+	private static Double evaluated(PolymorphicConfiguration<? extends InputFunction> function) {
+		InputFunction instance = new DefaultInstantiationContext(TestValueInputElement.class).getInstance(function);
+		return Double.valueOf(((Number) instance.compute(InputValues.NONE)).doubleValue());
 	}
 
-	/** The given TL-Script expression. */
-	private static Expr script(String source) {
+	/** The given TL-Script expression as the function of the given property. */
+	private static Object script(PropertyDescriptor property, String source) {
 		try {
-			return ExprFormat.INSTANCE.getValue(NumberInputControlProvider.Config.MIN, source);
+			return ScriptImplementations.getProvider().parse(property, source);
 		} catch (ConfigurationException ex) {
 			throw new AssertionError("Not a TL-Script expression: " + source, ex);
 		}
@@ -1900,8 +2049,10 @@ public class TestValueInputElement extends TestCase {
 			TypedConfiguration.newConfigItem(NumberInputControlProvider.Config.class);
 		config.update(config.descriptor().getProperty(NumberInputControlProvider.Config.DISPLAY),
 			NumberDisplay.SLIDER);
-		config.update(config.descriptor().getProperty(NumberInputControlProvider.Config.MIN), script("0.0"));
-		config.update(config.descriptor().getProperty(NumberInputControlProvider.Config.MAX), script("10.0"));
+		PropertyDescriptor min = config.descriptor().getProperty(NumberInputControlProvider.Config.MIN);
+		config.update(min, script(min, "0.0"));
+		PropertyDescriptor max = config.descriptor().getProperty(NumberInputControlProvider.Config.MAX);
+		config.update(max, script(max, "10.0"));
 		return config;
 	}
 

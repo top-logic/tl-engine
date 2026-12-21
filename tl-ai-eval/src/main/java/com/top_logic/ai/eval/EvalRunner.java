@@ -14,6 +14,7 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.agent.subagent.SubagentJobStatus;
@@ -112,7 +113,8 @@ public class EvalRunner {
 			recordUserTurn(env.logListener().log(), scenario.getPrompt());
 
 			AgentSession session = AgentExecutionStore.getInstance()
-				.createSession(SessionKind.SCRIPT, actor, sessionTitle(scenario, arm, repeat));
+				.createSession(SessionKind.SCRIPT, actor, sessionTitle(scenario, arm, repeat),
+					ApprovalMode.AUTO_APPROVE);
 
 			registryKey = SubagentRegistries.conversationKey(ExecutionRecorder.conversationIdOf(session));
 			// Borrowed for the whole run, so that what the subagents spent can still be read after the

@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<action class="com.top_logic.layout.scripting.runtime.action.ActionChainOp"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<actions>
+		<action class="com.top_logic.layout.scripting.runtime.action.ActionChainOp"
+			comment="Open the assemblies of the product"
+		>
+			<actions>
+				<action class="com.top_logic.layout.scripting.runtime.action.FuzzyGotoActionOp"
+					user-id="root"
+				>
+					<component config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+						tab-path="Technisches Demo > Komponenten > Flussdiagramm"
+					/>
+				</action>
+				<action class="com.top_logic.layout.scripting.runtime.action.SelectActionOp"
+					change-kind="ABSOLUTE"
+					user-id="root"
+				>
+					<selection>
+						<selectee config:interface="com.top_logic.element.layout.scripting.TLObjectByLabelNaming$TLObjectByLabelName"
+							class-name="test.flowchart:Product"
+							object-label="Lego"
+						/>
+						<selection-state boolean="true"/>
+					</selection>
+					<selection-model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+						name="com.top_logic.demo/technical/components/flowchart1/productsContextList.layout.xml#List"
+						tab-path="Technisches Demo > Komponenten > Flussdiagramm > Produkte"
+					/>
+				</action>
+				<action class="com.top_logic.mig.html.layout.tiles.scripting.SelectTileActionOp"
+					tile-label="Baugruppen"
+					user-id="root"
+				>
+					<group config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+						tab-path="Technisches Demo > Komponenten > Flussdiagramm > Produkte > {0}"
+					/>
+				</action>
+				<action class="com.top_logic.layout.scripting.runtime.action.assertion.ValueAssertionOp"
+					comment="The assembly has no marker"
+					comparision="equals"
+					user-id="root"
+				>
+					<actual-value config:interface="com.top_logic.model.search.providers.ScriptValueNaming$Name"
+						expr="all(`test.flowchart:Product`).filter(x -> $x.get(`test.flowchart:Product#name`) == 'Lego').singleElement().get(`test.flowchart:Product#buildInstructions`).filter(x -> $x.get(`test.flowchart:FlowNode#name`) == 'Bodenplatte').singleElement().get(`test.flowchart:FlowNode#marker`).isEmpty()"
+					/>
+					<expected-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.BooleanValue"
+						boolean="true"
+					/>
+				</action>
+			</actions>
+		</action>
+		<action class="com.top_logic.layout.scripting.runtime.action.ActionChainOp"
+			comment="Drop a part onto an assembly"
+		>
+			<actions>
+				<action class="com.top_logic.graphic.flow.server.scripting.FlowChartDropActionOp"
+					user-id="root"
+				>
+					<drag-view config:interface="com.top_logic.layout.scripting.recorder.ref.value.object.NamedModelRef">
+						<model-name config:interface="com.top_logic.element.layout.scripting.TLObjectByLabelNaming$TLObjectByLabelName"
+							class-name="test.flowchart:Product"
+							object-label="Lego"
+						/>
+					</drag-view>
+					<drop-position config:interface="com.top_logic.graphic.flow.server.scripting.DiagramElementNaming$Name"
+						handler="setMarker"
+						type="drop-region"
+					>
+						<user-object config:interface="com.top_logic.layout.scripting.recorder.ref.TLObjectTreeNaming$TLObjectTreeName">
+							<path>
+								<entry
+									attribute="buildInstructions"
+									node="Bodenplatte"
+								/>
+							</path>
+							<root config:interface="com.top_logic.layout.scripting.recorder.ref.value.object.NamedModelRef">
+								<model-name config:interface="com.top_logic.element.layout.scripting.TLObjectByLabelNaming$TLObjectByLabelName"
+									class-name="test.flowchart:Product"
+									object-label="Lego"
+								/>
+							</root>
+						</user-object>
+					</drop-position>
+					<drop-view config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+						name="com.top_logic.demo/technical/components/flowchart1/products/assemblies/assembliesChart.layout.xml#Chart"
+						tab-path="Technisches Demo > Komponenten > Flussdiagramm > Produkte > {0} > Baugruppen"
+					/>
+					<dropped-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
+						<values>
+							<value config:interface="com.top_logic.layout.scripting.recorder.ref.TLObjectTreeNaming$TLObjectTreeName">
+								<path>
+									<entry
+										attribute="buildInstructions"
+										node="Vorderachse"
+									/>
+								</path>
+								<root config:interface="com.top_logic.layout.scripting.recorder.ref.value.object.NamedModelRef">
+									<model-name config:interface="com.top_logic.element.layout.scripting.TLObjectByLabelNaming$TLObjectByLabelName"
+										class-name="test.flowchart:Product"
+										object-label="Lego"
+									/>
+								</root>
+							</value>
+						</values>
+					</dropped-object>
+				</action>
+				<action class="com.top_logic.layout.scripting.runtime.action.assertion.ValueAssertionOp"
+					comment="The assembly is marked with the name of the dropped part"
+					comparision="equals"
+					user-id="root"
+				>
+					<actual-value config:interface="com.top_logic.model.search.providers.ScriptValueNaming$Name"
+						expr="all(`test.flowchart:Product`).filter(x -> $x.get(`test.flowchart:Product#name`) == 'Lego').singleElement().get(`test.flowchart:Product#buildInstructions`).filter(x -> $x.get(`test.flowchart:FlowNode#name`) == 'Bodenplatte').singleElement().get(`test.flowchart:FlowNode#marker`)"
+					/>
+					<expected-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringValue"
+						string="Vorderachse"
+					/>
+				</action>
+				<action class="com.top_logic.layout.scripting.runtime.action.assertion.ValueAssertionOp"
+					comment="The marker of the other assembly is unchanged"
+					comparision="equals"
+					user-id="root"
+				>
+					<actual-value config:interface="com.top_logic.model.search.providers.ScriptValueNaming$Name"
+						expr="all(`test.flowchart:Product`).filter(x -> $x.get(`test.flowchart:Product#name`) == 'Lego').singleElement().get(`test.flowchart:Product#buildInstructions`).filter(x -> $x.get(`test.flowchart:FlowNode#name`) == 'Vorbau').singleElement().get(`test.flowchart:FlowNode#marker`)"
+					/>
+					<expected-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringValue"
+						string="Marker"
+					/>
+				</action>
+			</actions>
+		</action>
+		<action class="com.top_logic.layout.scripting.runtime.action.ActionChainOp"
+			comment="Click the element that removes the marker"
+		>
+			<actions>
+				<action class="com.top_logic.graphic.flow.server.scripting.FlowChartClickActionOp"
+					buttons="LEFT"
+					user-id="root"
+				>
+					<element config:interface="com.top_logic.graphic.flow.server.scripting.DiagramElementNaming$Name"
+						handler="removeMarker"
+						type="click-target"
+					>
+						<user-object config:interface="com.top_logic.layout.scripting.recorder.ref.TLObjectTreeNaming$TLObjectTreeName">
+							<path>
+								<entry
+									attribute="buildInstructions"
+									node="Bodenplatte"
+								/>
+							</path>
+							<root config:interface="com.top_logic.layout.scripting.recorder.ref.value.object.NamedModelRef">
+								<model-name config:interface="com.top_logic.element.layout.scripting.TLObjectByLabelNaming$TLObjectByLabelName"
+									class-name="test.flowchart:Product"
+									object-label="Lego"
+								/>
+							</root>
+						</user-object>
+					</element>
+					<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+						name="com.top_logic.demo/technical/components/flowchart1/products/assemblies/assembliesChart.layout.xml#Chart"
+						tab-path="Technisches Demo > Komponenten > Flussdiagramm > Produkte > {0} > Baugruppen"
+					/>
+				</action>
+				<action class="com.top_logic.layout.scripting.runtime.action.assertion.ValueAssertionOp"
+					comment="The marker is removed"
+					comparision="equals"
+					user-id="root"
+				>
+					<actual-value config:interface="com.top_logic.model.search.providers.ScriptValueNaming$Name"
+						expr="all(`test.flowchart:Product`).filter(x -> $x.get(`test.flowchart:Product#name`) == 'Lego').singleElement().get(`test.flowchart:Product#buildInstructions`).filter(x -> $x.get(`test.flowchart:FlowNode#name`) == 'Bodenplatte').singleElement().get(`test.flowchart:FlowNode#marker`).isEmpty()"
+					/>
+					<expected-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.BooleanValue"
+						boolean="true"
+					/>
+				</action>
+				<action class="com.top_logic.layout.scripting.runtime.action.assertion.ValueAssertionOp"
+					comment="The marker of the other assembly is unchanged"
+					comparision="equals"
+					user-id="root"
+				>
+					<actual-value config:interface="com.top_logic.model.search.providers.ScriptValueNaming$Name"
+						expr="all(`test.flowchart:Product`).filter(x -> $x.get(`test.flowchart:Product#name`) == 'Lego').singleElement().get(`test.flowchart:Product#buildInstructions`).filter(x -> $x.get(`test.flowchart:FlowNode#name`) == 'Vorbau').singleElement().get(`test.flowchart:FlowNode#marker`)"
+					/>
+					<expected-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringValue"
+						string="Marker"
+					/>
+				</action>
+			</actions>
+		</action>
+	</actions>
+</action>

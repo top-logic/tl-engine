@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.view;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 import com.top_logic.basic.Logger;
@@ -16,6 +17,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.present.PresentAs;
 import com.top_logic.ai.core.tools.present.Presentation;
+import com.top_logic.model.security.DiscoverRight;
 
 /**
  * How a page's current selection is stated to the agent.
@@ -87,10 +89,15 @@ public final class ChatSelection {
 		int named = Math.min(objects.size(), MAX_NAMED);
 		StringBuilder out = new StringBuilder();
 		if (selection instanceof Presentation shown && shown.as() != PresentAs.FORM) {
-			// What the agent presented, still on screen: which objects, and that they are a table or
-			// a chart rather than one object the user opened.
-			out.append("a ").append(shown.as().name().toLowerCase()).append(" of ")
-				.append(objects.size()).append(objects.size() == 1 ? " object: " : " objects: ");
+			// What the agent presented, still on screen: which objects, and that they are a table, a
+			// tree table or a chart rather than one object the user opened.
+			if (shown.as() == PresentAs.TREE_TABLE) {
+				out.append("a tree table of ").append(objects.size())
+					.append(objects.size() == 1 ? " top-level object: " : " top-level objects: ");
+			} else {
+				out.append("a ").append(shown.as().name().toLowerCase()).append(" of ")
+					.append(objects.size()).append(objects.size() == 1 ? " object: " : " objects: ");
+			}
 		}
 		for (int n = 0; n < named; n++) {
 			if (n > 0) {
@@ -123,8 +130,14 @@ public final class ChatSelection {
 		return objects;
 	}
 
-	/** One object, as the model reads it. */
+	/**
+	 * One object, as the model reads it: marked as {@link ReadFilter#HIDDEN}, without its identity,
+	 * if the user may not {@link DiscoverRight#isMasked(Object) discover} it.
+	 */
 	private static String one(Object object, Function<Object, String> label) {
+		if (DiscoverRight.isMasked(object)) {
+			return ReadFilter.json(Map.of(ReadFilter.HIDDEN, Boolean.TRUE));
+		}
 		String name = name(object, label);
 		if (!(object instanceof TLObject model)) {
 			// A channel may carry anything - a string, an enum, a value a host computed. It has no

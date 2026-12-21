@@ -13,10 +13,6 @@
 	<description>Code for bootstrapping an Apache Kafka server for testing.</description>
 	<url>https://github.com/top-logic/tl-engine/</url>
 
-	<properties>
-		<dependency-check.skip>true</dependency-check.skip>
-	</properties>
-
   <dependencies>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -55,7 +51,7 @@
 	<dependency>
         <groupId>at.yawk.lz4</groupId>
             <artifactId>lz4-java</artifactId>
-            <version>1.15.0</version>
+            <version>1.16.0</version>
     </dependency>
 	<dependency>
 		<groupId>org.apache.zookeeper</groupId>

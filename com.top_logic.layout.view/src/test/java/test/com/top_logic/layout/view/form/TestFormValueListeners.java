@@ -167,6 +167,19 @@ public class TestFormValueListeners extends AbstractTicketFormTest {
 	}
 
 	/**
+	 * A mandatory field emptied by a listener in reaction to an input reports the missing value.
+	 */
+	public void testValueEmptiedByListenerIsReported() {
+		part(BRANCH).setMandatory(true);
+		_form.enterEditMode();
+
+		model(_status).setValue("closed");
+
+		assertNull(model(_branch).getValue());
+		assertTrue(model(_branch).hasError());
+	}
+
+	/**
 	 * A listener writing the attribute it listens to is not called again for its own write.
 	 */
 	public void testSelfWrite() {

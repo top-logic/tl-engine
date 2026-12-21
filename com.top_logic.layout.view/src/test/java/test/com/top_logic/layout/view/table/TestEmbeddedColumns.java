@@ -14,11 +14,13 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.container.ConfigPart;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.I18NConstants;
@@ -40,7 +42,6 @@ import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
@@ -250,6 +251,32 @@ public class TestEmbeddedColumns extends TestCase {
 	}
 
 	/**
+	 * An embedded column has no cell for a row whose embedded object is of a type without the
+	 * attribute, and one where at least one of several embedded objects holds it.
+	 */
+	public void testCellOfAnObjectWithoutTheAttribute() {
+		TLObject person = person("Alice", null);
+		TLObject other = object(_contactType);
+
+		ColumnSetup single = column(embedded("assignee", attributeColumn("name")), "assignee.name");
+		assertTrue(single.cellExists().cellExists(row(person)));
+		assertFalse(single.cellExists().cellExists(row(other)));
+		assertTrue("The row may get an object holding the attribute.", single.cellExists().cellExists(row(null)));
+
+		ColumnSetup multiple = column(embedded("members", attributeColumn("name")), "members.name");
+		assertTrue(multiple.cellExists().cellExists(team(other, person)));
+		assertFalse(multiple.cellExists().cellExists(team(other)));
+		assertTrue(multiple.cellExists().cellExists(team()));
+	}
+
+	/** A row with the given members. */
+	private TLObject team(TLObject... members) {
+		TLObject result = row(null);
+		result.tUpdateByName("members", List.of(members));
+		return result;
+	}
+
+	/**
 	 * A declared label replaces what the path would say, and prefixes the embedded columns instead.
 	 */
 	public void testDeclaredLabelReplacesThePathPrefix() {
@@ -335,7 +362,7 @@ public class TestEmbeddedColumns extends TestCase {
 	public void testTargetIsDeclaredExactlyOnce() {
 		EmbeddedColumns.Config both = embedded("assignee", attributeColumn("name"));
 		set(both, EmbeddedColumns.Config.TYPE, TLModelPartRef.ref(MODULE + ":Person"));
-		set(both, EmbeddedColumns.Config.OBJECT, TypedConfiguration.newConfigItem(Expr.Null.class));
+		set(both, EmbeddedColumns.Config.OBJECT, script(both, EmbeddedColumns.Config.OBJECT, "null"));
 
 		assertContains("not both", errors(both));
 
@@ -344,7 +371,7 @@ public class TestEmbeddedColumns extends TestCase {
 
 		EmbeddedColumns.Config withoutType =
 			TypedConfiguration.newConfigItem(EmbeddedColumns.Config.class);
-		set(withoutType, EmbeddedColumns.Config.OBJECT, TypedConfiguration.newConfigItem(Expr.Null.class));
+		set(withoutType, EmbeddedColumns.Config.OBJECT, script(withoutType, EmbeddedColumns.Config.OBJECT, "null"));
 		assertContains("needs both", errors(withoutType));
 	}
 
@@ -426,7 +453,7 @@ public class TestEmbeddedColumns extends TestCase {
 		EmbeddedColumns.Config config = TypedConfiguration.newConfigItem(EmbeddedColumns.Config.class);
 		set(config, EmbeddedColumns.Config.NAME, "contact");
 		set(config, EmbeddedColumns.Config.TYPE, TLModelPartRef.ref(type));
-		set(config, EmbeddedColumns.Config.OBJECT, TypedConfiguration.newConfigItem(Expr.Null.class));
+		set(config, EmbeddedColumns.Config.OBJECT, script(config, EmbeddedColumns.Config.OBJECT, "null"));
 		set(config, EmbeddedColumns.Config.LABEL, ResKey.text("Contact"));
 		for (PolymorphicConfiguration<? extends ColumnDeclaration> column : columns) {
 			config.getColumns().add(column);
@@ -508,6 +535,15 @@ public class TestEmbeddedColumns extends TestCase {
 	private static TLReference reference(TLStructuredType type, String name) {
 		TLStructuredTypePart part = type.getPart(name);
 		return (TLReference) part;
+	}
+
+	/** The function of the given property that the given script implements. */
+	private static PolymorphicConfiguration<?> script(ConfigurationItem config, String property, String source) {
+		try {
+			return ScriptImplementations.getProvider().parse(config.descriptor().getProperty(property), source);
+		} catch (ConfigurationException ex) {
+			throw new AssertionError(ex);
+		}
 	}
 
 	private static void set(ConfigurationItem config, String property, Object value) {

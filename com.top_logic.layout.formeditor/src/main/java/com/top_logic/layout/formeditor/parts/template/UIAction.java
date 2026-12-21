@@ -25,6 +25,7 @@ import com.top_logic.layout.form.component.PostCreateAction;
 import com.top_logic.layout.form.component.WithPostCreateActions;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.form.implementation.FormEditorContext;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.tool.boundsec.CommandHandler.ExecutabilityConfig;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.CombinedExecutabilityRule;
@@ -96,10 +97,23 @@ public class UIAction extends AbstractVariableDefinition<UIAction.Config> {
 		_actions = TypedConfiguration.getInstanceList(context, config.getPostCreateActions());
 	}
 
+	/**
+	 * Creates the link executing the actions on the target object.
+	 *
+	 * <p>
+	 * If the target object expression reads a value the user must not read ({@link ReadDenied}),
+	 * the link is rendered but ignored when clicked, like a link whose action is not executable.
+	 * </p>
+	 */
 	@Override
 	public Object eval(LayoutComponent component, FormEditorContext editorContext, Object model) {
-		Object target = _targetObject != null ? _targetObject.getTarget(model) : model;
-		return new LinkFragment(component, target);
+		Object target;
+		try {
+			target = _targetObject != null ? _targetObject.getTarget(model) : model;
+		} catch (ReadDenied ex) {
+			return new LinkFragment(component, null, false);
+		}
+		return new LinkFragment(component, target, true);
 	}
 
 	private final class LinkFragment implements HTMLFragment, Command {
@@ -107,12 +121,18 @@ public class UIAction extends AbstractVariableDefinition<UIAction.Config> {
 
 		private final Object _target;
 
+		private final boolean _targetReadable;
+
 		/**
 		 * Creates a {@link LinkFragment}.
+		 *
+		 * @param targetReadable
+		 *        Whether the target could be computed. If not, clicking the link does nothing.
 		 */
-		private LinkFragment(LayoutComponent component, Object target) {
+		private LinkFragment(LayoutComponent component, Object target, boolean targetReadable) {
 			_component = component;
 			_target = target;
+			_targetReadable = targetReadable;
 		}
 
 		@Override
@@ -122,6 +142,9 @@ public class UIAction extends AbstractVariableDefinition<UIAction.Config> {
 
 		@Override
 		public HandlerResult executeCommand(DisplayContext context) {
+			if (!_targetReadable) {
+				return HandlerResult.DEFAULT_RESULT;
+			}
 			ExecutableState state = _executability.isExecutable(_component, _target, Collections.emptyMap());
 			// Simply ignore non-executable callbacks, since there is no way to disable them at the
 			// UI.

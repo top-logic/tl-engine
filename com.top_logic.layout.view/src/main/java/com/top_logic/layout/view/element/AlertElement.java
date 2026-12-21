@@ -5,9 +5,10 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.command.CommandArguments;
 import com.top_logic.layout.view.command.ActionScopes;
 import com.top_logic.layout.view.command.ActionScopeDefinition;
@@ -17,6 +18,7 @@ import com.top_logic.layout.view.channel.InputRef;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
@@ -33,6 +35,7 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.ReactContext;
@@ -57,9 +60,7 @@ import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.model.ObservedTypes;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.Resources;
 
@@ -175,8 +176,7 @@ public class AlertElement implements UIElement {
 		 */
 		@Name(VISIBLE_IF)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getVisibleIf();
+		PolymorphicConfiguration<? extends InputFunction> getVisibleIf();
 
 		/**
 		 * Fixed title shown above the message.
@@ -202,8 +202,7 @@ public class AlertElement implements UIElement {
 		 */
 		@Name(TITLE_EXPR)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTitleExpr();
+		PolymorphicConfiguration<? extends InputFunction> getTitleExpr();
 
 		/**
 		 * Fixed message text.
@@ -229,8 +228,7 @@ public class AlertElement implements UIElement {
 		 */
 		@Name(MESSAGE_EXPR)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getMessageExpr();
+		PolymorphicConfiguration<? extends InputFunction> getMessageExpr();
 
 		/**
 		 * Whether the user can dismiss the message.
@@ -322,11 +320,11 @@ public class AlertElement implements UIElement {
 
 	private final Config _config;
 
-	private final QueryExecutor _visibleIf;
+	private final InputFunction _visibleIf;
 
-	private final QueryExecutor _titleExpr;
+	private final InputFunction _titleExpr;
 
-	private final QueryExecutor _messageExpr;
+	private final InputFunction _messageExpr;
 
 	private final GenericViewCommand _onDismiss;
 
@@ -340,9 +338,9 @@ public class AlertElement implements UIElement {
 	@CalledByReflection
 	public AlertElement(InstantiationContext context, Config config) {
 		_config = config;
-		_visibleIf = InputScript.compile(config, Config.VISIBLE_IF);
-		_titleExpr = InputScript.compile(config, Config.TITLE_EXPR);
-		_messageExpr = InputScript.compile(config, Config.MESSAGE_EXPR);
+		_visibleIf = context.getInstance(config.getVisibleIf());
+		_titleExpr = context.getInstance(config.getTitleExpr());
+		_messageExpr = context.getInstance(config.getMessageExpr());
 
 		if (config.getTitle() != null && config.getTitleExpr() != null) {
 			context.error("An <alert> states its title either as fixed text ('" + Config.TITLE
@@ -446,6 +444,9 @@ public class AlertElement implements UIElement {
 
 		private final List<ViewChannel> _inputs;
 
+		/** The current values of the {@link #_inputs}, as the configured functions see them. */
+		private final InputValues _values;
+
 		/**
 		 * The content last evaluated.
 		 */
@@ -459,6 +460,7 @@ public class AlertElement implements UIElement {
 		Display(ReactAlertControl alert, List<ViewChannel> inputs) {
 			_alert = alert;
 			_inputs = inputs;
+			_values = ChannelInputs.values(_config.getInputs(), inputs);
 		}
 
 		/**
@@ -499,8 +501,17 @@ public class AlertElement implements UIElement {
 			_onDismiss.execute(context, input);
 		}
 
+		/**
+		 * The content the configured functions compute.
+		 *
+		 * <p>
+		 * Where the visibility condition reads a value the user must not read
+		 * ({@link ReadDenied}), the alert is hidden; where the title or the message function does,
+		 * that text is the {@link MaskedValues#placeholder()}.
+		 * </p>
+		 */
 		private Content evaluate() {
-			if (_visibleIf != null && !Boolean.TRUE.equals(apply(_visibleIf))) {
+			if (_visibleIf != null && !Boolean.TRUE.equals(apply(_visibleIf, () -> Boolean.FALSE))) {
 				return Content.HIDDEN;
 			}
 			String title = text(_config.getTitle(), _titleExpr);
@@ -508,9 +519,9 @@ public class AlertElement implements UIElement {
 			return new Content(true, title, Objects.requireNonNullElse(message, ""));
 		}
 
-		private String text(ResKey fixed, QueryExecutor function) {
+		private String text(ResKey fixed, InputFunction function) {
 			if (function != null) {
-				return ValueLabel.label(apply(function));
+				return ValueLabel.label(apply(function, MaskedValues::placeholder));
 			}
 			if (fixed != null) {
 				return Resources.getInstance().getString(fixed);
@@ -518,8 +529,12 @@ public class AlertElement implements UIElement {
 			return null;
 		}
 
-		private Object apply(QueryExecutor function) {
-			return function.execute(ChannelInputs.arguments(_inputs));
+		/**
+		 * The result of the given function, the given fallback where it reads a value the user must
+		 * not read ({@link ReadDenied}).
+		 */
+		private Object apply(InputFunction function, Supplier<?> denied) {
+			return ReadDenied.orElseGet(() -> function.compute(_values), denied);
 		}
 	}
 

@@ -1,5 +1,5 @@
 // react-src/controls/TLChart.tsx
-import { React, rootClassName, useI18N, usePart } from 'tl-react-bridge';
+import { React, rootClassName, useFill, useI18N, usePart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import type { Chart as ChartJS } from 'chart.js';
 import { Chart } from 'react-chartjs-2';
@@ -16,10 +16,13 @@ const I18N_KEYS = {
 /**
  * React component that renders a Chart.js chart driven by server-side state.
  *
+ * The chart has no height of its own: it spans the height its container offers.
+ *
  * State from server:
  *  - chartConfig: any        - Clean Chart.js config (type, data, options)
  *  - interactions: any       - Interaction descriptor per dataset
  *  - zoomEnabled: boolean    - Whether zoom/pan is enabled
+ *  - locale: string          - Language tag the numbers are formatted with, unless the options name a `locale`
  *  - error: string | null    - Error message to display instead of chart
  *  - noDataMessage: string | null - Message when no datasets
  *  - tooltipContent: any     - Server-provided tooltip HTML + position info
@@ -30,11 +33,13 @@ const TLChart: React.FC<TLCellProps> = ({ controlId, state }) => {
   const chartConfig = state.chartConfig as any;
   const interactions = state.interactions as any;
   const zoomEnabled = state.zoomEnabled as boolean;
+  const locale = state.locale as string | undefined;
   const error = state.error as string | null;
   const noDataMessage = state.noDataMessage as string | null;
   const tooltipContent = state.tooltipContent as any;
   const i18n = useI18N(I18N_KEYS);
   const Button = usePart('Button');
+  const rootClass = rootClassName(state, 'tl-chart', useFill(true));
 
   // Merge theme defaults: the categories, the separator and the secondary text of the theme, read in the browser; the
   // scales are painted by the plugin the themed config carries.
@@ -51,6 +56,7 @@ const TLChart: React.FC<TLCellProps> = ({ controlId, state }) => {
     const base: any = { ...themedConfig.options };
     base.responsive = true;
     base.maintainAspectRatio = false;
+    base.locale ??= locale;
 
     // Apply onClick callback directly (not via spread to avoid plugin clobbering).
     if (callbacks.onClick) {
@@ -98,12 +104,12 @@ const TLChart: React.FC<TLCellProps> = ({ controlId, state }) => {
     }
 
     return base;
-  }, [themedConfig, callbacks, zoomEnabled, hasAnyTooltip, onTooltip]);
+  }, [themedConfig, callbacks, zoomEnabled, locale, hasAnyTooltip, onTooltip]);
 
   // Error state.
   if (error) {
     return (
-      <div id={controlId} className={rootClassName(state, 'tl-chart')}>
+      <div id={controlId} className={rootClass}>
         <div className="tl-status tl-type-body" role="alert">{error}</div>
       </div>
     );
@@ -112,7 +118,7 @@ const TLChart: React.FC<TLCellProps> = ({ controlId, state }) => {
   // No data.
   if (!themedConfig?.data?.datasets?.length && noDataMessage) {
     return (
-      <div id={controlId} className={rootClassName(state, 'tl-chart')}>
+      <div id={controlId} className={rootClass}>
         <div className="tl-status tl-type-body" role="status">{noDataMessage}</div>
       </div>
     );
@@ -120,11 +126,11 @@ const TLChart: React.FC<TLCellProps> = ({ controlId, state }) => {
 
   // No config yet.
   if (!themedConfig) {
-    return <div id={controlId} className={rootClassName(state, 'tl-chart')} />;
+    return <div id={controlId} className={rootClass} />;
   }
 
   return (
-    <div id={controlId} className={rootClassName(state, 'tl-chart')}>
+    <div id={controlId} className={rootClass}>
       <Chart
         ref={chartRef}
         type={themedConfig.type}

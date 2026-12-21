@@ -24,8 +24,6 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.view.channel.NamedInputs;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * {@link ViewAction} that decides between two chains of actions by a TL-Script condition over the
@@ -96,8 +94,7 @@ public class IfAction extends ArgumentsViewAction {
 		 */
 		@Name(TEST)
 		@Mandatory
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getTest();
+		PolymorphicConfiguration<? extends ActionFunction> getTest();
 
 		/**
 		 * The actions to run when the {@link #getTest() condition} holds; without actions, nothing happens.
@@ -127,7 +124,7 @@ public class IfAction extends ArgumentsViewAction {
 	 */
 	@CalledByReflection
 	public IfAction(InstantiationContext context, Config config) {
-		this(ActionScript.compile(config.getTest(), ActionScope.of(context), config.getInputs()),
+		this(ActionScript.of(context.getInstance(config.getTest()), config.getInputs()),
 			ViewActions.instantiate(context, config.getThen()),
 			ViewActions.instantiate(context, config.getElse()));
 	}

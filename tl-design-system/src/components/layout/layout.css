@@ -13,6 +13,11 @@
 .tl-stack--column { flex-direction: column; }
 .tl-stack--row { flex-direction: row; }
 
+/* Über die ganze Zeile eines Formular-Rasters: eine Variante, kein Zustand. */
+.tl-stack--full-line {
+  grid-column: 1 / -1;
+}
+
 .tl-stack--gap-compact, .tl-grid--gap-compact { gap: var(--tl-space-sm); }
 .tl-stack--gap-default, .tl-grid--gap-default { gap: var(--tl-space-md); }
 .tl-stack--gap-loose, .tl-grid--gap-loose { gap: var(--tl-space-lg); }
@@ -57,7 +62,9 @@
   padding: var(--tl-space-md);
 }
 
-.tl-inset--card {
+/* Knapper oben und unten (inset-size="compact"), wo immer der Abstand steht; an den Seiten bleibt der Inhalt bündig unter
+   dem Titel eines Panels. */
+.tl-inset--compact {
   padding: var(--tl-space-xs) var(--tl-space-md);
 }
 
@@ -106,7 +113,7 @@
 }
 
 /* Ausgewählt heißt auch hier Markenton: die Hülle trägt surface-selected (eine Karte, die selbst die Hülle ist, wie
-   tl-board__card, übermalt ihre Fläche; die Regel ist spezifischer). Eine Karte in der Hülle (tl-card) deckt sie
+   tl-data-grid__card, übermalt ihre Fläche; die Regel ist spezifischer). Eine Karte in der Hülle (tl-card) deckt sie
    ganz, darum erbt die Karte die Fläche der gewählten Hülle, statt hinter ihr zu liegen. */
 .tl-item[aria-selected="true"],
 .tl-columns__column[aria-selected="true"] {
@@ -220,6 +227,14 @@
 
 .tl-item:has(> .tl-fill) {
   flex: 1;
+}
+
+/* Reihen um ein füllendes Diagramm geben dessen Mindesthöhe weiter: auf einer Seite, die höher ist als ihre Region,
+   schrumpft ein Stack mit Diagramm höchstens auf Mindesthöhe und übrigen Inhalt, statt auf 0, und das Diagramm liegt
+   nicht über dem, was folgt. Füllt darin noch etwas anderes (eine Tabelle, ein Panel), das in sich scrollt, bleibt es
+   beim Schrumpfen von tl-fill: dessen Inhalt gäbe dem Stack sonst seine ganze Höhe. */
+:is(.tl-stack, .tl-inset, .tl-item):has(.tl-chart.tl-fill):not(:has(.tl-fill:not(.tl-chart, .tl-stack, .tl-inset))) {
+  min-height: auto;
 }
 
 /* Aktion beim Zeigen (Spec 5d §6, Plan-Review K6): eine Regel für jedes Element, das erst beim Zeigen erscheint — der

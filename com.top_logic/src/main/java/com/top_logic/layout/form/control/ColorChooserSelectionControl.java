@@ -50,9 +50,11 @@ import com.top_logic.layout.basic.XMLTag;
 import com.top_logic.layout.form.CheckException;
 import com.top_logic.layout.form.I18NConstants;
 import com.top_logic.layout.form.control.ColorChooserSelectionControl.ColorDisplay.ColorListener;
+import com.top_logic.layout.form.model.AbstractFormField;
 import com.top_logic.layout.form.model.ComplexField;
 import com.top_logic.layout.form.model.FormFieldInternals;
 import com.top_logic.layout.renderers.DefaultTabBarRenderer;
+import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.layout.structure.DefaultLayoutData;
 import com.top_logic.layout.structure.DefaultPopupDialogModel;
 import com.top_logic.layout.structure.PopupDialogControl;
@@ -78,7 +80,8 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 
 	/** Commands supported by {@link ColorChooserSelectionControl}. */
 	public static final Map<String, ControlCommand> COMMANDS = createCommandMap(new ControlCommand[] {
-															new SetColorCommand()
+															new SetColorCommand(),
+															new ClearColorCommand()
 	});
 	
 	/**
@@ -367,6 +370,25 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 		out.writeAttribute(ONCLICK_ATTR, "services.form.BrowserWindowControl.closeAllPopupDialogs();");
 		out.writeAttribute(STYLE_ATTR, "width:100%");
 		out.endEmptyTag();
+
+		out.beginBeginTag(INPUT);
+		out.writeAttribute(TYPE_ATTR, "button");
+		writeId(out, ("clearButton"));
+		out.writeAttribute(VALUE_ATTR,
+			Resources.getInstance().getString(com.top_logic.layout.form.control.I18NConstants.CLEAR_COLOR));
+		OverlibTooltipFragmentGenerator.INSTANCE.writeTooltipAttributesPlain(context, out,
+			Resources.getInstance().getString(com.top_logic.layout.form.control.I18NConstants.CLEAR_COLOR.tooltip()));
+		writeOnClickClearColor(out);
+		out.writeAttribute(STYLE_ATTR, "width:100%");
+		out.endEmptyTag();
+	}
+
+	private void writeOnClickClearColor(TagWriter out) throws IOException {
+		out.beginAttribute(ONCLICK_ATTR);
+		out.append("services.form.ColorChooserControl.clearColor(");
+		writeIdJsString(out);
+		out.append(");");
+		out.endAttribute();
 	}
 
 	private void writeOnClickSetColor(TagWriter out) throws IOException {
@@ -874,6 +896,55 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 		@Override
 		public ResKey getI18NKey() {
 			return com.top_logic.layout.form.control.I18NConstants.SET_FIELD_COLOR;
+		}
+	}
+
+	/**
+	 * This command removes the color of the color chooser control.
+	 */
+	public static final class ClearColorCommand extends ControlCommand {
+
+		private static final String COMMAND_NAME = "clearSelectedColor";
+
+		/**
+		 * Creates a {@link ClearColorCommand}.
+		 */
+		public ClearColorCommand() {
+			super(COMMAND_NAME);
+		}
+
+		@Override
+		protected HandlerResult execute(DisplayContext commandContext, Control control,
+				Map<String, Object> arguments) {
+			((ColorChooserSelectionControl) control).clearColor();
+			return HandlerResult.DEFAULT_RESULT;
+		}
+
+		@Override
+		public ResKey getI18NKey() {
+			return com.top_logic.layout.form.control.I18NConstants.CLEAR_COLOR;
+		}
+	}
+
+	void clearColor() {
+		_dialog.setClosed();
+		AbstractFormField fieldModel = (AbstractFormField) _colorDisplay.getFieldModel();
+		try {
+			FormFieldInternals.setValue(fieldModel, null);
+		} catch (VetoException ex) {
+			ex.setContinuationCommand(new Command() {
+
+				@Override
+				public HandlerResult executeCommand(DisplayContext context) {
+					fieldModel.setValue(null);
+					return HandlerResult.DEFAULT_RESULT;
+				}
+			});
+			ex.process(getWindowScope());
+		}
+
+		if (ScriptingRecorder.isRecordingActive()) {
+			ScriptingRecorder.recordFieldInput(fieldModel, null);
 		}
 	}
 

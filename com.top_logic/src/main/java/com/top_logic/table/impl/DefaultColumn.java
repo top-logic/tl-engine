@@ -67,6 +67,8 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 
 	private final boolean _selectable;
 
+	private final boolean _groupable;
+
 	private final boolean _pinnedEnd;
 
 	private final ColumnAlignment _alignment;
@@ -97,6 +99,7 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 		// is visible there at every scroll position already.
 		_frozenEligible = builder._frozenEligible && !_pinnedEnd;
 		_selectable = builder._selectable && !_pinnedEnd;
+		_groupable = builder._groupable && !_pinnedEnd;
 		_alignment = builder._alignment;
 		_cssClass = builder._cssClass;
 		_css = builder._css;
@@ -189,6 +192,11 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 	}
 
 	@Override
+	public boolean groupable() {
+		return _groupable;
+	}
+
+	@Override
 	public boolean pinnedEnd() {
 		return _pinnedEnd;
 	}
@@ -269,6 +277,8 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 		boolean _frozenEligible = true;
 
 		boolean _selectable = true;
+
+		boolean _groupable = true;
 
 		boolean _pinnedEnd;
 
@@ -428,11 +438,22 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 		}
 
 		/**
+		 * Sets whether the rows may be grouped by the column.
+		 *
+		 * @see Column#groupable()
+		 */
+		public Builder<R, V> groupable(boolean groupable) {
+			_groupable = groupable;
+			return this;
+		}
+
+		/**
 		 * Sets whether the column keeps its place at the end of the table.
 		 *
 		 * <p>
-		 * A pinned column is neither {@link #frozenEligible(boolean) frozen} nor
-		 * {@link #selectable(boolean) selectable}, whatever those are set to.
+		 * A pinned column is neither {@link #frozenEligible(boolean) frozen},
+		 * {@link #selectable(boolean) selectable} nor {@link #groupable(boolean) groupable}, whatever
+		 * those are set to.
 		 * </p>
 		 *
 		 * @see Column#pinnedEnd()

@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.config.ConfigUtil;
+import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
@@ -40,11 +41,27 @@ public final class ConfigChildren {
 
 	private final PropertyDescriptor _property;
 
+	/**
+	 * The configuration keeping the {@link #_owner} in its {@link #_holderProperty}, {@code null} if
+	 * the owner is not created on demand, see
+	 * {@link #createNested(ConfigurationItem, PropertyDescriptor, String)}.
+	 */
+	private final ConfigurationItem _holder;
+
+	private final PropertyDescriptor _holderProperty;
+
 	private PolymorphicOptions.Choices _choices;
 
 	private ConfigChildren(ConfigurationItem owner, PropertyDescriptor property) {
+		this(owner, property, null, null);
+	}
+
+	private ConfigChildren(ConfigurationItem owner, PropertyDescriptor property, ConfigurationItem holder,
+			PropertyDescriptor holderProperty) {
 		_owner = owner;
 		_property = property;
+		_holder = holder;
+		_holderProperty = holderProperty;
 	}
 
 	/**
@@ -62,6 +79,52 @@ public final class ConfigChildren {
 			return null;
 		}
 		return new ConfigChildren(owner, property);
+	}
+
+	/**
+	 * Creates a {@link ConfigChildren} for a structural property of the configuration another one
+	 * keeps in an {@link PropertyKind#ITEM} property, which need not be set yet.
+	 *
+	 * <p>
+	 * Without a configuration in the item property, the elements are those of a new configuration of
+	 * the declared type of that property - none -, which is set to the item property when the
+	 * first element is added. A configuration that is a mere container of a list therefore is
+	 * created with its first element, instead of being created in a step of its own.
+	 * </p>
+	 *
+	 * @param holder
+	 *        The configuration keeping the owner of the edited property.
+	 * @param holderProperty
+	 *        The {@link PropertyKind#ITEM} property of the holder keeping that owner.
+	 * @param propertyName
+	 *        The name of the edited property of the owner, of {@link PropertyKind#LIST} or
+	 *        {@link PropertyKind#ITEM} kind.
+	 * @return The {@link ConfigChildren} accessing that property, or {@code null} if the property is
+	 *         of another kind, or no owner can be created.
+	 */
+	public static ConfigChildren createNested(ConfigurationItem holder, PropertyDescriptor holderProperty,
+			String propertyName) {
+		if (holder == null || holderProperty == null || holderProperty.kind() != PropertyKind.ITEM) {
+			return null;
+		}
+		ConfigurationItem owner;
+		if (holder.value(holderProperty) instanceof ConfigurationItem existing) {
+			owner = existing;
+		} else {
+			ConfigurationDescriptor declared = holderProperty.getValueDescriptor();
+			if (declared == null || declared.isAbstract()) {
+				return null;
+			}
+			@SuppressWarnings("unchecked")
+			Class<? extends ConfigurationItem> type =
+				(Class<? extends ConfigurationItem>) declared.getConfigurationInterface();
+			owner = TypedConfiguration.newConfigItem(type);
+		}
+		PropertyDescriptor property = owner.descriptor().getProperty(propertyName);
+		if (property == null || !isStructural(property)) {
+			return null;
+		}
+		return new ConfigChildren(owner, property, holder, holderProperty);
 	}
 
 	/**
@@ -157,6 +220,7 @@ public final class ConfigChildren {
 			return false;
 		}
 		assignUniqueKey(child);
+		attachOwner();
 		if (isList()) {
 			list().add(child);
 		} else {
@@ -272,6 +336,7 @@ public final class ConfigChildren {
 		if (index < 0 || replacement == null) {
 			return false;
 		}
+		attachOwner();
 		if (isList()) {
 			list().set(index, replacement);
 		} else {
@@ -319,6 +384,17 @@ public final class ConfigChildren {
 		}
 		return TypedConfiguration.newConfigItem(
 			(Class<? extends ConfigurationItem>) _property.getDefaultDescriptor().getConfigurationInterface());
+	}
+
+	/**
+	 * Sets the owner created on demand to the property of its holder, unless it is already there.
+	 *
+	 * @see #createNested(ConfigurationItem, PropertyDescriptor, String)
+	 */
+	private void attachOwner() {
+		if (_holder != null && _holder.value(_holderProperty) != _owner) {
+			_holder.update(_holderProperty, _owner);
+		}
 	}
 
 	@SuppressWarnings("unchecked")

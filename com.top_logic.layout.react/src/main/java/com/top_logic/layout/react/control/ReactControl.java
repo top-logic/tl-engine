@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -29,6 +30,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
@@ -42,6 +44,7 @@ import com.top_logic.layout.react.state.ControlState;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.listen.ObservedObjects;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.tool.execution.ExecutableState;
 
 import de.haumacher.msgbuf.data.DataObject;
@@ -90,7 +93,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	public static final String DIAGNOSTICS = "diagnostics";
 
-	/** Result of {@link #withoutControls(Object)} for a value with nothing left. */
+	/** Result of {@link #projected(Object)} for a value with nothing left. */
 	private static final Object NO_VALUE = new Object();
 
 	private static final ConcurrentHashMap<Class<?>, ReactCommandMap> COMMAND_MAPS = new ConcurrentHashMap<>();
@@ -197,6 +200,12 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * token returned by {@link #beginUpdate()} for the outermost transaction.
 	 */
 	private Map<String, Object> _pendingPatch;
+
+	/**
+	 * Whether {@link #_pendingPatch} holds a value of {@link #sendTransientState(String, Object)},
+	 * so that it must not be merged with other patches of this control.
+	 */
+	private boolean _pendingTransient;
 
 	/**
 	 * Whether the currently executing command was dispatched by the browser client (via
@@ -632,8 +641,8 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 					return;
 				}
 				// Child controls are projected as separate addressable nodes; the rest of the
-				// value stays.
-				Object scalar = withoutControls(value);
+				// value stays, without the objects the user may not see.
+				Object scalar = projected(value);
 				if (scalar == NO_VALUE) {
 					return;
 				}
@@ -899,8 +908,9 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	}
 
 	/**
-	 * The given state value without the child controls it holds, for the
-	 * {@link #scriptingScalarState() headless projection}.
+	 * The given state value as the {@link #scriptingScalarState() headless projection} shows it:
+	 * without the child controls it holds, and with the {@link #visible(Object) placeholder} in place
+	 * of each object the current user may not discover.
 	 *
 	 * <p>
 	 * A control is left out of the map or list holding it, at any depth, and the rest of that map or
@@ -908,20 +918,20 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * itself.
 	 * </p>
 	 *
-	 * @return The value itself where it holds no control, a copy without the controls otherwise;
+	 * @return The value itself where it holds neither, a copy otherwise;
 	 *         {@link #NO_VALUE} for a value with nothing left.
 	 */
-	private static Object withoutControls(Object value) {
+	private static Object projected(Object value) {
 		if (value instanceof ReactControl) {
 			return NO_VALUE;
 		}
 		if (value instanceof Map<?, ?> map) {
-			if (!containsControl(map)) {
+			if (!isProjectedDifferently(map)) {
 				return map;
 			}
 			Map<Object, Object> result = new LinkedHashMap<>();
 			for (Map.Entry<?, ?> entry : map.entrySet()) {
-				Object element = withoutControls(entry.getValue());
+				Object element = projected(entry.getValue());
 				if (element != NO_VALUE) {
 					result.put(entry.getKey(), element);
 				}
@@ -929,28 +939,39 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			return result.isEmpty() ? NO_VALUE : result;
 		}
 		if (value instanceof Iterable<?> elements) {
-			if (!containsControl(elements)) {
+			if (!isProjectedDifferently(elements)) {
 				return elements;
 			}
 			List<Object> result = new ArrayList<>();
 			for (Object element : elements) {
-				Object scalar = withoutControls(element);
+				Object scalar = projected(element);
 				if (scalar != NO_VALUE) {
 					result.add(scalar);
 				}
 			}
 			return result.isEmpty() ? NO_VALUE : result;
 		}
-		return value;
+		return visible(value);
 	}
 
-	private static boolean containsControl(Object value) {
-		if (value instanceof ReactControl) {
+	/**
+	 * The given single value, the {@link MaskedValues#placeholder()} for an object the current user
+	 * may not discover, see {@link DiscoverRight#isMasked(Object)}.
+	 */
+	private static Object visible(Object value) {
+		return DiscoverRight.isMasked(value) ? MaskedValues.placeholder() : value;
+	}
+
+	/**
+	 * Whether {@link #projected(Object)} answers anything else than the given value.
+	 */
+	private static boolean isProjectedDifferently(Object value) {
+		if (value instanceof ReactControl || DiscoverRight.isMasked(value)) {
 			return true;
 		}
 		if (value instanceof Map<?, ?> map) {
 			for (Object element : map.values()) {
-				if (containsControl(element)) {
+				if (isProjectedDifferently(element)) {
 					return true;
 				}
 			}
@@ -958,7 +979,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		}
 		if (value instanceof Iterable<?> elements) {
 			for (Object element : elements) {
-				if (containsControl(element)) {
+				if (isProjectedDifferently(element)) {
 					return true;
 				}
 			}
@@ -1096,7 +1117,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 *        {@code true} to hide, {@code false} to show.
 	 */
 	public void setHidden(boolean hidden) {
-		putState(ControlState.HIDDEN__PROP, Boolean.valueOf(hidden));
+		putStateIfChanged(ControlState.HIDDEN__PROP, Boolean.valueOf(hidden));
 	}
 
 	/**
@@ -1193,9 +1214,38 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			if (_pendingPatch != null) {
 				_pendingPatch.put(key, value);
 			} else {
-				sendPatch(Collections.singletonMap(key, value));
+				sendPatch(Collections.singletonMap(key, value), false);
 			}
 		}
+	}
+
+	/**
+	 * Sets a single value in the React state like {@link #putState(String, Object)}, but sends
+	 * nothing if the state already holds an equal value.
+	 *
+	 * <p>
+	 * For a value the server alone decides, e.g. whether the control is hidden or which message a
+	 * field shows: the client holds what the server sent last, so a value equal to it changes
+	 * nothing there. A control that recomputes its whole display on a change - a field switching to
+	 * edit mode - would otherwise make the client render it again for nothing.
+	 * </p>
+	 *
+	 * <p>
+	 * Not for a value the client changes itself, such as the value of an input: the client may hold
+	 * another value than the server's state, and an equal value then is a correction the client
+	 * needs. Nor for a value that changes without being set again, such as a list modified in place.
+	 * </p>
+	 *
+	 * @param key
+	 *        The state key.
+	 * @param value
+	 *        The state value.
+	 */
+	protected final void putStateIfChanged(String key, Object value) {
+		if (_reactState.containsKey(key) && Objects.equals(_reactState.get(key), value)) {
+			return;
+		}
+		putState(key, value);
 	}
 
 	/**
@@ -1235,8 +1285,9 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		}
 		if (_pendingPatch != null) {
 			_pendingPatch.put(key, value);
+			_pendingTransient = true;
 		} else {
-			sendPatch(Collections.singletonMap(key, value));
+			sendPatch(Collections.singletonMap(key, value), true);
 		}
 	}
 
@@ -1296,6 +1347,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			return null;
 		}
 		_pendingPatch = new HashMap<>();
+		_pendingTransient = false;
 		return _pendingPatch;
 	}
 
@@ -1321,18 +1373,30 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		Map<String, Object> patch = _pendingPatch;
 		_pendingPatch = null;
 		if (!patch.isEmpty() && _rendered) {
-			sendPatch(patch);
+			sendPatch(patch, _pendingTransient);
 		}
 	}
 
-	private void sendPatch(Map<String, Object> patch) {
+	/**
+	 * Sends the given values to the client.
+	 *
+	 * @param transientValues
+	 *        Whether the patch holds a value of {@link #sendTransientState(String, Object)}: it is
+	 *        then not merged with other patches of this control, see
+	 *        {@link SSEUpdateQueue#enqueueSeparately(PatchEvent)}.
+	 */
+	private void sendPatch(Map<String, Object> patch, boolean transientValues) {
 		if (!receivesUpdates()) {
 			return;
 		}
 		PatchEvent event = PatchEvent.create()
 			.setControlId(getID())
 			.setPatch(toJsonString(_reactContext, patch));
-		requireSSEQueue().enqueue(event);
+		if (transientValues) {
+			requireSSEQueue().enqueueSeparately(event);
+		} else {
+			requireSSEQueue().enqueue(event);
+		}
 	}
 
 	/**
@@ -1835,6 +1899,16 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		writer.endObject();
 	}
 
+	/**
+	 * Writes a single value of the state of a control.
+	 *
+	 * <p>
+	 * A value that has no JSON representation of its own is written as its technical string
+	 * representation. That of an object names the object, so an object the current user may not
+	 * discover is written as {@link MaskedValues#placeholder()}, see
+	 * {@link DiscoverRight#isMasked(Object)}.
+	 * </p>
+	 */
 	@SuppressWarnings("unchecked")
 	static void writeJsonValue(ReactContext context, JsonWriter writer,
 			Object value) throws IOException {
@@ -1859,7 +1933,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			}
 			writer.endArray();
 		} else {
-			writer.value(value.toString());
+			writer.value(visible(value).toString());
 		}
 	}
 

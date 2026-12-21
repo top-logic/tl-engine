@@ -11,12 +11,15 @@ import java.util.Collection;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.xml.TagWriter;
+import com.top_logic.basic.xml.TagWriter.State;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.Renderer;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.mig.html.Media;
 import com.top_logic.mig.html.layout.tag.JSPErrorUtil;
 import com.top_logic.model.search.expr.EvalContext;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.tool.export.pdf.PDFRenderer;
@@ -60,6 +63,14 @@ public abstract class RenderExpression extends SearchExpression {
 			write(context, out, args, definitions);
 		} catch (IOException ex) {
 			throw new UncheckedIOException(ex);
+		} catch (ReadDenied ex) {
+			// Last resort, if a part did not handle the signal itself: show the placeholder instead
+			// of the rest of the contents and close the elements opened so far.
+			try {
+				writeReadDeniedRest(out, tagDepth);
+			} catch (IOException inner) {
+				throw new UncheckedIOException(inner);
+			}
 		} catch (Throwable ex) {
 			try {
 				JSPErrorUtil.produceErrorOutput(context, out, "Rendering dynamic contents failed.", ex,
@@ -77,6 +88,42 @@ public abstract class RenderExpression extends SearchExpression {
 	 */
 	protected abstract void write(DisplayContext context, TagWriter out, Args args, EvalContext definitions)
 			throws IOException;
+
+	/**
+	 * Writes the output for a part of the contents that reads a value the user must not read
+	 * ({@link ReadDenied}).
+	 * 
+	 * <p>
+	 * The {@link MaskedValues#placeholder()} is written as text, also into an attribute value. In a
+	 * CSS class attribute, nothing is written, since a class cannot show the placeholder.
+	 * </p>
+	 */
+	protected static void writeReadDenied(TagWriter out) {
+		State state = out.getState();
+		if (state == State.CLASS_ATTRIBUTE_START || state == State.CLASS_ATTRIBUTE) {
+			return;
+		}
+		out.writeText(MaskedValues.placeholder());
+	}
+
+	/**
+	 * Completes the output of a rendering that was aborted because it reads a value the user must
+	 * not read ({@link ReadDenied}).
+	 *
+	 * <p>
+	 * The output for the denied part (see {@link #writeReadDenied(TagWriter)}) is written instead
+	 * of the rest of the contents, and the elements opened since the rendering started are closed.
+	 * </p>
+	 *
+	 * @param out
+	 *        The writer the aborted rendering wrote to.
+	 * @param tagDepth
+	 *        The {@link TagWriter#getDepth() depth} of the writer before the rendering started.
+	 */
+	public static void writeReadDeniedRest(TagWriter out, int tagDepth) throws IOException {
+		writeReadDenied(out);
+		out.endAll(tagDepth);
+	}
 
 	/**
 	 * Utility to write the given value to the page.

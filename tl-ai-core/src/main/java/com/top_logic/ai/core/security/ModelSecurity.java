@@ -75,6 +75,11 @@ public interface ModelSecurity {
 	ModelSecurity UNCHECKED = new ModelSecurity() {
 
 		@Override
+		public boolean canDiscover(TLObject obj) {
+			return true;
+		}
+
+		@Override
 		public boolean canRead(TLObject obj) {
 			return true;
 		}
@@ -155,6 +160,19 @@ public interface ModelSecurity {
 	static ModelSecurity forAccount(Person account) {
 		return new ModelAccessRightsSecurity(account);
 	}
+
+	/**
+	 * Whether the run's principal may discover the given object.
+	 *
+	 * <p>
+	 * An object the principal may discover shows its identity and its label wherever it occurs, also
+	 * when the principal may not read it; its attribute values are readable by their own read right
+	 * only, see {@link #canRead(TLObject, TLStructuredTypePart)}. This is the decision the engine
+	 * makes for TL-Script object sources and the form fields of a reference, see
+	 * {@link com.top_logic.model.security.ModelAccessRights#isDiscoverAllowed(Person, TLObject)}.
+	 * </p>
+	 */
+	boolean canDiscover(TLObject obj);
 
 	/**
 	 * Whether the run's principal may read the given object.

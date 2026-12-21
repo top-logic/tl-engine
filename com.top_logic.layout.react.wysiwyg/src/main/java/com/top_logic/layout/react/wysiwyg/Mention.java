@@ -17,6 +17,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.layout.wysiwyg.ui.TLObjectLinkUtil;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * A way of referring to objects in an HTML text by typing a trigger character: the editor offers
@@ -152,7 +153,8 @@ public final class Mention {
 	 *
 	 * <p>
 	 * A value of the result that is no {@link TLObject} cannot be linked to and is skipped and
-	 * logged, so that it does not cost the user the other objects.
+	 * logged, so that it does not cost the user the other objects. Where the function reads a value
+	 * the user must not read ({@link ReadDenied}), nothing is offered.
 	 * </p>
 	 *
 	 * @param self
@@ -161,7 +163,7 @@ public final class Mention {
 	 *        The text typed after the trigger character.
 	 */
 	public List<TLObject> options(TLObject self, String query) {
-		List<?> values = _options.getOptions(self, query);
+		List<?> values = ReadDenied.orElse(() -> _options.getOptions(self, query), null);
 		if (values == null) {
 			return List.of();
 		}

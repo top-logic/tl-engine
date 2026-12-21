@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.CalledByReflection;
@@ -157,7 +156,7 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 	 * 
 	 * <p>
 	 * Separate from the monitor of this service, which guards the loading state ({@link #_loading},
-	 * {@link #_everythingLoaded}) and is held by {@link #shutDown()} while waiting for the loading
+	 * {@link #_run}) and is held by {@link #shutDown()} while waiting for the loading
 	 * thread. While holding this lock, the monitor of this service may be acquired, but not vice
 	 * versa.
 	 * </p>
@@ -173,8 +172,88 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 	 */
 	private volatile boolean _loading = false;
 
-	/** Whether the layouts have been loaded for all themes. */
-	private boolean _everythingLoaded;
+	/**
+	 * The {@link LoadRun} of the current start of this service, <code>null</code> when this service
+	 * is not started.
+	 * 
+	 * <p>
+	 * Written while holding the monitor of this service. Read without it by a loading run to check
+	 * whether it is still the current one.
+	 * </p>
+	 */
+	private volatile LoadRun _run;
+
+	/**
+	 * The {@link LoadingHook} in effect, {@link LoadingHook#NONE} outside of tests.
+	 */
+	private static volatile LoadingHook _loadingHook = LoadingHook.NONE;
+
+	/**
+	 * Marks one start of a {@link LayoutStorage}.
+	 * 
+	 * <p>
+	 * Loading the layouts of the non-default themes runs in the background and belongs to the start
+	 * that scheduled it. It continues only while its {@link LoadRun} is the {@link LayoutStorage#_run current}
+	 * one: a stop of the service discards the run, a later start creates a new one.
+	 * </p>
+	 */
+	private static final class LoadRun {
+
+		/**
+		 * Whether loading the layouts has ended for all themes. Guarded by the monitor of the
+		 * {@link LayoutStorage}.
+		 */
+		boolean _finished;
+
+	}
+
+	/**
+	 * Points at which a test observes and controls loading the layouts of all themes.
+	 * 
+	 * <p>
+	 * The synchronous loading without {@link SchedulerService} cannot be reached through the states
+	 * of the services, since the knowledge base this service depends on itself depends on the
+	 * {@link SchedulerService}. A test selects it through {@link #loadInBackground()}.
+	 * </p>
+	 * 
+	 * @see LayoutStorage#setLoadingHook(LoadingHook)
+	 */
+	interface LoadingHook {
+
+		/**
+		 * The {@link LoadingHook} that changes nothing.
+		 */
+		LoadingHook NONE = new LoadingHook() {
+			// Default behavior.
+		};
+
+		/**
+		 * Whether the layouts of the non-default themes are loaded in the background, if the
+		 * {@link SchedulerService} is active.
+		 */
+		default boolean loadInBackground() {
+			return true;
+		}
+
+		/**
+		 * Called by a background run before it loads the layouts of a theme and before it reports
+		 * that everything is loaded.
+		 * 
+		 * <p>
+		 * May block to halt the run, or throw an exception to let it fail.
+		 * </p>
+		 */
+		default void beforeStep() {
+			// Nothing to do.
+		}
+
+		/**
+		 * Called when a background run has ended, whatever its outcome.
+		 */
+		default void afterRun() {
+			// Nothing to do.
+		}
+	}
 
 	/**
 	 * Creates a {@link LayoutStorage} from configuration.
@@ -249,17 +328,35 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 		return kb().getMORepository().getMetaObject(PersistentTemplateLayoutWrapper.KO_NAME_TEMPLATE_LAYOUTS);
 	}
 
+	/**
+	 * Installs the {@link LoadingHook} for all loading of layouts started afterwards.
+	 * 
+	 * @param hook
+	 *        The new hook, {@link LoadingHook#NONE} to remove a hook.
+	 */
+	static void setLoadingHook(LoadingHook hook) {
+		_loadingHook = Objects.requireNonNull(hook);
+	}
+
 	@Override
 	protected void startUp() {
 		super.startUp();
 
-		setEverythingLoaded(false);
+		beginRun();
 		_updates = FileSystemCache.getCache().getUpdates();
 		initFilesystemCache();
 	}
 
+	private synchronized void beginRun() {
+		_run = new LoadRun();
+	}
+
 	@Override
 	protected synchronized void shutDown() {
+		/* Discard the run: A background run stops at the next layout and waiting callers fail. */
+		_run = null;
+		notifyAll();
+
 		while (_loading) {
 			try {
 				Logger.info("Waiting for loading thread to terminate.", LayoutStorage.class);
@@ -281,6 +378,9 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 	}
 
 	private void fetchAvailableLayouts() {
+		LoadRun run = _run;
+		LoadingHook hook = _loadingHook;
+
 		/* A copy, because the load for the non-default themes is scheduled and must not observe the
 		 * overlays being replaced by a later re-initialization. */
 		Collection<String> layoutNames = new ArrayList<>(_overlays.keySet());
@@ -289,40 +389,65 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 			CollectionUtil.topsort(theme -> theme.getParentThemes(), themeFactory.getChoosableThemes(), false);
 
 		SchedulerService.Module schedulerService = SchedulerService.Module.INSTANCE;
-		if (schedulerService.isActive()) {
+		if (schedulerService.isActive() && hook.loadInBackground()) {
 			loadLayoutsForDefaultTheme(layoutNames, choosableThemes);
 
-			/* Schedule delayed to ensure that "isStarted" is set. */
 			schedulerService.getImplementationInstance()
-				.schedule(() -> ThreadContext.inSystemContext(LayoutStorage.class,
-					() -> loadLayoutsForNonDefaultThemes(layoutNames, choosableThemes)), 10, TimeUnit.MILLISECONDS);
+				.execute(() -> runLoadingForNonDefaultThemes(run, hook, layoutNames, choosableThemes));
 		} else {
 			loadLayoutsForAllThemes(layoutNames, choosableThemes);
+			finishRun(run);
 		}
-
 	}
 
-	private void loadLayoutsForNonDefaultThemes(Collection<String> layoutNames, Iterable<Theme> choosableThemes) {
+	/**
+	 * Loads the layouts of the non-default themes in the background and ends the given run in any
+	 * case.
+	 */
+	private void runLoadingForNonDefaultThemes(LoadRun run, LoadingHook hook, Collection<String> layoutNames,
+			Iterable<Theme> choosableThemes) {
+		try {
+			ThreadContext.inSystemContext(LayoutStorage.class,
+				() -> loadLayoutsForNonDefaultThemes(run, hook, layoutNames, choosableThemes));
+		} catch (RuntimeException | Error ex) {
+			Logger.error("Loading layouts for non default themes failed.", ex, LayoutStorage.class);
+		} finally {
+			finishRun(run);
+			hook.afterRun();
+		}
+	}
+
+	private void loadLayoutsForNonDefaultThemes(LoadRun run, LoadingHook hook, Collection<String> layoutNames,
+			Iterable<Theme> choosableThemes) {
 		Protocol log = newLog();
 		log.info("Loading layouts for non default themes.");
 		StopWatch timer = StopWatch.createStartedWatch();
 		for (Theme theme : choosableThemes) {
-			if (!lock()) {
-				log.info("Skip loading of remaining themes, as this service is not started.");
+			hook.beforeStep();
+			if (!lock(run)) {
+				log.info("Skip loading of remaining themes, as the start of this service is over.");
 				return;
 			}
 			try {
-				fetchAvailableLayouts(log, layoutNames, theme, true);
+				fetchAvailableLayouts(log, layoutNames, theme, run);
 			} finally {
 				unlock();
 			}
 		}
-		setEverythingLoaded(true);
+		hook.beforeStep();
+		if (!isCurrent(run)) {
+			log.info("Skip reporting the loaded layouts, as the start of this service is over.");
+			return;
+		}
 		log.info("Loading layouts for non default themes needed " + timer + ".");
 	}
 
-	private synchronized boolean lock() {
-		if (!isStarted()) {
+	private boolean isCurrent(LoadRun run) {
+		return run != null && run == _run;
+	}
+
+	private synchronized boolean lock(LoadRun run) {
+		if (!isCurrent(run)) {
 			return false;
 		}
 		_loading = true;
@@ -334,14 +459,36 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 		notifyAll();
 	}
 
-	private synchronized void setEverythingLoaded(boolean value) {
-		_everythingLoaded = value;
+	/**
+	 * Marks the given run as finished and wakes up waiting callers, if it is the current one.
+	 */
+	private synchronized void finishRun(LoadRun run) {
+		if (!isCurrent(run)) {
+			return;
+		}
+		run._finished = true;
 		notifyAll();
 	}
 
-	/** Wait until the layouts have been loaded for every theme. */
+	/**
+	 * Waits until loading the layouts has ended for every theme.
+	 * 
+	 * <p>
+	 * Loading also counts as ended, when it failed. Such a failure is logged.
+	 * </p>
+	 * 
+	 * @throws IllegalStateException
+	 *         If this service is not started or is stopped while waiting.
+	 */
 	public synchronized void awaitEverythingLoaded() throws InterruptedException {
-		while (!_everythingLoaded) {
+		LoadRun run = _run;
+		while (true) {
+			if (!isCurrent(run)) {
+				throw new IllegalStateException("Layouts are not loaded, as the layout storage is not started.");
+			}
+			if (run._finished) {
+				return;
+			}
 			wait();
 		}
 	}
@@ -363,13 +510,13 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 			// was already processed or is not choosable.
 			return;
 		}
-		fetchAvailableLayouts(log, layoutNames, currentTheme, false);
+		fetchAvailableLayouts(log, layoutNames, currentTheme, null);
 	}
 
 	private void loadLayoutsForAllThemes(Collection<String> layoutNames, Collection<Theme> themes) {
 		Protocol log = newLog();
 		StopWatch timer = StopWatch.createStartedWatch();
-		themes.forEach(theme -> fetchAvailableLayouts(log, layoutNames, theme, false));
+		themes.forEach(theme -> fetchAvailableLayouts(log, layoutNames, theme, null));
 		log.info("Loading layouts for all themes needed " + timer + ".");
 	}
 
@@ -516,8 +663,15 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 		}
 	}
 
+	/**
+	 * Loads the given layouts for the given theme.
+	 * 
+	 * @param run
+	 *        The background run this load belongs to. Loading stops, when it is no longer the
+	 *        current one. <code>null</code>, when loading is not done in the background.
+	 */
 	private void fetchAvailableLayouts(Protocol log, Collection<String> layoutNames, Theme theme,
-			boolean calledDelayed) {
+			LoadRun run) {
 		BufferingProtocol bufferProtocol = new BufferingProtocol();
 		LayoutResolver resolver = LayoutResolver.newRuntimeResolver(bufferProtocol, theme);
 		ThemeFactory.getInstance().withTheme(theme, new Computation<Void>() {
@@ -527,7 +681,7 @@ public class LayoutStorage extends KBBasedManagedClass<LayoutStorage.Config> {
 				BufferingProtocol bufferProtocolTmp = bufferProtocol;
 
 				for (String layoutName : layoutNames) {
-					if (calledDelayed && !isStarted()) {
+					if (run != null && !isCurrent(run)) {
 						return null;
 					}
 					try {

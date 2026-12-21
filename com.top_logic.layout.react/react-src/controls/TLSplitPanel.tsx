@@ -37,6 +37,8 @@ interface ChildDescriptor {
   minSize: number;
   scrolling: string;
   collapsed: boolean;
+  /** Whether the pane left the layout, e.g. because its panel is shown in a window of its own; absent for false. */
+  hidden?: boolean;
 }
 
 /**
@@ -190,6 +192,10 @@ const SplitPane: React.FC<{
  * collapsed pane stays collapsed and is as high as its content. The sizes of the panes stay as they are: the panes get
  * them back as soon as the room suffices again.
  *
+ * A pane that left the layout (`hidden`) - its panel is shown in a browser window of its own - is not rendered: the
+ * other panes share its room, as if it were not there. A split panel whose panes all left is not displayed and takes no
+ * place (the server reports it hidden).
+ *
  * A split panel whose panes are all collapsed (`data-tl-state~="all-collapsed"`) is collapsed in the pane around it and
  * places its panes one below the other, sharing the height. A collapsed pane of a horizontal split panel is a narrow
  * strip (`data-tl-state~="collapsed"`): a minimized panel in it shows its title turned by 90 degrees and its restore
@@ -202,11 +208,14 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const i18n = useI18N(I18N_KEYS);
   // In a flow region, the split panel is as high as its stacked panes instead of filling.
   const flowing = useFlowRegion();
-  const fillClass = useFill(true, true);
+  // A split panel that is not displayed - all its panes left the layout - occupies no space and asks for none.
+  const fillClass = useFill(state.hidden !== true, true);
 
   const orientation = state.orientation as string;
   const resizable = state.resizable === true;
-  const children = (state.children as ChildDescriptor[]) ?? [];
+  // A pane that left the layout takes no part in it: neither in the sizes, nor in the handles, nor in the collapse
+  // state of the split panel.
+  const children = ((state.children as ChildDescriptor[]) ?? []).filter(child => child.hidden !== true);
   const isHorizontal = orientation === 'horizontal';
   const allCollapsed = children.length > 0 && children.every(c => c.collapsed);
   // All collapsed, the split panel is itself collapsed in the pane around it: its panes stand one below the other,
@@ -407,6 +416,7 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
       id={controlId}
       className={rootClassName(state, 'tl-split', `tl-split--${orientation}`, fillClass)}
       data-tl-state={stateAttr(allCollapsed && 'all-collapsed', stacked && 'stacked', flowing && 'flowing')}
+      style={state.hidden === true ? { display: 'none' } : undefined}
     >
       {elements}
     </div>

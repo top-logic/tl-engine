@@ -96,7 +96,7 @@ public class ReactColumnSelectControl extends ReactControl {
 	public static final String REVISION = "revision";
 
 	/** State key of the edited column list. */
-	private static final String ENTRIES = "entries";
+	public static final String ENTRIES = "entries";
 
 	/** Per-entry state key of the column name. */
 	private static final String ENTRY_NAME = "name";
@@ -113,15 +113,18 @@ public class ReactColumnSelectControl extends ReactControl {
 	/** Per-entry state key of whether the rows are grouped by the column. */
 	private static final String ENTRY_GROUPED = "grouped";
 
+	/** Per-entry state key of whether the rows can be grouped by the column. */
+	public static final String ENTRY_GROUPABLE = "groupable";
+
 	/** One edited column. */
-	private record Entry(String name, ResKey label, boolean visible, boolean locked) {
+	private record Entry(String name, ResKey label, boolean visible, boolean locked, boolean groupable) {
 
 		Entry withVisible(boolean newVisible) {
-			return new Entry(name, label, newVisible, locked);
+			return new Entry(name, label, newVisible, locked, groupable);
 		}
 
 		Entry withLocked(boolean newLocked) {
-			return new Entry(name, label, visible, newLocked);
+			return new Entry(name, label, visible, newLocked, groupable);
 		}
 	}
 
@@ -171,7 +174,8 @@ public class ReactColumnSelectControl extends ReactControl {
 		List<Entry> rest = new ArrayList<>();
 		for (ColumnOption option : options) {
 			boolean isLocked = lockedColumns.contains(option.name());
-			(isLocked ? locked : rest).add(new Entry(option.name(), option.label(), option.visible(), isLocked));
+			(isLocked ? locked : rest)
+				.add(new Entry(option.name(), option.label(), option.visible(), isLocked, option.groupable()));
 		}
 		_entries = new ArrayList<>(locked);
 		_entries.addAll(rest);
@@ -292,6 +296,7 @@ public class ReactColumnSelectControl extends ReactControl {
 			state.put(ENTRY_VISIBLE, Boolean.valueOf(entry.visible()));
 			state.put(ENTRY_LOCKED, Boolean.valueOf(entry.locked()));
 			state.put(ENTRY_GROUPED, Boolean.valueOf(_groupedColumns.contains(entry.name())));
+			state.put(ENTRY_GROUPABLE, Boolean.valueOf(_groupable && entry.groupable()));
 			entries.add(state);
 		}
 		putState(ENTRIES, entries);
@@ -395,8 +400,9 @@ public class ReactColumnSelectControl extends ReactControl {
 	 *
 	 * <p>
 	 * The client names the whole resulting grouping: the grouping with the column of the toggle appended as the
-	 * innermost level, or without it. A grouping naming a column the list does not offer or a column twice, and any
-	 * grouping of a table that cannot be grouped, is ignored.
+	 * innermost level, or without it. A grouping naming a column the list does not offer, a column that is not
+	 * {@link ColumnOption#groupable() groupable} or a column twice, and any grouping of a table that cannot be
+	 * grouped, is ignored.
 	 * </p>
 	 */
 	@ReactCommandHandler(CMD_GROUP)
@@ -409,7 +415,8 @@ public class ReactColumnSelectControl extends ReactControl {
 			return;
 		}
 		for (String column : columns) {
-			if (indexOf(column) < 0) {
+			int index = indexOf(column);
+			if (index < 0 || !_entries.get(index).groupable()) {
 				return;
 			}
 		}

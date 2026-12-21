@@ -5,6 +5,10 @@
  */
 package com.top_logic.layout.table.dnd;
 
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
+
 import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.dnd.TableDropEvent.Position;
 import com.top_logic.mig.html.HTMLConstants;
@@ -110,6 +114,37 @@ public interface TableDropTarget {
 	 */
 	default boolean canDrop(TableDropEvent event) {
 		return true;
+	}
+
+	/**
+	 * The target that handles the given drop: the first one whose {@link #getDropType() type}
+	 * accepts the position of the drop and that {@link #canDrop(TableDropEvent) can perform} it.
+	 *
+	 * @param targets
+	 *        The drop targets of the table in which the drop happens.
+	 * @return The target, or empty if the drop is not possible.
+	 */
+	static Optional<TableDropTarget> select(List<TableDropTarget> targets, TableDropEvent event) {
+		return select(targets, type -> type.accepts(event), target -> target.canDrop(event));
+	}
+
+	/**
+	 * The first of the given targets that has an accepted type and can perform the drop.
+	 *
+	 * @param targets
+	 *        The drop targets of the table in which the drop happens.
+	 * @param acceptedType
+	 *        Whether the drop is a drop of the given type.
+	 * @param canDrop
+	 *        Whether a target of an accepted type can perform the drop.
+	 * @return The target, or empty if the drop is not possible.
+	 */
+	static Optional<TableDropTarget> select(List<TableDropTarget> targets, Predicate<DropType> acceptedType,
+			Predicate<? super TableDropTarget> canDrop) {
+		return targets.stream()
+			.filter(target -> acceptedType.test(target.getDropType()))
+			.filter(canDrop)
+			.findFirst();
 	}
 
 }

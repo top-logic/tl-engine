@@ -338,7 +338,12 @@ public class DefaultTableView<R> implements TableView<R> {
 
 	/**
 	 * The view state a table starts from: all columns but the ones hidden by default, in declaration
-	 * order, with their default widths, sorted by the given order.
+	 * order, sorted by the given order.
+	 *
+	 * <p>
+	 * The state has no {@link TableViewState#getWidths() widths}: a column the user has not resized is
+	 * shown in its {@link Column#defaultWidth() default width}, whatever that is at the time.
+	 * </p>
 	 *
 	 * <p>
 	 * A caller that wants more of the initial state than the {@code create} methods offer - a number
@@ -353,18 +358,15 @@ public class DefaultTableView<R> implements TableView<R> {
 		state.setSort(new ArrayList<>(defaultSort.columns()));
 		List<String> order = new ArrayList<>(columns.size());
 		Set<String> hidden = new LinkedHashSet<>();
-		Map<String, Integer> widths = new LinkedHashMap<>();
 		for (Column<R, ?> column : columns) {
 			if (hiddenByDefault.contains(column.name())) {
 				hidden.add(column.name());
 			} else {
 				order.add(column.name());
 			}
-			widths.put(column.name(), column.defaultWidth());
 		}
 		state.setColumnOrder(order);
 		state.setHiddenColumns(hidden);
-		state.setWidths(widths);
 		return state;
 	}
 
@@ -635,13 +637,14 @@ public class DefaultTableView<R> implements TableView<R> {
 		for (String name : _state.getColumnOrder()) {
 			Column<R, ?> column = _columns.get(name);
 			if (column != null && column.selectable() && !isAbsent(name)) {
-				result.add(new ColumnOption(name, column.label(), true));
+				result.add(new ColumnOption(name, column.label(), true, column.groupable()));
 			}
 		}
 		for (Map.Entry<String, Column<R, ?>> entry : _columns.entrySet()) {
 			if (entry.getValue().selectable() && !isAbsent(entry.getKey())
 				&& !_state.getColumnOrder().contains(entry.getKey())) {
-				result.add(new ColumnOption(entry.getKey(), entry.getValue().label(), false));
+				result.add(new ColumnOption(entry.getKey(), entry.getValue().label(), false,
+					entry.getValue().groupable()));
 			}
 		}
 		return result;
@@ -714,6 +717,12 @@ public class DefaultTableView<R> implements TableView<R> {
 			default:
 				return CellContent.empty();
 		}
+	}
+
+	@Override
+	public boolean updateCell(Row<R> row, String column, Object display) {
+		Column<R, ?> definition = _columns.get(column);
+		return definition != null && row.kind() == RowKind.DATA && definition.updateCell(row.data(), display);
 	}
 
 	/**
@@ -1252,6 +1261,11 @@ public class DefaultTableView<R> implements TableView<R> {
 	/**
 	 * {@inheritDoc}
 	 *
+	 * <p>
+	 * A grouping naming a column that is not {@link Column#groupable() groupable} is ignored: the
+	 * table keeps its grouping.
+	 * </p>
+	 *
 	 * @throws IllegalArgumentException
 	 *         If the given grouping names a column this table does not have. The table then keeps
 	 *         its grouping.
@@ -1262,8 +1276,9 @@ public class DefaultTableView<R> implements TableView<R> {
 			ColumnLogic.require(_columns, name);
 		}
 		for (String name : spec.columns()) {
-			if (isPinnedEnd(name)) {
-				// A pinned column carries what acts on a row, not a value the rows are bucketed by.
+			if (!_columns.get(name).groupable()) {
+				// A column the rows cannot be grouped by - one pinned to the end, one of content
+				// computed per row - leaves the grouping as it is.
 				return;
 			}
 		}
@@ -1657,12 +1672,14 @@ public class DefaultTableView<R> implements TableView<R> {
 	}
 
 	/**
-	 * The given grouping without the columns this table does not have.
+	 * The given grouping without the columns this table does not have or that the rows cannot be
+	 * grouped by.
 	 */
 	private GroupSpec knownGrouping(GroupSpec grouping) {
 		List<String> result = new ArrayList<>(grouping.columns().size());
 		for (String name : grouping.columns()) {
-			if (_columns.containsKey(name)) {
+			Column<R, ?> column = _columns.get(name);
+			if (column != null && column.groupable()) {
 				result.add(name);
 			}
 		}

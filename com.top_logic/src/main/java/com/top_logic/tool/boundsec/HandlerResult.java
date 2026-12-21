@@ -25,6 +25,7 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.CommandContextDescription;
 import com.top_logic.util.error.ContextDescription;
+import com.top_logic.util.error.ErrorHandlingHelper;
 
 /**
  * The result object of a {@link com.top_logic.tool.boundsec.CommandHandler}.
@@ -571,6 +572,17 @@ public class HandlerResult extends LazyTypedAnnotatable implements ContextDescri
 	public static HandlerResult error(ResKey errorKey, Throwable ex) {
 		HandlerResult result = new HandlerResult();
 		result.setException(new I18NRuntimeException(errorKey, ex));
+		return result;
+	}
+
+	/**
+	 * Creates a failed {@link HandlerResult} for a problem thrown by a command.
+	 * 
+	 * @see ErrorHandlingHelper#toReportable(Throwable)
+	 */
+	public static HandlerResult error(Throwable problem) {
+		HandlerResult result = new HandlerResult();
+		result.setException(ErrorHandlingHelper.toReportable(problem));
 		return result;
 	}
 

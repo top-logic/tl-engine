@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.SecurityContext;
-import com.top_logic.ai.core.scripting.Converters;
+import com.top_logic.ai.core.scripting.HtmlToMarkdown;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
@@ -23,6 +23,7 @@ import com.top_logic.layout.view.HtmlValues;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.TLContext;
@@ -128,7 +129,8 @@ public final class AgentRepresentations {
 	 * @param level
 	 *        Which description to compute.
 	 * @return The <i>Markdown</i> text; <code>null</code> if the type of the object has no such
-	 *         description, the reader may not read the object, or the description failed.
+	 *         description, the reader may not read the object or a value the description reads
+	 *         ({@link ReadDenied}), or the description failed.
 	 */
 	public static String represent(ReadFilter reader, TLObject obj, Level level) {
 		if (obj == null || !reader.canRead(obj)) {
@@ -144,9 +146,13 @@ public final class AgentRepresentations {
 			return null;
 		}
 		try {
-			Object result =
-				PersistencyLayer.getKnowledgeBase().withoutModifications(() -> description.describe(obj));
-			return toMarkdown(result);
+			// Where the description reads a value the reader must not read: no description, as for an
+			// object the reader may not read. No malfunction worth a log entry.
+			return ReadDenied.orElse(() -> {
+				Object result =
+					PersistencyLayer.getKnowledgeBase().withoutModifications(() -> description.describe(obj));
+				return toMarkdown(result);
+			}, null);
 		} catch (RuntimeException ex) {
 			Logger.warn("The " + level.externalName() + " " + AgentRepresentation.TAG_NAME + " of type '"
 				+ TLModelUtil.qualifiedName(type) + "' failed for object '" + ReadFilter.idOf(obj) + "': "
@@ -182,7 +188,7 @@ public final class AgentRepresentations {
 			return null;
 		}
 		if (result instanceof HTMLFragment fragment) {
-			return Converters.htmlToMarkdown(HtmlValues.toHtml(fragment));
+			return HtmlToMarkdown.convert(HtmlValues.toHtml(fragment));
 		}
 		if (result instanceof CharSequence text) {
 			return text.toString();

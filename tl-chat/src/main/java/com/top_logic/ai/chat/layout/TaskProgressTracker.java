@@ -5,7 +5,6 @@
  */
 package com.top_logic.ai.chat.layout;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -14,7 +13,6 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
-import com.top_logic.ai.chat.api.messages.MessageFeedbackDto;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.Logger;
@@ -467,8 +465,8 @@ public class TaskProgressTracker {
 	 * <p>
 	 * A switch to another session is announced to the
 	 * {@link ChatSessionManager#addActiveSessionListener(ChatSessionManager.ActiveSessionListener)
-	 * listeners}: the chat elements displaying this window's chat write it onto their selection and
-	 * the browser opens it. A command of the browser's chat element switches with
+	 * listeners}. It selects nothing in a {@code <chat-conversation>}, which shows what its
+	 * {@code input} channel holds. A command of the browser's chat element switches with
 	 * {@link #adoptActiveSessionId(String, Person)} instead.
 	 * </p>
 	 *
@@ -672,29 +670,6 @@ public class TaskProgressTracker {
 	/** What the runs of the active chat have spent together. */
 	public TokenUsage getCumulativeUsage() {
 		return activeChat().cumulativeUsage();
-	}
-
-	/**
-	 * Records, changes or withdraws the rating of one answer of the active chat.
-	 *
-	 * @see ChatState#setFeedback(int, String, String)
-	 */
-	public void setFeedback(int turnIndex, String rating, String note) {
-		activeChat().setFeedback(turnIndex, rating, note);
-	}
-
-	/** Every rating of the active chat, in turn order. */
-	public List<MessageFeedbackDto> getFeedback() {
-		return activeChat().feedback();
-	}
-
-	/**
-	 * Drops the ratings of the active chat's turns that no longer exist.
-	 *
-	 * @see ChatState#dropFeedbackFrom(int)
-	 */
-	public void dropFeedbackFrom(int turnCount) {
-		activeChat().dropFeedbackFrom(turnCount);
 	}
 
 	/** Effort level last chosen in the active chat, or {@code null}. */

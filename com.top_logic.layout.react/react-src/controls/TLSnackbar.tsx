@@ -1,10 +1,14 @@
-import { React, useTLState, useTLCommand, useI18N, rootClassName, usePart, tokenMs, ICON_CLOSE, useTransientOverlay } from 'tl-react-bridge';
+import {
+  React, useTLState, useTLCommand, useI18N, rootClassName, usePart, tokenMs, ICON_CLOSE, useTransientOverlay,
+  useDisplayTime, useScrollsVertically,
+} from 'tl-react-bridge';
 import type { TLCellProps, SnackbarStateJson } from 'tl-react-bridge';
 
 const { useCallback, useEffect, useRef, useState } = React;
 
 const I18N_KEYS = {
   'js.snackbar.dismiss': 'Dismiss',
+  'js.snackbar.message': 'Message',
 };
 
 /** The command dismissing the shown message, see SnackbarStateJson. */
@@ -19,8 +23,8 @@ const FADEOUT_TOKEN = '--tl-duration-base';
 /** The fade-out without the design system. */
 const FADEOUT_FALLBACK_MS = 150;
 
-/** Grace period in ms before the fade-out resumes once the mouse leaves the message. */
-const FADEOUT_AFTER_HOVER_MS = 250;
+/** The display time of a message whose state names none, in milliseconds. */
+const DEFAULT_DURATION_MS = 5000;
 
 /**
  * Transient notification message at bottom of screen.
@@ -33,64 +37,71 @@ const FADEOUT_AFTER_HOVER_MS = 250;
  * - visible: boolean
  * - generation: number
  *
- * Hovering the message pins it, so a long text stays readable for as long as the user needs;
- * leaving resumes the fade-out after a short grace period. A close button at the end of the message
- * dismisses it right away; the next queued message, if any, is shown afterwards.
+ * Each message (generation) is a SnackbarMessage of its own: its timer, its fade-out and what holds it belong to it
+ * alone and go with it.
+ */
+const TLSnackbar: React.FC<TLCellProps> = ({ controlId }) => {
+  const state = useTLState<Partial<SnackbarStateJson>>();
+  if (state.visible !== true) return null;
+  const generation = state.generation ?? 0;
+  return <SnackbarMessage key={generation} controlId={controlId} state={state} generation={generation} />;
+};
+
+/**
+ * One message of the snackbar, from its appearance to its dismissal.
+ *
+ * Hovering the message and the keyboard focus within it hold it (useDisplayTime). A close button at the end of the
+ * message dismisses it right away; the next queued message, if any, is shown afterwards.
+ *
+ * A message higher than the window scrolls below its title. While it does, the scrolling part is a tab stop with a
+ * name, so that the keyboard reaches the rest of the text.
  *
  * While shown, the message is a transient overlay (useTransientOverlay): a floating action button it would cover moves
  * aside.
  */
-const TLSnackbar: React.FC<TLCellProps> = ({ controlId }) => {
-  const state = useTLState<Partial<SnackbarStateJson>>();
+const SnackbarMessage: React.FC<{
+  controlId: string;
+  state: Partial<SnackbarStateJson>;
+  generation: number;
+}> = ({ controlId, state, generation }) => {
   const sendCommand = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
 
-  const message = state.message ?? '';
-  const content = state.content ?? '';
   const variant = state.variant ?? 'info';
-  const duration = state.duration ?? 5000;
-  const visible = state.visible === true;
-  const generation = state.generation ?? 0;
+  const { remaining, holdProps } = useDisplayTime(state.duration ?? DEFAULT_DURATION_MS);
 
+  // The message stays faded out until the server takes it off the screen or shows the next one.
   const [exiting, setExiting] = useState(false);
-  const [hovered, setHovered] = useState(false);
 
-  // Whether this message was hovered at least once: after the mouse leaves, it disappears after a
-  // short grace period rather than starting its full display duration over again.
-  const wasHovered = useRef(false);
-
-  // The generation whose dismiss is already under way, so that a click on the close button during
-  // the fade-out or a concurrently expiring timer does not dismiss the same message twice.
-  const dismissedGeneration = useRef<number | null>(null);
-
-  useEffect(() => {
-    wasHovered.current = false;
-  }, [generation]);
+  // A click on the close button during the fade-out does not dismiss the message twice.
+  const dismissed = useRef(false);
 
   const handleDismiss = useCallback(() => {
-    if (dismissedGeneration.current === generation) return;
-    dismissedGeneration.current = generation;
+    if (dismissed.current) return;
+    dismissed.current = true;
     setExiting(true);
-    setTimeout(() => {
-      sendCommand(DISMISS_COMMAND, { [GENERATION_ARG]: generation });
-      setExiting(false);
-    }, tokenMs(FADEOUT_TOKEN, FADEOUT_FALLBACK_MS));
+    setTimeout(() => sendCommand(DISMISS_COMMAND, { [GENERATION_ARG]: generation }),
+      tokenMs(FADEOUT_TOKEN, FADEOUT_FALLBACK_MS));
   }, [sendCommand, generation]);
 
-  // Auto-dismiss timer, suspended while the message is hovered.
   useEffect(() => {
-    if (!visible || duration === 0 || hovered) return;
-    const timer = setTimeout(handleDismiss, wasHovered.current ? FADEOUT_AFTER_HOVER_MS : duration);
+    if (remaining === null) return;
+    const timer = setTimeout(handleDismiss, remaining);
     return () => clearTimeout(timer);
-  }, [visible, duration, hovered, handleDismiss]);
+  }, [remaining, handleDismiss]);
 
   const Button = usePart('Button');
 
-  const shown = visible || exiting;
   const ref = useRef<HTMLDivElement>(null);
-  useTransientOverlay(ref, shown);
+  useTransientOverlay(ref, true);
 
-  if (!shown) return null;
+  const messageRef = useRef<HTMLDivElement>(null);
+  const scrolls = useScrollsVertically(messageRef);
+  const messageProps = {
+    ref: messageRef,
+    className: 'tl-alert__message',
+    ...(scrolls ? { tabIndex: 0, role: 'group', 'aria-label': i18n['js.snackbar.message'] } : undefined),
+  };
 
   return (
     <div id={controlId} ref={ref}
@@ -98,12 +109,11 @@ const TLSnackbar: React.FC<TLCellProps> = ({ controlId }) => {
       data-tl-role={variant}
       data-tl-state={exiting ? 'exiting' : undefined}
       role={variant === 'error' ? 'alert' : 'status'}
-      onMouseEnter={() => { wasHovered.current = true; setHovered(true); }}
-      onMouseLeave={() => setHovered(false)}>
+      {...holdProps}>
       <div className="tl-alert__body">
-        {content
-          ? <div className="tl-alert__message" dangerouslySetInnerHTML={{ __html: content }} />
-          : <div className="tl-alert__message">{message}</div>
+        {state.content
+          ? <div {...messageProps} dangerouslySetInnerHTML={{ __html: state.content }} />
+          : <div {...messageProps}>{state.message ?? ''}</div>
         }
       </div>
       <span className="tl-alert__close">

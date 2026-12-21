@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Objects;
 
 import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TokenUsage;
 
@@ -29,6 +30,18 @@ public class ConversationMemory {
 	/** Default reserved tokens (output headroom + safety buffer). */
 	public static final int DEFAULT_RESERVED_TOKENS = 33_000;
 
+	/**
+	 * The part of the {@link #usableTokens() usable budget} a compaction leaves to the messages at
+	 * least, as its divisor: a quarter.
+	 *
+	 * <p>
+	 * Where the system prompt and the tool definitions take most of the budget, what they leave may be
+	 * nothing at all. A compaction to that would summarize the whole conversation, the question just
+	 * asked included, and still not bring the request below the budget.
+	 * </p>
+	 */
+	static final int MIN_MESSAGE_SHARE_DIVISOR = 4;
+
 	private final Conversation _conversation;
 
 	private final TokenEstimator _estimator;
@@ -42,6 +55,12 @@ public class ConversationMemory {
 	private int _apiBaselineTokens;
 
 	private int _apiBaselineMessageCount;
+
+	/**
+	 * What the last measured request cost besides the estimate of its messages: the system prompt, the
+	 * tool definitions and the error of the estimate. Zero as long as no request was measured.
+	 */
+	private int _requestOverheadTokens;
 
 	/**
 	 * @param conversation        the underlying conversation
@@ -81,6 +100,22 @@ public class ConversationMemory {
 		_conversation.add(message);
 	}
 
+	/**
+	 * Replaces the whole conversation.
+	 *
+	 * <p>
+	 * Forgets what the provider reported about its size as well: the
+	 * {@link #updateTokenBaseline(TokenUsage) baseline} counts the messages that were there before.
+	 * What a request costs besides its messages stays known: the system prompt and the tools are not
+	 * replaced.
+	 * </p>
+	 */
+	public void replaceAll(List<Message> messages) {
+		_conversation.replaceRange(0, _conversation.size(), messages);
+		_apiBaselineTokens = 0;
+		_apiBaselineMessageCount = 0;
+	}
+
 	/** All messages in the conversation. */
 	public List<Message> messages() {
 		return _conversation.messages();
@@ -90,8 +125,9 @@ public class ConversationMemory {
 	 * Estimate the current token usage of the conversation.
 	 *
 	 * <p>Uses the API baseline if available, plus heuristic estimation for messages
-	 * added since the baseline was set. Falls back to full heuristic estimation
-	 * if no baseline exists.</p>
+	 * added since the baseline was set. Without a baseline, it is the heuristic estimation of all
+	 * messages plus what the last measured request cost besides its messages (nothing, as long as no
+	 * request was measured).</p>
 	 */
 	public int estimateTokens() {
 		List<Message> msgs = _conversation.messages();
@@ -101,16 +137,30 @@ public class ConversationMemory {
 			return _apiBaselineTokens + _estimator.estimateTokens(newMessages);
 		}
 
-		return _estimator.estimateTokens(msgs);
+		return _requestOverheadTokens + _estimator.estimateTokens(msgs);
 	}
 
 	/**
-	 * Whether the conversation should be compacted.
+	 * Whether the conversation should be compacted: the next request reaches the usable budget, and
+	 * the messages reach the size {@link #compact()} would bring them below.
 	 *
-	 * @return {@code true} if estimated tokens exceed the usable budget
+	 * <p>
+	 * As long as the system prompt and the tool definitions leave room in the budget, the one implies
+	 * the other. Where they take the budget on their own - a small window with many tools -, every
+	 * request is over it, however short the conversation. Compacting messages that are below the target
+	 * already would not change that: it would run again in every turn, and soon replace the history,
+	 * the summary it starts with included, by nothing. Whether such a request fits the window in spite
+	 * of the reserve is for the provider to say.
+	 * </p>
 	 */
 	public boolean shouldCompact() {
-		return estimateTokens() >= usableTokens();
+		return estimateTokens() >= usableTokens()
+			&& _estimator.estimateTokens(_conversation.messages()) >= messageTarget();
+	}
+
+	/** What a compaction brings the messages below, as the estimator counts them. */
+	private int messageTarget() {
+		return Math.max(usableTokens() - _requestOverheadTokens, usableTokens() / MIN_MESSAGE_SHARE_DIVISOR);
 	}
 
 	/**
@@ -125,42 +175,48 @@ public class ConversationMemory {
 	/**
 	 * Run compaction with the specified trigger label.
 	 *
+	 * <p>
+	 * The messages are compacted to what the system prompt and the tool definitions leave of the
+	 * {@link #usableTokens() usable budget}, so that the next request fits it as a whole - but not below
+	 * a {@link #MIN_MESSAGE_SHARE_DIVISOR quarter} of it.
+	 * </p>
+	 *
 	 * @param trigger "auto" or "manual"
 	 * @return the compaction result
 	 */
 	public CompactionResult compact(String trigger) {
 		List<Message> messages = _conversation.messages();
-		int targetTokens = usableTokens();
-		// Pass our own accurate estimate (the API baseline, once one exists) instead of
-		// letting the strategy blindly recompute a messages-only heuristic: the estimator
-		// has no visibility into the system prompt or tool schemas, which are also part of
-		// the real request and count toward the actual budget, so a from-scratch heuristic
-		// here would systematically undercount relative to what decided compaction was
-		// needed in the first place.
+		// The size of the whole request, not of the messages alone: it is what decided that a
+		// compaction is needed.
 		int tokensBefore = estimateTokens();
 
+		// The strategy measures messages only, so its target is what is left for them.
+		int targetTokens = messageTarget();
 		CompactionResult result = _strategy.compact(messages, targetTokens, _estimator, tokensBefore);
 
-		_conversation.replaceRange(0, messages.size(), result.replacementMessages());
+		replaceAll(result.replacementMessages());
 
-		// Baseline holds absolute message indices; after replaceRange they are stale.
-		_apiBaselineTokens = 0;
-		_apiBaselineMessageCount = 0;
-
-		if (!trigger.equals(result.trigger())) {
-			return new CompactionResult(result.replacementMessages(),
-				result.messagesSummarized(), result.tokensBefore(),
-				result.tokensAfter(), trigger);
-		}
-		return result;
+		// An unchanged conversation is reported with the size it had.
+		int tokensAfter = result.messagesSummarized() == 0
+			? result.tokensAfter()
+			: result.tokensAfter() + _requestOverheadTokens;
+		return new CompactionResult(result.replacementMessages(), result.messagesSummarized(),
+			result.tokensBefore(), tokensAfter, trigger);
 	}
 
 	/**
 	 * Update the token baseline with actual usage from the last API response.
 	 *
-	 * <p>Call this after each LLM response to improve token estimation accuracy.
-	 * The baseline records the actual input token count and the current message count,
-	 * so subsequent messages can be estimated incrementally.</p>
+	 * <p>Call this after each LLM response, once its answer is added to the conversation, to
+	 * improve token estimation accuracy. The baseline records the actual input token count and the
+	 * current message count, so subsequent messages can be estimated incrementally.</p>
+	 *
+	 * <p>
+	 * What the request cost besides the estimate of its messages is remembered as well; it stays in
+	 * every request, also when a compaction replaces the messages. The answer the conversation ends
+	 * with was not part of the request and is left out of that calculation. A response that reports no
+	 * prompt tokens measures nothing and leaves the known value.
+	 * </p>
 	 *
 	 * @param usage token usage from the provider response
 	 */
@@ -169,7 +225,19 @@ public class ConversationMemory {
 		// Full prompt size: with prompt caching, inputTokens alone reports only the
 		// non-cached slice and would reset the baseline to nearly zero on every turn.
 		_apiBaselineTokens = usage.promptTokens();
-		_apiBaselineMessageCount = _conversation.messages().size();
+		List<Message> messages = _conversation.messages();
+		_apiBaselineMessageCount = messages.size();
+
+		if (_apiBaselineTokens > 0) {
+			_requestOverheadTokens =
+				Math.max(0, _apiBaselineTokens - _estimator.estimateTokens(withoutAnswer(messages)));
+		}
+	}
+
+	/** The messages of the request whose answer the given conversation ends with. */
+	private static List<Message> withoutAnswer(List<Message> messages) {
+		int last = messages.size() - 1;
+		return last >= 0 && messages.get(last) instanceof AssistantMessage ? messages.subList(0, last) : messages;
 	}
 
 	/**

@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.dnd;
 
+import com.top_logic.model.search.script.ImplicitVariables;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ViewActions;
 import java.util.ArrayList;
@@ -22,11 +23,12 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.layout.view.channel.ViewScripts;
 import com.top_logic.layout.view.command.LiveExecutability;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewExecutabilityRules;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.execution.ExecutableState;
 
@@ -67,7 +69,8 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 	 * The refusal function and the actions are compiled against the {@link DropArguments arguments}
 	 * of the drop. Options the drop cannot use with the given signature are reported as
 	 * configuration errors: a channel or a name for a {@link DropReference} the signature does not
-	 * have, and target rules on a drop other than one onto a single item.
+	 * have, and target rules on a drop other than one onto a single item - such as a drop onto a cell
+	 * of a grid, which has no target.
 	 * </p>
 	 *
 	 * @param context
@@ -85,7 +88,8 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 		List<ViewAction> actions = ViewActions.instantiate(context, config.getActions(), scope);
 		Expr refuseIf = config.getRefuseIf();
 		return new DeclaredDrop(config, signature, actions,
-			ViewScripts.compileOptional(refuseIf, DropArguments.names(config, signature)));
+			ImplicitVariables.compileOptional(refuseIf, DropArguments.names(config, signature),
+				com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT));
 	}
 
 	/**
@@ -100,7 +104,8 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 					+ describeChannels(signature) + " (at " + config.location() + ").");
 			}
 		}
-		if (!config.getTargetExecutability().isEmpty() && signature.mode() != DropMode.ONTO) {
+		if (!config.getTargetExecutability().isEmpty()
+			&& (signature.mode() != DropMode.ONTO || !signature.references().contains(DropReference.TARGET))) {
 			context.error("A <" + DropConfig.TAG_NAME + "> of mode '" + mode + "' has no target item its '"
 				+ DropConfig.TARGET_EXECUTABILITY + "' could decide over; only a drop onto a single item declares one"
 				+ " (at " + config.location() + ").");
@@ -156,6 +161,11 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 	/**
 	 * This drop resolved for the session of the given context.
 	 *
+	 * <p>
+	 * Where the refusal function reads a value the user must not read ({@link ReadDenied}), the
+	 * drop is refused, explained by {@link ReadDenied#getErrorKey()}.
+	 * </p>
+	 *
 	 * @see #bind(ViewContext, ReactControl, Runnable, List)
 	 */
 	private DropBinding.Drop resolve(ViewContext context, ReactControl control, Runnable refresh) {
@@ -191,7 +201,10 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 			executability,
 			ViewExecutabilityRules.build(config, DropConfig.TARGET_EXECUTABILITY, context),
 			compiledRefuseIf == null ? null
-				: (objects, references) -> compiledRefuseIf.execute(arguments(objects, references)),
+				: (objects, references) -> {
+					return compiledRefuseIf.executeWithOr(Args.some(arguments(objects, references)),
+							ReadDenied.INSTANCE.getErrorKey());
+				},
 			names(),
 			input);
 	}

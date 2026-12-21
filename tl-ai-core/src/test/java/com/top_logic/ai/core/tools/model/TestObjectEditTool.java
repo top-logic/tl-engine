@@ -11,6 +11,7 @@ import static com.top_logic.ai.core.tools.I18NConstants.OBJECT_DELETED__OBJECT;
 import static com.top_logic.ai.core.tools.I18NConstants.OBJECT_UPDATED__OBJECT;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -52,11 +53,26 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.ai.core.agent.AgentLoop;
+import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.ExecutionMode;
+import com.top_logic.ai.core.document.GeneratedDocuments;
+import com.top_logic.ai.core.execution.model.DocumentKind;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.event.AgentEvent;
+import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.ScriptedModel;
+import com.top_logic.ai.core.provider.ScriptedModel.Reply;
+import com.top_logic.ai.core.provider.ScriptedModel.Script;
+import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.ai.core.security.ModelSecurity;
@@ -95,6 +111,8 @@ public class TestObjectEditTool extends BasicTestCase {
 	private static final String FOLDER = "test.objectedit:Folder";
 
 	private static final String LETTER = "test.objectedit:Letter";
+
+	private static final String DOCUMENT = "tl.ai.execution:GeneratedDocument";
 
 	private static final String MEMO = "test.objectedit:Memo";
 
@@ -412,6 +430,59 @@ public class TestObjectEditTool extends BasicTestCase {
 		assertSucceeded(result);
 		assertEquals(lead, team.tValue(part(team, "lead")));
 		assertNoSignOf(hidden, result);
+	}
+
+	/**
+	 * (i) Writing a reference with only the readable element removes the element the run may discover
+	 * but not read - a read shows it - and keeps the one it may not discover, at its place.
+	 */
+	public void testWritingTheReadableElementRemovesTheDiscoverableAndKeepsTheHidden() {
+		TLObject readable = member("readable");
+		TLObject discovered = member("discovered");
+		TLObject hidden = member("hidden");
+		TLObject team = newObject(TEAM, "queue", List.of(readable, discovered, hidden));
+
+		ToolResult result = update(context(new DiscoverOnly(discovered, hidden)), team,
+			values("queue", List.of(idOf(readable))));
+
+		assertSucceeded(result);
+		assertEquals(List.of(readable, hidden), List.copyOf(stored(team, "queue")));
+		assertContains(idOf(discovered), result.text());
+		assertNoSignOf(hidden, result);
+	}
+
+	/** (j) A reference may be set to an object the run may discover but not read. */
+	public void testAReferenceMayPointToADiscoverableObject() {
+		TLObject discovered = member("discovered");
+		TLObject hidden = member("hidden");
+		TLObject team = newObject(TEAM);
+
+		ToolResult result = update(context(new DiscoverOnly(discovered, hidden)), team,
+			values("lead", idOf(discovered)));
+
+		assertSucceeded(result);
+		assertEquals(discovered, team.tValue(part(team, "lead")));
+	}
+
+	/**
+	 * (j) A reference to an object the run may not discover is refused with the answer to an
+	 * identifier that names nothing, and nothing is written.
+	 */
+	public void testAReferenceToAnUndiscoverableObjectIsRefusedLikeAnUnknownId() {
+		TLObject discovered = member("discovered");
+		TLObject hidden = member("hidden");
+		TLObject team = newObject(TEAM);
+		String hiddenId = idOf(hidden);
+		String unknownId = hiddenId.replaceAll("[0-9]+$", "999999999");
+		assertFalse(unknownId, hiddenId.equals(unknownId));
+
+		ToolResult toHidden = update(context(new DiscoverOnly(discovered, hidden)), team, values("lead", hiddenId));
+		ToolResult toUnknown = update(context(new DiscoverOnly(discovered, hidden)), team, values("lead", unknownId));
+
+		assertTrue(toHidden.text(), toHidden.failed());
+		assertEquals(toUnknown.text().replace(unknownId, "<id>"), toHidden.text().replace(hiddenId, "<id>"));
+		assertNull(team.tValue(part(team, "lead")));
+		assertFalse(toHidden.text(), toHidden.text().contains((String) hidden.tValue(part(hidden, "name"))));
 	}
 
 	/**
@@ -918,6 +989,63 @@ public class TestObjectEditTool extends BasicTestCase {
 			commitMessage("deleteObject", Map.of("id", "Agent:no-such-id")));
 	}
 
+	/**
+	 * The person asked to approve a call reads what it changes in their own language, with the object
+	 * named by its label rather than by its id; a call the tool can only describe by its name has no
+	 * summary.
+	 */
+	public void testTheApprovalSummaryNamesTheObjectInTheUsersLanguage() {
+		Agent agent = agent("doomed");
+		ToolCall call = new ToolCall("call-1", "deleteObject", "{\"id\":\"" + idOf(agent) + "\"}");
+
+		String summary = TLContextManager.inPersonContext(_owner,
+			() -> inGerman(() -> ToolCatalog.approvalSummary(tool("deleteObject"), call, ToolContext.EMPTY)));
+
+		assertEquals(Resources.getInstance(Locale.GERMAN).getString(
+			OBJECT_DELETED__OBJECT.fill(MetaLabelProvider.INSTANCE.getLabel(agent))), summary);
+		assertNull(ToolCatalog.approvalSummary(tool("deleteObject"),
+			new ToolCall("call-2", "deleteObject", "not json"), ToolContext.EMPTY));
+	}
+
+	/**
+	 * The approval a run asks for an update carries the summary that names the object: the path of
+	 * a chat run, an {@link AgentLoop} with the tool from its catalog, not the summary asked
+	 * directly.
+	 */
+	public void testTheApprovalOfAnUpdateInARunNamesTheObject() {
+		Agent agent = agent("before");
+		ToolCatalog catalog = new ToolCatalog();
+		for (Tool candidate : AnnotatedTools.from(_tool)) {
+			catalog.register(candidate);
+		}
+		catalog.freeze();
+		ToolCall call = new ToolCall("call-1", "updateObject",
+			"{\"id\":\"" + idOf(agent) + "\",\"values\":{\"description\":\"after\"}}");
+		AgentLoop loop = new AgentLoop(new AgentParams("test-model", "You edit.", 4,
+			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS),
+			new ScriptedModel(Script.inOrder(Reply.of(call), Reply.text("Done."))), catalog);
+		List<AgentEvent.ApprovalRequired> asked = new ArrayList<>();
+		ToolContext context = new ToolContext(context(ModelSecurity.UNCHECKED).security(),
+			ApprovalCallback.AUTO_APPROVE);
+
+		TLContextManager.inPersonContext(_owner, () -> loop.run(conversation("Change the description."),
+			context, event -> {
+				if (event instanceof AgentEvent.ApprovalRequired required) {
+					asked.add(required);
+				}
+			}));
+
+		assertEquals(1, asked.size());
+		assertEquals(TLContextManager.inPersonContext(_owner, () -> Resources.getInstance().getString(
+			OBJECT_UPDATED__OBJECT.fill(MetaLabelProvider.INSTANCE.getLabel(agent)))), asked.get(0).summary());
+	}
+
+	private static Conversation conversation(String text) {
+		Conversation conversation = new Conversation();
+		conversation.add(new UserMessage("u1", Instant.now(), List.of(new TextContent(text))));
+		return conversation;
+	}
+
 	private ResKey commitMessage(String toolName, Map<String, Object> arguments) {
 		return TLContextManager.inPersonContext(_owner,
 			() -> tool(toolName).commitMessage(arguments, ToolContext.EMPTY));
@@ -933,6 +1061,60 @@ public class TestObjectEditTool extends BasicTestCase {
 		}
 		fail("No tool named '" + name + "'.");
 		return null;
+	}
+
+	/** A document is created by createDocument only, even for an account that may create one. */
+	public void testADocumentIsNotCreatedWithCreateObject() {
+		int before = instances(DOCUMENT).size();
+
+		assertRefused(create(DOCUMENT, values("title", "Q3", "kind", "markdown", "source", "# Q3")),
+			"createDocument");
+
+		assertEquals(before, instances(DOCUMENT).size());
+	}
+
+	/** updateObject runs the new script and stores its file; a script that fails changes nothing. */
+	public void testUpdatingTheScriptOfADocumentMakesItsFile() {
+		GeneratedDocument document = scriptDocument("binary(name: \"notes.txt\", data: \"One\")");
+
+		String changed = "binary(name: \"two.txt\", data: \"Two\")";
+		assertSucceeded(update(document, values(GeneratedDocument.SOURCE_ATTR, changed)));
+		assertEquals(changed, document.getSource());
+		assertEquals("two.txt", document.getFile().getName());
+
+		assertRefused(update(document, values(GeneratedDocument.SOURCE_ATTR, "\"no file\"")), "nothing was changed");
+		assertEquals(changed, document.getSource());
+		assertEquals("two.txt", document.getFile().getName());
+
+		assertRefused(update(document, values(GeneratedDocument.FILE_ATTR, "x.txt")), "Files cannot be written");
+		assertEquals("two.txt", document.getFile().getName());
+	}
+
+	/** A change of the kind writes the source again: a text that becomes a script makes its file. */
+	public void testChangingTheKindOfADocumentRunsItsSource() {
+		GeneratedDocument document = scriptDocument("binary(name: \"notes.txt\", data: \"One\")");
+
+		assertSucceeded(update(document, values(GeneratedDocument.KIND_ATTR, "markdown")));
+		assertNull("A text stores no file.", document.getFile());
+
+		assertSucceeded(update(document, values(GeneratedDocument.KIND_ATTR, "script")));
+		assertEquals("notes.txt", document.getFile().getName());
+
+		assertSucceeded(update(document, values(GeneratedDocument.SOURCE_ATTR, "# Notes",
+			GeneratedDocument.KIND_ATTR, "markdown")));
+		assertRefused(update(document, values(GeneratedDocument.KIND_ATTR, "script")), "nothing was changed");
+		assertEquals("markdown", document.getKind().getName());
+	}
+
+	private static GeneratedDocument scriptDocument(String source) {
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			GeneratedDocument document = TlAiExecutionFactory.getInstance().createGeneratedDocument();
+			document.setTitle("Notes");
+			document.setKind(DocumentKind.scriptClassifier());
+			GeneratedDocuments.writeSource(document, source);
+			tx.commit();
+			return document;
+		}
 	}
 
 	private ToolResult update(TLObject target, Map<String, Object> values) {
@@ -1159,6 +1341,23 @@ public class TestObjectEditTool extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * Everything except reading the first object, which it may only discover, and seeing the second
+	 * object at all.
+	 */
+	private record DiscoverOnly(TLObject discovered, TLObject hidden) implements GrantAll {
+
+		@Override
+		public boolean canDiscover(TLObject obj) {
+			return !obj.equals(hidden);
+		}
+
+		@Override
+		public boolean canRead(TLObject obj) {
+			return !obj.equals(discovered) && !obj.equals(hidden);
+		}
+	}
+
 	/** Everything except reading the named object at all. */
 	private record DenyRead(TLObject object) implements GrantAll {
 
@@ -1244,6 +1443,11 @@ public class TestObjectEditTool extends BasicTestCase {
 
 	/** Grants everything, so that a stand-in overrides only the one question it is about. */
 	private interface GrantAll extends ModelSecurity {
+
+		@Override
+		default boolean canDiscover(TLObject obj) {
+			return canRead(obj);
+		}
 
 		@Override
 		default boolean canRead(TLObject obj) {

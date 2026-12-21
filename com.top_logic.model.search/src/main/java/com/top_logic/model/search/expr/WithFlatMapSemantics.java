@@ -47,11 +47,22 @@ public interface WithFlatMapSemantics<P> extends SearchExpressionPart {
 	/**
 	 * Evaluates {@link #evalDirect(EvalContext, Object, Object)} on each entry of the base
 	 * collection value.
+	 * 
+	 * <p>
+	 * An entry for which the evaluation reads a value the user must not read ({@link ReadDenied})
+	 * is dropped, like in <code>map</code>.
+	 * </p>
 	 */
 	default Object evalFlatMap(EvalContext definitions, Collection<?> base, P param) {
 		Collection<Object> result = new ArrayList<>();
 		for (Object entry : base) {
-			Object entryResult = evalDirect(definitions, entry, param);
+			Object entryResult;
+			try {
+				entryResult = evalDirect(definitions, entry, param);
+			} catch (ReadDenied ex) {
+				// The entry depends on a value the user must not read.
+				continue;
+			}
 			if (entryResult == null) {
 				continue;
 			}

@@ -1,5 +1,5 @@
 ---
-description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, opening a web address with <open-url>, opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), toolbar groups (command cliques), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
+description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), toolbar groups (command cliques), the key of a command (key: shown in the tooltip and the menu entry, keyHint, aria-keyshortcuts, Ctrl as the command key on the Mac, the Option key, the Shift rule for punctuation, keys typed into text fields) and the overview of the keyboard shortcuts (?, <show-shortcuts/>, ShowShortcutsEvent, the global scope, useKeyboardBinding with a description, KeyboardScopeProvider label, activeShortcuts), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
 order: 50
 ---
 
@@ -7,7 +7,7 @@ order: 50
 
 ## A command is a chain of actions over named arguments
 
-`<generic-command>` (`GenericViewCommand`) runs the `<execute-script>`, `<store-form-state>`, `<enter-edit-mode>`, `<leave-edit-mode>` (which switch the edit mode of the form running the command, see [saving with an action chain](doc:view-layer/forms#saving-with-an-action-chain)), `<confirm>`, `<notify>`, `<verify-identity>`, `<with-transaction>`, `<open-dialog>`, `<open-window>`, `<write-channel>`, `<download>`, … actions written inside it as one chain (`ViewActionChain`). A drop, an upload, an activation and every other trigger of a chain runs its actions the same way.
+`<generic-command>` (`GenericViewCommand`) runs the `<execute-script>`, `<store-form-state>`, `<enter-edit-mode>`, `<leave-edit-mode>` (which switch the edit mode of the form running the command, see [saving with an action chain](doc:view-layer/forms#saving-with-an-action-chain)), `<confirm>`, `<notify>`, `<verify-identity>`, `<with-transaction>`, `<open-dialog>`, `<open-window>`, `<write-channel>`, `<download>`, `<write-resource>`, … actions written inside it as one chain (`ViewActionChain`). A drop, an upload, an activation and every other trigger of a chain runs its actions the same way.
 
 **The arguments of a chain are named values** (`ActionArguments`), and **they flow unchanged through the chain**: every action of the chain sees the same arguments, whatever the actions before it produced. Which names exist is decided by what triggered the chain:
 
@@ -52,7 +52,7 @@ The result of an action does not reach the actions *following* it. An action wit
 
 `<with-transaction>` (`WithTransactionAction`) runs the actions written inside it in one transaction with the arguments of the chain, commits it with its `<commitMessage>` (filled with the label of the default argument) and results in the result of its last inner action. When an inner action throws, the transaction is rolled back and the command fails.
 
-The actions in the transaction only read and modify the model. An action that changes the state of the view — `<write-channel>`, `<open-dialog>`, `<close-dialog>`, `<close-popover>`, `<notify>`, `<show-object>`, `<show-view>`, `<download>`, `<open-url>`, `<open-window>`, `<scroll-to-anchor>`, `<history-back>`, the wizard and tile-stack navigation, … (`ViewAction#changesViewState()`) — would keep its effect when the commit fails, e.g. a channel holding an object that was never created. Configured inside the transaction, it is reported as a configuration error when the view is loaded. It belongs to the `<with-result>` of the transaction, whose actions run only after a successful commit, with the arguments of the chain and the result of the transaction under the name `as` gives (`result` without one):
+The actions in the transaction only read and modify the model. An action that changes the state of the view — `<write-channel>`, `<open-dialog>`, `<close-dialog>`, `<close-popover>`, `<notify>`, `<show-object>`, `<show-view>`, `<download>`, `<write-resource>`, `<open-url>`, `<open-window>`, `<scroll-to-anchor>`, `<history-back>`, the wizard and tile-stack navigation, … (`ViewAction#changesViewState()`) — would keep its effect when the commit fails, e.g. a channel holding an object that was never created. Configured inside the transaction, it is reported as a configuration error when the view is loaded. It belongs to the `<with-result>` of the transaction, whose actions run only after a successful commit, with the arguments of the chain and the result of the transaction under the name `as` gives (`result` without one):
 
 ```xml
 <generic-command inputs="model" placement="BUTTON_BAR">
@@ -104,7 +104,7 @@ The declarative way to react on changes within the commit, without writing a `Mo
 
 ## Actions processing one value: `value`
 
-`<write-channel>`, `<open-dialog>` (the value it binds into the dialog), `<delete-object>`, `<persist-transient>`, `<show-object>`, `<show-view>`, `<download>`, `<open-url>`, `<scroll-to-anchor>`, `<wizard-goto>` and the other actions working on a single value (`WithValueArgument`) process the **default argument**: the innermost result of an enclosing action, or the main argument of the trigger outside of follow-up actions. `value="<name>"` selects another argument by name:
+`<write-channel>`, `<open-dialog>` (the value it binds into the dialog), `<delete-object>`, `<persist-transient>`, `<show-object>`, `<show-view>`, `<download>`, `<write-resource>`, `<open-url>`, `<scroll-to-anchor>`, `<wizard-goto>` and the other actions working on a single value (`WithValueArgument`) process the **default argument**: the innermost result of an enclosing action, or the main argument of the trigger outside of follow-up actions. `value="<name>"` selects another argument by name:
 
 ```xml
 <generic-command inputs="selection as ticket, project">
@@ -121,11 +121,13 @@ The declarative way to react on changes within the commit, without writing a `Mo
 
 ## Scripts use the arguments as variables
 
-Every script of a chain — the `function` of `<execute-script>` and `<start-job>`, the `test` of `<if>`, the `value` of `<switch>` and the `match` / `test` of its cases, the `expr` of `<confirm>` and `<notify>`, the `file-name` of `<download>`, the `url` of `<open-url>`, the `<channel-values>` of `<open-window>`, the `target` of `<scroll-to-anchor>`, `<evaluate-script>`, and the `refuse-if` of a `<drop>` — **uses the arguments defined at its position as variables, without declaring them** (`ActionScript`): `$ticket`, `$result`, `$objects`. A script has no lambda header; one that declares parameters anyway is a function and computes nothing.
+Every script of a chain — the `function` of `<execute-script>` and `<start-job>`, the `test` of `<if>`, the `value` of `<switch>` and the `match` / `test` of its cases, the `expr` of `<confirm>` and `<notify>`, the `file-name` of `<download>`, the `url` of `<open-url>`, the `<channel-values>` of `<open-window>`, the `target` of `<scroll-to-anchor>`, `<evaluate-script>`, and the `refuse-if` of a `<drop>` — **uses the arguments defined at its position as variables, without declaring them** (`ActionEnvironment`): `$ticket`, `$result`, `$objects`. A script has no lambda header; one that declares parameters anyway is a function and computes nothing.
 
 - The names are known when the view is loaded: every trigger and every action with a result declares the names it defines, and the actions are compiled against the names of their position (`ActionScope`). A script using a name that is not defined there is a **configuration error** reported at load time; the script editor offers exactly the defined names for completion.
 - **An action's own `inputs`** (`<execute-script>`, `<if>`, `<confirm>`, `<notify>`, `<download>`, `<open-url>`, `<start-job>`) add one variable per channel, named after the channel or its `as`, behind the arguments of the chain: ``<execute-script function="$context.add(`m:Container#items`, $ticket)" inputs="context"/>``.
 - The `<bind expr>` and `label-expr` of `<show-view>` / `<show-views>` are scripts of the chain as well; a `<bind>` without `expr` receives the value the action processes.
+- **The `label-expr`, `tooltip-expr`, `image-expr` and `active-expr` of a command see the arguments of the command**: its inputs, the value its trigger supplies and its parameters, each once (`CommandArguments`).
+- **Each of these scripts implements a function** (`ActionFunction`; `ActionValueFunction` for the `match` / `test` of a `<case>`, which take the switch value; the scripts of `<start-job>` and `<drop>` excepted). A value that is a qualified class name configures a Java implementation in place of the script; it reads the arguments and the inputs by name from the `ActionValues` it is called with, which also give it the context the action executes in. A static method taking the `ActionValues` is referenced by its class and name (`my.app.Actions#close`, see [a static method as implementation](doc:tl-script-properties#a-static-method-as-implementation)).
 - **Executability rules see the arguments of their command** in the same way: `<visible-if expr="$ticket != null"/>` and `<disabled-if expr="…"/>` use the command's inputs (named after their channels or their `as`) and the value its trigger supplies (the activated row, the uploaded file) as variables. The button state is computed from the same arguments the command runs with; before a trigger supplied its value, that argument is `null`. A rule guarding a single value of an element sees it under the name the element gives it: the dragged row of a table as `row` (`row-as`), the node of a tree as `node` (`node-as`), the card of a board as `element` (`element-as`), the target of a drop as `target` (`target-as`), the object of a `<form>` in its `edit-executability` as the form's `input` channel name, and the rules of a `<drag>` / `<drop>` as a whole the value of their `input` (with `as`).
 - The scripts of channels and elements outside a chain see named variables as well: the values of their inputs and the values the element supplies (see [named inputs](doc:view-layer/channels#named-inputs-variables-instead-of-parameters)); [which names a script sees](doc:view-layer/channels#which-names-a-script-sees) lists them for every script of the view layer, the scripts of a chain included.
 
@@ -257,6 +259,68 @@ A command whose effect can be in force - a button that opens and closes a panel,
 </generic-command>
 ```
 
+## Keys: `key` and the overview of the keyboard shortcuts
+
+A command runs on a key with `key` (`ViewCommand.Config#getKey`): a key, optionally after modifiers joined by `+`, e.g. `F2`, `Ctrl+S`, `Shift+ArrowDown`, `Ctrl+Enter`, `Delete`. The modifiers are `Ctrl`, `Alt`, `Shift` and `Meta`; a key is a character or a key name of the browser (`Enter`, `Escape`, `Space`, `ArrowUp`, `Home`, `PageDown`, `F1` to `F12`, ...), in any case. The key holds where the button of the command stands: on the page, in its dialog or window while it is open, in a table while the table has the focus. It holds while its button is drawn and enabled: the buttons in the body and the button bar of a minimized panel are not drawn and hold no key, while the commands of the toolbar in its head stay visible and usable, and so do their keys. Without `key`, a dialog gives its single or primary button `Enter` and its cancel action `Escape`.
+
+**Two commands with the same key.** The keys are asked from the innermost area outward - an open dialog, a table with the focus, the page - and the first area binding the key runs it; an open dialog or window keeps every key from the page behind it. Within one area, the command whose button was drawn last runs. While it is disabled or hidden, it passes the key on to the command with the same key drawn before it in the same area, and only when none of them runs, to the area around it. The overview of the keyboard shortcuts lists the command that would run.
+
+**Keys the browser keeps.** The browser and the operating system handle some keys before the page sees them, so a command cannot use them: `Ctrl+W`, `Ctrl+T` and `Ctrl+N` (closing a tab, opening a tab or a window; on a Mac ⌘W, ⌘T, ⌘N), ⌘Q on a Mac, and depending on the browser `F11` (full screen) and `F12` (developer tools). `F5` and `Ctrl+R` reach the page, but a command on them takes the reload away from the user. A key that a focused control answers itself - the arrow keys and Enter in an open menu or dropdown list, the keys of an input method while it composes a word - runs no command either.
+
+```xml
+<generic-command key="Ctrl+S" image="css:bi bi-floppy" display="icon-only">
+	<label><en>Save</en><de>Speichern</de></label>
+	...
+</generic-command>
+```
+
+**The key is shown.** The tooltip of the button names the key after its text - "Save (Ctrl+S)", also at a button with a visible label - and an entry of a menu (a command of the `more` clique, an entry of the user menu) shows it at the end of its line. Assistive technology reads it from `aria-keyshortcuts`. Only the command's own `key` is shown: the server marks the button with `keyHint` (`ReactButtonControl#setKeyHint`, a property of the button's state beside `keyGesture`), so the `Enter` and `Escape` a dialog derives work without being written at its buttons.
+
+**`Ctrl` is the command key of the platform.** On a Mac (also an iPhone or iPad), `Ctrl` in a key means ⌘, and a key with `Meta` is the same key. The Control key of the Mac triggers no command: its combinations belong to the system and the text fields there. The controls keep it where the Mac convention is Control (Ctrl+Space opening the suggestions of a field). The display follows the platform: elsewhere the key names are translated ("Strg+Umschalt+S" in German), on a Mac they are the symbols of the system in its order (⌥⇧⌘S, ↩, ⎋, ⌫, ↑).
+
+**Alt is the Option key (⌥) on a Mac.** With a letter or a digit, ⌥ types a special character there (⌥S gives "ß"), so the key is taken from the position of the key on the keyboard: `Alt+S` runs at ⌥S. The position is the one of a US keyboard: on a keyboard where letters sit elsewhere, the key labelled differently runs it - on a German keyboard `Alt+Z` runs at ⌥ and the key labelled Y, on a French one `Alt+A` at ⌥ and the key labelled Q. A key whose letter matters on every keyboard uses `Ctrl` instead.
+
+**Shift is no part of a punctuation key.** For a character that is neither a letter nor a digit, the character already says whether Shift was held: `?` and `Shift+?` are the same key, and on most keyboards `?` takes Shift. A key is written as the character it types, `?`, `/`, `+`. With a letter or a digit, Shift counts: `Shift+A` and `A` are two keys.
+
+**The keys of a field stay with the field.** While the focus is in a text field (also a field for a number, a date or a time), a multi-line text or a rich-text editor (an element editable in place), these keys run no command:
+
+- a key typing a character without `Ctrl`, `Meta` or `Alt` - a letter, a digit, a punctuation character -, which is typed; in a native select it picks the option starting with it;
+- the arrow keys, `Home`, `End`, `PageUp` and `PageDown`, `Delete`, `Backspace` and `Space`, also with a modifier (`Shift+ArrowDown` extends the selection of the text, `Ctrl+Backspace` deletes a word);
+- `Ctrl+A` (⌘A on a Mac), which selects the text of the field;
+- in a multi-line text or a rich-text editor, `Enter` without `Ctrl` or `Meta`, which starts a new line; `Ctrl+Enter` runs its command from there.
+
+On a focused button, `Enter` presses that button. Function keys, `Enter` in a single-line field, `Escape` and the other keys with `Ctrl`, `Meta` or `Alt` run their commands from a field, e.g. `F2` or `Ctrl+S` while the user writes. A command that should work from a field therefore uses such a key; a single letter works only outside a field.
+
+### The overview of the keyboard shortcuts
+
+`?` opens a dialog listing the keys that are in force where the user is, with what they do; the entry "Keyboard shortcuts" of the user menu and the action `<show-shortcuts/>` (`ShowShortcutsAction`, which sends `ShowShortcutsEvent` to the browser) open it as well. A chain running without a window opens nothing and goes on with its value.
+
+```xml
+<generic-command image="css:bi bi-keyboard">
+	<label><en>Keyboard shortcuts</en><de>Tastenkürzel</de></label>
+	<show-shortcuts/>
+</generic-command>
+```
+
+The overview groups the keys by the area they hold in, innermost first: a dialog or window that is open, a table with the focus, then the page, and last the keys holding everywhere. An open dialog hides the keys of the page behind it, so the overview opened in a dialog lists only the keys of the dialog. A command is listed by its label, without one by its tooltip, and only while it is enabled and shown; a key covered by the same key of an inner area is listed only there. The keys of one area doing the same - Shift with each arrow key extending the selection of a table - stand in one row. Escape, the close buttons and a press beside the dialog close it.
+
+`?` is a key of the global scope: the keys there hold on every surface of the page, also in a modal dialog, which keeps every other key of the page from running. The dispatcher asks the global scope after all others, so a binding of the same key on the page or in a dialog wins.
+
+### Keys of a control (React)
+
+A control binds a key with `useKeyboardBinding(gesture, handler, describe?)` of `tl-react-bridge` in the keyboard scope around it - the page, or the `KeyboardScopeProvider` of a dialog, a window or a table. The handler answers `false` to decline the key, which then goes to the scope outside. `describe` names what the key does for the overview of the keyboard shortcuts: it answers the name in the language of the user interface, or `null` while the key is not in force (the key is then listed by the scope outside, as it would run there). A binding without `describe` is not listed. A scope names its group by the `label` of its `KeyboardScopeProvider` (the title of a window, "Table"); `modal` makes it hide the scopes behind it.
+
+```tsx
+const i18n = useI18N(I18N_KEYS);
+useKeyboardBinding('Ctrl+D', () => {
+  if (disabled) return false;
+  duplicate();
+  return true;
+}, () => (disabled ? null : i18n[KEY_DUPLICATE]));
+```
+
+`EscapeToClose` of `tl-react-bridge` binds Escape of a dialog, named "Close". A key holding on every surface is bound in the global scope: `addBinding(globalScope(), gesture, handler, describe)`. `activeShortcuts()` returns the keys in force with their names, `showShortcuts()` opens the overview.
+
 ## Floating actions: `<floating-action>`
 
 `<floating-action>` (`FloatingActionElement`) offers the one or few actions a page is about - adding an entry to a list, starting a conversation - as round buttons floating over a corner of the content, instead of a button among others in the toolbar. Its commands are written directly inside it, like the `<action>` of a `<button>`, either by the tag of the command or as `<action class="…"/>`; at least one is required. Each command decides with its own rules whether its action is shown and executable, and the element adds no rules of its own.
@@ -283,7 +347,7 @@ A command whose effect can be in force - a button that opens and closes a panel,
 
 Three actions perform the model operations of a create dialog and a delete button. Each enforces the model access right of its operation like the TL-Script function it corresponds to, and brings the matching executability rule itself (`ViewAction#getIntrinsicRule()`), so the command offering it is hidden or disabled before the operation would fail — no `<executability>` configuration for the right is needed. The rule decides after the command's `<executability>` rules and its `<access>`, so a configured `<visible-if>` hides the command even where the built-in rule would only disable it. The rule decides on the *command's* main argument, not on the value the action processes (see `IntrinsicAccessRules` and `ModelAccessPolicy` for hide vs. disable).
 
-- **`<create-transient type="…" [container="ch" reference="attr"]/>`** (`CreateTransientAction`) results in a transient object of the type — the draft the dialog edits, as `new(type, transient: true)` creates it; its follow-up actions (e.g. the `<open-dialog>` binding it into the dialog) see it as `result`. Its rule is the right to create an object of the type: without `container` against the security root (refused → hidden), with `container` in the context of the channel's object and, with `reference`, together with Write on that reference (refused → disabled). An empty `container` channel creates the draft without container: without `reference` it is checked against the security root (refused → hidden), with `reference` there is nothing to add the object to and the command is disabled. `container`/`reference` serve the check only; the dialog gets the container through the `<open-dialog>` bindings.
+- **`<create-transient type="…" [include-specializations="true"] [container="ch" reference="attr"]/>`** (`CreateTransientAction`) results in a transient object of the type — the draft the dialog edits, as `new(type, transient: true)` creates it; its follow-up actions (e.g. the `<open-dialog>` binding it into the dialog) see it as `result`. Its rule is the right to create an object of the type: without `container` against the security root (refused → hidden), with `container` in the context of the channel's object and, with `reference`, together with Write on that reference (refused → disabled). An empty `container` channel creates the draft without container: without `reference` it is checked against the security root (refused → hidden), with `reference` there is nothing to add the object to and the command is disabled. `container`/`reference` serve the check only; the dialog gets the container through the `<open-dialog>` bindings. With `include-specializations`, and for an abstract `type` in any case, the user chooses the type of the draft among `type` and its specializations: the concrete ones the user may create are listed in a menu at the button of the command (closing it without a choice ends the command); with a single one left, nothing is asked. The command is offered where at least one of them may be created. A dialog whose `<form>` holds `<type-fields/>` then shows the fields of the chosen type, see `demo/model-views/form-of-type.view.xml` of `tl-demo-react`.
 - **`<persist-transient [type="…"] [container="ch" reference="attr"]/>`** (`PersistTransientAction`) makes the transient object it processes (its [default argument or `value`](#actions-processing-one-value-value)) persistent the way `$draft.copy(transient: false)` does (values and composition parts; a refusal reports a refused *creation*), in the context of the container if one is given, and with `reference` adds the created object to that reference of the container, the way `$container.add(reference, $created)` does including its Write check. It runs in a transaction of its own and results in the persistent object. Its rule is the same creation check, an empty `container` channel included; the created type is `type` if given, else the reference's type, else the type of the command's main argument — so the dialog's Create button names the draft as its input: `inputs="model"`.
 - **`<delete-object/>`** (`DeleteObjectAction`) deletes the object (or the objects of a collection) it processes the way `delete()` does, compositions included, in a transaction of its own; a following `<write-channel name="…" clear="true"/>` empties the channel that showed it. Its rule is Delete on the command's main argument (refused → disabled with "You may not delete this object.", hidden when no role may ever delete the type), combined with `<delete-veto-disabled/>` (`DeleteVetoDisabled`): an input whose `TLObject#tDeleteVeto()` refuses the deletion disables the command with the veto as reason. A command deleting by script configures `<delete-veto-disabled/>` explicitly.
 
@@ -422,6 +486,31 @@ A menu entry opening the script recorder - name, image, label and the rules of v
 ```
 
 - **A browser opens a window only shortly after a click of the user**, like for [`<open-url>`](#opening-a-web-address-open-url). Place `<open-window>` in a chain the user triggers, before anything that takes long. A chain run without a click of the user - e.g. a page command an AI agent runs (`<agent-command>`) - may find its window blocked by the browser; the blocked window is not reported back to the chain.
+
+## Writing a file of the development checkout: `<write-resource>`
+
+`<write-resource path="…"/>` (`WriteResourceAction`) replaces the content of a resource of the web application in the development checkout with the binary value it processes (see [`value`](#actions-processing-one-value-value)), for example the result of `instanceExport(...)`, so that objects edited in the running application can be committed as initial data. `path` is relative to the root of the web application. The action passes its value on unchanged.
+
+A command saving the contacts, shown only where the file can be written back:
+
+```xml
+<generic-command image="css:bi bi-save">
+  <label><en>Save contacts</en><de>Kontakte speichern</de></label>
+  <executability>
+    <visible-if expr="webResourceEditable('/WEB-INF/data/contacts.objects.xml')"/>
+  </executability>
+  <execute-script function="all(`my.module:Contact`).instanceExport(name: 'contacts.objects.xml')">
+    <with-result>
+      <write-resource path="/WEB-INF/data/contacts.objects.xml"/>
+    </with-result>
+  </execute-script>
+</generic-command>
+```
+
+- **Where it writes.** The resource must be in a folder released for writing, by default `/WEB-INF/data/`; the list `writable` of `ResourceAccess$Config` releases further folders, see [folders `webResource` can read](doc:access-script-functions#folders-webresource-can-read). The application must run in a development checkout (`tl_operation_mode=development`) that contains the file: a file that does not exist is not created, and a deployed application writes nothing. `webResourceEditable(path)` answers the same question in advance.
+- **What fails.** A path not released, a deployed application, a missing file, a value that is empty or not binary, and an I/O error each fail the command with a message of their own; the actions following it do not run. The value is produced completely before the file is touched, so an export that fails leaves the file as it was.
+- **When success is reported.** The message follows the actions after the `<write-resource>`: if one of them fails or aborts the chain, no success is reported. The file stays written, since a chain does not roll back files. If a later action waits for the user, e.g. a `<confirm>`, the message appears while the chain waits.
+- Writing a file is not part of a transaction: the action belongs to the `<with-result>` of a `<with-transaction>`, not into it.
 
 ## Reverting a commit: `<revert-change-set>`
 

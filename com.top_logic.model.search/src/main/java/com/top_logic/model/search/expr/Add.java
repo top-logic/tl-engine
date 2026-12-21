@@ -20,7 +20,6 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 import com.top_logic.model.security.DiscoverRight;
-import com.top_logic.model.security.ModelAccessRights;
 
 /**
  * {@link GenericMethod} to add a value to a collection-valued property.
@@ -131,12 +130,9 @@ public class Add extends GenericMethodWithSecurity {
 	 * @return The insertion index in the stored list.
 	 */
 	private static int storedIndex(List<?> stored, int visibleIndex) {
-		ModelAccessRights rights = ModelAccessRights.getInstance();
 		int visible = 0;
 		for (int n = 0; n < stored.size(); n++) {
-			Object element = stored.get(n);
-			boolean discoverable = !(element instanceof TLObject object) || rights.isDiscoverAllowed(object);
-			if (discoverable) {
+			if (DiscoverRight.isDiscoverable(stored.get(n))) {
 				if (visible == visibleIndex) {
 					return n;
 				}

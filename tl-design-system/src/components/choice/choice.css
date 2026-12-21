@@ -96,6 +96,23 @@
   background: var(--tl-text-on-brand);
 }
 
+/* Umrandet (tl-checkbox--outlined): angekreuzt und gemischt ohne Fläche — Rand und Marke in der Markenfarbe auf
+   der Feldfläche. Ein Kästchen zeigt so zwei Aussagen zugleich: die Marke (Haken oder Strich) die eine, die Fläche
+   die andere. Gleiche Spezifität wie angekreuzt, später: schlägt dessen Fläche; Deaktiviert steht danach und geht
+   vor. Schreibgeschützt bleibt ein Wert ohne Rand und Fläche: der Wächter in :where nimmt es aus. */
+.tl-checkbox--outlined:where(:not([aria-readonly="true"])):checked,
+.tl-checkbox--outlined:where(:not([aria-readonly="true"])):indeterminate {
+  background: var(--tl-surface-field);
+}
+
+.tl-checkbox--outlined:where(:not([aria-readonly="true"])):checked::after {
+  border-color: var(--tl-surface-brand);
+}
+
+.tl-checkbox--outlined:where(:not([aria-readonly="true"])):indeterminate::after {
+  background: var(--tl-surface-brand);
+}
+
 .tl-radio:checked::after {
   content: "";
   width: calc(var(--tl-size-choice) * 0.4);
@@ -159,8 +176,23 @@
 }
 
 .tl-checkbox:disabled:checked,
+.tl-checkbox:disabled:indeterminate,
 .tl-radio:disabled:checked {
   background: var(--tl-border-disabled);
+}
+
+/* Deaktiviert und umrandet: die Fläche des deaktivierten Kästchens, die Marke in der Schrift des Deaktivierten. */
+.tl-checkbox--outlined:disabled:checked,
+.tl-checkbox--outlined:disabled:indeterminate {
+  background: var(--tl-surface-disabled);
+}
+
+.tl-checkbox--outlined:disabled:checked::after {
+  border-color: var(--tl-text-disabled);
+}
+
+.tl-checkbox--outlined:disabled:indeterminate::after {
+  background: var(--tl-text-disabled);
 }
 
 /* Schreibgeschützt ist nicht deaktiviert: das Kästchen trägt aria-readonly statt disabled, die Engine

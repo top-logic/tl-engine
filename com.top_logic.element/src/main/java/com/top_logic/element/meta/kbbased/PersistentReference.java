@@ -128,10 +128,16 @@ public class PersistentReference extends ConfiguredAttributeImpl implements TLRe
 
 	/**
 	 * Delete underlying association, if the forwards reference is deleted.
+	 * 
+	 * <p>
+	 * The backwards reference and the association are only deleted, if they are not yet deleted
+	 * otherwise, e.g. by {@link TLModelUtil#deleteRecursive(com.top_logic.model.TLModelPart)} that
+	 * deletes the backwards reference before the forwards reference.
+	 * </p>
 	 */
 	@Override
 	public Modification notifyUpcomingDeletion() {
-		Modification result = Modification.NONE;
+		Modification result = super.notifyUpcomingDeletion();
 
 		TLAssociationEnd end = getEnd();
 		if (end != null && end.tValid()) {
@@ -142,17 +148,23 @@ public class PersistentReference extends ConfiguredAttributeImpl implements TLRe
 					// and a potential backwards reference.
 					TLReference backRef = ends.get(0).getReference();
 					if (backRef != null) {
-						result.andThen(backRef::tDelete);
+						result = result.andThen(() -> deleteIfValid(backRef));
 					}
 
 					// Deletes the association together with its ends.
 					TLAssociation owner = end.getOwner();
-					result.andThen(owner::tDelete);
+					result = result.andThen(() -> deleteIfValid(owner));
 				}
 			}
 		}
 
 		return result;
+	}
+
+	private static void deleteIfValid(TLObject part) {
+		if (part.tValid()) {
+			part.tDelete();
+		}
 	}
 
 }

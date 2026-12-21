@@ -39,6 +39,7 @@ import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.task.TaskCommon;
 import com.top_logic.util.sched.task.TaskState;
 import com.top_logic.util.sched.task.impl.TaskImpl;
+import com.top_logic.util.sched.task.log.TaskLog;
 import com.top_logic.util.sched.task.log.TaskLogWrapper;
 import com.top_logic.util.sched.task.result.TaskResult;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
@@ -127,6 +128,59 @@ public class TestSchedulerOnStartup extends BasicTestCase {
 		assertEquals("Task has run after the scheduler start already.", 0, third.getRuns());
 		assertEquals(1, second.getRuns());
 		assertTrue(restarted.removeTask(third));
+	}
+
+	/**
+	 * A cluster-wide task added during a round of the {@link Scheduler} is started, although its
+	 * task log was created after the {@link Scheduler} has updated its session revision for that
+	 * round.
+	 */
+	public void testClusterTaskAddedDuringRound() throws Exception {
+		assertRunsWhenAddedDuringRound(TASK_NAME + "DuringRound", 0);
+	}
+
+	/**
+	 * A cluster-wide task whose start fails is started in a later round, even if its cluster lock
+	 * cannot be checked after the failure.
+	 */
+	public void testClusterTaskStartedAfterFailedLockCheck() throws Exception {
+		// The first access fails the start, the second one the check of the cluster lock.
+		assertRunsWhenAddedDuringRound(TASK_NAME + "FailedLockCheck", 2);
+	}
+
+	/**
+	 * Adds a {@link ClusterTask} between the update of the session revision and the start of the
+	 * due tasks, and waits for its run.
+	 * 
+	 * @param failingLogAccesses
+	 *        See {@link ClusterTask#failLogAccesses(int)}.
+	 */
+	private void assertRunsWhenAddedDuringRound(String name, int failingLogAccesses) throws Exception {
+		ClusterTask task = createTask(name);
+		TestingSchedulerConfig config =
+			TestingScheduler.createSchedulerConfiguration("Scheduler[" + name + "]", 100, TIMEOUT, 1000, 4);
+		TestingScheduler[] scheduler = new TestingScheduler[1];
+		inSystemContext(() -> scheduler[0] = TestingScheduler.createAndStartScheduler(config));
+		try {
+			scheduler[0].awaitThreadInitialized(TIMEOUT);
+			scheduler[0].setBeforeStartTasksHook(() -> {
+				// In its own thread, to keep the session revision of the dispatch thread.
+				Thread adding = new Thread(() -> inSystemContext(() -> scheduler[0].addTask(task)));
+				adding.start();
+				try {
+					adding.join();
+				} catch (InterruptedException ex) {
+					throw new RuntimeException(ex);
+				}
+				task.failLogAccesses(failingLogAccesses);
+			});
+
+			waitFor("Run of the task added during a round.", () -> task.getRuns() == 1);
+			waitFor("End of the run processed.", () -> scheduler[0].getNumRunningTasks() == 0);
+			assertEquals(1, scheduler[0].getStartedTasks());
+		} finally {
+			scheduler[0].stopAndJoin(TIMEOUT);
+		}
 	}
 
 	/**
@@ -294,6 +348,8 @@ public class TestSchedulerOnStartup extends BasicTestCase {
 
 		private final AtomicInteger _runs = new AtomicInteger();
 
+		private final AtomicInteger _failingLogAccesses = new AtomicInteger();
+
 		/**
 		 * Creates a {@link ClusterTask} from configuration.
 		 */
@@ -315,6 +371,21 @@ public class TestSchedulerOnStartup extends BasicTestCase {
 				getLog().taskEnded(ResultType.SUCCESS, ResultType.SUCCESS.getMessageI18N());
 			});
 			_runs.incrementAndGet();
+		}
+
+		/**
+		 * Lets the given number of following {@link #getLog()} calls fail.
+		 */
+		public void failLogAccesses(int count) {
+			_failingLogAccesses.set(count);
+		}
+
+		@Override
+		public TaskLog getLog() {
+			if (_failingLogAccesses.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
+				throw new IllegalStateException("Simulated failure of the task log access.");
+			}
+			return super.getLog();
 		}
 
 		/**

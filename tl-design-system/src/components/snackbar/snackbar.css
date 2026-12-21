@@ -13,6 +13,10 @@
   width: fit-content;
   max-width: min(var(--tl-size-toast-max),
     calc(100% - 2 * var(--tl-space-md) - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  /* Nie höher als das Fenster, mit demselben Abstand oben wie unten: der Text rollt, Titel und Knopf bleiben. */
+  max-height: calc(var(--tl-size-viewport-height) - 2 * var(--tl-space-md)
+    - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  grid-template-rows: minmax(0, 1fr);
   margin-inline: auto;
   box-shadow: var(--tl-shadow-drag);
   animation: tl-snackbar-in var(--tl-duration-base) var(--tl-easing-entrance);
@@ -36,6 +40,20 @@
    Markup, nicht im Text. */
 .tl-snackbar .tl-alert__message {
   white-space: normal;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Der Titel bleibt stehen, während die Liste unter ihm durchrollt; er deckt sie mit der Fläche des Alerts, die über
+   Körper und Text zu ihm kommt. */
+.tl-snackbar :is(.tl-alert__body, .tl-alert__message, .tl-alert__title) {
+  background: inherit;
+}
+
+.tl-snackbar .tl-alert__title {
+  position: sticky;
+  top: 0;
 }
 
 .tl-snackbar .tl-alert__message ul {

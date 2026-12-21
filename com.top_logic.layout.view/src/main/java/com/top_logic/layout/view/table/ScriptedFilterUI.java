@@ -73,7 +73,8 @@ public class ScriptedFilterUI implements ColumnFilterUI {
 			if (DisplayAnnotations.isHidden(part)) {
 				continue;
 			}
-			AttributeFieldModel model = new AttributeFieldModel(_instance, part);
+			// A reference is chosen from options like in every other form.
+			AttributeFieldModel model = controls.createModel(_instance, part, null);
 			ReactControl input = controls.createFieldControl(context, part, model);
 			form.addField(resources.getString(TLModelNamingConvention.getTypePartLabelKey(part)), input);
 		}

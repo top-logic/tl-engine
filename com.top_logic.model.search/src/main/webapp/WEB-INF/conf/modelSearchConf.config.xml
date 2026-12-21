@@ -299,7 +299,9 @@
 					<method name="filter" class="com.top_logic.model.search.expr.config.operations.FilterBuilder"/>
 					<method name="intersection" class="com.top_logic.model.search.expr.config.operations.IntersectionBuilder"/>
 					<method name="union" class="com.top_logic.model.search.expr.config.operations.UnionBuilder"/>
-					<method name="map" class="com.top_logic.model.search.expr.config.operations.ForeachBuilder"/>
+					<method name="map" class="com.top_logic.model.search.expr.config.operations.ForeachBuilder"
+						skip-read-denied="true"
+					/>
 					<method name="foreach" class="com.top_logic.model.search.expr.config.operations.ForeachBuilder"/>
 					<method name="preload" class="com.top_logic.model.search.expr.config.operations.cache.Preload$Builder"/>
 					<method name="containsAll" class="com.top_logic.model.search.expr.config.operations.ContainsAllBuilder"/>

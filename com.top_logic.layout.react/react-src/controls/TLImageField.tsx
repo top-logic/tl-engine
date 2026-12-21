@@ -1,7 +1,8 @@
-import { React, ButtonDefaults, useTLState, useTLCommand, useUpload, useTLDataUrl, useI18N, useListReorder, reorderState, rootClassName, stateAttr, useFieldLabelProps, usePart, useFocusTrap, createPortal, ThemeIcon, ICON_ADD, ICON_UPLOAD, ICON_REMOVE, ICON_CLOSE, ICON_HANDLE, ICON_PREVIOUS, ICON_NEXT, ICON_MANAGE_IMAGES } from 'tl-react-bridge';
+import { React, ButtonDefaults, useTLState, useUpload, useTLDataUrl, useI18N, useListReorder, reorderState, usePendingValue, moveItem, useFocusAfterRemove, rootClassName, stateAttr, useFieldLabelProps, usePart, useFocusTrap, createPortal, ThemeIcon, ICON_ADD, ICON_UPLOAD, ICON_REMOVE, ICON_CLOSE, ICON_HANDLE, ICON_PREVIOUS, ICON_NEXT, ICON_MANAGE_IMAGES } from 'tl-react-bridge';
 import type { TLCellProps, UploadPart } from 'tl-react-bridge';
 import { showsValueOnly } from './form/fieldState';
 import { isFull } from './form/valueCount';
+import { chipFocusTargets } from './chip/chipFocus';
 
 /** Command removing an image, see ReactImageFieldControl.CMD_REMOVE_IMAGE. */
 const CMD_REMOVE_IMAGE = 'removeImage';
@@ -9,11 +10,11 @@ const CMD_REMOVE_IMAGE = 'removeImage';
 /** Command moving an image to another position, see ReactImageFieldControl.CMD_MOVE_IMAGE. */
 const CMD_MOVE_IMAGE = 'moveImage';
 
-/** Argument of {@link CMD_REMOVE_IMAGE}: the key of the image to remove. */
+/**
+ * Argument of {@link CMD_REMOVE_IMAGE} and {@link CMD_MOVE_IMAGE}: the key of the image to work on. A
+ * position would name another image where the images of the server have changed meanwhile.
+ */
 const ARG_KEY = 'key';
-
-/** Argument of {@link CMD_MOVE_IMAGE}: the position of the image to move. */
-const ARG_INDEX = 'index';
 
 /** Argument of {@link CMD_MOVE_IMAGE}: the position the moved image ends up at. */
 const ARG_TARGET_INDEX = 'targetIndex';
@@ -63,6 +64,20 @@ interface ImageTile {
   name: string;
 }
 
+/** Marks the tile of an image in the editor, see {@link chipFocusTargets}. */
+const TILE_ATTR = 'data-image-tile';
+
+/** The images of a field without any, shared so that it keeps its identity. */
+const NO_IMAGES: ImageTile[] = [];
+
+function shownImages(state: Record<string, unknown>): ImageTile[] {
+  return (state.images as ImageTile[] | null | undefined) ?? NO_IMAGES;
+}
+
+function keyOf(tile: ImageTile): string {
+  return tile.key;
+}
+
 /** Fills the placeholders {0}, {1}, … of the given text with the given values. */
 function format(text: string, ...values: (string | number)[]): string {
   return values.reduce<string>((result, value, n) => result.replace('{' + n + '}', String(value)), text);
@@ -91,6 +106,9 @@ function format(text: string, ...values: (string | number)[]): string {
  * or Escape closes the editor, a click on the image of a tile closes it and shows that image on the
  * stage. An edited field of several images keeps the bar with "Add image" alone while it is empty,
  * so that the first image does not move the layout.
+ *
+ * A removed or moved image is shown as such at once; after the server has answered, its images apply,
+ * also where it refused the edit.
  *
  * A file dropped on the stage of an edited field replaces a single image and is inserted after the
  * image shown among several; the stage then shows the first image added. Without an image, the stage
@@ -121,7 +139,6 @@ function format(text: string, ...values: (string | number)[]): string {
 const TLImageField: React.FC<TLCellProps> = ({ controlId }) => {
   const labelProps = useFieldLabelProps(controlId, controlId);
   const state = useTLState();
-  const sendCommand = useTLCommand();
   const { uploading, error, upload } = useUpload();
   const dataUrl = useTLDataUrl();
   const t = useI18N(I18N_KEYS);
@@ -129,7 +146,7 @@ const TLImageField: React.FC<TLCellProps> = ({ controlId }) => {
   const Spinner = usePart('Spinner');
   const editorTitleId = React.useId();
 
-  const images = (state.images as ImageTile[] | null) ?? [];
+  const { value: images, edit } = usePendingValue(shownImages);
   const multiple = state.multiple === true;
   const accept = (state.accept as string | null) ?? '';
   const disabled = state.disabled === true;
@@ -235,19 +252,32 @@ const TLImageField: React.FC<TLCellProps> = ({ controlId }) => {
   }, [upload, images]);
 
   const move = React.useCallback((index: number, targetIndex: number) => {
-    sendCommand(CMD_MOVE_IMAGE, { [ARG_INDEX]: index, [ARG_TARGET_INDEX]: targetIndex });
-  }, [sendCommand]);
+    const key = keyOf(images[index]);
+    edit(CMD_MOVE_IMAGE, moveItem(images, index, targetIndex, keyOf),
+      moved => ({ [ARG_KEY]: key, [ARG_TARGET_INDEX]: moved.findIndex(tile => keyOf(tile) === key) }));
+  }, [images, edit]);
 
-  const remove = (tile: ImageTile) => sendCommand(CMD_REMOVE_IMAGE, { [ARG_KEY]: tile.key });
+  const remove = ({ key }: ImageTile) =>
+    edit(CMD_REMOVE_IMAGE, tiles => tiles.filter(tile => keyOf(tile) !== key), () => ({ [ARG_KEY]: key }));
+
+  // The tile of an image removed in the editor vanishes with its focused button: the focus goes to the remove
+  // button of the neighbour, without any to the button closing the editor.
+  const editorRef = React.useRef<HTMLDivElement | null>(null);
+  const noteRemoval = useFocusAfterRemove(
+    images,
+    () => chipFocusTargets(editorRef.current, TILE_ATTR),
+    () => editorRef.current?.querySelector('button'),
+  );
 
   const reorder = useListReorder({
     axis: 'horizontal',
+    wraps: true,
     onMove: move,
     enabled: managing && arrangeable,
     handle: true,
     count: images.length,
     labelOf: index => images[index].name,
-    keyOf: index => images[index].key,
+    keyOf: index => keyOf(images[index]),
   });
 
   const step = React.useCallback((delta: number) => {
@@ -401,7 +431,7 @@ const TLImageField: React.FC<TLCellProps> = ({ controlId }) => {
 
     return createPortal(
       <ImageOverlay labelledBy={editorTitleId} onClose={() => setManaging(false)}>
-        <div className="tl-image-editor">
+        <div ref={editorRef} className="tl-image-editor">
           <div className="tl-titlebar">
             <h2 className="tl-titlebar__title tl-type-heading-sm" id={editorTitleId}>
               {format(t['js.imageField.editorTitle'], images.length)}
@@ -414,7 +444,7 @@ const TLImageField: React.FC<TLCellProps> = ({ controlId }) => {
               const dropProps = fileDropProps(tile.key, files => doUpload(files, tile.key, null));
               const reorderProps = reorder.itemProps(index);
               return (
-                <div key={tile.key} className="tl-image-editor__tile"
+                <div key={tile.key} className="tl-image-editor__tile" {...{ [TILE_ATTR]: '' }}
                   data-tl-state={stateAttr(reorderState(reorder.itemState(index)), dropTarget === tile.key && 'dragover')}
                   {...reorderProps}
                   onDragOver={event => {
@@ -460,7 +490,10 @@ const TLImageField: React.FC<TLCellProps> = ({ controlId }) => {
                       display="icon-only"
                       appearance="ghost"
                       small
-                      onClick={() => remove(tile)}
+                      onClick={event => {
+                        noteRemoval(index, event.currentTarget);
+                        remove(tile);
+                      }}
                     />
                   </div>
                 </div>

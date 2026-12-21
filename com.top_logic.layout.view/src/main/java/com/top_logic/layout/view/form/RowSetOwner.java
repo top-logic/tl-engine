@@ -14,8 +14,9 @@ import com.top_logic.model.TLObject;
  * the announcement of unsaved changes and of errors.
  *
  * <p>
- * The owner is the object of a form ({@link #ofForm(FormControl)}) - a composition table within a
- * form, whose rows are saved with the form -, a table that edits its rows itself
+ * The owner is the object of a form ({@link #ofForm(FormModel)}) - a composition table within a
+ * form, or within the fields of an object a reference of the form's object points to, whose rows
+ * are saved with the form -, a table that edits its rows itself
  * ({@link #ofTable(Runnable, Runnable)}) - a row-editing table without a form, which saves each row
  * on its own -, or a row of a row set edited by one of these ({@link #ofRow(RowSetOwner, TLObject)})
  * - the parts of a composition of a table row, edited in a dialog on a level of its own, see
@@ -65,6 +66,24 @@ public interface RowSetOwner {
 	}
 
 	/**
+	 * The level the {@link #object() editing buffer} of the owner belongs to, which buffers the
+	 * rows of a session taking part in the edit of the owner as well.
+	 *
+	 * <p>
+	 * So for a form editing on top of the level of a row, in a dialog opened from the cell of the
+	 * row, see {@link FormControl#setParentLevel(EditLevel)}: the rows of its composition tables are
+	 * buffered on the level of the form, and confirming the form transfers them together with the
+	 * buffer of its object.
+	 * </p>
+	 *
+	 * @return {@code null} for an owner that is stored on its own, whose sessions buffer their rows
+	 *         on a root level of their own and store them with the owner.
+	 */
+	default EditLevel level() {
+		return null;
+	}
+
+	/**
 	 * The validation of the values edited, which the buffers of the rows join; {@code null} while
 	 * the owner is not edited.
 	 */
@@ -98,14 +117,27 @@ public interface RowSetOwner {
 	void fireValidityChanged();
 
 	/**
-	 * The owner of a row set held by the object of the given form.
+	 * The owner of a row set held by the object of the given form model.
 	 *
-	 * @param form
-	 *        The form editing the owner. Its {@link FormControl#getOverlay() overlay} is the editing
-	 *        buffer of the owner.
+	 * @param model
+	 *        The model of the object holding the rows: a {@link FormControl}, whose
+	 *        {@link FormControl#getOverlay() overlay} is the editing buffer of the owner, or a model
+	 *        nested into a form, such as an {@link ObjectFieldsControl}, whose
+	 *        {@link FormModel#getCurrentObject() current object} is the editing buffer while it is
+	 *        {@link FormModel#isEditMode() edited}, and stays it until the edit session of the form
+	 *        ends, also while the model displays the object only. The rows take part in the edit session of the
+	 *        {@link FormModel#getFormControl() form} of the model.
 	 */
-	static RowSetOwner ofForm(FormControl form) {
+	static RowSetOwner ofForm(FormModel model) {
+		FormControl form = model.getFormControl();
 		return new RowSetOwner() {
+
+			/** The object the nested model edited last. */
+			private TLObject _edited;
+
+			/** The edit session of the form {@link #_edited} is edited in. */
+			private FormValidationModel _editSession;
+
 			@Override
 			public FormControl form() {
 				return form;
@@ -113,7 +145,20 @@ public interface RowSetOwner {
 
 			@Override
 			public TLObject object() {
-				return form.getOverlay();
+				if (model == form) {
+					return form.getOverlay();
+				}
+				FormValidationModel editSession = form.getValidationModel();
+				if (model.isEditMode()) {
+					_edited = model.getCurrentObject();
+					_editSession = editSession;
+				}
+				return editSession != null && editSession == _editSession ? _edited : null;
+			}
+
+			@Override
+			public EditLevel level() {
+				return form.editLevel();
 			}
 
 			@Override

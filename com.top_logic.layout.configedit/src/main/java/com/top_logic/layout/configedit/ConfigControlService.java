@@ -596,13 +596,14 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * <p>
 	 * That is the case where the value the property currently holds
 	 * {@link #hasTextForm(ConfigurationItem, PropertyDescriptor) has a text form}, unless the
-	 * property {@link ScriptImplementations#acceptsScript(PropertyDescriptor) accepts a script}
-	 * as implementation. Such a property is implemented either by a Java class or by a script, and
-	 * which of the two is chosen in the type selector of a polymorphic item, the same as for a
-	 * property implemented by Java classes only. A script is then edited in the nested form of its
-	 * script configuration, one script editor per method. The text form of a script value is only
-	 * the way the configuration writes it: editing it as plain text would hide the choice of the
-	 * implementation and offer no way to switch to a Java implementation.
+	 * property {@link ScriptImplementations#hasImplementationChoice(PropertyDescriptor) accepts a
+	 * script or a static method} as implementation. Such a property is implemented either by a
+	 * Java class, by a static method or by a script, and which of them is chosen in the type
+	 * selector of a polymorphic item, the same as for a property implemented by Java classes only.
+	 * A script is then edited in the nested form of its script configuration, one script editor per
+	 * method, a static method in the nested form of its reference. The text form of such a value is
+	 * only the way the configuration writes it: editing it as plain text would hide the choice of
+	 * the implementation and offer no way to switch to a Java implementation.
 	 * </p>
 	 *
 	 * <p>
@@ -617,7 +618,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 *        The property to decide for.
 	 */
 	public static boolean isEditedAsText(ConfigurationItem config, PropertyDescriptor property) {
-		return hasTextForm(config, property) && !ScriptImplementations.acceptsScript(property)
+		return hasTextForm(config, property) && !ScriptImplementations.hasImplementationChoice(property)
 			&& !isEditedTyped(property);
 	}
 

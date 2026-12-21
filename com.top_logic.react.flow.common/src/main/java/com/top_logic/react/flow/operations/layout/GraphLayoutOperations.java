@@ -258,7 +258,7 @@ public interface GraphLayoutOperations extends FloatingLayoutOperations {
 
 		// Draw edges.
 		for (GraphEdge edge : self().getEdges()) {
-			edge.draw(out);
+			out.write(edge);
 		}
 	}
 

@@ -28,6 +28,7 @@ import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
+import com.top_logic.layout.react.control.RecordedCommand;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.util.Resources;
@@ -90,7 +91,7 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 
 	/**
 	 * Command sent by the client to move one of the images to another position, see
-	 * {@link MoveElementArguments}.
+	 * {@link MoveElementArguments}: the {@link #IMAGE_KEY key} names the tile.
 	 */
 	public static final String CMD_MOVE_IMAGE = "moveImage";
 
@@ -147,6 +148,12 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 
 	/** The tile key of each of the {@link #_values}, stable for a value as long as it is displayed. */
 	private List<String> _keys = List.of();
+
+	/**
+	 * The {@link #_keys} after the change this control is making to the images, {@code null} while it
+	 * makes none.
+	 */
+	private List<String> _changedKeys;
 
 	private int _nextKey;
 
@@ -286,27 +293,47 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 	 * </p>
 	 */
 	private void updateImages() {
-		Map<Object, Deque<String>> previousKeys = new HashMap<>();
-		for (int n = 0, cnt = _values.size(); n < cnt; n++) {
-			previousKeys.computeIfAbsent(_values.get(n), x -> new ArrayDeque<>()).add(_keys.get(n));
-		}
-
 		List<Object> values = images(getFieldModel().getValue());
-		List<String> keys = new ArrayList<>(values.size());
+		List<String> changed = _changedKeys;
+		List<String> keys = changed != null && changed.size() == values.size() ? changed : keys(values);
 		List<Map<String, Object>> tiles = new ArrayList<>(values.size());
-		for (Object value : values) {
-			// Taken, so that the same value occurring twice gets two keys.
-			Deque<String> candidates = previousKeys.get(value);
-			String key = candidates == null ? null : candidates.poll();
-			if (key == null) {
-				key = String.valueOf(_nextKey++);
-			}
-			keys.add(key);
-			tiles.add(tile(key, value));
+		for (int n = 0, cnt = values.size(); n < cnt; n++) {
+			tiles.add(tile(keys.get(n), values.get(n)));
 		}
 		_values = values;
 		_keys = keys;
 		putState(IMAGES, tiles);
+	}
+
+	/**
+	 * The keys of the tiles of the given values: the one a value had before, a fresh one for a value
+	 * that was not displayed.
+	 */
+	private List<String> keys(List<Object> values) {
+		Map<Object, Deque<String>> previousKeys = new HashMap<>();
+		for (int n = 0, cnt = _values.size(); n < cnt; n++) {
+			previousKeys.computeIfAbsent(_values.get(n), x -> new ArrayDeque<>()).add(_keys.get(n));
+		}
+		List<String> keys = new ArrayList<>(values.size());
+		for (Object value : values) {
+			// Taken, so that the same value occurring twice gets two keys.
+			Deque<String> candidates = previousKeys.get(value);
+			String key = candidates == null ? null : candidates.poll();
+			keys.add(key != null ? key : String.valueOf(_nextKey++));
+		}
+		return keys;
+	}
+
+	/**
+	 * Stores the given images, displayed under the given keys.
+	 */
+	private void store(List<Object> values, List<String> keys) {
+		_changedKeys = keys;
+		try {
+			getFieldModel().setValue(values);
+		} finally {
+			_changedKeys = null;
+		}
 	}
 
 	/**
@@ -430,8 +457,10 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 			return;
 		}
 		List<Object> values = new ArrayList<>(_values);
+		List<String> keys = new ArrayList<>(_keys);
 		values.remove(index);
-		getFieldModel().setValue(values);
+		keys.remove(index);
+		store(values, keys);
 	}
 
 	/**
@@ -442,15 +471,28 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 		if (!acceptsClientValue() || !_ordered) {
 			return;
 		}
-		int index = args.getIndex();
+		int index = ListedValueArguments.position(args, _keys::indexOf);
 		int targetIndex = args.getTargetIndex();
 		int count = _values.size();
 		if (index == targetIndex || index < 0 || index >= count || targetIndex < 0 || targetIndex >= count) {
 			return;
 		}
 		List<Object> values = new ArrayList<>(_values);
+		List<String> keys = new ArrayList<>(_keys);
 		values.add(targetIndex, values.remove(index));
-		getFieldModel().setValue(values);
+		keys.add(targetIndex, keys.remove(index));
+		store(values, keys);
+	}
+
+	/**
+	 * Names the image a move works on by its position, since the key of a tile holds only for this
+	 * control.
+	 */
+	@Override
+	public RecordedCommand recordCommand(String command, Map<String, Object> arguments) {
+		RecordedCommand recorded = super.recordCommand(command, arguments);
+		ListedValueArguments.recordPosition(recorded.command(), _keys::indexOf);
+		return recorded;
 	}
 
 }

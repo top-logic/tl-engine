@@ -21,6 +21,7 @@ import com.top_logic.layout.table.renderer.DefaultRowClassProvider;
 import com.top_logic.layout.tree.model.TLTreeModelUtil;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.annotate.ui.ToCssClass;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -135,7 +136,13 @@ public class RowClassProviderByExpression
 			rowObj = form.get(FormMember.BUSINESS_MODEL_PROPERTY);
 		}
 		Object componentModel = _component == null ? null : _component.getModel();
-		Object result = _cssClasses.execute(rowObj, componentModel);
+		Object result;
+		try {
+			result = _cssClasses.execute(rowObj, componentModel);
+		} catch (ReadDenied ex) {
+			// No custom CSS class from a function that reads a value the user must not read.
+			return;
+		}
 
 		String customClasses = ToCssClass.toCssClass(result);
 

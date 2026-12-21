@@ -1,7 +1,7 @@
 ---
-description: Der Bereich System der Administration - Dienste, zeitgesteuerte Aufgaben, Geheimnisse, Konfigurationsvariablen, Sperren, Wartungsmodus und die Datenbank.
+description: Der Bereich System der Administration - Dienste, zeitgesteuerte Aufgaben, Geheimnisse, Konfiguration und Umgebung, Sperren, Wartungsmodus und die Datenbank.
 order: 30
-translated-from: 468446ee3ec5b8bec4b88fd8e703eca36948006e9ec538788a0f5e4b0da5edce
+translated-from: 759e0c12dd634411ee068f2b64a2a375b9b0f9f61d87c07fe9cff65491ec886c
 ---
 
 # System
@@ -13,7 +13,7 @@ Der Bereich *System* enthält die Hebel der laufenden Installation: die Dienste,
 | [Dienste](doc:admin/system/services) | Die Dienste der Anwendung starten, anhalten und neu starten und ihre Konfiguration ändern. |
 | [Steuerprogramm](doc:admin/system/scheduler) | Die zeitgesteuerten Aufgaben beobachten, sofort ausführen, ein- oder ausschalten und die Ergebnisse ihrer Läufe lesen. |
 | [Geheimnisse](doc:admin/system/secrets) | Prüfen, ob jedes Passwort und jeder Schlüssel, auf den die Konfiguration verweist, verfügbar ist, und eines setzen oder entfernen. |
-| [Konfigurationsvariablen](doc:admin/system/config-variables) | Sehen, woher jede Konfigurationsvariable ihren Wert bezieht, und einen eigenen Wert speichern. |
+| [Konfiguration und Umgebung](doc:admin/system/environment) | Die Konfigurationsvariablen mit ihren wirksamen Werten und deren Herkunft neben der Umgebung des Servers sehen, und einen eigenen Wert speichern. |
 | [Sperren](doc:admin/system/locks) | Sehen, welche Objekte von wem gesperrt sind, und eine liegen gebliebene Sperre freigeben. |
 | [Wartungsmodus](doc:admin/system/maintenance) | Die Anwendung für normale Benutzer vom Netz nehmen, während Sie Wartungsarbeiten erledigen. |
 | [Datenbank](doc:admin/system/database) | Die Datenbank untersuchen, Dumps exportieren und importieren und die Historie verdichten. |

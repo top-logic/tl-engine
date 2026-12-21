@@ -5,6 +5,7 @@
  */
 package com.top_logic.security.auth.pac4j.servlet;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -38,6 +39,7 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.security.auth.pac4j.config.Pac4jConfigFactory;
 import com.top_logic.security.auth.pac4j.config.UserNameExtractor;
+import com.top_logic.security.auth.pac4j.login.Pac4jLoginMethod;
 
 /**
  * {@link ExternalAuthenticationServlet} processing a response from the pac4j
@@ -66,6 +68,16 @@ public class Pac4jAuthenticationServlet extends ExternalAuthenticationServlet {
 		OidcProfileDefinition.ACCESS_TOKEN,
 		OidcProfileDefinition.ID_TOKEN,
 		OidcProfileDefinition.REFRESH_TOKEN);
+
+	/**
+	 * Adds the parameter {@link Pac4jLoginMethod#CLIENT_PARAM} selecting the pac4j client.
+	 */
+	@Override
+	protected Set<String> getAuthenticationParameters() {
+		Set<String> result = new HashSet<>(super.getAuthenticationParameters());
+		result.add(Pac4jLoginMethod.CLIENT_PARAM);
+		return result;
+	}
 
 	@Override
 	protected LoginCredentials retrieveLoginCredentials(HttpServletRequest request, HttpServletResponse response)

@@ -56,6 +56,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 INSTANCE_IMPORT_FAILED__FILE_MSG;
 
 	/**
+	 * @en An instance import cannot update existing objects and create transient objects at the same time. Use either "update" or "transient".
+	 */
+	public static ResKey ERROR_INSTANCE_IMPORT_TRANSIENT_UPDATE;
+
+	/**
 	 * @en Cannot create cell at "{0}" - it is within existing merged region "{1}".
 	 */
 	public static ResKey2 ERROR_CELL_CONFLICT;

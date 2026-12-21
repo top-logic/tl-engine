@@ -55,7 +55,7 @@ describe('FollowObjectLinks', () => {
    * The pointer stands at the start of the element (jsdom has no layout to find it).
    */
   function click(ed: Editor, target: Element, init: MouseEventInit): { defaultPrevented: boolean } {
-    ed.view.posAtCoords = () => ({ pos: ed.view.posAtDOM(target, 0), inside: -1 });
+    ed.view.posAtCoords = () => ({ pos: ed.view.posAtDOM(target, 0), inside: -1, affinity: 0 });
     const options = { bubbles: true, cancelable: true, button: 0, ...init };
     const down = new MouseEvent('mousedown', options);
     target.dispatchEvent(down);
@@ -88,11 +88,20 @@ describe('FollowObjectLinks', () => {
     expect(ed.state.selection.eq(before)).toBe(true);
   });
 
-  it('follows an object link with Cmd held', () => {
-    const follow = vi.fn<(href: string) => void>();
-    const ed = open(follow);
-    click(ed, anchor(ed, 'a.tlObject:not([data-mention])'), { metaKey: true });
-    expect(follow).toHaveBeenCalledWith('?y');
+  it('follows an object link with Cmd held on an Apple platform, not with Ctrl', () => {
+    // The browser reports an Apple computer (see isApplePlatform of tl-react-bridge).
+    Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true });
+    try {
+      const follow = vi.fn<(href: string) => void>();
+      const ed = open(follow);
+      expect(click(ed, anchor(ed, 'a.tlObject:not([data-mention])'), { ctrlKey: true }).defaultPrevented).toBe(false);
+      expect(follow).not.toHaveBeenCalled();
+
+      click(ed, anchor(ed, 'a.tlObject:not([data-mention])'), { metaKey: true });
+      expect(follow).toHaveBeenCalledWith('?y');
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).platform;
+    }
   });
 
   // ProseMirror's own handling of a press (placing the cursor, selecting the paragraph on a Ctrl

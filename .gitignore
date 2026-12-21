@@ -12,6 +12,7 @@
 /.venv/
 /.playwright-mcp/
 /.worktrees
+/.superpowers/
 /.mvn
 /.m2
 /**/.DS_Store

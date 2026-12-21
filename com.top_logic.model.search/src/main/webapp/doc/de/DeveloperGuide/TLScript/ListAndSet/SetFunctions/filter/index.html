@@ -3,6 +3,7 @@
 </pre>
 <h2>Beschreibung</h2>
 <p>Filtert <code class="hljs inlineCode">set</code> indem die Prädikatsfunktion <code class="hljs inlineCode">func</code> auf jedes seiner Elemente angewendet wird. In der resultierenden Menge sind nur die Elemente enthalten, welche die Prädikatsfunktion <code class="hljs inlineCode">func</code> als wahr bewertet hat.</p>
+<p>Bei einer Auswertung mit Sicherheit ist ein Element, dessen Prädikat ein Attribut liest, das der aktuelle Benutzer nicht lesen darf, nicht im Ergebnis enthalten, auch wenn das Prädikat für einen leeren Wert <code class="hljs inlineCode">true</code> ergäbe (z.B. <code class="hljs inlineCode">== null</code> oder eine Negation), siehe <a class="tlObject" data-custom="true" href="?page=get&amp;uuid=b726cba0-21fb-4b2d-b5ad-1c6e87b17077">Fehlende Leseberechtigung</a>.</p>
 <h2>Parameter</h2>
 <table class="tlDocTable">
  <thead>

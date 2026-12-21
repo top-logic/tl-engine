@@ -17,6 +17,7 @@ import com.top_logic.graphic.flow.data.ClipBox;
 import com.top_logic.graphic.flow.data.CompassLayout;
 import com.top_logic.graphic.flow.data.ContextMenu;
 import com.top_logic.graphic.flow.data.DropRegion;
+import com.top_logic.graphic.flow.data.EdgeDecoration;
 import com.top_logic.graphic.flow.data.Empty;
 import com.top_logic.graphic.flow.data.Fill;
 import com.top_logic.graphic.flow.data.FloatingLayout;
@@ -30,6 +31,8 @@ import com.top_logic.graphic.flow.data.Sized;
 import com.top_logic.graphic.flow.data.Stack;
 import com.top_logic.graphic.flow.data.Text;
 import com.top_logic.graphic.flow.data.Tooltip;
+import com.top_logic.graphic.flow.data.TreeConnection;
+import com.top_logic.graphic.flow.data.TreeLayout;
 import com.top_logic.graphic.flow.data.VerticalLayout;
 import com.top_logic.graphic.flow.data.Widget;
 
@@ -145,8 +148,19 @@ public abstract class DescendingBoxVisitor<R, A> implements Box.Visitor<R, A, Ru
 
 	@Override
 	public R visit(FloatingLayout self, A arg) throws RuntimeException {
-		return apply(visitBox(self, arg),
+		R result = apply(visitBox(self, arg),
 			self.getNodes().stream().map(b -> b.visit(this, arg)).reduce(this).orElse(null));
+		if (self instanceof TreeLayout tree) {
+			for (TreeConnection connection : tree.getConnections()) {
+				for (EdgeDecoration decoration : connection.getDecorations()) {
+					Box content = decoration.getContent();
+					if (content != null) {
+						result = apply(result, content.visit(this, arg));
+					}
+				}
+			}
+		}
+		return result;
 	}
 
 	@Override
@@ -164,7 +178,7 @@ public abstract class DescendingBoxVisitor<R, A> implements Box.Visitor<R, A, Ru
 
 	@Override
 	public R visit(ClipBox self, A arg) throws RuntimeException {
-		return visitBox(self, arg);
+		return apply(visitBox(self, arg), self.getContent().visit(this, arg));
 	}
 
 }

@@ -29,16 +29,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey COLUMN_VALUE;
 
 	/**
-	 * @en System properties
-	 */
-	public static ResKey SYSTEM_ENVIRONMENT_SECTION_SYSTEM_PROPERTIES;
-
-	/**
-	 * @en VM arguments
-	 */
-	public static ResKey SYSTEM_ENVIRONMENT_SECTION_VM_ARGUMENTS;
-
-	/**
 	 * @en Status
 	 */
 	public static ResKey APPLICATION_MONITOR_SECTION_STATUS;

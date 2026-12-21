@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import junit.framework.Test;
 
 import test.com.top_logic.TLTestSetup;
+import test.com.top_logic.base.discovery.ApplicationHost;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.CustomPropertiesDecorator;
 import test.com.top_logic.basic.CustomPropertiesSetup;
@@ -41,6 +42,7 @@ import com.nimbusds.oauth2.sdk.OAuth2Error;
 import com.nimbusds.oauth2.sdk.ResponseType;
 import com.nimbusds.oauth2.sdk.TokenRequest;
 import com.nimbusds.oauth2.sdk.TokenResponse;
+import com.nimbusds.oauth2.sdk.TokenRevocationRequest;
 import com.nimbusds.oauth2.sdk.as.AuthorizationServerMetadata;
 import com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod;
 import com.nimbusds.oauth2.sdk.client.ClientInformationResponse;
@@ -52,6 +54,7 @@ import com.nimbusds.oauth2.sdk.id.ClientID;
 import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod;
 import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
 import com.nimbusds.oauth2.sdk.token.Tokens;
+import com.nimbusds.oauth2.sdk.token.TypelessToken;
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 import com.nimbusds.oauth2.sdk.util.URLUtils;
 
@@ -99,7 +102,7 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 	protected static final String JSON_MEDIA_TYPE = "application/json";
 
 	/** The host the servlet runner answers for. */
-	private static final String BASE_URL = "http://localhost";
+	protected static final String BASE_URL = "http://localhost";
 
 	/**
 	 * {@link ClientMetadataFetcher} answering from {@link #DOCUMENTS} instead of the network.
@@ -140,6 +143,9 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 	/** The redirect URI of the test clients, on the loopback interface. */
 	protected static final URI REDIRECT_URI = URI.create("http://127.0.0.1:33418/callback");
 
+	/** A redirect URI with the private-use scheme of a native app. */
+	protected static final URI APP_REDIRECT_URI = URI.create("com.example.app:/cb");
+
 	/** The path of the protected resource the tokens are for. */
 	protected static final String RESOURCE_PATH = "/mcp";
 
@@ -151,13 +157,20 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 
 	private ServletUnitClient _client;
 
+	private String _host;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
+		// The consent page decides in a request of the application, from which the issuer of the
+		// answer is taken. A test decides outside of a request, where the issuer is the configured
+		// address of the application: set to the one the servlet runner answers for.
+		_host = ApplicationHost.set(BASE_URL);
 		ServletRunner runner = new ServletRunner();
 		for (String path : new String[] { OAuthAuthorizationServer.METADATA_PATH,
 			OAuthAuthorizationServer.OPENID_CONFIGURATION_PATH, OAuthAuthorizationServer.AUTHORIZATION_PATH,
-			OAuthAuthorizationServer.TOKEN_PATH, OAuthAuthorizationServer.REGISTRATION_PATH }) {
+			OAuthAuthorizationServer.TOKEN_PATH, OAuthAuthorizationServer.REGISTRATION_PATH,
+			OAuthAuthorizationServer.REVOCATION_PATH }) {
 			runner.registerServlet(path, OAuthServerServlet.class.getName());
 		}
 		runner.registerServlet(ProtectedResources.METADATA_PATH + "/*", OAuthServerServlet.class.getName());
@@ -170,6 +183,7 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 	protected void tearDown() throws Exception {
 		_client = null;
 		StaticFetcher.DOCUMENTS.clear();
+		ApplicationHost.set(_host);
 		super.tearDown();
 	}
 
@@ -195,6 +209,22 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 	protected WebResponse post(String path, String body, String contentType) throws Exception {
 		WebRequest request = new PostMethodWebRequest(BASE_URL + path,
 			new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)), contentType);
+		return _client.getResponse(request);
+	}
+
+	/**
+	 * Sends the given request of the client library, with its headers, to the given
+	 * context-relative path.
+	 */
+	protected WebResponse post(String path, HTTPRequest httpRequest) throws Exception {
+		WebRequest request = new PostMethodWebRequest(BASE_URL + path,
+			new ByteArrayInputStream(httpRequest.getBody().getBytes(StandardCharsets.UTF_8)),
+			httpRequest.getEntityContentType().toString());
+		for (Map.Entry<String, List<String>> header : httpRequest.getHeaderMap().entrySet()) {
+			for (String value : header.getValue()) {
+				request.setHeaderField(header.getKey(), value);
+			}
+		}
 		return _client.getResponse(request);
 	}
 
@@ -233,6 +263,16 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 			URI resource) throws Exception {
 		return token(new AuthorizationCodeGrant(new AuthorizationCode(code), redirectUri, verifier), clientId,
 			resource);
+	}
+
+	/**
+	 * Asks the revocation endpoint to revoke the given token on behalf of the given client.
+	 */
+	protected WebResponse revoke(String token, String clientId) throws Exception {
+		TokenRevocationRequest request = new TokenRevocationRequest(
+			URI.create(BASE_URL + OAuthAuthorizationServer.REVOCATION_PATH), new ClientID(clientId),
+			new TypelessToken(token));
+		return post(OAuthAuthorizationServer.REVOCATION_PATH, request.toHTTPRequest().getBody(), FORM_MEDIA_TYPE);
 	}
 
 	/**

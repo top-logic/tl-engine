@@ -5,12 +5,8 @@
  */
 package com.top_logic.ai.chat.layout;
 
-import java.time.Instant;
-import java.util.Collections;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -21,26 +17,8 @@ import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.thread.ThreadContextManager;
-import com.top_logic.ai.core.agent.AgentDefinitionQuery;
-import com.top_logic.ai.core.agent.ToolContext;
-import com.top_logic.ai.core.agent.TransactionScope;
-import com.top_logic.ai.core.agent.approval.ApprovalCallback;
-import com.top_logic.ai.core.agent.approval.UserInteractionStore;
-import com.top_logic.ai.core.execution.AgentEnvironment;
-import com.top_logic.ai.core.execution.AgentRunner;
-import com.top_logic.ai.core.message.Conversation;
-import com.top_logic.ai.core.message.TextContent;
-import com.top_logic.ai.core.message.UserMessage;
-import com.top_logic.ai.core.security.ModelSecurity;
-import com.top_logic.ai.core.security.RunEntryPoint;
-import com.top_logic.ai.core.security.RunPrincipal;
-import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.security.ToolSecurityException;
-import com.top_logic.ai.core.session.ConversationLog;
-import com.top_logic.ai.core.session.ConversationLogListener;
-import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.util.Resources;
-import com.top_logic.util.TLContext;
 
 /**
  * Runs prompt improvement independently from the main chat conversation.
@@ -74,12 +52,6 @@ public final class PromptImprovementProcessor {
 
 	/** The improvement failed; the draft stays as it is. */
 	public static final String STATUS_ERROR = "error";
-
-	/** Longest first line still treated as a lead-in rather than as part of the prompt. */
-	private static final int MAX_LEAD_IN_CHARS = 80;
-
-	/** How often wrapper removal is retried; a lead-in plus a fence needs two passes. */
-	private static final int MAX_WRAPPER_PASSES = 3;
 
 	/**
 	 * Longest draft still considered "very short", below which a rewrite may not balloon.
@@ -179,9 +151,6 @@ public final class PromptImprovementProcessor {
 		"verbesserter prompt", "hier ist der",
 	};
 
-	/** Quotation-mark pairs stripped when they enclose the whole answer. */
-	private static final String[] QUOTE_PAIRS = { "\"\"", "\u201c\u201d", "\u00ab\u00bb", "\u201e\u201c", "''" };
-
 	private PromptImprovementProcessor() {
 		// Static utility.
 	}
@@ -190,22 +159,20 @@ public final class PromptImprovementProcessor {
 	 * Improves the given draft with the agent configured on the tracker.
 	 *
 	 * <p>
-	 * The run gets a fresh {@link Conversation}, ephemeral environment state and no
-	 * {@link com.top_logic.ai.core.execution.model.AgentSession}. It therefore cannot append to
-	 * the chat transcript or memory, emit chat SSE events, register a main processing state, or
-	 * create an agent execution.
+	 * The run is one of an {@link InfrastructureAgent}: it cannot append to the chat transcript or
+	 * memory, emit chat SSE events, register a main processing state, or create an agent execution.
 	 * </p>
 	 *
 	 * @throws PromptImprovementException
 	 *         If the request or the administrator configuration is invalid.
 	 */
 	public static Result improve(TaskProgressTracker tracker, String requestId, String draft) {
-		return improve(tracker, requestId, draft, PromptImprovementProcessor::agentExists,
-			PromptImprovementProcessor::runAgent);
+		return improve(tracker, requestId, draft, InfrastructureAgent::exists,
+			InfrastructureAgent::run);
 	}
 
 	static Result improve(TaskProgressTracker tracker, String requestId, String draft,
-			Predicate<String> agentExists, AgentInvocation invocation) {
+			Predicate<String> agentExists, InfrastructureAgent.Invocation invocation) {
 		return run(tracker, prepare(tracker, requestId, draft, agentExists), invocation);
 	}
 
@@ -228,12 +195,12 @@ public final class PromptImprovementProcessor {
 	 */
 	public static void start(TaskProgressTracker tracker, String requestId, String draft,
 			TLSubSessionContext subSession, Consumer<Result> done) {
-		start(tracker, requestId, draft, subSession, done, PromptImprovementProcessor::agentExists,
-			PromptImprovementProcessor::runAgent);
+		start(tracker, requestId, draft, subSession, done, InfrastructureAgent::exists,
+			InfrastructureAgent::run);
 	}
 
 	static void start(TaskProgressTracker tracker, String requestId, String draft, TLSubSessionContext subSession,
-			Consumer<Result> done, Predicate<String> agentExists, AgentInvocation invocation) {
+			Consumer<Result> done, Predicate<String> agentExists, InfrastructureAgent.Invocation invocation) {
 		Prepared prepared = prepare(tracker, requestId, draft, agentExists);
 		try {
 			ChatRunExecutor.submit(() -> done.accept(runInContext(tracker, prepared, subSession, invocation)));
@@ -245,7 +212,7 @@ public final class PromptImprovementProcessor {
 
 	/** Runs a started improvement in a sub-session derived from the window's; never throws. */
 	private static Result runInContext(TaskProgressTracker tracker, Prepared prepared,
-			TLSubSessionContext subSession, AgentInvocation invocation) {
+			TLSubSessionContext subSession, InfrastructureAgent.Invocation invocation) {
 		String requestId = prepared.state().getRequestId();
 		try {
 			return ThreadContextManager.inDerivedContext(subSession, () -> {
@@ -253,7 +220,7 @@ public final class PromptImprovementProcessor {
 					return run(tracker, prepared, invocation);
 				} catch (ToolSecurityException ex) {
 					// A refusal, not a failure: it gets a reason the user reads and no ERROR line.
-					// The improver itself is exempt from the agent allowlist (see runAgent), so
+					// The improver itself is exempt from the agent allowlist (InfrastructureAgent), so
 					// reaching this means the model or an MCP server was refused, which is a decision
 					// an administrator made.
 					Logger.info("Prompt improvement refused: " + ex.getMessage(), PromptImprovementProcessor.class);
@@ -265,15 +232,6 @@ public final class PromptImprovementProcessor {
 			Logger.error("Prompt improvement failed: " + ex.getMessage(), ex, PromptImprovementProcessor.class);
 			return new Result(requestId, "", STATUS_ERROR);
 		}
-	}
-
-	/**
-	 * Whether the asking account knows the agent: a stored agent it may not read is unknown to it, as
-	 * in the run itself.
-	 */
-	private static boolean agentExists(String name) {
-		return AgentDefinitionQuery.getInstance()
-			.findAgentByName(name, ModelSecurity.forAccount(TLContext.currentUser())) != null;
 	}
 
 	/** A checked request whose state is registered on the tracker, ready to run. */
@@ -305,7 +263,7 @@ public final class PromptImprovementProcessor {
 		return new Prepared(state, agentName, normalizedDraft);
 	}
 
-	private static Result run(TaskProgressTracker tracker, Prepared prepared, AgentInvocation invocation) {
+	private static Result run(TaskProgressTracker tracker, Prepared prepared, InfrastructureAgent.Invocation invocation) {
 		PromptImprovementState state = prepared.state();
 		String normalizedRequestId = state.getRequestId();
 		String agentName = prepared.agentName();
@@ -323,7 +281,7 @@ public final class PromptImprovementProcessor {
 				throw new IllegalStateException(
 					"Prompt-improver agent '" + agentName + "' returned no improved prompt.");
 			}
-			String cleaned = stripWrapper(improved);
+			String cleaned = AnswerWrapper.strip(improved);
 			if (cleaned.isEmpty()) {
 				throw new IllegalStateException(
 					"Prompt-improver agent '" + agentName + "' returned only a wrapper.");
@@ -468,125 +426,6 @@ public final class PromptImprovementProcessor {
 		return trimmed.isEmpty() ? 0 : trimmed.split("\\s+").length;
 	}
 
-	/**
-	 * Removes the wrapper a model may add around a rewritten prompt, whatever the system prompt
-	 * forbids.
-	 *
-	 * <p>
-	 * Three shapes are removed, each only where it is unambiguous: a lead-in line that announces the
-	 * result ("Here is the improved prompt:"), a markdown fence around the <em>whole</em> answer, and
-	 * one pair of quotation marks around the whole answer. Every rule is deliberately narrow, because
-	 * a rewritten prompt may legitimately contain a fenced code block, a colon-terminated line, or
-	 * quoted text - only a construct that encloses everything is a wrapper.
-	 * </p>
-	 */
-	static String stripWrapper(String text) {
-		if (text == null) {
-			return "";
-		}
-		String result = text.strip();
-		// Repeated, because a model that adds a lead-in often also fences what follows.
-		for (int pass = 0; pass < MAX_WRAPPER_PASSES; pass++) {
-			String before = result;
-			result = stripLeadIn(result);
-			result = stripFence(result);
-			result = stripQuotes(result);
-			if (result.equals(before)) {
-				break;
-			}
-		}
-		return result;
-	}
-
-	/**
-	 * Drops a first line that only announces the result.
-	 *
-	 * <p>
-	 * Recognised by shape rather than by wording, so it holds in any language: a short line that ends
-	 * in a colon and is followed by a blank line and further content. A prompt whose own first line
-	 * ends in a colon (a heading the user wrote) is kept, because the rewritten prompt would then
-	 * have no blank line separating it.
-	 * </p>
-	 */
-	private static String stripLeadIn(String text) {
-		int firstBreak = text.indexOf('\n');
-		if (firstBreak < 0) {
-			return text;
-		}
-		String firstLine = text.substring(0, firstBreak).strip();
-		if (firstLine.length() > MAX_LEAD_IN_CHARS || !firstLine.endsWith(":")) {
-			return text;
-		}
-		String rest = text.substring(firstBreak + 1);
-		if (!rest.startsWith("\n") && !rest.startsWith("\r\n")) {
-			return text;
-		}
-		String body = rest.strip();
-		return body.isEmpty() ? text : body;
-	}
-
-	/** Unwraps a markdown fence that encloses the whole answer. */
-	private static String stripFence(String text) {
-		if (!text.startsWith("```") || !text.endsWith("```") || text.length() < 7) {
-			return text;
-		}
-		// A single opening and a single closing fence; anything else is content with its own fences.
-		if (countFenceLines(text) != 2) {
-			return text;
-		}
-		int firstBreak = text.indexOf('\n');
-		if (firstBreak < 0) {
-			return text;
-		}
-		// An empty body is returned as such: the caller rejects an answer that was only a wrapper,
-		// which is better than handing the user back the fence as if it were a prompt.
-		return text.substring(firstBreak + 1, text.lastIndexOf("```")).strip();
-	}
-
-	private static int countFenceLines(String text) {
-		int count = 0;
-		for (String line : text.split("\n", -1)) {
-			if (line.strip().startsWith("```")) {
-				count++;
-			}
-		}
-		return count;
-	}
-
-	/**
-	 * Removes one pair of quotation marks around the whole answer, but only when that pair is the
-	 * only one present - otherwise the quotes belong to the prompt.
-	 */
-	private static String stripQuotes(String text) {
-		for (String pair : QUOTE_PAIRS) {
-			char open = pair.charAt(0);
-			char close = pair.charAt(1);
-			if (text.length() < 2 || text.charAt(0) != open || text.charAt(text.length() - 1) != close) {
-				continue;
-			}
-			// The pair must be the only one in the answer; otherwise the quotes are the prompt's own.
-			// A symmetric pair (") is one character used twice, an asymmetric one two characters once.
-			boolean onlyPair = open == close
-				? count(text, open) == 2
-				: count(text, open) == 1 && count(text, close) == 1;
-			if (!onlyPair) {
-				continue;
-			}
-			return text.substring(1, text.length() - 1).strip();
-		}
-		return text;
-	}
-
-	private static int count(String text, char c) {
-		int count = 0;
-		for (int i = 0; i < text.length(); i++) {
-			if (text.charAt(i) == c) {
-				count++;
-			}
-		}
-		return count;
-	}
-
 	private static Result cancelledOrStale(TaskProgressTracker tracker, PromptImprovementState state) {
 		String status = tracker.getPromptImprovementState() == state ? STATUS_CANCELLED : STATUS_STALE;
 		return new Result(state.getRequestId(), "", status);
@@ -621,34 +460,6 @@ public final class PromptImprovementProcessor {
 		return agentName.trim();
 	}
 
-	private static String runAgent(String agentName, String draft, CancellationToken cancellationToken) {
-		Conversation conversation = new Conversation();
-		conversation.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
-			List.of(new TextContent(draft))));
-
-		ConversationLog ephemeralLog = new ConversationLog();
-		ConversationLogListener logListener = new ConversationLogListener(ephemeralLog);
-		TaskStore taskStore = new TaskStore();
-		UserInteractionStore interactionStore = new UserInteractionStore();
-		try (TransactionScope transaction = new TransactionScope(cancellationToken);
-				AgentEnvironment environment = AgentEnvironment.open(logListener, taskStore,
-					interactionStore, Collections.synchronizedSet(new LinkedHashSet<>()),
-					cancellationToken)) {
-			// withoutAgentChoice: the user did not pick this agent and cannot pick another. The agent
-			// allowlist decides which persona answers them, and the improver never answers - it
-			// rewrites the draft they are about to send. Gating it would make an administrator grant
-			// an agent the picker deliberately hides, and the button would break for every restricted
-			// role with nothing on screen to say why. Everything else about this run stays decided.
-			ToolContext context = new ToolContext(
-				RunSecurity.contextFor(
-					new RunPrincipal(TLContext.currentUser(), RunEntryPoint.INTERNAL, false))
-					.withoutAgentChoice(),
-				ApprovalCallback.AUTO_APPROVE, transaction, cancellationToken);
-			return AgentRunner.run(agentName, conversation, null, context, environment.logListener(),
-				null, ephemeralLog, null, null).response();
-		}
-	}
-
 	/**
 	 * Outcome of one prompt-improvement request.
 	 *
@@ -669,11 +480,6 @@ public final class PromptImprovementProcessor {
 		public Result(String requestId, String improvedText, String status) {
 			this(requestId, improvedText, status, "");
 		}
-	}
-
-	@FunctionalInterface
-	interface AgentInvocation {
-		String run(String agentName, String draft, CancellationToken cancellationToken);
 	}
 
 	/** Request or configuration failure category. */

@@ -92,7 +92,7 @@ const MODIFIERS = {
   'tl-field': new Set(['multiline', 'preformatted']), // Fehler, Warnung, Schreibschutz sind Attribute bzw. ein anderes Element.
   'tl-field-group': new Set([]),
   'tl-field-value': new Set(['multiline', 'preformatted']),
-  'tl-checkbox': new Set(['switch']),
+  'tl-checkbox': new Set(['switch', 'outlined']), // Umrandet: angekreuzt und gemischt ohne Fläche (#30811).
   'tl-radio': new Set([]),
   'tl-choice': new Set([]),
   'tl-choice-group': new Set(['vertical']), // Untereinander (TLChoiceGroup, #29654).
@@ -144,9 +144,9 @@ const MODIFIERS = {
   'tl-accordion': new Set([]), // Offen: aria-expanded am Auslöser.
   'tl-stack': new Set(['row', 'column', 'gap-compact', 'gap-default', 'gap-loose', 'align-start', 'align-center',
     'align-end', 'align-stretch', 'justify-start', 'justify-center', 'justify-end', 'justify-space-between',
-    'justify-space-around', 'justify-space-evenly', 'wrap', 'grow-first']),
+    'justify-space-around', 'justify-space-evenly', 'wrap', 'grow-first', 'full-line']),
   'tl-grid': new Set(['gap-compact', 'gap-default', 'gap-loose']),
-  'tl-inset': new Set(['panel', 'card']), // Ohne Modifier: die Seite.
+  'tl-inset': new Set(['panel', 'compact']), // Ohne Modifier: die Seite.
   'tl-bounded': new Set([]),
   'tl-item': new Set([]),
   'tl-deck': new Set([]),
@@ -169,8 +169,10 @@ const MODIFIERS = {
   'tl-steps': new Set(['vertical']), // Erledigt: data-tl-state; aktuell: aria-current.
   'tl-job-status': new Set([]),
   'tl-calendar': new Set([]), // Heute, arbeitsfrei, anderer Monat, Termintag, Vorschau, gewählt: Attribute; Kategorie: data-tl-role.
-  'tl-board': new Set([]), // Gewählt: aria-selected am tl-item; Ziehen und Ablegen: data-tl-state (drag.css).
+  'tl-time-bands': new Set([]), // Gewählt: aria-selected; leer, unter dem Finger, in der Mitte: data-tl-state.
+  'tl-data-grid': new Set([]), // Gewählt: aria-selected am tl-item; Ziehen und Ablegen: data-tl-state (drag.css).
   'tl-dashboard': new Set([]), // Bearbeiten: data-tl-state~="edit"; Aktion deaktiviert: disabled/aria-disabled am Knopf.
+  'tl-shortcuts': new Set([]), // Übersicht der Tastenkürzel: eine Form, kein Zustand.
   'tl-value-list': new Set(['block']), // Untereinander statt in einer Zeile: eine Form, kein Zustand.
   'tl-drop-hint': new Set([]),
   'tl-tooltip': new Set([]), // Interaktiv: data-tl-state~="interactive".
@@ -179,8 +181,6 @@ const MODIFIERS = {
   'tl-chart': new Set([]),
   // Blöcke ohne Modifier — der leere Eintrag ist die Entscheidung „keine“ (Punkt 11a: jeder Block braucht einen Eintrag).
   'tl-copy-button': new Set([]), // field.css
-  'tl-field-hint': new Set([]), // field.css
-  'tl-field-hint-host': new Set([]), // field.css
   'tl-field-value-group': new Set([]), // field.css
   'tl-drag-image': new Set([]), // drag.css
   'tl-drag-shield': new Set([]), // drag.css
@@ -197,7 +197,6 @@ const MODIFIERS = {
 // Punkt 11b: Die Modifier eines Elements (block__element--modifier) sind ebenso entschieden. Ein Element ohne
 // Eintrag hat keinen Modifier.
 const ELEMENT_MODIFIERS = {
-  'tl-card__body': new Set(['pad-default', 'pad-compact']),
   'tl-drawer__scrim': new Set(['viewport']), // Der Scrim einer am Viewport verankerten modalen Schublade.
   'tl-form-field__input': new Set(['explained', 'resettable']),
   'tl-image-field__step': new Set(['previous', 'next']),
@@ -207,6 +206,7 @@ const ELEMENT_MODIFIERS = {
   'tl-overlay__layer': new Set(['bottom', 'bottom-left', 'bottom-right', 'center', 'fill', 'left', 'right', 'top',
     'top-left', 'top-right']), // Die Anker der Überlagerung.
   'tl-rich-text__markup': new Set(['inline']),
+  'tl-select__values': new Set(['line']), // Mehrere Werte als eine Zeile mit Ellipse, im kompakten Feld.
   'tl-table__cell': new Set(['command']),
   'tl-tooltip__body': new Set(['text']),
 };

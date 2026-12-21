@@ -18,16 +18,20 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
+import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.DevelopmentCategory;
 import com.top_logic.basic.util.ComputationEx2;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.FormField;
@@ -44,6 +48,8 @@ import com.top_logic.layout.scripting.action.SelectAction.SelectionChangeKind;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.NamedModel;
 import com.top_logic.layout.scripting.recorder.ref.ValueNamingScheme;
+import com.top_logic.layout.scripting.runtime.action.ExpectedFailureActionOp;
+import com.top_logic.layout.scripting.runtime.action.ExpectedFailureActionOp.ExpectedFailureAction;
 import com.top_logic.layout.structure.Expandable.ExpansionState;
 import com.top_logic.layout.table.SortConfig;
 import com.top_logic.layout.table.TableData;
@@ -53,6 +59,7 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.ProgressComponent;
 import com.top_logic.tool.boundsec.BoundCommand;
 import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -683,19 +690,24 @@ public abstract class ScriptingRecorder extends ConfiguredManagedClass<Scripting
 	 * <p>
 	 * Problems during recording are logged, but never propagated to the caller.
 	 * </p>
+	 * 
+	 * @return The recorded event whose action reports a failure of the command, see
+	 *         {@link #recordFailure(DisplayContext, Event, HandlerResult)}. <code>null</code>, if
+	 *         there is no such event.
 	 */
-	public static void recordButtonCommand(LayoutComponent component, ButtonControl buttonControl) {
+	public static Event recordButtonCommand(LayoutComponent component, ButtonControl buttonControl) {
 		if (hasVeto()) {
-			return;
+			return null;
 		}
 		try {
 			if (mustNotRecord(buttonControl)) {
 				logIgnoredButtonCommand(component, buttonControl);
-				return;
+				return null;
 			}
-			getInstance().recordButtonCommandImpl(component, buttonControl);
+			return getInstance().recordButtonCommandImpl(component, buttonControl);
 		} catch (Throwable throwable) {
 			actionRecordingFailed("Button recording failed.", throwable);
+			return null;
 		}
 	}
 
@@ -705,8 +717,97 @@ public abstract class ScriptingRecorder extends ConfiguredManagedClass<Scripting
 	 * {@link Throwable}s thrown from this method are caught in
 	 * {@link #recordButtonCommand(LayoutComponent, ButtonControl)} and logged as errors. They are
 	 * not propagated to ensure the {@link ScriptingRecorder} does not crash the application.
+	 * 
+	 * @return See {@link #recordButtonCommand(LayoutComponent, ButtonControl)}.
 	 */
-	protected abstract void recordButtonCommandImpl(LayoutComponent component, ButtonControl buttonControl);
+	protected abstract Event recordButtonCommandImpl(LayoutComponent component, ButtonControl buttonControl);
+
+	/**
+	 * Notes in the given event that its action is expected to fail, if the recorded command has
+	 * failed.
+	 * 
+	 * @param context
+	 *        The context in which the command was executed.
+	 * @param event
+	 *        The event recorded for the command, <code>null</code> if nothing was recorded.
+	 * @param result
+	 *        The result of the command.
+	 */
+	public static void recordFailure(DisplayContext context, Event event, HandlerResult result) {
+		if (event == null || result.isSuccess() || result.isSuspended()) {
+			return;
+		}
+		event.setAction(wrapWithExpectedFailure(context, result, event.getAction()));
+	}
+
+	private static ApplicationAction wrapWithExpectedFailure(DisplayContext context, HandlerResult result,
+			ApplicationAction commandAction) {
+		ExpectedFailureAction failureExpectation = TypedConfiguration.newConfigItem(ExpectedFailureAction.class);
+		failureExpectation.setImplementationClass(ExpectedFailureActionOp.class);
+		failureExpectation.setFailureAction(commandAction);
+	
+		ResKey errorKey = getErrorKey(result);
+		if (errorKey != null) {
+			String failureMessage = context.getResources().getString(errorKey);
+			// Record the concrete failure text as a literal expected message. ExpectedFailureAction
+			// matches it as a literal substring by default (regexp mode is off), so no quoting is
+			// required.
+			failureExpectation.setExpectedFailureMessage(failureMessage);
+		}
+		return failureExpectation;
+	}
+
+	private static ResKey getErrorKey(HandlerResult result) {
+		I18NRuntimeException problem = result.getException();
+		if (problem != null) {
+			return getErrorKey(problem);
+		}
+	
+		if (result.getEncodedErrors().size() > 0) {
+			return result.getEncodedErrors().get(0);
+		}
+	
+		return null;
+	}
+
+	private static ResKey getErrorKey(I18NRuntimeException problem) {
+		ResKey errorKey;
+		errorKey = problem.getErrorKey();
+	
+		// Find error key representing maximum detail.
+		Throwable failure = problem;
+		while (failure.getCause() != null) {
+			failure = failure.getCause();
+			if (failure instanceof I18NRuntimeException) {
+				errorKey = ((I18NRuntimeException) failure).getErrorKey();
+			}
+		}
+		return errorKey;
+	}
+
+	/**
+	 * Adapts the given continuation that executes a command after the user has confirmed it.
+	 * 
+	 * <p>
+	 * The confirmation itself is not recorded. If the command was triggered by a button, the action
+	 * for pressing the button is recorded exactly once.
+	 * </p>
+	 * 
+	 * @param continuation
+	 *        The continuation of the command that is waiting for confirmation.
+	 * @return The continuation to execute upon confirmation.
+	 */
+	public static Command recordConfirmed(Command continuation) {
+		if (!isRecordingActive()) {
+			return continuation;
+		}
+		return getInstance().recordConfirmedImpl(continuation);
+	}
+
+	/**
+	 * Implementation of {@link #recordConfirmed(Command)}.
+	 */
+	protected abstract Command recordConfirmedImpl(Command continuation);
 
 	private static void logIgnoredButtonCommand(LayoutComponent component, ButtonControl buttonControl) {
 		if (Logger.isDebugEnabled(ScriptingRecorder.class)) {

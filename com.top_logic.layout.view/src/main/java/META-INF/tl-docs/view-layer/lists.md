@@ -85,7 +85,7 @@ Where an entry needs more than a value after its lines - a status in its colour 
 explaining it, a button of its own - `<trailing>` holds view content instead of `attribute` /
 `value`. The content is instantiated once per entry, with the row object on the local channel
 `element-channel` (default `element`), exactly as the item template of an `<object-list>` or the
-card of a `<kanban-board>`; an entry that stays in the list keeps its instance, a new entry gets
+card of a `<data-grid>`; an entry that stays in the list keeps its instance, a new entry gets
 one, and the instance of an entry that left the list is disposed.
 
 ```xml
@@ -134,7 +134,10 @@ A change of the row object recomputes the text, its color and the tooltip togeth
 - `search` (default on) shows a search field filtering the entries by the text of their lines, in
   the browser.
 - `title` and `empty-text` name the list and its empty state.
-- A list that collapses to a narrow strip, and opens as a drawer over its neighbours where its place
+- A list that is the master of a detail stands in a titled `<panel>` in the `<selector>` of an
+  [`<adaptive-detail>`](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail):
+  the panel can be minimized to a strip, and on a phone list and detail replace each other.
+- Any other list that collapses to a narrow strip, and opens as a drawer over its neighbours where its place
   is narrow, stands in a [`<side-rail>`](doc:view-layer/side-rail) with
   one section; the list itself has no collapse of its own. A list with a title of its own takes a
   section without header, and `dismiss-on` naming the list's `selection` closes the drawer on a pick:

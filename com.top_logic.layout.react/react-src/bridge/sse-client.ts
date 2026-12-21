@@ -16,9 +16,11 @@ import {
   handleWindowOpen,
   handleWindowClose,
   handleWindowFocus,
+  handleWindowTitle,
   type WindowOpenEventData,
   type WindowCloseEventData,
   type WindowFocusEventData,
+  type WindowTitleEventData,
 } from './window-manager';
 import {
   handleRouteChangeEvent,
@@ -29,7 +31,10 @@ import {
 import { handlePick, type PickEventData } from './element-picker';
 import { handleDownload, type DownloadEventData } from './download';
 import { handleOpenUrl, type OpenUrlEventData } from './open-url';
-import { afterNavigationGrace, isPageLeaving, mayBeNavigating, onPageLeave, reloadForStaleUi } from './page-leave';
+import { showShortcuts } from './shortcuts';
+import {
+  afterNavigationGrace, isPageLeaving, mayBeNavigating, onPageLeave, reloadForStaleUi, unlessClosingWithOpener,
+} from './page-leave';
 import { leavePageWhenAnswered } from './command-channel';
 import {
   MAX_RETRY_BACKOFF_MS,
@@ -88,6 +93,12 @@ const AFTER_PARAM = 'after';
  * {@code PageNavigationEvent#PAGE_NAVIGATION_EVENT__TYPE}.
  */
 const PAGE_NAVIGATION_EVENT = 'PageNavigationEvent';
+
+/**
+ * Type code of the event telling the page to open the overview of the keyboard shortcuts. Must match
+ * {@code ShowShortcutsEvent#SHOW_SHORTCUTS_EVENT__TYPE}.
+ */
+const SHOW_SHORTCUTS_EVENT = 'ShowShortcutsEvent';
 
 /**
  * Session-storage key marking a tab that had to poll. The proxy between the browser and the server
@@ -203,6 +214,7 @@ function createEventSource(url: string): void {
     const seq = Number(event.lastEventId);
     if (seq > _lastSeq) _lastSeq = seq;
     dispatchMessage(event.data);
+    releaseDelivered();
   };
 
   source.onerror = () => {
@@ -230,20 +242,51 @@ function createEventSource(url: string): void {
       }
       // The stream was refused: the session is gone (401 after a server restart), or a proxy does
       // not let an event stream through. Polling tells the two apart - its first request answers
-      // 401 or 410 for a lost session, which reloads the page then.
-      usePolling('the event stream was refused');
+      // 401 or 410 for a lost session, which reloads the page then. A page closed by its opener
+      // finds its stream refused first: the server ended its window.
+      unlessClosingWithOpener(() => {
+        if (!isPageLeaving()) usePolling('the event stream was refused');
+      });
       return;
     }
-    console.warn('[TLReact] SSE connection error, will reconnect automatically.');
-    reportUnreachable();
+    // A page closed by its opener loses its stream first: the server ended its window.
+    unlessClosingWithOpener(() => {
+      if (isPageLeaving()) return;
+      console.warn('[TLReact] SSE connection error, will reconnect automatically.');
+      reportUnreachable();
+    });
   };
 }
 
+/**
+ * Dispatches the events of a message of the stream: one event, or the array of the events the
+ * server had waiting when it wrote, which it tells from an event by its first element being an
+ * array. Dispatched in one task, the changes of all events of a message are rendered once.
+ */
 function dispatchMessage(text: string): void {
+  let data: unknown;
   try {
-    dispatch(JSON.parse(text));
+    data = JSON.parse(text);
   } catch (e) {
     console.error('[TLReact] Failed to parse SSE event:', e);
+    return;
+  }
+  if (Array.isArray(data) && Array.isArray(data[0])) {
+    for (const event of data) {
+      if (isPageLeaving()) return;
+      dispatchSafely(event);
+    }
+  } else {
+    dispatchSafely(data);
+  }
+}
+
+/** Dispatches the given event; one that fails does not keep the events after it from being dispatched. */
+function dispatchSafely(event: unknown): void {
+  try {
+    dispatch(event);
+  } catch (e) {
+    console.error('[TLReact] Failed to process SSE event:', e);
   }
 }
 
@@ -340,6 +383,7 @@ async function pollLoop(): Promise<void> {
         if (isPageLeaving()) return;
         dispatch(event);
       }
+      releaseDelivered();
     } catch (e) {
       reportUnreachable();
       backoff = Math.min(backoff ? backoff * 2 : MIN_RETRY_BACKOFF_MS, MAX_RETRY_BACKOFF_MS);
@@ -358,6 +402,29 @@ let _deliveryCheck: ReturnType<typeof setTimeout> | null = null;
  */
 export function lastEventSeq(): number {
   return _lastSeq;
+}
+
+/** Those waiting for an event to arrive, see {@link eventsDelivered}. */
+const _deliveryWaiters = new Set<{ seq: number; resolve: () => void }>();
+
+/**
+ * Waits until the event with the given number and all before it have been dispatched, so that the
+ * controls hold the state they bring. Resolves at once where they have been, and on a page that
+ * receives no events.
+ */
+export function eventsDelivered(seq: number): Promise<void> {
+  if (!_url || seq <= _lastSeq) return Promise.resolve();
+  return new Promise((resolve) => _deliveryWaiters.add({ seq, resolve }));
+}
+
+/** Resolves the waits of {@link eventsDelivered} for the events dispatched so far. */
+function releaseDelivered(): void {
+  for (const waiter of _deliveryWaiters) {
+    if (waiter.seq <= _lastSeq) {
+      _deliveryWaiters.delete(waiter);
+      waiter.resolve();
+    }
+  }
 }
 
 /** The highest event number a check has to see arrive, from the answers of commands. */
@@ -513,10 +580,6 @@ function dispatch(data: unknown): void {
   const typeCode = data[0] as string;
   const payload = data[1] as Record<string, unknown>;
 
-  if (typeCode !== 'Heartbeat') {
-    console.log('[SSE] dispatch', typeCode, payload);
-  }
-
   switch (typeCode) {
     case 'Heartbeat':
       // Server keep-alive, no action needed.
@@ -563,6 +626,9 @@ function dispatch(data: unknown): void {
     case 'WindowFocusEvent':
       handleWindowFocus(payload as unknown as WindowFocusEventData);
       break;
+    case 'WindowTitleEvent':
+      handleWindowTitle(payload as unknown as WindowTitleEventData);
+      break;
     case 'RouteChangeEvent':
       handleRouteChangeEvent(payload as unknown as RouteChangeEventData);
       break;
@@ -577,6 +643,9 @@ function dispatch(data: unknown): void {
       break;
     case 'OpenUrlEvent':
       handleOpenUrl(payload as unknown as OpenUrlEventData);
+      break;
+    case SHOW_SHORTCUTS_EVENT:
+      showShortcuts();
       break;
     case PAGE_NAVIGATION_EVENT:
       leavePageWhenAnswered((payload as unknown as PageNavigationEventData).url);

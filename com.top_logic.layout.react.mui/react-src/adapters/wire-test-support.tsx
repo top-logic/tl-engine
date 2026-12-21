@@ -10,11 +10,12 @@ import { vi } from 'vitest';
 import { act, render } from '@testing-library/react';
 import {
   TLControlContext, KeyboardScopeProvider, FieldLabelContext, FormLayoutContext, ButtonDefaults, useKeyboardBinding,
-  useTLState, register, DisplayClassProvider, resetTableViewPreferencesForTest,
+  useTLState, register, DisplayClassProvider, resetTableViewPreferencesForTest, CMD_VALUE_CHANGED,
 } from 'tl-react-bridge';
-import type { TLCellProps, FieldLabel, FormLayout, ButtonDefaultsValue, ChildControlJson, DisplayClass } from 'tl-react-bridge';
+import type { TLCellProps, FieldLabel, FormLayout, OptionDescriptor, ButtonDefaultsValue, ChildControlJson, DisplayClass } from 'tl-react-bridge';
 import type { ThemeOptions } from '@mui/material/styles';
 import { createMuiRoot, createPageThemes } from '../MuiRoot';
+import { clearI18NCache } from '../../../com.top_logic.layout.react/react-src/bridge/i18n';
 
 /** The macrotask queue of Node, which the tests run in (no Node typings in this module). */
 declare function setImmediate(callback: () => void): unknown;
@@ -105,10 +106,36 @@ export interface MountOptions {
    * are recorded by the call that mounted it.
    */
   controlId?: string;
+
+  /** Texts answering the given keys, fetched anew; absent: each key is answered with itself. */
+  translations?: Record<string, string>;
 }
 
 /** The recorders of the commands of the controls mounted, by control ID: one fetch answers all of them. */
 const recorders = new Map<string, (command: string, args: Record<string, unknown>) => void>();
+
+/** The contexts of the controls mounted, by control ID. */
+const contexts = new Map<string, ControlContext>();
+
+/**
+ * Publishes the value of a choice field after a command changing it, as the server does: it answers
+ * the values of the chosen options with their descriptions.
+ */
+function publishChoice(controlId: string, command: string, args: Record<string, unknown>) {
+  const store = contexts.get(controlId)?.store;
+  const ids = args?.value;
+  if (store === undefined || command !== CMD_VALUE_CHANGED || !Array.isArray(ids)) {
+    return;
+  }
+  const state = store.getSnapshot() as { value?: OptionDescriptor[]; options?: OptionDescriptor[] };
+  if (!Array.isArray(state.value)) {
+    return;
+  }
+  const known = [...state.value, ...(state.options ?? [])];
+  act(() => store.applyPatch({
+    value: ids.map(id => known.find(option => option.value === id)).filter(option => option !== undefined),
+  }));
+}
 
 /**
  * Mounts the adapter like the bridge does and returns the recorded commands.
@@ -124,23 +151,31 @@ export function mountAdapter(
   const controlId = options.controlId ?? CONTROL_ID;
   const sent = vi.fn<(...command: SentCommand) => void>();
   recorders.set(controlId, sent);
+  if (options.translations !== undefined) {
+    // The texts given replace those another test has fetched.
+    clearI18NCache();
+  }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const i18n = I18N_REQUEST.exec(url);
     if (i18n !== null) {
-      // Each key is answered with itself, so a test finds a translated text by its key.
+      // Each key is answered with itself, so a test finds a translated text by its key, unless the test
+      // gives the text.
       const keys = decodeURIComponent(i18n[1]).split(',');
-      const texts = Object.fromEntries(keys.map(key => [key, key]));
+      const texts = Object.fromEntries(keys.map(key => [key, options.translations?.[key] ?? key]));
       return new Response(JSON.stringify(texts), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     const body = JSON.parse(String(init?.body ?? '{}'));
     recorders.get(body.controlId)?.(body.command, body.arguments);
+    publishChoice(body.controlId, body.command, body.arguments);
     return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
   }));
   const snapshot = { ...state };
+  const context = contextOf(snapshot, controlId);
+  contexts.set(controlId, context);
   const outer = options.outer;
   const control = (
     <FieldLabelContext.Provider value={options.fieldLabel ?? null}>
-      <TLControlContext.Provider value={contextOf(snapshot, controlId)}>
+      <TLControlContext.Provider value={context}>
         <Adapter controlId={controlId} state={snapshot} />
       </TLControlContext.Provider>
     </FieldLabelContext.Provider>
@@ -207,9 +242,9 @@ export async function settle() {
   }
 }
 
-/** Fakes the timers a field debounces its value with, leaving the ones {@link settle} waits for. */
+/** Fakes the timers a field debounces its value with and the clock, leaving the timers {@link settle} waits for. */
 export function fakeDebounceTimers() {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 }
 
 /**

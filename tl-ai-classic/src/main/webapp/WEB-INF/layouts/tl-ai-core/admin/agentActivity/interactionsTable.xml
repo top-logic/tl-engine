@@ -64,43 +64,13 @@
 			<column name="resolution"
 				visibility="excluded"
 			/>
-			<!--
-				The computed columns are declared here for their width only; their label, type and
-				accessor come from the configuration providers below.
-			-->
 			<column name="waitingMinutes"
 				columnWidth="140px"
 			/>
-			<column name="sessionOfRequest"
+			<column name="session"
 				columnWidth="200px"
 			/>
 		</columns>
-		<configurationProviders>
-			<configurationProvider class="com.top_logic.model.search.providers.ComputedColumnProviderByExpression"
-				columnId="waitingMinutes"
-				columnLabel="admin.ai.agentActivity.interactions.waitingMinutes"
-				columnType="tl.core:Long"
-			>
-				<accessor><![CDATA[
-					r -> {
-						created = $r.get(`tl.ai.execution:InteractionRequest#createdAt`);
-						resolved = $r.get(`tl.ai.execution:InteractionRequest#resolvedAt`);
-						isEmpty($created) ? null
-							: (ifElse(isEmpty($resolved), now(), $resolved).toMillis() - $created.toMillis()) / 60000;
-					}
-				]]></accessor>
-			</configurationProvider>
-			<configurationProvider class="com.top_logic.model.search.providers.ComputedColumnProviderByExpression"
-				columnId="sessionOfRequest"
-				columnLabel="admin.ai.agentActivity.interactions.session"
-				columnType="tl.ai.execution:AgentSession"
-				columnVisibility="hidden"
-			>
-				<accessor><![CDATA[
-					r -> $r.get(`tl.ai.execution:InteractionRequest#execution`).get(`tl.ai.execution:AgentExecution#session`)
-				]]></accessor>
-			</configurationProvider>
-		</configurationProviders>
 	</table>
 	<buttons>
 		<button id="refreshInteractions"

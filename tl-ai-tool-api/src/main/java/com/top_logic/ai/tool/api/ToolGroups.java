@@ -89,7 +89,7 @@ public final class ToolGroups {
 	 */
 	public static final String INTROSPECTION = "introspection";
 
-	/** User-scoped workspace tools: tasks, published pages, the memories kept about the user. */
+	/** User-scoped workspace tools: tasks, documents, the memories kept about the user. */
 	public static final String WORKSPACE = "workspace";
 
 	/**

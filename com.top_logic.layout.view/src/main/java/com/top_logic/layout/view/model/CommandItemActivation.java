@@ -5,14 +5,16 @@
  */
 package com.top_logic.layout.view.model;
 
+import java.util.function.Function;
+
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.layout.ItemAction;
 import com.top_logic.layout.react.control.layout.ItemActivation;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.element.I18NConstants;
+import com.top_logic.layout.view.element.ValueLabel;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 
@@ -24,7 +26,8 @@ import com.top_logic.util.Resources;
  * The command's executability rules decide over each object: an object the rules hide the command
  * for offers no action, so its item cannot be activated; one they disable it for offers a disabled
  * action, explained by the reason the rules give. The name of an item's action is the command's
- * label for the object, or "Open" followed by the label of the object where the command has none.
+ * label for the object; where the command has none, it is "Open" followed by the name of the item. An item is named by the label of its object, unless the
+ * container names its items itself.
  * </p>
  *
  * <p>
@@ -35,6 +38,9 @@ import com.top_logic.util.Resources;
 public class CommandItemActivation implements ItemActivation {
 
 	private final ViewCommandModel _model;
+
+	/** The name of the item of an object. */
+	private final Function<Object, String> _itemNames;
 
 	/**
 	 * Makes the items of the given container activatable by the given command.
@@ -62,13 +68,27 @@ public class CommandItemActivation implements ItemActivation {
 	}
 
 	/**
-	 * Creates a {@link CommandItemActivation}.
+	 * Creates a {@link CommandItemActivation} for items named by the label of their object.
 	 *
 	 * @param model
 	 *        The command run with the object of an activated item.
 	 */
 	public CommandItemActivation(ViewCommandModel model) {
+		this(model, ValueLabel::labelOrNone);
+	}
+
+	/**
+	 * Creates a {@link CommandItemActivation} for items the container names itself.
+	 *
+	 * @param model
+	 *        The command run with the object of an activated item.
+	 * @param itemNames
+	 *        Yields the name of the item of an object, {@code null} or empty for an item without a
+	 *        name.
+	 */
+	public CommandItemActivation(ViewCommandModel model, Function<Object, String> itemNames) {
 		_model = model;
+		_itemNames = itemNames;
 	}
 
 	@Override
@@ -83,17 +103,17 @@ public class CommandItemActivation implements ItemActivation {
 
 	/**
 	 * The name of the action of the given object: the command's label for it, or "Open" followed by
-	 * the label of the object.
+	 * the name of the item, or the general "Open" for an item without a name.
 	 */
 	private String label(Object item) {
 		String label = _model.label(item);
 		if (label != null && !label.isEmpty()) {
 			return label;
 		}
-		String itemLabel = MetaLabelProvider.INSTANCE.getLabel(item);
-		ResKey key = itemLabel == null || itemLabel.isEmpty()
+		String itemName = _itemNames.apply(item);
+		ResKey key = itemName == null || itemName.isEmpty()
 			? I18NConstants.TABLE_ACTIVATE_ROW
-			: I18NConstants.TILE_ACTIVATE__TITLE.fill(itemLabel);
+			: I18NConstants.TILE_ACTIVATE__TITLE.fill(itemName);
 		return Resources.getInstance().getString(key);
 	}
 

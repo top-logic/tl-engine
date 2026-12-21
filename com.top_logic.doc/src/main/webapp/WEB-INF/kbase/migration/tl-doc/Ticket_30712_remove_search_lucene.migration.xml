@@ -12,7 +12,7 @@
 		module="tl-doc"
 	/>
 	<dependencies>
-		<dependency name="Ticket_29492_enlarge_layout_key"
+		<dependency name="Ticket_29721_widen_flex_varchar"
 			module="tl"
 		/>
 		<dependency name="Ticket_30712_fulltext_relevant"
@@ -24,7 +24,7 @@
 		<dependency name="Ticket_30084_direct_script_annotations"
 			module="tl-contact"
 		/>
-		<dependency name="Ticket_30513_full_text_annotations"
+		<dependency name="Ticket_29715_binary_inline"
 			module="tl-model-wysiwyg"
 		/>
 		<dependency name="Ticket_28604_changelog"

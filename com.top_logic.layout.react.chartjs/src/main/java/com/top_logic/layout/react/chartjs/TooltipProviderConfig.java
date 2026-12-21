@@ -5,14 +5,13 @@
  */
 package com.top_logic.layout.react.chartjs;
 
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.container.ConfigPart;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Supplies;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * Configuration for a named tooltip provider.
@@ -60,8 +59,7 @@ public interface TooltipProviderConfig extends ConfigPart {
 	@Mandatory
 	@Name(EXPR)
 	@Supplies(value = DEFAULT_AS, renamedBy = AS)
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getExpr();
+	PolymorphicConfiguration<? extends ItemFunction> getExpr();
 
 	/**
 	 * The name of the variable holding the metadata object of the data point in the

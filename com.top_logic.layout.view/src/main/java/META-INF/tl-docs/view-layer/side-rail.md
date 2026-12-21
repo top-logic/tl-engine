@@ -1,5 +1,5 @@
 ---
-description: Read before putting a collapsible column beside other content in a .view.xml with <side-rail> (SideRailElement, ReactSideRailControl, client TLSideRail) - sections with name / label / icon / badge / open / width / header / <visibility> / reveal / dismiss-on, the strip, open-channel / badge-channel / shown, the modal drawer below drawer-below, a rail in a <split-panel>, what is remembered per user, and a collapsible <data-list>.
+description: Read before putting a collapsible column beside other content in a .view.xml with <side-rail> (SideRailElement, ReactSideRailControl, client TLSideRail) - sections with name / label / icon / badge / open / width / max-height / header / <visibility> / reveal / dismiss-on, the strip, open-channel / badge-channel / shown, the modal drawer below drawer-below, a rail in a <split-panel>, what is remembered per user, and a collapsible <data-list>.
 order: 22
 ---
 
@@ -8,8 +8,11 @@ order: 22
 `<side-rail>` (`SideRailElement`, control `ReactSideRailControl`, client `TLSideRail`) is a column
 beside another element that collapses to a strip. Its `<section>`s stand one below the other in the
 column, each with a header that expands and collapses it. The strip shows the `icon` of every
-section, with its badge; a click on an icon opens the rail with that section expanded, a second
-click on the shown section closes the rail.
+section, with its badge; a click on an icon opens the rail with that section expanded. A second
+click on the icon of a shown section collapses it, as a click on its header does, and leaves the
+rail open. Only the icon of a section without header (`header="false"`), which cannot be collapsed,
+closes the rail. The rail as a whole is closed by its `open-channel`, e.g. a button of the view
+that toggles it.
 
 A rail with one section is the collapsible column of any element, e.g. a list. A rail with several
 sections is a side panel beside a main view, e.g. the sources, the plan and the memory beside a
@@ -49,7 +52,9 @@ chat. The demo application shows it under *Side rail* (`demo/side-rail-demo.view
 - `open` (default `true`) - whether the rail starts open, for a user who has not opened or closed it
   yet.
 - `width` (pixels, default 280) - the width of the column outside a split panel, which the user drags
-  at its inner edge; the drawer has it as well.
+  at its inner edge. The drawer has the width of the column (the `width` of a shown section taking
+  precedence) where the area beside the strip holds it twice; in a smaller area the drawer spans the
+  area beside the strip.
 - `drawer-below` (rem, default 0 = never) - see [narrow areas](#narrow-areas).
 
 ## Sections
@@ -58,7 +63,12 @@ chat. The demo application shows it under *Side rail* (`demo/side-rail-demo.view
   changes or removes a section by its name.
 - `label`, `icon` - the title of the section in its header and the name and icon of its strip icon.
 - `open` (default `true`) - whether the section starts expanded.
-- `width` (pixels, default 0) - a width the section asks for while it is shown, e.g. for a document.
+- `width` (pixels, default 0) - a width the section asks for while it is shown, in the column and in
+  the drawer, e.g. for a document.
+- `max-height` (pixels, default 0) - the section takes the height of its content up to this height,
+  header included, and the other expanded sections share the rest of the column, e.g. a short list
+  below a section that shows a document. Higher content scrolls within the section. Without it, the
+  expanded sections share the height of the column equally.
 - `badge`, `badge-role`, `badge-label` - as on every [badged element](doc:view-layer/badges): on the
   strip icon and in the header of the section.
 - `<visibility>` - the section is left out of the rail, strip icon included, while its condition
@@ -123,13 +133,18 @@ sections it shows. The drawer is the one of the design system (`ReactDrawerContr
 `setModal`): a scrim over the area, the focus inside, Escape and a click on the scrim close it, and
 the focus returns to the strip icon. Escape is the innermost layer's: in a frame that closes on
 Escape itself, such as a chat dock, Escape closes the drawer first. The column choice of the user is
-left alone meanwhile and comes back when the area is wide enough again. The area is looked up anew whenever the
+left alone meanwhile and comes back when the area is wide enough again. Where the panes of a split
+panel stand below each other, as on a phone, the strip lies across in a row of its own; the drawer is as
+wide as the area and ends at that row, where a tap closes it. The area is looked up anew whenever the
 rail or its area changes size, so a rail in a frame that is hidden at first, such as a closed chat
 dock, measures the area it stands in once the frame is shown; an area without width is not measured.
 
 ## A collapsible list
 
-A `<data-list>` has no collapse of its own. A list that collapses to a strip and opens as a drawer
+A `<data-list>` has no collapse of its own. A list that is the master of a detail stands in a titled
+`<panel>` in the `<selector>` of an
+[`<adaptive-detail>`](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail),
+where the panel can be minimized. Any other list that collapses to a strip and opens as a drawer
 where its place is narrow stands in a rail with one section - `header="false"` when the list has a
 title of its own, and `dismiss-on` naming the list's `selection`, so that a pick closes the drawer.
 See [lists](doc:view-layer/lists).

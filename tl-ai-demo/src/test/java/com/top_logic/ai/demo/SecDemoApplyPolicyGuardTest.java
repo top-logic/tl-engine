@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
-import java.util.function.Predicate;
 
 import junit.framework.Test;
 
@@ -20,22 +19,22 @@ import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.ai.classic.security.layout.MatrixDimension;
-import com.top_logic.ai.classic.security.layout.PolicyChecks;
 import com.top_logic.ai.classic.security.layout.PolicyDraft;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.CellState;
 import com.top_logic.ai.classic.security.layout.PolicyEditSession;
 import com.top_logic.ai.classic.security.layout.PolicyMatrix;
 import com.top_logic.ai.classic.security.layout.PolicyStore;
 import com.top_logic.ai.classic.security.layout.ToolAccessPolicyComponent;
-import com.top_logic.tool.boundsec.wrap.BoundedRole;
+import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.layout.admin.component.TLServiceUtils;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * The apply of the policy editor consults the refusals before it writes anything.
  *
  * <p>
- * {@link SecDemoPolicyEditorTest} proves that the editor's refusals are the refusals of the next
+ * {@link SecDemoPolicyEditorTest} proves which policies are refused, with the checks of the next
  * application start. That says what an apply <em>should</em> ask; it does not prove that it asks.
  * This does: a draft the next start would refuse is applied, and the file the policy is stored in
  * stays as it was. Move the write above the check, or ignore a non-empty refusal list, and this is
@@ -100,8 +99,25 @@ public class SecDemoApplyPolicyGuardTest extends SecDemoPersonaTest {
 		assertRefusedAndNotWritten(refused);
 	}
 
+	/**
+	 * The service configuration editors, which store the policy without the matrix, refuse the same
+	 * draft.
+	 */
+	public void testTheServiceEditorDoesNotWriteAnUnknownRole() throws Exception {
+		PolicyDraft refused = savedDraft();
+		refused.setCapabilityState(UNKNOWN_ROLE, ToolGroups.DATA_READ, CellState.GRANTED);
+
+		try {
+			TLServiceUtils.storeServiceConfiguration(AiToolAccessService.Module.INSTANCE, refused.config());
+			fail("A policy the next start refuses must not be stored.");
+		} catch (TopLogicException expected) {
+			assertTrue(expected.getMessage(), expected.getMessage().contains(UNKNOWN_ROLE));
+		}
+		assertEquals(_before, contentOf(_target));
+	}
+
 	private void assertRefusedAndNotWritten(PolicyDraft refused) throws Exception {
-		List<ResKey> refusals = PolicyChecks.refusals(refused.config(), ROLE_EXISTS);
+		List<ResKey> refusals = AiToolAccessService.refusals(refused.config());
 		assertFalse("The draft this test applies has to be one the next start refuses, otherwise the"
 			+ " apply below would be allowed to write and this test would say nothing.",
 			refusals.isEmpty());
@@ -170,10 +186,6 @@ public class SecDemoApplyPolicyGuardTest extends SecDemoPersonaTest {
 		}
 		return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
 	}
-
-	/** Whether a role of the given name exists, the oracle the boot check uses. */
-	private static final Predicate<String> ROLE_EXISTS =
-		name -> BoundedRole.getRoleByName(PersistencyLayer.getKnowledgeBase(), name) != null;
 
 	/**
 	 * Creates the test suite.

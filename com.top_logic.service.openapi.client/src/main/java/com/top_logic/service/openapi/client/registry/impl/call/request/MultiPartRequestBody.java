@@ -25,6 +25,7 @@ import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -36,14 +37,11 @@ import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.json.JSON;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.PlainEditor;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.service.openapi.client.registry.impl.call.Call;
+import com.top_logic.service.openapi.client.registry.impl.call.CallArguments;
 import com.top_logic.service.openapi.client.registry.impl.call.CallBuilder;
 import com.top_logic.service.openapi.client.registry.impl.call.CallBuilderFactory;
+import com.top_logic.service.openapi.client.registry.impl.call.CallFunction;
 import com.top_logic.service.openapi.client.registry.impl.call.MethodSpec;
 import com.top_logic.service.openapi.client.utils.ServiceMethodRegistryUtils;
 import com.top_logic.service.openapi.common.layout.WithMultiPartBodyTransferType;
@@ -111,20 +109,18 @@ public class MultiPartRequestBody extends AbstractConfiguredInstance<MultiPartRe
 		 * Content of the part.
 		 *
 		 * <p>
-		 * The expression has access to all parameter values that are implicitly defined as
-		 * TL-Script variables.
+		 * A TL-Script is an expression that has access to all parameter values, which are
+		 * implicitly defined as TL-Script variables.
 		 * </p>
 		 */
-		@ScriptContextVariables(MethodParameterVariables.class)
-		@PropertyEditor(PlainEditor.class)
 		@Mandatory
 		@Name(CONTENT)
-		Expr getContent();
+		PolymorphicConfiguration<? extends CallFunction> getContent();
 
 		/**
 		 * Setter for {@link #getContent()}.
 		 */
-		void setContent(Expr value);
+		void setContent(PolymorphicConfiguration<? extends CallFunction> value);
 
 		/**
 		 * The content type of this part of the body.
@@ -145,6 +141,9 @@ public class MultiPartRequestBody extends AbstractConfiguredInstance<MultiPartRe
 
 	}
 
+	/** The functions computing the {@link MultiPartContent#getContent() contents} of the parts. */
+	private final CallFunction[] _contents;
+
 	/**
 	 * Create a {@link MultiPartRequestBody}.
 	 * 
@@ -155,17 +154,17 @@ public class MultiPartRequestBody extends AbstractConfiguredInstance<MultiPartRe
 	 */
 	public MultiPartRequestBody(InstantiationContext context, Config config) {
 		super(context, config);
+		List<MultiPartContent> parts = config.getParts();
+		_contents = new CallFunction[parts.size()];
+		for (int i = 0; i < _contents.length; i++) {
+			_contents[i] = context.getInstance(parts.get(i).getContent());
+		}
 	}
 
 	@Override
 	public CallBuilder createRequestModifier(MethodSpec method) {
 		List<MultiPartContent> parts = getConfig().getParts();
-		QueryExecutor[] executors = new QueryExecutor[parts.size()];
-		for (int i = 0; i < executors.length; i++) {
-			MultiPartContent part = parts.get(i);
-			Expr expr = part.getContent();
-			executors[i] = JSONRequestBody.compileWithMethodParameters(expr, method);
-		}
+		CallFunction[] executors = _contents;
 		switch (getConfig().getTransferType()) {
 			case FORM_DATA:
 				return formDataCallBuilder(method, parts, executors);
@@ -176,17 +175,16 @@ public class MultiPartRequestBody extends AbstractConfiguredInstance<MultiPartRe
 	}
 
 	private CallBuilder urlEncodedCallBuilder(MethodSpec method, List<MultiPartContent> parts,
-			QueryExecutor[] executors) {
+			CallFunction[] executors) {
 		return new CallBuilder() {
 
 			@Override
 			public void buildRequest(ClassicHttpRequest request, Call call) {
-				Object[] args = JSONRequestBody.createCallArguments(call, method);
+				CallArguments args = CallArguments.of(method, call);
 
 				List<NameValuePair> values = new ArrayList<>(parts.size());
 				for (int i = 0; i < executors.length; i++) {
-					// An intermediate result of the calling script, see JSONRequestBody.
-					addNameValue(values, parts.get(i), executors[i].executeIntermediate(args));
+					addNameValue(values, parts.get(i), executors[i].compute(args));
 				}
 				request.setEntity(new UrlEncodedFormEntity(values, StandardCharsets.UTF_8));
 			}
@@ -217,17 +215,16 @@ public class MultiPartRequestBody extends AbstractConfiguredInstance<MultiPartRe
 	}
 
 	private CallBuilder formDataCallBuilder(MethodSpec method, List<MultiPartContent> parts,
-			QueryExecutor[] executors) {
+			CallFunction[] executors) {
 		return new CallBuilder() {
 
 			@Override
 			public void buildRequest(ClassicHttpRequest request, Call call) {
 				MultipartEntityBuilder builder = MultipartEntityBuilder.create();
 
-				Object[] args = JSONRequestBody.createCallArguments(call, method);
+				CallArguments args = CallArguments.of(method, call);
 				for (int i = 0; i < executors.length; i++) {
-					// An intermediate result of the calling script, see JSONRequestBody.
-					addBodyPart(builder, parts.get(i), executors[i].executeIntermediate(args));
+					addBodyPart(builder, parts.get(i), executors[i].compute(args));
 
 				}
 				request.setEntity(builder.build());

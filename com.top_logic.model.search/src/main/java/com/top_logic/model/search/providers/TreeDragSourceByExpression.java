@@ -24,6 +24,7 @@ import com.top_logic.layout.tree.dnd.TreeDragSource;
 import com.top_logic.layout.tree.model.TLTreeNode;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.model.ModelService;
@@ -124,9 +125,17 @@ public class TreeDragSourceByExpression implements TreeDragSource {
 		_dragEnabled = config.getDragEnabled();
 	}
 
+	/**
+	 * Evaluates the configured drag condition on the business object of the given node.
+	 *
+	 * <p>
+	 * If the condition reads a value the user must not read ({@link ReadDenied}), the node cannot be
+	 * dragged.
+	 * </p>
+	 */
 	@Override
 	public boolean canDrag(TreeData data, Object node) {
-		return (boolean) _canDrag.execute(((TLTreeNode<?>) node).getBusinessObject());
+		return ReadDenied.orElse(() -> (boolean) _canDrag.execute(((TLTreeNode<?>) node).getBusinessObject()), false);
 	}
 
 	@Override

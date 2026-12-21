@@ -50,10 +50,10 @@ import java.util.List;
  *
  * <p>
  * A tile with an {@link Config#getAction() action} is an entry point: the whole tile is the
- * surface the user activates, and the tile is announced by the action's label, or by the title of
- * its content where the action carries no label of its own. The tile is marked as an entry point
- * by how it answers the user - the pointer, the raise under it, the focus ring around it - and by
- * its name.
+ * surface the user activates, and the tile is announced by the action's label, or by its
+ * {@link Config#getLabel() name} where the action carries no label of its own. The tile is marked
+ * as an entry point by how it answers the user - the pointer, the raise under it, the focus ring
+ * around it - and by its name.
  * </p>
  *
  * <p>
@@ -157,14 +157,18 @@ public class TileElement implements TileDeclaration {
 		 * The name of the tile.
 		 *
 		 * <p>
-		 * A hidden tile is offered to be added to the dashboard again under this name, and a tile
-		 * with an {@link #getAction() action} is announced by it, where the action carries no label
-		 * of its own. Without a name, the tile is named after the title of its content, or, where
-		 * the content has no title, by its {@link #getId() id}.
+		 * A hidden tile is offered to be added to the dashboard again under this name, every tile is
+		 * announced by it while it is moved, and a tile with an {@link #getAction() action} is
+		 * announced by it where the action carries no label of its own.
+		 * </p>
+		 *
+		 * <p>
+		 * The name belongs to the tile and is independent of what its content displays, e.g. of the
+		 * title of a panel.
 		 * </p>
 		 */
 		@Name(LABEL)
-		@Nullable
+		@Mandatory
 		ResKey getLabel();
 
 		/**
@@ -212,7 +216,7 @@ public class TileElement implements TileDeclaration {
 		_width = config.getWidth();
 		_rowSpan = Math.max(1, config.getRowSpan());
 		_access = UnitAccess.create(context, config.getAccessControl());
-		_visibility = UnitVisibility.create(config.getVisibility());
+		_visibility = UnitVisibility.create(context, config.getVisibility());
 		_content = context.getInstance(config.getContent());
 		_cssClass = config.getCssClass();
 		PolymorphicConfiguration<? extends ViewCommand> actionConfig = config.getAction();
@@ -260,34 +264,12 @@ public class TileElement implements TileDeclaration {
 	}
 
 	/**
-	 * The name of this tile: its configured label, else the title of its content, else its id.
+	 * The name of this tile.
 	 *
 	 * @see Config#getLabel()
 	 */
-	public ResKey getTitle() {
-		ResKey name = name();
-		return name == null ? ResKey.text(_id) : name;
-	}
-
-	/**
-	 * The configured label of this tile, else the title of its content, {@code null} if there is
-	 * neither.
-	 *
-	 * @see #getTitle()
-	 */
-	public ResKey getName() {
-		return name();
-	}
-
-	/**
-	 * The configured label of this tile, else the title of its content, {@code null} if there is
-	 * neither.
-	 */
-	private ResKey name() {
-		if (_label != null) {
-			return _label;
-		}
-		return _content instanceof TitledElement titled ? titled.getTitle() : null;
+	public ResKey getLabel() {
+		return _label;
 	}
 
 	/**
@@ -324,19 +306,18 @@ public class TileElement implements TileDeclaration {
 
 	/**
 	 * What the given model offers as the tile's action, {@code null} for no model.
+	 *
+	 * <p>
+	 * Where the command has no label of its own, the action is named after the tile, so that the
+	 * tile is announced by what it shows.
+	 * </p>
 	 */
 	public TileAction toAction(ViewCommandModel model) {
-		return model == null ? null : new TileAction(model, actionName());
-	}
-
-	/**
-	 * The name the tile's action is offered under where the command has no label of its own: the
-	 * name of the tile, so that the tile is announced by what it shows.
-	 */
-	private String actionName() {
-		ResKey title = name();
-		ResKey label = title == null ? I18NConstants.TABLE_ACTIVATE_ROW : I18NConstants.TILE_ACTIVATE__TITLE.fill(title);
-		return Resources.getInstance().getString(label);
+		if (model == null) {
+			return null;
+		}
+		return new TileAction(model,
+			Resources.getInstance().getString(I18NConstants.TILE_ACTIVATE__TITLE.fill(_label)));
 	}
 
 	@Override
@@ -349,9 +330,8 @@ public class TileElement implements TileDeclaration {
 	 */
 	@Override
 	public DashboardTiles createTiles(ViewContext context, DashboardTiles.Host host) {
-		ResKey name = getName();
 		DashboardTiles.Entry entry = new DashboardTiles.Entry(_id, _width, _rowSpan,
-			name == null ? null : Resources.getInstance().getString(name), getTitle(), _optional, hiding(context),
+			_label, _optional, hiding(context),
 			() -> createTileContent(context), null, null);
 		return () -> List.of(entry);
 	}

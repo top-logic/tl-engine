@@ -30,7 +30,7 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * Tests for {@link ScreenshotService}: a {@link Screenshot} is persisted with the right binary,
- * name, source URL and content type, carries the unguessable id its viewing URL is built from, is
+ * name, source URL and content type, carries the unguessable id its reference is built from, is
  * readable by its owner only, and is a part of the session it was taken in - deleted with it.
  */
 public class TestScreenshotService extends BasicTestCase {
@@ -95,7 +95,7 @@ public class TestScreenshotService extends BasicTestCase {
 		assertNotNull(shot.tId().asString());
 	}
 
-	/** Every screenshot gets an unguessable handle, and it is the one its viewing URL carries. */
+	/** Every screenshot gets an unguessable handle, and it finds exactly that screenshot. */
 	public void testCaptureIsAddressableByAnUnguessableId() throws Exception {
 		Screenshot shot;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
@@ -107,10 +107,6 @@ public class TestScreenshotService extends BasicTestCase {
 		assertNotNull("an id is assigned on creation", id);
 		// 16 random bytes, base64url without padding.
 		assertEquals("the id is 128 bits of randomness", 22, id.length());
-		// The URL carries the deployment's host and context path in front of the route; only the
-		// route itself is this class's business.
-		assertTrue("the viewing URL addresses it by that id",
-			ScreenshotService.viewUrl(shot).endsWith(ScreenshotService.URL_PREFIX + id));
 		assertSame("the id finds exactly that screenshot", shot, _service.findById(id).get());
 	}
 
@@ -126,7 +122,7 @@ public class TestScreenshotService extends BasicTestCase {
 		assertFalse("two captures get two ids", first.getId().equals(second.getId()));
 	}
 
-	/** An id nobody stored finds nothing - the route answers 404 off this. */
+	/** An id nobody stored finds nothing - the chat answers "not found" off this. */
 	public void testUnknownIdFindsNothing() throws Exception {
 		assertTrue(_service.findById("no-such-screenshot-id").isEmpty());
 		assertTrue(_service.findById(null).isEmpty());
@@ -214,7 +210,6 @@ public class TestScreenshotService extends BasicTestCase {
 		assertEquals("a part of the chat", chat, chatShot.tContainer());
 		assertEquals("owned by the chat's owner", owner, chatShot.getOwner());
 		assertEquals(chatShot.tId().asString(), inChat.objectId());
-		assertTrue(inChat.viewUrl().endsWith(ScreenshotService.URL_PREFIX + inChat.id()));
 
 		Screenshot backgroundShot = _service.findById(inBackground.id()).get();
 		assertEquals("a part of the background session", _background, backgroundShot.tContainer());

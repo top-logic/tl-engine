@@ -35,14 +35,20 @@ import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-re
 import { React, register, registerPart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLTableView from './TLTableView';
+import TLTextInput from './TLTextInput';
 import ButtonPart from './button/ButtonPart';
 import DisclosureTogglePart from './button/DisclosureTogglePart';
 import CheckboxPart from './form/CheckboxPart';
 import TextInputPart from './form/TextInputPart';
+import FieldValuePart from './form/FieldValuePart';
 import ChipPart from './chip/ChipPart';
 import SkeletonPart from './skeleton/SkeletonPart';
 import MenuTriggerPart from './button/MenuTriggerPart';
 import BadgePart from './chip/BadgePart';
+import TLDatePicker from './TLDatePicker';
+import MonthGridPart from './calendar/MonthGridPart';
+import TimeBandsPart from './calendar/TimeBandsPart';
+import { activeShortcuts, initKeyboardDispatcher } from '../bridge/keyboard-dispatcher';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -102,6 +108,9 @@ function textId(index: number): string {
 
 let sent: Sent[] = [];
 
+/** The commands the controls in the cells sent. */
+let sentByCells: Sent[] = [];
+
 beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   // The DOM observer of the bridge looks for mounts below a removed element with CSS.escape, which jsdom does not
@@ -115,6 +124,7 @@ beforeAll(() => {
   registerPart('DisclosureToggle', DisclosureTogglePart);
   registerPart('Checkbox', CheckboxPart);
   registerPart('TextInput', TextInputPart);
+  registerPart('FieldValue', FieldValuePart);
   registerPart('Chip', ChipPart);
   registerPart('Skeleton', SkeletonPart);
   // The gear of the view is on every table.
@@ -123,6 +133,11 @@ beforeAll(() => {
   register('TableTestEditor', EditorCell);
   register('TableTestText', TextCell);
   register('TLTableView', TLTableView);
+  registerPart('MonthGrid', MonthGridPart);
+  registerPart('TimeBands', TimeBandsPart);
+  register('TLDatePicker', TLDatePicker);
+  initKeyboardDispatcher();
+  register('TLTextInput', TLTextInput);
 });
 
 afterEach(async () => {
@@ -140,6 +155,7 @@ afterAll(async () => {
 /** Mounts a table of three rows with the given state, and records the commands it sends. */
 function mountTable(state: Record<string, unknown>, parent: HTMLElement = document.body): void {
   sent = [];
+  sentByCells = [];
   enqueued.length = 0;
   vi.stubGlobal('ResizeObserver', class {
     observe(): void {}
@@ -150,6 +166,8 @@ function mountTable(state: Record<string, unknown>, parent: HTMLElement = docume
     const body = JSON.parse(String(init?.body ?? '{}'));
     if (body.controlId === TABLE_ID) {
       sent.push({ command: body.command, args: body.arguments });
+    } else if (body.command !== undefined) {
+      sentByCells.push({ command: body.command, args: body.arguments });
     }
     return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
   }));
@@ -298,6 +316,55 @@ describe('a table editing its rows one by one', () => {
     await settle();
 
     expect(rowEdits()).toEqual([]);
+  });
+});
+
+describe('the popover of a date in a table editing all rows', () => {
+  /** A row whose name is a point in time. */
+  const datedRow = (index: number) => ({
+    ...row(index),
+    cells: {
+      [COL_NAME]: {
+        controlId: editorId(index),
+        module: 'TLDatePicker',
+        state: {
+          inputType: 'datetime-local', value: '2026-06-01T14:30', displayValue: '01.06.2026 14:30',
+          precision: 'minutes', locale: 'de-DE', hourCycle: 'h23', firstDayOfWeek: 1, sendValueOnBlur: true,
+        },
+      },
+    },
+  });
+  const popover = () => document.querySelector<HTMLElement>('[role="dialog"]');
+
+  it('is closed by Escape, which neither discards the row nor selects another', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, [SELECT_ON_EDITOR_FOCUS]: true, selectedRows: [1],
+      rows: [datedRow(0), datedRow(1), datedRow(2)] });
+    const cell = document.getElementById(editorId(1))!;
+    const input = cell.querySelector('input')!;
+    const pressIn = (element: Element, init: KeyboardEventInit) => act(() => {
+      element.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+    });
+
+    // From a day and from a band of the time of day.
+    for (const target of ['button[aria-pressed="true"]', '[role="listbox"]']) {
+      act(() => input.focus());
+      pressIn(input, { key: 'ArrowDown', altKey: true });
+      await settle();
+      const element = popover()!.querySelector<HTMLElement>(target)!;
+      act(() => element.focus());
+      pressIn(element, { key: 'Escape' });
+      await settle();
+
+      expect(popover()).toBeNull();
+      expect(document.activeElement).toBe(input);
+      expect(rowEdits()).toEqual([]);
+      expect(selections()).toEqual([]);
+    }
+
+    // With the popover closed, Escape is the row's again.
+    pressIn(input, { key: 'Escape' });
+    await settle();
+    expect(rowEdits()).toEqual([{ command: CMD_DISCARD_ROW, args: { [ARG_ROW_ID]: 'r1', column: COL_NAME } }]);
   });
 });
 
@@ -572,6 +639,59 @@ describe('the marks in the header of a table', () => {
   });
 });
 
+describe('the menu of a column header', () => {
+  /** The labels of the entries in the menu of the header of the given column. */
+  function menuOf(column: string): string[] {
+    const header = document.querySelector<HTMLElement>(`.tl-table__header-cell[data-col="${column}"]`)!;
+    act(() => {
+      header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    });
+    return [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].map(item => item.textContent ?? '');
+  }
+
+  /** Mounts the table with the column "name" groupable and the column "info" not. */
+  function mountGroupable(): void {
+    mountTable({
+      columns: [
+        { name: COL_NAME, label: 'Name', width: 100, sortable: false, groupable: true },
+        { name: COL_INFO, label: 'Info', width: 100, sortable: false, groupable: false },
+      ],
+    });
+  }
+
+  it('offers the grouping by a column the rows can be grouped by', () => {
+    mountGroupable();
+
+    expect(menuOf(COL_NAME)).toContain('Group by this column');
+  });
+
+  it('offers no grouping by a column the rows cannot be grouped by', () => {
+    mountGroupable();
+
+    const entries = menuOf(COL_INFO);
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries).not.toContain('Group by this column');
+  });
+
+  it('keeps the grouping by one column when another one is added before the server has answered', async () => {
+    mountTable({
+      columns: [COL_NAME, COL_INFO]
+        .map(name => ({ name, label: name, width: 100, sortable: false, groupable: true })),
+    });
+    const choose = (column: string, label: string) => {
+      menuOf(column);
+      const entry = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(item => item.textContent === label)!;
+      act(() => entry.click());
+    };
+    choose(COL_NAME, 'Group by this column');
+    choose(COL_INFO, 'Additionally group by this column');
+    await settle();
+
+    expect(sent.filter(({ command }) => command === 'group').map(({ args }) => args.columns))
+      .toEqual([[COL_NAME], [COL_NAME, COL_INFO]]);
+  });
+});
+
 /** The command moving the cursor and the selection by the keyboard (TableViewControl.CMD_MOVE_SELECTION). */
 const CMD_MOVE_SELECTION = 'moveSelection';
 
@@ -734,5 +854,145 @@ describe('the scroll padding of the body of a table', () => {
     mountTable({});
 
     expect(body().style.scrollPaddingInlineStart).toBe('');
+  });
+});
+
+/** The state key of how many selected rows the filter lets pass (TableViewControl.TRANSFER_TARGETS). */
+const TRANSFER_TARGETS = 'transferTargets';
+
+/** The command transferring the value of a cell (TableViewControl.CMD_TRANSFER_VALUE). */
+const CMD_TRANSFER_VALUE = 'transferValue';
+
+/** The argument of a {@link CMD_TRANSFER_VALUE} naming the column of the cell. */
+const ARG_COLUMN = 'column';
+
+/** A row whose editor cell transfers its value. */
+function transferRow(index: number): Record<string, unknown> {
+  return { ...row(index), transferCells: [COL_NAME] };
+}
+
+/** The transfer button of the cell of the given row and column, if the cell has one. */
+function transferButton(rowId: string, column: string): HTMLButtonElement | null {
+  return document.querySelector<HTMLButtonElement>(
+    `[data-row="${rowId}"][data-col="${column}"] .tl-table__transfer button`);
+}
+
+describe('a table transferring values', () => {
+  it('shows the button in the cells that transfer their value only', () => {
+    mountTable({ rows: [transferRow(0), transferRow(1), transferRow(2)], selectionMode: 'multi',
+      [TRANSFER_TARGETS]: 1, selectedRows: [1] });
+
+    expect(transferButton('r0', COL_NAME)).not.toBeNull();
+    expect(transferButton('r0', COL_INFO)).toBeNull();
+    expect(document.querySelectorAll('.tl-table__transfer').length).toBe(3);
+  });
+
+  it('shows no button outside the mode', () => {
+    mountTable({ selectedRows: [1] });
+
+    expect(document.querySelector('.tl-table__transfer')).toBeNull();
+  });
+
+  it('disables the button without a target row', () => {
+    mountTable({ rows: [transferRow(0), transferRow(1), transferRow(2)], selectionMode: 'multi',
+      [TRANSFER_TARGETS]: 1, selectedRows: [1] });
+
+    // The only selected row is the row of the cell itself.
+    expect(transferButton('r1', COL_NAME)!.disabled).toBe(true);
+    expect(transferButton('r0', COL_NAME)!.disabled).toBe(false);
+    expect(transferButton('r0', COL_NAME)!.getAttribute('aria-label')).toBe('Transfer the value to the selected rows (1)');
+
+    update({ [TRANSFER_TARGETS]: 0, selectedRows: [] });
+    expect(transferButton('r0', COL_NAME)!.disabled).toBe(true);
+    expect(transferButton('r0', COL_NAME)!.getAttribute('aria-label')).toBe('Select the rows to transfer the value to');
+  });
+
+  it('sends the transfer with row and column of the cell, without selecting the row', async () => {
+    mountTable({ rows: [transferRow(0), transferRow(1), transferRow(2)], selectionMode: 'multi',
+      [TRANSFER_TARGETS]: 2, selectedRows: [1, 2] });
+    act(() => transferButton('r0', COL_NAME)!.click());
+    await settle();
+
+    expect(sent).toEqual([{ command: CMD_TRANSFER_VALUE, args: { [ARG_ROW_ID]: 'r0', [ARG_COLUMN]: COL_NAME } }]);
+  });
+});
+
+describe('an input kept in its cell while the table is updated', () => {
+  /** A row whose input has the given stored value; the control displaying the other column is given. */
+  function editedRow(index: number, value: string, infoId: string): Record<string, unknown> {
+    return {
+      id: 'r' + index,
+      index,
+      cells: {
+        [COL_NAME]: { controlId: editorId(index), module: 'TLTextInput',
+          state: { value, editable: true, sendValueOnBlur: true } },
+        [COL_INFO]: { controlId: infoId, module: 'TableTestText', state: {} },
+      },
+    };
+  }
+
+  function inputOf(index: number): HTMLInputElement {
+    return document.getElementById(editorId(index))!.closest('[data-row]')!.querySelector('input')!;
+  }
+
+  it('keeps the focus and the typed text, which is sent once when the input is left', async () => {
+    mountTable({ rows: [editedRow(0, 'a', 'i0'), editedRow(1, 'b', 'i1'), editedRow(2, 'c', 'i2')] });
+    const input = inputOf(1);
+    act(() => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'typed');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    // The other cells are built again, the order of the rows changes, and so does the value of the cell.
+    update({ rows: [editedRow(2, 'c', 'j2'), editedRow(1, 'foreign', 'j1'), editedRow(0, 'a', 'j0')]
+      .map((changed, index) => ({ ...changed, index })) });
+    await settle();
+    expect(inputOf(1)).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('typed');
+    expect(document.getElementById('i1')).toBeNull();
+    expect(document.getElementById('j1')).not.toBeNull();
+    expect(sentByCells).toEqual([]);
+
+    act(() => input.blur());
+    await settle();
+    expect(sentByCells).toEqual([{ command: 'valueChanged', args: { value: 'typed' } }]);
+    expect(input.value).toBe('typed');
+  });
+});
+
+describe('the keys of a table in the overview of the keyboard shortcuts', () => {
+  /** The keys the overview lists for the table, with their names. */
+  function tableShortcuts(): string[] | undefined {
+    return activeShortcuts().find(group => group.scope.label?.() === 'Table')?.shortcuts.map(s => s.gestures.join(','));
+  }
+
+  afterEach(() => {
+    act(() => unmount(TABLE_ID));
+    findMountPoint(TABLE_ID)?.remove();
+  });
+
+  it('are listed while the table has the focus, under the name of the table', () => {
+    mountTable({});
+    expect(tableShortcuts()).toBeUndefined();
+
+    act(() => document.querySelector<HTMLElement>(`#${TABLE_ID} [role="grid"]`)!.focus());
+
+    // Without a cursor row, Space and Enter have no row to act on and are not listed.
+    expect(tableShortcuts()).toEqual(['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+  });
+
+  it('include the keys of a multiple selection only in a table with one', () => {
+    mountTable({ selectionMode: 'multi' });
+
+    act(() => document.querySelector<HTMLElement>(`#${TABLE_ID} [role="grid"]`)!.focus());
+
+    // The keys of one command form one entry, in the order they are bound.
+    expect(tableShortcuts()).toEqual(expect.arrayContaining([
+      'Shift+ArrowUp,Shift+ArrowDown,Shift+Home,Shift+End,Shift+PageUp,Shift+PageDown',
+      'Ctrl+ArrowUp,Ctrl+ArrowDown',
+      'Ctrl+A',
+    ]));
   });
 });

@@ -30,7 +30,6 @@ import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.list.DataListControl;
@@ -44,14 +43,16 @@ import com.top_logic.util.model.ModelService;
  * A {@code <data-list>} holds no deleted object on its channels (#676).
  *
  * <p>
- * The chat list's "Delete" command is hidden while its chat is being answered, which its rule finds
- * out by navigating from the chat to its executions - and navigating from a deleted object throws.
- * The row channel kept the chat its menu was last opened on, so after deleting that chat, leaving
- * the page and coming back, the command's rule ran over the deleted chat and the page could not be
- * displayed again.
+ * The row channel holds the chat its menu was last opened on, and the rules of the row commands run
+ * over it: the chat list's "Delete" command is hidden while its chat is being answered, which its
+ * rule finds out by navigating from the chat to its executions. Once the chat is deleted, the list
+ * releases it from its channels, so that no rule runs over a deleted chat.
  * </p>
  */
 public class TestDataListDeletedObjects extends BasicTestCase {
+
+	/** The channel the commands of a row read the row from. */
+	private static final String ROW_CHANNEL = "session";
 
 	/** Navigates from the row, as the chat list's own rule does. */
 	private static final String RULE = "isEmpty($session)"
@@ -98,7 +99,17 @@ public class TestDataListDeletedObjects extends BasicTestCase {
 			}
 		});
 		opener.bindReactContext(() -> react);
-		ViewContext view = new DefaultViewContext(react).withContextMenuOpener(opener);
+		ViewContext frame = new DefaultViewContext(react).withContextMenuOpener(opener);
+		// Only the row commands see the row channel: the list adds it to a context derived from this one.
+		ViewContext view = new DefaultViewContext(frame) {
+			@Override
+			public ViewContext withLocalChannel(String name, ViewChannel channel) {
+				if (ROW_CHANNEL.equals(name)) {
+					_row = channel;
+				}
+				return super.withLocalChannel(name, channel);
+			}
+		};
 		_owner = new DefaultViewChannel("owner");
 		_tick = new DefaultViewChannel("tick");
 		_selection = new DefaultViewChannel("chatSession");
@@ -109,12 +120,12 @@ public class TestDataListDeletedObjects extends BasicTestCase {
 		DataListElement.Config config = (DataListElement.Config) TypedConfiguration.parse(
 			CharacterContents.newContent("<data-list xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 				+ " config:interface='" + DataListElement.Config.class.getName() + "'"
-				+ " row-channel='session' selection='chatSession'>"
+				+ " row-channel='" + ROW_CHANNEL + "' selection='chatSession'>"
 				+ "<inputs><input channel='owner'/><input channel='tick'/></inputs>"
 				+ "<rows><![CDATA[o -> t -> all(`tl.ai.execution:AgentSession`)"
 				+ ".filter(s -> $s.get(`tl.ai.execution:AgentSession#owner`) == $o)]]></rows>"
 				+ "<row-commands>"
-				+ "<generic-command inputs='session'>"
+				+ "<generic-command inputs='" + ROW_CHANNEL + "'>"
 				+ "<label><en>Delete</en></label>"
 				+ "<executability><visible-if><expr><![CDATA[" + RULE + "]]></expr></visible-if></executability>"
 				+ "</generic-command>"
@@ -124,7 +135,7 @@ public class TestDataListDeletedObjects extends BasicTestCase {
 		_tick.set(Integer.valueOf(0));
 		DataListElement element = new DataListElement(new DefaultInstantiationContext(getClass()), config);
 		_list = (DataListControl) element.createControl(view);
-		_row = view.resolveChannel(new ChannelRef("session"));
+		assertNotNull("The list has a channel for the row of its commands.", _row);
 	}
 
 	@Override

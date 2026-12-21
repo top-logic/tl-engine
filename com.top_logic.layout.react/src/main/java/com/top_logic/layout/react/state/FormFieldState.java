@@ -147,6 +147,9 @@ public interface FormFieldState extends com.top_logic.layout.react.state.Control
 	/** @see #isCompact() */
 	String COMPACT__PROP = "compact";
 
+	/** @see #isDiscardInput() */
+	String DISCARD_INPUT__PROP = "discardInput";
+
 	/**
 	 * The label of the field, plain text. Absent or empty: no label, and the input is not named by
 	 * one.
@@ -339,6 +342,19 @@ public interface FormFieldState extends com.top_logic.layout.react.state.Control
 	 * @see #isCompact()
 	 */
 	com.top_logic.layout.react.state.FormFieldState setCompact(boolean value);
+
+	/**
+	 * Whether the {@link #getField()} shows an input that was rejected and that Escape discards. The key
+	 * sends the command {@code discardInput}, upon which the field shows its value again, without the
+	 * {@link #getError()}; the focus stays in the field. Absent or {@code false}: Escape is not handled by
+	 * the field.
+	 */
+	boolean isDiscardInput();
+
+	/**
+	 * @see #isDiscardInput()
+	 */
+	com.top_logic.layout.react.state.FormFieldState setDiscardInput(boolean value);
 
 	@Override
 	com.top_logic.layout.react.state.FormFieldState setHidden(boolean value);

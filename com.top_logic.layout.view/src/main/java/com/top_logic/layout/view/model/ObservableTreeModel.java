@@ -678,11 +678,16 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 * Drops what the nodes of the objects the given event reports as updated display, and collects
 	 * those nodes, the nodes they hang in, and the nodes holding them now.
 	 *
+	 * <p>
+	 * An object that had a node before its creation was delivered may have changed since, so it is
+	 * treated as an updated one.
+	 * </p>
+	 *
 	 * @return Whether the display of any node changed.
 	 */
 	private boolean invalidateUpdated(ModelChangeEvent event, Set<DefaultTreeUINode> toReconcile) {
 		boolean changed = false;
-		for (TLObject updated : observedObjects(event.getUpdated())) {
+		for (TLObject updated : observedObjects(Stream.concat(event.getCreated(), event.getUpdated()))) {
 			if (!updated.tValid()) {
 				// What happened to an object that is gone is told by the report of its deletion,
 				// and nothing can be computed over it any more.

@@ -141,6 +141,21 @@
 			<style>PRETTY</style>
 		</configuration>
  	  </plugin>
+
+ 	  <plugin>
+		<groupId>com.top-logic</groupId>
+		<artifactId>tl-maven-plugin</artifactId>
+
+		<executions>
+			<execution>
+				<id>gwt-libraries</id>
+				<phase>process-classes</phase>
+				<goals>
+					<goal>gwt-libraries</goal>
+				</goals>
+			</execution>
+		</executions>
+ 	  </plugin>
   	</plugins>
   </build>
 

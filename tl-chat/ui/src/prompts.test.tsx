@@ -79,6 +79,24 @@ describe('the approval card', () => {
     expect(html).toContain('not json at all')
   })
 
+  /*
+   * The arguments name objects by their ids, which say nothing to the person asked; the summary
+   * names them by their labels, and the arguments stay one click away.
+   */
+  it('says what the call changes and keeps the arguments behind it', () => {
+    const html = card(approval({ argsJson: '{"id":"GenericObject:4711"}', summary: 'Löscht den Beleg "RE-42".' }))
+    const details = html.indexOf('<details class="prompt-card-details">')
+    expect(html.indexOf('Löscht den Beleg &quot;RE-42&quot;.')).toBeGreaterThan(-1)
+    expect(html.indexOf('Löscht den Beleg &quot;RE-42&quot;.')).toBeLessThan(details)
+    expect(html.indexOf('GenericObject:4711')).toBeGreaterThan(details)
+    expect(html.indexOf('Ändert gemeinsame Anwendungsdaten.')).toBeGreaterThan(details)
+    expect(html).not.toContain('<details class="prompt-card-details" open')
+  })
+
+  it('shows the arguments themselves for a tool that describes its calls only by its name', () => {
+    expect(card(approval())).not.toContain('prompt-card-details')
+  })
+
   it('has no arguments block when the call carries none', () => {
     expect(card(approval({ argsJson: '{}' }))).not.toContain('tool-args')
     expect(card(approval({ argsJson: '' }))).not.toContain('tool-args')
@@ -196,12 +214,71 @@ describe('the approval card', () => {
   })
 })
 
+/**
+ * A card whose answer cannot reach a waiting agent says so instead of taking it: its time has run
+ * out, or the answer did not reach the server.
+ */
+describe('answering a card', () => {
+  /** Mounts the stack with one approval; returns what it dispatched, and takes it down after `steps`. */
+  async function mounted(
+    item: ApprovalRequest,
+    onRespond: (answer: InteractionAnswer) => Promise<void>,
+    steps: (container: HTMLElement) => Promise<void>,
+  ): Promise<unknown[]> {
+    const dispatched: unknown[] = []
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals: [item],
+        questions: [],
+        onRespond,
+        onSignIn: async () => 'signed_in' as const,
+        onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        labels: bundle('de'),
+        dispatch: (action: unknown) => dispatched.push(action),
+      }),
+    )
+    try {
+      await eventually(() => expect(container.querySelector('[data-appearance="secondary"]')).not.toBeNull())
+      await steps(container)
+      return dispatched
+    } finally {
+      root.unmount()
+      container.remove()
+    }
+  }
+
+  it('takes no answer once its time has run out', async () => {
+    const expired = approval({ remainingMs: 1_000, receivedAt: Date.now() - 5_000 })
+    await mounted(expired, async () => undefined, async (container) => {
+      const buttons = [...container.querySelectorAll<HTMLButtonElement>('.prompt-card-footer button')]
+      expect(buttons).toHaveLength(3)
+      expect(buttons.every((button) => button.disabled)).toBe(true)
+      expect(container.querySelector('.prompt-countdown.is-over')).not.toBeNull()
+    })
+  })
+
+  it('says that an answer did not reach the server, and stays open', async () => {
+    const refused = async () => {
+      throw new Error('respond failed')
+    }
+    const dispatched = await mounted(approval(), refused, async (container) => {
+      container.querySelector<HTMLButtonElement>('[data-appearance="secondary"]')!.click()
+      await eventually(() => expect(container.querySelector('.prompt-card-error')).not.toBeNull())
+      expect(container.querySelector('[data-appearance="secondary"]')!.hasAttribute('disabled')).toBe(false)
+    })
+    expect(dispatched).toEqual([])
+  })
+})
+
 describe('a recorded approval', () => {
   /**
-   * An approval the server restart left open (#598) says so, in the reader's language, and does
-   * not fall back to "waiting" - nobody can answer it any more.
+   * An approval no run waits for any more - the server restarted (#598), or the run ended without
+   * the answer - says so, in the reader's language, and does not fall back to "waiting".
    */
-  it('names an approval the restart left open', () => {
+  it('names an approval no run waits for any more', () => {
     for (const language of ['de', 'en'] as const) {
       const labels = bundle(language)
       expect(approvalOutcomeText('INTERRUPTED', labels)).toBe(labels.approvalOutcomeInterrupted)

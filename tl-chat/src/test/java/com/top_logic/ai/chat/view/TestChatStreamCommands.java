@@ -202,7 +202,7 @@ public class TestChatStreamCommands extends BasicTestCase {
 		return new ChatConversationControl(_view, (ChatConversationElement.Config) TypedConfiguration.parse(
 			CharacterContents.newContent("<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 				+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'"
-				+ " chat-id='" + _chatId + "'/>")));
+				+ " chat-id='" + _chatId + "' " + ChatCommandDriver.ownInput(_view) + "/>")));
 	}
 
 	/** The model, a login and the services a chat control reads. */

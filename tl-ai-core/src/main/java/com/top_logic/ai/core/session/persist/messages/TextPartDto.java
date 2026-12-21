@@ -21,9 +21,14 @@ public class TextPartDto extends de.haumacher.msgbuf.data.AbstractDataObject imp
 	/** @see #getCitations() */
 	public static final String CITATIONS__PROP = "citations";
 
+	/** @see #getModelText() */
+	public static final String MODEL_TEXT__PROP = "modelText";
+
 	private String _text = "";
 
 	private final java.util.List<com.top_logic.ai.core.session.persist.messages.CitationDto> _citations = new java.util.ArrayList<>();
+
+	private String _modelText = "";
 
 	/**
 	 * Creates a {@link TextPartDto} instance.
@@ -96,6 +101,27 @@ public class TextPartDto extends de.haumacher.msgbuf.data.AbstractDataObject imp
 		_citations.remove(value);
 	}
 
+	/**
+	 * The text as the model wrote it, when {@link #getText()} was edited for the reader; empty when both
+	 * are the same.
+	 */
+	public final String getModelText() {
+		return _modelText;
+	}
+
+	/**
+	 * @see #getModelText()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.TextPartDto setModelText(String value) {
+		internalSetModelText(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getModelText()} without chain call utility. */
+	protected final void internalSetModelText(String value) {
+		_modelText = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return TEXT_PART_DTO__TYPE;
@@ -105,7 +131,8 @@ public class TextPartDto extends de.haumacher.msgbuf.data.AbstractDataObject imp
 	static {
 		java.util.List<String> local = java.util.Arrays.asList(
 			TEXT__PROP, 
-			CITATIONS__PROP);
+			CITATIONS__PROP, 
+			MODEL_TEXT__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -132,6 +159,7 @@ public class TextPartDto extends de.haumacher.msgbuf.data.AbstractDataObject imp
 		switch (field) {
 			case TEXT__PROP: return getText();
 			case CITATIONS__PROP: return getCitations();
+			case MODEL_TEXT__PROP: return getModelText();
 			default: return null;
 		}
 	}
@@ -141,6 +169,7 @@ public class TextPartDto extends de.haumacher.msgbuf.data.AbstractDataObject imp
 		switch (field) {
 			case TEXT__PROP: internalSetText((String) value); break;
 			case CITATIONS__PROP: internalSetCitations(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.core.session.persist.messages.CitationDto.class, value)); break;
+			case MODEL_TEXT__PROP: internalSetModelText((String) value); break;
 		}
 	}
 
@@ -167,6 +196,8 @@ public class TextPartDto extends de.haumacher.msgbuf.data.AbstractDataObject imp
 			x.writeTo(out);
 		}
 		out.endArray();
+		out.name(MODEL_TEXT__PROP);
+		out.value(getModelText());
 	}
 
 	@Override
@@ -183,6 +214,7 @@ public class TextPartDto extends de.haumacher.msgbuf.data.AbstractDataObject imp
 				setCitations(newValue);
 			}
 			break;
+			case MODEL_TEXT__PROP: setModelText(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

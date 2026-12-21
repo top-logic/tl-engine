@@ -15,6 +15,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.control.ButtonControl;
 import com.top_logic.layout.form.model.AbstractFormField;
@@ -115,8 +116,13 @@ public class DisabledScriptingRecorder extends ScriptingRecorder {
 	}
 
 	@Override
-	protected void recordButtonCommandImpl(LayoutComponent component, ButtonControl buttonControl) {
-		// Ignore.
+	protected Event recordButtonCommandImpl(LayoutComponent component, ButtonControl buttonControl) {
+		return null;
+	}
+
+	@Override
+	protected Command recordConfirmedImpl(Command continuation) {
+		return continuation;
 	}
 
 	@Override

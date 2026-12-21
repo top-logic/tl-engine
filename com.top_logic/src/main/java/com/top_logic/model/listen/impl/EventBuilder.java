@@ -385,6 +385,7 @@ public class EventBuilder {
 	 */
 	public ModelChangeSummary summary() {
 		Set<ObjectKey> changedObjects = new HashSet<>(_updates.keySet());
+		changedObjects.addAll(_creates.keySet());
 		changedObjects.addAll(_deletes.keySet());
 		return new ModelChangeSummary(changedObjects, collectTouchedTypes());
 	}
@@ -440,28 +441,38 @@ public class EventBuilder {
 		}
 	}
 
+	/**
+	 * Adds the listeners observing one of the changed objects.
+	 *
+	 * <p>
+	 * A created object is a changed one, too: who observes it already has seen it before this event is
+	 * delivered, and what was changed since then is reported by the creation only.
+	 * </p>
+	 */
 	private void addObjectListeners(List<ListenerRegistration<ModelListener>> listeners) {
 		Set<ObjectKey> updatedKeys = _updates.keySet();
+		Set<ObjectKey> createdKeys = _creates.keySet();
 		Set<ObjectKey> deletedKeys = _deletes.keySet();
 
 		if (!_objectListeners.isEmpty()) {
-			int changeSize = updatedKeys.size() + deletedKeys.size();
+			int changeSize = updatedKeys.size() + createdKeys.size() + deletedKeys.size();
 			if (changeSize > _objectListeners.size()) {
 				for (Entry<ObjectKey, ModelListeners> entry : _objectListeners.entrySet()) {
 					ObjectKey key = entry.getKey();
-					if (updatedKeys.contains(key) || deletedKeys.contains(key)) {
+					if (updatedKeys.contains(key) || createdKeys.contains(key) || deletedKeys.contains(key)) {
 						listeners.addAll(entry.getValue().getRegistrations());
 					}
 				}
 			} else {
 				addListenersFor(listeners, updatedKeys);
+				addListenersFor(listeners, createdKeys);
 				addListenersFor(listeners, deletedKeys);
 			}
 		}
 	}
 
-	private void addListenersFor(List<ListenerRegistration<ModelListener>> result, Set<ObjectKey> updatedKeys) {
-		for (ObjectKey key : updatedKeys) {
+	private void addListenersFor(List<ListenerRegistration<ModelListener>> result, Set<ObjectKey> changedKeys) {
+		for (ObjectKey key : changedKeys) {
 			ModelListeners listeners = _objectListeners.get(key);
 			if (listeners != null) {
 				result.addAll(listeners.getRegistrations());

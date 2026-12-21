@@ -58,7 +58,7 @@ test('#30383: ein bearbeitbares Feld in der Zelle hat Fläche und Rahmen wie im 
   assert.match(zelle, /padding:\s*calc\(var\(--tl-space-2xs\) - var\(--tl-border-width-sm\)\) var\(--tl-space-2xs\) 0/);
   assert.match(zelle, /align-items:\s*flex-start/);
   assert.match(declarationsOf(css, '.tl-table__cell:has(.tl-field) > :not([hidden])') ?? '',
-    /height:\s*calc\(var\(--tl-size-control\) - var\(--tl-space-2xs\)\)/);
+    /height:\s*calc\(var\(--tl-size-row\) - 2 \* var\(--tl-space-2xs\)\)/);
   // Innenabstand an (0,2,0), damit field.css Platz für Endknopf und Icon behält (Plan-Review B1).
   assert.match(declarationsOf(css, '.tl-table__cell .tl-field') ?? '',
     /padding-inline:\s*calc\(var\(--tl-space-control-x\) - var\(--tl-space-2xs\)\)/);
@@ -76,6 +76,21 @@ test('#30383: ein bearbeitbares Feld in der Zelle hat Fläche und Rahmen wie im 
   // Warnung und Fehler stehen danach und gewinnen.
   assert.ok(css.indexOf(`:where(.tl-table__row:hover, .tl-table__row[aria-selected="true"]) ${feld}`)
     < css.indexOf('.tl-table__cell .tl-field[data-tl-state~="warning"]'));
+});
+
+test('#30821: ein Werkzeug der Eingabe nimmt dem Wert in der Zelle in Ruhe keinen Platz, mit Zeiger oder Fokus steht es am Ende', () => {
+  const ruhe = '.tl-table__cell:not(:hover, :focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"]))';
+  const regel = (teil) => rulesOf(css).filter(([sels]) => sels.startsWith(ruhe) && sels.includes(teil)).map(([, body]) => body).join(';');
+  for (const werkzeug of ['.tl-field-group > .tl-button', '.tl-select__controls', '.tl-compact-field__opener']) {
+    assert.match(regel(werkzeug), /(?<![-\w])width:\s*0/, werkzeug);
+    // Mit Tab erreichbar: verborgen ist die Breite, nicht das Element.
+    assert.doesNotMatch(regel(werkzeug), /display|visibility/, werkzeug);
+  }
+  // Ohne Zeigen trifft der Finger, der den Wert antippt, keinen Knopf, der erst mit dem Fokus erscheint.
+  assert.match(ohneKommentar(css), /@media \(hover: none\) \{\s*\.tl-table__cell:not\(:focus-within\) [^{]*\.tl-field-group > \.tl-button[^{]*\{\s*pointer-events:\s*none/);
+  // Die Regel gilt in der Zelle: keine nennt ein Werkzeug ohne sie.
+  for (const [sels] of rulesOf(css))
+    if (/tl-select__controls|tl-compact-field__opener/.test(sels)) assert.match(sels, /^\.tl-table__cell/, sels);
 });
 
 test('#30383: der Pflichtstern im Kopf und die Pflichtecke im Feld lesen status-error-text, die Ecke steht nicht an read-only', () => {
@@ -197,7 +212,8 @@ test('Tiefe: der Trichter ist ein tl-reveal-on-hover (layout.css), nur eine gefi
   // Keine eigene Reveal-Regel in table.css: opacity, :focus-within und @media (hover: none) kommen aus layout.css;
   // table.css regelt nur die Breite des verborgenen Trichters (unten).
   assert.doesNotMatch(alleDeklarationen(css, '.tl-table__filter'), /opacity|transition/);
-  assert.doesNotMatch(ohneKommentar(css), /focus-within/);
+  for (const [sels] of rulesOf(css))
+    if (/tl-table__filter/.test(sels)) assert.doesNotMatch(sels, /focus-within/, sels);
   // Ohne Zeigen regelt table.css nur Treffflächen (#30630), nie das Einblenden.
   for (const m of ohneKommentar(css).matchAll(/@media [^{]*hover: none[^{]*\{([\s\S]*?)\n\}/g))
     assert.doesNotMatch(m[1], /opacity|tl-table__filter/);
@@ -279,9 +295,6 @@ test('Tiefe: Zahlen rechtsbündig mit tabular-nums, Kopf mit ausgerichtet', () =
     assert.match(d, /justify-content:\s*flex-end/, el);
     assert.match(d, /font-variant-numeric:\s*tabular-nums/, el);
   }
-  // U43: ein Lesewert mit Auswahlliste ist ein Flex-Behälter über die ganze Zelle und erbt text-align nicht.
-  const values = declarationsOf(css, '.tl-table__cell[data-tl-align="end"] > .tl-select__values') ?? '';
-  assert.match(values, /justify-content:\s*flex-end/);
   // Ein Eingabefeld erbt text-align nicht: die Zahl, die man in der Zeile bearbeitet, steht sonst am Anfang.
   const feld = declarationsOf(css, '.tl-table__cell[data-tl-align="end"] .tl-field') ?? '';
   assert.match(feld, /text-align:\s*end/);

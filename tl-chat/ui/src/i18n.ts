@@ -20,6 +20,8 @@ const EN = {
   newChat: 'New chat',
   chatsLoadFailed: 'Chats could not be loaded.',
   chatsRefreshFailed: 'Chats could not be refreshed.',
+  /** Above the composer of the new chat shown in place of a chat that cannot be opened. */
+  chatOpenFailed: 'The chat could not be opened.',
   today: 'Today',
   recent: 'Recent',
   older: 'Older',
@@ -51,9 +53,11 @@ const EN = {
   signInHeading: 'Sign in to use the chat',
   signInBody: 'The agent works with your data and with your permissions, so it needs to know who you are.',
   readOnly: 'Read only',
+  /** Stands in place of a conversation while none is chosen, not even a new one. */
+  noneChosen: 'Choose a chat or start a new one.',
   edited: 'edited',
   laterTurnsRemoved: (count: number) =>
-    `${count} later turn${count === 1 ? '' : 's'} removed. Change the message and send it again.`,
+    `${count} later answer${count === 1 ? ' was' : 's were'} removed.`,
   copyAnswer: 'Copy answer',
   copied: 'Copied',
   copyFailed: 'Could not copy - select the text and press Ctrl+C',
@@ -67,7 +71,11 @@ const EN = {
   feedbackNoteSkip: 'Skip',
 
   uploadFile: 'Upload file',
-  uploadFileHint: 'Images or PDF, up to 5 files',
+  /** Which files a message may carry: the names of their types, none where every type is allowed, and their number. */
+  uploadFileHint: (typeNames: string[], maxFiles: number) => {
+    const files = maxFiles === 1 ? '1 file' : `up to ${maxFiles} files`
+    return typeNames.length ? `${typeNames.join(', ')}, ${files}` : files.charAt(0).toUpperCase() + files.slice(1)
+  },
   agent: 'Agent',
   agentHint: 'Who answers and which tools it has',
   model: 'Model',
@@ -127,7 +135,7 @@ const EN = {
   typeNotAllowed: (types: string) => `this file type cannot be attached; allowed: ${types}`,
   largerThan: (limit: string) => `larger than ${limit}`,
   messageLargerThan: (limit: string) => `the files of one message may be at most ${limit} in all`,
-  atMostFiles: (max: number) => `at most ${max} files`,
+  atMostFiles: (max: number) => `at most ${max} ${max === 1 ? 'file' : 'files'}`,
   removeFile: (name: string) => `Remove ${name}`,
 
   contextUsage: 'Context usage',
@@ -178,6 +186,8 @@ const EN = {
   askedBySubagent: (id: string, agent: string) =>
     agent ? `Asked by subagent ${id} (${agent}), not by the main agent` : `Asked by subagent ${id}, not by the main agent`,
   timeIsUp: 'Time is up',
+  /** Under a card whose answer was not taken by the server; the card stays open for another try. */
+  answerNotDelivered: 'Your answer did not reach the server. Try again.',
   leftToAnswer: ' left to answer',
   collapse: (kind: string) => `Collapse ${kind}`,
   expand: (kind: string) => `Expand ${kind}`,
@@ -204,6 +214,8 @@ const EN = {
   thinking: 'Thinking',
   output: 'Output',
   argumentsLabel: 'Arguments',
+  /** Opens what stands behind an approval's summary: why it is asked, and the call's arguments. */
+  approvalDetails: 'Details',
   result: 'Result',
   error: 'Error',
   reason: 'Reason',
@@ -219,7 +231,7 @@ const EN = {
   approvalOutcomeRejected: 'denied',
   approvalOutcomeTimedOut: 'timed out',
   approvalOutcomeCancelled: 'stopped',
-  approvalOutcomeInterrupted: 'lapsed at restart',
+  approvalOutcomeInterrupted: 'lapsed, no run waits for it',
   showLess: 'Show less',
   showMore: (chars: number) => `Show ${chars} more characters`,
 
@@ -370,6 +382,7 @@ const DE: Bundle = {
   newChat: 'Neuer Chat',
   chatsLoadFailed: 'Die Chats konnten nicht geladen werden.',
   chatsRefreshFailed: 'Die Chats konnten nicht aktualisiert werden.',
+  chatOpenFailed: 'Der Chat konnte nicht geöffnet werden.',
   today: 'Heute',
   recent: 'Kürzlich',
   older: 'Älter',
@@ -399,9 +412,10 @@ const DE: Bundle = {
   signInHeading: 'Melde dich an, um den Chat zu nutzen',
   signInBody: 'Der Agent arbeitet mit deinen Daten und mit deinen Rechten - dafür muss er wissen, wer du bist.',
   readOnly: 'Nur lesen',
+  noneChosen: 'Wähle einen Chat oder beginne einen neuen.',
   edited: 'bearbeitet',
   laterTurnsRemoved: (count: number) =>
-    `${count} spätere ${count === 1 ? 'Antwort wurde' : 'Antworten wurden'} entfernt. Ändere die Nachricht und sende sie erneut.`,
+    `${count} spätere ${count === 1 ? 'Antwort wurde' : 'Antworten wurden'} entfernt.`,
   copyAnswer: 'Antwort kopieren',
   copied: 'Kopiert',
   copyFailed: 'Kopieren nicht möglich - Text markieren und Strg+C drücken',
@@ -415,7 +429,10 @@ const DE: Bundle = {
   feedbackNoteSkip: 'Überspringen',
 
   uploadFile: 'Datei hochladen',
-  uploadFileHint: 'Bilder oder PDF, bis zu 5 Dateien',
+  uploadFileHint: (typeNames: string[], maxFiles: number) => {
+    const files = maxFiles === 1 ? '1 Datei' : `bis zu ${maxFiles} Dateien`
+    return typeNames.length ? `${typeNames.join(', ')}, ${files}` : files.charAt(0).toUpperCase() + files.slice(1)
+  },
   agent: 'Agent',
   agentHint: 'Wer antwortet und welche Tools er hat',
   model: 'Modell',
@@ -470,7 +487,7 @@ const DE: Bundle = {
   typeNotAllowed: (types: string) => `dieser Dateityp kann nicht angehängt werden; erlaubt: ${types}`,
   largerThan: (limit: string) => `größer als ${limit}`,
   messageLargerThan: (limit: string) => `die Dateien einer Nachricht dürfen zusammen höchstens ${limit} groß sein`,
-  atMostFiles: (max: number) => `höchstens ${max} Dateien`,
+  atMostFiles: (max: number) => `höchstens ${max} ${max === 1 ? 'Datei' : 'Dateien'}`,
   removeFile: (name: string) => `${name} entfernen`,
 
   contextUsage: 'Kontextnutzung',
@@ -513,6 +530,7 @@ const DE: Bundle = {
       ? `Gefragt von Subagent ${id} (${agent}), nicht vom Hauptagenten`
       : `Gefragt von Subagent ${id}, nicht vom Hauptagenten`,
   timeIsUp: 'Zeit abgelaufen',
+  answerNotDelivered: 'Deine Antwort hat den Server nicht erreicht. Versuche es erneut.',
   leftToAnswer: ' verbleiben zum Antworten',
   collapse: (kind: string) => `${kind} einklappen`,
   expand: (kind: string) => `${kind} ausklappen`,
@@ -538,6 +556,7 @@ const DE: Bundle = {
   thinking: 'Nachdenken',
   output: 'Ausgabe',
   argumentsLabel: 'Argumente',
+  approvalDetails: 'Details',
   result: 'Ergebnis',
   error: 'Fehler',
   reason: 'Grund',
@@ -552,7 +571,7 @@ const DE: Bundle = {
   approvalOutcomeRejected: 'abgelehnt',
   approvalOutcomeTimedOut: 'Zeit abgelaufen',
   approvalOutcomeCancelled: 'gestoppt',
-  approvalOutcomeInterrupted: 'beim Neustart verfallen',
+  approvalOutcomeInterrupted: 'verfallen, kein Lauf wartet darauf',
   showLess: 'Weniger anzeigen',
   showMore: (chars: number) => `${chars} weitere Zeichen anzeigen`,
 

@@ -859,7 +859,7 @@ public class RoleToolAccess {
 
 	/**
 	 * What an entry of the policy named to cover a tool: exactly one of the two, which is the rule
-	 * {@code AiToolAccessService.underspecifiedEntries} enforces.
+	 * {@link AiToolAccessService#refusals(ToolAccessPolicy)} enforces.
 	 *
 	 * @param group
 	 *        The capability group the entry named, or <code>null</code> if it named the tool.

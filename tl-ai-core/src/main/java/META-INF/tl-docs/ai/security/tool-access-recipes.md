@@ -75,9 +75,9 @@ The element has **three** states:
 
 Writing `<baseline><grant group="workspace"/></baseline>` gives everyone `workspace` and **not** the two read capabilities; to keep the default plus something, list all three.
 
-> **What the default rests on, and where that stops.** A default `data.read` is safe because the second layer - the account's model access rights - decides per object what is actually visible, and the data tools honour it: `listInstances` lists and counts only the instances the account may read; `getInstance` omits an attribute the account may not read and answers for an object it may not read at all exactly as for one that does not exist; and a TL-Script result carries no identifier and no label of an object the account may not read **that is still an object when the result is rendered**. An application that has written no `<security-config>` has denied everything, so its agent reads nothing.
+> **What the default rests on, and where that stops.** A default `data.read` is safe because the second layer - the account's model access rights - decides per object what is actually visible, and the data tools honour it with the rules of the engine's [Discover right](doc:access-discover-spec): `listInstances` lists and counts only the instances the account may discover; `getInstance` omits an attribute the account may not read, shows an object it may not discover as the placeholder `{"_hidden": true}` in a reference, and answers for such an object itself exactly as for one that does not exist; and a TL-Script result carries no identifier and no label of an object the account may not discover **that is still an object when the result is rendered**. An application that has written no `<security-config>` has denied everything, so its agent reads nothing.
 >
-> ⚠️ **A count and a label are bounded by the Discover right, not by the output filter.** ``all(`myapp:Contract`).size()`` is a **number**, so per-object filtering cannot narrow it; ``toString($contract)`` and ``"" + $contract`` are **strings** whose coercion resolves the object's label through the engine's `MetaLabelProvider`, which is not access-checked. What they disclose is bounded earlier: the script runs secured, so `all(...)` and every other object source deliver only the contracts the account may *discover* - and an account may discover an object it holds any right on, even without the Read right. **Do not encode confidential information in the names of objects**; a secret belongs in an attribute with its own `<part>` grant. Filtering *inside* the script with ``all(...).filter(x -> $x.canRead())`` narrows further to what the account may read; ``filterSecurity(...)`` does not, it removes only objects the account may not discover. See [what labels are](doc:ai/security/data-authorization#what-labels-are).
+> ⚠️ **A count and a label are bounded by the Discover right, not by the output filter.** ``all(`myapp:Contract`).size()`` is a **number**, so per-object filtering cannot narrow it; ``toString($contract)`` and ``"" + $contract`` are **strings** whose coercion resolves the object's label through the engine's `MetaLabelProvider`, which is not access-checked. What they disclose is bounded earlier: the script runs secured, so `all(...)` and every other object source deliver only the contracts the account may *discover* - and an account may discover an object it holds any right on, even without the Read right. **Do not encode confidential information in the names of objects**; a secret belongs in an attribute with its own `<part>` grant. Filtering *inside* the script with ``all(...).filter(x -> $x.canRead())`` narrows further to what the account may read. See [what labels are](doc:ai/security/data-authorization#what-labels-are).
 
 ## Classify tools that cannot declare their own group
 
@@ -121,12 +121,11 @@ The element is a sibling of `<tool-access>` in the policy. It is a **ceiling**, 
 
 **`script` on this list does not admit writes.** Making a change with `changeData` needs `data.write`, and the ceiling applies to that capability exactly as to a tool - so a list carrying `script` without `data.write` lets an unattended run *try* a change in a dry run and refuses to let it persist, administrators included.
 
-**The allowlist has to be declared.** As soon as `<tool-access>` names a role, a policy with no `<background-allowlist>` element is a configuration error and the application refuses to start - and the policy editor refuses to save it:
+**The allowlist has to be declared.** As soon as `<tool-access>` names a role, a policy with no `<background-allowlist>` element is a configuration error and the application refuses to start - and neither the policy editor nor the service configuration saves it. The log of the refused start says:
 
 ```
-The agent tool access policy names roles but declares no <background-allowlist>. Unattended
-agent runs approve every tool call themselves, so the allowlist is what bounds them and it has
-to be stated. Write <background-allowlist> with the groups such runs may use, or
+No limit is stated for runs where nobody can confirm a call. A policy that names roles has to
+state one. Write <background-allowlist> with the groups such runs may use, or
 <background-allowlist/> to forbid them every tool, or <background-allowlist all="true"/> to
 accept unattended runs bounded only by the acting user's grants.
 ```
@@ -177,7 +176,7 @@ INFO ... AiToolAccessService - Agent tool access: roles=2 baseline=0(+interactio
 
 `baseline=0(+interaction+introspection)` means "a `<baseline>` element is there and lists no entry, plus the implicit grants every policy carries". An application that wrote no element at all reads `baseline=default[model.read, data.read]` instead. `roles=0` means the service read no grant table; if one was written and this is logged, the `<tool-access>` did not reach the service, and every account reaches only the baseline.
 
-**Or ask before it happens:** the *Effective permissions* tab of the agent security view answers the same question for any account, in either run mode, without waiting for a denial ([the policy editor](doc:ai/security/tool-access-editor#effective-permissions)).
+**Or ask before it happens:** the [effective rights](doc:ai/security/tool-access-editor#effective-rights) (*Administration > AI > Security* in the React UI) answer the same question for any account, in either run mode, without waiting for a denial.
 
 Two things to know when reading the roles in a denial:
 

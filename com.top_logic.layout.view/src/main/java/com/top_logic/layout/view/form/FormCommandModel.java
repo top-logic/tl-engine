@@ -78,6 +78,11 @@ public class FormCommandModel implements CommandModel {
 		public void onValidityChanged(FormModel source) {
 			handleFormStateChanged(source);
 		}
+
+		@Override
+		public void onEditPermissionChanged(FormModel source) {
+			handleFormStateChanged(source);
+		}
 	};
 
 	private FormCommandModel(String name, ResKey labelKey, ThemeImage image, CommandPlacement placement,

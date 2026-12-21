@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.navigation;
 
+import com.top_logic.basic.config.InstantiationContext;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -44,29 +45,31 @@ public record Binding(String channel, ActionScript expr) {
 	/**
 	 * The {@link Binding} the given configuration describes.
 	 *
+	 * @param scoped
+	 *        A context {@link ActionScope#bind(InstantiationContext) bound} to the scope of the
+	 *        arguments the expression sees.
 	 * @param config
 	 *        The configured value of one channel.
-	 * @param scope
-	 *        The names of the arguments the expression sees.
 	 * @return The binding writing that value.
 	 */
-	public static Binding fromConfig(BindConfig config, ActionScope scope) {
-		return new Binding(config.getChannel(), ShowStep.compile(config.getExpr(), scope));
+	public static Binding fromConfig(InstantiationContext scoped, BindConfig config) {
+		return new Binding(config.getChannel(), ShowStep.script(scoped, config.getExpr()));
 	}
 
 	/**
 	 * The {@link Binding}s the given configurations describe, in configuration order.
 	 *
+	 * @param scoped
+	 *        A context {@link ActionScope#bind(InstantiationContext) bound} to the scope of the
+	 *        arguments the expressions see.
 	 * @param configs
 	 *        The configured values of the channels of one view.
-	 * @param scope
-	 *        The names of the arguments the expressions see.
 	 * @return The bindings writing those values.
 	 */
-	public static List<Binding> fromConfigs(List<? extends BindConfig> configs, ActionScope scope) {
+	public static List<Binding> fromConfigs(InstantiationContext scoped, List<? extends BindConfig> configs) {
 		List<Binding> result = new ArrayList<>(configs.size());
 		for (BindConfig config : configs) {
-			result.add(fromConfig(config, scope));
+			result.add(fromConfig(scoped, config));
 		}
 		return result;
 	}

@@ -1,7 +1,7 @@
 ---
 description: Der Reiter Geheimnisse - auf welche Passwörter und Schlüssel die Konfiguration verweist und ob sie verfügbar sind, und ein Geheimnis setzen oder entfernen.
 order: 30
-translated-from: cd71b5bbfd6d9666a77e3414afbe793044af93de4d7cda2a7bd0064b469060aa
+translated-from: 59ce63b7faf34d36f65df6d0099ae0a5c11e06c858728b0b14ee82a4ccac8bf8
 ---
 
 # Geheimnisse
@@ -29,4 +29,4 @@ Fehlende Geheimnisse sind als Warnung markiert, unlesbare als Fehler. Ein Dienst
 
 *Geheimnis entfernen* löscht das Geheimnis des ausgewählten Verweises nach einer Rückfrage aus dieser Ablage.
 
-Beide Befehle funktionieren nur für ein über seinen Namen angegebenes Geheimnis, wenn die Installation eine beschreibbare Geheimnisablage hat und nichts anderes diesen Namen vorher liefert. Sonst sind die Befehle gesperrt, und ihr Tooltip sagt, warum.
+Beide Befehle funktionieren nur für ein über seinen Namen angegebenes Geheimnis, wenn die Installation eine beschreibbare Geheimnisablage hat und nichts anderes diesen Namen vorher liefert. Eine Ablage in der Datenbank der Anwendung nimmt außerdem keine Geheimnisse an, die zum Start der Anwendung nötig sind, etwa das Passwort dieser Datenbank. Lässt sich ein Geheimnis nicht setzen oder entfernen, sind die Befehle gesperrt, und ihr Tooltip sagt, warum.

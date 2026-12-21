@@ -96,6 +96,24 @@ public interface CellEditing {
 	}
 
 	/**
+	 * Adjusts the field model of the given row's cell to the rights of the user, which a commit may
+	 * have changed since the model was created.
+	 *
+	 * <p>
+	 * Called only while {@link #canEdit(Object)} holds. A cell that cannot be edited any longer
+	 * loses its model. Nothing to adjust by default.
+	 * </p>
+	 *
+	 * @param row
+	 *        The row whose cell is edited.
+	 * @param model
+	 *        The field model of that cell.
+	 */
+	default void updateRights(Object row, BoundFieldModel model) {
+		// What the model offers does not depend on the rights.
+	}
+
+	/**
 	 * This editing, offered only on the rows the given condition accepts as well.
 	 *
 	 * <p>

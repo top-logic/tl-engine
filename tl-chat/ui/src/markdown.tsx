@@ -6,9 +6,11 @@ import {
   usePart,
   usePopover,
   useStandaloneKeyboardScope,
+  useTLDataUrl,
 } from 'tl-react-bridge'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
+import { archivedPageHref, screenshotHref } from './api'
 import { excerptFields, kindIcon, sourceDetail, sourceHref, sourceOrigin } from './citations'
 import { highlight, languageLabel } from './highlight'
 import { ImagePreview, previewHook, previewOf, previewTarget, type PreviewImage } from './image-preview'
@@ -143,13 +145,30 @@ marked.setOptions({ gfm: true, breaks: true, renderer })
  *
  * Every picture that survives the filter becomes a thumbnail opening in full size (`previewHook`),
  * marked after the filter so that nothing the hook adds can be smuggled in by the text.
+ *
+ * A picture whose address ends in the reference of a screenshot (`/screenshot/<id>`, what
+ * `browserScreenshot` tells the model to write) is read from the chat element under `dataUrl`
+ * (`screenshotHref`): the reference is no address the application serves. So is a link to such a
+ * reference or to the reference of an archived copy (`/archived-page/<handle>`, `archivedPageHref`),
+ * which the model may write as well. Without `dataUrl` both are left as written.
  */
-export function renderMarkdown(text: string, labels: Labels, citations?: Citation[]): string {
+export function renderMarkdown(text: string, labels: Labels, citations?: Citation[], dataUrl = ''): string {
   // Set here rather than during render: the parse below is the only reader, and it runs
   // synchronously on the next line.
   citationIds = new Map((citations ?? []).map((item) => [item.index, item.id]))
   const raw = marked.parse(text || '') as string
-  const preview = previewHook(labels)
+  const thumbnail = previewHook(labels)
+  const preview = (node: Element) => {
+    if (node.nodeName === 'IMG') {
+      const src = screenshotHref(dataUrl, node.getAttribute('src') ?? '')
+      if (src) node.setAttribute('src', src)
+    } else if (node.nodeName === 'A') {
+      const target = node.getAttribute('href') ?? ''
+      const href = screenshotHref(dataUrl, target) ?? archivedPageHref(dataUrl, target)
+      if (href) node.setAttribute('href', href)
+    }
+    thumbnail(node)
+  }
   DOMPurify.addHook('afterSanitizeAttributes', preview)
   try {
     return DOMPurify.sanitize(raw)
@@ -385,6 +404,7 @@ function applyStreamed(
   labels: Labels,
   citations: Citation[] | undefined,
   cites: string,
+  dataUrl: string,
 ) {
   if (
     state.el !== el ||
@@ -408,7 +428,7 @@ function applyStreamed(
     state.cites = cites
   }
   if (prefix.length > state.source.length) {
-    const added = renderMarkdown(prefix.slice(state.source.length), labels, citations)
+    const added = renderMarkdown(prefix.slice(state.source.length), labels, citations, dataUrl)
     const fragment = fragmentOf(added)
     const count = fragment.childNodes.length
     el.insertBefore(fragment, el.childNodes[state.count] ?? null)
@@ -416,7 +436,7 @@ function applyStreamed(
     state.html += added
     state.count += count
   }
-  const html = renderMarkdown(tail, labels, citations)
+  const html = renderMarkdown(tail, labels, citations, dataUrl)
   if (html === state.tail) return
   if (el.childNodes.length > state.count) {
     // One mutation for the whole tail rather than one per node.
@@ -457,6 +477,8 @@ export function Markdown({
   onOpenSource?: (citation: Citation) => void
 }) {
   const container = useRef<HTMLDivElement>(null)
+  /** Where the chat element serves the screenshots the answer shows. */
+  const dataUrl = useTLDataUrl()
   const Button = usePart('Button')
   const CopyButton = usePart('CopyButton')
   /**
@@ -494,15 +516,18 @@ export function Markdown({
   const prefixSource = text.slice(0, boundary)
   const tailSource = text.slice(boundary)
   const plain = streaming === true && tailSource.length > LIVE_MARKDOWN_LIMIT
-  /** What decides the markup besides the text: a marker's number and the id behind it. */
+  /**
+   * What decides the markup besides the text: a marker's number and the id behind it, and where the
+   * screenshots are read from.
+   */
   const citeKey = useMemo(
-    () => (citations ?? []).map((item) => `${item.index}:${item.id}`).join(','),
-    [citations],
+    () => [dataUrl, ...(citations ?? []).map((item) => `${item.index}:${item.id}`)].join(','),
+    [citations, dataUrl],
   )
   /** The finished answer in one piece - see `applyWhole`; `null` for as long as it streams. */
   const wholeHtml = useMemo(
-    () => (streaming === true ? null : renderMarkdown(text, labels, citations)),
-    [streaming, text, labels, citations],
+    () => (streaming === true ? null : renderMarkdown(text, labels, citations, dataUrl)),
+    [streaming, text, labels, citations, dataUrl],
   )
   /**
    * The answer as the container is first given it.
@@ -514,7 +539,7 @@ export function Markdown({
    * empty box is not the answer.
    */
   const initial = useRef<string | null>(null)
-  if (initial.current === null) initial.current = plain ? '' : renderMarkdown(text, labels, citations)
+  if (initial.current === null) initial.current = plain ? '' : renderMarkdown(text, labels, citations, dataUrl)
   /** What the container holds, so a delta extends it instead of rebuilding it. */
   const rendered = useRef<Rendered>({
     el: null,
@@ -544,10 +569,10 @@ export function Markdown({
     // writing the same answer a second time.
     if (rendered.current.el === null) rendered.current.el = el
     if (wholeHtml != null) applyWhole(el, rendered.current, wholeHtml, labels, citeKey)
-    else applyStreamed(el, rendered.current, prefixSource, tailSource, labels, citations, citeKey)
+    else applyStreamed(el, rendered.current, prefixSource, tailSource, labels, citations, citeKey, dataUrl)
     // Before the paint: a place written anew gets its button in the same frame.
     takeSlots(answerSlots(el))
-  }, [citations, citeKey, labels, plain, prefixSource, tailSource, takeSlots, wholeHtml])
+  }, [citations, citeKey, dataUrl, labels, plain, prefixSource, tailSource, takeSlots, wholeHtml])
 
   const find = useCallback(
     (marker: number | null) =>
@@ -845,6 +870,7 @@ export function SourcePopover({
   const passage = citation.passage ?? ''
   const detail = sourceDetail(citation)
   const fields = excerptFields(citation.excerpt ?? '', passage)
+  const archive = archivedPageHref(useTLDataUrl(), citation.archiveUrl)
   return (
     <div className="cite-popover" role="dialog" aria-label={citation.label || citation.id}>
       <div className="cite-popover-head">
@@ -875,17 +901,17 @@ export function SourcePopover({
           <Excerpt excerpt={citation.excerpt} passage={passage} />
         </p>
       ) : null}
-      {canOpen || citation.archiveUrl ? (
+      {canOpen || archive ? (
         <div className="cite-popover-actions">
           {canOpen ? (
             // The label carries its own arrow ("Quelle öffnen →"); nothing is added to it here.
             <Button label={labels.openSource} display="label-only" appearance="link" onClick={onOpen} />
           ) : null}
-          {citation.archiveUrl ? (
+          {archive ? (
             // What the page said when the agent read it - the live page may have changed since.
             <a
               className="cite-popover-archive"
-              href={citation.archiveUrl}
+              href={archive}
               target="_blank"
               rel="noopener noreferrer"
             >

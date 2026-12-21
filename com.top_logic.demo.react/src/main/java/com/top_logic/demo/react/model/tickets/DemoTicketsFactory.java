@@ -132,6 +132,13 @@ public class DemoTicketsFactory extends com.top_logic.element.meta.kbbased.Abstr
 	}
 
 	/**
+	 * Lookup {@link Ticket#LATEST_COMMENT_ATTR} of {@link Ticket}.
+	 */
+	public static com.top_logic.model.TLProperty getLatestCommentTicketAttr() {
+		return (com.top_logic.model.TLProperty) getTicketType().getPart(Ticket.LATEST_COMMENT_ATTR);
+	}
+
+	/**
 	 * Lookup {@link Ticket#NAME_ATTR} of {@link Ticket}.
 	 */
 	public static com.top_logic.model.TLProperty getNameTicketAttr() {

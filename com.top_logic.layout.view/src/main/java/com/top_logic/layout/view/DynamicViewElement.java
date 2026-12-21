@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
@@ -20,12 +23,8 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.Inputs;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ObservedTypes;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -91,8 +90,7 @@ public class DynamicViewElement implements UIElement {
 		@Name(VIEW)
 		@Mandatory
 		@NonNullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getView();
+		PolymorphicConfiguration<? extends InputFunction> getView();
 
 		/**
 		 * Types whose object changes (create / update / delete) trigger a new evaluation of the
@@ -113,7 +111,7 @@ public class DynamicViewElement implements UIElement {
 
 	private final Config _config;
 
-	private final QueryExecutor _view;
+	private final InputFunction _view;
 
 	/**
 	 * Creates a new {@link DynamicViewElement} from configuration.
@@ -121,13 +119,15 @@ public class DynamicViewElement implements UIElement {
 	@CalledByReflection
 	public DynamicViewElement(InstantiationContext context, Config config) {
 		_config = config;
-		_view = InputScript.compile(config, Config.VIEW);
+		_view = context.getInstance(config.getView());
 	}
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
 		List<ViewChannel> inputs = ChannelInputs.resolve(context, _config.getInputs());
-		DynamicViewControl result = new DynamicViewControl(context, inputs, _view, _config.getBindings(),
+		InputValues values = ChannelInputs.values(_config.getInputs(), inputs);
+		DynamicViewControl result = new DynamicViewControl(context, inputs, () -> _view.compute(values),
+			_config.getBindings(),
 			ObservedTypes.resolve(_config.getObservedTypes()), source());
 		result.setCssClass(_config.getCssClass());
 		return result;

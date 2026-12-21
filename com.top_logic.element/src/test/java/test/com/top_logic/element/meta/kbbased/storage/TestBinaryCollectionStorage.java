@@ -246,7 +246,8 @@ public class TestBinaryCollectionStorage extends BasicTestCase {
 
 	private KnowledgeItem rowOf(String fileName) {
 		for (KnowledgeItem row : rows()) {
-			if (fileName.equals(row.getAttributeValue(BinaryCollectionStorage.NAME_ATTRIBUTE_NAME))) {
+			BinaryData data = (BinaryData) row.getAttributeValue(BinaryCollectionStorage.DATA_ATTRIBUTE_NAME);
+			if (fileName.equals(data.getName())) {
 				return row;
 			}
 		}

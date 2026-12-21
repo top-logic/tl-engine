@@ -172,6 +172,21 @@ public class TestObservableTreeModel extends TestCase {
 	}
 
 	/**
+	 * Tests that an object that has a node already when its creation is reported is treated as a
+	 * changed one: it may have changed since the node was built.
+	 */
+	public void testCreationOfADisplayedObjectInvalidatesItsNode() {
+		startTree(Set.of(), this::parentOf);
+		DefaultTreeUINode nodeA = expand(_a);
+
+		_children.put(_a, new ArrayList<>(List.of(_a1)));
+		_scope.report(ModelChangeEvent.ChangeType.CREATED, _a);
+
+		assertSame(nodeA, node(_a));
+		assertEquals("The children are computed again.", List.of(_a1), childObjects(nodeA));
+	}
+
+	/**
 	 * Tests that a created object of an observed type is not placed by a tree that does not say
 	 * what holds an object: no child list is computed to find out where it belongs.
 	 */

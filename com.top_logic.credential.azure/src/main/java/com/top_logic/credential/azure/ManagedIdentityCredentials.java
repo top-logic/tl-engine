@@ -39,6 +39,7 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.format.MillisFormat;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.RequestAuthentication;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
@@ -267,7 +268,7 @@ public class ManagedIdentityCredentials extends AbstractConfiguredInstance<Manag
 	 * </p>
 	 */
 	@Override
-	public String getSecret() {
+	public String getSecret(SecretPhase phase) {
 		return fetchToken().getToken();
 	}
 
@@ -278,7 +279,7 @@ public class ManagedIdentityCredentials extends AbstractConfiguredInstance<Manag
 	 *         {@link #invalidate()} or it has expired.
 	 */
 	@Override
-	public String lookup() {
+	public String lookup(SecretPhase phase) {
 		AccessToken token = _lastToken;
 		if (token == null || token.isExpired()) {
 			return null;

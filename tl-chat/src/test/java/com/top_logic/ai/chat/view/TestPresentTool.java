@@ -35,15 +35,25 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactToolbarControl;
+import com.top_logic.layout.react.control.table.SelectRowArguments;
+import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.layout.view.table.ComputedColumn;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.impl.TransientModelFactory;
+import com.top_logic.model.search.expr.config.operations.TransientModuleFunctions;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
@@ -55,6 +65,8 @@ import com.top_logic.ai.core.tools.present.ChartKind;
 import com.top_logic.ai.core.tools.present.ChartSpec;
 import com.top_logic.ai.core.tools.present.PresentAs;
 import com.top_logic.ai.core.tools.present.Presentation;
+import com.top_logic.ai.core.tools.script.TLScriptExecutor;
+import com.top_logic.table.Row;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
@@ -77,6 +89,28 @@ import com.top_logic.util.model.ModelService;
  * </p>
  */
 public class TestPresentTool extends BasicTestCase {
+
+	/** A children function a model would write: the account a chat belongs to. */
+	private static final String OWNER = "s -> $s.get(`tl.ai.execution:AgentSession#owner`)";
+
+	/** A children function creating two transient accounts below a chat, and nothing below them. */
+	private static final String TRANSIENT_CHILDREN = "s -> ifElse($s.instanceOf(`tl.ai.execution:AgentSession`), "
+		+ "list(1, 2).map(i -> new(`tl.accounts:Person`, transient: true)), list())";
+
+	/**
+	 * A children function creating one restricted transient account below an account that is not
+	 * restricted, and nothing below a restricted one: the rows of a tree of transient objects, two
+	 * levels deep.
+	 */
+	private static final String TRANSIENT_PERSON_CHILDREN = "p -> ifElse($p.get(`tl.accounts:Person#restrictedUser`) == true, list(), "
+		+ "list(1).map(i -> {c = new(`tl.accounts:Person`, transient: true); "
+		+ "$c.set(`tl.accounts:Person#restrictedUser`, true); $c;}))";
+
+	/** The type of the fixture's top-level objects. */
+	private static final String SESSION_TYPE = "tl.ai.execution:AgentSession";
+
+	/** The type of the fixture's children. */
+	private static final String PERSON_TYPE = "tl.accounts:Person";
 
 	/** The channel the fixture's page offers. */
 	private static final String PANE = "paneObject";
@@ -175,7 +209,7 @@ public class TestPresentTool extends BasicTestCase {
 			TypedConfiguration.parse(CharacterContents.newContent(
 				"<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 					+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'"
-					+ " present='" + PANE + "'/>")));
+					+ " present='" + PANE + "' " + ChatCommandDriver.ownInput(view) + "/>")));
 		Tool tool = toolOf(_tool);
 		ToolContext run = context(ModelSecurity.UNCHECKED);
 		try {
@@ -278,7 +312,7 @@ public class TestPresentTool extends BasicTestCase {
 		withWindow();
 		allow();
 
-		String result = _tool.present(null, List.of(tid(first)), null, null, null, PANE, context(new NoReadSecurity()));
+		String result = _tool.present(null, List.of(tid(first)), null, null, null, null, null, PANE, context(new NoReadSecurity()));
 
 		assertSays("Nothing was presented", result);
 		assertSays("not found", result);
@@ -367,7 +401,7 @@ public class TestPresentTool extends BasicTestCase {
 
 		assertSays("the query failed", present("all(`no.such:Type`)"));
 		assertSays("the query returned a number", present(PERSONS + ".size()"));
-		assertSays("either 'query' or 'ids'", _tool.present(PERSONS, List.of(tid(first)), null, null, null, "",
+		assertSays("either 'query' or 'ids'", _tool.present(PERSONS, List.of(tid(first)), null, null, null, null, null, "",
 			context(ModelSecurity.UNCHECKED)));
 		assertEquals(List.of(), _written);
 	}
@@ -378,7 +412,7 @@ public class TestPresentTool extends BasicTestCase {
 		allow();
 
 		assertSays("a FORM shows exactly one object", _tool.present(null, List.of(tid(first), tid(second)),
-			PresentAs.FORM, null, null, "", context(ModelSecurity.UNCHECKED)));
+			PresentAs.FORM, null, null, null, null, "", context(ModelSecurity.UNCHECKED)));
 		assertEquals(List.of(), _written);
 	}
 
@@ -449,7 +483,7 @@ public class TestPresentTool extends BasicTestCase {
 		allow();
 
 		String result = _tool.present("list({\"label\": \"Jan\", \"planned\": 5, \"actual\": 3}, "
-			+ "{\"label\": \"Feb\", \"planned\": 4, \"actual\": 6})", null, PresentAs.TABLE, null,
+			+ "{\"label\": \"Feb\", \"planned\": 4, \"actual\": 6})", null, PresentAs.TABLE, null, null, null,
 			"Plan und Ist", "", context(ModelSecurity.UNCHECKED));
 
 		assertSays("The user now sees a table of 2 labels in 2 series:", result);
@@ -485,13 +519,13 @@ public class TestPresentTool extends BasicTestCase {
 		allow();
 		ToolContext run = context(ModelSecurity.UNCHECKED);
 
-		assertSays("a FORM shows one object", _tool.present("{\"a\": 1}", null, PresentAs.FORM, null, null, "", run));
+		assertSays("a FORM shows one object", _tool.present("{\"a\": 1}", null, PresentAs.FORM, null, null, null, null, "", run));
 		assertSays("'label' and 'value' are functions of one object", _tool.present("{\"a\": 1}", null,
-			PresentAs.CHART, new ChartSpec(ChartKind.BAR, "x -> $x", "x -> 1"), null, "", run));
+			PresentAs.CHART, new ChartSpec(ChartKind.BAR, "x -> $x", "x -> 1"), null, null, null, "", run));
 		assertSays("The value for 'a' is the text 'x', not a number", present("{\"a\": \"x\"}"));
 		assertSays("the query returned a list containing a number", present("list(1, {\"a\": 1})"));
 		assertSays("a TABLE shows a label and numbers per row", _tool.present("{'type': 'scatter', 'data':"
-			+ " {'datasets': list({'data': list({'x': 1, 'y': 2})})}}", null, PresentAs.TABLE, null, null, "", run));
+			+ " {'datasets': list({'data': list({'x': 1, 'y': 2})})}}", null, PresentAs.TABLE, null, null, null, null, "", run));
 		assertEquals(List.of(), _written);
 	}
 
@@ -513,7 +547,7 @@ public class TestPresentTool extends BasicTestCase {
 		try {
 			present("{\"Open\": 3, \"Closed\": 5}");
 			input.set(_channel.get());
-			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, "",
+			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, null, null, "",
 				context(ModelSecurity.UNCHECKED));
 			input.set(_channel.get());
 
@@ -521,6 +555,57 @@ public class TestPresentTool extends BasicTestCase {
 			assertEquals(2, steps.size());
 			assertEquals("chart", steps.get(0).get("kind"));
 			assertEquals("table", steps.get(1).get("kind"));
+
+			// A table offers its export in the header of its step, once it is displayed; a chart has
+			// no commands.
+			assertNull(steps.get(0).get("toolbar"));
+			ReactToolbarControl toolbar = (ReactToolbarControl) steps.get(1).get("toolbar");
+			assertTrue(toolbar.isEmpty());
+			((ReactControl) steps.get(1).get("control")).attach();
+			assertFalse("The export is offered.", toolbar.isEmpty());
+		} finally {
+			pane.dispose();
+		}
+	}
+
+	/**
+	 * Objects of a class of a transient module (see {@link TransientModuleFunctions}), which no name
+	 * resolves in the application model, are shown as a table whose columns are the attributes of
+	 * the class.
+	 */
+	public void testThePaneShowsObjectsOfATransientModule() throws Exception {
+		withWindow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "transientWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		DefaultViewContext view = new DefaultViewContext(react);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPane pane = new PresentationPane(view, input, new ReactControl(react, null, "TLTest"), () -> {
+			// Nothing to tell a browser.
+		});
+		try {
+			TLModule module = TransientModuleFunctions.instantiateModule("<module name=\"tmp.figures\">"
+				+ "<class name=\"Figure\"><attributes>"
+				+ "<property name=\"figureName\" type=\"tl.core:String\"/>"
+				+ "<property name=\"figureNumber\" type=\"tl.core:Double\"/>"
+				+ "</attributes></class></module>");
+			TLClass type = (TLClass) module.getType("Figure");
+			assertFalse(PresentationPane.isApplicationType(type));
+			List<TLObject> rows = new ArrayList<>();
+			for (int n = 1; n <= 3; n++) {
+				TLObject row = TransientModelFactory.createTransientObject(type);
+				row.tUpdateByName("figureName", "Entry " + n);
+				row.tUpdateByName("figureNumber", Double.valueOf(n * 1.5));
+				rows.add(row);
+			}
+			input.set(rows);
+
+			List<Map<String, Object>> steps = pane.state();
+			assertEquals("The table of a transient module's class is built.", 1, steps.size());
+			assertEquals("table", steps.get(0).get("kind"));
+			String table = ((ReactControl) steps.get(0).get("control")).stateAsJSON();
+			assertTrue("No column for the first attribute: " + table, table.contains("figureName"));
+			assertTrue("No column for the second attribute: " + table, table.contains("figureNumber"));
 		} finally {
 			pane.dispose();
 		}
@@ -537,13 +622,13 @@ public class TestPresentTool extends BasicTestCase {
 		String window = "paneControlWindow";
 		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
 		ViewChannel input = new DefaultViewChannel("paneInput");
-		PresentationPaneControl control = new PresentationPaneControl(new DefaultViewContext(react), input);
+		PresentationPaneControl control = new PresentationPaneControl(new DefaultViewContext(react), input, null);
 		try {
 			assertFalse(control.isOpen());
 			present("{\"Open\": 3, \"Closed\": 5}");
 			Object chart = _channel.get();
 			input.set(chart);
-			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, "",
+			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, null, null, "",
 				context(ModelSecurity.UNCHECKED));
 			input.set(_channel.get());
 			assertEquals(2, steps(control).size());
@@ -561,9 +646,373 @@ public class TestPresentTool extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * Transient objects a query creates - the rows of an evaluation that is not stored - are shown by
+	 * the pane as a table, and one of them as a form.
+	 */
+	public void testThePaneShowsTransientObjects() throws Exception {
+		withWindow();
+		allow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "transientWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPaneControl control = new PresentationPaneControl(new DefaultViewContext(react), input, null);
+		String type = "`" + TLModelUtil.qualifiedName(first.tType()) + "`";
+		try {
+			String table = present("list(1, 2).map(n -> new(" + type + ", transient: true))");
+			assertSays("a table of 2 objects", table);
+			Presentation rows = (Presentation) _channel.get();
+			assertTrue(rows.objects().stream().allMatch(TLObject::tTransient));
+			input.set(rows);
+
+			String form = present("new(" + type + ", transient: true)");
+			assertSays("the form of this object", form);
+			Object object = _channel.get();
+			assertTrue(((TLObject) object).tTransient());
+			input.set(object);
+
+			List<?> steps = steps(control);
+			assertEquals(2, steps.size());
+			assertEquals("table", ((Map<?, ?>) steps.get(0)).get("kind"));
+			assertEquals("form", ((Map<?, ?>) steps.get(1)).get("kind"));
+		} finally {
+			control.cleanupTree();
+		}
+	}
+
+	/**
+	 * The title of a table names its export: as a TL-Script string, whatever it contains, and as a
+	 * file name without the characters a file system forbids.
+	 */
+	public void testTheExportIsNamedByTheTitle() {
+		assertEquals("'It\\'s a \\\\ test\\n'", PresentationPane.literal("It's a \\ test\n"));
+		assertEquals("Orders_ 2026_Q1", PresentationPane.fileName("Orders: 2026/Q1"));
+	}
+
 	private static List<?> steps(ReactControl control) throws Exception {
 		Map<?, ?> state = (Map<?, ?>) JSON.fromString(control.stateAsJSON());
 		return (List<?>) state.get(PresentationPaneControl.STEPS);
+	}
+
+	/**
+	 * A tree table shows the named objects as its top level; the rows below each are what the
+	 * children function computes, when the row is opened.
+	 */
+	public void testATreeTableShowsChildren() throws Exception {
+		withWindow();
+		allow();
+
+		String result = tree(PresentAs.TREE_TABLE, OWNER, context(ModelSecurity.UNCHECKED));
+
+		assertSays("a tree table of 1 top-level object", result);
+		Presentation shown = (Presentation) _channel.get();
+		assertEquals(PresentAs.TREE_TABLE, shown.as());
+		assertEquals(List.of(first), shown.objects());
+		assertEquals(OWNER, shown.childrenFunction());
+		assertEquals(List.of(user), shown.children(first));
+	}
+
+	/** A children function without 'as' asks for a tree table. */
+	public void testChildrenAloneAskForATreeTable() throws Exception {
+		withWindow();
+		allow();
+
+		assertSays("a tree table of 1 top-level object", tree(null, OWNER, context(ModelSecurity.UNCHECKED)));
+		assertEquals(PresentAs.TREE_TABLE, ((Presentation) _channel.get()).as());
+	}
+
+	/**
+	 * A tree table without a children function, a children function for something else and a
+	 * children function that fails or computes no objects are refused, and nothing is shown.
+	 */
+	public void testATreeTableIsCheckedBeforeItIsShown() throws Exception {
+		withWindow();
+		allow();
+		ToolContext run = context(ModelSecurity.UNCHECKED);
+
+		assertSays("a TREE_TABLE needs 'children'", tree(PresentAs.TREE_TABLE, null, run));
+		assertSays("'children' is for as=TREE_TABLE only", tree(PresentAs.TABLE, OWNER, run));
+		assertSays("The children function returned a number", tree(PresentAs.TREE_TABLE, "s -> 1", run));
+		assertSays("the children function does not compile", tree(PresentAs.TREE_TABLE, "s -> $s.(", run));
+		assertSays("a TREE_TABLE shows objects and their children", _tool.present("{\"a\": 1}", null,
+			PresentAs.TREE_TABLE, null, OWNER, null, null, "", run));
+		assertEquals(List.of(), _written);
+	}
+
+	/**
+	 * Like the query, the children function may create transient objects: the rows below an object
+	 * are then computed anew whenever the row is opened.
+	 */
+	public void testATreeTableShowsTransientChildren() throws Exception {
+		withWindow();
+		allow();
+
+		assertSays("a tree table of 1 top-level object",
+			tree(PresentAs.TREE_TABLE, TRANSIENT_CHILDREN, context(ModelSecurity.UNCHECKED)));
+
+		Presentation shown = (Presentation) _channel.get();
+		List<TLObject> children = shown.children(first);
+		assertEquals(2, children.size());
+		assertTrue(children.stream().allMatch(TLObject::tTransient));
+		assertEquals("A transient row has no children of its own here.", List.of(), shown.children(children.get(0)));
+		assertFalse("Every opening creates the children anew.", shown.children(first).contains(children.get(0)));
+	}
+
+	/**
+	 * A children function that writes stored data, or acts outside the database, is refused before
+	 * anything is shown.
+	 */
+	public void testATreeTableRefusesChildrenThatChangeData() throws Exception {
+		withWindow();
+		allow();
+		ToolContext run = context(ModelSecurity.UNCHECKED);
+
+		assertSays(TLScriptExecutor.CHANGES_STORED_DATA, tree(PresentAs.TREE_TABLE,
+			"s -> {$s.set(`tl.ai.execution:AgentSession#title`, \"changed\"); list();}", run));
+		assertSays("'log'", tree(PresentAs.TREE_TABLE, "s -> {log(\"from children\"); list();}", run));
+		assertEquals(List.of(), _written);
+		assertEquals("First", first.tValueByName("title"));
+	}
+
+	/**
+	 * The types the agent names for the levels of a tree table reach the page, whose column selection
+	 * offers their attributes; a name that is no class, and types for anything but a tree table, are
+	 * refused.
+	 */
+	public void testATreeTableNamesTheTypesOfItsLevels() throws Exception {
+		withWindow();
+		allow();
+		ToolContext run = context(ModelSecurity.UNCHECKED);
+
+		assertSays("a tree table of 1 top-level object",
+			treeOf(PresentAs.TREE_TABLE, List.of(SESSION_TYPE, PERSON_TYPE, SESSION_TYPE), run));
+		Presentation shown = (Presentation) _channel.get();
+		assertEquals(List.of(first.tType(), user.tType()), shown.types());
+
+		_written.clear();
+		assertSays("there is no type 'my.module:Nothing'", treeOf(PresentAs.TREE_TABLE, List.of("my.module:Nothing"), run));
+		assertSays("'tl.core:String' in 'types' is no class", treeOf(PresentAs.TREE_TABLE, List.of("tl.core:String"), run));
+		assertSays("'types' is for as=TREE_TABLE only", _tool.present(null, List.of(tid(first)), PresentAs.TABLE, null,
+			null, List.of(SESSION_TYPE), null, "", run));
+		assertEquals(List.of(), _written);
+	}
+
+	/** A child the user may not discover is no row of the tree table. */
+	public void testChildrenAreReducedToWhatTheUserMayDiscover() throws Exception {
+		withWindow();
+		allow();
+
+		assertSays("a tree table of 1 top-level object",
+			tree(PresentAs.TREE_TABLE, OWNER, context(new NoPersonSecurity())));
+
+		assertEquals(List.of(), ((Presentation) _channel.get()).children(first));
+	}
+
+	/** The pane shows a tree table, its rows computed by the presentation. */
+	public void testThePaneShowsATreeTable() throws Exception {
+		withWindow();
+		allow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "paneTreeWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPane pane = new PresentationPane(new DefaultViewContext(react), input,
+			new ReactControl(react, null, "TLTest"), () -> {
+				// Nothing to tell a browser.
+			});
+		try {
+			tree(PresentAs.TREE_TABLE, OWNER, context(ModelSecurity.UNCHECKED));
+			Presentation presented = (Presentation) _channel.get();
+			input.set(presented);
+
+			List<Map<String, Object>> steps = pane.state();
+			assertEquals(1, steps.size());
+			assertEquals("tree_table", steps.get(0).get("kind"));
+			assertNotNull("A tree table is exported as well.", steps.get(0).get("toolbar"));
+
+			// With the types of its levels named, the tree table offers their attributes.
+			treeOf(PresentAs.TREE_TABLE, List.of(SESSION_TYPE, PERSON_TYPE), context(ModelSecurity.UNCHECKED));
+			input.set(_channel.get());
+			assertEquals("tree_table", pane.state().get(pane.state().size() - 1).get("kind"));
+			assertEquals(2, pane.state().size());
+
+			PaneTreeChildren children = new PaneTreeChildren();
+			InputValues inputs = InputValues.of(List.of(PaneTreeChildren.PRESENTATION), new Object[] { presented });
+			assertEquals(List.of(first), children.apply(inputs, presented));
+			assertEquals(List.of(user), children.apply(inputs, first));
+			assertEquals("A row that is no chat has no children.", List.of(), children.apply(inputs, user));
+
+			// The levels differ in type - a chat, its owner -, so the column carrying the tree shows
+			// what the application calls each row, whatever its type.
+			List<?> columns = PresentationPane.treeColumns(null, List.of(first, user)).getColumns();
+			assertEquals(1, columns.size());
+			assertEquals("label", ((ComputedColumn.Config) columns.get(0)).getName());
+		} finally {
+			pane.dispose();
+		}
+	}
+
+	/**
+	 * A click on any row of a tree table in the pane opens the row's object in a form, as in a flat
+	 * table: a top-level row as well as a row below it.
+	 */
+	public void testAClickOnATreeTableRowOpensItsObject() throws Exception {
+		withWindow();
+		allow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "paneTreeClickWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPane pane = new PresentationPane(new DefaultViewContext(react), input,
+			new ReactControl(react, null, "TLTest"), () -> {
+				// Nothing to tell a browser.
+			});
+		try {
+			tree(PresentAs.TREE_TABLE, OWNER, context(ModelSecurity.UNCHECKED));
+			Presentation presented = (Presentation) _channel.get();
+
+			input.set(presented);
+			click(treeTable(pane), first);
+			assertEquals("A top-level row opens its object.", first, input.get());
+			assertEquals("form", topKind(pane));
+
+			input.set(presented);
+			click(treeTable(pane), user);
+			assertEquals("A row below another one opens its object.", user, input.get());
+			assertEquals("form", topKind(pane));
+		} finally {
+			pane.dispose();
+		}
+	}
+
+	/**
+	 * A click on a row of a tree table of transient objects opens the row's object in a form, as in
+	 * a flat table: a top-level row as well as a row below it.
+	 */
+	public void testAClickOnATransientTreeTableRowOpensItsObject() throws Exception {
+		withWindow();
+		allow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "paneTransientTreeClickWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPane pane = new PresentationPane(new DefaultViewContext(react), input,
+			new ReactControl(react, null, "TLTest"), () -> {
+				// Nothing to tell a browser.
+			});
+		try {
+			String query = "list(1, 2).map(i -> new(`tl.accounts:Person`, transient: true))";
+			assertSays("a tree table of 2 top-level objects", _tool.present(query, null, PresentAs.TREE_TABLE, null,
+				TRANSIENT_PERSON_CHILDREN, null, null, "", context(ModelSecurity.UNCHECKED)));
+			Presentation presented = (Presentation) _channel.get();
+			TLObject top = presented.objects().get(0);
+
+			input.set(presented);
+			click(treeTable(pane), top);
+			assertSame("A transient top-level row opens its object.", top, input.get());
+			assertEquals("form", topKind(pane));
+
+			input.set(presented);
+			TableViewControl<?> table = treeTable(pane);
+			Object child = rowObjects(table).stream().filter(o -> !presented.objects().contains(o)).findFirst()
+				.orElseThrow(() -> new AssertionError("No row below a top-level row: " + rowObjects(table)));
+			click(table, child);
+			assertSame("A transient row below another one opens its object.", child, input.get());
+			assertEquals("form", topKind(pane));
+		} finally {
+			pane.dispose();
+		}
+	}
+
+	/**
+	 * The tree table of the top step of the given pane, displayed: attached, as in a browser window
+	 * showing the pane.
+	 */
+	private static TableViewControl<?> treeTable(PresentationPane pane) {
+		List<Map<String, Object>> steps = pane.state();
+		Map<String, Object> top = steps.get(steps.size() - 1);
+		assertEquals("tree_table", top.get("kind"));
+		Object control = top.get("control");
+		assertTrue("Not a table: " + control, control instanceof TableViewControl);
+		TableViewControl<?> table = (TableViewControl<?>) control;
+		if (!table.isAttached()) {
+			table.attach();
+		}
+		return table;
+	}
+
+	/** The kind of the top step of the given pane. */
+	private static Object topKind(PresentationPane pane) {
+		List<Map<String, Object>> steps = pane.state();
+		return steps.get(steps.size() - 1).get("kind");
+	}
+
+	/** Clicks the displayed row of the given object, as the browser does. */
+	private static void click(TableViewControl<?> table, Object object) {
+		int index = rowObjects(table).indexOf(object);
+		assertTrue("No row displayed for " + object + " among " + rowObjects(table), index >= 0);
+		table.executeCommand(TableViewControl.CMD_SELECT, Map.of(SelectRowArguments.ROW_ID, table.rowIdAt(index)));
+	}
+
+	/** The objects of the displayed rows of the given table, in display order. */
+	private static List<Object> rowObjects(TableViewControl<?> table) {
+		List<Object> result = new ArrayList<>();
+		for (Row<?> row : table.getView().rows(0, table.getView().rowCount())) {
+			result.add(row.key());
+		}
+		return result;
+	}
+
+	/**
+	 * The pane shows a tree table whose levels are classes of a transient module, which no name
+	 * resolves in the application model: the agent names them in 'types', and the rows below an
+	 * object follow a reference between them.
+	 */
+	public void testThePaneShowsATreeTableOfATransientModule() throws Exception {
+		withWindow();
+		allow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "paneTransientTreeWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPane pane = new PresentationPane(new DefaultViewContext(react), input,
+			new ReactControl(react, null, "TLTest"), () -> {
+				// Nothing to tell a browser.
+			});
+		try {
+			String query = "{m = modelInstantiateModule('<module name=\"tmp.report\">"
+				+ "<class name=\"Month\"><attributes><property name=\"monthName\" type=\"tl.core:String\"/>"
+				+ "<reference name=\"entries\" type=\"Entry\" multiple=\"true\" ordered=\"true\"/>"
+				+ "</attributes></class>"
+				+ "<class name=\"Entry\"><attributes><property name=\"entryAmount\" type=\"tl.core:Double\"/>"
+				+ "</attributes></class></module>'); "
+				+ "t = $m.get(`tl.model:TLModule#types`).indexBy(x -> $x.get(`tl.model:TLType#name`)); "
+				+ "list('2026-06', '2026-07').map(n -> {o = new($t['Month'], transient: true); "
+				+ "$o.set($t['Month'].attribute('monthName'), $n); "
+				+ "$o.set($t['Month'].attribute('entries'), list(1, 2).map(i -> {"
+				+ "e = new($t['Entry'], transient: true); $e.set($t['Entry'].attribute('entryAmount'), $i * 1.5); $e;}));"
+				+ " $o;})}";
+			assertSays("a tree table of 2 top-level objects", _tool.present(query, null, PresentAs.TREE_TABLE, null,
+				"o -> $o.get($o.type().attribute('entries'))", List.of("tmp.report:Month", "tmp.report:Entry"), null,
+				"", context(ModelSecurity.UNCHECKED)));
+			Presentation presented = (Presentation) _channel.get();
+			assertFalse(presented.types().stream().anyMatch(PresentationPane::isApplicationType));
+			input.set(presented);
+
+			List<Map<String, Object>> steps = pane.state();
+			assertEquals(1, steps.size());
+			assertEquals("tree_table", steps.get(0).get("kind"));
+			assertNotNull(((ReactControl) steps.get(0).get("control")).stateAsJSON());
+
+			PaneTreeChildren children = new PaneTreeChildren();
+			InputValues inputs = InputValues.of(List.of(PaneTreeChildren.PRESENTATION), new Object[] { presented });
+			List<?> entries = (List<?>) children.apply(inputs, presented.objects().get(0));
+			assertEquals(2, entries.size());
+			assertEquals("Entry", ((TLObject) entries.get(0)).tType().getName());
+		} finally {
+			pane.dispose();
+		}
 	}
 
 	/** The same object named twice is one object: the page shows what the model meant. */
@@ -589,16 +1038,24 @@ public class TestPresentTool extends BasicTestCase {
 	}
 
 	private String present(List<String> ids, String channel) {
-		return _tool.present(null, ids, null, null, null, channel, context(ModelSecurity.UNCHECKED));
+		return _tool.present(null, ids, null, null, null, null, null, channel, context(ModelSecurity.UNCHECKED));
 	}
 
 	private String present(String query) {
-		return _tool.present(query, null, null, null, null, "", context(ModelSecurity.UNCHECKED));
+		return _tool.present(query, null, null, null, null, null, null, "", context(ModelSecurity.UNCHECKED));
 	}
 
 	private String chart(ChartSpec spec) {
-		return _tool.present(null, List.of(tid(first), tid(second)), PresentAs.CHART, spec, null, "",
+		return _tool.present(null, List.of(tid(first), tid(second)), PresentAs.CHART, spec, null, null, null, "",
 			context(ModelSecurity.UNCHECKED));
+	}
+
+	private String treeOf(PresentAs as, List<String> types, ToolContext run) {
+		return _tool.present(null, List.of(tid(first)), as, null, OWNER, types, null, "", run);
+	}
+
+	private String tree(PresentAs as, String children, ToolContext run) {
+		return _tool.present(null, List.of(tid(first)), as, null, children, null, null, "", run);
 	}
 
 	private static ToolContext context(ModelSecurity security) {
@@ -657,6 +1114,11 @@ public class TestPresentTool extends BasicTestCase {
 	static class NoReadSecurity implements ModelSecurity {
 
 		@Override
+		public boolean canDiscover(TLObject obj) {
+			return canRead(obj);
+		}
+
+		@Override
 		public boolean canRead(TLObject obj) {
 			return false;
 		}
@@ -712,6 +1174,15 @@ public class TestPresentTool extends BasicTestCase {
 		}
 	}
 
+	/** Rights that discover everything but accounts. */
+	static class NoPersonSecurity extends NoReadSecurity {
+
+		@Override
+		public boolean canDiscover(TLObject obj) {
+			return !(obj instanceof Person);
+		}
+	}
+
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(
@@ -720,6 +1191,7 @@ public class TestPresentTool extends BasicTestCase {
 				AgentExecutionStore.Module.INSTANCE,
 				ChatWindowService.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
+				CommandCliqueService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE));
 	}

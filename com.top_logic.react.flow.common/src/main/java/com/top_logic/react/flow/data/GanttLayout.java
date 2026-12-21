@@ -100,6 +100,9 @@ public interface GanttLayout extends com.top_logic.react.flow.data.Layout, com.t
 	/** @see #getPanTarget() */
 	String PAN_TARGET__PROP = "panTarget";
 
+	/** @see #getWheelHandler() */
+	String WHEEL_HANDLER__PROP = "wheelHandler";
+
 	/** @see #getRowLayout() */
 	String ROW_LAYOUT__PROP = "rowLayout";
 
@@ -438,6 +441,21 @@ public interface GanttLayout extends com.top_logic.react.flow.data.Layout, com.t
 	 * @see #getPanTarget()
 	 */
 	com.top_logic.react.flow.data.GanttLayout setPanTarget(com.top_logic.react.flow.data.GanttPanTarget value);
+
+	/**
+	 * Internal field to store the mouse wheel handler registration (client-side only).
+	 */
+	com.top_logic.react.flow.svg.event.Registration getWheelHandler();
+
+	/**
+	 * @see #getWheelHandler()
+	 */
+	com.top_logic.react.flow.data.GanttLayout setWheelHandler(com.top_logic.react.flow.svg.event.Registration value);
+
+	/**
+	 * Checks, whether {@link #getWheelHandler()} has a value.
+	 */
+	boolean hasWheelHandler();
 
 	/**
 	 * The rows in display order with their geometry, as placed by the last layout pass.

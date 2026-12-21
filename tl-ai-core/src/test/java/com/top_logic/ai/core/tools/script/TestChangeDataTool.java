@@ -40,11 +40,16 @@ import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.tools.DiscoverScenario;
 import com.top_logic.ai.core.security.ToolChangeSet;
+import com.top_logic.ai.core.tools.I18NConstants;
+import com.top_logic.ai.core.tools.ToolCatalog;
+import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.ai.core.tools.refusal.messages.ApplicationRefusal;
 import com.top_logic.ai.core.tools.refusal.messages.Reason;
 import com.top_logic.util.TLContextManager;
@@ -266,6 +271,25 @@ public class TestChangeDataTool extends BasicTestCase {
 		assertNull(memory.tValue(memory.tType().getPart("session")));
 	}
 
+	/**
+	 * (k) The report names a changed object the run may discover but not read by its identity, with
+	 * the attribute it may read, and a changed object it may not discover without any sign of it.
+	 */
+	public void testTheReportNamesADiscoverableObjectAndHidesAnUndiscoverableOne() {
+		DiscoverScenario s = new DiscoverScenario();
+		String note = DiscoverScenario.attribute(DiscoverScenario.PART, DiscoverScenario.NOTE);
+
+		ToolResult result = _tool.changeData("{ d = " + resolve(s._discovered) + ".set(" + note
+			+ ", 'changed'); h = " + resolve(s._hidden) + ".set(" + note + ", 'changed') }", true, s.context());
+
+		assertContains("changed 2 objects", result.text());
+		assertContains(ReadFilter.identityJson(s._discovered) + ": " + DiscoverScenario.NOTE + " \""
+			+ DiscoverScenario.VISIBLE_NOTE + "\" -> \"changed\"", result.text());
+		assertContains("changed an object your account may not see", result.text());
+		assertFalse(result.text(), result.text().contains(ReadFilter.idOf(s._hidden)));
+		assertFalse(result.text(), result.text().contains(DiscoverScenario.SECRET));
+	}
+
 	/** A violated constraint is named by the dry run, before anybody is asked to approve the change. */
 	public void testTheDryRunNamesABrokenRule() {
 		Agent agent = agent("before");
@@ -362,6 +386,34 @@ public class TestChangeDataTool extends BasicTestCase {
 		assertEquals(ToolMode.READ, tool.mode(Map.of("script", "x", "dryRun", true)));
 		assertEquals(ToolMode.DATA_WRITE, tool.mode(Map.of("script", "x")));
 		assertNotNull(tool.refusal(Map.of("script", "all(`tl.ai.core:Agent`)"), context()));
+	}
+
+	/**
+	 * The approval card of a script shows the script: the tool's commit message is the same for
+	 * every script and would hide what runs behind a closed details section.
+	 */
+	public void testTheApprovalCardShowsTheScriptNotTheFixedMessage() {
+		Tool tool = AnnotatedTools.from(_tool).get(0);
+		ToolCall call = new ToolCall("call-1", "changeData",
+			"{\"script\":\"all(`tl.ai.core:Agent`).foreach(a -> $a.delete())\"}");
+
+		assertEquals(I18NConstants.DATA_CHANGED_BY_SCRIPT, ToolCatalog.commitMessage(tool, call, context()));
+		assertNull(ToolCatalog.approvalSummary(tool, call, context()));
+	}
+
+	/**
+	 * Only a message that carries values of the call stands in for its arguments: the text a
+	 * commit-message script computed does, the configured label of a script tool does not.
+	 */
+	public void testOnlyAMessageWithValuesOfTheCallIsASummary() {
+		ToolCall call = new ToolCall("call-1", "setPrice", "{\"price\":450}");
+		Tool computed = ToolStubs.builder("setPrice").mode(ToolMode.DATA_WRITE)
+			.commitMessage(ResKey.text("Price set to 450")).build();
+		Tool labelled = ToolStubs.builder("setPrice").mode(ToolMode.DATA_WRITE)
+			.commitMessage(ResKey.builder().add(Locale.ENGLISH, "Set price").build()).build();
+
+		assertEquals("Price set to 450", ToolCatalog.approvalSummary(computed, call, context()));
+		assertNull(ToolCatalog.approvalSummary(labelled, call, context()));
 	}
 
 	private static <T> T inTurn(Supplier<T> call) {

@@ -34,8 +34,6 @@ import com.top_logic.layout.react.window.WindowOptions;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.ViewRefFormat;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
@@ -209,8 +207,7 @@ public class OpenViewWindowAction extends ArgumentsViewAction {
 		 */
 		@Name(VALUE)
 		@Mandatory
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getValue();
+		PolymorphicConfiguration<? extends ActionFunction> getValue();
 	}
 
 	private final String _viewPath;
@@ -240,10 +237,9 @@ public class OpenViewWindowAction extends ArgumentsViewAction {
 		_height = config.getHeight();
 		_resizable = config.getResizable();
 		_singletonKey = config.getSingletonKey();
-		ActionScope scope = ActionScope.of(context);
 		for (ChannelValue value : config.getChannelValues()) {
 			_channels.add(value.getChannel());
-			_values.add(ActionScript.compile(value.getValue(), scope, List.of()));
+			_values.add(ActionScript.of(context.getInstance(value.getValue()), List.of()));
 		}
 	}
 

@@ -20,7 +20,7 @@ import com.top_logic.ai.tool.api.registry.ToolRegistryService.ToolFactoryConfig;
 import com.top_logic.basic.util.I18NBundleSPI;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.ai.core.security.AiToolAccessService;
-import com.top_logic.ai.classic.security.layout.AdminToolDescriptions;
+import com.top_logic.ai.core.security.report.AdminToolDescriptions;
 import com.top_logic.ai.core.tools.registry.ScriptToolFactory;
 
 /**
@@ -74,7 +74,7 @@ public class SecDemoToolDescriptionTest extends SecDemoPersonaTest {
 
 		assertEquals("Undescribed tools. Add one sentence per language to"
 			+ " WEB-INF/conf/resources/<module>.app-messages_*.properties of the module that registers"
-			+ " the tool (tl-ai-classic for the tools of tl-ai-core)"
+			+ " the tool"
 			+ " under the key '" + AdminToolDescriptions.PREFIX + ".{factory}.{tool}':\n  "
 			+ missing, Map.of(), missing);
 	}

@@ -46,6 +46,12 @@ test('Füllen: tl-fill im Paket, die Hülle eines füllenden Kindes füllt mit; 
     assert.doesNotMatch(readComponent(k, f), /tlFill/, `${f} nennt tlFill noch`);
 });
 
+test('Füllen: ein füllendes Diagramm behält seine Mindesthöhe und fällt ohne Höhe des Behälters nicht zusammen', () => {
+  const chart = readGenerated('chart', 'chart.css');
+  assert.match(decl(chart, '.tl-chart'), /min-height:\s*var\(--tl-size-12\)/);
+  assert.match(decl(chart, '.tl-chart.tl-fill'), /min-height:\s*var\(--tl-size-12\)/);
+});
+
 // K1: Viewport und Mount bleiben Seitenrahmen der Engine (tlReactBase.css), nicht im Paket.
 test('base.css: kein Seitenrahmen der Engine (Viewport, Mount)', () => {
   const base = ohneKommentar(dist('base.css'));

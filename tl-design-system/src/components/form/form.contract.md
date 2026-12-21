@@ -32,6 +32,7 @@ Vom Server über `useTLState()`, aus `ReactFormFieldChromeControl`, `ReactFormGr
 | `field` | Kinddeskriptor | Das Eingabe-Control. |
 | `resetLabel` | string, optional | Das Feld hält einen eingegebenen Wert, der einen geerbten verdeckt: ein Knopf (`tl-button tl-button--ghost tl-button--sm tl-button--icon tl-form-field__reset`, Glyphe `fa-solid fa-rotate-left`, Name `resetLabel`) am Ende von `tl-form-field__input` (dann `tl-form-field__input--resettable`) entfernt ihn. Für jede Art Eingabe, auch eine ohne leeren Zustand. Im Lesemodus kein Knopf. |
 | `compact` | boolean | Kompakt: das Feld nimmt neben und unter der Eingabe keinen Platz (`tl-form-field--compact`, etwa in einer Tabellenzelle). Keine sichtbare Beschriftung wie bei `hidden`, kein Stern, kein Geändert-Punkt, keine Hilfe. Fehler oder Warnungen stehen nicht als Zeilen unter der Eingabe, sondern als Marke `tl-form-field__marker` auf der oberen Ecke am Ende (siehe unten). Der Zurücksetzknopf bleibt. |
+| `discardInput` | boolean, optional | Das Feld zeigt eine abgelehnte Eingabe, die Escape verwirft: Die Taste sendet `discardInput`, das Feld zeigt wieder seinen Wert, ohne Fehler, und behält den Fokus. Eine offene Liste oder ein offenes Popover des Feldes nimmt Escape zuerst. Ohne abgelehnte Eingabe bleibt Escape dem, was das Feld umgibt. |
 
 Die Marke eines kompakten Felds ist ein Knopf (`tl-button tl-button--ghost tl-button--sm tl-button--icon
 tl-form-field__marker`, Glyphe `errorIcon` oder `warningIcon`, Name „Fehler anzeigen“ / „Warnungen anzeigen“,

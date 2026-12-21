@@ -5,7 +5,6 @@
  */
 package com.top_logic.model.search.providers;
 
-import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
@@ -13,6 +12,7 @@ import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.CommandGroupReference;
+import com.top_logic.tool.boundsec.OperationSecurityConfig;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
 /**
@@ -26,12 +26,7 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * @see DropSecurity
  */
 @Abstract
-public interface DropSecurityConfig extends ConfigurationItem {
-
-	/**
-	 * Name of {@link #getGroup()}.
-	 */
-	String GROUP = "group";
+public interface DropSecurityConfig extends OperationSecurityConfig {
 
 	/**
 	 * Name of {@link #getTarget()}.
@@ -47,7 +42,7 @@ public interface DropSecurityConfig extends ConfigurationItem {
 	 * object} of the drop that grants this command group.
 	 * </p>
 	 */
-	@Name(GROUP)
+	@Override
 	@FormattedDefault(SimpleBoundCommandGroup.WRITE_NAME)
 	CommandGroupReference getGroup();
 

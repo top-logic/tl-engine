@@ -13,13 +13,10 @@ import java.util.Set;
 import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationListener;
-import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.config.copy.ConfigCopier;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.configedit.ConfigPendingEntries.PendingEntry;
 import com.top_logic.layout.form.model.AbstractFieldModel;
@@ -748,7 +745,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 
 		ReactDropdownSelectControl typeSelect = new ReactDropdownSelectControl(_context,
 			new FixedOptionsFieldModel(typeModel, keys), labelProvider,
-			LabelComparator.newCachingInstance(labelProvider), false);
+			PolymorphicOptions.keyOrder(options, _choices.mapping(), labelProvider), false);
 		ReactFormFieldChromeControl result = new ReactFormFieldChromeControl(_context,
 			Resources.getInstance().getString(I18NConstants.TYPE_SELECTOR), false, false, null, null,
 			inHeader ? LabelPosition.HIDDEN : null, false, true, typeSelect);
@@ -772,8 +769,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 			return;
 		}
 		ConfigurationItem replacement = (ConfigurationItem) _choices.mapping().toSelection(selected);
-		ConfigCopier.copyContent(new DefaultInstantiationContext(ConfigListEditorControl.class),
-			oldItem, replacement, true);
+		PolymorphicOptions.carryOver(oldItem, replacement);
 
 		if (pending != null) {
 			_pending.replaceEntry(pending, replacement);

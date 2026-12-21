@@ -10,14 +10,14 @@
   <artifactId>ext-org-chartjs</artifactId>
   
 	<name>${project.artifactId}</name>
-	<description>chartjs version 3.9.1 - simple yet flexible JavaScript charting for designers &amp; developers</description>
+	<description>chartjs version 4.6.3 - simple yet flexible JavaScript charting for designers &amp; developers</description>
   <url>https://www.chartjs.org/</url>
   
   <licenses>
   	<license>
-  		<name>MIT (MIT License)</name>
-  		<url>https://raw.githubusercontent.com/chartjs/Chart.js/v3.9.1/LICENSE.md</url>
-  		<comments>https://raw.githubusercontent.com/chartjs/Chart.js/v3.9.1/README.md</comments>
+  		<name>MIT</name>
+  		<url>https://raw.githubusercontent.com/chartjs/Chart.js/v4.6.3/LICENSE.md</url>
+  		<comments>https://raw.githubusercontent.com/chartjs/Chart.js/v4.6.3/README.md</comments>
   	</license>
   </licenses>
   
@@ -28,33 +28,9 @@
     </dependency>
 
 	<dependency>
-	    <groupId>org.webjars</groupId>
-	    <artifactId>chartjs</artifactId>
+	    <groupId>org.webjars.npm</groupId>
+	    <artifactId>chart.js</artifactId>
 	    <version>4.6.3</version>
 	</dependency>
   </dependencies>
-  
-  <build>
-  	<plugins>
-			<plugin>
-				<groupId>org.codehaus.mojo</groupId>
-				<artifactId>versions-maven-plugin</artifactId>
-				
-				<executions>
-					<execution>
-						<goals>
-							<goal>use-latest-releases</goal>
-						</goals>
-					</execution>
-				</executions>
-				
-				<configuration>
-					<excludes>
-						<exclude>org.webjars:chartjs:*:*:26962ce-1</exclude>
-						<exclude>org.webjars:chartjs:*:*:26962ce</exclude>
-					</excludes>
-				</configuration>
-			</plugin>
-  	</plugins>
-  </build>
 </project>

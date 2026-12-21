@@ -6,6 +6,7 @@
 package com.top_logic.element.model.copy;
 
 import java.util.Map;
+import java.util.function.Function;
 
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
@@ -68,6 +69,30 @@ public abstract class CopyOperation {
 	 * given).
 	 */
 	public abstract CopyOperation setTransient(Boolean transientCopy);
+
+	/**
+	 * Sets the function deciding the object the values of an original are read from.
+	 *
+	 * <p>
+	 * By default, the values of an original are read from the original itself. An original may be
+	 * edited in a buffer holding values that are not stored yet, while the objects referring to it,
+	 * its container for instance, still hold the original: given a function returning that buffer,
+	 * the copy receives the edited values. Whether a value may be read (see
+	 * {@link #withSecurity(Boolean)}) is decided on the object it is read from.
+	 * </p>
+	 *
+	 * <p>
+	 * The function decides where the values come from, not what is copied: the copy stands for the
+	 * original, in the {@link #getCorrespondence() correspondence} and wherever the copied values
+	 * refer to the original.
+	 * </p>
+	 *
+	 * @param valueSource
+	 *        The function returning the object to read the values of the given original from, the
+	 *        original itself where there is no other; {@code null} to read the values from the
+	 *        originals.
+	 */
+	public abstract CopyOperation setValueSource(Function<? super TLObject, ? extends TLObject> valueSource);
 
 	/**
 	 * Whether model security must be considered during the copy operation.

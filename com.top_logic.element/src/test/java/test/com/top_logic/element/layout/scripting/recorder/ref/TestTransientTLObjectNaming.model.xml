@@ -13,6 +13,11 @@
 				<reference name="persistentRef"
 					type="tl.model:TLClass"
 				/>
+				<reference name="multiplePersistentRef"
+					multiple="true"
+					ordered="false"
+					type="tl.model:TLClass"
+				/>
 				<reference name="transientRef"
 					type="B"
 				/>
@@ -30,6 +35,15 @@
 					type="tl.core:String"
 				/>
 				<reference name="a"
+					type="A"
+				/>
+				<reference name="persistentRef"
+					type="tl.model:TLClass"
+				/>
+				<reference name="users"
+					inverse-reference="transientRef"
+					kind="backwards"
+					multiple="true"
 					type="A"
 				/>
 			</attributes>

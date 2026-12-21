@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objectlist
+	xmlns="http://www.top-logic.com/ns/meta/5.8"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<metaobjects>
+
+		<!--
+			The A2A contexts this application serves (tl.ai.a2a:ServedContext). A context is looked up
+			by its identifier, so the identifier gets a column; the references to the session and the
+			subject use generic storage.
+		-->
+		<metaobject
+			object_type="MOKnowledgeObject"
+			object_name="A2AServedContext"
+			super_class="TLObject"
+		>
+			<attributes>
+				<mo_attribute att_name="contextId" att_type="String" db_size="255" mandatory="true" binary="true" />
+				<mo_attribute att_name="agent" att_type="String" db_size="255" mandatory="false" />
+				<mo_attribute att_name="caller" att_type="String" db_size="255" mandatory="false" />
+				<mo_attribute att_name="peer" att_type="String" db_size="255" mandatory="false" />
+			</attributes>
+		</metaobject>
+
+		<!--
+			The tasks of the served A2A contexts (tl.ai.a2a:ServedTask). GetTask looks a task up by its
+			identifier, so the identifier gets a column; the task object is a large text.
+		-->
+		<metaobject
+			object_type="MOKnowledgeObject"
+			object_name="A2AServedTask"
+			super_class="TLObject"
+		>
+			<attributes>
+				<mo_attribute att_name="taskId" att_type="String" db_size="255" mandatory="true" binary="true" />
+				<mo_attribute att_name="owner" att_type="String" db_size="255" mandatory="false" />
+				<mo_attribute att_name="task" att_type="String" db_size="1000000" db_type="clob" mandatory="false" />
+			</attributes>
+		</metaobject>
+
+	</metaobjects>
+
+</objectlist>

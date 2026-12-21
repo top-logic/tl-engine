@@ -5,29 +5,26 @@
  */
 package com.top_logic.ai.chat.layout;
 
-import java.time.Instant;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.top_logic.ai.chat.api.messages.MessageFeedbackDto;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.ConversationLogReplay;
+import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.task.TaskStore;
 
 /**
  * What one chat holds in the memory of one window: its messages, the model's memory and the log
- * of its turns, the agent's plan and tool catalog, and the settings its metadata stores.
+ * of its turns, the agent's plan and tool catalog, and its settings.
  *
  * <p>
  * Everything here belongs to the chat, not to the window that shows it. A run captures the state of
@@ -63,9 +60,6 @@ public class ChatState {
 	private final Set<String> _approvedTools = ConcurrentHashMap.newKeySet();
 
 	private final Set<String> _loadedSkills = Collections.synchronizedSet(new LinkedHashSet<>());
-
-	/** Answer ratings, keyed by the zero-based index of the turn they belong to. */
-	private final Map<Integer, MessageFeedbackDto> _feedback = new ConcurrentHashMap<>();
 
 	private volatile String _effort;
 
@@ -114,6 +108,37 @@ public class ChatState {
 		return _log;
 	}
 
+	/**
+	 * Removes the turn with the given index and everything after it, from the {@link #log() log} and
+	 * from what the model remembers.
+	 *
+	 * <p>
+	 * The skills loaded in a removed turn are no longer loaded: the model has lost their instructions
+	 * with the turn, and a skill counted as loaded would not hand them out again. The
+	 * {@link #toolRegistry() tool catalog} keeps the same account, so the next run builds it anew from
+	 * the skills that stay.
+	 * </p>
+	 *
+	 * @param fromTurn
+	 *        Zero-based index of the first turn to remove.
+	 * @return How many turns were removed.
+	 */
+	public int removeTurnsFrom(int fromTurn) {
+		int removed = _log.removeFrom(fromTurn);
+		if (_memory != null) {
+			ConversationLogReplay.rebuildMemory(_log, _memory);
+		}
+		List<Turn> remaining = _log.turns();
+		AgentEvent.ContextComposition composition =
+			remaining.isEmpty() ? null : remaining.get(remaining.size() - 1).contextComposition();
+		List<String> stillLoaded = composition == null ? List.of() : composition.loadedSkills();
+		synchronized (_loadedSkills) {
+			_loadedSkills.retainAll(stillLoaded);
+		}
+		_toolRegistry = null;
+		return removed;
+	}
+
 	/** The agent's plan in this chat. */
 	public TaskStore taskStore() {
 		return _taskStore;
@@ -153,7 +178,7 @@ public class ChatState {
 		return Set.copyOf(_approvedTools);
 	}
 
-	/** Replaces the tools approved in this chat, e.g. with what its metadata stores. */
+	/** Replaces the tools approved in this chat, e.g. with what the chat stores. */
 	public void loadApprovedTools(Set<String> tools) {
 		_approvedTools.clear();
 		_approvedTools.addAll(tools);
@@ -187,56 +212,6 @@ public class ChatState {
 		}
 	}
 
-	/**
-	 * Records, changes or withdraws the rating of one answer.
-	 *
-	 * @param turnIndex
-	 *        Zero-based index of the turn whose answer was rated.
-	 * @param rating
-	 *        {@code "up"} or {@code "down"}; anything else withdraws an earlier rating.
-	 * @param note
-	 *        Free text the user added, or {@code null}.
-	 */
-	public void setFeedback(int turnIndex, String rating, String note) {
-		if (!"up".equals(rating) && !"down".equals(rating)) {
-			_feedback.remove(Integer.valueOf(turnIndex));
-			return;
-		}
-		_feedback.put(Integer.valueOf(turnIndex), MessageFeedbackDto.create()
-			.setTurnIndex(turnIndex)
-			.setRating(rating)
-			.setNote(note == null ? "" : note)
-			.setRecordedAt(DateTimeFormatter.ISO_INSTANT.format(Instant.now())));
-	}
-
-	/** Every rating of this chat, in turn order. */
-	public List<MessageFeedbackDto> feedback() {
-		List<MessageFeedbackDto> all = new ArrayList<>(_feedback.values());
-		all.sort(Comparator.comparingInt(MessageFeedbackDto::getTurnIndex));
-		return all;
-	}
-
-	/** Replaces the ratings of this chat, e.g. with what its metadata stores. */
-	public void loadFeedback(List<MessageFeedbackDto> feedback) {
-		_feedback.clear();
-		if (feedback == null) {
-			return;
-		}
-		for (MessageFeedbackDto entry : feedback) {
-			_feedback.put(Integer.valueOf(entry.getTurnIndex()), entry);
-		}
-	}
-
-	/**
-	 * Drops the ratings of turns that no longer exist.
-	 *
-	 * @param turnCount
-	 *        How many turns the chat has left; ratings at or after this index are removed.
-	 */
-	public void dropFeedbackFrom(int turnCount) {
-		_feedback.keySet().removeIf(index -> index.intValue() >= turnCount);
-	}
-
 	/** The effort level last chosen in this chat, or {@code null} when none was. */
 	public String effort() {
 		return _effort;
@@ -257,5 +232,10 @@ public class ChatState {
 	/** Adds what one run of this chat spent. */
 	public synchronized void addTokenUsage(TokenUsage usage) {
 		_cumulativeUsage = _cumulativeUsage.add(usage);
+	}
+
+	/** Replaces what the runs of this chat have spent, e.g. with what its recorded runs say. */
+	public synchronized void setTokenUsage(TokenUsage usage) {
+		_cumulativeUsage = usage;
 	}
 }

@@ -5,9 +5,7 @@
  */
 package com.top_logic.demo.react.temperature;
 
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.AttributeOperations;
-import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
@@ -56,21 +54,21 @@ public class TemperatureInputControl extends ReactTextInputControl {
 	protected void applyRawClientValue(Object rawValue) {
 		String text = rawValue == null ? "" : rawValue.toString().trim();
 		if (text.isEmpty()) {
-			setInputError(null);
+			getFieldModel().discardRejectedInput();
 			applyClientValue(null);
 			return;
 		}
 
 		Temperature temperature = Temperature.parse(text, unit());
 		if (temperature == null) {
-			setInputError(I18NConstants.ERROR_INVALID_TEMPERATURE__VALUE.fill(text));
+			getFieldModel().rejectInput(I18NConstants.ERROR_INVALID_TEMPERATURE__VALUE.fill(text), rawValue);
 			return;
 		}
 		if (temperature.getCelsius() < Temperature.ABSOLUTE_ZERO) {
-			setInputError(I18NConstants.ERROR_BELOW_ABSOLUTE_ZERO__VALUE.fill(text));
+			getFieldModel().rejectInput(I18NConstants.ERROR_BELOW_ABSOLUTE_ZERO__VALUE.fill(text), rawValue);
 			return;
 		}
-		setInputError(null);
+		getFieldModel().discardRejectedInput();
 		applyClientValue(temperature);
 	}
 
@@ -87,16 +85,6 @@ public class TemperatureInputControl extends ReactTextInputControl {
 			return storage.getUnit(attributeModel.getObject());
 		}
 		return TemperatureUnit.CELSIUS;
-	}
-
-	/**
-	 * Reports the given problem with the typed text on the field model, so that the field shows
-	 * it.
-	 */
-	private void setInputError(ResKey error) {
-		if (getFieldModel() instanceof AbstractFieldModel abstractModel) {
-			abstractModel.setError(error);
-		}
 	}
 
 }

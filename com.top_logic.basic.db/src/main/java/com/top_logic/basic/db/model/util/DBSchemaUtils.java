@@ -813,16 +813,38 @@ public class DBSchemaUtils {
 	public static DBTable extractTable(ConnectionPool pool, DBSchema analyzedSchema, String tableName) throws SQLException {
 		PooledConnection connection = pool.borrowReadConnection();
 		try {
-			DatabaseMetaData metaData = connection.getMetaData();
-			SchemaExtraction extraction = new SchemaExtraction(metaData, pool.getSQLDialect());
-			DBTable table = extraction.addTable(analyzedSchema, tableName);
-			if (table.getColumns().isEmpty()) {
-				return null;
-			}
-			return table;
+			return extractTable(connection, analyzedSchema, tableName);
 		} finally {
 			pool.releaseReadConnection(connection);
 		}
+	}
+
+	/**
+	 * Extract the schema of the given table through the given connection.
+	 * 
+	 * <p>
+	 * The table is read in the transaction of the given connection. Code that has modified the
+	 * schema on a connection without committing must read the schema through that connection: a
+	 * second connection may wait for the locks of the open transaction without end.
+	 * </p>
+	 * 
+	 * @param connection
+	 *        The connection to read the schema with.
+	 * @param analyzedSchema
+	 *        The {@link DBSchema} to add the extracted table to.
+	 * @param tableName
+	 *        The name of the table to extract its schema.
+	 * @return The extracted table, or <code>null</code> if no such table exists.
+	 * @throws SQLException
+	 *         If extraction fails.
+	 */
+	public static DBTable extractTable(PooledConnection connection, DBSchema analyzedSchema, String tableName)
+			throws SQLException {
+		if (!exists(connection, tableName)) {
+			return null;
+		}
+		SchemaExtraction extraction = new SchemaExtraction(connection.getMetaData(), connection.getSQLDialect());
+		return extraction.addTable(analyzedSchema, tableName);
 	}
 
 	/**

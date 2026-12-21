@@ -36,25 +36,65 @@ public interface TreeConnectorOperations extends WidgetOperations {
 	}
 
 	/**
-	 * The X coordinate, where this connector connects to its anchor.
+	 * The logical X coordinate, where this connector connects to its anchor.
+	 *
+	 * <p>
+	 * The connection leaves the anchor of a parent at its logical end edge and enters the anchor
+	 * of a child at its logical start edge, see {@link TreeOrientation}.
+	 * </p>
 	 */
-	default double getX() {
-		TreeLayout layout = self().getConnection().getOwner();
-		double offsetX = layout.treeInfo().getNodeForAnchor(self().getAnchor()).getX();
-		if (isParent()) {
-			return offsetX + layout.fromX(self().getAnchor());
-		} else {
-			return offsetX + layout.toX(self().getAnchor());
-		}
+	default double getLogicalX() {
+		TreeNode node = treeNode();
+		double x = node.getX() + node.getAnchorX();
+		return isParent() ? x + node.getAnchorWidth() : x;
 	}
 
 	/**
-	 * The Y coordinate, where this connector connects to its anchor.
+	 * The logical Y coordinate, where this connector connects to its anchor.
+	 *
+	 * <p>
+	 * The {@link TreeConnector#getConnectPosition() connect position} is measured along the anchor
+	 * edge across the main axis of the layout.
+	 * </p>
+	 */
+	default double getLogicalY() {
+		TreeNode node = treeNode();
+		return node.getY() + node.getAnchorY() + self().getConnectPosition() * node.getAnchorHeight();
+	}
+
+	/**
+	 * The physical X coordinate, where this connector connects to its anchor.
+	 */
+	default double getX() {
+		return orientation().x(getLogicalX(), getLogicalY());
+	}
+
+	/**
+	 * The physical Y coordinate, where this connector connects to its anchor.
 	 */
 	default double getY() {
-		TreeLayout layout = self().getConnection().getOwner();
-		double offsetY = layout.treeInfo().getNodeForAnchor(self().getAnchor()).getY();
-		return offsetY + self().getAnchor().getY() + self().getConnectPosition() * self().getAnchor().getHeight();
+		return orientation().y(getLogicalX(), getLogicalY());
+	}
+
+	/**
+	 * The node of the tree layout that contains this connector's anchor.
+	 */
+	default TreeNode treeNode() {
+		return treeLayout().treeInfo().getNodeForAnchor(self().getAnchor());
+	}
+
+	/**
+	 * The mapping between the logical frame of the tree layout and the physical coordinates.
+	 */
+	default TreeOrientation orientation() {
+		return treeLayout().treeInfo().getOrientation();
+	}
+
+	/**
+	 * The tree layout of this connector's connection.
+	 */
+	default TreeLayout treeLayout() {
+		return self().getConnection().getOwner();
 	}
 
 	@Override

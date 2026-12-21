@@ -108,6 +108,15 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	String RESPONDER_ATTR = "responder";
 
 	/**
+	 * Part <code>session</code> of <code>InteractionRequest</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:AgentSession</code> in configuration.
+	 * </p>
+	 */
+	String SESSION_ATTR = "session";
+
+	/**
 	 * Part <code>state</code> of <code>InteractionRequest</code>
 	 * 
 	 * <p>
@@ -124,6 +133,15 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String TYPE_ATTR = "type";
+
+	/**
+	 * Part <code>waitingMinutes</code> of <code>InteractionRequest</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Long</code> in configuration.
+	 * </p>
+	 */
+	String WAITING_MINUTES_ATTR = "waitingMinutes";
 
 	/**
 	 * Name of the table storing {@link #INTERACTION_REQUEST_TYPE} objects.
@@ -264,6 +282,13 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
+	 * Getter for part {@link #SESSION_ATTR}.
+	 */
+	default com.top_logic.ai.core.execution.model.AgentSession getSession() {
+		return (com.top_logic.ai.core.execution.model.AgentSession) tValueByName(SESSION_ATTR);
+	}
+
+	/**
 	 * Getter for part {@link #STATE_ATTR}.
 	 */
 	default com.top_logic.model.TLClassifier getState() {
@@ -289,6 +314,13 @@ public interface InteractionRequestBase extends com.top_logic.model.TLObject {
 	 */
 	default void setType(com.top_logic.model.TLClassifier newValue) {
 		tUpdateByName(TYPE_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #WAITING_MINUTES_ATTR}.
+	 */
+	default Long getWaitingMinutes() {
+		return (Long) tValueByName(WAITING_MINUTES_ATTR);
 	}
 
 }

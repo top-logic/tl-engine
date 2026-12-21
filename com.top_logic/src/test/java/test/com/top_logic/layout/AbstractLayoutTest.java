@@ -27,6 +27,7 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.layout.ContentHandlersRegistry;
+import com.top_logic.layout.ControlScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.FrameScope;
 import com.top_logic.layout.basic.AbstractDisplayContext;
@@ -105,14 +106,35 @@ public abstract class AbstractLayoutTest extends BasicTestCase {
 		enableUpdates();
 	}
 
+	/**
+	 * Replaces the {@link #displayContext()} in the same way as when the client sends its next request.
+	 */
+	protected final void newInteraction() {
+		TLSubSessionContext subSession = _displayContext.getSubSessionContext();
+		ControlScope scope = _displayContext.getExecutionScope();
+		DefaultDisplayContext.teardownDisplayContext(null);
+		_displayContext = createDisplayContext(subSession, scope);
+	}
+
 	private AbstractDisplayContext createDisplayContext(TLSubSessionContext subSession, LayoutComponent component) {
-		ControlSupport controlSupport = new ControlSupport(component);
-		AbstractDisplayContext displayContext = DummyDisplayContext.forScope(controlSupport);
+		return createDisplayContext(subSession, new ControlSupport(component));
+	}
+
+	private AbstractDisplayContext createDisplayContext(TLSubSessionContext subSession, ControlScope scope) {
+		AbstractDisplayContext displayContext = createDisplayContext(scope);
 		DefaultDisplayContext.setupDisplayContext(null, displayContext);
 
 		displayContext.installSubSessionContext(subSession);
 		TLContextManager.getManager().registerSubSessionInSessionForInteraction(displayContext);
 		return displayContext;
+	}
+
+	/**
+	 * Creates the {@link #displayContext()} of an interaction with the given scope, e.g. with a request
+	 * to process.
+	 */
+	protected AbstractDisplayContext createDisplayContext(ControlScope scope) {
+		return DummyDisplayContext.forScope(scope);
 	}
 
 	/**

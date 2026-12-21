@@ -46,7 +46,7 @@ public final class ModelChangeSummary {
 	 * Creates a {@link ModelChangeSummary}.
 	 *
 	 * @param changedObjects
-	 *        The keys of the updated and deleted objects.
+	 *        The keys of the created, updated and deleted objects.
 	 * @param changedTypes
 	 *        The types of the created, updated and deleted objects. Their generalizations are added
 	 *        to {@link #getAffectedTypes()}, see {@link #typesObserving(TLStructuredType)}.
@@ -65,7 +65,7 @@ public final class ModelChangeSummary {
 	/**
 	 * The keys of the objects whose listeners
 	 * ({@link ModelScope#addModelListener(com.top_logic.model.TLObject, ModelListener)}) are
-	 * notified about the change: the updated and the deleted objects.
+	 * notified about the change: the created, the updated and the deleted objects.
 	 *
 	 * <p>
 	 * An object is updated also when it is the end of a created, updated or deleted link that is

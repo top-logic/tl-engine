@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	The preview of the document viewer (demo/pdf-demo.view.xml): one panel per kind of document - a
-	picture in the image element (<image>), a PDF in the PDF viewer (<pdf>), an HTML file as a
-	document of its own (<html display="document">) - chosen by a <switch> on the content type of
-	the document the including view binds to the "document" channel. Without a document, a preview
-	panel with a hint stands there instead. Above its viewer, each document panel shows the file of
-	the document in a read-only binary field (<value-input type="tl.core:Binary">) with a download
-	link.
+	The preview of the document viewer (demo/pdf-demo.view.xml): one panel showing the document the
+	including view binds to the "document" channel, by its kind - a picture in the image element
+	(<image>), a PDF in the PDF viewer (<pdf>), an HTML file as a document of its own
+	(<html display="document">) - chosen by a <switch> on the content type of the document. Without
+	a document, the panel shows a hint instead. Above its viewer, each kind shows the file of the
+	document in a read-only binary field (<value-input type="tl.core:Binary">) with a download link.
+	
+	The panel can be opened in a browser window of its own (detachable="true"). The <switch> stands
+	inside the panel, so the window shows the whole preview: selecting a document of another kind
+	in the main window changes the viewer in the window.
 	
 	Every viewer reads the "data" channel, which is derived from the "document" channel the
 	<switch> switches on. They therefore change within the same notification - the viewer being
@@ -25,16 +28,19 @@
 			inputs="document"
 		/>
 	</channels>
-	<switch input="document">
-		<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('image/')">
-			<panel maximizable="true">
-				<title>
-					<en>Picture</en>
-					<de>Bild</de>
-				</title>
-				<title-content>
-					<text input="name"/>
-				</title-content>
+	<panel
+		detachable="true"
+		maximizable="true"
+	>
+		<title>
+			<en>Preview</en>
+			<de>Vorschau</de>
+		</title>
+		<title-content>
+			<text input="name"/>
+		</title-content>
+		<switch input="document">
+			<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('image/')">
 				<inset>
 					<fields>
 						<value-input
@@ -55,17 +61,8 @@
 						<de>Das gewählte Bild.</de>
 					</alt>
 				</image>
-			</panel>
-		</case>
-		<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('application/pdf')">
-			<panel maximizable="true">
-				<title>
-					<en>PDF document</en>
-					<de>PDF-Dokument</de>
-				</title>
-				<title-content>
-					<text input="name"/>
-				</title-content>
+			</case>
+			<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('application/pdf')">
 				<inset>
 					<fields>
 						<value-input
@@ -81,17 +78,8 @@
 					</fields>
 				</inset>
 				<pdf input="data"/>
-			</panel>
-		</case>
-		<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('text/html')">
-			<panel maximizable="true">
-				<title>
-					<en>HTML document</en>
-					<de>HTML-Dokument</de>
-				</title>
-				<title-content>
-					<text input="name"/>
-				</title-content>
+			</case>
+			<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('text/html')">
 				<inset>
 					<fields>
 						<value-input
@@ -111,17 +99,8 @@
 					input="data"
 					print="true"
 				/>
-			</panel>
-		</case>
-		<default>
-			<panel maximizable="true">
-				<title>
-					<en>Preview</en>
-					<de>Vorschau</de>
-				</title>
-				<title-content>
-					<text input="name"/>
-				</title-content>
+			</case>
+			<default>
 				<inset>
 					<text>
 						<label>
@@ -130,7 +109,7 @@
 						</label>
 					</text>
 				</inset>
-			</panel>
-		</default>
-	</switch>
+			</default>
+		</switch>
+	</panel>
 </view>

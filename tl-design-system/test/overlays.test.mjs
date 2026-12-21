@@ -108,6 +108,14 @@ test('tl-drawer: geschlossen aus dem Rand geschoben, im RTL gespiegelt, Spiegelu
   assert.ok(open > css.indexOf('.tl-drawer--end:dir(rtl) {'));
 });
 
+// Aus dem Rand geschoben zählt die Schublade zum rollbaren Bereich ihres Ankers; ohne Box zählt sie nicht.
+test('tl-drawer im Behälter: geschlossen ohne Box, gleitet trotzdem hinaus und herein', () => {
+  assert.match(decl('drawer', '.tl-drawer--container:not([data-tl-state~="open"])'), /display:\s*none/);
+  const container = decl('drawer', '.tl-drawer--container');
+  assert.match(container, /transition-property:\s*transform,\s*display/);
+  assert.match(container, /transition-behavior:\s*allow-discrete/);
+});
+
 test('tl-snackbar: schwebt unten mittig auf der Toast-Ebene, Schatten drag, steigt und blendet mit Tokens', () => {
   const s = decl('snackbar', '.tl-snackbar');
   assert.match(s, /position:\s*fixed/);
@@ -119,6 +127,17 @@ test('tl-snackbar: schwebt unten mittig auf der Toast-Ebene, Schatten drag, stei
   assert.match(s, /animation:\s*tl-snackbar-in var\(--tl-duration-base\) var\(--tl-easing-entrance\)/);
   assert.match(decl('snackbar', '.tl-snackbar[data-tl-state~="exiting"]'), /animation:\s*tl-snackbar-out var\(--tl-duration-base\) var\(--tl-easing-exit\) forwards/);
   assert.match(decl('snackbar', '.tl-snackbar .tl-alert__message'), /white-space:\s*normal/);
+});
+
+test('tl-snackbar: nie höher als das Fenster, der Text rollt unter dem stehenden Titel', () => {
+  const s = decl('snackbar', '.tl-snackbar');
+  assert.match(s, /max-height:\s*calc\(var\(--tl-size-viewport-height\) - 2 \* var\(--tl-space-md\)\s*- env\(safe-area-inset-top\) - env\(safe-area-inset-bottom\)\)/);
+  assert.match(s, /grid-template-rows:\s*minmax\(0, 1fr\)/);
+  const message = decl('snackbar', '.tl-snackbar .tl-alert__message');
+  assert.match(message, /min-height:\s*0/);
+  assert.match(message, /overflow-y:\s*auto/);
+  assert.match(decl('snackbar', '.tl-snackbar .tl-alert__title'), /position:\s*sticky;\s*top:\s*0/);
+  assert.match(decl('snackbar', '.tl-snackbar :is(.tl-alert__body, .tl-alert__message, .tl-alert__title)'), /background:\s*inherit/);
 });
 
 test('tl-notice-bar: Balken ohne Ecke, Linie nur unten und am Anfang, klickbar zeigt den Zeiger', () => {

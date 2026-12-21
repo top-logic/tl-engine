@@ -29,6 +29,7 @@ import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.CommandReferenceConfig;
 import com.top_logic.tool.boundsec.OpenModalDialogCommandHandler;
+import com.top_logic.tool.boundsec.OperationSecurityConfig;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
 /**
@@ -116,6 +117,11 @@ public class CommandGroupExtractor {
 			return;
 		}
 
+		if (config instanceof OperationSecurityConfig operation) {
+			// The operation may contain further operations or commands, e.g. as follow-up actions.
+			addReferencedGroup(operation.getGroup());
+		}
+
 		for (PropertyDescriptor property : config.descriptor().getProperties()) {
 			if (EXCLUDED.contains(property.identifier())) {
 				continue;
@@ -180,10 +186,14 @@ public class CommandGroupExtractor {
 		if (group == null) {
 			addGroup(SimpleBoundCommandGroup.READ);
 		} else {
-			BoundCommandGroup resolvedGroup = group.resolve();
-			if (resolvedGroup != null) {
-				addGroup(resolvedGroup);
-			}
+			addReferencedGroup(group);
+		}
+	}
+
+	private void addReferencedGroup(CommandGroupReference group) {
+		BoundCommandGroup resolvedGroup = group.resolve();
+		if (resolvedGroup != null) {
+			addGroup(resolvedGroup);
 		}
 	}
 

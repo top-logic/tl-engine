@@ -15,6 +15,8 @@ export interface ColumnEntry {
   locked: boolean;
   /** Whether the rows are grouped by this column. */
   grouped: boolean;
+  /** Whether the rows can be grouped by this column; absent counts as groupable. */
+  groupable?: boolean;
 }
 
 /** The arguments of the command `columnMove` (ColumnMoveArguments): a column, its target position and state. */

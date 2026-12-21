@@ -34,6 +34,8 @@ Das Control ist `TLDrawer` (`ReactDrawerControl`).
   zurück. Am Viewport deckt der Scrim (`tl-drawer__scrim--viewport`) die Seite, im Behälter nur den Behälter. Leser
   ist `TLSideRail` (`side-rail.contract.md`).
 - Escape schließt.
+- **Im Behälter** hat die geschlossene Schublade keine Box (`display: none`, gesetzt am Ende des Schließens): aus dem
+  Rand geschoben, vergrößerte sie den rollbaren Bereich ihres Ankers, und ein Fokus rollte ihn seitwärts.
 
 ## Tokens
 

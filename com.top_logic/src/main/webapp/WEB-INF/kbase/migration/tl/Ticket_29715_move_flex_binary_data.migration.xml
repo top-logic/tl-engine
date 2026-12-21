@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_29715_move_flex_binary_data"
+		module="tl"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+	</dependencies>
+	<processors>
+		<!--
+			Move the values of dynamic binary attributes from the flex attribute
+			table into the table of dynamic binary values. The content stays in
+			the database.
+		-->
+		<move-flex-binary-data/>
+
+		<!--
+			Move the binary values of the journal of changes from its value
+			tables into its tables of binary values. Without a journal in the
+			application, there is nothing to move.
+		-->
+		<move-flex-binary-data
+			source-type="JournalPreValue"
+			target-type="JournalPreBinaryValue"
+		/>
+		<move-flex-binary-data
+			source-type="JournalPostValue"
+			target-type="JournalPostBinaryValue"
+		/>
+	</processors>
+	<post-processors/>
+</migration>

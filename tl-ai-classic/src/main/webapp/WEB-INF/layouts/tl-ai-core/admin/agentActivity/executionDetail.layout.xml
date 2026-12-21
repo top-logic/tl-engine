@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	The selected run. Five groups in the order the questions arrive: what was it, what did it cost,
-	what came out, what did it actually do, and finally the raw values for the case where the
-	rendered transcript is not enough.
+	The selected run. The groups come in the order the questions arrive: what was it, what did it
+	cost, what came out, and what did it actually do.
 	
-	Transkript renders the derived transcriptHtml, not the stored JSON: see the attribute's comment
-	in tl.ai.execution.model.xml for why that is a model attribute rather than a form element, and
-	for what the panel says about a run that has no transcript at all.
+	Transkript renders the derived transcriptHtml from the run's Turn objects: see the attribute's
+	comment in tl.ai.execution.model.xml for why that is a model attribute rather than a form
+	element, and for what the panel says about a run that has recorded no turn.
 	
 	Read-only like every panel of this view. Cancelling a run is the single write, and it is a
 	command on the table rather than a field here, because it goes through AgentExecutionStore.
@@ -193,18 +192,6 @@
 						<field
 							attribute="environment"
 							fullQualifiedName="tl.ai.execution:AgentExecution#environment"
-							type="tl.core:Text"
-						/>
-					</group>
-					<group
-						columns="ONE"
-						initiallyOpened="false"
-						wholeLine="true"
-					>
-						<label key="admin.ai.agentActivity.executions.group.raw"/>
-						<field
-							attribute="transcript"
-							fullQualifiedName="tl.ai.execution:AgentExecution#transcript"
 							type="tl.core:Text"
 						/>
 					</group>

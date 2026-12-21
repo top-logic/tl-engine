@@ -25,6 +25,8 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.credential.NeededFor;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.encryption.AuthenticatedEncryption;
 import com.top_logic.basic.encryption.InvalidCipherTextException;
@@ -114,6 +116,7 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 		 */
 		@Name(KEY_SECRET)
 		@StringDefault(DatabaseSecretStore.DEFAULT_KEY_SECRET)
+		@NeededFor(SecretPhase.STARTUP)
 		String getKeySecret();
 
 	}

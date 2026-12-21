@@ -18,8 +18,6 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.overlay.ConfirmDialogControl;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.view.channel.NamedInputs;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
@@ -72,8 +70,7 @@ public class ConfirmAction extends ArgumentsViewAction {
 		 */
 		@Name("expr")
 		@Mandatory
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getExpr();
 
 		/**
 		 * The confirmation dialog title.
@@ -119,7 +116,7 @@ public class ConfirmAction extends ArgumentsViewAction {
 	 */
 	@CalledByReflection
 	public ConfirmAction(InstantiationContext context, Config config) {
-		_expr = ActionScript.compile(config.getExpr(), ActionScope.of(context), config.getInputs());
+		_expr = ActionScript.of(context.getInstance(config.getExpr()), config.getInputs());
 		_title = config.getTitle();
 		_confirmLabel = config.getConfirmLabel();
 		_cancelLabel = config.getCancelLabel();

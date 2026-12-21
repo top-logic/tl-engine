@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The view a table column of Owner names for its cells over its own annotations. -->
+<view>
+	<fields>
+		<field attribute="name"/>
+		<field attribute="plain"/>
+	</fields>
+</view>

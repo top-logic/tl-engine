@@ -13,10 +13,6 @@
   <description>React-only demo application: kitchen sink of React UI elements and test bed for UI-facing features.</description>
   <url>https://github.com/top-logic/tl-engine/</url>
 
-  <properties>
-    <dependency-check.skip>true</dependency-check.skip>
-  </properties>
-
   <dependencies>
     <dependency>
       <groupId>com.top-logic</groupId>

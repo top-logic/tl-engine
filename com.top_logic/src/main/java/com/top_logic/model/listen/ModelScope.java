@@ -59,6 +59,12 @@ public interface ModelScope {
 	/**
 	 * Observes the given object for changes (updates and deletion).
 	 *
+	 * <p>
+	 * An object that is observed before its creation is delivered is reported as
+	 * {@link ModelChangeEvent.ChangeType#CREATED created}. The event reports no separate update of
+	 * such an object, so the listener has to expect that it changed since it was read.
+	 * </p>
+	 *
 	 * @param object
 	 *        The observed object.
 	 * @param listener

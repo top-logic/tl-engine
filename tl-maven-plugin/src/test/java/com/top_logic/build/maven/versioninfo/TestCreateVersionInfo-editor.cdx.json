@@ -1,0 +1,275 @@
+{
+	"$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
+	"bomFormat": "CycloneDX",
+	"specVersion": "1.5",
+	"serialNumber": "urn:uuid:13ed05cc-618b-47ab-ab57-6d53004db1b6",
+	"version": 1,
+	"metadata": {
+		"timestamp": "2026-12-17T08:59:18.903Z",
+		"lifecycles": [
+			{
+				"phase": "build"
+			}
+		],
+		"tools": [
+			{
+				"vendor": "npm",
+				"name": "cli",
+				"version": "10.9.9"
+			}
+		],
+		"component": {
+			"bom-ref": "tl-react-wysiwyg@7.11.0",
+			"type": "library",
+			"name": "com.top_logic.layout.react.wysiwyg",
+			"version": "7.11.0",
+			"scope": "required",
+			"purl": "pkg:npm/tl-react-wysiwyg@7.11.0",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": ""
+				},
+				{
+					"name": "cdx:npm:package:private",
+					"value": "true"
+				}
+			],
+			"externalReferences": []
+		}
+	},
+	"components": [
+		{
+			"bom-ref": "@floating-ui/core@1.8.0",
+			"type": "library",
+			"name": "@floating-ui/core",
+			"version": "1.8.0",
+			"scope": "required",
+			"author": "atomiks",
+			"description": "Positioning library for floating elements: tooltips, popovers, dropdowns, and more",
+			"purl": "pkg:npm/%40floating-ui/core@1.8.0",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/@floating-ui/core"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/@floating-ui/core/-/core-1.8.0.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/floating-ui/floating-ui.git"
+				},
+				{
+					"type": "website",
+					"url": "https://floating-ui.com"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/floating-ui/floating-ui"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "d02219e62b69b3ff31ec11bc744221b39dc1bc2507d8f0a8a20b5a930453badf80ae6e7cb09a2827402e6612f0d87258211e5c30b34f0524bbdbcb0f868da485"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		},
+		{
+			"bom-ref": "@floating-ui/dom@1.8.0",
+			"type": "library",
+			"name": "@floating-ui/dom",
+			"version": "1.8.0",
+			"scope": "required",
+			"author": "atomiks",
+			"description": "Floating UI for the web",
+			"purl": "pkg:npm/%40floating-ui/dom@1.8.0",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/@floating-ui/dom"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/@floating-ui/dom/-/dom-1.8.0.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/floating-ui/floating-ui.git"
+				},
+				{
+					"type": "website",
+					"url": "https://floating-ui.com"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/floating-ui/floating-ui"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "c974abcde1d905365a74b3a57f28429091cd78b2671d19d1227c1d678d0bed989a02dac1c28625b03ad7defe7307552d93b08b7f370e5675555a85c4932ec27a"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		},
+		{
+			"bom-ref": "@floating-ui/utils@0.2.12",
+			"type": "library",
+			"name": "@floating-ui/utils",
+			"version": "0.2.12",
+			"scope": "required",
+			"author": "atomiks",
+			"description": "Utilities for Floating UI",
+			"purl": "pkg:npm/%40floating-ui/utils@0.2.12",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/@floating-ui/utils"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.12.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/floating-ui/floating-ui.git"
+				},
+				{
+					"type": "website",
+					"url": "https://floating-ui.com"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/floating-ui/floating-ui"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "1e90a8f2d996ccb55a779b36775f44840cf9ceaaeb43ab3af6a77a9a83cc42f90eb92c034f562045f59256e7387a79eaae0bf7387a6988e18c43ba02d77c88c3"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		},
+		{
+			"bom-ref": "@tiptap/core@3.32.3",
+			"type": "library",
+			"name": "@tiptap/core",
+			"version": "3.32.3",
+			"scope": "required",
+			"description": "headless rich text editor",
+			"purl": "pkg:npm/%40tiptap/core@3.32.3",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/@tiptap/core"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/@tiptap/core/-/core-3.32.3.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git+https://github.com/ueberdosis/tiptap.git"
+				},
+				{
+					"type": "website",
+					"url": "https://tiptap.dev"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/ueberdosis/tiptap/issues"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "5fd747708444f7d71f1c99c6c39a2f980b475f92e81195a489528ad405371ef59e233187831e060b47c5056a3c27fa8991f91e065f07998dbb05d8018c5e0878"
+				}
+			],
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			]
+		},
+		{
+			"bom-ref": "dompurify@3.5.1",
+			"type": "library",
+			"name": "dompurify",
+			"version": "3.5.1",
+			"scope": "required",
+			"author": "Dr.-Ing. Mario Heiderich, Cure53",
+			"description": "DOMPurify is a DOM-only, super-fast, uber-tolerant XSS sanitizer for HTML, MathML and SVG. It runs as JavaScript and works in all modern browsers, as well as in Node.js (via jsdom). DOMPurify is written by security people who have vast background in web attacks and XSS. Fear not.",
+			"purl": "pkg:npm/dompurify@3.5.1",
+			"properties": [
+				{
+					"name": "cdx:npm:package:path",
+					"value": "node_modules/dompurify"
+				}
+			],
+			"externalReferences": [
+				{
+					"type": "distribution",
+					"url": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.1.tgz"
+				},
+				{
+					"type": "vcs",
+					"url": "git://github.com/cure53/DOMPurify.git"
+				},
+				{
+					"type": "website",
+					"url": "https://github.com/cure53/DOMPurify"
+				},
+				{
+					"type": "issue-tracker",
+					"url": "https://github.com/cure53/DOMPurify/issues"
+				}
+			],
+			"hashes": [
+				{
+					"alg": "SHA-512",
+					"content": "f5f45333440985a483cd1db2e189b9f405b7277c2f348b10ac54260e2942b04c4403f0da92cdade545e1ef9b44dfc3c1eeff12dbfdfe24fd544fcf59a3d62f12"
+				}
+			],
+			"licenses": [
+				{
+					"expression": "(MPL-2.0 OR Apache-2.0)"
+				}
+			]
+		}
+	]
+}

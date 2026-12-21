@@ -7,6 +7,7 @@ package com.top_logic.layout.view.table;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.BiFunction;
@@ -15,6 +16,7 @@ import java.util.function.Function;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
@@ -23,9 +25,12 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.channel.ChannelInputs;
+import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
@@ -34,11 +39,10 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
+import com.top_logic.table.CellExistence;
 import com.top_logic.table.SortColumn;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
@@ -165,8 +169,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		@Name(OBJECT)
 		@Nullable
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getObject();
+		PolymorphicConfiguration<? extends ItemFunction> getObject();
 
 		/**
 		 * Whether the {@link #getObject()} function yields a collection of objects rather than a
@@ -216,8 +219,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		 */
 		@Override
 		@Name(EXISTS_IF)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getExistsIf();
+		PolymorphicConfiguration<? extends InputFunction> getExistsIf();
 
 	}
 
@@ -249,7 +251,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 
 	private final TLModelPartRef _typeRef;
 
-	private final QueryExecutor _object;
+	private final ItemFunction _object;
 
 	private final boolean _multiple;
 
@@ -260,7 +262,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 	private final List<ColumnDeclaration> _columns;
 
 	/** The compiled {@link Config#getExistsIf() existence condition}, {@code null} for none. */
-	private final QueryExecutor _existsIf;
+	private final InputFunction _existsIf;
 
 	/** The inputs whose values the {@link #_existsIf} sees, empty without one. */
 	private final List<InputRef> _existsInputs;
@@ -273,13 +275,13 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		String reference = config.getReference();
 		_path = reference == null ? List.of() : List.of(reference.split("\\" + NAME_SEPARATOR));
 		_typeRef = config.getType();
-		_object = InputScript.compile(config, Config.OBJECT);
+		_object = context.getInstance(config.getObject());
 		_multiple = config.getMultiple();
 		_inputs = config.getInputs();
 		_label = config.getLabel();
 		_columns = ColumnDeclarations.instantiate(context, config);
 		_name = config.getName() != null ? config.getName() : reference;
-		_existsIf = InputScript.compile(config, Config.EXISTS_IF);
+		_existsIf = context.getInstance(config.getExistsIf());
 		_existsInputs = _existsIf != null
 			? InputScript.inputs(config, config.descriptor().getProperty(Config.EXISTS_IF)) : List.of();
 
@@ -390,7 +392,8 @@ public class EmbeddedColumns implements ColumnDeclaration {
 	 * as the embedded column does, and does not sort where the embedded column does not; a column
 	 * collecting the values of several objects orders those collections
 	 * {@link ColumnSetup#elementwise(Comparator) element by element} by the same comparator. It
-	 * exists where the embedded column does, and its heading is the {@link ColumnSetup#header()
+	 * exists where the embedded column does, has a cell for a row where the embedded column has one
+	 * for the embedded object, and its heading is the {@link ColumnSetup#header()
 	 * heading} of the embedded column.
 	 *
 	 * @param setup
@@ -424,7 +427,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 			setup.sortable(),
 			setup.align(),
 			setup.exists(),
-			null,
+			embeddedExistence(setup.cellExists(), navigation),
 			setup.header(),
 			setup.released(),
 			setup.emptyGroupLabel());
@@ -441,6 +444,24 @@ public class EmbeddedColumns implements ColumnDeclaration {
 			return null;
 		}
 		return (row, value) -> function.apply(row == null ? null : navigation.apply(row), value);
+	}
+
+	/**
+	 * Whether an embedded column has a cell for a row: where the embedded declaration has one for
+	 * the embedded object, or for at least one of several; {@code null} where it has one for every
+	 * object. A row reaching no object, or one the user may not read, has a cell.
+	 */
+	private static CellExistence<Object> embeddedExistence(CellExistence<Object> existence,
+			Function<Object, Object> navigation) {
+		if (existence == null) {
+			return null;
+		}
+		return row -> {
+			Object target = navigation.apply(row);
+			Collection<?> objects = target instanceof Collection<?> targets ? targets : Collections.singletonList(target);
+			return objects.isEmpty() || objects.stream().anyMatch(
+				object -> object == null || ColumnProviderService.isUnreadable(object) || existence.cellExists(object));
+		};
 	}
 
 	/** The name of an embedded column, under the path leading to the object it shows. */
@@ -568,7 +589,15 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		return holding != null ? holding : scope.rowType();
 	}
 
-	/** The object the declared function computes, of the declared type. */
+	/**
+	 * The object the declared function computes, of the declared type.
+	 *
+	 * <p>
+	 * Where the function reads a value the user must not read ({@link ReadDenied}), the target is
+	 * the {@link ColumnProviderService#UNREADABLE} marker, so that the embedded cells show the
+	 * placeholder, as behind a reference the user may not read.
+	 * </p>
+	 */
 	private Target computedTarget(ColumnResolution scope) {
 		TLType type = _typeRef == null ? null : _typeRef.resolveType(scope.model());
 		if (type != null && !(type instanceof TLStructuredType)) {
@@ -576,9 +605,10 @@ public class EmbeddedColumns implements ColumnDeclaration {
 				+ type + ", which holds no columns.");
 		}
 		List<ViewChannel> inputs = ChannelInputs.resolve(scope.context(), _inputs);
-		QueryExecutor object = _object;
-		Function<Object, Object> navigation =
-			object == null ? row -> null : row -> object.execute(ChannelInputs.arguments(inputs, row));
+		InputValues values = ChannelInputs.values(_inputs, inputs);
+		ItemFunction object = _object;
+		Function<Object, Object> navigation = object == null ? row -> null
+			: row -> ReadDenied.orElse(() -> object.apply(values, row), ColumnProviderService.UNREADABLE);
 		return new Target((TLStructuredType) type, navigation, _multiple, _label);
 	}
 

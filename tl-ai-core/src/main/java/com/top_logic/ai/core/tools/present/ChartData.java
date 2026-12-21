@@ -42,9 +42,9 @@ import com.top_logic.ai.core.security.ReadFilter;
  * <p>
  * Whatever the form, what leaves this class is plain data: texts, numbers, lists and dictionaries.
  * A model object that stands as a label becomes its display label - the engine's chart refuses an
- * object anywhere but in a dataset's {@code metadata} - and one the user may not read becomes
+ * object anywhere but in a dataset's {@code metadata} - and one the user may not discover becomes
  * nothing, as {@link ReadFilter} has it. Objects stay only in {@code metadata}, where a page reads
- * them as the object a click on the point opens, and only those the user may read. Handler and
+ * them as the object a click on the point opens, and only those the user may discover. Handler and
  * tooltip names ({@code onClick}, {@code onLegendClick}, {@code tooltip}) are dropped: which handlers
  * exist is the page's business, not the model's.
  * </p>
@@ -228,12 +228,12 @@ public final class ChartData {
 			}
 			if ("metadata".equals(key)) {
 				if (entry.getValue() instanceof Collection<?> objects) {
-					List<Object> readable = new ArrayList<>();
+					List<Object> discoverable = new ArrayList<>();
 					for (Object object : objects) {
 						// Kept in place, so that the n-th object still belongs to the n-th point.
-						readable.add(object instanceof TLObject tl && filter.canRead(tl) ? tl : null);
+						discoverable.add(object instanceof TLObject tl && filter.canDiscover(tl) ? tl : null);
 					}
-					dataset.put(key, cut(readable));
+					dataset.put(key, cut(discoverable));
 				}
 				continue;
 			}
@@ -249,8 +249,8 @@ public final class ChartData {
 		}
 		List<Map.Entry<?, ?>> entries = new ArrayList<>();
 		for (Map.Entry<?, ?> entry : map.entrySet()) {
-			// A key the user may not read contributes nothing, not even its number.
-			if (!(entry.getKey() instanceof TLObject key) || filter.canRead(key)) {
+			// A key the user may not discover contributes nothing, not even its number.
+			if (!(entry.getKey() instanceof TLObject key) || filter.canDiscover(key)) {
 				entries.add(entry);
 			}
 		}
@@ -310,8 +310,8 @@ public final class ChartData {
 					+ " names its point under the same key.");
 			}
 			Object label = row.get(labelKey);
-			if (label instanceof TLObject object && !filter.canRead(object)) {
-				// A point named by an object the user may not read is not shown at all.
+			if (label instanceof TLObject object && !filter.canDiscover(object)) {
+				// A point named by an object the user may not discover is not shown at all.
 				continue;
 			}
 			labels.add(text(label));
@@ -428,7 +428,7 @@ public final class ChartData {
 
 	/**
 	 * A value as JSON-like data: texts, numbers, booleans, lists and dictionaries with text keys. Any
-	 * other value becomes its display label, an object the user may not read becomes {@code null}.
+	 * other value becomes its display label, an object the user may not discover becomes {@code null}.
 	 */
 	private static Object plain(Object value, ReadFilter filter) {
 		if (value == null || value instanceof String || value instanceof Boolean) {
@@ -449,7 +449,7 @@ public final class ChartData {
 			}
 			return result;
 		}
-		if (value instanceof TLObject object && !filter.canRead(object)) {
+		if (value instanceof TLObject object && !filter.canDiscover(object)) {
 			return null;
 		}
 		return text(value);

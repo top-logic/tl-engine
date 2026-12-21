@@ -101,32 +101,61 @@ public interface SecretSource {
 	 * A consumer calls this method each time it uses the secret and does not keep the result.
 	 * </p>
 	 *
+	 * @param phase
+	 *        When the secret is needed.
 	 * @return The secret, never <code>null</code> and never empty.
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the secret is not available. The message of the exception never contains the
 	 *         secret.
 	 */
-	String getSecret();
+	String getSecret(SecretPhase phase);
+
+	/**
+	 * The current value of a secret needed in the running application, shorthand of
+	 * {@link #getSecret(SecretPhase)} with {@link SecretPhase#RUNTIME} for consumers.
+	 *
+	 * <p>
+	 * An implementation implements {@link #getSecret(SecretPhase)} and does not override this
+	 * method.
+	 * </p>
+	 */
+	default String getSecret() {
+		return getSecret(SecretPhase.RUNTIME);
+	}
 
 	/**
 	 * The current value of the secret, if its source holds it.
 	 *
 	 * <p>
-	 * In contrast to {@link #getSecret()}, a secret that is absent from its source - an undefined
+	 * In contrast to {@link #getSecret(SecretPhase)}, a secret that is absent from its source - an undefined
 	 * variable, a file that does not exist, a name the secret store does not hold - is answered with
 	 * <code>null</code> instead of an error. This tells a missing secret from one that is present
 	 * but cannot be read, e.g. when checking whether all secrets of an installation are provided.
 	 * </p>
 	 *
+	 * @param phase
+	 *        When the secret is needed.
 	 * @return The secret, never empty, or <code>null</code> if the source does not hold it.
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the secret is present but cannot be delivered, e.g. an empty or unreadable file.
 	 *         The message of the exception never contains the secret.
 	 */
+	default String lookup(SecretPhase phase) {
+		return getSecret(phase);
+	}
+
+	/**
+	 * The current value of a secret needed in the running application, if its source holds it,
+	 * shorthand of {@link #lookup(SecretPhase)} with {@link SecretPhase#RUNTIME} for consumers.
+	 *
+	 * <p>
+	 * An implementation overrides {@link #lookup(SecretPhase)} instead of this method.
+	 * </p>
+	 */
 	default String lookup() {
-		return getSecret();
+		return lookup(SecretPhase.RUNTIME);
 	}
 
 	/**

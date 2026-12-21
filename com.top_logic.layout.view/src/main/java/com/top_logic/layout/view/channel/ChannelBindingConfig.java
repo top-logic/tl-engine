@@ -43,6 +43,11 @@ public interface ChannelBindingConfig extends ConfigurationItem {
 
 	/**
 	 * Name of the channel in the referenced (child) view.
+	 *
+	 * <p>
+	 * The referenced view must declare the channel; a binding to a channel it does not declare
+	 * shows the placeholder of a view that cannot be loaded.
+	 * </p>
 	 */
 	@Name(CHANNEL)
 	@Mandatory

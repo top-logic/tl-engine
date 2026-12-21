@@ -5,6 +5,7 @@
 <h2>Description</h2>
 <p>Updates the value of the <code class="hljs inlineCode">attribute</code> of the <code class="hljs inlineCode">object</code> to <code class="hljs inlineCode">value</code>.</p>
 <p>The value is replaced as a whole, including elements the user may not discover; these are removed as well. To change single elements, use <code class="hljs inlineCode">add</code> and <code class="hljs inlineCode">remove</code>, which keep all other elements. For example, <code class="hljs inlineCode">$o.set(`$attr`, $o.get(`$attr`).concat($x))</code> removes all elements the user cannot discover, since they are not part of the value the script sees. A reference can only be set to objects the user may discover (or that are already referenced).</p>
+<p>An attribute of type <code class="hljs inlineCode">tl.model.search:Expr</code> is set to the source code of the expression as string, e.g. <code class="hljs inlineCode">$o.set(`my.module:MyClass#formula`, "x -&gt; $x * 10")</code>. A function value such as <code class="hljs inlineCode">x -&gt; $x * 10</code> cannot be stored, since it has no source code and may depend on variables of the script that created it.</p>
 <h2>Parameters</h2>
 <table class="tlDocTable">
  <thead>

@@ -9,13 +9,18 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.function.Function;
 
+import com.top_logic.ai.core.execution.AgentExecutionStore.MemoryKind;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.version.Version;
@@ -33,30 +38,27 @@ import com.top_logic.util.TLContext;
  * {@code <environment>} block.
  * </p>
  *
- * <h2>Why nothing in here may change during a conversation</h2>
+ * <h2>One prompt for a conversation</h2>
  *
  * <p>
  * The block sits at the very front of every request of the conversation, which is exactly the part
- * the providers' prompt caches key on. One changed character there invalidates the cache for every
- * following turn, so the block carries the date at day granularity and never the time of day, and
- * it carries only the facts the host marked {@link EnvironmentFact#stable() stable}. Facts that
- * change while the conversation runs are rendered by {@link TurnContext} instead, into the turn
- * itself.
+ * the providers' prompt caches key on and the signatures of Claude's thinking cover. A conversation
+ * therefore keeps the prompt composed with its first run, see {@link ConversationPrompt}. Every run
+ * composes its environment nevertheless: the {@link #situation() values} are compared with those the
+ * prompt states, and {@link TurnContext} states the ones that differ.
  * </p>
  *
- * <h2>Why the memories are a snapshot</h2>
- *
  * <p>
- * The memories the agent kept about the account are rendered here too, and they are read once per
- * conversation rather than once per run for that very reason - see {@link UserMemoryBinding}. A
- * memory the user had the agent write in one turn appears in the next conversation, not in the next
- * turn of this one.
+ * The block carries the date at day granularity and never the time of day, and only the facts the
+ * host marked {@link EnvironmentFact#stable() stable}. Facts that change while the conversation runs
+ * are rendered by {@link TurnContext} into the turn itself.
  * </p>
  *
  * @see PromptPlaceholders
  * @see EnvironmentTemplate
  * @see TurnContext
  * @see UserMemories
+ * @see ConversationPrompt
  */
 public class RunEnvironment {
 
@@ -67,9 +69,26 @@ public class RunEnvironment {
 
 	private final String _block;
 
-	private RunEnvironment(Map<String, String> values, String block) {
+	private final String _template;
+
+	private final List<SituationValue> _situation;
+
+	private RunEnvironment(Map<String, String> values, String block, String template,
+			List<SituationValue> situation) {
 		_values = values;
 		_block = block;
+		_template = template;
+		_situation = situation;
+	}
+
+	/**
+	 * Composes the environment of a run that is a conversation of its own.
+	 *
+	 * @see #compose(ResKey, String, String, List, Collection, AgentSession)
+	 */
+	public static RunEnvironment compose(ResKey agentDisplayName, String agentName, String model,
+			List<EnvironmentFact> facts) {
+		return compose(agentDisplayName, agentName, model, facts, List.of(), null);
 	}
 
 	/**
@@ -85,32 +104,69 @@ public class RunEnvironment {
 	 * @param facts
 	 *        Everything the host application stated about this run; only the stable ones are
 	 *        rendered here, the others by {@link TurnContext}. May be {@code null}.
+	 * @param unreachable
+	 *        The names of the capabilities the agent needs and the run cannot reach. The block does
+	 *        not state them, the capability notice of the prompt does; they are part of the
+	 *        {@link #situation()}.
+	 * @param conversation
+	 *        The session of the conversation the run belongs to, if later runs can continue it;
+	 *        <code>null</code> for a run that is a conversation of its own.
 	 */
 	public static RunEnvironment compose(ResKey agentDisplayName, String agentName, String model,
-			List<EnvironmentFact> facts) {
+			List<EnvironmentFact> facts, Collection<String> unreachable, AgentSession conversation) {
 		Person account = currentAccount();
 		Locale locale = localeOf(account);
 		Resources resources = Resources.getInstance(locale);
 		Function<ResKey, String> resolve = key -> key == null ? null : resources.getString(key);
 
+		String user = userName(account);
+		String language = language(locale);
+		String date = date(account);
+		String agent = agentLabel(agentDisplayName, agentName, resolve);
+		String modelName = model == null ? "" : model;
+		String application = application(resolve);
+		String preferences = UserPreferences.of(account);
+		String preferencesHeading = resources.getString(I18NConstants.ENVIRONMENT_PREFERENCES_HEADING);
+		String memoriesHeading = resources.getString(I18NConstants.ENVIRONMENT_MEMORIES_HEADING);
+		Function<MemoryKind, String> kindLabel = kind -> resources.getString(UserMemories.labelKey(kind));
+		List<UserMemories.Entry> memories = UserMemories.load(account, conversation);
+		int maxMemories = UserMemorySettings.maxLoaded();
+
 		Map<String, String> values = new LinkedHashMap<>();
-		values.put(PromptPlaceholders.USER, userName(account));
-		values.put(PromptPlaceholders.LANGUAGE, language(locale));
-		values.put(PromptPlaceholders.DATE, date(account));
-		values.put(PromptPlaceholders.AGENT, agentLabel(agentDisplayName, agentName, resolve));
-		values.put(PromptPlaceholders.MODEL, model == null ? "" : model);
-		values.put(PromptPlaceholders.APPLICATION, application(resolve));
+		values.put(PromptPlaceholders.USER, user);
+		values.put(PromptPlaceholders.LANGUAGE, language);
+		values.put(PromptPlaceholders.DATE, date);
+		values.put(PromptPlaceholders.AGENT, agent);
+		values.put(PromptPlaceholders.MODEL, modelName);
+		values.put(PromptPlaceholders.APPLICATION, application);
 		values.put(PromptPlaceholders.CONTEXT,
 			contextSection(facts, resources.getString(I18NConstants.ENVIRONMENT_CONTEXT_HEADING)));
 		values.put(PromptPlaceholders.TURN_CONTEXT,
-			turnContextSection(facts, EnvironmentSettings.turnContextNote(resources)));
-		values.put(PromptPlaceholders.PREFERENCES, preferencesSection(UserPreferences.of(account),
-			resources.getString(I18NConstants.ENVIRONMENT_PREFERENCES_HEADING)));
-		values.put(PromptPlaceholders.MEMORIES, UserMemories.section(UserMemories.forRun(account),
-			resources.getString(I18NConstants.ENVIRONMENT_MEMORIES_HEADING),
-			kind -> resources.getString(UserMemories.labelKey(kind))));
+			turnContextSection(facts, conversation != null, EnvironmentSettings.turnContextNote(resources)));
+		values.put(PromptPlaceholders.PREFERENCES, preferencesSection(preferences, preferencesHeading));
+		values.put(PromptPlaceholders.MEMORIES,
+			UserMemories.section(UserMemories.capped(memories, maxMemories), memoriesHeading, kindLabel));
 
-		return of(EnvironmentSettings.template(resources), values);
+		List<SituationValue> situation = new ArrayList<>();
+		situation.add(SituationValue.of(PromptPlaceholders.USER,
+			resources.getString(I18NConstants.SITUATION_USER), user));
+		situation.add(SituationValue.of(PromptPlaceholders.LANGUAGE,
+			resources.getString(I18NConstants.SITUATION_LANGUAGE), language));
+		situation.add(SituationValue.of(PromptPlaceholders.DATE,
+			resources.getString(I18NConstants.SITUATION_DATE), date));
+		situation.add(SituationValue.of(PromptPlaceholders.AGENT,
+			resources.getString(I18NConstants.SITUATION_AGENT), agent));
+		situation.add(SituationValue.of(PromptPlaceholders.MODEL,
+			resources.getString(I18NConstants.SITUATION_MODEL), modelName));
+		situation.add(SituationValue.of(PromptPlaceholders.APPLICATION,
+			resources.getString(I18NConstants.SITUATION_APPLICATION), application));
+		situation.add(SituationValue.capabilities(
+			resources.getString(I18NConstants.SITUATION_CAPABILITIES), unreachable));
+		situation.addAll(SituationValue.facts(facts));
+		situation.add(SituationValue.of(PromptPlaceholders.PREFERENCES, preferencesHeading, preferences));
+		situation.add(UserMemories.situation(memories, maxMemories, memoriesHeading, kindLabel));
+
+		return of(EnvironmentSettings.template(resources), values, situation);
 	}
 
 	/**
@@ -122,15 +178,55 @@ public class RunEnvironment {
 	 * </p>
 	 */
 	public static RunEnvironment of(String template, Map<String, String> values) {
+		return of(template, values, List.of());
+	}
+
+	/** {@link #of(String, Map)} with the values to compare with those of another run. */
+	static RunEnvironment of(String template, Map<String, String> values, List<SituationValue> situation) {
 		Map<String, String> all = new LinkedHashMap<>(values);
 		String block = EnvironmentTemplate.render(template, all);
 		all.put(PromptPlaceholders.ENVIRONMENT, block);
-		return new RunEnvironment(Map.copyOf(all), block);
+		return new RunEnvironment(Map.copyOf(all), block, template, List.copyOf(situation));
 	}
 
 	/** The composed {@code <environment>} block. */
 	public String block() {
 		return _block;
+	}
+
+	/**
+	 * The values the system prompt of the run states or could state, to compare them with those the
+	 * prompt of the conversation was composed from.
+	 */
+	List<SituationValue> situation() {
+		return _situation;
+	}
+
+	/**
+	 * The {@link SituationValue#placeholder() placeholders} of the values that a prompt composed from
+	 * the given text states.
+	 *
+	 * @param systemPrompt
+	 *        The agent's prompt with everything generated for the run except the environment, as given
+	 *        to {@link #apply(String, String)}.
+	 */
+	Set<String> placeholders(String systemPrompt) {
+		Set<String> result = new LinkedHashSet<>();
+		result.add(SituationValue.CAPABILITIES);
+		for (String name : PromptPlaceholders.NAMES) {
+			if (PromptPlaceholders.uses(_template, name) || PromptPlaceholders.uses(systemPrompt, name)) {
+				result.add(name);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * All that the system prompt says about the situation of the run: the instructions by subject
+	 * type, if any, and the environment block.
+	 */
+	String situationText(String instructions) {
+		return append(instructions == null ? "" : instructions, _block);
 	}
 
 	/** The value of every placeholder, for tests and for diagnostics. */
@@ -212,32 +308,25 @@ public class RunEnvironment {
 
 	/**
 	 * The {@code {{turn_context}}} section: what a {@code <turn-context>} block is, or nothing at all
-	 * when this run sends none.
+	 * for a run whose conversation cannot get one.
 	 *
 	 * <p>
-	 * Conditional for the same reason the sections around it are: an installation that states
-	 * nothing per turn sends no block, and a sentence describing one would be wording it never asked
-	 * for - and a promise the turns do not keep. What decides is the same predicate
-	 * {@link TurnContext} composes by, so the two cannot disagree.
+	 * A conversation gets a block when the host states a fact per turn, and when a value the prompt
+	 * states has changed since the prompt was composed. The second can happen to every conversation
+	 * that later runs continue, and the prompt is fixed by then, so it explains the block from the
+	 * start. A run that is a conversation of its own, such as one a script starts, is told about the
+	 * block only if it sends one.
 	 * </p>
 	 *
-	 * <p>
-	 * It is stable within a conversation as long as the host states its per-turn facts from every
-	 * place that conversation is reachable from. A page that states them and a dock that does not
-	 * would flip this section between the turns of one conversation - and would flip the
-	 * {@code {{context}}} section with it, which is the older half of the same rule.
-	 * </p>
+	 * @param continuable
+	 *        Whether later runs can continue the conversation.
 	 */
-	static String turnContextSection(List<EnvironmentFact> facts, String note) {
-		if (facts == null || note == null || note.isBlank()) {
+	static String turnContextSection(List<EnvironmentFact> facts, boolean continuable, String note) {
+		if (note == null || note.isBlank()) {
 			return "";
 		}
-		for (EnvironmentFact fact : facts) {
-			if (!fact.stable()) {
-				return note;
-			}
-		}
-		return "";
+		boolean perTurn = facts != null && facts.stream().anyMatch(fact -> !fact.stable());
+		return continuable || perTurn ? note : "";
 	}
 
 	/** The {@code {{preferences}}} section, or nothing when there is no text to send. */

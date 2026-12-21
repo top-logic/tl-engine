@@ -94,6 +94,24 @@ public class TestConversationLog extends TestCase {
 		assertEquals(2, log.turnCount());
 	}
 
+	/** The turn after a removal is numbered after the last turn kept, as in the log read back. */
+	public void testTurnNumberingAfterRemoval() {
+		ConversationLog log = new ConversationLog();
+		for (int i = 0; i < 4; i++) {
+			log.startTurn();
+			log.completeTurn();
+		}
+
+		assertEquals(2, log.removeFrom(2));
+		assertEquals(3, log.startTurn().turnNumber());
+		log.completeTurn();
+		assertEquals(4, log.startTurn().turnNumber());
+		log.completeTurn();
+
+		assertEquals(4, log.removeFrom(0));
+		assertEquals(1, log.startTurn().turnNumber());
+	}
+
 	/** Parts added to current turn are forwarded to log observers. */
 	public void testPartForwarding() {
 		ConversationLog log = new ConversationLog();

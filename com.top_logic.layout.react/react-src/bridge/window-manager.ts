@@ -1,13 +1,14 @@
 /**
  * Manages browser windows opened via server SSE events.
  *
- * Listens for WindowOpenEvent, WindowCloseEvent, WindowFocusEvent from the SSE stream.
+ * Listens for WindowOpenEvent, WindowCloseEvent, WindowFocusEvent, WindowTitleEvent from the SSE stream.
  * Only acts on events where targetWindowId matches the current page's window name.
  */
 
 import { BACKGROUND_COMMAND, enqueueCommand } from './command-channel';
 import { isFollowingOwnLink } from './own-link';
 import { getContextPath, getWindowName, WINDOW_PARAM } from './page-context';
+import { closesWithOpener } from './page-leave';
 
 /** Registry of windows opened from this page. */
 const openWindows: Map<string, Window> = new Map();
@@ -86,6 +87,11 @@ export interface WindowFocusEventData {
   windowId: string;
 }
 
+export interface WindowTitleEventData {
+  targetWindowId: string;
+  title: string;
+}
+
 /**
  * The URL a window opened by the server is loaded under: the view application, with the window
  * name passed as {@link WINDOW_PARAM}, so that the page is rendered for the window the server
@@ -111,20 +117,61 @@ export function handleWindowOpen(event: WindowOpenEventData): void {
   }
 }
 
+/**
+ * The handle to a window this page opened, also one a previous load of this page opened: the
+ * browser finds a window by its name, which is the window ID. Only a window that is still open
+ * is answered; asking the browser for one that is gone would open an empty one, which is closed
+ * again.
+ */
+function windowRef(windowId: string): Window | undefined {
+  const known = openWindows.get(windowId);
+  if (known && !known.closed) {
+    return known;
+  }
+  openWindows.delete(windowId);
+  // Opening an empty address under the name of an open window answers that window and leaves its
+  // page alone. Without a click of the user the browser may refuse.
+  const found = window.open('', windowId);
+  if (!found) {
+    return undefined;
+  }
+  let empty: boolean;
+  try {
+    empty = found.location.href === 'about:blank';
+  } catch {
+    // A page of another origin: not a window of the application.
+    empty = true;
+  }
+  if (empty) {
+    found.close();
+    return undefined;
+  }
+  openWindows.set(windowId, found);
+  ensurePolling();
+  return found;
+}
+
 /** Handle a WindowCloseEvent from SSE. */
 export function handleWindowClose(event: WindowCloseEventData): void {
-  const ref = openWindows.get(event.windowId);
+  const ref = windowRef(event.windowId);
   if (ref) {
     ref.close();
-    openWindows.delete(event.windowId);
   }
+  openWindows.delete(event.windowId);
 }
 
 /** Handle a WindowFocusEvent from SSE. */
 export function handleWindowFocus(event: WindowFocusEventData): void {
-  const ref = openWindows.get(event.windowId);
-  if (ref && !ref.closed) {
+  const ref = windowRef(event.windowId);
+  if (ref) {
     ref.focus();
+  }
+}
+
+/** Handle a WindowTitleEvent from SSE: the window shows a new title. */
+export function handleWindowTitle(event: WindowTitleEventData): void {
+  if (event.title) {
+    document.title = event.title;
   }
 }
 
@@ -153,6 +200,15 @@ function notifyWindowBlocked(windowId: string): void {
  * nothing: the address went to another application, and the page stays.
  */
 export function initSelfCloseNotification(): void {
+  if (closesWithOpener()) {
+    // A page showing a part of its opener goes away with it.
+    setInterval(() => {
+      if (!window.opener || (window.opener as Window).closed) {
+        window.close();
+      }
+    }, 2000);
+  }
+
   window.addEventListener('beforeunload', () => {
     if (isFollowingOwnLink()) return;
 

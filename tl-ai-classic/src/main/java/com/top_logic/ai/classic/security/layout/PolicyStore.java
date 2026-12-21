@@ -8,6 +8,7 @@ package com.top_logic.ai.classic.security.layout;
 import java.io.File;
 
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.module.ManagedClass.ServiceConfiguration;
 import com.top_logic.basic.module.ModuleUtil;
@@ -38,14 +39,15 @@ public class PolicyStore {
 	 *
 	 * <p>
 	 * Does not change what the running service applies - see {@link #restartService()}. What it does
-	 * change is what the next start reads, which is why nothing invalid may get here.
+	 * change is what the next start reads, which is why a policy the service would refuse to start with
+	 * is not stored, see {@link AiToolAccessService#refusals(ToolAccessPolicy)}.
 	 * </p>
 	 *
 	 * @param policy
 	 *        The service configuration to store. Never <code>null</code>.
 	 * @throws TopLogicException
-	 *         If the file cannot be written or the reloaded configuration cannot be read. The previous
-	 *         file is then still in place.
+	 *         If the policy is refused, the file cannot be written or the reloaded configuration
+	 *         cannot be read. The previous file is then still in place.
 	 */
 	public static void save(ServiceConfiguration<?> policy) {
 		try {

@@ -70,7 +70,6 @@
 		<module>../com.top_logic.credential.oauth</module>
 		<module>../com.top_logic.credential.tls</module>
 		<module>../com.top_logic.dob</module>
-		<module>../com.top_logic.dob.persist</module>
 		<module>../com.top_logic.doc</module>
 		<module>../com.top_logic.doc.app</module>
 		<module>../com.top_logic.dsa</module>
@@ -132,6 +131,7 @@
 		<module>../com.top_logic.search.view</module>
 		<module>../com.top_logic.security.auth.pac4j</module>
 		<module>../com.top_logic.storage.azure</module>
+		<module>../com.top_logic.storage.s3</module>
 		<module>../com.top_logic.template</module>
 		<module>../com.top_logic.themes.core</module>
 		<module>../com.top_logic.umljs</module>
@@ -206,6 +206,9 @@
 		<module>../tl-ai-demo</module>
 		<module>../com.top_logic.kafka.demo</module>
 		<module>../test.com.top_logic.kafka.demo</module>
+
+		<!-- The dependency report of a release, the last module to build -->
+		<module>../tl-dependency-report</module>
 	</modules>
 
 	<build>

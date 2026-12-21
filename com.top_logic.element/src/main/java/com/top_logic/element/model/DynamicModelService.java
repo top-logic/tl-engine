@@ -48,6 +48,8 @@ import com.top_logic.element.config.ExtendsConfig;
 import com.top_logic.element.config.ModelConfig;
 import com.top_logic.element.config.ModuleConfig;
 import com.top_logic.element.config.ObjectTypeConfig;
+import com.top_logic.element.meta.AttributeWithFallbackStorage;
+import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.element.model.diff.apply.ApplyModelPatch;
@@ -66,13 +68,16 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.AnnotatedConfig;
 import com.top_logic.model.config.TLModuleAnnotation;
 import com.top_logic.model.config.TypeConfig;
 import com.top_logic.model.factory.TLFactory;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.impl.TLModelImpl;
+import com.top_logic.model.impl.TLOverlayModel;
 import com.top_logic.model.impl.generated.TLObjectBase;
 import com.top_logic.model.impl.generated.TlModelFactory;
 import com.top_logic.model.security.ModelAccessRights;
@@ -335,6 +340,7 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 
 			startModules(context);
 			logSystemColumnProperties(log(), getModel());
+			logAttributesWithoutInheritance(log(), getModel());
 			context.checkErrors();
 
 			tx.commit();
@@ -522,6 +528,36 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 	}
 
 	/**
+	 * Instantiates the given {@link ModuleConfig} as transient module over the given base model.
+	 *
+	 * <p>
+	 * The module lies in a {@link TLOverlayModel} over the base model: its types may refer to the
+	 * types of the base model, but the module is not entered into the base model. In contrast to
+	 * the modules of the application model, a class without generalization does not extend
+	 * <code>tl.model:TLObject</code>, since a transient class cannot extend a persistent one.
+	 * </p>
+	 *
+	 * @param log
+	 *        The {@link Protocol} to report errors to.
+	 * @param base
+	 *        The model whose types the module may use.
+	 * @param moduleConfig
+	 *        The definition of the module.
+	 * @return The new transient module.
+	 */
+	public static TLModule loadTransientModule(Protocol log, TLModel base, ModuleConfig moduleConfig) {
+		ModelResolver resolver = new ModelResolver(log, new TLOverlayModel(base), null) {
+			@Override
+			protected void autoExtendTLObject(ModuleConfig moduleConf) {
+				// A transient class cannot extend the persistent class tl.model:TLObject.
+			}
+		};
+		TLModule result = resolver.createModule(moduleConfig);
+		resolver.complete();
+		return result;
+	}
+
+	/**
 	 * Instantiates the given {@link ModelConfig} in the given {@link TLModel}.
 	 */
 	private static TLModel loadModel(Protocol log, TLModel model, TLFactory factory, ModelConfig modelConfig) {
@@ -569,6 +605,38 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 				+ "'. Rename the attribute with a model migration and move its values with a data migration,"
 				+ " or bind the column on purpose with <primitive-storage storage-attribute=\"" + part.getName()
 				+ "\"/> (an add-annotations migration).");
+		}
+	}
+
+	/**
+	 * Reports a warning for each attribute of the given model with a fallback that never applies to a
+	 * stored object, because its storage attribute cannot be empty, see
+	 * {@link StorageWithFallback#canInherit()}.
+	 *
+	 * <p>
+	 * An attribute that overrides a reported attribute is not reported again.
+	 * </p>
+	 */
+	static void logAttributesWithoutInheritance(Protocol log, TLModel model) {
+		for (TLModule module : model.getModules()) {
+			for (TLType type : module.getTypes()) {
+				if (!(type instanceof TLStructuredType structuredType)) {
+					continue;
+				}
+				for (TLStructuredTypePart part : structuredType.getLocalParts()) {
+					TLStructuredTypePart storage = AttributeWithFallbackStorage.getStorageNeverEmpty(part);
+					if (storage == null || (part.isOverride()
+						&& AttributeWithFallbackStorage.getStorageNeverEmpty(part.getDefinition()) != null)) {
+						continue;
+					}
+					log.info("The fallback of attribute '" + TLModelUtil.qualifiedName(part)
+						+ "' does not apply to stored objects: its storage attribute '"
+						+ TLModelUtil.qualifiedName(storage) + "' of type '"
+						+ TLModelUtil.qualifiedName(storage.getType()) + "' cannot be empty."
+						+ " Use a storage attribute that can be empty, for a boolean attribute one of type '"
+						+ TypeSpec.TRISTATE_TYPE + "'.", Log.WARN);
+				}
+			}
 		}
 	}
 

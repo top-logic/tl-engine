@@ -61,6 +61,7 @@ import com.top_logic.mig.html.layout.LayoutComponent.Config;
 import com.top_logic.mig.html.layout.LayoutComponentScope;
 import com.top_logic.mig.html.layout.LayoutStorage;
 import com.top_logic.mig.html.layout.LayoutUtils;
+import com.top_logic.mig.html.layout.LoginHook;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.mig.html.layout.ModelEventListener;
 import com.top_logic.tool.boundsec.CommandHandler;
@@ -158,19 +159,19 @@ public class SubsessionHandler extends WindowHandler implements LayoutContext {
 	@Override
 	protected void deliverLocalContent(DisplayContext context, String id, URLParser url)
 			throws IOException, ServletException {
-		finishLogin(context);
+		boolean windowOpened = finishLogin(context);
 
-		internalHandleRequestLock(context, id, url);
+		internalHandleRequestLock(context, id, url, windowOpened);
 	}
 
-	private void internalHandleRequestLock(DisplayContext context, String id, URLParser url)
+	private void internalHandleRequestLock(DisplayContext context, String id, URLParser url, boolean windowOpened)
 			throws IOException, ServletException {
 		Integer key = Integer.valueOf(_lock.reset());
 
 		try {
 			_lock.enterWriter(key);
 			try {
-				internalHandleBookmark(context, id, url);
+				internalHandleBookmark(context, id, url, windowOpened);
 			} finally {
 				_lock.exitWriter(key);
 			}
@@ -185,13 +186,34 @@ public class SubsessionHandler extends WindowHandler implements LayoutContext {
 		}
 	}
 
-	private void internalHandleBookmark(DisplayContext context, String id, URLParser url)
+	/**
+	 * Answers a request for the top-level page of this window: A request with parameters is a link,
+	 * whose target is displayed, if the user must not {@link ExternalLoginForLinks log in} before.
+	 * 
+	 * @param windowOpened
+	 *        Whether this request has created the {@link MainLayout} of this window, so that the
+	 *        {@link LoginHook}s have processed the request already.
+	 */
+	protected void internalHandleBookmark(DisplayContext context, String id, URLParser url, boolean windowOpened)
 			throws IOException, ServletException {
 		MainLayout mainLayout = getMainLayout();
 
 		HttpServletRequest request = context.asRequest();
 		Map<String, ?> arguments = request.getParameterMap();
 		if (!arguments.isEmpty()) {
+			if (!windowOpened) {
+				boolean before = enableUpdate(true);
+				try {
+					mainLayout.processLinkHooks();
+				} finally {
+					enableUpdate(before);
+				}
+			}
+			if (ExternalLoginForLinks.isRequired(context)) {
+				ExternalLoginForLinks.redirectToLoginPage(context);
+				return;
+			}
+
 			CommandHandler handler =
 				CommandHandlerFactory.getInstance().getHandler(DefaultBookmarkHandler.COMMAND_RESOLVE_BOOKMARK);
 			if (handler != null && !context.get(BOOKMARK_HANDLED)) {
@@ -492,7 +514,12 @@ public class SubsessionHandler extends WindowHandler implements LayoutContext {
 		}
 	}
 
-	private synchronized void finishLogin(DisplayContext displayContext) {
+	/**
+	 * Creates the {@link MainLayout} of this window, if it does not exist yet.
+	 * 
+	 * @return Whether the {@link MainLayout} was created.
+	 */
+	private synchronized boolean finishLogin(DisplayContext displayContext) {
 		if (_mainLayout == null) {
 			StopWatch watch = StopWatch.createStartedWatch();
 			if (_cancelTimer != null) {
@@ -534,6 +561,7 @@ public class SubsessionHandler extends WindowHandler implements LayoutContext {
 				_onLoad.accept(this);
 				_onLoad = null;
 			}
+			return true;
 		} else {
 			/* Ensure that the context component and WindowScope are attached to the interaction:
 			 * When a bookmark link is executed in a tab with a valid session, then no new
@@ -541,6 +569,7 @@ public class SubsessionHandler extends WindowHandler implements LayoutContext {
 			 * a WindowScope is needed. This happens at least when the bookmark is not longer
 			 * valid. */
 			LayoutUtils.setContextComponent(displayContext, _mainLayout);
+			return false;
 		}
 	}
 

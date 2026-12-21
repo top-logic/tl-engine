@@ -6,9 +6,6 @@
 package com.top_logic.layout.react.control.form;
 
 import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.config.annotation.Mandatory;
-import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.layout.react.control.ReactCommand;
 
 /**
  * Typed arguments of the {@link ReactValueListControl#CMD_REMOVE_ELEMENT} command: which of the
@@ -20,16 +17,8 @@ import com.top_logic.layout.react.control.ReactCommand;
  * </p>
  */
 @Label("Remove value {index} of '{target}'")
-public interface RemoveElementArguments extends ReactCommand {
+public interface RemoveElementArguments extends ListedValueArguments {
 
-	/** @see #getIndex() */
-	String INDEX = "index";
-
-	/**
-	 * The position of the value to remove, counted from {@code 0}.
-	 */
-	@Name(INDEX)
-	@Mandatory
-	int getIndex();
+	// Nothing but the value to remove.
 
 }

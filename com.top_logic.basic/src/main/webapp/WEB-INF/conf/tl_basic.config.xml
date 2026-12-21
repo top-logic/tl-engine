@@ -22,13 +22,19 @@
 					<module key="com.top_logic.basic.html.SafeHTML$Module" value="true" />
 					<module key="com.top_logic.basic.translation.TranslationService$Module" value="%TRANSLATION_ENABLED%" />
 					<module key="com.top_logic.basic.io.binary.scan.UploadSecurityService$Module" value="%UPLOAD_VIRUS_SCAN_ENABLED%" />
+					<module key="com.top_logic.basic.io.blob.BlobStoreService$Module" value="true" />
 				</modules>
 			</instance>
 		</config>
 		
 		<config service-class="com.top_logic.basic.credential.SecretStoreService">
 			<instance class="com.top_logic.basic.credential.SecretStoreService">
-				<store class="com.top_logic.basic.credential.EnvironmentSecretStore"/>
+				<store class="com.top_logic.basic.credential.ChainSecretStore">
+					<stores>
+						<env-store id="env"/>
+						<directory-store id="directory" directory="%SECRETS_DIR%"/>
+					</stores>
+				</store>
 			</instance>
 		</config>
 
@@ -36,6 +42,19 @@
 			<instance class="com.top_logic.basic.io.NoFileSystemCache"/>
 		</config>
 		
+		<config service-class="com.top_logic.basic.io.blob.BlobStoreService">
+			<instance class="com.top_logic.basic.io.blob.BlobStoreService"
+				default-store="default"
+			>
+				<stores>
+					<store name="default"
+						class="com.top_logic.basic.io.blob.FileSystemBlobStore"
+						root="%BLOB_STORE_ROOT%"
+					/>
+				</stores>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.basic.translation.TranslationService">
 			<instance class="com.top_logic.basic.translation.DeepLTranslationService"
 				api-host="https://api.deepl.com/v2"
@@ -84,6 +103,7 @@
 					<attribute name="lang" />
 					<attribute name="longdesc" />
 					<attribute name="name" />
+					<attribute name="open" />
 					<attribute name="rel" />
 					<attribute name="rowspan" />
 					<attribute name="scope" />
@@ -119,6 +139,8 @@
 					<tag name="col" />
 					<tag name="colgroup" />
 					<tag name="dd" />
+					<tag name="del" />
+					<tag name="details" />
 					<tag name="div" />
 					<tag name="dl" />
 					<tag name="dt" />
@@ -132,6 +154,7 @@
 					<tag name="hr" />
 					<tag name="i" />
 					<tag name="img" />
+					<tag name="ins" />
 					<tag name="li" />
 					<tag name="ol" />
 					<tag name="p" />
@@ -140,6 +163,7 @@
 					<tag name="span" />
 					<tag name="strong" />
 					<tag name="sub" />
+					<tag name="summary" />
 					<tag name="sup" />
 					<tag name="table" />
 					<tag name="tbody" />
@@ -429,6 +453,17 @@
 							date-style="short"
 							lenient="default"
 							time-style="short"
+						/>
+					</format>
+					<format id="short-date-medium-time">
+						<label key="dynamic.7c8c7f00-11cf-4c12-9807-f83105f009f6">
+							<en>Date with time (short/medium)</en>
+							<de>Datum mit Uhrzeit (kurz/mittel)</de>
+						</label>
+						<date-time
+							date-style="short"
+							lenient="default"
+							time-style="medium"
 						/>
 					</format>
 					<format id="decimal">

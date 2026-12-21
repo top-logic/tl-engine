@@ -25,7 +25,7 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.AttributeModeTracker;
 import com.top_logic.layout.view.form.BoundFieldModel;
-import com.top_logic.layout.view.form.CompositionCellModel;
+import com.top_logic.layout.view.form.DialogCellModel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowSetEditSession;
@@ -176,11 +176,11 @@ public class TestAttributeCellMode extends AbstractModelAccessTest {
 	 */
 	public void testReadOnlyComposition() {
 		BoundFieldModel fixed = cell(_stepRow, FIXED_ITEMS);
-		assertTrue(fixed instanceof CompositionCellModel);
+		assertTrue(fixed instanceof DialogCellModel);
 		assertFalse(fixed.isEditable());
 
 		BoundFieldModel items = cell(_stepRow, ITEMS);
-		assertTrue(items instanceof CompositionCellModel);
+		assertTrue(items instanceof DialogCellModel);
 		assertTrue(items.isEditable());
 	}
 

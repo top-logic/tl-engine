@@ -17,6 +17,11 @@ import com.top_logic.model.search.expr.config.dom.Expr;
  * {@link Editor} for displaying properties of type {@link Expr} resolving model references and
  * reporting potential errors.
  * 
+ * <p>
+ * A script may use the variables of the edited property, see
+ * {@link ScriptContextVariablesResolver#resolve(ValueModel)}.
+ * </p>
+ * 
  * @see ModelReferenceChecker
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -38,7 +43,7 @@ public class TLScriptPropertyEditor extends PlainEditor {
 			Mapping<Object, Object> uiConversion, Mapping<Object, Object> storageConversion) {
 		super.init(editorFactory, model, field, uiConversion, storageConversion);
 
-		field.addConstraint(ModelReferenceChecker.INSTANCE);
+		field.addConstraint(new ModelReferenceChecker(() -> ScriptContextVariablesResolver.resolve(model)));
 	}
 
 }

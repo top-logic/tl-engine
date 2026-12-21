@@ -54,11 +54,13 @@ import com.top_logic.mig.html.layout.AssociationEndRelevance;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.mig.html.layout.MapBasedAssociationEndRelevance;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.annotate.ui.TLColor;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
@@ -93,6 +95,9 @@ public class TestDataListElement extends BasicTestCase {
 
 	/** The key the client asks a text for its tooltip with. */
 	private static final String TOOLTIP_KEY = "tooltip";
+
+	/** The channel the commands of a row read the row from. */
+	private static final String ROW_CHANNEL = "row";
 
 	/** The channel the list writes its selection to. */
 	private static final String SELECTION = "selection";
@@ -329,6 +334,20 @@ public class TestDataListElement extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that a transient object written to the selection channel - which no row of the list can
+	 * be - selects nothing instead of failing.
+	 */
+	public void testTransientObjectSelectsNothing() {
+		DataListControl list = list();
+		list.executeCommand(DataListControl.CMD_SELECT,
+			Map.of(DataListControl.ARG_ID, idOf(list, PREFIX + "bravo")));
+
+		_selection.set(TransientObjectFactory.INSTANCE.createObject((TLClass) _modules.get(0).tType(), null));
+
+		assertEquals("", state(list).get(DataListState.SELECTED_ID__PROP));
+	}
+
+	/**
 	 * Tests that the trigger of a row opens the menu of its commands for that row: the row reaches
 	 * the command, whose label is computed from it.
 	 */
@@ -346,6 +365,28 @@ public class TestDataListElement extends BasicTestCase {
 		list.executeCommand(DataListControl.CMD_ROW_MENU, Map.of(DataListControl.ARG_ID,
 			idOf(list, PREFIX + "bravo"), DataListControl.ARG_X, 10, DataListControl.ARG_Y, 20));
 		assertEquals("Rename " + PREFIX + "bravo", _menus.get(1).get(0).label());
+	}
+
+	/**
+	 * Tests that the list is built again in the context of a list still displayed, as a display
+	 * that replaces one arrangement by another does: each list has a row channel of its own, which
+	 * the view does not see.
+	 */
+	public void testRowCommandsOfTwoListsInOneContext() {
+		DataListControl first = list();
+		DataListControl second = list();
+
+		openRowMenu(first, PREFIX + "anna");
+		openRowMenu(second, PREFIX + "bravo");
+		openRowMenu(first, PREFIX + "alpha");
+		assertEquals(List.of("Rename " + PREFIX + "anna", "Rename " + PREFIX + "bravo", "Rename " + PREFIX + "alpha"),
+			_menus.stream().map(menu -> menu.get(0).label()).toList());
+		assertFalse("Visible to the commands of a row only.", _context.hasChannel(ROW_CHANNEL));
+	}
+
+	private void openRowMenu(DataListControl list, String row) {
+		list.executeCommand(DataListControl.CMD_ROW_MENU, Map.of(DataListControl.ARG_ID, idOf(list, row),
+			DataListControl.ARG_X, 10, DataListControl.ARG_Y, 20));
 	}
 
 	/**

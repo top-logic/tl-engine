@@ -8,12 +8,14 @@ package com.top_logic.layout.view.dnd;
 import java.util.List;
 import java.util.function.Function;
 
+import com.top_logic.layout.react.control.dnd.DropCell;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.view.channel.ChannelRef;
 
 /**
- * One value a drop refers to at its {@link DropLocation}, such as the item dropped onto, the item
- * the dropped objects are inserted before, or a coordinate of the point the drop is made at.
+ * One value a drop refers to at its {@link DropLocation}, such as the item dropped onto, the column
+ * of the cell dropped onto, the item the dropped objects are inserted before, or a coordinate of
+ * the point the drop is made at.
  *
  * <p>
  * The references of a drop are fixed by its {@link DropSignature}. Each reference is an argument of
@@ -72,6 +74,26 @@ public record DropReference(String defaultName, String nameProperty, Function<Dr
 		location -> location instanceof DropLocation.Insert insert ? insert.before() : null);
 
 	/**
+	 * The column value of the cell of a grid a drop is made onto: the {@link DropCell#column() column}
+	 * of the {@link DropCell} an {@link DropLocation.Onto} location targets, {@code null} at any
+	 * other location.
+	 */
+	public static final DropReference COLUMN = new DropReference(DropArguments.COLUMN, DropConfig.COLUMN_AS,
+		DropConfig::getColumnAs, DropConfig.COLUMN_CHANNEL,
+		DropConfig::getColumnChannel,
+		DropCell::columnAt);
+
+	/**
+	 * The row value of the cell of a grid a drop is made onto: the {@link DropCell#row() row} of the
+	 * {@link DropCell} an {@link DropLocation.Onto} location targets, {@code null} in a grid without
+	 * rows and at any other location.
+	 */
+	public static final DropReference ROW = new DropReference(DropArguments.ROW, DropConfig.ROW_AS,
+		DropConfig::getRowAs, DropConfig.ROW_CHANNEL,
+		DropConfig::getRowChannel,
+		DropCell::rowAt);
+
+	/**
 	 * The horizontal coordinate of the {@link DropLocation#point() point} a drop is made at,
 	 * {@code null} where the location has no point.
 	 */
@@ -96,6 +118,6 @@ public record DropReference(String defaultName, String nameProperty, Function<Dr
 	 * {@link DeclaredDrop#compile(com.top_logic.basic.config.InstantiationContext, DropConfig, DropSignature)}.
 	 * </p>
 	 */
-	public static final List<DropReference> ALL = List.of(TARGET, PARENT, BEFORE, X, Y);
+	public static final List<DropReference> ALL = List.of(TARGET, PARENT, BEFORE, COLUMN, ROW, X, Y);
 
 }

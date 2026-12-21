@@ -5,7 +5,6 @@
  */
 package com.top_logic.basic.config.constraint.impl;
 
-import com.top_logic.basic.config.constraint.algorithm.GenericPropertyConstraint;
 import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
 import com.top_logic.basic.config.constraint.algorithm.ValueDependency;
 
@@ -15,7 +14,7 @@ import com.top_logic.basic.config.constraint.algorithm.ValueDependency;
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class OnlySetIfUnset extends GenericPropertyConstraint {
+public class OnlySetIfUnset extends ValueGivenConstraint {
 
 	/**
 	 * Singleton {@link OnlySetIfUnset} instance.
@@ -33,27 +32,17 @@ public class OnlySetIfUnset extends GenericPropertyConstraint {
 		}
 
 		PropertyModel<?> self = models[0];
-		if (!self.isValueSet()) {
+		if (!isGiven(self)) {
 			return;
 		}
 
 		for (int n = 1, cnt = models.length; n < cnt; n++) {
 			PropertyModel<?> model = models[n];
-			if (model.isValueSet()) {
+			if (isGiven(model)) {
 				self.setProblemDescription(
 					I18NConstants.MUST_ONLY_BE_SET_IF_OTHER_IS_UNSET__OTHER.fill(model.getLabel()));
 			}
 		}
-	}
-
-	@Override
-	public boolean isChecked(int index) {
-		return index == 0;
-	}
-
-	@Override
-	public Class<?>[] signature() {
-		return null;
 	}
 
 }

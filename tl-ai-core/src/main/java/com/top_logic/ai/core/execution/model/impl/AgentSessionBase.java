@@ -18,6 +18,42 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String AGENT_SESSION_TYPE = "AgentSession";
 
 	/**
+	 * Part <code>approvalMode</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:ApprovalMode</code> in configuration.
+	 * </p>
+	 */
+	String APPROVAL_MODE_ATTR = "approvalMode";
+
+	/**
+	 * Part <code>approvedTools</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String APPROVED_TOOLS_ATTR = "approvedTools";
+
+	/**
+	 * Part <code>conversationPrompt</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Text</code> in configuration.
+	 * </p>
+	 */
+	String CONVERSATION_PROMPT_ATTR = "conversationPrompt";
+
+	/**
+	 * Part <code>costTotal</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String COST_TOTAL_ATTR = "costTotal";
+
+	/**
 	 * Part <code>createdAt</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -36,6 +72,24 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String DISPLAY_NAME_ATTR = "displayName";
 
 	/**
+	 * Part <code>documents</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:GeneratedDocument</code> in configuration.
+	 * </p>
+	 */
+	String DOCUMENTS_ATTR = "documents";
+
+	/**
+	 * Part <code>errorCount</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Integer</code> in configuration.
+	 * </p>
+	 */
+	String ERROR_COUNT_ATTR = "errorCount";
+
+	/**
 	 * Part <code>kind</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -43,6 +97,24 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String KIND_ATTR = "kind";
+
+	/**
+	 * Part <code>lastEffort</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String LAST_EFFORT_ATTR = "lastEffort";
+
+	/**
+	 * Part <code>lastTaskId</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Integer</code> in configuration.
+	 * </p>
+	 */
+	String LAST_TASK_ID_ATTR = "lastTaskId";
 
 	/**
 	 * Part <code>lastUpdated</code> of <code>AgentSession</code>
@@ -54,13 +126,22 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String LAST_UPDATED_ATTR = "lastUpdated";
 
 	/**
-	 * Part <code>metadata</code> of <code>AgentSession</code>
+	 * Part <code>loadedSkills</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
-	 * Declared as <code>tl.core:Text</code> in configuration.
+	 * Declared as <code>tl.core:String</code> in configuration.
 	 * </p>
 	 */
-	String METADATA_ATTR = "metadata";
+	String LOADED_SKILLS_ATTR = "loadedSkills";
+
+	/**
+	 * Part <code>newsSeen</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:DateTime</code> in configuration.
+	 * </p>
+	 */
+	String NEWS_SEEN_ATTR = "newsSeen";
 
 	/**
 	 * Part <code>owner</code> of <code>AgentSession</code>
@@ -70,6 +151,24 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String OWNER_ATTR = "owner";
+
+	/**
+	 * Part <code>pendingCount</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Integer</code> in configuration.
+	 * </p>
+	 */
+	String PENDING_COUNT_ATTR = "pendingCount";
+
+	/**
+	 * Part <code>runCount</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Integer</code> in configuration.
+	 * </p>
+	 */
+	String RUN_COUNT_ATTR = "runCount";
 
 	/**
 	 * Part <code>screenshots</code> of <code>AgentSession</code>
@@ -108,9 +207,82 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String TITLE_ATTR = "title";
 
 	/**
+	 * Part <code>tokenCount</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Long</code> in configuration.
+	 * </p>
+	 */
+	String TOKEN_COUNT_ATTR = "tokenCount";
+
+	/**
 	 * Name of the table storing {@link #AGENT_SESSION_TYPE} objects.
 	 */
 	String TABLE_NAME = "AgentSession";
+
+	/**
+	 * Getter for part {@link #APPROVAL_MODE_ATTR}.
+	 */
+	default com.top_logic.model.TLClassifier getApprovalMode() {
+		return (com.top_logic.model.TLClassifier) tValueByName(APPROVAL_MODE_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #APPROVAL_MODE_ATTR}.
+	 */
+	default void setApprovalMode(com.top_logic.model.TLClassifier newValue) {
+		tUpdateByName(APPROVAL_MODE_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #APPROVED_TOOLS_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.List<String> getApprovedTools() {
+		return (java.util.List<String>) tValueByName(APPROVED_TOOLS_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #APPROVED_TOOLS_ATTR}.
+	 */
+	default void setApprovedTools(java.util.List<String> newValue) {
+		tUpdateByName(APPROVED_TOOLS_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #APPROVED_TOOLS_ATTR} reference.
+	 */
+	default void addApprovedTool(String newValue) {
+		tAddByName(APPROVED_TOOLS_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #APPROVED_TOOLS_ATTR} reference.
+	 */
+	default void removeApprovedTool(String oldValue) {
+		tRemoveByName(APPROVED_TOOLS_ATTR, oldValue);
+	}
+
+	/**
+	 * Getter for part {@link #CONVERSATION_PROMPT_ATTR}.
+	 */
+	default String getConversationPrompt() {
+		return (String) tValueByName(CONVERSATION_PROMPT_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #CONVERSATION_PROMPT_ATTR}.
+	 */
+	default void setConversationPrompt(String newValue) {
+		tUpdateByName(CONVERSATION_PROMPT_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #COST_TOTAL_ATTR}.
+	 */
+	default String getCostTotal() {
+		return (String) tValueByName(COST_TOTAL_ATTR);
+	}
 
 	/**
 	 * Getter for part {@link #CREATED_AT_ATTR}.
@@ -134,6 +306,56 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
+	 * Getter for part {@link #DOCUMENTS_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.List<? extends com.top_logic.ai.core.execution.model.GeneratedDocument> getDocuments() {
+		return (java.util.List<? extends com.top_logic.ai.core.execution.model.GeneratedDocument>) tValueByName(DOCUMENTS_ATTR);
+	}
+
+	/**
+	 * Live view of the {@link #DOCUMENTS_ATTR} part.
+	 * <p>
+	 * Changes to this {@link java.util.Collection} change directly the attribute value.
+	 * The caller has to take care of the transaction handling.
+	 * </p>
+	 */
+	default java.util.List<com.top_logic.ai.core.execution.model.GeneratedDocument> getDocumentsModifiable() {
+		com.top_logic.model.TLStructuredTypePart attribute = tType().getPart(DOCUMENTS_ATTR);
+		@SuppressWarnings("unchecked")
+		java.util.List<com.top_logic.ai.core.execution.model.GeneratedDocument> result = (java.util.List<com.top_logic.ai.core.execution.model.GeneratedDocument>) com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil.getLiveCollection(this, attribute);
+		return result;
+	}
+
+	/**
+	 * Setter for part {@link #DOCUMENTS_ATTR}.
+	 */
+	default void setDocuments(java.util.List<com.top_logic.ai.core.execution.model.GeneratedDocument> newValue) {
+		tUpdateByName(DOCUMENTS_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #DOCUMENTS_ATTR} reference.
+	 */
+	default void addDocument(com.top_logic.ai.core.execution.model.GeneratedDocument newValue) {
+		tAddByName(DOCUMENTS_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #DOCUMENTS_ATTR} reference.
+	 */
+	default void removeDocument(com.top_logic.ai.core.execution.model.GeneratedDocument oldValue) {
+		tRemoveByName(DOCUMENTS_ATTR, oldValue);
+	}
+
+	/**
+	 * Getter for part {@link #ERROR_COUNT_ATTR}.
+	 */
+	default Integer getErrorCount() {
+		return (Integer) tValueByName(ERROR_COUNT_ATTR);
+	}
+
+	/**
 	 * Getter for part {@link #KIND_ATTR}.
 	 */
 	default com.top_logic.model.TLClassifier getKind() {
@@ -145,6 +367,34 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default void setKind(com.top_logic.model.TLClassifier newValue) {
 		tUpdateByName(KIND_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #LAST_EFFORT_ATTR}.
+	 */
+	default String getLastEffort() {
+		return (String) tValueByName(LAST_EFFORT_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #LAST_EFFORT_ATTR}.
+	 */
+	default void setLastEffort(String newValue) {
+		tUpdateByName(LAST_EFFORT_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #LAST_TASK_ID_ATTR}.
+	 */
+	default Integer getLastTaskId() {
+		return (Integer) tValueByName(LAST_TASK_ID_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #LAST_TASK_ID_ATTR}.
+	 */
+	default void setLastTaskId(Integer newValue) {
+		tUpdateByName(LAST_TASK_ID_ATTR, newValue);
 	}
 
 	/**
@@ -162,17 +412,46 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
-	 * Getter for part {@link #METADATA_ATTR}.
+	 * Getter for part {@link #LOADED_SKILLS_ATTR}.
 	 */
-	default String getMetadata() {
-		return (String) tValueByName(METADATA_ATTR);
+	@SuppressWarnings("unchecked")
+	default java.util.List<String> getLoadedSkills() {
+		return (java.util.List<String>) tValueByName(LOADED_SKILLS_ATTR);
 	}
 
 	/**
-	 * Setter for part {@link #METADATA_ATTR}.
+	 * Setter for part {@link #LOADED_SKILLS_ATTR}.
 	 */
-	default void setMetadata(String newValue) {
-		tUpdateByName(METADATA_ATTR, newValue);
+	default void setLoadedSkills(java.util.List<String> newValue) {
+		tUpdateByName(LOADED_SKILLS_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #LOADED_SKILLS_ATTR} reference.
+	 */
+	default void addLoadedSkill(String newValue) {
+		tAddByName(LOADED_SKILLS_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #LOADED_SKILLS_ATTR} reference.
+	 */
+	default void removeLoadedSkill(String oldValue) {
+		tRemoveByName(LOADED_SKILLS_ATTR, oldValue);
+	}
+
+	/**
+	 * Getter for part {@link #NEWS_SEEN_ATTR}.
+	 */
+	default java.util.Date getNewsSeen() {
+		return (java.util.Date) tValueByName(NEWS_SEEN_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #NEWS_SEEN_ATTR}.
+	 */
+	default void setNewsSeen(java.util.Date newValue) {
+		tUpdateByName(NEWS_SEEN_ATTR, newValue);
 	}
 
 	/**
@@ -187,6 +466,20 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default void setOwner(com.top_logic.knowledge.wrap.person.Person newValue) {
 		tUpdateByName(OWNER_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #PENDING_COUNT_ATTR}.
+	 */
+	default Integer getPendingCount() {
+		return (Integer) tValueByName(PENDING_COUNT_ATTR);
+	}
+
+	/**
+	 * Getter for part {@link #RUN_COUNT_ATTR}.
+	 */
+	default Integer getRunCount() {
+		return (Integer) tValueByName(RUN_COUNT_ATTR);
 	}
 
 	/**
@@ -272,6 +565,13 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default void setTitle(String newValue) {
 		tUpdateByName(TITLE_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #TOKEN_COUNT_ATTR}.
+	 */
+	default Long getTokenCount() {
+		return (Long) tValueByName(TOKEN_COUNT_ATTR);
 	}
 
 }

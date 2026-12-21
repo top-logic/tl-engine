@@ -18,6 +18,7 @@ import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.form.format.ThemeImageFormat;
 import com.top_logic.layout.image.gallery.GalleryImage;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.form.GalleryPreview;
@@ -74,9 +75,17 @@ public class ImageContentProvider extends AbstractPreviewContent<ImageContentPro
 		_image = QueryExecutor.compile(config.getImage());
 	}
 
+	/**
+	 * Evaluates the configured image expression.
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), the preview shows
+	 * no image.
+	 * </p>
+	 */
 	@Override
 	public HTMLFragment createPreviewPart(Object model) {
-		Object image = CollectionUtil.getSingleValueFrom(_image.execute(model));
+		Object image = ReadDenied.orElse(() -> CollectionUtil.getSingleValueFrom(_image.execute(model)), null);
 		if (image == null) {
 			return defaultPreview(Fragments.empty());
 		}

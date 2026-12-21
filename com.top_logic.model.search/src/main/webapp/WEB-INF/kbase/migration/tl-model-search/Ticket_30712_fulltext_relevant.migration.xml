@@ -13,7 +13,7 @@
 		module="tl-model-search"
 	/>
 	<dependencies>
-		<dependency name="Ticket_29492_enlarge_layout_key"
+		<dependency name="Ticket_29721_widen_flex_varchar"
 			module="tl"
 		/>
 		<dependency name="Ticket_30712_fulltext_relevant"

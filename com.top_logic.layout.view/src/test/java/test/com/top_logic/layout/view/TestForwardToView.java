@@ -6,6 +6,8 @@
 package test.com.top_logic.layout.view;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -17,6 +19,7 @@ import junit.framework.TestSuite;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
@@ -33,6 +36,7 @@ import com.meterware.servletunit.ServletRunner;
 import com.meterware.servletunit.ServletUnitHttpSession;
 import com.meterware.servletunit.ServletUnitClient;
 
+import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContext;
@@ -43,8 +47,11 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.layout.react.resource.ClientResources;
 import com.top_logic.layout.react.theme.UIThemeService;
+import com.top_logic.layout.react.window.WindowName;
+import com.top_logic.layout.servlet.CacheControlFilter;
 import com.top_logic.layout.view.ViewServlet;
 import com.top_logic.layout.view.login.PendingSessionAction;
 import com.top_logic.util.CachePolicy;
@@ -55,6 +62,11 @@ import com.top_logic.util.TopLogicServlet;
  * Tests {@link ViewServlet#forwardToView(HttpServletRequest, HttpServletResponse, String, int, Map)}:
  * another servlet answers its request with an anonymous entry point of the view application, in
  * that very response and with a status of its own.
+ *
+ * <p>
+ * Also tests the language of such a page and of one requested from {@link ViewServlet} itself: the
+ * one the browser asks for, or the one the URL names in {@link ContentHandlersRegistry#LANG_PARAMETER}.
+ * </p>
  */
 public class TestForwardToView extends BasicTestCase {
 
@@ -75,6 +87,11 @@ public class TestForwardToView extends BasicTestCase {
 
 	private static final String TL_SERVLET = "/tl-forward";
 
+	private static final String OTHER_SERVLET = "/other";
+
+	/** The directive of the cache header that keeps the browser from storing a response. */
+	private static final String NO_STORE = "no-store";
+
 	/** A value of {@link #NR_PARAM} only the rendered view can contain. */
 	private static final String NR_VALUE = "nr-4711-forwarded";
 
@@ -85,6 +102,12 @@ public class TestForwardToView extends BasicTestCase {
 
 	/** Script of the bootstrap page, which a forwarded request must not be answered with. */
 	private static final String BOOTSTRAP_MARKER = "window.location.replace";
+
+	/**
+	 * Start of the address the bootstrap page navigates to: the origin keeps a path starting with two
+	 * slashes from naming another host.
+	 */
+	private static final String BOOTSTRAP_TARGET = BOOTSTRAP_MARKER + "(location.origin + location.pathname + ";
 
 	/**
 	 * Forwards every request to {@link TestForwardToView#VIEW}, handing it the request's
@@ -113,6 +136,19 @@ public class TestForwardToView extends BasicTestCase {
 
 	}
 
+	/**
+	 * A {@link TopLogicServlet} answering its requests without a view.
+	 */
+	public static class OtherServlet extends TopLogicServlet {
+
+		@Override
+		protected void doGet(HttpServletRequest request, HttpServletResponse response)
+				throws ServletException, IOException {
+			response.setStatus(HttpServletResponse.SC_OK);
+		}
+
+	}
+
 	static void forward(HttpServletRequest request, HttpServletResponse response)
 			throws ServletException, IOException {
 		ViewServlet.forwardToView(request, response, VIEW, STATUS,
@@ -134,6 +170,7 @@ public class TestForwardToView extends BasicTestCase {
 		runner.registerServlet(VIEW_SERVLET, ViewServlet.class.getName());
 		runner.registerServlet(PLAIN_SERVLET, PlainForwardServlet.class.getName());
 		runner.registerServlet(TL_SERVLET, TLForwardServlet.class.getName());
+		runner.registerServlet(OTHER_SERVLET, OtherServlet.class.getName());
 		_client = runner.newClient();
 		// The pages are answered with an error status, and their content is what the test reads.
 		_client.setExceptionsThrownOnErrorStatus(false);
@@ -198,14 +235,127 @@ public class TestForwardToView extends BasicTestCase {
 		String unexpected = Resources.getInstance(other).getString(TITLE);
 		assertNotEquals("The title must differ between the languages.", expected, unexpected);
 
-		WebRequest request = new GetMethodWebRequest(url(PLAIN_SERVLET));
-		request.setHeaderField(ACCEPT_LANGUAGE, requested.getLanguage());
-		WebResponse response = service(_client.newInvocation(request));
+		WebResponse response = service(_client.newInvocation(localized(url(PLAIN_SERVLET), requested)));
 
 		assertForwardedPage(response);
 		String page = response.getText();
 		assertTrue("The view is labeled in the requested language: " + page, page.contains(expected));
 		assertFalse("The view is labeled in another language: " + page, page.contains(unexpected));
+	}
+
+	/**
+	 * The language the URL names takes the place of the one the browser asks for.
+	 */
+	public void testLanguageParameter() throws Exception {
+		assertLanguage(Locale.GERMAN, forwarded(Locale.ENGLISH, "de"));
+	}
+
+	/**
+	 * The language the URL names applies also where it is not the default of the application.
+	 */
+	public void testLanguageParameterEnglish() throws Exception {
+		assertLanguage(Locale.ENGLISH, forwarded(Locale.GERMAN, "en"));
+	}
+
+	/**
+	 * A language with a country finds the supported language, as in the header of a browser.
+	 */
+	public void testLanguageParameterWithCountry() throws Exception {
+		assertLanguage(Locale.GERMAN, forwarded(Locale.ENGLISH, "de-AT"));
+	}
+
+	/**
+	 * A value naming no supported language is ignored, whatever it contains.
+	 */
+	public void testUnsupportedLanguageParameter() throws Exception {
+		for (String value : List.of("ja", "", "*", "-", "de_DE_x", "\"><script>", "../../etc", "de;q=x", "x".repeat(5000))) {
+			assertLanguage(Locale.ENGLISH, forwarded(Locale.ENGLISH, value));
+		}
+	}
+
+	/**
+	 * A user whose account has a language keeps it.
+	 */
+	public void testLanguageParameterKeepsAccountLanguage() throws Exception {
+		assertLanguage(Locale.ENGLISH, forwardedTo(createPerson("langParamOwnLanguage", Locale.ENGLISH)));
+	}
+
+	/**
+	 * A user whose account has no language gets the one the URL names.
+	 */
+	public void testLanguageParameterWithoutAccountLanguage() throws Exception {
+		assertLanguage(Locale.GERMAN, forwardedTo(createPerson("langParamNoLanguage", null)));
+	}
+
+	/** The page a logged in user with an English browser gets for a URL naming German. */
+	private WebResponse forwardedTo(Person user) throws Exception {
+		InvocationContext invocation =
+			_client.newInvocation(localized(url(PLAIN_SERVLET) + langParam("de"), Locale.ENGLISH));
+		ThreadContext.inSystemContext(TestForwardToView.class,
+			() -> SessionService.getInstance().loginUser(invocation.getRequest(), invocation.getResponse(), user));
+		return service(invocation);
+	}
+
+	/**
+	 * A visitor without a session reaches the page in the language the URL names through the
+	 * redirects establishing the session. A window the session has already switches to the language
+	 * another URL names, and both that window and one opened later keep it without the parameter.
+	 */
+	public void testLanguageParameterOfViewUrl() throws Exception {
+		String page = HOST + ViewServlet.ROOT_PATH + VIEW + "?" + NR_PARAM + "=" + NR_VALUE;
+		String window = windowParam(WindowName.create());
+
+		WebResponse response = service(_client.newInvocation(localized(page + langParam("de"), Locale.ENGLISH)));
+		int redirects = 0;
+		String location = page + langParam("de");
+		while (response.getResponseCode() == HttpServletResponse.SC_MOVED_TEMPORARILY) {
+			assertTrue("Endless redirect to: " + location, redirects++ < 5);
+			location = response.getHeaderField("Location");
+			if (!location.startsWith(HOST)) {
+				location = HOST + location;
+			}
+			response = service(_client.newInvocation(localized(location, Locale.ENGLISH)));
+		}
+		assertTrue("The session is established with redirects.", redirects > 0);
+		// The bootstrap page loads its own URL with the name of the window.
+		assertTrue(response.getText(), response.getText().contains(BOOTSTRAP_MARKER));
+		assertLanguage(Locale.GERMAN, service(_client.newInvocation(localized(location + window, Locale.ENGLISH))));
+
+		assertLanguage(Locale.ENGLISH,
+			service(_client.newInvocation(localized(page + langParam("en") + window, Locale.GERMAN))));
+		assertLanguage(Locale.ENGLISH, service(_client.newInvocation(localized(page + window, Locale.GERMAN))));
+		assertLanguage(Locale.ENGLISH,
+			service(_client.newInvocation(localized(page + windowParam(WindowName.create()), Locale.GERMAN))));
+	}
+
+	private static void assertLanguage(Locale expected, WebResponse response) throws IOException {
+		Locale other = expected.equals(Locale.GERMAN) ? Locale.ENGLISH : Locale.GERMAN;
+		String page = response.getText();
+		assertTrue("The page declares its language: " + page,
+			page.contains("<html lang=\"" + expected.getLanguage() + "\""));
+		assertTrue("The view is labeled in the expected language: " + page,
+			page.contains(Resources.getInstance(expected).getString(TITLE)));
+		assertFalse("The view is labeled in another language: " + page,
+			page.contains(Resources.getInstance(other).getString(TITLE)));
+	}
+
+	/** The forwarded page for a browser asking for the given language and a URL naming another one. */
+	private WebResponse forwarded(Locale browser, String lang) throws Exception {
+		return service(_client.newInvocation(localized(url(PLAIN_SERVLET) + langParam(lang), browser)));
+	}
+
+	private static WebRequest localized(String url, Locale browser) {
+		WebRequest request = new GetMethodWebRequest(url);
+		request.setHeaderField(ACCEPT_LANGUAGE, browser.getLanguage());
+		return request;
+	}
+
+	private static String langParam(String value) {
+		return "&" + ContentHandlersRegistry.LANG_PARAMETER + "=" + URLEncoder.encode(value, StandardCharsets.UTF_8);
+	}
+
+	private static String windowParam(String windowName) {
+		return "&" + ViewServlet.WINDOW_PARAM + "=" + windowName;
 	}
 
 	/**
@@ -226,7 +376,7 @@ public class TestForwardToView extends BasicTestCase {
 	 * A user who is logged in gets the view in their session.
 	 */
 	public void testWithNamedSession() throws Exception {
-		Person user = createPerson("forwardToViewUser");
+		Person user = createPerson("forwardToViewUser", null);
 		InvocationContext invocation = _client.newInvocation(new GetMethodWebRequest(url(PLAIN_SERVLET)));
 		ThreadContext.inSystemContext(TestForwardToView.class,
 			() -> SessionService.getInstance().loginUser(invocation.getRequest(), invocation.getResponse(), user));
@@ -261,6 +411,122 @@ public class TestForwardToView extends BasicTestCase {
 	}
 
 	/**
+	 * The redirect of a pending logout keeps a URL of the application unchanged, including its query.
+	 */
+	public void testPendingLogoutKeepsURL() throws Exception {
+		for (String contextPath : CONTEXT_PATHS) {
+			String uri = contextPath + "/view/a%2Fb/%C3%BC";
+			assertLogoutRedirect(uri + "?" + VIEW_QUERY, contextPath, uri, VIEW_URL);
+			assertLogoutRedirect(contextPath + PLAIN_SERVLET + "?" + PLAIN_QUERY, contextPath,
+				contextPath + PLAIN_SERVLET, url(PLAIN_SERVLET));
+		}
+	}
+
+	/**
+	 * The redirect of a pending logout does not lead out of the application, whatever URL the client
+	 * has sent.
+	 */
+	public void testPendingLogoutStaysInApplication() throws Exception {
+		assertLogoutStaysInApplication(VIEW_URL);
+	}
+
+	/**
+	 * Like {@link #testPendingLogoutStaysInApplication()}, for a request another servlet forwards to
+	 * the {@link ViewServlet}.
+	 */
+	public void testPendingLogoutOfForwardStaysInApplication() throws Exception {
+		assertLogoutStaysInApplication(url(PLAIN_SERVLET));
+	}
+
+	private void assertLogoutStaysInApplication(String url) throws Exception {
+		for (String contextPath : CONTEXT_PATHS) {
+			String startPage = contextPath + ApplicationPages.getInstance().getStartPage();
+			for (String uri : new String[] { "//host/..;" + contextPath + "/view/",
+				contextPath + "//host/..;/view/" }) {
+				assertLogoutRedirect(startPage, contextPath, uri, url);
+			}
+		}
+		// Another application, whose context path starts with that of this one.
+		assertLogoutRedirect("/app" + ApplicationPages.getInstance().getStartPage(), "/app", "/application/view/",
+			url);
+	}
+
+	private static final String[] CONTEXT_PATHS = { "", "/app" };
+
+	private static final String PLAIN_QUERY = NR_PARAM + "=" + NR_VALUE;
+
+	private static final String VIEW_QUERY = PLAIN_QUERY + "&" + ViewServlet.WINDOW_PARAM + "=" + WindowName.create();
+
+	private static final String VIEW_URL = HOST + ViewServlet.ROOT_PATH + "?" + VIEW_QUERY;
+
+	/**
+	 * Requests the given URL while a logout is pending, with the given context path and request URI
+	 * reported by the container.
+	 */
+	private void assertLogoutRedirect(String expected, String contextPath, String requestURI, String url)
+			throws Exception {
+		request(PLAIN_SERVLET);
+		PendingSessionAction.requestLogout(_client.getSession(false));
+
+		InvocationContext invocation = _client.newInvocation(new GetMethodWebRequest(url));
+		HttpServletRequest request = new HttpServletRequestWrapper(invocation.getRequest()) {
+			@Override
+			public String getContextPath() {
+				return contextPath;
+			}
+
+			@Override
+			public String getRequestURI() {
+				return requestURI;
+			}
+		};
+		invocation.getServlet().service(request, invocation.getResponse());
+		_client.putCookie(ServletUnitHttpSession.SESSION_COOKIE_NAME, request.getSession(false).getId());
+
+		WebResponse response = invocation.getServletResponse();
+		assertEquals(HttpServletResponse.SC_MOVED_TEMPORARILY, response.getResponseCode());
+		assertEquals(expected, response.getHeaderField("Location"));
+	}
+
+	/**
+	 * A page requested from the {@link ViewServlet} itself and the bootstrap page preceding it are
+	 * not stored by the browser.
+	 */
+	public void testViewPagesAreNotStored() throws Exception {
+		// The session a page is displayed in.
+		request(PLAIN_SERVLET);
+
+		String url = HOST + ViewServlet.ROOT_PATH + VIEW + "?" + NR_PARAM + "=" + NR_VALUE;
+		WebResponse bootstrap = service(_client.newInvocation(new GetMethodWebRequest(url)));
+		assertEquals(HttpServletResponse.SC_OK, bootstrap.getResponseCode());
+		assertTrue("Without a window name, the bootstrap page is answered.",
+			bootstrap.getText().contains(BOOTSTRAP_MARKER));
+		assertTrue("The bootstrap page stays on its host.", bootstrap.getText().contains(BOOTSTRAP_TARGET));
+		assertNotStored(bootstrap);
+
+		WebResponse page = service(_client.newInvocation(new GetMethodWebRequest(
+			url + "&" + ViewServlet.WINDOW_PARAM + "=" + WindowName.create())));
+		assertEquals(HttpServletResponse.SC_OK, page.getResponseCode());
+		assertFalse("With a window name, the page itself is answered.",
+			page.getText().contains(BOOTSTRAP_MARKER));
+		assertTrue("The view is rendered: " + page.getText(), page.getText().contains(NR_VALUE));
+		assertNotStored(page);
+	}
+
+	/**
+	 * The responses of another {@link TopLogicServlet} keep the {@link CachePolicy} of the
+	 * application.
+	 */
+	public void testOtherServletKeepsCachePolicy() throws Exception {
+		// The session the TopLogicServlet requires.
+		request(PLAIN_SERVLET);
+
+		String cacheControl = request(OTHER_SERVLET).getHeaderField(CacheControlFilter.CACHE_CONTROL_HEADER);
+		assertFalse("Only the pages of the view application are excluded from storing: " + cacheControl,
+			cacheControl != null && cacheControl.contains(NO_STORE));
+	}
+
+	/**
 	 * Only an anonymous entry point can be forwarded to.
 	 */
 	public void testOnlyAnonymousEntryPoints() throws Exception {
@@ -286,6 +552,13 @@ public class TestForwardToView extends BasicTestCase {
 		assertFalse("The view is rendered without bootstrap page.", page.contains(BOOTSTRAP_MARKER));
 		assertTrue("The page keeps the URL of the servlet.", page.contains(ViewServlet.FIXED_URL_ATTR));
 		assertTrue("The parameter reaches the view's channel: " + page, page.contains(NR_VALUE));
+		assertNotStored(response);
+	}
+
+	private static void assertNotStored(WebResponse response) {
+		String cacheControl = response.getHeaderField(CacheControlFilter.CACHE_CONTROL_HEADER);
+		assertNotNull("The page has a cache policy.", cacheControl);
+		assertTrue("The browser must not store the page: " + cacheControl, cacheControl.contains(NO_STORE));
 	}
 
 	private WebResponse request(String servlet) throws Exception {
@@ -314,12 +587,13 @@ public class TestForwardToView extends BasicTestCase {
 		return HOST + servlet + "?" + NR_PARAM + "=" + NR_VALUE;
 	}
 
-	private Person createPerson(String name) {
+	private Person createPerson(String name, Locale language) {
 		return ThreadContext.inSystemContext(TestForwardToView.class, () -> {
 			KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 			try (Transaction tx = kb.beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 				Person result = Person.create(kb, name,
 					PersonManager.getManager().getRoot().getAuthenticationDevice());
+				result.setLanguage(language);
 				tx.commit();
 				_created.add(result);
 				return result;

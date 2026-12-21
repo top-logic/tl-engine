@@ -224,6 +224,7 @@ import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.tool.execution.InEditModeExecutable;
 import com.top_logic.util.Utils;
+import com.top_logic.util.error.ErrorHandlingHelper;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.TL5Types;
 
@@ -1703,12 +1704,11 @@ public class GridComponent extends EditComponent implements
 
 	private HandlerResult error(Throwable ex) {
 		HandlerResult error = new HandlerResult();
-		if (ex instanceof I18NRuntimeException i18nEx) {
-			error.setException(i18nEx);
-		} else {
+		if (!(ex instanceof I18NRuntimeException) && ErrorHandlingHelper.isInternalError(ex)) {
+			// Reported to the user as internal error only.
 			Logger.error("Storing the values of a grid row failed.", ex, GridComponent.class);
-			error.setException(new TopLogicException(com.top_logic.util.I18NConstants.INTERNAL_ERROR, ex));
 		}
+		error.setException(ErrorHandlingHelper.toReportable(ex));
 		return error;
 	}
 

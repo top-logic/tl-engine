@@ -13,8 +13,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -49,7 +48,7 @@ public interface DerivedChannelConfig extends ChannelConfig, Inputs {
 	String VALUE = "value";
 
 	/**
-	 * TL-Script expression computing the derived value.
+	 * Function computing the derived value, typically a TL-Script expression.
 	 *
 	 * <p>
 	 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
@@ -62,11 +61,10 @@ public interface DerivedChannelConfig extends ChannelConfig, Inputs {
 	@Name(EXPR)
 	@Mandatory
 	@NonNullable
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getExpr();
+	PolymorphicConfiguration<? extends InputFunction> getExpr();
 
 	/**
-	 * Optional TL-Script expression for reverse (write-back) propagation.
+	 * Optional function for reverse (write-back) propagation, typically a TL-Script expression.
 	 *
 	 * <p>
 	 * When present, the derived channel becomes bidirectional: setting a value on it applies this
@@ -83,8 +81,7 @@ public interface DerivedChannelConfig extends ChannelConfig, Inputs {
 	 */
 	@Name(REVERSE)
 	@Supplies(VALUE)
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getReverse();
+	PolymorphicConfiguration<? extends ItemFunction> getReverse();
 
 	/**
 	 * Types whose object changes (create / update / delete) recompute the {@link #getExpr()

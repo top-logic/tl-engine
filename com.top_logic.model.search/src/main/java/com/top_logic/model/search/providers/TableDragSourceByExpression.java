@@ -24,6 +24,7 @@ import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.dnd.TableDragSource;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.model.ModelService;
@@ -125,9 +126,17 @@ public class TableDragSourceByExpression implements TableDragSource {
 		_dragEnabled = config.getDragEnabled();
 	}
 
+	/**
+	 * Evaluates the configured drag condition on the given row.
+	 *
+	 * <p>
+	 * If the condition reads a value the user must not read ({@link ReadDenied}), the row cannot be
+	 * dragged.
+	 * </p>
+	 */
 	@Override
 	public boolean dragEnabled(TableData data, Object rowObject) {
-		return (boolean) _canDrag.execute(unwrap(rowObject));
+		return (boolean) _canDrag.executeOr(unwrap(rowObject), false);
 	}
 
 	@Override

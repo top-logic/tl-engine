@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.react.controlprovider;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 
@@ -15,7 +16,13 @@ import com.top_logic.layout.react.control.ReactControl;
  * Used by composite controls (e.g. tree) to delegate content rendering. Given a model object,
  * creates an appropriate {@link ReactControl} to display it.
  * </p>
+ *
+ * <p>
+ * The interface is implemented in Java only: its result is a control, which a script cannot
+ * create.
+ * </p>
  */
+@NoScriptImplementation
 @FunctionalInterface
 public interface ReactControlProvider {
 

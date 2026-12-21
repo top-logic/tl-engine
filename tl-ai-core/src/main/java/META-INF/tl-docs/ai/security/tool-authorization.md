@@ -54,7 +54,7 @@ Eighty tools cannot be administered one by one. Every tool belongs to exactly on
 | `agent.meta` | `listAgents`, `getAgent`, `listSkills`, `getSkill`, `listScriptTools`, `getScriptTool`, `listAvailableTools`, `listFrameworkAgents`, `getFrameworkAgent`, `listFrameworkSkills`, `getFrameworkSkill`, `listScriptToolFactories` | grantable |
 | `interaction` | `askUser`, `loadSkill`, the delegation and subagent tools, the research findings tools (`recordFinding`, `listFindings`, `readSource` - they touch only the run tree's reading list) | granted to every run implicitly |
 | `introspection` | `listTools` - what *this* agent carries, filtered for the acting user | granted to every run implicitly |
-| `workspace` | `createTask`, `updateTask`, `listTasks`, `publishPage` | grantable |
+| `workspace` | `createTask`, `updateTask`, `listTasks`, `createDocument` | grantable |
 | `egress` | `webFetch`, `webSearch`, the browser tools, `createGiteaIssue`, remote MCP tools once classified | grantable, **never** in a baseline by default |
 
 **Privileged** groups are the ones whose holder can escalate their own rights: `script`, `model.structure` and `agent.authoring`. `changeData` can express any data operation, `model.structure` changes the shape the security policy is written against, and `agent.authoring` rewires who gets which tools (T8). The classification is documentary, not mechanical - no group is reached except by a `<grant>` naming it - but granting one is an audited configuration change worth arguing about first.

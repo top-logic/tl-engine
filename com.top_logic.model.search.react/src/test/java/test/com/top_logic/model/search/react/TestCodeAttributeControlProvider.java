@@ -15,8 +15,12 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.element.meta.form.fieldprovider.format.ConfigurationFormatProvider;
+import com.top_logic.element.meta.form.fieldprovider.format.JSONFormatProvider;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
@@ -31,6 +35,7 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.TLAnnotation;
+import com.top_logic.model.search.persistency.attribute.tempate.TemplateStorageMapping;
 import com.top_logic.model.search.react.CodeAttributeControlProvider;
 import com.top_logic.model.util.TLModelUtil;
 
@@ -152,6 +157,9 @@ public class TestCodeAttributeControlProvider extends AbstractSearchExpressionTe
 		control.executeCommand(CMD_VALUE_CHANGED, Map.of(VALUE, "{\"a\": 2} x"));
 		assertTrue("Text after the structure is not readable", model.hasError());
 		assertSame(original, model.getValue());
+		ReactControl rebuilt = control("json", model);
+		assertEquals("An editor created anew shows the text to correct.", "{\"a\": 2} x",
+			rebuilt.scriptingScalarState().get(VALUE));
 
 		control.executeCommand(CMD_VALUE_CHANGED, Map.of(VALUE, "{\"a\": 2}"));
 		assertFalse("A corrected text clears the error", model.hasError());
@@ -161,8 +169,10 @@ public class TestCodeAttributeControlProvider extends AbstractSearchExpressionTe
 
 		control.executeCommand(CMD_VALUE_CHANGED, Map.of(VALUE, "["));
 		assertTrue(model.hasError());
+		assertEquals("[", rebuilt.scriptingScalarState().get(VALUE));
 		model.setValue(List.of());
 		assertFalse("A new value clears the error", model.hasError());
+		assertEquals("[]", rebuilt.scriptingScalarState().get(VALUE));
 	}
 
 	/**
@@ -185,6 +195,34 @@ public class TestCodeAttributeControlProvider extends AbstractSearchExpressionTe
 		}
 		assertEquals(CodeEditorLanguage.JSON, provider.language(annotatedWith("ace/mode/unknown")));
 		assertEquals(CodeEditorLanguage.JSON, provider.language(null));
+	}
+
+	/**
+	 * The format of the provider is read from a class name given as attribute, as well as from a
+	 * nested element configuring the format.
+	 */
+	public void testFormatAttributeAndElementForm() throws ConfigurationException {
+		CodeAttributeControlProvider.Config<?> attributeForm = parseProvider(
+			"<provider class='" + CodeAttributeControlProvider.class.getName() + "'"
+				+ " format='" + JSONFormatProvider.class.getName() + "'"
+				+ " language='JSON'/>");
+		assertEquals(JSONFormatProvider.class, attributeForm.getFormat().getImplementationClass());
+		assertNotNull(new CodeAttributeControlProvider(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+			attributeForm));
+
+		CodeAttributeControlProvider.Config<?> elementForm = parseProvider(
+			"<provider class='" + CodeAttributeControlProvider.class.getName() + "' language='HTML'>"
+				+ "<format class='" + ConfigurationFormatProvider.class.getName() + "'"
+				+ " impl='" + TemplateStorageMapping.class.getName() + "'/>"
+				+ "</provider>");
+		assertEquals(ConfigurationFormatProvider.class, elementForm.getFormat().getImplementationClass());
+		assertNotNull(new CodeAttributeControlProvider(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+			elementForm));
+	}
+
+	private static CodeAttributeControlProvider.Config<?> parseProvider(String xml) throws ConfigurationException {
+		return TypedConfiguration.parse("provider", CodeAttributeControlProvider.Config.class,
+			CharacterContents.newContent(xml));
 	}
 
 	private ReactControl control(String attribute, AbstractFieldModel model) {

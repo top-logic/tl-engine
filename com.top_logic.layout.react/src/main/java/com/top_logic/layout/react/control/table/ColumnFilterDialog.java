@@ -8,9 +8,9 @@ package com.top_logic.layout.react.control.table;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.LabelProvider;
-import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.form.model.SelectFieldModel;
@@ -20,6 +20,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.form.MappedFieldModel;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
 import com.top_logic.layout.react.control.form.ReactFormBuilder;
 import com.top_logic.layout.react.control.form.ReactSelectFormFieldControl;
@@ -39,6 +40,7 @@ import com.top_logic.table.filter.BoundCodec;
 import com.top_logic.table.filter.ColumnFilterEditor;
 import com.top_logic.table.filter.FilterField;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * The body of the filter dialog of a column, composed of standard React controls around a
@@ -60,6 +62,13 @@ import com.top_logic.util.Resources;
  * rows matching it; the checkbox is named by the label of the option. A field
  * {@link FilterField#source() following} another one changes its label and is shown or hidden as
  * the value of that field changes, e.g. the bounds of a range as the comparison operator changes.
+ * </p>
+ *
+ * <p>
+ * A field {@link FilterField#isRebuilding() rebuilding} the fields of the editor - the search text of
+ * a long list of values - stays in place while its value changes; the fields following it are
+ * fetched from the editor again and replace the ones shown, so that the input keeps its focus. A
+ * {@link FilterField#isNotice() notice} is shown as a message.
  * </p>
  */
 public class ColumnFilterDialog {
@@ -115,8 +124,21 @@ public class ColumnFilterDialog {
 
 	/**
 	 * The filter state the user entered, see {@link ColumnFilterEditor#read()}.
+	 *
+	 * @throws TopLogicException
+	 *         If a displayed field shows an input it has {@link FieldModel#getInputError() rejected}:
+	 *         the editor does not hold what the user sees.
 	 */
 	public FilterState read() {
+		for (FilterField field : _editor.fields()) {
+			if (field.isNotice() || !field.isVisible()) {
+				continue;
+			}
+			ResKey error = field.model().getInputError();
+			if (error != null) {
+				throw new TopLogicException(error);
+			}
+		}
 		return _editor.read();
 	}
 
@@ -212,14 +234,94 @@ public class ColumnFilterDialog {
 	private List<ReactControl> content() {
 		List<ReactControl> result = new ArrayList<>();
 		if (!_editor.offered(_editor.activeKind())) {
-			ReactAlertControl notice = new ReactAlertControl(_context);
-			notice.setMessage(_resources.getString(I18NConstants.FILTER_KIND_NOT_AVAILABLE_NOTICE));
-			result.add(notice);
+			result.add(notice(_resources.getString(I18NConstants.FILTER_KIND_NOT_AVAILABLE_NOTICE)));
 		}
+		result.addAll(controls(_editor.fields()));
+		return result;
+	}
+
+	/**
+	 * The controls showing the given fields. The fields following a
+	 * {@link FilterField#isRebuilding() rebuilding} field are shown in a part of their own that is
+	 * rebuilt when the value of that field changes.
+	 */
+	private List<ReactControl> controls(List<FilterField> fields) {
+		for (int n = 0; n < fields.size(); n++) {
+			FilterField field = fields.get(n);
+			if (field.isRebuilding()) {
+				List<ReactControl> result = layout(fields.subList(0, n + 1));
+				result.add(rebuilt(field.model(), fields.subList(n + 1, fields.size())));
+				return result;
+			}
+		}
+		return layout(fields);
+	}
+
+	/**
+	 * The part showing the given fields following the given model of a
+	 * {@link FilterField#isRebuilding() rebuilding} field, rebuilt from the fields of the editor
+	 * following that model whenever its value changes.
+	 */
+	private ReactControl rebuilt(FieldModel source, List<FilterField> following) {
+		ReactStackControl part = column(controls(following));
+		FieldModelListener listener = new FieldModelListener() {
+			@Override
+			public void onValueChanged(FieldModel model, Object oldValue, Object newValue) {
+				List<ReactControl> previous = new ArrayList<>(part.displayedChildren());
+				part.setChildren(controls(following(source)));
+				for (ReactControl control : previous) {
+					control.cleanupTree();
+				}
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel model, boolean editable) {
+				// Only the value of the source shapes the fields.
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel model) {
+				// Only the value of the source shapes the fields.
+			}
+		};
+		source.addListener(listener);
+		part.addCleanupAction(() -> source.removeListener(listener));
+		return part;
+	}
+
+	/**
+	 * The current fields of the editor following the field with the given model.
+	 */
+	private List<FilterField> following(FieldModel source) {
+		List<FilterField> fields = _editor.fields();
+		for (int n = 0; n < fields.size(); n++) {
+			if (fields.get(n).model() == source) {
+				return fields.subList(n + 1, fields.size());
+			}
+		}
+		return List.of();
+	}
+
+	/**
+	 * The controls showing the given fields: the option rows in a column of their own, the other
+	 * fields as a form, a notice as a message.
+	 */
+	private List<ReactControl> layout(List<FilterField> fields) {
+		List<ReactControl> result = new ArrayList<>();
 		ReactFormBuilder form = null;
 		List<ReactControl> options = null;
-		for (FilterField field : _editor.fields()) {
-			if (field.option() != null) {
+		for (FilterField field : fields) {
+			if (field.isNotice()) {
+				if (form != null) {
+					result.add(form.build());
+					form = null;
+				}
+				if (options != null) {
+					result.add(column(options));
+					options = null;
+				}
+				result.add(notice(label(field.label())));
+			} else if (field.option() != null) {
 				if (form != null) {
 					result.add(form.build());
 					form = null;
@@ -246,6 +348,16 @@ public class ColumnFilterDialog {
 			result.add(form.build());
 		}
 		return result;
+	}
+
+	/**
+	 * A message shown in the dialog; a {@link ReactAlertControl} starts out hidden.
+	 */
+	private ReactAlertControl notice(String message) {
+		ReactAlertControl notice = new ReactAlertControl(_context);
+		notice.setMessage(message);
+		notice.show();
+		return notice;
 	}
 
 	private void addField(ReactFormBuilder form, FilterField field) {
@@ -337,18 +449,30 @@ public class ColumnFilterDialog {
 
 	/**
 	 * A text field model editing the typed value of the given model as the text the given codec
-	 * writes and reads; a text the codec cannot read clears the value.
+	 * writes and reads; a text the codec cannot read is {@link FieldModel#rejectInput rejected}.
 	 */
 	private static <V> FieldModel textModel(FieldModel typed, BoundCodec<V> codec) {
-		@SuppressWarnings("unchecked")
-		String text = codec.format((V) typed.getValue());
-		return new AbstractFieldModel(text == null ? "" : text) {
+		return new MappedFieldModel(typed, value -> text(codec, value), text -> value(codec, text)) {
 			@Override
 			public void setValue(Object newValue) {
-				super.setValue(newValue);
-				typed.setValue(codec.parse(newValue == null ? null : newValue.toString()));
+				String text = StringServices.nonNull((String) newValue);
+				if (!text.isBlank() && value(codec, text) == null) {
+					rejectInput(I18NConstants.ERROR_INVALID_FILTER_VALUE__VALUE.fill(text), text);
+					return;
+				}
+				discardRejectedInput();
+				super.setValue(text);
 			}
 		};
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <V> String text(BoundCodec<V> codec, Object value) {
+		return StringServices.nonNull(codec.format((V) value));
+	}
+
+	private static <V> V value(BoundCodec<V> codec, Object text) {
+		return codec.parse((String) text);
 	}
 
 	private ReactStackControl column(List<? extends ReactControl> children) {

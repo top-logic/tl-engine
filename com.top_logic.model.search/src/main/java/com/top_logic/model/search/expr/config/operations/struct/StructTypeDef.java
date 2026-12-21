@@ -19,6 +19,11 @@ import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 
 /**
  * Creates a {@link StructType} to be instantiated with {@link NewStruct}.
+ * 
+ * <p>
+ * The keys are given as separate arguments. A single argument that is a list gives the keys as its
+ * elements, so that a script can build a type whose keys are only known at runtime.
+ * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -43,6 +48,9 @@ public class StructTypeDef extends GenericMethod {
 
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
+		if (arguments.length == 1 && arguments[0] instanceof List<?> keys) {
+			return new StructType(this, keys.toArray(), true);
+		}
 		return new StructType(this, arguments);
 	}
 

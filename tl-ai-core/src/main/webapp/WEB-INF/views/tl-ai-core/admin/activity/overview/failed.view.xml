@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The list behind the tile "Failures" (see figures.view.xml): the runs of the period that ended with an
+	error, the latest first.
+	
+	Activating a row shows its object in the view of all of its kind, with its details.
+	
+	A same-path overlay addresses the panel "panel" and the table "table" by their ids, and the commands by
+	their names.
+-->
+<view>
+	<channels>
+		<channel name="period"/>
+		<channel name="navPath"/>
+		<derived-channel name="depth"
+			expr="$navPath.size()"
+			inputs="navPath"
+		/>
+		<channel name="run"
+			type="tl.ai.execution:AgentExecution"
+		/>
+	</channels>
+	<panel id="panel"
+		fill="true"
+	>
+		<title>
+			<en>Runs that failed</en>
+			<de>Fehlgeschlagene Läufe</de>
+		</title>
+		<title-content>
+			<text
+				input="period"
+				tone="helper"
+				value="aiActivityPeriodLabel($period)"
+			/>
+		</title-content>
+		<commands>
+			<generic-command name="back"
+				image="css:bi bi-arrow-left"
+				inputs="depth"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Back</en>
+					<de>Zurück</de>
+				</label>
+				<executability>
+					<visible-if expr="$depth > 0"/>
+				</executability>
+				<navigate-pop/>
+			</generic-command>
+			<generic-command name="show-run"
+				image="css:bi bi-play-circle"
+				inputs="run"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Show run</en>
+					<de>Lauf anzeigen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+				<show-view view="tl-ai-core/admin/activity/runs.view.xml">
+					<bind channel="run"/>
+				</show-view>
+			</generic-command>
+		</commands>
+		<table id="table"
+			filter-bar="true"
+			fixed-columns="1"
+			inputs="period"
+			observed-types="tl.ai.execution:AgentExecution"
+			personalization-key="admin-ai-activity-failed"
+			selection="run"
+			types="tl.ai.execution:AgentExecution"
+		>
+			<columns>
+				<column
+					attribute="displayName"
+					width="190"
+				/>
+				<column
+					attribute="session"
+					width="160"
+				/>
+				<column
+					attribute="model"
+					width="155"
+				/>
+				<column
+					attribute="startedAt"
+					sort="DESC"
+					width="145"
+				/>
+				<column
+					attribute="stopReason"
+					width="150"
+				/>
+				<column
+					attribute="errorMessage"
+					width="320"
+				/>
+				<column
+					attribute="agentName"
+					visible="false"
+					width="150"
+				/>
+				<column
+					attribute="status"
+					visible="false"
+					width="130"
+				/>
+				<column
+					attribute="provider"
+					visible="false"
+					width="130"
+				/>
+				<column
+					attribute="parentExecution"
+					visible="false"
+					width="190"
+				/>
+				<column
+					attribute="endedAt"
+					visible="false"
+					width="145"
+				/>
+				<column
+					attribute="durationSeconds"
+					visible="false"
+					width="95"
+				/>
+				<column
+					attribute="cancelRequested"
+					visible="false"
+					width="110"
+				/>
+				<column
+					attribute="tokenCount"
+					visible="false"
+					width="100"
+				/>
+				<column
+					attribute="inputTokens"
+					visible="false"
+					width="110"
+				/>
+				<column
+					attribute="outputTokens"
+					visible="false"
+					width="110"
+				/>
+				<column
+					attribute="thinkingTokens"
+					visible="false"
+					width="110"
+				/>
+				<column
+					attribute="cacheReadTokens"
+					visible="false"
+					width="110"
+				/>
+				<column
+					attribute="cacheWriteTokens"
+					visible="false"
+					width="110"
+				/>
+				<column
+					attribute="displayCost"
+					visible="false"
+					width="90"
+				/>
+				<column
+					attribute="displayCurrency"
+					visible="false"
+					width="100"
+				/>
+				<column
+					attribute="cost"
+					visible="false"
+					width="110"
+				/>
+				<column
+					attribute="childCount"
+					visible="false"
+					width="100"
+				/>
+				<column
+					attribute="pendingCount"
+					visible="false"
+					width="110"
+				/>
+				<column
+					attribute="runId"
+					visible="false"
+					width="260"
+				/>
+				<column
+					attribute="environment"
+					visible="false"
+					width="320"
+				/>
+			</columns>
+			<rows>aiActivityFailedRuns($period)</rows>
+			<export download-name="#('Runs that failed'@en, 'Fehlgeschlagene Läufe'@de)"/>
+			<on-activate class="com.top_logic.layout.view.command.GenericViewCommand"
+				image="css:bi bi-play-circle"
+			>
+				<label>
+					<en>Show run</en>
+					<de>Lauf anzeigen</de>
+				</label>
+				<show-view view="tl-ai-core/admin/activity/runs.view.xml">
+					<bind channel="run"/>
+				</show-view>
+			</on-activate>
+		</table>
+	</panel>
+</view>

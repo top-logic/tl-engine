@@ -80,9 +80,15 @@ message AttachmentPolicyDto {
 	/**
 	 * The allowed file types one by one: MIME types like <code>text/csv</code>, MIME patterns like
 	 * <code>text/*</code> and file patterns like <code>*.zip</code>. Empty, or holding
-	 * <code>*&#47;*</code> or <code>*.*</code>, when every type is allowed.
+	 * <code>*&#47;*</code>, <code>*.*</code> or <code>*</code>, when every type is allowed.
 	 */
 	repeated string types;
+
+	/**
+	 * The names of the {@link #types} in the user's language, for telling the user what they may
+	 * attach: in the order of the types, each name once. Empty when every type is allowed.
+	 */
+	repeated string typeNames;
 
 	/** How many files one message may carry; <code>0</code> when it may carry none. */
 	int maxFiles;
@@ -355,6 +361,13 @@ message PendingInteractionDto {
 	 * English reason. Empty when the run that asked is no longer waiting, or for a question.
 	 */
 	string toolMode;
+
+	/**
+	 * For an approval, what the call changes, in the language of the user who was asked and naming
+	 * objects by their labels. Empty when the tool's commit message is the same for every call, when the
+	 * run that asked is no longer waiting, or for a question.
+	 */
+	string summary;
 
 	/**
 	 * For a question of type "choice", whether it takes more than one answer, so a rebuilt card
@@ -636,6 +649,47 @@ message RunStartedEvent {
 
 	/** Model context window in tokens. */
 	int contextWindow;
+
+	/**
+	 * What the user said in the message the run answers; empty for a message with attachments only, and
+	 * for a run no message of the user started (a lead woken by its subagents).
+	 *
+	 * <p>
+	 * The window a message was sent from shows it already. Another window showing the conversation
+	 * learns of it only here, and shows it before the answer.
+	 * </p>
+	 */
+	string userText;
+
+	/**
+	 * The number of the turn the run answers, counted from one; zero where it is not known.
+	 *
+	 * <p>
+	 * The turns from this one on that a window still shows were removed: their message was sent in
+	 * another wording, or is answered again.
+	 * </p>
+	 */
+	int turnNumber;
+
+	/** Whether {@link #userText} replaced an earlier wording of the message. */
+	bool edited;
+
+	/**
+	 * Whether a message of the user started the turn, also one with attachments only, whose
+	 * {@link #userText} is empty.
+	 */
+	bool fromUser;
+
+	/**
+	 * ID of the turn the run writes, as in {@link ChatSessionDetailResponse#turnsJson}; empty if the
+	 * run writes none.
+	 *
+	 * <p>
+	 * The turn is recorded before the run starts, so a window that opens the conversation in between
+	 * has the {@link #userText} from the transcript already, and recognizes it by this ID.
+	 * </p>
+	 */
+	string turnId;
 }
 
 /** SSE event for run completed. */
@@ -807,6 +861,12 @@ message ApprovalRequiredEvent {
 	 * </p>
 	 */
 	string toolMode;
+
+	/**
+	 * What the call changes, in the user's language and naming objects by their labels, which a UI
+	 * shows in place of {@link #argsJson}. Empty when the tool's commit message is the same for every call.
+	 */
+	string summary;
 }
 
 /** SSE event for approval resolved. */
@@ -1004,6 +1064,12 @@ message LeadWokenEvent {
 
 	/** Which subagents reported back, and why, in the order the lead is told. */
 	repeated WokenSubagent subagents;
+
+	/**
+	 * ID of the turn the subagents started, as in {@link ChatSessionDetailResponse#turnsJson}, by
+	 * which a window recognizes a turn its transcript contains already; empty if unknown.
+	 */
+	string turnId;
 }
 
 /** One subagent whose news a lead turn opens with. */
@@ -1174,6 +1240,12 @@ message MessageCompleteEvent {
 
 	/** Citations the validator kept, in marker order. */
 	repeated CitationDto citations;
+
+	/**
+	 * When the answer was given, in milliseconds since the epoch: the time recorded with its text,
+	 * which a chat opened again shows. Zero when the turn recorded no text.
+	 */
+	long timestamp;
 }
 
 /** Token usage breakdown. */
@@ -1192,51 +1264,6 @@ message TokenUsageDto {
 
 	/** Cache write tokens. */
 	int cacheWriteTokens;
-}
-
-/** Session metadata for persistence. */
-message SessionMetadata {
-	/** Tool names approved for this session. */
-	repeated string approvedTools;
-
-	/** Cumulative token usage. */
-	TokenUsageDto cumulativeUsage;
-
-	/** Last model used. */
-	string lastModel;
-
-	/** Current approval mode (e.g. AUTO_APPROVE, ALWAYS_ASK). */
-	string approvalMode;
-
-	/** Serialized <code>TaskStore</code> JSON (<code>PersistedTaskStore</code> format). */
-	string tasksJson;
-
-	/** Skill IDs loaded in this session, for replay on restore. */
-	repeated string loadedSkills;
-
-	/**
-	 * Answer ratings the user gave in this session.
-	 *
-	 * <p>
-	 * Kept here rather than in the transcript because a transcript is written per run and a rating
-	 * arrives after it: this bag is the session's own, is rewritten whole, and is therefore also
-	 * where an evaluation reads the ratings back from.
-	 * </p>
-	 */
-	repeated MessageFeedbackDto feedback;
-
-	/** Effort level last chosen in this session. */
-	string lastEffort;
-
-	/**
-	 * When a window of the owner last showed this chat, in milliseconds since the epoch; 0 if never.
-	 *
-	 * <p>
-	 * What tells a subagent's result the user has not looked at yet from one they have: the chat
-	 * list marks a chat whose subagent ended after this.
-	 * </p>
-	 */
-	int64 lastSeen;
 }
 
 /** Catalog of agents, models and MCP servers the chat UI can offer. */
@@ -1401,6 +1428,10 @@ message ChatSendReply {
 	/** The chat the message went to; absent for a message that went nowhere. */
 	@Nullable
 	string sessionId;
+
+	/** The title of the chat the send created; absent for a message that went to an existing chat or nowhere. */
+	@Nullable
+	string title;
 
 	/** What the chat the message went to supports; absent for a message that went nowhere. */
 	@Nullable

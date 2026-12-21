@@ -18,11 +18,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ILLEGAL_CONTENT_TYPE__TYPE_NAME;
 
-	/**
-	 * @en Error when compiling request body for method "{0}" with parameters "{1}".
-	 */
-	public static ResKey2 ERROR_COMPILING_EXPR__METHOD_PARAMETERS;
-
 	static {
 		initConstants(I18NConstants.class);
 	}

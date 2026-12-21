@@ -24,6 +24,7 @@ import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayT
 import com.top_logic.model.TLObject;
 import com.top_logic.model.annotate.ui.MarkerFactory;
 import com.top_logic.model.annotate.ui.MarkerFactoryAnnotation;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -162,11 +163,11 @@ public class MarkerFactoryByExpression<C extends MarkerFactoryByExpression.Confi
 	 * 
 	 * @param object
 	 *        Object with date attribute.
-	 * @return Date of the lower bound.
+	 * @return Date of the lower bound, <code>null</code> if the function reads a value the user must
+	 *         not read ({@link ReadDenied}).
 	 */
-
 	public Date getLowerBoundValue(Object object) {
-		return (Date) _lowerBound.execute(object);
+		return (Date) _lowerBound.executeOr(object, null);
 	}
 
 
@@ -175,10 +176,11 @@ public class MarkerFactoryByExpression<C extends MarkerFactoryByExpression.Confi
 	 * 
 	 * @param object
 	 *        Object with date attribute.
-	 * @return Date of the upper Bound.
+	 * @return Date of the upper Bound, <code>null</code> if the function reads a value the user must
+	 *         not read ({@link ReadDenied}).
 	 */
 	public Date getUpperBoundValue(Object object) {
-		return (Date) _upperBound.execute(object);
+		return (Date) _upperBound.executeOr(object, null);
 	}
 
 	/**

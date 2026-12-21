@@ -5,8 +5,8 @@
  */
 package com.top_logic.layout.view.element;
 
-import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -21,13 +21,6 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.top_logic.base.locking.handler.LockHandler;
-import com.top_logic.basic.config.container.ConfigPart;
-import com.top_logic.layout.view.channel.InputScript;
-import com.top_logic.layout.view.channel.Supplies;
-import com.top_logic.layout.view.command.ViewCommands;
-import com.top_logic.layout.view.command.ActionScopeDefinition;
-import com.top_logic.layout.view.command.ActionScope;
-import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
@@ -47,34 +40,49 @@ import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
+import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.react.control.button.CommandModel;
-import com.top_logic.layout.view.command.CommandScope;
-import com.top_logic.layout.view.form.FormControl;
-import com.top_logic.layout.view.form.FormModel;
-import com.top_logic.layout.view.form.RowEditPolicy;
-import com.top_logic.layout.view.form.RowSetBinding;
-import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.ActionScopeDefinition;
+import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
+import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.dnd.DragSourceBinding;
 import com.top_logic.layout.view.dnd.DropConfig;
 import com.top_logic.layout.view.dnd.DropSignature;
+import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.FormModel;
+import com.top_logic.layout.view.form.RowEditPolicy;
+import com.top_logic.layout.view.form.RowSetBinding;
+import com.top_logic.layout.view.form.RowSetTableControl;
+import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.layout.view.model.TableFilterBinding;
 import com.top_logic.layout.view.model.TableSelectionBinding;
+import com.top_logic.layout.view.table.CellRejections;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ColumnExistence;
@@ -95,11 +103,8 @@ import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.annotate.ui.ValueColor;
-import com.top_logic.model.search.expr.SecurityFilterReport;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.model.search.expr.SecurityFilterReport;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
@@ -149,7 +154,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * selected, filtered, activated and dragged - whatever computes the rows.
 	 */
 	@TypeIcon("css:bi bi-table")
-	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition, RowAsConfig, LockHandlerOptions {
+	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition, RowAsConfig, LockHandlerOptions,
+			WithCommitMessage {
 
 	/** Access to the default methods of this interface for the configuration proxy. */
 	Lookup LOOKUP = MethodHandles.lookup();
@@ -269,8 +275,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * </p>
 		 */
 		@Name(TYPES_EXPR)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTypesExpr();
+		PolymorphicConfiguration<? extends InputFunction> getTypesExpr();
 
 		/**
 		 * The columns to display, in display order.
@@ -281,6 +286,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * </p>
 		 */
 		@Name(COLUMNS)
+		@TreeProperty
 		ColumnsConfig getColumns();
 
 		/**
@@ -302,9 +308,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 *
 		 * <p>
 		 * A cell of such a column shows the control its value is entered with in every row its
-		 * <code>can-update</code> offers the edit on. An entered value is written at once by the
-		 * <code>update</code> script, in a transaction of its own, and the cells of the table are
-		 * built again, so that values following the written one are shown. This suits a matrix of
+		 * <code>can-update</code> offers the edit on. An entered value is written by the
+		 * <code>update</code> script in a transaction of its own - a typed one when the user presses
+		 * Enter or leaves the field, any other at once -, and the cells of the table are
+		 * updated, so that values following the written one are shown. This suits a matrix of
 		 * settings - a checkbox per row and column - whose every click is a change of its own. A
 		 * column over an attribute is not edited in place: an object is edited in a form, where
 		 * the edits are saved together.
@@ -340,6 +347,27 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 */
 		@Name(ROW_EDIT)
 		RowEditPolicy getRowEdit();
+
+		/**
+		 * The message to annotate to the change when an edited row is stored.
+		 *
+		 * <p>
+		 * If not set, the message names the stored row.
+		 * </p>
+		 *
+		 * <p>
+		 * A message may contain the placeholder '{0}' that is replaced with the label of the stored
+		 * row.
+		 * </p>
+		 *
+		 * <p>
+		 * The message applies to the values of a changed or new row the table saves on its own, and
+		 * to a value entered in a cell that is edited in place. The rows edited in a form are stored
+		 * together with the form under the message of the form.
+		 * </p>
+		 */
+		@Override
+		ResKey1 getCommitMessage();
 
 		/**
 		 * What removing a row means when the form is saved.
@@ -383,8 +411,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		@Name(ROW_EDITABLE)
 		@Nullable
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getRowEditable();
+		PolymorphicConfiguration<? extends ItemFunction> getRowEditable();
 
 		/**
 		 * Optional {@link ViewChannel} to write the selected row object(s) to.
@@ -834,8 +861,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * </p>
 		 */
 		@Name(EXPR)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getExpr();
+		PolymorphicConfiguration<? extends InputFunction> getExpr();
 
 		/**
 		 * The criterion written in the form of the column's filter, as an alternative to the value
@@ -944,7 +970,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	private final TableExportCommand _export;
 
 	/** The compiled {@link Config#getTypesExpr()}, {@code null} for a table with fixed types. */
-	private final QueryExecutor _typesExpr;
+	private final InputFunction _typesExpr;
+
+	/** The names of the {@link Config#getInputs() inputs}, which name the values the functions of the table see. */
+	private final List<String> _inputNames;
 
 	/** The compiled {@link Config#getRowEditable() row condition of the edit}. */
 	private final RowFunction<Boolean> _rowEditable;
@@ -983,17 +1012,17 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * @param inverted
 	 *        Whether the column accepts exactly the rows the criterion does not select.
 	 */
-	private record CompiledCriterion(String column, QueryExecutor value, FilterStateTemplate state,
+	private record CompiledCriterion(String column, InputFunction value, FilterStateTemplate state,
 			boolean inverted) {
 
 		/**
 		 * The criterion selected by the given input values.
 		 */
-		DeclaredFilters.Criterion evaluate(Object[] arguments) {
+		DeclaredFilters.Criterion evaluate(InputValues inputs) {
 			if (state != null) {
-				return new DeclaredFilters.Criterion.State(column, state.evaluate(arguments), inverted);
+				return new DeclaredFilters.Criterion.State(column, state.evaluate(inputs), inverted);
 			}
-			return new DeclaredFilters.Criterion.Value(column, value.execute(arguments), inverted);
+			return new DeclaredFilters.Criterion.Value(column, value.compute(inputs), inverted);
 		}
 	}
 
@@ -1025,11 +1054,12 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		}
 
 		TableExportCommand.Config export = config.getExport();
-		_export = export == null ? null : new TableExportCommand(export);
+		_export = export == null ? null : TableExportCommand.forTable(context, export);
 
-		_rowEditable = RowFunction.compile(config, Config.ROW_EDITABLE, SearchExpression::isTrue);
+		_rowEditable = RowFunction.compile(context, config, Config.ROW_EDITABLE, SearchExpression::isTrue);
 
-		_typesExpr = InputScript.compile(config, Config.TYPES_EXPR);
+		_inputNames = InputRef.names(config.getInputs());
+		_typesExpr = context.getInstance(config.getTypesExpr());
 		if (_typesExpr != null && !config.getTypes().isEmpty()) {
 			context.error("A <" + tagName() + "> states its types either as fixed types ('" + Config.TYPES
 				+ "') or by an expression ('" + Config.TYPES_EXPR + "'), not both.");
@@ -1083,21 +1113,22 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	/**
 	 * The form a table with {@link Config#getRowEdit() row-edit} is edited in.
 	 *
-	 * @return The enclosing form, {@code null} for a table that is not nested in a form and edits
-	 *         its rows itself.
+	 * @return The enclosing form - a {@link FormControl}, or a {@link ViewOnlyFormModel} displaying
+	 *         the rows without editing them -, {@code null} for a table that is not nested in a form
+	 *         and edits its rows itself.
 	 * @throws IllegalStateException
 	 *         If the table is nested in something editing that is no form.
 	 */
-	protected final FormControl rowEditForm(ViewContext context) {
+	protected final FormModel rowEditForm(ViewContext context) {
 		FormModel formModel = context.getFormModel();
 		if (formModel == null) {
 			return null;
 		}
-		if (!(formModel instanceof FormControl formControl)) {
+		if (!(formModel instanceof FormControl) && !(formModel instanceof ViewOnlyFormModel)) {
 			throw new IllegalStateException(
 				"A <" + tagName() + "> with '" + Config.ROW_EDIT + "' is edited in a <form> or on its own.");
 		}
-		return formControl;
+		return formModel;
 	}
 
 	/**
@@ -1111,7 +1142,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * {@link RowSetTableControl#init() initializes} the control.
 	 * </p>
 	 *
-	 * @param formControl
+	 * @param formModel
 	 *        The form the rows are edited in, see {@link #rowEditForm(ViewContext)}; {@code null} for
 	 *        a table editing its rows itself.
 	 * @param binding
@@ -1129,7 +1160,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * @param grouping
 	 *        The grouping the table starts with.
 	 */
-	protected final RowSetTableControl createRowEditControl(ViewContext context, FormControl formControl,
+	protected final RowSetTableControl createRowEditControl(ViewContext context, FormModel formModel,
 			RowSetBinding binding, RowTypes types, List<TLStructuredType> rowTypes, List<ViewChannel> inputChannels,
 			Function<? super TLObject, String> rowCssClass, Function<? super TLObject, ValueColor> rowColor,
 			GroupSpec grouping) {
@@ -1143,12 +1174,13 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		List<String> declaredNames = ColumnDeclarations.declaredNames(declarations);
 		TableId tableId = tableId(types);
 		RowSetTableControl control;
-		if (formControl != null) {
-			control = new RowSetTableControl(context, formControl, binding, declarations, _config.getRowEdit());
+		if (formModel != null) {
+			control = new RowSetTableControl(context, formModel, binding, declarations, _config.getRowEdit());
 		} else {
 			control = RowSetTableControl.forTable(context, LockHandlerOptions.createLockHandler(_config), binding,
 				declarations, _config.getRowEdit());
 			control.getRowEdit().setDirtyChannel(context.getDirtyChannel());
+			control.getRowEdit().setCommitMessage(_config);
 		}
 		if (!types.isEmpty()) {
 			// Without configured types, the columns follow the type of the rows the binding creates.
@@ -1215,23 +1247,25 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * row-edit} to the enclosing command scope (next to the form's save and cancel commands): the
 	 * {@link RowSetTableControl#getAddRowCommand() add-row command}, when the table creates rows,
 	 * and the {@link RowSetTableControl#getRemoveSelectedRowsCommand() removal of the selected
-	 * rows}, when it removes rows and lets the user select several. A table editing its rows itself
-	 * contributes the commands {@link RowSetTableControl#getSaveRowCommand() saving} and
-	 * {@link RowSetTableControl#getDiscardRowCommand() discarding} its edited row as well. The
+	 * rows}, when it removes rows and lets the user select several. A table edited in a form
+	 * contributes the {@link RowSetTableControl#getTransferValuesCommand() transfer of values},
+	 * which it offers while all its rows are edited. A table editing its rows itself contributes the
+	 * commands {@link RowSetTableControl#getSaveRowCommand() saving} and
+	 * {@link RowSetTableControl#getDiscardRowCommand() discarding} its edited row instead. The
 	 * table itself renders frameless, so it has no own toolbar to host them.
 	 *
-	 * @param formControl
+	 * @param formModel
 	 *        The form the rows are edited in, {@code null} for a table editing its rows itself.
 	 * @param createsRows
 	 *        Whether the table creates rows, see {@link RowSetTableControl#setRowCreation}.
 	 */
-	protected final void contributeRowCommands(ViewContext context, FormControl formControl,
+	protected final void contributeRowCommands(ViewContext context, FormModel formModel,
 			RowSetBinding binding, RowSetTableControl control, boolean createsRows) {
 		CommandScope scope = context.getScope(CommandScope.class);
 		if (scope == null) {
 			return;
 		}
-		ReactControl lifetime = formControl != null ? formControl : control;
+		ReactControl lifetime = formModel instanceof FormControl formControl ? formControl : control;
 		if (createsRows) {
 			contribute(scope, lifetime, control.getAddRowCommand());
 		}
@@ -1239,9 +1273,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			&& _config.getSelectionMode() == SelectionMode.MULTI) {
 			contribute(scope, lifetime, control.getRemoveSelectedRowsCommand());
 		}
-		if (formControl == null) {
+		if (formModel == null) {
 			contribute(scope, lifetime, control.getSaveRowCommand());
 			contribute(scope, lifetime, control.getDiscardRowCommand());
+		} else if (_config.getRowEdit() == RowEditPolicy.ALL) {
+			contribute(scope, lifetime, control.getTransferValuesCommand());
 		}
 	}
 
@@ -1255,7 +1291,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 	/**
 	 * Binds the selection of a table built by
-	 * {@link AbstractTableElement#createTable(ViewContext, RowTypes, List, Object[], Function, boolean, GroupSpec, List, Function, Function, SelectionBinder)}
+	 * {@link AbstractTableElement#createTable(ViewContext, RowTypes, List, Object[], Function, boolean, GroupSpec, List, Function, Function, Function, SelectionBinder)}
 	 * to its {@link Config#getSelection() selection channel}.
 	 *
 	 * @param <B>
@@ -1288,7 +1324,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 	/**
 	 * A read-only table built by
-	 * {@link AbstractTableElement#createTable(ViewContext, RowTypes, List, Object[], Function, boolean, GroupSpec, List, Function, Function, SelectionBinder)}.
+	 * {@link AbstractTableElement#createTable(ViewContext, RowTypes, List, Object[], Function, boolean, GroupSpec, List, Function, Function, Function, SelectionBinder)}.
 	 *
 	 * @param <S>
 	 *        The type of the row source.
@@ -1313,11 +1349,14 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * @param existence
 	 *        Which of the columns exist, followed by the control; to be
 	 *        {@link ColumnExistence#recheck() checked again} whenever the table is updated.
+	 * @param rejections
+	 *        The inputs rejected in the cells edited in place; those of rows that are gone are to be
+	 *        {@link CellRejections#retainRows(Function) forgotten} whenever the rows change.
 	 */
 	protected record ReadOnlyTable<S extends RowSource<Object>, B>(TableViewControl<Object> control,
 			DefaultTableView<Object> view, S source, TableId tableId, List<Column<Object, ?>> columns,
 			List<String> declaredNames,
-			B selectionBinding, List<ColumnSetup> setups, ColumnExistence existence) {
+			B selectionBinding, List<ColumnSetup> setups, ColumnExistence existence, CellRejections rejections) {
 		// Pure data.
 	}
 
@@ -1349,6 +1388,9 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * @param rowColor
 	 *        The color role of a row computed from its object, {@code null} for a table whose rows
 	 *        carry none.
+	 * @param rowKey
+	 *        What identifies a row whose object is replaced when the rows change, {@code null} for
+	 *        rows identified by their objects.
 	 * @param selectionBinder
 	 *        Binds the selection of the table to the {@link Config#getSelection() selection
 	 *        channel}, if one is configured.
@@ -1356,7 +1398,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	protected final <S extends RowSource<Object>, B> ReadOnlyTable<S, B> createTable(ViewContext context,
 			RowTypes types, List<TLStructuredType> rowTypes, Object[] inputValues, Function<List<Column<Object, ?>>, S> sourceFactory,
 			boolean treeMode, GroupSpec grouping, List<DeclaredDrop> drops, Function<Object, String> rowCssClass,
-			Function<Object, ValueColor> rowColor, SelectionBinder<B> selectionBinder) {
+			Function<Object, ValueColor> rowColor, Function<Object, Object> rowKey,
+			SelectionBinder<B> selectionBinder) {
 		ViewCommandModel activation = activationModel(context);
 
 		ColumnResolution resolution = new ColumnResolution(rowTypes, context);
@@ -1370,9 +1413,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		ControlActivation activate = new ControlActivation();
 		// One handler for the control: it holds a lock only while a cell value is written.
 		LockHandler lockHandler = _config.getEditInPlace() ? LockHandlerOptions.createLockHandler(_config) : null;
+		CellRejections rejections = new CellRejections(rowKey);
 		List<Column<Object, ?>> columns = new ArrayList<>(setups.size());
 		for (ColumnSetup setup : setups) {
-			columns.add(lockHandler != null ? setup.buildInPlaceColumn(activate::rowWritten, lockHandler)
+			columns.add(lockHandler != null ? setup.buildInPlaceColumn(activate::rowWritten, lockHandler, _config, rejections)
 				: setup.buildColumn());
 		}
 		columns.addAll(this.<Object> rowCommandColumns(context, activation, activate));
@@ -1434,7 +1478,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		control.setActivationHandler(activationHandler(activation));
 
 		return new ReadOnlyTable<>(control, view, source, tableId, columns, declaredNames, selectionBinding, setups,
-			existence);
+			existence, rejections);
 	}
 
 	/**
@@ -1485,7 +1529,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (_export == null) {
 			return;
 		}
-		if (!_export.contribute(context, control, view, renderers, () -> ChannelInputs.arguments(inputChannels))) {
+		InputValues inputValues = ChannelInputs.values(_config.getInputs(), inputChannels);
+		if (!_export.contribute(context, control, view, renderers, () -> inputValues)) {
 			_log.info("The <" + Config.EXPORT + "> of a <" + tagName() + "> needs an enclosing element with a "
 				+ "toolbar, e.g. a <panel>, to be offered.");
 		}
@@ -1657,11 +1702,12 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (_presets.isEmpty()) {
 			return List.of();
 		}
+		InputValues inputs = inputValues(arguments);
 		List<DeclaredFilters.Declaration> declarations = new ArrayList<>(_presets.size());
 		for (CompiledPreset preset : _presets) {
 			List<DeclaredFilters.Criterion> criteria = new ArrayList<>(preset.criteria().size());
 			for (CompiledCriterion criterion : preset.criteria()) {
-				criteria.add(criterion.evaluate(arguments));
+				criteria.add(criterion.evaluate(inputs));
 			}
 			declarations.add(new DeclaredFilters.Declaration(preset.id(), preset.label(), criteria,
 				preset.cssClass(), preset.counted()));
@@ -1705,7 +1751,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * Compiles the criterion expressions of the configured presets, so that building the table only
 	 * has to evaluate them.
 	 */
-	private static List<CompiledPreset> compilePresets(Log log, PresetsConfig presetsConfig) {
+	private static List<CompiledPreset> compilePresets(InstantiationContext log, PresetsConfig presetsConfig) {
 		if (presetsConfig == null) {
 			return List.of();
 		}
@@ -1739,9 +1785,9 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * filter - exactly one of the two, so a criterion declaring both or neither is reported and
 	 * dropped.
 	 */
-	private static CompiledCriterion compileCriterion(Log log, PresetConfig presetConfig,
+	private static CompiledCriterion compileCriterion(InstantiationContext log, PresetConfig presetConfig,
 			CriterionConfig criterionConfig) {
-		Expr expr = criterionConfig.getExpr();
+		PolymorphicConfiguration<? extends InputFunction> expr = criterionConfig.getExpr();
 		List<FilterStateConfig> states = criterionConfig.getStates();
 		if (states.size() > 1) {
 			log.error(criterion(presetConfig, criterionConfig) + " declares " + states.size()
@@ -1756,8 +1802,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			return null;
 		}
 		return new CompiledCriterion(criterionConfig.getColumn(),
-			InputScript.compile(criterionConfig, CriterionConfig.EXPR),
-			state == null ? null : FilterStateTemplate.compile(state),
+			log.getInstance(expr),
+			state == null ? null : FilterStateTemplate.compile(log, state),
 			criterionConfig.getInverted());
 	}
 
@@ -1909,7 +1955,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 				I18NConstants.TABLE_ROW_COMMAND));
 		}
 		if (activation != null && _config.getActivationButton()) {
-			commands.add(new RowCommandColumn.RowCommand<R>(activation, activate, Icons.TABLE_ACTIVATE_ROW,
+			commands.add(new RowCommandColumn.RowCommand<>(activation, activate, Icons.TABLE_ACTIVATE_ROW,
 				I18NConstants.TABLE_ACTIVATE_ROW));
 		}
 		return RowCommandColumn.columns(commands);
@@ -1923,7 +1969,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * The activation button sits in one of these columns and needs the control; it gets this
 	 * activation, which reaches the control once {@link #bind(TableViewControl) bound}. A button
 	 * is pressed only in a rendered table, so the control is bound by then. A cell edited in place
-	 * reaches the control the same way to have its row built again.
+	 * reaches the control the same way to have the cells of the table updated.
 	 * </p>
 	 */
 	private static final class ControlActivation implements Consumer<Object> {
@@ -1938,7 +1984,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		}
 
 		/**
-		 * Builds the cells of the table again, after a value of a cell of the given row was written
+		 * Updates the cells of the table, after a value of a cell of the given row was written
 		 * in place: a cell of this or of another row may show a value following the written one.
 		 */
 		void rowWritten(Object row) {
@@ -1972,7 +2018,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (_typesExpr == null) {
 			return RowTypes.configured(_config.getTypes());
 		}
-		Object result = _typesExpr.execute(inputValues);
+		// A denied read yields no types, see InputScript.valueOrNone(...).
+		Object result = InputScript.valueOrNone(_typesExpr, inputValues(inputValues));
 		Collection<?> values = result instanceof Collection<?> collection ? collection
 			: (result == null ? List.of() : List.of(result));
 		List<TLStructuredType> types = new ArrayList<>(values.size());
@@ -1984,6 +2031,17 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			types.add(type);
 		}
 		return RowTypes.computed(types);
+	}
+
+	/**
+	 * The given values of the {@link Config#getInputs() input channels} as the values the functions
+	 * of the table see.
+	 *
+	 * @param values
+	 *        The value of each input, in declaration order.
+	 */
+	protected final InputValues inputValues(Object[] values) {
+		return InputValues.of(_inputNames, values);
 	}
 
 	/**
@@ -2099,12 +2157,13 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 	/**
 	 * The model types of the rows the columns are resolved against: the given types, or the type
-	 * of the first row when there are none, or nothing.
+	 * of the first row that has a model type when there are none, or nothing.
 	 *
 	 * @param types
 	 *        The {@link #types(Object[]) types} of the rows for this build of the table.
 	 * @param rows
-	 *        The rows the type of the first one is taken from, when there are no types.
+	 *        The rows the type is taken from, when there are no types. A row without a model type,
+	 *        e.g. a persistent object of a technical table, is skipped.
 	 * @see ColumnResolution#rowTypes()
 	 */
 	protected final List<TLStructuredType> resolveRowTypes(RowTypes types, Collection<?> rows) {
@@ -2112,7 +2171,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			return types.resolve(ColumnResolution.model(types.first()));
 		}
 		for (Object row : rows) {
-			if (row instanceof TLObject object) {
+			if (row instanceof TLObject object && object.tType() != null) {
 				return List.of(object.tType());
 			}
 		}

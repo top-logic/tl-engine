@@ -66,5 +66,12 @@
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>
+    <!-- The base of the tests of the rows of a chat page (AbstractChatPageRowsTest). -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-chat</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

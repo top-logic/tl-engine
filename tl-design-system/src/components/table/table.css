@@ -633,12 +633,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Eine Zahl mit Auswahlliste (Optionen am Attribut) zeichnet ihren Lesewert als tl-select__values: ein Flex-Behälter
-   über die ganze Zelle, der text-align nicht weitergibt. Er legt seinen Inhalt deshalb selbst ans Ende (U43). */
-.tl-table__cell[data-tl-align="end"] > .tl-select__values {
-  justify-content: flex-end;
-}
-
 /* Ein Eingabefeld erbt text-align nicht: die Zahl, die man in der Zeile bearbeitet, stünde sonst am Anfang, während
    die Werte darüber und darunter am Ende stehen. */
 .tl-table__cell[data-tl-align="end"] .tl-field {
@@ -731,8 +725,8 @@
    Wert, breiter als seine Spalte, endet mit Ellipse. (0,2,0): text.css steht im Bundle danach, und seine
    Regeln mit (0,1,0) kippen das Füllen nicht; die mit mehr — leerer Text, hidden — sollen es. Ein Link
    bleibt so breit wie sein Text — sonst folgte ein Klick irgendwo in der Zelle der Adresse, wo der Nutzer
-   die Zeile meint. Eine eigene Flex-Reihe (Wert mit Icon, Werteliste, Radios) bleibt eine Reihe und
-   bricht nicht um; eine Liste von Werten wird an der Spaltenkante abgeschnitten. */
+   die Zeile meint. Eine eigene Flex-Reihe (Wert mit Icon, Radios) bleibt eine Reihe und bricht nicht um; eine
+   Liste gewählter Werte (tl-select__values) steht in einer Zeile mit Ellipse (select.css). */
 .tl-table__cell > :where(span):not([class]),
 .tl-table__cell > .tl-text {
   display: block;
@@ -766,19 +760,13 @@
 }
 
 .tl-table__cell > .tl-field-value,
-.tl-table__cell > .tl-select__values,
 .tl-table__cell > .tl-choice-group {
   display: flex;
   flex-wrap: nowrap;
 }
 
 .tl-table__cell > .tl-select__values {
-  width: 100%;
-  overflow: hidden;
-}
-
-.tl-table__cell > .tl-select__values > * {
-  flex-shrink: 0;
+  inline-size: 100%;
 }
 
 /* In der Reihe schrumpfen Wert und Zeilen wieder, damit eine lange Zeile mit Ellipse endet. */
@@ -829,10 +817,10 @@
 }
 
 /* Ein Feld in der Zelle sieht aus wie im Formular, eine Stufe niedriger (#30383): Fläche surface-field, voller Rahmen,
-   Höhe size-control − space-2xs (28 px normal, 24 px kompakt) — niedriger als die Zeile, damit oben und unten Luft
+   Höhe size-row − 2 × space-2xs (28 px normal, 24 px kompakt) — niedriger als die Zeile, damit oben und unten Luft
    bleibt und benachbarte Zeilen nicht zu einem Raster aus Kästchen zusammenwachsen. Es steht space-2xs −
    border-width-sm (3 px) unter der Oberkante und hält unten 4 px bis zur Trennlinie — ganze Pixel statt 3,5 mittig;
-   das trägt, solange size-row eine Rasterstufe über size-control liegt (tokens.test.mjs). Seitlich space-2xs Luft,
+   aus der Zeile gerechnet, damit es auch mit höheren Feldern im Formular trägt. Seitlich space-2xs Luft,
    um die der Innenabstand des Felds kleiner ist: der Text steht wie beim Lesen. Die Höhe sitzt fest am direkten
    Kind der Zelle (Feld oder Hülle: tl-form-field--compact, tl-field-group, tl-table__tree).
    Fokus ist der Basis-Ring nach innen (3a §5.2); Warnung und Fehler zeichnen einen inneren Rahmen in Statusfarbe. */
@@ -843,7 +831,7 @@
 
 /* (0,3,0): schlägt .tl-table__cell .tl-field { height: 100% }, wenn das Feld selbst direktes Kind ist (S2). */
 .tl-table__cell:has(.tl-field) > :not([hidden]) {
-  height: calc(var(--tl-size-control) - var(--tl-space-2xs));
+  height: calc(var(--tl-size-row) - 2 * var(--tl-space-2xs));
 }
 
 /* Innenabstand an (0,2,0): field.css (Gruppe mit Knopf oder Icon, (0,3,0)) behält Platz für Endknopf und Icon (B1);
@@ -876,7 +864,7 @@
 .tl-table__cell .tl-select__controls > .tl-button,
 .tl-table__cell .tl-compact-field > .tl-button {
   min-height: 0;
-  max-height: calc(var(--tl-size-control) - var(--tl-space-2xs) - 2 * var(--tl-border-width-sm));
+  max-height: calc(var(--tl-size-row) - 2 * var(--tl-space-2xs) - 2 * var(--tl-border-width-sm));
 }
 
 .tl-table__cell .tl-field-group > .tl-button:focus-visible,
@@ -884,10 +872,31 @@
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
-/* Der native Kalenderknopf des Datumsfelds rechnet mit dem Innenabstand des Formularfelds (field.css); in der Zelle
-   ist der um space-2xs kleiner (S7). */
-.tl-table__cell .tl-field::-webkit-calendar-picker-indicator {
-  margin-inline-end: calc(2 * var(--tl-space-2xs) - var(--tl-space-control-x));
+/* Werkzeuge der Eingabe nur bei Bedarf: was nur Werkzeug ist (Leeren, Pfeil, Öffner), nimmt dem Wert in
+   der Zelle keinen Platz. In Ruhe hat der Wert die Breite der Zelle, beim Zeigen auf die Zelle, bei Fokus in ihr und
+   bei offenem Popup stehen die Werkzeuge am Ende des Felds; der Anfang des Werts bleibt, wo er ist. Verborgen heißt
+   Breite 0, nicht display: none: mit Tab bleibt jeder Knopf erreichbar und erscheint mit dem Fokus. Der negative Rand
+   nimmt den gap der Reihe zurück. Dasselbe Muster wie der Trichter am Spaltenkopf (oben), im Material-Rahmen
+   MuiFormFieldAdapter. */
+.tl-table__cell:not(:hover, :focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"])) :is(.tl-field-group > .tl-button, .tl-select__controls, .tl-compact-field[data-tl-state~="edit"] > .tl-compact-field__opener) {
+  width: 0;
+  min-width: 0;
+  padding-inline: 0;
+  border-width: 0;
+  margin-inline-start: calc(-1 * var(--tl-space-xs));
+  overflow: hidden;
+}
+
+.tl-table__cell:not(:hover, :focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"])) :is(.tl-field-group > .tl-field, .tl-select, .tl-compact-field[data-tl-state~="edit"]) {
+  padding-inline-end: calc(var(--tl-space-control-x) - var(--tl-space-2xs));
+}
+
+/* Ohne Zeigen (Touch) bringt erst der Fokus die Werkzeuge: der Finger, der den Wert antippt, trifft nicht den Knopf,
+   der in diesem Moment unter ihm erscheint. */
+@media (hover: none) {
+  .tl-table__cell:not(:focus-within) :is(.tl-field-group > .tl-button, .tl-select__controls, .tl-compact-field__opener) {
+    pointer-events: none;
+  }
 }
 
 /* Ein Feld, in das man schreiben kann: Fläche und Rahmen in border-control. Ein Feld mit disabled, readonly oder
@@ -988,6 +997,20 @@
 }
 
 .tl-table__value:has(.tl-field) > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Werte übertragen (#30790): der Knopf steht hinter dem Inhalt der Zelle und gibt nie nach; der Inhalt davor nimmt
+   den übrigen Platz. Eine Zelle ohne Knopf bleibt, wie sie ist. */
+.tl-table__transfer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.tl-table__cell:has(> .tl-table__transfer) > :first-child:not(.tl-table__transfer),
+.tl-table__tree:has(> .tl-table__transfer) > .tl-table__value {
   flex: 1 1 auto;
   min-width: 0;
 }

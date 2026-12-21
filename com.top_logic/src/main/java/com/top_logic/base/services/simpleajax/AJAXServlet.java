@@ -265,6 +265,9 @@ public class AJAXServlet extends TopLogicServlet {
 			if (rootHandler == null) {
 				TagWriter out = MainLayout.getTagWriter(request, response);
 				UpdateWriter writer = newUpdateWriter(rxSequence, out, encoding);
+				// The session has no such window, e.g. because another user has logged in to it from
+				// another window of the browser. Loading the page again creates the window.
+				writer.add(MainLayout.createFullReload());
 				writer.endResponse();
 				out.flushBuffer();
 				return;

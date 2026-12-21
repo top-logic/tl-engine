@@ -28,6 +28,11 @@ import com.top_logic.model.instance.importer.resolver.InstanceResolver;
 public class NameBasedInstanceResolver implements InstanceResolver {
 
 	/**
+	 * Name of the attribute identifying an instance.
+	 */
+	public static final String NAME_ATTRIBUTE = "name";
+
+	/**
 	 * Configuration for {@link NameBasedInstanceResolver}.
 	 */
 	public interface Config extends PolymorphicConfiguration<NameBasedInstanceResolver> {
@@ -46,7 +51,7 @@ public class NameBasedInstanceResolver implements InstanceResolver {
 
 	@Override
 	public String buildId(TLObject object) {
-		return (String) object.tValueByName("name");
+		return (String) object.tValueByName(NAME_ATTRIBUTE);
 	}
 
 	@Override
@@ -68,7 +73,7 @@ public class NameBasedInstanceResolver implements InstanceResolver {
 			if (!instance.tValid()) {
 				continue;
 			}
-			if (globalId.equals(instance.tValueByName("name"))) {
+			if (globalId.equals(instance.tValueByName(NAME_ATTRIBUTE))) {
 				matches.add(instance);
 			}
 		}

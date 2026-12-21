@@ -19,6 +19,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.credential.AbstractSecretStore;
 import com.top_logic.basic.credential.ChainSecretStore;
 import com.top_logic.basic.credential.I18NConstants;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretStore;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.credential.WritableSecretStore;
@@ -127,7 +128,7 @@ public class MemorySecretStore extends AbstractSecretStore<MemorySecretStore.Con
 	}
 
 	@Override
-	protected String lookupKey(String key) {
+	protected String lookupKey(String key, SecretPhase phase) {
 		return _secrets.get(key);
 	}
 

@@ -1,5 +1,5 @@
 import {
-  React, useTLState, useTLCommand, CMD_VALUE_CHANGED, rootClassName, useFieldLabelProps, usePart, OptionValues,
+  React, useTLState, useTLCommand, useChoiceValue, rootClassName, useFieldLabelProps, usePart, OptionValues,
   optionTooltipProps,
 } from 'tl-react-bridge';
 import type { TLCellProps, DropdownSelectStateJson, ColorRole } from 'tl-react-bridge';
@@ -34,45 +34,13 @@ const TLOptionChips: React.FC<TLCellProps> = ({ controlId }) => {
   const sendCommand = useTLCommand();
   const Chip = usePart('Chip');
 
-  const value = (state.value ?? []) as OptionDescriptor[];
+  const { value, press } = useChoiceValue();
   const options = (state.options ?? []) as OptionDescriptor[];
   const multiSelect = state.multiSelect === true;
   const mandatory = state.mandatory === true;
   const disabled = state.disabled === true;
 
-  // Tracks the latest selection so that a second click lands on what the first one produced, even
-  // while the echo of the first has not arrived yet.
-  const valueRef = useRef(value);
-  valueRef.current = value;
-
   const selectedIds = useMemo(() => new Set(value.map((v) => v.value)), [value]);
-
-  const send = useCallback(
-    (selection: OptionDescriptor[]) => {
-      valueRef.current = selection;
-      sendCommand(CMD_VALUE_CHANGED, { value: selection.map((v) => v.value) });
-    },
-    [sendCommand]
-  );
-
-  const toggle = useCallback(
-    (option: OptionDescriptor) => {
-      if (disabled) return;
-      const selection = valueRef.current;
-      const selected = selection.some((v) => v.value === option.value);
-      if (multiSelect) {
-        send(selected ? selection.filter((v) => v.value !== option.value) : [...selection, option]);
-        return;
-      }
-      if (!selected) {
-        send([option]);
-      } else if (!mandatory) {
-        // The only way to empty a single-valued field: there is no separate clear button to do it.
-        send([]);
-      }
-    },
-    [disabled, multiSelect, mandatory, send]
-  );
 
   /** Leads to the place the given option is displayed at. */
   const goto = useCallback(
@@ -106,7 +74,7 @@ const TLOptionChips: React.FC<TLCellProps> = ({ controlId }) => {
           pressed={selectedIds.has(option.value)}
           validation={validation}
           disabled={disabled}
-          onClick={() => toggle(option)}
+          onClick={() => press(option)}
           {...optionTooltipProps(option)}
         />
       ))}

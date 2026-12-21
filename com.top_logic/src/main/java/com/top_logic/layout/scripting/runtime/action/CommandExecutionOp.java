@@ -9,10 +9,12 @@ import java.util.Collections;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.CommandCommandHandler;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.scripting.action.CommandExecution;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.mig.html.layout.CommandDispatcher;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
 
@@ -33,12 +35,12 @@ public class CommandExecutionOp extends AbstractModelActionOp<CommandExecution> 
 	@Override
 	public Object processInternal(ActionContext context, Object argument) {
 		CommandModel commandModel = findCommandModel(context);
-		HandlerResult result = commandModel.executeCommand(context.getDisplayContext());
+		HandlerResult result = execute(commandModel, context.getDisplayContext());
 
 		if (result.isSuspended()) {
 			// This is normally done by CommandDispatcher filling the "click" action. This does not
 			// happend during test, since the command is not triggered by a control.
-			result.initContinuation(CommandCommandHandler.newHandler(commandModel), context.getMainLayout(),
+			result.initContinuation(CommandCommandHandler.newHandler(resumeContext -> execute(commandModel, resumeContext)), context.getMainLayout(),
 				Collections.<String, Object> emptyMap());
 		}
 
@@ -50,13 +52,24 @@ public class CommandExecutionOp extends AbstractModelActionOp<CommandExecution> 
 			} else {
 				String message = "Command '" + commandModel.getLabel() + "' failed.";
 				for (ResKey i18n : result.getEncodedErrors()) {
-					message += "\n" + Resources.getLogInstance().getString(i18n);
+					message += "\n" + Resources.getInstance().getString(i18n);
 				}
 				ApplicationAssertions.fail(config, message, result.getException());
 			}
 		}
 
 		return argument;
+	}
+
+	/**
+	 * Executes the command without asking the user for confirmation.
+	 */
+	private static HandlerResult execute(CommandModel commandModel, DisplayContext context) {
+		try {
+			return commandModel.executeCommand(CommandDispatcher.approved(context));
+		} catch (RuntimeException ex) {
+			return HandlerResult.error(ex);
+		}
 	}
 
 	/**

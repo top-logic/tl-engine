@@ -1,38 +1,40 @@
 ---
-description: Das Tab „Dienste“ – Starten, Beenden und Neustarten der Dienste der Anwendung sowie Ändern ihrer Konfiguration.
+description: Der Reiter Dienste - die Dienste der Anwendung starten, stoppen und neu starten und ihre Konfiguration ändern.
 order: 10
-translated-from: e45ae2b678c692577bb631b1a39516e0bff09866aaeff353aa6db05eff702f48
+translated-from: 17996118e03a84909dc9a9ab6932eda2473ab3e6fec29d3dfa497f0c26cdce07
 ---
 
 # Dienste
 
-Eine Anwendung besteht aus einer Reihe von Diensten: Einer versendet E-Mails, einer führt den Scheduler aus, einer verwaltet den Volltextindex und so weiter. Auf dem Tab *„Dienste“* werden alle Dienste aufgelistet, es wird angezeigt, ob der jeweilige Dienst läuft, und Sie können dessen Konfiguration ändern, während die Anwendung weiterläuft.
+Eine Anwendung ist ein Team von Diensten: Einer verschickt E-Mails, einer betreibt das Steuerprogramm, einer pflegt den Volltextindex und so weiter. Der Reiter *Dienste* listet sie alle, zeigt, ob jeder läuft, und lässt Sie seine Konfiguration ändern, während die Anwendung weiterläuft.
 
 ## Die Liste der Dienste
 
-Die Liste ist nach Kategorien gruppiert; der Tooltip einer Gruppe erläutert die jeweilige Kategorie. Für jeden Dienst sehen Sie dessen *Status* (*„Läuft“*, *„Gestoppt“* oder *„Läuft – Neustart erforderlich*, da sich die Konfiguration seit dem Start geändert hat“), das zugehörige *Modul* und die technische *Implementierung*. Die Filterleiste oberhalb der Liste durchsucht alle Spalten.
+Die Liste ist nach Kategorien gruppiert; der Tooltip einer Gruppe erklärt die Kategorie. Zu jedem Dienst sehen Sie seinen *Status* (*Läuft*, *Gestoppt* oder *Läuft – Neustart erforderlich*, wenn sich seine Konfiguration seit dem Start geändert hat), das *Modul*, mit dem er kommt, und seine technische *Implementierung*. Die Filterleiste über der Liste durchsucht alle Spalten.
 
-Die Symbolleiste wirkt sich auf den ausgewählten Dienst aus:
+Die Werkzeugleiste wirkt auf den ausgewählten Dienst:
 
-- *„Start“* – startet einen angehaltenen Dienst.
-- *Stopp* – stoppt einen laufenden Dienst.
-- *Neustart* – stoppt den Dienst und startet ihn erneut.
-- *Aktualisieren* – lädt die Liste neu, z. B. nachdem ein Kollege in einer anderen Sitzung etwas geändert hat.
+- *Starten* – startet einen gestoppten Dienst.
+- *Stoppen* – stoppt einen laufenden Dienst.
+- *Neustart* – stoppt den Dienst und startet ihn wieder.
+- *Aktualisieren* – liest die Liste neu ein, etwa nachdem ein Kollege in einer anderen Sitzung etwas geändert hat.
 
-Dienste sind voneinander abhängig. Wenn andere Dienste vom ausgewählten Dienst abhängen, listen *„Stopp“* und *„Neustart“* diese zunächst auf und fragen nach: Sie werden zusammen mit dem ausgewählten Dienst gestoppt bzw. gestartet. Das Stoppen eines Dienstes, den die Anwendung gerade benötigt, ist eine zuverlässige Methode, um herauszufinden, welche Funktionen davon abhängen – jedoch nicht die empfohlene Vorgehensweise.
+Dienste hängen voneinander ab. Hängen andere vom ausgewählten ab, listen *Stoppen* und *Neustart* diese zuerst auf und fragen nach: Sie werden mit ihm zusammen gestoppt und gestartet. Einen Dienst zu stoppen, den die Anwendung gerade braucht, ist ein zuverlässiger Weg herauszufinden, welche Funktionen von ihm abhängen – aber nicht der empfohlene.
 
-Das Starten, Stoppen und Neustarten wirkt sich nur auf den Server aus, bei dem Sie angemeldet sind.
+Starten, Stoppen und Neustarten wirken nur auf den Server, an dem Sie angemeldet sind.
 
 ## Die Konfiguration eines Dienstes
 
-Ein Doppelklick auf einen Dienst (oder dessen Pfeilschaltfläche) öffnet dessen Konfiguration; *mit „Zurück“* kehren Sie zur Liste zurück. Das Formular ist schreibgeschützt, bis Sie auf *„Bearbeiten“* klicken; mit *„Speichern“* werden Ihre Änderungen in der Anwendung gespeichert. Eine gespeicherte Konfiguration ändert den laufenden Dienst nicht – ein Hinweis weist darauf hin, und *„Neustart“* wendet sie an. *Mit „Änderungen verwerfen“* in diesem Hinweis werden alle seit dem Start des Dienstes gespeicherten Änderungen verworfen, ohne einen Neustart durchzuführen.
+Ein Doppelklick auf einen Dienst (oder sein Pfeil-Knopf) öffnet seine Konfiguration; *Zurück* führt zur Liste zurück. Das Formular ist schreibgeschützt, bis Sie *Bearbeiten* drücken; *Speichern* legt Ihre Änderungen in der Anwendung ab. Eine gespeicherte Konfiguration ändert den laufenden Dienst nicht – ein Hinweis sagt das, und *Neustart* übernimmt sie. *Änderungen verwerfen* in diesem Hinweis verwirft alles, was seit dem Start des Dienstes gespeichert wurde, ohne Neustart.
 
-*Die Option „In-App-Konfiguration entfernen“* wird angezeigt, sobald hier eine Konfiguration gespeichert wurde. Sie entfernt diese, sodass nach dem nächsten Neustart des Dienstes wieder die mit der Anwendung gelieferte Konfiguration gilt . Ein Dienst ohne Einstellungen weist darauf hin, anstatt ein leeres Formular anzuzeigen.
+Eine Konfiguration, die den Start des Dienstes verhindern würde, wird nicht gespeichert. Eine Meldung nennt die Gründe, und das Formular bleibt geöffnet, damit Sie es korrigieren können.
 
-Einige Dienste bieten zusätzliche Befehle für die von ihnen verwalteten Elemente an:
+*In-App-Konfiguration entfernen* erscheint, sobald hier eine Konfiguration gespeichert wurde. Es entfernt sie, sodass nach dem nächsten Neustart des Dienstes wieder die mit der Anwendung ausgelieferte Konfiguration gilt. Ein Dienst ohne Einstellungen sagt das, statt ein leeres Formular zu zeigen.
 
-- *„Neu erstellen“* (Suchindex) erstellt den Suchindex aus allen indizierten Objekten neu. Der aktuelle Index beantwortet Suchanfragen, bis der neue Index verfügbar ist; die Seite zeigt an, wie viele Objekte der neue Index bisher enthält.
-- *„Rebuild Berechtigung“* berechnet die Rollen aller Benutzer für alle Objekte neu, was einige Minuten dauern kann.
-- *„Reload“ (Neuladen* ) liest die Konfiguration erneut ein, die der Dienst ohne Neustart übernehmen kann, z. B. die Übersetzungen der Benutzeroberfläche.
+Manche Dienste bieten zusätzliche Befehle für das, was sie pflegen:
 
-Die lang laufenden Befehle zeigen ihren Fortschritt unterhalb der Symbolleiste an; während einer läuft, sind die anderen deaktiviert.
+- *Neu aufbauen* (Suchindex) baut den Suchindex aus allen indizierten Objekten neu auf. Der bisherige Index beantwortet Suchen, bis der neue bereitsteht; die Seite zeigt, wie viele Objekte der neue Index schon enthält.
+- *Sicherheitsspeicher neu aufbauen* berechnet die Rollen aller Benutzer an allen Objekten neu, was einige Minuten dauern kann.
+- *Neu laden* liest die Konfiguration neu ein, die der Dienst ohne Neustart übernehmen kann, etwa die Übersetzungen der Oberfläche.
+
+Die lang laufenden Befehle zeigen ihren Fortschritt unter der Werkzeugleiste; solange einer läuft, sind die anderen gesperrt.

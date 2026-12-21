@@ -22,6 +22,8 @@ import TLCheckbox from './TLCheckbox';
 import ButtonPart from './button/ButtonPart';
 import CheckboxPart from './form/CheckboxPart';
 import FieldValuePart from './form/FieldValuePart';
+import MenuTriggerPart from './button/MenuTriggerPart';
+import TextInputPart from './form/TextInputPart';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -47,6 +49,8 @@ beforeAll(() => {
   registerPart('Button', ButtonPart);
   registerPart('Checkbox', CheckboxPart);
   registerPart('FieldValue', FieldValuePart);
+  registerPart('MenuTrigger', MenuTriggerPart);
+  registerPart('TextInput', TextInputPart);
   register('TLFormField', TLFormField);
   register('TLDatePicker', TLDatePicker);
   register('TLSlider', TLSlider);
@@ -115,18 +119,12 @@ describe('field frame', () => {
 });
 
 describe('date picker', () => {
-  it('shows the placeholder as hint while empty', () => {
+  it('shows the placeholder while empty', () => {
     const root = mountControl('TLDatePicker', { value: null, placeholder: '01.06.2026' });
 
-    const hint = root.querySelector('.tl-field-hint');
-    expect(hint?.textContent).toBe('01.06.2026');
-    expect(root.querySelector('input')!.getAttribute('aria-describedby')).toBe(hint!.id);
-  });
-
-  it('shows no hint for a value', () => {
-    const root = mountControl('TLDatePicker', { value: '2026-06-01', placeholder: '01.06.2026' });
-
-    expect(root.querySelector('.tl-field-hint')).toBeNull();
+    const input = root.querySelector('input')!;
+    expect(input.value).toBe('');
+    expect(input.placeholder).toBe('01.06.2026');
   });
 });
 

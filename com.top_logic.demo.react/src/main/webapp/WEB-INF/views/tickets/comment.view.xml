@@ -93,6 +93,7 @@
 			<form
 				editMode="editMode"
 				input="comment"
+				inset-size="compact"
 				with-inset="true"
 			>
 				<field

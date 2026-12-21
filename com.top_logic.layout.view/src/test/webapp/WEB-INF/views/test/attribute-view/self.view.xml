@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- A view reading the object of the form from its channel "self", besides a field of the object. -->
+<view>
+	<channels>
+		<channel name="self"/>
+	</channels>
+	<fields>
+		<field attribute="name"/>
+	</fields>
+</view>

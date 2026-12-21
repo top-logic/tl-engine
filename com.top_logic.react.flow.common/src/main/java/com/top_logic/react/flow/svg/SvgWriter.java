@@ -425,6 +425,14 @@ public interface SvgWriter extends AutoCloseable {
 	void setStrokeDasharray(double... dashes);
 
 	/**
+	 * Sets the <code>stroke-dashoffset</code> style on the current element: the position in the
+	 * pattern of {@link #setStrokeDasharray(double...)} the line starts with.
+	 */
+	default void setStrokeDashoffset(double offset) {
+		writeAttribute(SvgConstants.STROKE_DASHOFFSET_ATTR, Double.toString(offset));
+	}
+
+	/**
 	 * Writes an embedded image.
 	 *
 	 * @param x

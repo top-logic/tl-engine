@@ -8,6 +8,7 @@ package com.top_logic.layout.admin.component;
 import com.top_logic.basic.i18n.CustomKey;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
+import com.top_logic.basic.util.ResKey2;
 import com.top_logic.layout.I18NConstantsBase;
 import com.top_logic.layout.ResPrefix;
 
@@ -120,6 +121,11 @@ public class I18NConstants extends I18NConstantsBase {
 
 	/** Message that storing is not possible for constraint violation reason. */
 	public static ResKey1 SERVICE_CONFIGURATION_INVALID__ERRORS;
+
+	/**
+	 * @en The configuration was not saved. It would prevent the service "{0}" from starting: {1}
+	 */
+	public static ResKey2 ERROR_SERVICE_CONFIGURATION_REFUSED__SERVICE_REASONS;
 
 	/**
 	 * @en The configuration of the service "{0}" could not be loaded.

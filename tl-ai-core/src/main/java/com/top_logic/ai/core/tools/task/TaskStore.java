@@ -78,8 +78,10 @@ public class TaskStore {
 		 * @param tasks
 		 *        The store's tasks in plan order. The elements are the store's own mutable tasks:
 		 *        read them now, do not keep them.
+		 * @param lastId
+		 *        The highest ID the store has given a task, deleted tasks included.
 		 */
-		void tasksChanged(List<AgentTask> tasks);
+		void tasksChanged(List<AgentTask> tasks, int lastId);
 	}
 
 	/**
@@ -112,7 +114,7 @@ public class TaskStore {
 			try {
 				// After the browser push: the mirror writes to the database, and the step the user
 				// is watching should not wait for that.
-				mirror.tasksChanged(new ArrayList<>(_tasks.values()));
+				mirror.tasksChanged(new ArrayList<>(_tasks.values()), _highWaterMark);
 			} catch (Exception ex) {
 				Logger.error("Failed to mirror the task store.", ex, TaskStore.class);
 			}
@@ -215,6 +217,11 @@ public class TaskStore {
 			if (STATUS_DELETED.equals(status)) {
 				_highWaterMark = Math.max(_highWaterMark, Integer.parseInt(taskId));
 				_tasks.remove(taskId);
+				// A deleted task blocks nothing and waits for nothing any more.
+				for (AgentTask other : _tasks.values()) {
+					other._blocks.remove(taskId);
+					other._blockedBy.remove(taskId);
+				}
 			} else {
 				task.setStatus(status);
 			}
@@ -316,6 +323,49 @@ public class TaskStore {
 	}
 
 	/**
+	 * A store holding the given tasks, e.g. a plan restored from where it was kept.
+	 *
+	 * <p>
+	 * The tasks keep their IDs. A task blocks the tasks whose {@link AgentTask#getBlockedBy()} name
+	 * it; a dependency on a task that is not among the given ones is dropped. No listener is
+	 * notified.
+	 * </p>
+	 *
+	 * @param tasks
+	 *        The tasks in plan order, created with the public constructor of {@link AgentTask}.
+	 * @param lastId
+	 *        The highest ID a task of the plan was ever given, deleted tasks included; the next task
+	 *        gets a higher ID than this and every given task.
+	 * @return The store.
+	 */
+	public static TaskStore restore(List<AgentTask> tasks, int lastId) {
+		TaskStore store = new TaskStore();
+		int highWaterMark = lastId;
+		for (AgentTask task : tasks) {
+			store._tasks.put(task.getId(), task);
+			highWaterMark = Math.max(highWaterMark, numericId(task.getId()));
+		}
+		for (AgentTask task : tasks) {
+			task._blockedBy.retainAll(store._tasks.keySet());
+			for (String blocker : task._blockedBy) {
+				store._tasks.get(blocker)._blocks.add(task.getId());
+			}
+		}
+		store._highWaterMark = highWaterMark;
+		store._nextId = highWaterMark + 1;
+		return store;
+	}
+
+	/** The number a task ID stands for; 0 for an ID this store did not hand out. */
+	private static int numericId(String id) {
+		try {
+			return Integer.parseInt(id);
+		} catch (NumberFormatException ex) {
+			return 0;
+		}
+	}
+
+	/**
 	 * A mutable agent task with an ID, subject, description, status, owner, and dependency sets.
 	 */
 	public static class AgentTask {
@@ -344,6 +394,36 @@ public class TaskStore {
 		 */
 		AgentTask(String id) {
 			_id = id;
+		}
+
+		/**
+		 * Creates a task as it was kept outside of a store, for {@link TaskStore#restore(List, int)}.
+		 *
+		 * @param id
+		 *        The unique task identifier.
+		 * @param subject
+		 *        See {@link #getSubject()}.
+		 * @param description
+		 *        See {@link #getDescription()}.
+		 * @param activeForm
+		 *        See {@link #getActiveForm()}.
+		 * @param status
+		 *        See {@link #getStatus()}.
+		 * @param owner
+		 *        See {@link #getOwner()}.
+		 * @param blockedBy
+		 *        See {@link #getBlockedBy()}; the inverse {@link #getBlocks()} is computed by the store
+		 *        the task is restored into.
+		 */
+		public AgentTask(String id, String subject, String description, String activeForm, String status,
+				String owner, Collection<String> blockedBy) {
+			this(id);
+			_subject = subject;
+			_description = description;
+			_activeForm = activeForm;
+			_status = status;
+			_owner = owner;
+			_blockedBy.addAll(blockedBy);
 		}
 
 		/**

@@ -114,7 +114,7 @@ public class ShowViewsAction extends ArgumentsViewAction {
 	 */
 	@CalledByReflection
 	public ShowViewsAction(InstantiationContext context, Config config) {
-		this(ShowStep.fromConfigs(config.getShows(), ActionScope.of(context)));
+		this(ShowStep.fromConfigs(context, config.getShows(), ActionScope.of(context)));
 	}
 
 	/**

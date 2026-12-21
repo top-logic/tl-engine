@@ -23,6 +23,7 @@ import java.util.function.Supplier;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
@@ -40,7 +41,9 @@ import de.haumacher.msgbuf.data.ReflectiveDataObject;
  * <p>
  * TL-Script and both user interfaces use these checks, so that an object source delivers the same
  * objects and a reference accepts the same targets everywhere. Whether a single object is
- * discoverable is decided by {@link ModelAccessRights#isDiscoverAllowed(Person, TLObject)}.
+ * discoverable is decided by {@link ModelAccessRights#isDiscoverAllowed(Person, TLObject)}. An
+ * object being edited in a form is as discoverable as its
+ * {@link TLFormObjectBase#editedObject(TLObject) edited object}.
  * </p>
  */
 public final class DiscoverRight {
@@ -119,6 +122,12 @@ public final class DiscoverRight {
 	 * A value that is no {@link TLObject} (a string, a number, a node of a technical tree) is
 	 * discoverable: only business objects are protected. A {@link TLModelPart model element} is
 	 * discoverable for every user, see {@link ModelAccessRights#isDiscoverAllowed(Person, TLObject)}.
+	 * For an object being edited in a form, the right on the
+	 * {@link TLFormObjectBase#editedObject(TLObject) edited object} decides. An object being created
+	 * is discoverable for the user creating it.
+	 * </p>
+	 *
+	 * <p>
 	 * The value is not inspected further: a collection is a single value here, use
 	 * {@link #filter(Person, Object, Consumer)} to filter its elements.
 	 * </p>
@@ -131,7 +140,8 @@ public final class DiscoverRight {
 	public static boolean isDiscoverable(Person user, Object value) {
 		// The access rights are only needed for an object: a value without objects is accepted also
 		// when the security service is not active.
-		return !(value instanceof TLObject object) || ModelAccessRights.getInstance().isDiscoverAllowed(user, object);
+		return !(value instanceof TLObject object)
+			|| ModelAccessRights.getInstance().isDiscoverAllowed(user, TLFormObjectBase.editedObject(object));
 	}
 
 	/**
@@ -270,10 +280,9 @@ public final class DiscoverRight {
 			return;
 		}
 		Set<?> stored = asSet(storedValue.get());
-		ModelAccessRights accessRights = ModelAccessRights.getInstance();
 		for (Object target : newTargets) {
 			if (target instanceof TLObject object && object.tValid() && !stored.contains(object)
-				&& !accessRights.isDiscoverAllowed(object)) {
+				&& !isDiscoverable(object)) {
 				throw new TopLogicException(I18NConstants.ERROR_TARGET_NOT_DISCOVERABLE__OBJECT_ATTRIBUTE.fill(self, part));
 			}
 		}

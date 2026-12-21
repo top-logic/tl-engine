@@ -17,6 +17,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Foreach;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.ui.model.AssociationStep;
 import com.top_logic.model.search.ui.model.AttributeStep;
 import com.top_logic.model.search.ui.model.FilterContainer;
@@ -148,17 +149,35 @@ final class RightHandSideBuilder implements RightHandSideVisitor<SearchExpressio
 		}
 	}
 
+	/**
+	 * Navigates from each element of the given base.
+	 *
+	 * <p>
+	 * Like an implicit access to a collection in TL-Script, the navigation drops an element whose
+	 * value the user must not read (see {@link SearchExpressionFactory#map(SearchExpression,
+	 * SearchExpression)}), instead of failing the whole comparison.
+	 * </p>
+	 */
 	private Foreach forEach(SearchExpression base, Function1<SearchExpression, SearchExpression> expression) {
 		String varName = newName();
-		return foreach(base, lambda(varName, expression.apply(var(varName))));
+		return map(base, lambda(varName, expression.apply(var(varName))));
 	}
 
+	/**
+	 * The values of the queried attribute of all objects the sub-query finds.
+	 *
+	 * <p>
+	 * A value the user must not read is dropped (see {@link SearchExpressionFactory#map(SearchExpression,
+	 * SearchExpression)}); otherwise a single denied value would fail the comparison for every
+	 * candidate of the outer search.
+	 * </p>
+	 */
 	@Override
 	public SearchExpression visitQueryValue(QueryValue value, Void arg) {
 		TLStructuredTypePart part = value.getPart();
 		TLClass baseType = (TLClass) part.getOwner();
 		String x = newName();
-		return foreach(
+		return map(
 			filterAll(value, baseType),
 			lambda(x, access(var(x), part)));
 	}

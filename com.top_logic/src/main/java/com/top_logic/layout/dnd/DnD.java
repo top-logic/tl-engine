@@ -27,9 +27,10 @@ import com.top_logic.mig.html.layout.LayoutComponentScope;
  */
 public class DnD {
 
-	private static final Function<Object, ModelName> ERROR_ON_CALL_SCRIPTING_NOT_ENABLED = dragSource -> {
-		throw new IllegalStateException("Function must only be called when scripting is enabled.");
-	};
+	private static final Function<Object, Maybe<? extends ModelName>> ERROR_ON_CALL_SCRIPTING_NOT_ENABLED =
+		context -> {
+			throw new IllegalStateException("Function must only be called when scripting is enabled.");
+		};
 
 	/**
 	 * Prefix of a drag'n drop data url.
@@ -90,7 +91,7 @@ public class DnD {
 			return null;
 		}
 		Collection<?> data = getDragData(dataId, source);
-		Function<Object, ModelName> naming = getDragDataName(dataId, source);
+		Function<Object, Maybe<? extends ModelName>> naming = getDragDataName(dataId, source);
 		return new DndData(source, data, naming);
 	}
 
@@ -112,20 +113,21 @@ public class DnD {
 		return source.getDragData(dataId);
 	}
 
-	private static Function<Object, ModelName> getDragDataName(String dataId, DragSourceSPI source) {
+	private static Function<Object, Maybe<? extends ModelName>> getDragDataName(String dataId, DragSourceSPI source) {
 		if (ScriptingRecorder.isRecordingActive()) {
-			return dragViewName -> createNameForDragData(dataId, source, dragViewName);
+			return context -> createNameForDragData(dataId, source, context);
 		} else {
 			return ERROR_ON_CALL_SCRIPTING_NOT_ENABLED;
 		}
 	}
 
-	private static ModelName createNameForDragData(String dataId, DragSourceSPI source, Object dragView) {
-		Maybe<? extends ModelName> specialName = source.getDragDataName(dragView, dataId);
+	private static Maybe<? extends ModelName> createNameForDragData(String dataId, DragSourceSPI source,
+			Object context) {
+		Maybe<? extends ModelName> specialName = source.getDragDataName(context, dataId);
 		if (specialName.hasValue()) {
-			return specialName.get();
+			return specialName;
 		}
 		/* Try to build a name for the concrete business object that is dragged. */
-		return ModelResolver.buildModelName(dragView, source.getDragData(dataId));
+		return ModelResolver.buildModelNameIfAvailable(context, source.getDragData(dataId));
 	}
 }

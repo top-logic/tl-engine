@@ -7,6 +7,7 @@ package test.com.top_logic.element.meta;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
 
@@ -32,7 +33,8 @@ import com.top_logic.util.model.ModelService;
 /**
  * Test of {@link AttributeOperations#instancesWithValue(TLClass, String, Object, Class)}: the
  * instances of a type with a value of a primitive attribute stored in a column of the table or as
- * flex attribute, including the instances of subtypes.
+ * flex attribute, including the instances of subtypes; and of
+ * {@link AttributeOperations#instancesInRange(TLClass, String, Date, Date, Class)}.
  */
 @SuppressWarnings("javadoc")
 public class TestInstancesWithValue extends TLModelTest {
@@ -173,6 +175,38 @@ public class TestInstancesWithValue extends TLModelTest {
 		} catch (IllegalArgumentException ex) {
 			// Expected.
 		}
+	}
+
+	/**
+	 * The start of a range is inclusive, its end exclusive, and each of them may be missing. An
+	 * object without a value is in no range with a limit.
+	 */
+	public void testRange() throws Exception {
+		Date start = new Date(1_000_000_000_000L);
+		Date end = new Date(start.getTime() + 1000);
+		TLObject before = newDated(new Date(start.getTime() - 1));
+		TLObject atStart = newDated(start);
+		TLObject inside = newDated(new Date(end.getTime() - 1));
+		TLObject atEnd = newDated(end);
+		TLObject without = newDated(null);
+		commit();
+
+		assertEquals(Set.of(atStart, inside), inRange(start, end));
+		assertEquals(Set.of(atStart, inside, atEnd), inRange(start, null));
+		assertEquals(Set.of(before, atStart, inside), inRange(null, end));
+		assertTrue("Without limits, every instance is found.",
+			inRange(null, null).containsAll(List.of(before, atStart, inside, atEnd, without)));
+		assertEquals(Set.of(), inRange(end, start));
+	}
+
+	private TLObject newDated(Date date) {
+		TLObject result = newA("TIWV-dated", null);
+		result.tUpdateByName("date", date);
+		return result;
+	}
+
+	private Set<TLObject> inRange(Date from, Date to) {
+		return Set.copyOf(AttributeOperations.instancesInRange(_typeA, "date", from, to, TLObject.class));
 	}
 
 	private TLObject newA(String name, String str) {

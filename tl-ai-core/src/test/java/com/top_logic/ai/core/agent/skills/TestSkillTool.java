@@ -14,9 +14,15 @@ import java.util.Set;
 import junit.framework.TestCase;
 
 import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.ai.tool.api.ToolResult;
+import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
+import com.top_logic.ai.core.message.ToolReferenceContent;
+import com.top_logic.ai.core.provider.ToolLoading;
 import com.top_logic.ai.core.tools.DynamicToolCatalog;
 import com.top_logic.ai.core.tools.ToolCatalog;
+import com.top_logic.ai.core.tools.ToolContents;
+import com.top_logic.ai.core.tools.ToolOffer;
 import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.ai.core.tools.interaction.SkillTool;
 
@@ -49,7 +55,7 @@ public class TestSkillTool extends TestCase {
 
 	/** */
 	public void testLoadSkillReturnsContent() {
-		String result = _tool.loadSkill("test/frontmatter-skill");
+		String result = _tool.loadSkill("test/frontmatter-skill").text();
 		assertTrue("Should contain skill content", result.contains("FRONTMATTER RULE"));
 	}
 
@@ -71,7 +77,7 @@ public class TestSkillTool extends TestCase {
 	 * </p>
 	 */
 	public void testLoadedSkillContentIsNotMarkedAsUntrusted() {
-		String result = _tool.loadSkill("test/frontmatter-skill");
+		String result = _tool.loadSkill("test/frontmatter-skill").text();
 
 		assertTrue("Precondition: the skill content has to be in the result.",
 			result.contains("FRONTMATTER RULE"));
@@ -82,13 +88,13 @@ public class TestSkillTool extends TestCase {
 
 	/** */
 	public void testLoadSkillRejectsUnregisteredSkill() {
-		String result = _tool.loadSkill("nonexistent/skill");
+		String result = _tool.loadSkill("nonexistent/skill").text();
 		assertTrue("Should return error message", result.contains("not available"));
 	}
 
 	/** */
 	public void testLoadSkillListsAvailableOnError() {
-		String result = _tool.loadSkill("nonexistent/skill");
+		String result = _tool.loadSkill("nonexistent/skill").text();
 		assertTrue("Should list available skills", result.contains("test/frontmatter-skill"));
 	}
 
@@ -104,14 +110,14 @@ public class TestSkillTool extends TestCase {
 
 	/** Loading a skill with no tools still works (no overlay added). */
 	public void testLoadSkillWithNoToolsAddsNoOverlay() {
-		String result = _tool.loadSkill("test/sample-skill");
+		String result = _tool.loadSkill("test/sample-skill").text();
 		assertTrue("Should still return content", result.contains("SAMPLE RULE"));
 	}
 
 	/** Loading the same skill twice doesn't duplicate tools. */
 	public void testIdempotentLoad() {
 		_tool.loadSkill("test/frontmatter-skill");
-		String secondResult = _tool.loadSkill("test/frontmatter-skill");
+		String secondResult = _tool.loadSkill("test/frontmatter-skill").text();
 
 		// Should have 2 tool schemas (toolA, toolB), not 4
 		assertEquals(2, _dynamicCatalog.toolSchemas(t -> true).size());
@@ -123,14 +129,14 @@ public class TestSkillTool extends TestCase {
 
 	/** Result includes list of added tools. */
 	public void testResultListsAddedTools() {
-		String result = _tool.loadSkill("test/frontmatter-skill");
+		String result = _tool.loadSkill("test/frontmatter-skill").text();
 		assertTrue("Should list added tools", result.contains("test__toolA"));
 		assertTrue("Should list added tools", result.contains("test__toolB"));
 	}
 
 	/** Unresolvable tool names are skipped with a warning in the result. */
 	public void testUnresolvableToolSkipped() {
-		String result = _tool.loadSkill("test/unresolvable-skill");
+		String result = _tool.loadSkill("test/unresolvable-skill").text();
 		assertTrue("Should contain content", result.contains("UNRESOLVABLE"));
 	}
 
@@ -153,7 +159,7 @@ public class TestSkillTool extends TestCase {
 		assertNotNull("toolB available after preload", catalog.getTool("test__toolB"));
 
 		// loadSkill should return "already loaded"
-		String result = tool.loadSkill("test/frontmatter-skill");
+		String result = tool.loadSkill("test/frontmatter-skill").text();
 		assertTrue("Should say already loaded", result.contains("already loaded"));
 	}
 
@@ -191,7 +197,7 @@ public class TestSkillTool extends TestCase {
 		SkillTool tool = new SkillTool(skills, catalog, TestSkillTool::resolveTool,
 			t -> "test__toolA".equals(t.name()), null);
 
-		String result = tool.loadSkill("test/mixed-skill");
+		String result = tool.loadSkill("test/mixed-skill").text();
 
 		assertNotNull("The permitted tool is registered", catalog.getTool("test__toolA"));
 		assertNull("The denied tool is not registered", catalog.getTool("test__toolB"));
@@ -238,25 +244,58 @@ public class TestSkillTool extends TestCase {
 		SkillTool tool = new SkillTool(skills, catalog, TestSkillTool::resolveTool);
 
 		tool.loadSkill("skill/a");
-		String second = tool.loadSkill("skill/b");
+		String second = tool.loadSkill("skill/b").text();
 
 		assertTrue("The eviction must be stated: " + second, second.contains("skill/a"));
 		assertTrue("The eviction must be stated: " + second, second.contains("unloaded"));
 		assertNull("The evicted skill's tool is gone", catalog.getTool("test__toolA"));
 		assertEquals(Set.of("skill/b"), tool.loadedSkills());
 
-		String again = tool.loadSkill("skill/a");
+		String again = tool.loadSkill("skill/a").text();
 		assertFalse("An evicted skill must load again, not answer 'already loaded': " + again,
 			again.contains("already loaded"));
 		assertNotNull("Its tool must come back", catalog.getTool("test__toolA"));
 	}
 
+	/**
+	 * The answer to a load references exactly the tools the skill hands over, also when the
+	 * instructions are delivered again; a tool another skill brought before is among them.
+	 */
+	public void testTheAnswerReferencesTheTools() {
+		ToolCatalog base = new ToolCatalog();
+		DynamicToolCatalog catalog = new DynamicToolCatalog(base.freeze());
+		Map<String, Skill> skills = new LinkedHashMap<>();
+		skills.put("skill/a", new Skill("skill/a", "A", "A content", List.of("test.toolA")));
+		skills.put("skill/ab", new Skill("skill/ab", "AB", "AB content", List.of("test.toolA", "test.toolB")));
+		skills.put("skill/none", new Skill("skill/none", "None", "No tools", List.of()));
+		SkillTool tool = new SkillTool(skills, catalog, TestSkillTool::resolveTool,
+			t -> !"test__toolB".equals(t.name()), null);
+
+		assertEquals(List.of("test__toolA"), references(tool.loadSkill("skill/a")));
+		assertEquals("A withheld tool is not referenced.", List.of("test__toolA"),
+			references(tool.loadSkill("skill/ab")));
+		assertEquals(List.of(), references(tool.loadSkill("skill/none")));
+		assertEquals(List.of(), references(tool.loadSkill("skill/unknown")));
+
+		catalog.historyCompacted();
+		assertEquals(List.of("test__toolA"), references(tool.loadSkill("skill/a")));
+
+		ToolOffer offer = catalog.offer(ToolLoading.UPFRONT, List.of(), t -> true);
+		assertEquals("No way to offer tools grants a withheld one.", List.of("test__toolA"),
+			offer.tools().stream().map(ToolSchema::name).toList());
+		assertNull(catalog.getTool("test__toolB"));
+	}
+
+	private static List<String> references(ToolResult result) {
+		return ToolReferenceContent.names(ToolContents.toContentParts(result.content()));
+	}
+
 	/** A skill without tools counts as loaded, so its content is not dumped twice. */
 	public void testASkillWithoutToolsIsLoadedToo() {
-		assertTrue(_tool.loadSkill("test/sample-skill").contains("SAMPLE RULE"));
+		assertTrue(_tool.loadSkill("test/sample-skill").text().contains("SAMPLE RULE"));
 		assertEquals(Set.of("test/sample-skill"), _tool.loadedSkills());
 
-		String again = _tool.loadSkill("test/sample-skill");
+		String again = _tool.loadSkill("test/sample-skill").text();
 		assertTrue("The second load must be the short answer: " + again,
 			again.contains("already loaded"));
 		assertFalse("The content must not be repeated: " + again, again.contains("SAMPLE RULE"));
@@ -272,12 +311,12 @@ public class TestSkillTool extends TestCase {
 	 * </p>
 	 */
 	public void testACompactionMakesTheInstructionsLoadableAgain() {
-		assertTrue(_tool.loadSkill("test/frontmatter-skill").contains("FRONTMATTER RULE"));
-		assertTrue(_tool.loadSkill("test/frontmatter-skill").contains("already loaded"));
+		assertTrue(_tool.loadSkill("test/frontmatter-skill").text().contains("FRONTMATTER RULE"));
+		assertTrue(_tool.loadSkill("test/frontmatter-skill").text().contains("already loaded"));
 
 		_dynamicCatalog.historyCompacted();
 
-		String reloaded = _tool.loadSkill("test/frontmatter-skill");
+		String reloaded = _tool.loadSkill("test/frontmatter-skill").text();
 		assertTrue("The instructions must arrive again: " + reloaded,
 			reloaded.contains("FRONTMATTER RULE"));
 		assertNotNull("The tools must not have moved", _dynamicCatalog.getTool("test__toolA"));

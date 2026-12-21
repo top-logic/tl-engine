@@ -18,6 +18,8 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.credential.AbstractSecretStore;
 import com.top_logic.basic.credential.ChainSecretStore;
+import com.top_logic.basic.credential.NeededFor;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretStore;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.credential.WritableSecretStore;
@@ -47,17 +49,23 @@ import com.top_logic.knowledge.service.Transaction;
  * The encryption key is never stored in the database. It is itself a named secret (see
  * {@link Config#getKeySecret()}), the Base64 encoding of an AES key of 128, 192 or 256 bits,
  * delivered by the other stores of the installation, e.g. created with
- * <code>openssl rand -base64 32</code>. The store never holds its own key, and while it fetches
- * its key, it holds no secret at all. A secret that does not authenticate with the key - the
- * cipher text was modified, was written with another key, or was copied from the row of another
- * secret - is reported as error naming the secret.
+ * <code>openssl rand -base64 32</code>. The store never holds its own key. A secret that does not
+ * authenticate with the key - the cipher text was modified, was written with another key, or was
+ * copied from the row of another secret - is reported as error naming the secret.
  * </p>
  *
  * <p>
- * The store is placed last in the {@link ChainSecretStore} of the {@link SecretStoreService},
- * behind the read-only stores delivering its key and the secrets needed before the knowledge base
- * is started (e.g. the database password). While the knowledge base is not started, the store
- * holds no secrets.
+ * The store neither delivers nor accepts a secret needed for {@link SecretPhase#STARTUP}, e.g. the
+ * database password or its own key, and does not access the database when asked for one: opening
+ * the database needs these secrets itself.
+ * </p>
+ *
+ * <p>
+ * The store is used together with other stores (see {@link ChainSecretStore}), which deliver the
+ * secrets needed for {@link SecretPhase#STARTUP}. A secret is written to the first
+ * writable store of the chain, so this store is placed in front of the secret directory of the
+ * engine, the store with the id <code>directory</code>. While the knowledge base is not started,
+ * the store holds no secrets.
  * </p>
  *
  * <pre>
@@ -65,8 +73,10 @@ import com.top_logic.knowledge.service.Transaction;
  *   &lt;instance class="com.top_logic.basic.credential.SecretStoreService"&gt;
  *     &lt;store class="com.top_logic.basic.credential.ChainSecretStore"&gt;
  *       &lt;stores&gt;
- *         &lt;env-store/&gt;
- *         &lt;database-store key-secret="tl_secret_store_key"/&gt;
+ *         &lt;database-store id="database"
+ *           config:position="before"
+ *           config:reference="directory"
+ *         /&gt;
  *       &lt;/stores&gt;
  *     &lt;/store&gt;
  *   &lt;/instance&gt;
@@ -111,6 +121,7 @@ public class DatabaseSecretStore extends AbstractSecretStore<DatabaseSecretStore
 		 */
 		@Name(KEY_SECRET)
 		@StringDefault(DEFAULT_KEY_SECRET)
+		@NeededFor(SecretPhase.STARTUP)
 		String getKeySecret();
 
 		/**
@@ -146,8 +157,6 @@ public class DatabaseSecretStore extends AbstractSecretStore<DatabaseSecretStore
 	 */
 	private static final char NAME_SEPARATOR = '\0';
 
-	private final ThreadLocal<Boolean> _resolvingKey = new ThreadLocal<>();
-
 	/**
 	 * Creates a {@link DatabaseSecretStore} from configuration.
 	 *
@@ -161,8 +170,8 @@ public class DatabaseSecretStore extends AbstractSecretStore<DatabaseSecretStore
 	}
 
 	@Override
-	protected String lookupKey(String key) {
-		if (!holdsSecrets() || isKeySecret(key)) {
+	protected String lookupKey(String key, SecretPhase phase) {
+		if (phase == SecretPhase.STARTUP || !PersistencyLayer.Module.INSTANCE.isActive() || isKeySecret(key)) {
 			return null;
 		}
 		String cipherText = ThreadContext.inContextOrSystem(DatabaseSecretStore.class, () -> {
@@ -235,11 +244,20 @@ public class DatabaseSecretStore extends AbstractSecretStore<DatabaseSecretStore
 	}
 
 	/**
-	 * Whether this store may be asked for a secret: the knowledge base is started, and this store
-	 * is not fetching its own key in the current thread.
+	 * {@link I18NConstants#ERROR_DATABASE_SECRET_IS_KEY__NAME} for the key of this store,
+	 * {@link I18NConstants#ERROR_DATABASE_SECRET_FOR_STARTUP__NAME} for any other secret needed for
+	 * {@link SecretPhase#STARTUP}.
 	 */
-	private boolean holdsSecrets() {
-		return PersistencyLayer.Module.INSTANCE.isActive() && _resolvingKey.get() == null;
+	@Override
+	public ResKey storeProblem(String name, SecretPhase phase) {
+		String key = key(name);
+		if (isKeySecret(key)) {
+			return I18NConstants.ERROR_DATABASE_SECRET_IS_KEY__NAME.fill(key);
+		}
+		if (phase == SecretPhase.STARTUP) {
+			return I18NConstants.ERROR_DATABASE_SECRET_FOR_STARTUP__NAME.fill(key);
+		}
+		return null;
 	}
 
 	private boolean isKeySecret(String key) {
@@ -279,12 +297,7 @@ public class DatabaseSecretStore extends AbstractSecretStore<DatabaseSecretStore
 	}
 
 	private AuthenticatedEncryption encryption() {
-		_resolvingKey.set(Boolean.TRUE);
-		try {
-			return EncryptionKeySecret.encryption(getConfig().getKeySecret());
-		} finally {
-			_resolvingKey.remove();
-		}
+		return EncryptionKeySecret.encryption(getConfig().getKeySecret());
 	}
 
 }

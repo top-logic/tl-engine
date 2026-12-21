@@ -20,14 +20,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.Function;
 
 import junit.framework.Test;
 
 import com.top_logic.basic.AliasDefinition;
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.AliasSource;
+import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.FileUtilities;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 
 /**
  * Test for the {@link AliasDefinition descriptions} of configured aliases and the values stored in
@@ -199,6 +204,52 @@ public class TestAliasDefinitions extends BasicTestCase {
 		assertEquals(Collections.singletonList(UNSET_PROPERTY), definition.getEnvironmentNames());
 		assertEquals(AliasSource.DEFINITION, definition.getSource());
 		assertEquals("only", definition.getValue());
+	}
+
+	/**
+	 * The description of a variable names the configuration file of its effective definition.
+	 */
+	public void testDefinitionSource() throws IOException {
+		BinaryData first = aliasFile("/WEB-INF/conf/first.xml", EXPLICIT, "first", DEFAULTED, "first");
+		BinaryData second = aliasFile("/WEB-INF/conf/second.xml", DEFAULTED, "second");
+
+		XMLProperties firstProperties = new XMLProperties(first);
+		XMLProperties properties = new XMLProperties(firstProperties, second);
+		assertSame(first, properties.getAliasSource(EXPLICIT));
+		assertSame(second, properties.getAliasSource(DEFAULTED));
+		assertNull(properties.getAliasSource(PLAIN));
+		assertSame("Configuration loaded before is not changed.", first,
+			firstProperties.getAliasSource(DEFAULTED));
+
+		@SuppressWarnings({ "unchecked", "rawtypes" })
+		Map<String, String> definitions = (Map) properties.getAliases();
+		TestingAliasManager aliases = new TestingAliasManager(definitions, properties::getAliasSource, _file);
+		aliases.reload();
+
+		AliasDefinition onlyFirst = aliases.getDefinition(EXPLICIT);
+		assertEquals("first", onlyFirst.getDefinition());
+		assertSame(first, onlyFirst.getDefinitionSource());
+		assertEquals("first.xml", onlyFirst.getDefinitionFileName());
+
+		AliasDefinition overridden = aliases.getDefinition(DEFAULTED);
+		assertEquals("second", overridden.getDefinition());
+		assertSame(second, overridden.getDefinitionSource());
+		assertEquals("second.xml", overridden.getDefinitionFileName());
+
+		AliasDefinition withoutFile = create(_file).getDefinition(DEFAULTED);
+		assertNull(withoutFile.getDefinitionSource());
+		assertNull(withoutFile.getDefinitionFileName());
+	}
+
+	private static BinaryData aliasFile(String name, String... aliases) {
+		StringBuilder xml = new StringBuilder("<root><alias>");
+		for (int n = 0; n < aliases.length; n += 2) {
+			xml.append("<entry name=\"").append(aliases[n]).append("\" value=\"").append(aliases[n + 1])
+				.append("\"/>");
+		}
+		xml.append("</alias></root>");
+		return BinaryDataFactory.createBinaryData(xml.toString().getBytes(StandardCharsets.UTF_8),
+			BinaryData.CONTENT_TYPE_OCTET_STREAM, name);
 	}
 
 	/**
@@ -375,10 +426,18 @@ public class TestAliasDefinitions extends BasicTestCase {
 
 		private final Map<String, String> _definitions;
 
+		private final Function<String, ? extends BinaryContent> _sources;
+
 		private final File _file;
 
 		TestingAliasManager(Map<String, String> definitions, File file) {
+			this(definitions, name -> null, file);
+		}
+
+		TestingAliasManager(Map<String, String> definitions, Function<String, ? extends BinaryContent> sources,
+				File file) {
 			_definitions = definitions;
+			_sources = sources;
 			_file = file;
 		}
 
@@ -389,7 +448,7 @@ public class TestAliasDefinitions extends BasicTestCase {
 
 		@Override
 		protected Map<String, String> resolveConfiguredAliases() {
-			return resolveDefinitions(_definitions);
+			return resolveDefinitions(_definitions, _sources);
 		}
 
 		@Override

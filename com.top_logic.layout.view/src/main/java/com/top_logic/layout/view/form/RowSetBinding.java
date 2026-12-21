@@ -78,7 +78,12 @@ public interface RowSetBinding {
 	TLStructuredTypePart getBoundPart();
 
 	/**
-	 * The current row objects, read from the given object.
+	 * The current row objects, read from the given object, in the order they are displayed in.
+	 *
+	 * <p>
+	 * A table showing the rows may sort them by its columns. The rows of a {@link RowSetEditSession}
+	 * keep this order while they are edited, an added row follows at the end.
+	 * </p>
 	 *
 	 * @param object
 	 *        The object to read from (the owner of the row set or its editing buffer), or {@code null} for
@@ -101,6 +106,24 @@ public interface RowSetBinding {
 	 * The remove semantics of this binding.
 	 */
 	RemoveMode getRemoveMode();
+
+	/**
+	 * Whether a new row may be added to the given rows.
+	 *
+	 * <p>
+	 * A row set holds any number of rows by default. A binding whose rows are the value of a
+	 * single-valued attribute takes a row only while it holds none.
+	 * </p>
+	 *
+	 * @param owner
+	 *        The editing buffer of the object holding the rows, {@code null} for bindings without a
+	 *        bound attribute.
+	 * @param currentRows
+	 *        The current row objects of the edit session.
+	 */
+	default boolean acceptsNewRow(TLObject owner, List<TLObject> currentRows) {
+		return true;
+	}
 
 	/**
 	 * Publishes a membership change (row added or removed) of the running edit session to the

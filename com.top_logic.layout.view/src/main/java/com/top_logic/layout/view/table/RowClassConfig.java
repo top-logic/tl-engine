@@ -6,18 +6,17 @@
 package com.top_logic.layout.view.table;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
-import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * Configuration of a table that marks each of its rows with a CSS class computed from the row's
  * object.
  *
- * @implNote {@link RowFunction#rowClass(RowClassConfig)} compiles the configured expression for
+ * @implNote {@link RowFunction#rowClass(com.top_logic.basic.config.InstantiationContext, RowClassConfig)} compiles the configured expression for
  *           the rows of a table.
  */
 public interface RowClassConfig extends ConfigurationItem {
@@ -45,11 +44,16 @@ public interface RowClassConfig extends ConfigurationItem {
 	 * The class follows the row's data: it is computed again whenever the table updates its rows. A
 	 * group header row gets no class.
 	 * </p>
+	 *
+	 * <p>
+	 * The script is evaluated with the rights of the user, like the value it styles: a class computed
+	 * from data the user may not read would reveal that data. Where the script reads such a value,
+	 * the row gets no class.
+	 * </p>
 	 */
 	@Name(ROW_CLASS)
 	@Nullable
 	@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getRowClass();
+	PolymorphicConfiguration<? extends ItemFunction> getRowClass();
 
 }

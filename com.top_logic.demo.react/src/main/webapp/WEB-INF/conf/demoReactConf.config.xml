@@ -26,6 +26,7 @@
 					<bundle name="model.demo.dnd.messages"/>
 					<bundle name="model.demo.temperature.messages"/>
 					<bundle name="model.demo.process.messages"/>
+					<bundle name="model.demo.assembly.messages"/>
 				</bundles>
 			</instance>
 		</config>
@@ -140,8 +141,8 @@
 					</role>
 					<role name="demo.react.ResourceReader">
 						<description>
-							<en>May read files of the web application with the script function webResource(), but call no other administrative function. The members of the group "demoResourceReaders" hold this role on the security root.</en>
-							<de>Darf mit der Skript-Funktion webResource() Dateien der Web-Anwendung lesen, aber keine andere administrative Funktion aufrufen. Die Mitglieder der Gruppe "demoResourceReaders" haben diese Rolle auf der Sicherheitswurzel.</de>
+							<en>May read files in the released folders of the web application with the script function webResource(), but call no other administrative function. The members of the group "demoResourceReaders" hold this role on the security root.</en>
+							<de>Darf mit der Skript-Funktion webResource() Dateien in den freigegebenen Ordnern der Web-Anwendung lesen, aber keine andere administrative Funktion aufrufen. Die Mitglieder der Gruppe "demoResourceReaders" haben diese Rolle auf der Sicherheitswurzel.</de>
 						</description>
 					</role>
 					<role name="demo.react.AccountReader">
@@ -377,6 +378,8 @@
 					<declaration file="/WEB-INF/model/DemoCharts.model.xml"/>
 					<declaration file="/WEB-INF/model/test.constraints.model.xml"/>
 					<declaration file="/WEB-INF/model/test.flowchart.model.xml"/>
+					<declaration file="/WEB-INF/model/extension.Contacts.model.xml"/>
+					<declaration file="/WEB-INF/model/extension.tl.accounts.model.xml"/>
 					<declaration file="/WEB-INF/model/tl.demo.projectManagement.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.filter.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.calendar.model.xml"/>
@@ -384,6 +387,7 @@
 					<declaration file="/WEB-INF/model/demo.dnd.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.temperature.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.process.model.xml"/>
+					<declaration file="/WEB-INF/model/demo.assembly.model.xml"/>
 				</declarations>
 			</instance>
 		</config>
@@ -704,6 +708,20 @@
 							roles="demo.react.ProjectAdmin"
 						/>
 					</part>
+					<!--
+						A task is decided by the ticket or the task holding it, see the tasks of a ticket
+						in the "Transfer values" demo of the table columns.
+					-->
+					<class name="tl.demo.projectManagement:Task">
+						<access-parent>
+							<container/>
+						</access-parent>
+						<!-- The container decides alone: the grants of the module do not apply. -->
+						<revoke operation="Read"/>
+						<revoke operation="Write"/>
+						<revoke operation="Create"/>
+						<revoke operation="Delete"/>
+					</class>
 					<class name="tl.demo.projectManagement:Note">
 						<access-parent>
 							<container reference="tl.demo.projectManagement:ProjectScope#notes"/>
@@ -1043,6 +1061,14 @@
 							roles="demo.react.User"
 						/>
 					</module>
+					<!-- A user reads the assemblies of the subtree selection demo. -->
+					<module name="demo.assembly">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+					</module>
 					<!--
 						A user - every member of the "user" group, by the role rules below - reads, edits,
 						creates and deletes the sites and the sensors of the temperature demo. A site is
@@ -1188,7 +1214,13 @@
 					<class name="demo.process:Rejection">
 						<access-parent><container/></access-parent>
 					</class>
+					<class name="demo.react:DemoCheck">
+						<access-parent><container/></access-parent>
+					</class>
 					<class name="demo.react:DemoPart">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.react:TripStop">
 						<access-parent><container/></access-parent>
 					</class>
 					<class name="test.constraints:ConstraintTestItem">
@@ -1570,6 +1602,13 @@
 						>
 							<group-with-name name="user"/>
 						</rule>
+						<rule id="AssembliesOfUsers"
+							inherit="true"
+							meta-element="demo.assembly:Assembly"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
 						<rule id="DndNodesOfUsers"
 							inherit="true"
 							meta-element="demo.dnd:Node"
@@ -1642,6 +1681,20 @@
 						<rule id="CatalogItemsOfUsers"
 							inherit="true"
 							meta-element="demo.react:CatalogItem"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="TripsOfUsers"
+							inherit="true"
+							meta-element="demo.react:Trip"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="TravelPlansOfUsers"
+							inherit="true"
+							meta-element="demo.react:TravelPlan"
 							role="demo.react.User"
 						>
 							<group-with-name name="user"/>
@@ -1940,6 +1993,15 @@ Behind a reverse proxy that sends forwarding headers (Forwarded, X-Forwarded-*),
 	</services>
 
 	<configs>
+		<config config:interface="com.top_logic.basic.db.schema.setup.config.ApplicationTypes">
+			<type-systems>
+				<type-system name="Default">
+					<declarations>
+						<declaration resource="webinf://kbase/DemoReactMeta.xml"/>
+					</declarations>
+				</type-system>
+			</type-systems>
+		</config>
 		<!--
 			This is a React-only application: its entry point is the React view shell at /view/.
 			The framework's start page is a singleton setting that the legacy core defaults to the

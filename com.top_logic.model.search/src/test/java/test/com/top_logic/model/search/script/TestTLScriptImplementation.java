@@ -63,7 +63,7 @@ import com.top_logic.model.search.script.ScriptImplementation;
 import com.top_logic.model.search.script.ScriptImplementationType;
 import com.top_logic.model.search.script.TLScriptImplementationProvider;
 import com.top_logic.model.search.form.WithExpression;
-import com.top_logic.model.search.script.WithImplementedType;
+import com.top_logic.basic.config.script.WithImplementedType;
 import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;

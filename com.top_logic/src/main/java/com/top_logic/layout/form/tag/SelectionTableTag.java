@@ -18,12 +18,17 @@ import jakarta.servlet.jsp.tagext.BodyTag;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.listener.EventType.Bubble;
 import com.top_logic.layout.Accessor;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.FormModeModelAdapter;
+import com.top_logic.layout.form.I18NConstants;
+import com.top_logic.layout.form.PlaceholderChangedListener;
 import com.top_logic.layout.form.decorator.DecorateService;
 import com.top_logic.layout.form.model.SelectField;
+import com.top_logic.layout.form.model.SelectFieldUtils;
 import com.top_logic.layout.form.model.SelectionTableField;
 import com.top_logic.layout.security.SecurityAccessor;
 import com.top_logic.layout.security.SecurityProvider;
@@ -41,6 +46,7 @@ import com.top_logic.layout.table.model.TableConfigurationFactory;
 import com.top_logic.layout.table.model.TableConfigurationProvider;
 import com.top_logic.layout.table.renderer.DefaultTableRenderer;
 import com.top_logic.tool.boundsec.wrap.Group;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 
 /**
@@ -232,7 +238,7 @@ public class SelectionTableTag extends AbstractFormFieldControlTag implements Bo
 
 		boolean rowMove = _rowMove == null ? selectField.hasCustomOrder() : _rowMove.booleanValue();
 		EditableTableControl control =
-			new EditableTableControl(tableData, editTableRenderer, new FormModeModelAdapter(selectField), rowMove);
+			new SelectionTableControl(selectField, tableData, editTableRenderer, rowMove);
 		control.setSelectable(_selectable || rowMove);
 		
 		// Only enable sorting the view, if the table rows cannot be moved by the user. Both is not
@@ -250,6 +256,53 @@ public class SelectionTableTag extends AbstractFormFieldControlTag implements Bo
 		}
 		
 		return TableTag.limitHeight(control, viewModel.getConfigKey());
+	}
+
+	/**
+	 * {@link EditableTableControl} displaying the selection of a {@link SelectField}.
+	 * 
+	 * <p>
+	 * The empty table names the {@link SelectField#getPlaceholder() inherited value} of the field.
+	 * </p>
+	 */
+	private static class SelectionTableControl extends EditableTableControl implements PlaceholderChangedListener {
+
+		private final SelectField _field;
+
+		SelectionTableControl(SelectField field, TableData data, ITableRenderer renderer, boolean rowMove) {
+			super(data, renderer, new FormModeModelAdapter(field), rowMove);
+			_field = field;
+		}
+
+		@Override
+		public String getEmptyText() {
+			if (!_field.getSelection().isEmpty()) {
+				return null;
+			}
+			String inherited = SelectFieldUtils.getPlaceholderLabel(_field);
+			return inherited == null ? null
+				: Resources.getInstance().getString(I18NConstants.VALUE_INHERITED__VALUE.fill(inherited));
+		}
+
+		@Override
+		protected void internalAttach() {
+			super.internalAttach();
+			_field.addListener(FormField.PLACEHOLDER_PROPERTY, this);
+		}
+
+		@Override
+		protected void internalDetach() {
+			_field.removeListener(FormField.PLACEHOLDER_PROPERTY, this);
+			super.internalDetach();
+		}
+
+		@Override
+		public Bubble handlePlaceholderChanged(FormField sender, Object oldValue, Object newValue) {
+			if (sender == _field) {
+				requestRepaint();
+			}
+			return Bubble.BUBBLE;
+		}
 	}
 
 	private void wrapAccessors(TableConfiguration tableConfiguration) {

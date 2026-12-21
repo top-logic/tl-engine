@@ -55,7 +55,8 @@ public class FormValid implements ViewExecutabilityRule, ContextDependentRule, O
 	@Override
 	public void bind(ViewContext context) {
 		FormModel formModel = context.getFormModel();
-		if (formModel instanceof FormControl form) {
+		FormControl form = formModel == null ? null : formModel.getCommandForm();
+		if (form != null) {
 			_form = form;
 		}
 	}

@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.security;
 
+import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.channel.InputValues;
 import java.util.List;
 
 import com.top_logic.basic.config.InstantiationContext;
@@ -12,10 +14,8 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.element.WithVisibility;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.CheckedObjects.Decision;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 
@@ -79,7 +79,7 @@ public final class UnitAccess {
 
 	private final List<InputRef> _inputs;
 
-	private final QueryExecutor _object;
+	private final AccessControl.CheckedObject _object;
 
 	private final DeniedUnitDisplay _denied;
 
@@ -96,12 +96,7 @@ public final class UnitAccess {
 		_check = new OperationCheck(OWNER, config.getOperation(), config.getType(), REMEDY);
 		_inputs = config.getInputs();
 		_denied = config.getDenied();
-		_object = InputScript.compile(config, AccessControl.OBJECT);
-		if (_object != null) {
-			// The checked objects are decided by the check, not filtered by the user's rights before:
-			// an object the user may not even discover is refused instead of vanishing.
-			_object.disableSecurity();
-		}
+		_object = context.getInstance(config.getObject());
 		if (_check.checkDeclaration(context, _object != null, AccessControl.OBJECT, AccessControl.TYPE)) {
 			_check.checkApplies(context, null);
 		}
@@ -151,7 +146,9 @@ public final class UnitAccess {
 		if (_object == null) {
 			return SecuredObject.securityRoot();
 		}
-		return new SecuredObject(_check.type(), _object, ChannelInputs.resolve(context, _inputs));
+		List<ViewChannel> channels = ChannelInputs.resolve(context, _inputs);
+		InputValues values = ChannelInputs.values(_inputs, channels);
+		return new SecuredObject(_check.type(), () -> _object.object(values), channels);
 	}
 
 	/**

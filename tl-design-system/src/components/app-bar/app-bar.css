@@ -46,6 +46,12 @@
   min-width: 0;
 }
 
+/* Was dort steht, trägt oft eine Hülle (die eines Slots). Sie gibt mit nach, sonst kürzte die Breadcrumb darin nicht
+   und liefe über die Aktionen. */
+.tl-app-bar__children > * {
+  min-width: 0;
+}
+
 .tl-app-bar__actions {
   display: flex;
   flex: none;

@@ -9,8 +9,8 @@ import com.top_logic.layout.view.command.ActionArguments;
 import java.util.List;
 
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.navigation.ObjectNavigator;
-import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewActionChain;
 import com.top_logic.model.TLObject;
@@ -58,7 +58,8 @@ public final class DisplayTargetNavigator implements ObjectNavigator {
 		try {
 			ViewActionChain.run(context, List.of(SHOW_OBJECT), ActionArguments.of(DisplayTargetService.OBJECT, value), null);
 		} catch (TopLogicException problem) {
-			ViewMessages.error(context, I18NConstants.ERROR_CANNOT_SHOW_OBJECT, problem.getErrorKey());
+			CommandErrors.report(context.getErrorSink(), I18NConstants.ERROR_CANNOT_SHOW_OBJECT, problem,
+				"Display of an object", DisplayTargetNavigator.class);
 		}
 	}
 }

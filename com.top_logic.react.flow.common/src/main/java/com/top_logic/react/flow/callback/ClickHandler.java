@@ -19,6 +19,11 @@ public interface ClickHandler extends DiagramHandler {
 	/**
 	 * Server-callback invoked, if a user clicks on a {@link ClickTarget} diagram element.
 	 *
+	 * <p>
+	 * The handler may change the diagram the target is part of, e.g. the look of its elements. The
+	 * changes are displayed without rebuilding the diagram.
+	 * </p>
+	 *
 	 * @param target
 	 *        The diagram element that has been clicked.
 	 * @param buttons

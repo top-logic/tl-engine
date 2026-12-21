@@ -13,6 +13,8 @@ canReadAttribute($object, $attribute)
 
 <p>The check is evaluated for the currently logged-in user and follows the same rules as the implicit permission enforcement: deny-by-default, role inheritance along the security hierarchy, and full access for administrators or executions in a system context.</p>
 
+<p>Reading an attribute the user may not read aborts a secured evaluation instead of delivering the empty value (see <a class="tlObject" data-custom="true" href="?page=get&amp;uuid=b726cba0-21fb-4b2d-b5ad-1c6e87b17077">Missing read permission</a>). Use this function to treat such an attribute as empty, see the example below.</p>
+
 <h2>Parameters</h2>
 
 <table class="tlDocTable">

@@ -31,6 +31,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
+import com.top_logic.basic.config.script.MethodReference;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.BinaryContent;
@@ -543,7 +544,10 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 	 * If the owning property accepts a script implementation in object form, the object is read
 	 * into the builder of the {@link ScriptImplementations#createScriptBuilder(PropertyDescriptor,
 	 * ConfigurationDescriptor) script provider}, unless it updates an item of another type or
-	 * starts with an implementation class (which the writer puts first).
+	 * starts with an implementation class (which the writer puts first). An object starting with
+	 * the {@link MethodReference.Config#METHOD method} of a {@link MethodReference} is read into the
+	 * {@link ScriptImplementations#createMethodBuilder(PropertyDescriptor, ConfigurationDescriptor)
+	 * builder of a method reference}.
 	 * </p>
 	 *
 	 * @param firstProperty
@@ -551,6 +555,12 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 	 */
 	private ConfigBuilder createUntypedBuilder(ConfigurationDescriptor staticType, PropertyDescriptor owningProperty,
 			ConfigurationItem baseItem, String firstProperty) throws ConfigurationException {
+		if (MethodReference.Config.METHOD.equals(firstProperty)) {
+			ConfigBuilder methodBuilder = ScriptImplementations.createMethodBuilder(owningProperty, staticType);
+			if (methodBuilder != null && (baseItem == null || baseItem.descriptor() == methodBuilder.descriptor())) {
+				return methodBuilder;
+			}
+		}
 		if (owningProperty != null && !PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME.equals(firstProperty)) {
 			ConfigBuilder scriptBuilder = ScriptImplementations.createScriptBuilder(owningProperty, staticType);
 			if (scriptBuilder != null && (baseItem == null || baseItem.descriptor() == scriptBuilder.descriptor())) {

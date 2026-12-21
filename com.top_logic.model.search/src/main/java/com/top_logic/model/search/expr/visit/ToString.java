@@ -213,7 +213,7 @@ public class ToString implements Visitor<Void, StringBuilder> {
 
 	@Override
 	public Void visitForeach(Foreach expr, StringBuilder out) {
-		operation(out, "foreach", expr.getBase(), expr.getFunction());
+		operation(out, expr.isSkipReadDenied() ? "map" : "foreach", expr.getBase(), expr.getFunction());
 		return none();
 	}
 

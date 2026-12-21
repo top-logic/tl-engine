@@ -128,7 +128,9 @@ public class SelectActionOp extends AbstractApplicationActionOp<SelectAction> {
 			case SUBTREE: {
 				if (selectionModel instanceof TreeSelectionModel treeSelect) {
 					treeSelect.setSelectedSubtree(_selection, _doSelect);
-					checkIncrementalSelection(selectionModel);
+					if (changesSubtreeRoot(treeSelect, _selection)) {
+						checkIncrementalSelection(selectionModel);
+					}
 					return;
 				} else {
 					throw fail("Not a tree selection model, cannot select a subtree.");
@@ -144,6 +146,20 @@ public class SelectActionOp extends AbstractApplicationActionOp<SelectAction> {
 				return;
 			}
 		}
+	}
+
+	/**
+	 * Whether a subtree selection change is expected to change the selection of the subtree root
+	 * itself.
+	 * 
+	 * <p>
+	 * Selecting a subtree leaves the selection of a root that is rejected by the subtree selection
+	 * filter unchanged.
+	 * </p>
+	 */
+	@SuppressWarnings("unchecked")
+	private boolean changesSubtreeRoot(TreeSelectionModel<?> treeSelect, Object root) {
+		return !_doSelect || ((TreeSelectionModel<Object>) treeSelect).getSubtreeSelectionFilter().accept(root);
 	}
 
 	private void checkIncrementalSelection(SelectionModel selectionModel) {
@@ -226,8 +242,10 @@ public class SelectActionOp extends AbstractApplicationActionOp<SelectAction> {
 					}
 					for (Object element : selectionCollection) {
 						treeSelect.setSelectedSubtree(element, _doSelect);
-						assertEquals("Selection change failed!", _doSelect,
-							selectionModel.getSelection().contains(element));
+						if (changesSubtreeRoot(treeSelect, element)) {
+							assertEquals("Selection change failed!", _doSelect,
+								selectionModel.getSelection().contains(element));
+						}
 					}
 					return;
 				} else {

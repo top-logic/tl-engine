@@ -19,8 +19,6 @@ import com.top_logic.layout.react.control.common.AnchorControl;
 import com.top_logic.layout.react.protocol.FunctionCall;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * {@link ViewAction} that scrolls the browser to an {@link com.top_logic.layout.view.element.AnchorElement
@@ -75,8 +73,7 @@ public class ScrollToAnchorAction extends ArgumentsViewAction {
 		 * </p>
 		 */
 		@Name(TARGET)
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getTarget();
+		PolymorphicConfiguration<? extends ActionFunction> getTarget();
 	}
 
 	private final ActionScript _target;
@@ -87,7 +84,7 @@ public class ScrollToAnchorAction extends ArgumentsViewAction {
 	@CalledByReflection
 	public ScrollToAnchorAction(InstantiationContext context, Config config) {
 		_target = config.getTarget() == null ? null
-			: ActionScript.compile(config.getTarget(), ActionScope.of(context), List.of());
+			: ActionScript.of(context.getInstance(config.getTarget()), List.of());
 	}
 
 	@Override

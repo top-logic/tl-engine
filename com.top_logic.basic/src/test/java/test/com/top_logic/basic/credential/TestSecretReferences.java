@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,7 @@ import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.credential.BasicCredentials;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
@@ -44,9 +46,11 @@ import com.top_logic.basic.credential.FileSecretSource;
 import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.credential.I18NConstants;
 import com.top_logic.basic.credential.NamedSecretSource;
+import com.top_logic.basic.credential.NeededFor;
 import com.top_logic.basic.credential.SecretReference;
 import com.top_logic.basic.credential.SecretReference.Status;
 import com.top_logic.basic.credential.SecretReferences;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.credential.SecretStore;
@@ -103,11 +107,30 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		@EntryTag("entry")
 		Map<String, Entry> getByName();
 
+		@Name("anonymous")
+		@Key(OptionalKeyEntry.ID)
+		@EntryTag("entry")
+		List<OptionalKeyEntry> getAnonymous();
+
 		@Name("credentials")
 		PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
 
 		@Name("providers")
 		List<PolymorphicConfiguration<? extends CredentialProvider>> getProviders();
+
+	}
+
+	public interface OptionalKeyEntry extends ConfigurationItem {
+
+		String ID = "id";
+
+		@Name(ID)
+		@Nullable
+		String getId();
+
+		@Name("secret")
+		@Format(SecretSourceFormat.class)
+		PolymorphicConfiguration<? extends SecretSource> getSecret();
 
 	}
 
@@ -124,6 +147,64 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		@Name("secret")
 		@Format(SecretSourceFormat.class)
 		PolymorphicConfiguration<? extends SecretSource> getSecret();
+
+	}
+
+	/** Properties declaring the {@link SecretPhase} of their secret. */
+	public interface PhaseConfig extends ConfigurationItem {
+
+		@Name("runtime")
+		@Format(SecretSourceFormat.class)
+		PolymorphicConfiguration<? extends SecretSource> getRuntime();
+
+		@Name("startup")
+		@Format(SecretSourceFormat.class)
+		@NeededFor(SecretPhase.STARTUP)
+		PolymorphicConfiguration<? extends SecretSource> getStartup();
+
+		@Name("nested")
+		@NeededFor(SecretPhase.STARTUP)
+		NestedPhases getNested();
+
+		@Name("nested-list")
+		@EntryTag("nested")
+		@NeededFor(SecretPhase.STARTUP)
+		List<NestedPhases> getNestedList();
+
+		@Name("after")
+		@Format(SecretSourceFormat.class)
+		PolymorphicConfiguration<? extends SecretSource> getAfter();
+
+		@Name("secret-name")
+		@NeededFor(SecretPhase.STARTUP)
+		String getSecretName();
+
+		@Name("plain-text")
+		String getPlainText();
+
+	}
+
+	/** Overrides annotated properties without repeating the annotation. */
+	public interface OverridingPhaseConfig extends PhaseConfig {
+
+		@Override
+		PolymorphicConfiguration<? extends SecretSource> getStartup();
+
+		@Override
+		String getSecretName();
+
+	}
+
+	public interface NestedPhases extends ConfigurationItem {
+
+		@Name("inherited")
+		@Format(SecretSourceFormat.class)
+		PolymorphicConfiguration<? extends SecretSource> getInherited();
+
+		@Name("own")
+		@Format(SecretSourceFormat.class)
+		@NeededFor(SecretPhase.RUNTIME)
+		PolymorphicConfiguration<? extends SecretSource> getOwn();
 
 	}
 
@@ -149,13 +230,13 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		}
 
 		@Override
-		public String getSecret() {
+		public String getSecret(SecretPhase phase) {
 			REQUESTS.incrementAndGet();
 			return "issued-token";
 		}
 
 		@Override
-		public String lookup() {
+		public String lookup(SecretPhase phase) {
 			REQUESTS.incrementAndGet();
 			return null;
 		}
@@ -346,6 +427,114 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		assertNoSecret(references);
 	}
 
+	/**
+	 * The description of the store delivering a named secret shows the properties telling where the
+	 * secret is, but not the id of the store.
+	 */
+	public void testResolvedByWithoutId() throws Exception {
+		EnvironmentSecretStore.Config store = TypedConfiguration.newConfigItem(EnvironmentSecretStore.Config.class);
+		store.setId("env");
+		store.setPrefix("pfx_");
+		global().setStore(store);
+		restartService();
+
+		Config config = read("<config><api-key name='" + SECRET + "'/></config>");
+		assertEquals(
+			I18NConstants.SECRET_DESCRIPTION__KIND_DETAIL.fill(
+				SecretReferences.kindLabel(EnvironmentSecretStore.class), ResKey.text("prefix=pfx_")),
+			SecretReferences.of(null, config).get(0).getResolvedBy());
+	}
+
+	/**
+	 * The phase of a secret is declared by its property or a property around it, the innermost
+	 * declaration wins; the store is asked with this phase.
+	 */
+	public void testPhase() throws Exception {
+		global().setStore(TypedConfiguration.newConfigItem(RecordingSecretStore.Config.class));
+		restartService();
+
+		PhaseConfig config = read("<phases secret-name='by-name' plain-text='no-secret'>"
+			+ "<runtime name='runtime'/>"
+			+ "<startup name='startup'/>"
+			+ "<nested><inherited name='inherited'/><own name='own'/></nested>"
+			+ "<nested-list><nested><inherited name='list-inherited'/></nested></nested-list>"
+			+ "<after name='after'/>"
+			+ "</phases>");
+
+		RecordingSecretStore.takeRequests();
+		Map<String, SecretReference> byPath = byPath(SecretReferences.of(null, config));
+
+		Map<String, SecretPhase> phases = new HashMap<>();
+		byPath.forEach((path, reference) -> phases.put(path, reference.getPhase()));
+		assertEquals(Map.of(
+			"runtime", SecretPhase.RUNTIME,
+			"startup", SecretPhase.STARTUP,
+			"nested" + SEP + "inherited", SecretPhase.STARTUP,
+			"nested" + SEP + "own", SecretPhase.RUNTIME,
+			"nested-list[0]" + SEP + "inherited", SecretPhase.STARTUP,
+			"after", SecretPhase.RUNTIME,
+			"secret-name", SecretPhase.STARTUP), phases);
+
+		Set<RecordingSecretStore.Request> expected = new HashSet<>();
+		for (SecretReference reference : byPath.values()) {
+			expected.add(new RecordingSecretStore.Request(reference.getSecretName(), reference.getPhase()));
+		}
+		assertEquals(expected, new HashSet<>(RecordingSecretStore.takeRequests()));
+	}
+
+	/**
+	 * An overriding property inherits the phase.
+	 */
+	public void testPhaseInherited() throws Exception {
+		OverridingPhaseConfig config = read("<overriding-phases secret-name='" + UNDEFINED + "'>"
+			+ "<startup name='" + UNDEFINED + "'/></overriding-phases>");
+
+		Map<String, SecretReference> byPath = byPath(SecretReferences.of(null, config));
+		assertEquals(Set.of("startup", "secret-name"), byPath.keySet());
+		for (SecretReference reference : byPath.values()) {
+			assertEquals(SecretPhase.STARTUP, reference.getPhase());
+		}
+	}
+
+	/**
+	 * An annotated text property is listed like a secret given by its name; an empty name is not.
+	 */
+	public void testSecretNameProperty() throws Exception {
+		PhaseConfig config = read("<phases secret-name='" + SECRET + "'/>");
+
+		SecretReference missing = SecretReferences.of(null, config).get(0);
+		assertEquals("secret-name", missing.getPath());
+		assertEquals(NamedSecretSource.class, missing.getKind());
+		assertEquals(SECRET, missing.getSecretName());
+		assertEquals(ResKey.text(SECRET), missing.getReference());
+		assertEquals(SecretReferences.kindLabel(EnvironmentSecretStore.class), missing.getResolvedBy());
+		assertEquals(Status.MISSING, missing.getStatus());
+		assertEquals(I18NConstants.ERROR_SECRET_VARIABLE_UNDEFINED__NAME.fill(SECRET), missing.getMessage());
+
+		System.setProperty(SECRET, ENV_VALUE);
+		List<SecretReference> references = SecretReferences.of(null, config);
+		assertEquals(1, references.size());
+		assertEquals(Status.AVAILABLE, references.get(0).getStatus());
+		assertNull(references.get(0).getMessage());
+		assertNoSecret(references);
+
+		assertEquals(List.of(), SecretReferences.of(null, read("<phases secret-name=''/>")));
+		assertEquals(List.of(), SecretReferences.of(null, read("<phases/>")));
+	}
+
+	/**
+	 * An entry of a list with keys that has no key is named by its index.
+	 */
+	public void testAnonymousEntry() throws Exception {
+		Config config = read("<config><anonymous>"
+			+ "<entry id='first'><secret name='" + UNDEFINED + "'/></entry>"
+			+ "<entry><secret name='" + UNDEFINED + "'/></entry>"
+			+ "</anonymous></config>");
+
+		assertEquals(Set.of("anonymous[first]" + SEP + "secret", "anonymous[1]" + SEP + "secret"),
+			byPath(SecretReferences.of(null, config)).keySet());
+	}
+
 	public void testStoreNotStarted() throws Exception {
 		Config config = read("<config><api-key name='" + SECRET + "'/></config>");
 		List<SecretReference> whileStopped = new ArrayList<>();
@@ -405,6 +594,8 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 	protected Map<String, ConfigurationDescriptor> getDescriptors() {
 		Map<String, ConfigurationDescriptor> result = new HashMap<>();
 		result.put(ROOT_TAG, TypedConfiguration.getConfigurationDescriptor(Config.class));
+		result.put("phases", TypedConfiguration.getConfigurationDescriptor(PhaseConfig.class));
+		result.put("overriding-phases", TypedConfiguration.getConfigurationDescriptor(OverridingPhaseConfig.class));
 		return result;
 	}
 

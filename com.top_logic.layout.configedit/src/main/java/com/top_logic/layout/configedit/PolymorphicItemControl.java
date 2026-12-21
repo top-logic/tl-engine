@@ -10,11 +10,8 @@ import java.util.List;
 import java.util.function.BiFunction;
 
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
-import com.top_logic.basic.config.copy.ConfigCopier;
-import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
@@ -128,7 +125,7 @@ public class PolymorphicItemControl extends ReactFormGroupControl {
 		if (showsSelector(_choices, currentValue, nullable)) {
 			ReactDropdownSelectControl typeSelect = new ReactDropdownSelectControl(context,
 				new FixedOptionsFieldModel(_typeModel, keys), labelProvider,
-				LabelComparator.newCachingInstance(labelProvider), false);
+				PolymorphicOptions.keyOrder(rawOptions, _choices.mapping(), labelProvider), false);
 			ReactFormFieldChromeControl typeChrome = new ReactFormFieldChromeControl(context,
 				Resources.getInstance().getString(I18NConstants.TYPE_SELECTOR), property.isMandatory(), false, null,
 				null, null, false, true, typeSelect);
@@ -167,9 +164,9 @@ public class PolymorphicItemControl extends ReactFormGroupControl {
 	 * The selector is left out only where it would offer nothing: a single option that is already
 	 * chosen and cannot be removed. It is shown for every other property: one with several options,
 	 * a nullable one (the selector removes the value), one without a value (the selector is the only
-	 * way to create it - also for a mandatory property), and one that accepts a script as
-	 * implementation (the selector tells whether the value is implemented in Java or as script, also
-	 * where the script is the only option).
+	 * way to create it - also for a mandatory property), and one that accepts a script or a
+	 * static method as implementation (the selector tells whether the value is implemented by a
+	 * Java class, by a static method or as script, also where that is the only option).
 	 * </p>
 	 *
 	 * @param choices
@@ -227,8 +224,7 @@ public class PolymorphicItemControl extends ReactFormGroupControl {
 
 		ConfigurationItem newConfig = (ConfigurationItem) _choices.mapping().toSelection(selected);
 		if (oldConfig != null) {
-			ConfigCopier.copyContent(new DefaultInstantiationContext(PolymorphicItemControl.class),
-				oldConfig, newConfig, true);
+			PolymorphicOptions.carryOver(oldConfig, newConfig);
 		}
 		_parentConfig.update(_property, newConfig);
 

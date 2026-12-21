@@ -5,10 +5,13 @@
  */
 package com.top_logic.element.boundsec.manager;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -88,30 +91,46 @@ public final class RuleAnalysis {
 	}
 
 	private void computeNotStored() {
+		// A rule is registered at each concrete type it applies to.
+		Set<RoleProvider> distinctRules = new LinkedHashSet<>();
 		for (Collection<RoleProvider> rules : _rules.values()) {
-			for (RoleProvider rule : rules) {
-				if (rule instanceof RoleRule roleRule && roleRule.getHistory().hasHistoricForwardStep()) {
-					_notStored.add(rule);
-				}
+			distinctRules.addAll(rules);
+		}
+
+		Set<BoundRole> notStoredRoles = new HashSet<>();
+		List<RoleRule> candidates = new ArrayList<>();
+		for (RoleProvider rule : distinctRules) {
+			if (rule instanceof RoleRule roleRule && roleRule.getHistory().hasHistoricForwardStep()) {
+				_notStored.add(rule);
+				notStoredRoles.add(rule.getRole());
+			} else if (rule.getType() == Type.inheritance) {
+				candidates.add((RoleRule) rule);
 			}
 		}
+		if (_notStored.isEmpty()) {
+			return;
+		}
+
+		Map<RoleRule, Set<TLClass>> endTypes = new HashMap<>();
 		boolean changed = true;
 		while (changed) {
 			changed = false;
-			for (Collection<RoleProvider> rules : _rules.values()) {
-				for (RoleProvider rule : rules) {
-					if (_notStored.contains(rule) || rule.getType() != Type.inheritance) {
-						continue;
-					}
-					RoleProvider cause = notStoredSource((RoleRule) rule);
-					if (cause != null) {
-						_notStored.add(rule);
-						_notStoredCause.put(rule, cause);
-						changed = true;
-					}
+			for (Iterator<RoleRule> it = candidates.iterator(); it.hasNext();) {
+				RoleRule rule = it.next();
+				if (!notStoredRoles.contains(rule.getSourceRole())) {
+					continue;
+				}
+				RoleProvider cause = notStoredSource(rule, endTypes.computeIfAbsent(rule, RuleAnalysis::endTypes));
+				if (cause != null) {
+					_notStored.add(rule);
+					_notStoredCause.put(rule, cause);
+					notStoredRoles.add(rule.getRole());
+					it.remove();
+					changed = true;
 				}
 			}
 		}
+
 		for (Map.Entry<TLClass, Collection<RoleProvider>> entry : _rules.entrySet()) {
 			for (RoleProvider rule : entry.getValue()) {
 				if (_notStored.contains(rule)) {
@@ -122,20 +141,28 @@ public final class RuleAnalysis {
 	}
 
 	/**
-	 * A rule not stored that grants the source role of the given inheritance rule on an object the
-	 * path of the given rule may end at.
+	 * A rule not stored that grants the source role of the given inheritance rule on an object of
+	 * one of the given types.
+	 *
+	 * @param rule
+	 *        A rule that is not yet known to be not stored.
+	 * @param endTypes
+	 *        The types of the objects the path of the given rule may end at.
 	 */
-	private RoleProvider notStoredSource(RoleRule rule) {
+	private RoleProvider notStoredSource(RoleRule rule, Set<TLClass> endTypes) {
 		BoundRole sourceRole = rule.getSourceRole();
-		for (TLClass endType : endTypes(rule.getMetaElement(), rule.isInherit(), rule.getPath(),
-			rule.getSourceMetaElement())) {
+		for (TLClass endType : endTypes) {
 			for (RoleProvider source : _rules.getOrDefault(endType, Collections.emptyList())) {
-				if (source != rule && _notStored.contains(source) && source.getRole().equals(sourceRole)) {
+				if (_notStored.contains(source) && source.getRole().equals(sourceRole)) {
 					return source;
 				}
 			}
 		}
 		return null;
+	}
+
+	private static Set<TLClass> endTypes(RoleRule rule) {
+		return endTypes(rule.getMetaElement(), rule.isInherit(), rule.getPath(), rule.getSourceMetaElement());
 	}
 
 	private void computeRolesBeyondStorage() {

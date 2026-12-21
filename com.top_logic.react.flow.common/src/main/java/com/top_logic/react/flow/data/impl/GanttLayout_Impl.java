@@ -113,6 +113,8 @@ public class GanttLayout_Impl extends com.top_logic.react.flow.data.impl.Layout_
 
 	private transient com.top_logic.react.flow.data.GanttPanTarget _panTarget = com.top_logic.react.flow.data.GanttPanTarget.CONTENT;
 
+	private transient com.top_logic.react.flow.svg.event.Registration _wheelHandler = null;
+
 	private transient com.top_logic.react.flow.operations.layout.GanttRowLayout _rowLayout = null;
 
 	/**
@@ -627,6 +629,29 @@ public class GanttLayout_Impl extends com.top_logic.react.flow.data.impl.Layout_
 	}
 
 	@Override
+	public final com.top_logic.react.flow.svg.event.Registration getWheelHandler() {
+		return _wheelHandler;
+	}
+
+	@Override
+	public com.top_logic.react.flow.data.GanttLayout setWheelHandler(com.top_logic.react.flow.svg.event.Registration value) {
+		internalSetWheelHandler(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getWheelHandler()} without chain call utility. */
+	protected final void internalSetWheelHandler(com.top_logic.react.flow.svg.event.Registration value) {
+		_listener.beforeSet(this, WHEEL_HANDLER__PROP, value);
+		_wheelHandler = value;
+		_listener.afterChanged(this, WHEEL_HANDLER__PROP);
+	}
+
+	@Override
+	public final boolean hasWheelHandler() {
+		return _wheelHandler != null;
+	}
+
+	@Override
 	public final com.top_logic.react.flow.operations.layout.GanttRowLayout getRowLayout() {
 		return _rowLayout;
 	}
@@ -748,6 +773,7 @@ public class GanttLayout_Impl extends com.top_logic.react.flow.data.impl.Layout_
 			PAN_START_SCROLL_X__PROP, 
 			PAN_START_SCROLL_Y__PROP, 
 			PAN_TARGET__PROP, 
+			WHEEL_HANDLER__PROP, 
 			ROW_LAYOUT__PROP);
 		java.util.List<String> tmp = new java.util.ArrayList<>();
 		tmp.addAll(com.top_logic.react.flow.data.impl.Layout_Impl.PROPERTIES);
@@ -769,6 +795,7 @@ public class GanttLayout_Impl extends com.top_logic.react.flow.data.impl.Layout_
 				PAN_START_SCROLL_X__PROP, 
 				PAN_START_SCROLL_Y__PROP, 
 				PAN_TARGET__PROP, 
+				WHEEL_HANDLER__PROP, 
 				ROW_LAYOUT__PROP));
 		TRANSIENT_PROPERTIES = java.util.Collections.unmodifiableSet(tmp);
 	}
@@ -810,6 +837,7 @@ public class GanttLayout_Impl extends com.top_logic.react.flow.data.impl.Layout_
 			case PAN_START_SCROLL_X__PROP: return getPanStartScrollX();
 			case PAN_START_SCROLL_Y__PROP: return getPanStartScrollY();
 			case PAN_TARGET__PROP: return getPanTarget();
+			case WHEEL_HANDLER__PROP: return getWheelHandler();
 			case ROW_LAYOUT__PROP: return getRowLayout();
 			default: return super.get(field);
 		}
@@ -842,6 +870,7 @@ public class GanttLayout_Impl extends com.top_logic.react.flow.data.impl.Layout_
 			case PAN_START_SCROLL_X__PROP: internalSetPanStartScrollX((double) value); break;
 			case PAN_START_SCROLL_Y__PROP: internalSetPanStartScrollY((double) value); break;
 			case PAN_TARGET__PROP: internalSetPanTarget((com.top_logic.react.flow.data.GanttPanTarget) value); break;
+			case WHEEL_HANDLER__PROP: internalSetWheelHandler((com.top_logic.react.flow.svg.event.Registration) value); break;
 			case ROW_LAYOUT__PROP: internalSetRowLayout((com.top_logic.react.flow.operations.layout.GanttRowLayout) value); break;
 			default: super.set(field, value); break;
 		}
@@ -1013,6 +1042,13 @@ public class GanttLayout_Impl extends com.top_logic.react.flow.data.impl.Layout_
 			}
 			case PAN_TARGET__PROP: {
 				getPanTarget().writeTo(out);
+				break;
+			}
+			case WHEEL_HANDLER__PROP: {
+				if (hasWheelHandler()) {
+				} else {
+					out.nullValue();
+				}
 				break;
 			}
 			case ROW_LAYOUT__PROP: {

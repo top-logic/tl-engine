@@ -32,7 +32,9 @@ import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.basic.Logger;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
-import com.top_logic.ai.core.scripting.Converters;
+import com.top_logic.ai.core.pdf.PdfDocuments;
+import com.top_logic.ai.core.pdf.PdfException;
+import com.top_logic.ai.core.scripting.HtmlToMarkdown;
 
 /**
  * Tool that fetches a single web page or PDF and returns its main textual content.
@@ -381,7 +383,7 @@ public class WebFetchTool implements AutoCloseable {
 	 */
 	private static FetchedDocument extract(String url, String contentType, Body body, int maxBytes)
 			throws Refusal {
-		if (PdfText.isPdf(contentType, body.bytes())) {
+		if (PdfDocuments.isPdf(contentType, body.bytes())) {
 			if (!body.complete()) {
 				// A PDF keeps its index at the end of the file, so the part that was read is useless.
 				throw new Refusal("Error: the PDF at " + url + " is larger than the " + maxBytes
@@ -389,8 +391,8 @@ public class WebFetchTool implements AutoCloseable {
 			}
 			try {
 				return PdfText.extract(url, body.bytes());
-			} catch (PdfText.PdfException ex) {
-				throw new Refusal("Error: " + ex.getMessage());
+			} catch (PdfException ex) {
+				throw new Refusal("Error: cannot extract text from the PDF at " + url + ": " + ex.getMessage() + ".");
 			}
 		}
 		String text = new String(body.bytes(), charsetOf(contentType));
@@ -586,8 +588,7 @@ public class WebFetchTool implements AutoCloseable {
 			}
 		}
 
-		String markdown = Converters.htmlToMarkdown(root.html());
-		return markdown.replaceAll("\\n{3,}", "\n\n").strip();
+		return HtmlToMarkdown.convert(root);
 	}
 
 	private static void discard(HttpResponse<InputStream> response) throws IOException {

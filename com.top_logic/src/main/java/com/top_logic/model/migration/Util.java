@@ -314,6 +314,153 @@ public class Util {
 	}
 
 	/**
+	 * Check for a row describing the current state of an object, not a historic one.
+	 *
+	 * <p>
+	 * A deleted model element keeps its historic rows. A lookup of the current model must not
+	 * find it.
+	 * </p>
+	 */
+	public static SQLExpression eqCurrent() {
+		return eqSQL(column(BasicTypes.REV_MAX_DB_NAME), literalLong(Revision.CURRENT_REV));
+	}
+
+	/**
+	 * Value of a column identifying a model element among the rows of its table, e.g. its owner
+	 * or its name.
+	 *
+	 * @param column
+	 *        The database name of the column.
+	 * @param type
+	 *        The database type of the column.
+	 * @param value
+	 *        The value of the element in the column.
+	 */
+	private record Key(String column, DBType type, Object value) {
+		// Pure value.
+	}
+
+	/**
+	 * Identifier and life time of the row that creates a model element.
+	 *
+	 * @param id
+	 *        The identifier of the element.
+	 * @param revMin
+	 *        The first revision of the row.
+	 * @param revCreate
+	 *        The revision in which the element was created.
+	 */
+	private record NewRow(TLID id, long revMin, long revCreate) {
+		// Pure value.
+	}
+
+	/**
+	 * Determines identifier and life time of the row creating a model element.
+	 *
+	 * <p>
+	 * A migration creates a model element as if it existed since the creation of the model, so
+	 * that data migrated to it is valid in historic revisions, too.
+	 * </p>
+	 *
+	 * <p>
+	 * When an element with the given keys was deleted before, e.g. incrementally while the
+	 * application was running, the element is revived instead: The new row has the identifier of
+	 * the deleted element and starts directly after its deletion. Creating a new element as if it
+	 * existed since the creation of the model would let both elements exist with the same name in
+	 * the historic revisions before the deletion.
+	 * </p>
+	 *
+	 * @param table
+	 *        The {@link MetaObject} name of the table of the element.
+	 * @param keys
+	 *        The values identifying the element in the table.
+	 */
+	private NewRow newRow(PooledConnection con, long branch, String table, Key... keys) throws SQLException {
+		NewRow revived = deletedRow(con, branch, table, keys);
+		if (revived != null) {
+			return revived;
+		}
+		long revCreate = getRevCreate(con);
+		return new NewRow(newID(con), revCreate, revCreate);
+	}
+
+	/**
+	 * The row reviving the most recently deleted model element with the given keys.
+	 *
+	 * <p>
+	 * Only an element whose last row has the given keys counts as deleted: An element whose keys
+	 * changed later (e.g. a renamed element) is not revived under its old keys.
+	 * </p>
+	 *
+	 * @return The row continuing the deleted element, or <code>null</code> when there is no such
+	 *         element.
+	 */
+	private NewRow deletedRow(PooledConnection con, long branch, String table, Key... keys) throws SQLException {
+		DBHelper sqlDialect = con.getSQLDialect();
+		String tableName = SQLH.mangleDBName(table);
+
+		List<Parameter> parameters = new ArrayList<>();
+		parameters.add(branchParamDef());
+		List<SQLExpression> conditions = new ArrayList<>();
+		conditions.add(eqBranch());
+		conditions.add(lt(column(BasicTypes.REV_MAX_DB_NAME), literalLong(Revision.CURRENT_REV)));
+		Object[] arguments = new Object[keys.length + 1];
+		arguments[0] = branch;
+		for (int n = 0; n < keys.length; n++) {
+			Key key = keys[n];
+			String name = "key" + n;
+			parameters.add(parameterDef(key.type(), name));
+			conditions.add(eqSQL(column(key.column()), parameter(key.type(), name)));
+			arguments[n + 1] = key.value();
+		}
+		CompiledStatement selectDeleted = query(parameters,
+			select(
+				columns(
+					columnDef(BasicTypes.IDENTIFIER_DB_NAME),
+					columnDef(BasicTypes.REV_MAX_DB_NAME),
+					columnDef(BasicTypes.REV_CREATE_DB_NAME)),
+				table(tableName),
+				and(conditions.toArray(SQLExpression[]::new)),
+				orders(orderDescending(column(BasicTypes.REV_MAX_DB_NAME))))).toSql(sqlDialect);
+
+		// The rows with the keys, the last row of each element first.
+		Map<TLID, NewRow> candidates = new LinkedHashMap<>();
+		try (ResultSet dbResult = selectDeleted.executeQuery(con, arguments)) {
+			while (dbResult.next()) {
+				TLID id = LongID.valueOf(dbResult.getLong(1));
+				long revMax = dbResult.getLong(2);
+				long revCreate = dbResult.getLong(3);
+				candidates.putIfAbsent(id, new NewRow(id, revMax + 1, revCreate));
+			}
+		}
+		if (candidates.isEmpty()) {
+			return null;
+		}
+
+		CompiledStatement selectLastRevision = query(
+			parameters(
+				branchParamDef(),
+				parameterDef(DBType.ID, "id")),
+			select(
+				columns(
+					columnDef(max(column(BasicTypes.REV_MAX_DB_NAME)))),
+				table(tableName),
+				and(
+					eqBranch(),
+					eqSQL(
+						column(BasicTypes.IDENTIFIER_DB_NAME),
+						parameter(DBType.ID, "id"))))).toSql(sqlDialect);
+		for (NewRow candidate : candidates.values()) {
+			try (ResultSet dbResult = selectLastRevision.executeQuery(con, branch, candidate.id())) {
+				if (dbResult.next() && dbResult.getLong(1) == candidate.revMin() - 1) {
+					return candidate;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Serializes the given {@link AnnotatedConfig annotation} as child of an
 	 * {@link AnnotationConfigs}.
 	 * 
@@ -383,13 +530,19 @@ public class Util {
 		DBHelper sqlDialect = con.getSQLDialect();
 
 		Module module = getTLModuleOrFail(con, branch, moduleName);
-		TLID newIdentifier = newID(con);
-		Long revCreate = getRevCreate(con);
+		String impl =
+			associationType ? TLStructuredTypeColumns.ASSOCIATION_TYPE : TLStructuredTypeColumns.CLASS_TYPE;
+		NewRow row = newRow(con, module.getBranch(), TlModelFactory.KO_NAME_TL_CLASS,
+			new Key(refID(PersistentType.MODULE_REF), DBType.ID, module.getID()),
+			new Key(SQLH.mangleDBName(TLNamed.NAME_ATTRIBUTE), DBType.STRING, className),
+			new Key(SQLH.mangleDBName(TLStructuredTypeColumns.META_ELEMENT_IMPL), DBType.STRING, impl));
+		TLID newIdentifier = row.id();
 
 		CompiledStatement createType = query(
 		parameters(
 			branchParamDef(),
 			parameterDef(DBType.ID, "identifier"),
+			parameterDef(DBType.LONG, "revMin"),
 			parameterDef(DBType.LONG, "revCreate"),
 			parameterDef(DBType.STRING, "annotations"),
 			parameterDef(DBType.STRING, "name"),
@@ -417,7 +570,7 @@ public class Util {
 					branchParamOrNull(),
 				parameter(DBType.ID, "identifier"),
 				literalLong(Revision.CURRENT_REV),
-				parameter(DBType.LONG, "revCreate"),
+				parameter(DBType.LONG, "revMin"),
 				parameter(DBType.LONG, "revCreate"),
 				parameter(DBType.STRING, "annotations"),
 				parameter(DBType.STRING, "name"),
@@ -428,10 +581,8 @@ public class Util {
 				parameter(DBType.BOOLEAN, "abstract"),
 				parameter(DBType.BOOLEAN, "final")))).toSql(sqlDialect);
 
-		String impl =
-			associationType ? TLStructuredTypeColumns.ASSOCIATION_TYPE : TLStructuredTypeColumns.CLASS_TYPE;
-		createType.executeUpdate(con, module.getBranch(), newIdentifier, revCreate, annotations, className,
-			module.getID(), impl, isAbstract, isFinal);
+		createType.executeUpdate(con, module.getBranch(), newIdentifier, row.revMin(), row.revCreate(),
+			annotations, className, module.getID(), impl, isAbstract, isFinal);
 
 		Type type =
 			BranchIdType.newInstance(Type.class, module.getBranch(), newIdentifier, TlModelFactory.KO_NAME_TL_CLASS);
@@ -505,8 +656,7 @@ public class Util {
 			bagValue = null;
 			orderedValue = null;
 		}
-		TLID partID = newID(con);
-		TLID definitionID = partID;
+		boolean selfDefined = true;
 
 		TLID endID = IdentifierUtil.nullIdForMandatoryDatabaseColumns();
 		Boolean composite = null;
@@ -517,8 +667,8 @@ public class Util {
 		// Only defined for association ends.
 		DeletionPolicy deletionPolicy = null;
 
-		return createTLStructuredTypePart(log, con, branch, module, className, partName, partID,
-			targetModule, targetType, TLStructuredTypeColumns.CLASS_PROPERTY_IMPL, endID, definitionID,
+		return createTLStructuredTypePart(log, con, branch, module, className, partName,
+			targetModule, targetType, TLStructuredTypeColumns.CLASS_PROPERTY_IMPL, endID, selfDefined,
 			mandatory, isAbstract, composite, aggregate, multiple, bagValue,
 			orderedValue, navigate, historyType, deletionPolicy, annotations);
 	}
@@ -560,12 +710,11 @@ public class Util {
 			HistoryType historyType, DeletionPolicy deletionPolicy, String annotations)
 			throws SQLException, MigrationException {
 		Objects.requireNonNull(historyType);
-		TLID partID = newID(con);
 		TLID endID = IdentifierUtil.nullIdForMandatoryDatabaseColumns();
-		TLID definitionID = IdentifierUtil.nullIdForMandatoryDatabaseColumns();
+		boolean selfDefined = false;
 
-		return createTLStructuredTypePart(log, con, branch, moduleName, ownerName, partName, partID,
-			targetModule, targetTypeName, TLStructuredTypeColumns.ASSOCIATION_END_IMPL, endID, definitionID,
+		return createTLStructuredTypePart(log, con, branch, moduleName, ownerName, partName,
+			targetModule, targetTypeName, TLStructuredTypeColumns.ASSOCIATION_END_IMPL, endID, selfDefined,
 			mandatory, isAbstract, composite, aggregate, multiple, bag,
 			ordered, navigate, historyType, deletionPolicy, annotations);
 	}
@@ -575,8 +724,7 @@ public class Util {
 			String partName,
 			TLID endID, String annotations)
 			throws SQLException, MigrationException {
-		TLID partID = newID(con);
-		TLID definitionID = partID;
+		boolean selfDefined = true;
 
 		String targetTable = null;
 		TLID targetID = IdentifierUtil.nullIdForMandatoryDatabaseColumns();
@@ -594,17 +742,17 @@ public class Util {
 
 		// Defined only for association ends.
 		DeletionPolicy deletionPolicy = null;
-		return (Reference) createTLStructuredTypePart(log, con, branch, moduleName, ownerName, partName, partID,
-			targetTable, targetID, TLStructuredTypeColumns.REFERENCE_IMPL, endID, definitionID,
+		return (Reference) createTLStructuredTypePart(log, con, branch, moduleName, ownerName, partName,
+			targetTable, targetID, TLStructuredTypeColumns.REFERENCE_IMPL, endID, selfDefined,
 			isMandatory, isAbstract, composite, aggregate, isMultiple, bag,
 			ordered, navigate, historyType, deletionPolicy, annotations);
 	}
 
 	private TypePart createTLStructuredTypePart(Log log, PooledConnection con,
 			long branch, String moduleName, String ownerName, String partName,
-			TLID partID, String targetModule,
+			String targetModule,
 			String targetTypeName, String impl, TLID endID,
-			TLID definitionID, Boolean mandatory, Boolean isAbstract, Boolean composite, Boolean aggregate,
+			boolean selfDefined, Boolean mandatory, Boolean isAbstract, Boolean composite, Boolean aggregate,
 			Boolean multiple, Boolean bag, Boolean ordered, Boolean navigate,
 			HistoryType historyType, DeletionPolicy deletionPolicy, String annotations)
 			throws SQLException, MigrationException {
@@ -614,16 +762,16 @@ public class Util {
 				+ " in branch " + branch + " found.");
 		}
 
-		return createTLStructuredTypePart(log, con, branch, moduleName, ownerName, partName, partID,
-			targetType.getTable(), targetType.getID(), impl, endID, definitionID, mandatory, isAbstract, composite,
+		return createTLStructuredTypePart(log, con, branch, moduleName, ownerName, partName,
+			targetType.getTable(), targetType.getID(), impl, endID, selfDefined, mandatory, isAbstract, composite,
 			aggregate, multiple, bag, ordered, navigate, historyType, deletionPolicy, annotations);
 	}
 
 	private TypePart createTLStructuredTypePart(Log log, PooledConnection con,
 			long branch, String moduleName, String ownerName, String partName,
-			TLID partID, String targetTable,
+			String targetTable,
 			TLID targetID, String impl, TLID endID,
-			TLID definitionID, Boolean mandatory, Boolean isAbstract, Boolean composite, Boolean aggregate,
+			boolean selfDefined, Boolean mandatory, Boolean isAbstract, Boolean composite, Boolean aggregate,
 			Boolean multiple, Boolean bag, Boolean ordered, Boolean navigate,
 			HistoryType historyType, DeletionPolicy deletionPolicy, String annotations)
 			throws SQLException, MigrationException {
@@ -636,11 +784,16 @@ public class Util {
 		}
 		TLID ownerID = ownerClass.getID();
 		int ownerOrder = newAttributeOrder(con, branch, ownerID);
-		Long revCreate = getRevCreate(con);
+		NewRow row = newRow(con, branch, ApplicationObjectUtil.META_ATTRIBUTE_OBJECT_TYPE,
+			new Key(refID(TLStructuredTypePart.OWNER_ATTR), DBType.ID, ownerID),
+			new Key(SQLH.mangleDBName(TLNamed.NAME_ATTRIBUTE), DBType.STRING, partName),
+			new Key(SQLH.mangleDBName(ApplicationObjectUtil.IMPLEMENTATION_NAME), DBType.STRING, impl));
+		TLID partID = row.id();
+		TLID definitionID = selfDefined ? partID : IdentifierUtil.nullIdForMandatoryDatabaseColumns();
 
-		internalCreateProperty(log, con, branch, partName, partID, targetTable, targetID, impl, endID,
+		internalCreateProperty(log, con, branch, partName, row, targetTable, targetID, impl, endID,
 			definitionID, mandatory, isAbstract, composite, aggregate, multiple, bag, ordered, navigate, historyType,
-			deletionPolicy, annotations, sqlDialect, ownerClass, ownerOrder, revCreate);
+			deletionPolicy, annotations, sqlDialect, ownerClass, ownerOrder);
 
 		TypePart typePart;
 		if (TLStructuredTypeColumns.REFERENCE_IMPL.equals(impl)) {
@@ -673,10 +826,10 @@ public class Util {
 	}
 
 	private void internalCreateProperty(Log log, PooledConnection con, long branch, String partName,
-			TLID partID, String targetTable, TLID targetID, String impl, TLID endID, TLID definitionID,
+			NewRow row, String targetTable, TLID targetID, String impl, TLID endID, TLID definitionID,
 			Boolean mandatory, Boolean isAbstract, Boolean composite, Boolean aggregate, Boolean multiple, Boolean bag,
 			Boolean ordered, Boolean navigate, HistoryType historyType, DeletionPolicy deletionPolicy, String annotations,
-			DBHelper sqlDialect, Type ownerClass, int ownerOrder, Long revCreate) throws SQLException {
+			DBHelper sqlDialect, Type ownerClass, int ownerOrder) throws SQLException {
 		if (!hasHistoryColumn()) {
 			/* There is no history column, therefore a potentially given history type can not be
 			 * set. */
@@ -708,6 +861,7 @@ public class Util {
 			parameters(
 				branchParamDef(),
 				parameterDef(DBType.ID, "identifier"),
+				parameterDef(DBType.LONG, "revMin"),
 				parameterDef(DBType.LONG, "revCreate"),
 				parameterDef(DBType.STRING, "annotations"),
 				parameterDef(DBType.STRING, "name"),
@@ -760,7 +914,7 @@ public class Util {
 					branchParamOrNull(),
 					parameter(DBType.ID, "identifier"),
 					literalLong(Revision.CURRENT_REV),
-					parameter(DBType.LONG, "revCreate"),
+					parameter(DBType.LONG, "revMin"),
 					parameter(DBType.LONG, "revCreate"),
 					parameter(DBType.STRING, "annotations"),
 					parameter(DBType.STRING, "name"),
@@ -783,8 +937,8 @@ public class Util {
 					deletionPolicy == null ? null : parameter(DBType.STRING, "deletionPolicy")
 				))).toSql(sqlDialect);
 
-		createProperty.executeUpdate(con, branch, partID, revCreate, annotations, partName, impl,
-			ownerClass.getID(), ownerOrder, targetTable, targetID, endID, definitionID, mandatory,
+		createProperty.executeUpdate(con, branch, row.id(), row.revMin(), row.revCreate(), annotations, partName,
+			impl, ownerClass.getID(), ownerOrder, targetTable, targetID, endID, definitionID, mandatory,
 			isAbstract, multiple, composite, aggregate, ordered, bag, navigate,
 			historyType == null ? null : historyType.getExternalName(),
 			deletionPolicy == null ? null : deletionPolicy.getExternalName()
@@ -844,13 +998,15 @@ public class Util {
 		DBHelper sqlDialect = con.getSQLDialect();
 
 		TLID modelId = getTLModuleOrFail(con, branch, TlModelFactory.TL_MODEL_STRUCTURE).getModel();
-		TLID newIdentifier = newID(con);
-		Long revCreate = getRevCreate(con);
+		NewRow row = newRow(con, branch, TlModelFactory.KO_NAME_TL_MODULE,
+			new Key(SQLH.mangleDBName(TLModule.NAME_ATTR), DBType.STRING, moduleName));
+		TLID newIdentifier = row.id();
 
 		CompiledStatement createModule = query(
 		parameters(
 			branchParamDef(),
 			parameterDef(DBType.ID, "identifier"),
+			parameterDef(DBType.LONG, "revMin"),
 			parameterDef(DBType.LONG, "revCreate"),
 			parameterDef(DBType.STRING, "annotations"),
 			parameterDef(DBType.STRING, "name")),
@@ -869,13 +1025,14 @@ public class Util {
 					branchParamOrNull(),
 				parameter(DBType.ID, "identifier"),
 				literalLong(Revision.CURRENT_REV),
-				parameter(DBType.LONG, "revCreate"),
+				parameter(DBType.LONG, "revMin"),
 				parameter(DBType.LONG, "revCreate"),
 				parameter(DBType.STRING, "annotations"),
 				parameter(DBType.STRING, "name"),
 				literalID(modelId)))).toSql(sqlDialect);
 
-		createModule.executeUpdate(con, branch, newIdentifier, revCreate, annotations, moduleName);
+		createModule.executeUpdate(con, branch, newIdentifier, row.revMin(), row.revCreate(), annotations,
+			moduleName);
 
 		Module module = BranchIdType.newInstance(Module.class, branch,
 			newIdentifier, TlModelFactory.KO_NAME_TL_MODULE);
@@ -937,6 +1094,7 @@ public class Util {
 			table(SQLH.mangleDBName(TlModelFactory.KO_NAME_TL_MODULE)),
 			and(
 				eqBranch(),
+				eqCurrent(),
 				eqSQL(
 					column(SQLH.mangleDBName(ApplicationObjectUtil.MODULE_NAME_ATTR)),
 					parameter(DBType.STRING, "moduleName"))))).toSql(sqlDialect);
@@ -1108,6 +1266,7 @@ public class Util {
 				table(SQLH.mangleDBName(tlTypeTable)),
 				and(
 					eqBranch(),
+					eqCurrent(),
 					eqSQL(
 						column(refID(PersistentType.MODULE_REF)),
 						parameter(DBType.ID, "moduleId")),
@@ -1155,6 +1314,7 @@ public class Util {
 				table(SQLH.mangleDBName(tlTypeTable)),
 				and(
 					eqBranch(),
+					eqCurrent(),
 					eqSQL(
 						column(refID(PersistentType.MODULE_REF)),
 						parameter(DBType.ID, "moduleId")),
@@ -1651,7 +1811,7 @@ public class Util {
 				+ TLModelUtil.qualifiedName(specialisationModule, specialisationName) + " found for generalization "
 				+ TLModelUtil.qualifiedName(generalisationModule, generalisationName) + ".");
 		}
-		for (TypeGeneralization existing : getTLClassGeneralizationLinks(con, specialization)) {
+		for (TypeGeneralization existing : getGeneralizationLinks(con, specialization, false, true)) {
 			if (existing.getDestination().equals(generalization.getID())) {
 				return false;
 			}
@@ -1668,13 +1828,16 @@ public class Util {
 	 */
 	public BranchIdType addGeneralization(PooledConnection con, long branch, TLID specializationID,
 			TLID generalizationID, int newOrderValue) throws SQLException {
-		TLID newIdentifier = newID(con);
-		Long revCreate = getRevCreate(con);
+		NewRow row = newRow(con, branch, ApplicationObjectUtil.META_ELEMENT_GENERALIZATIONS,
+			new Key(refID(SourceReference.REFERENCE_SOURCE_NAME), DBType.ID, specializationID),
+			new Key(refID(DestinationReference.REFERENCE_DEST_NAME), DBType.ID, generalizationID));
+		TLID newIdentifier = row.id();
 
 		CompiledStatement createGeneralisation = query(
 		parameters(
 			branchParamDef(),
 			parameterDef(DBType.ID, "identifier"),
+			parameterDef(DBType.LONG, "revMin"),
 			parameterDef(DBType.LONG, "revCreate"),
 			parameterDef(DBType.ID, "specialisation"),
 			parameterDef(DBType.ID, "generalisation"),
@@ -1694,14 +1857,14 @@ public class Util {
 					branchParamOrNull(),
 				parameter(DBType.ID, "identifier"),
 				literalLong(Revision.CURRENT_REV),
-				parameter(DBType.LONG, "revCreate"),
+				parameter(DBType.LONG, "revMin"),
 				parameter(DBType.LONG, "revCreate"),
 				parameter(DBType.ID, "specialisation"),
 				parameter(DBType.ID, "generalisation"),
 				parameter(DBType.INT, "order")))).toSql(con.getSQLDialect());
 
-		createGeneralisation.executeUpdate(con, branch, newIdentifier, revCreate, specializationID,
-			generalizationID, newOrderValue);
+		createGeneralisation.executeUpdate(con, branch, newIdentifier, row.revMin(), row.revCreate(),
+			specializationID, generalizationID, newOrderValue);
 
 		return BranchIdType.newInstance(BranchIdType.class, branch, newIdentifier,
 			ApplicationObjectUtil.META_ELEMENT_GENERALIZATIONS);
@@ -2182,6 +2345,7 @@ public class Util {
 			table(SQLH.mangleDBName(TlModelFactory.KO_NAME_TL_CLASSIFIER)),
 			and(
 				eqBranch(),
+				eqCurrent(),
 				eqSQL(
 					column(refID(FastListElement.OWNER_ATTRIBUTE)),
 					parameter(DBType.ID, "owner")),
@@ -2219,7 +2383,7 @@ public class Util {
 	 */
 	public List<TypeGeneralization> getTLClassGeneralizationLinks(PooledConnection connection, Type specialization)
 			throws SQLException {
-		return getGeneralizationLinks(connection, specialization, false);
+		return getGeneralizationLinks(connection, specialization, false, false);
 	}
 
 	/**
@@ -2228,11 +2392,20 @@ public class Util {
 	 */
 	public List<TypeGeneralization> getTLClassSpecializationLinks(PooledConnection connection, Type generalization)
 			throws SQLException {
-		return getGeneralizationLinks(connection, generalization, true);
+		return getGeneralizationLinks(connection, generalization, true, false);
 	}
 
-	private List<TypeGeneralization> getGeneralizationLinks(PooledConnection connection, Type type, boolean backwards)
-			throws SQLException {
+	/**
+	 * Retrieves the {@link TypeGeneralization} links of the given {@link TLClass}.
+	 *
+	 * @param backwards
+	 *        Whether to retrieve the links where the given class is in the destination end, not in
+	 *        the source end.
+	 * @param currentOnly
+	 *        Whether to retrieve only the links of the current model, not the ones deleted before.
+	 */
+	private List<TypeGeneralization> getGeneralizationLinks(PooledConnection connection, Type type, boolean backwards,
+			boolean currentOnly) throws SQLException {
 		DBHelper sqlDialect = connection.getSQLDialect();
 
 		String givenColumn;
@@ -2263,7 +2436,8 @@ public class Util {
 					eqSQL(
 						column(givenColumn),
 						parameter(DBType.ID, "tlClass")),
-					eqBranch()))).toSql(sqlDialect);
+					eqBranch(),
+					currentOnly ? eqCurrent() : literalTrueLogical()))).toSql(sqlDialect);
 
 		List<TypeGeneralization> searchResult = new ArrayList<>();
 		try (ResultSet dbResult =
@@ -2416,13 +2590,16 @@ public class Util {
 			Kind kind, DBColumnType dbType, PolymorphicConfiguration<? extends StorageMapping<?>> storageMapping,
 			String annotations) throws SQLException, MigrationException {
 		Module module = getTLModuleOrFail(con, branch, moduleName);
-		TLID newIdentifier = newID(con);
-		Long revCreate = getRevCreate(con);
+		NewRow row = newRow(con, module.getBranch(), TlModelFactory.KO_NAME_TL_PRIMITIVE,
+			new Key(refID(PersistentType.MODULE_REF), DBType.ID, module.getID()),
+			new Key(SQLH.mangleDBName(TLNamed.NAME_ATTRIBUTE), DBType.STRING, typeName));
+		TLID newIdentifier = row.id();
 
 		CompiledStatement createType = query(
 		parameters(
 			branchParamDef(),
 			parameterDef(DBType.ID, "identifier"),
+			parameterDef(DBType.LONG, "revMin"),
 			parameterDef(DBType.LONG, "revCreate"),
 			parameterDef(DBType.STRING, "annotations"),
 			parameterDef(DBType.STRING, "name"),
@@ -2456,7 +2633,7 @@ public class Util {
 					branchParamOrNull(),
 				parameter(DBType.ID, "identifier"),
 				literalLong(Revision.CURRENT_REV),
-				parameter(DBType.LONG, "revCreate"),
+				parameter(DBType.LONG, "revMin"),
 				parameter(DBType.LONG, "revCreate"),
 				parameter(DBType.STRING, "annotations"),
 				parameter(DBType.STRING, "name"),
@@ -2470,8 +2647,8 @@ public class Util {
 				parameter(DBType.BOOLEAN, "binary"),
 				parameter(DBType.STRING, "storage")))).toSql(con.getSQLDialect());
 
-		createType.executeUpdate(con, module.getBranch(), newIdentifier, revCreate, annotations, typeName,
-			module.getID(), kind.getExternalName(), dbType.getDBType().getExternalName(), dbType.getDBSize(),
+		createType.executeUpdate(con, module.getBranch(), newIdentifier, row.revMin(), row.revCreate(),
+			annotations, typeName, module.getID(), kind.getExternalName(), dbType.getDBType().getExternalName(), dbType.getDBSize(),
 			dbType.getDBPrecision(), dbType.isBinary(),
 			toString(storageMapping));
 
@@ -3039,13 +3216,16 @@ public class Util {
 		DBHelper sqlDialect = con.getSQLDialect();
 
 		Module module = getTLModuleOrFail(con, branch, moduleName);
-		TLID newIdentifier = newID(con);
-		Long revCreate = getRevCreate(con);
+		NewRow row = newRow(con, branch, TlModelFactory.KO_NAME_TL_ENUMERATION,
+			new Key(refID(PersistentType.MODULE_REF), DBType.ID, module.getID()),
+			new Key(SQLH.mangleDBName(TLNamed.NAME_ATTRIBUTE), DBType.STRING, enumName));
+		TLID newIdentifier = row.id();
 
 		CompiledStatement createEnum = query(
 		parameters(
 			branchParamDef(),
 			parameterDef(DBType.ID, "identifier"),
+			parameterDef(DBType.LONG, "revMin"),
 			parameterDef(DBType.LONG, "revCreate"),
 			parameterDef(DBType.STRING, "annotations"),
 			parameterDef(DBType.STRING, "name"),
@@ -3068,7 +3248,7 @@ public class Util {
 					branchParamOrNull(),
 				parameter(DBType.ID, "identifier"),
 				literalLong(Revision.CURRENT_REV),
-				parameter(DBType.LONG, "revCreate"),
+				parameter(DBType.LONG, "revMin"),
 				parameter(DBType.LONG, "revCreate"),
 				parameter(DBType.STRING, "annotations"),
 				parameter(DBType.STRING, "name"),
@@ -3076,7 +3256,8 @@ public class Util {
 				literalString(TlModelFactory.KO_NAME_TL_MODULE),
 				parameter(DBType.ID, "moduleID"),
 				literalID(IdentifierUtil.nullIdForMandatoryDatabaseColumns())))).toSql(sqlDialect);
-		createEnum.executeUpdate(con, branch, newIdentifier, revCreate, annotations, enumName, module.getID());
+		createEnum.executeUpdate(con, branch, newIdentifier, row.revMin(), row.revCreate(), annotations, enumName,
+			module.getID());
 		Type enumType =
 			BranchIdType.newInstance(Type.class, branch, newIdentifier, TlModelFactory.KO_NAME_TL_ENUMERATION);
 		enumType.setTypeName(enumName);
@@ -3324,13 +3505,16 @@ public class Util {
 		} else {
 			sortOrder = orders.get(orders.size() - 1).getOrder() + 1;
 		}
-		TLID newIdentifier = newID(con);
-		Long revCreate = getRevCreate(con);
+		NewRow row = newRow(con, branch, TlModelFactory.KO_NAME_TL_CLASSIFIER,
+			new Key(refID(FastListElement.OWNER_ATTRIBUTE), DBType.ID, enumeration.getID()),
+			new Key(SQLH.mangleDBName(TLNamed.NAME_ATTRIBUTE), DBType.STRING, classifierName));
+		TLID newIdentifier = row.id();
 
 		CompiledStatement createClassifier = query(
 		parameters(
 			branchParamDef(),
 			parameterDef(DBType.ID, "identifier"),
+			parameterDef(DBType.LONG, "revMin"),
 			parameterDef(DBType.LONG, "revCreate"),
 			parameterDef(DBType.STRING, "annotations"),
 			parameterDef(DBType.ID, "enum"),
@@ -3352,14 +3536,14 @@ public class Util {
 					branchParamOrNull(),
 				parameter(DBType.ID, "identifier"),
 				literalLong(Revision.CURRENT_REV),
-				parameter(DBType.LONG, "revCreate"),
+				parameter(DBType.LONG, "revMin"),
 				parameter(DBType.LONG, "revCreate"),
 				parameter(DBType.STRING, "annotations"),
 				parameter(DBType.ID, "enum"),
 				parameter(DBType.STRING, "name"),
 				parameter(DBType.INT, "sortOrder")))).toSql(sqlDialect);
-		createClassifier.executeUpdate(con, branch, newIdentifier, revCreate, annotations, enumeration.getID(),
-			classifierName, sortOrder);
+		createClassifier.executeUpdate(con, branch, newIdentifier, row.revMin(), row.revCreate(), annotations,
+			enumeration.getID(), classifierName, sortOrder);
 		return TypePart.newInstance(
 			branch, newIdentifier, TlModelFactory.KO_NAME_TL_CLASSIFIER,
 			TypePart.Kind.CLASSIFIER, enumeration, classifierName, IdentifierUtil.nullIdForMandatoryDatabaseColumns(),

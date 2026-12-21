@@ -127,6 +127,22 @@ public class TestValueNormalizer extends AbstractTicketFormTest {
 	}
 
 	/**
+	 * Blanks entered into an empty mandatory field leave its value as it is, but they are an input
+	 * of the user, so the field reports the missing value.
+	 */
+	public void testBlanksInEmptyMandatoryFieldAreReported() {
+		part(CODE).setMandatory(true);
+		_ticket.tUpdateByName(CODE, "");
+		_form.enterEditMode();
+		assertFalse(model(_code).hasError());
+
+		model(_code).setValue("   ");
+
+		assertFalse("The value has not changed.", _code.isDirty());
+		assertTrue(model(_code).hasError());
+	}
+
+	/**
 	 * A value given to the field equal to its canonical form is not announced again.
 	 */
 	public void testCanonicalValueAtCurrentValueIsNotAnnounced() {

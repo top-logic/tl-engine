@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
-import { readOnlyConversation, STATE_READ_ONLY, TLChatConversation } from './chat-conversation'
+import { noConversation, readOnlyConversation, STATE_NONE_CHOSEN, STATE_READ_ONLY, TLChatConversation } from './chat-conversation'
 import { bundle } from './i18n'
 import { answerCommands, resetTLBridge, setTLState } from '../test/tl-react-bridge'
 import { eventually } from '../test/eventually'
@@ -86,13 +86,44 @@ describe('a read-only conversation', () => {
   })
 })
 
+describe('a conversation element without a chosen chat', () => {
+  it('invites to choose one and offers no composer', async () => {
+    render({ selected: '', [STATE_NONE_CHOSEN]: true })
+
+    await eventually(() => expect(container!.textContent).toContain(LABELS.noneChosen))
+    expect(container!.querySelector('.composer')).toBeNull()
+  })
+
+  it('offers the composer for a new chat', async () => {
+    render({ selected: '', [STATE_NONE_CHOSEN]: false })
+
+    await eventually(() => expect(container!.querySelector('.composer')).not.toBeNull())
+    expect(container!.textContent).not.toContain(LABELS.noneChosen)
+  })
+
+  it('does not hide a chat the server has not heard of yet', () => {
+    expect(noConversation({ [STATE_NONE_CHOSEN]: true }, null)).toBe(true)
+    expect(noConversation({ [STATE_NONE_CHOSEN]: true }, 'created')).toBe(false)
+    expect(noConversation({}, null)).toBe(false)
+  })
+})
+
 describe('readOnlyConversation', () => {
-  it('is read-only only for a chat that is shown', () => {
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: true }, 'shared')).toBe(true)
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: true }, null)).toBe(false)
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: true }, '')).toBe(false)
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: false }, 'shared')).toBe(false)
-    expect(readOnlyConversation({}, 'shared')).toBe(false)
+  it('is read-only only for the conversation the server has selected', () => {
+    const shared = { [STATE_READ_ONLY]: true, selected: 'shared' }
+    expect(readOnlyConversation(shared, 'shared')).toBe(true)
+    expect(readOnlyConversation(shared, 'other')).toBe(false)
+    expect(readOnlyConversation(shared, null)).toBe(false)
+    expect(readOnlyConversation(shared, '')).toBe(false)
+    expect(readOnlyConversation({ [STATE_READ_ONLY]: false, selected: 'shared' }, 'shared')).toBe(false)
+    expect(readOnlyConversation({ selected: 'shared' }, 'shared')).toBe(false)
+  })
+
+  it('is read-only for a new conversation the account may not begin', () => {
+    expect(readOnlyConversation({ [STATE_READ_ONLY]: true, selected: '' }, null)).toBe(true)
+    expect(readOnlyConversation({ [STATE_READ_ONLY]: true }, '')).toBe(true)
+    expect(readOnlyConversation({ [STATE_READ_ONLY]: false, selected: '' }, null)).toBe(false)
+    expect(readOnlyConversation({ [STATE_READ_ONLY]: true, selected: 'shared' }, null)).toBe(false)
   })
 
   it('has a note in both languages', () => {

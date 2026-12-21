@@ -1,10 +1,8 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, CMD_VALUE_CHANGED, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useFocusAfterRemove, usePart, OptionValues, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
+import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
   isCompositionKey } from 'tl-react-bridge';
-import type { TLCellProps, DropdownSelectStateJson, ReorderItemProps, ReorderHandleProps, ColorRole } from 'tl-react-bridge';
+import type { TLCellProps, DropdownSelectStateJson, ReorderItemProps, ReorderHandleProps, ColorRole, MarkGesture } from 'tl-react-bridge';
 import {
   ARG_OPTION,
-  ARG_TEXT,
-  CMD_ENTER_TEXT,
   CMD_GOTO,
   OptionLabel,
 } from './selectOptions';
@@ -91,11 +89,12 @@ function ValueChip({
 /**
  * Renders a single option row in the dropdown, with match highlighting.
  *
- * <p>The chosen option of a single select is `aria-selected="true"` and carries a check mark at
- * the end of the row; all other rows are `aria-selected="false"`. The keyboard position is
- * independent of that: `data-tl-state="highlighted"`, mirrored in the search field's
- * `aria-activedescendant`. The match takes the strong variant of the type style it stands in: the
- * label style inside a pill, the body style otherwise.</p>
+ * <p>The chosen option of a single select and a marked option of a multi select are
+ * `aria-selected="true"` and carry a check mark at the end of the row; all other rows are
+ * `aria-selected="false"`. The keyboard position is independent of that:
+ * `data-tl-state="highlighted"`, mirrored in the search field's `aria-activedescendant`. The match
+ * takes the strong variant of the type style it stands in: the label style inside a pill, the body
+ * style otherwise.</p>
  */
 function OptionRow({
   option,
@@ -103,18 +102,25 @@ function OptionRow({
   highlighted,
   searchTerm,
   onSelect,
-  onMouseEnter,
+  onHover,
   id,
 }: {
   option: OptionDescriptor;
   selected: boolean;
   highlighted: boolean;
   searchTerm: string;
-  onSelect: (value: string) => void;
-  onMouseEnter: () => void;
+  onSelect: (value: string, gesture: MarkGesture | null) => void;
+  onHover: (e: React.MouseEvent) => void;
   id: string;
 }) {
-  const handleClick = useCallback(() => onSelect(option.value), [onSelect, option.value]);
+  const handleClick = useCallback(
+    (e: React.MouseEvent) => onSelect(option.value, markGestureOf(e)),
+    [onSelect, option.value]
+  );
+  // A press marking an option selects no text and leaves the focus where it is.
+  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    if (markGestureOf(e) !== null) e.preventDefault();
+  }, []);
 
   const labelContent = useMemo(() => {
     // The term the filter matches (filterOptions trims it): blanks around it mark nothing.
@@ -139,8 +145,9 @@ function OptionRow({
       aria-selected={selected}
       data-tl-state={highlighted ? 'highlighted' : undefined}
       className="tl-select__option"
+      onMouseDown={handleMouseDown}
       onClick={handleClick}
-      onMouseEnter={onMouseEnter}
+      onMouseMove={onHover}
       {...optionTooltipProps(option)}
     >
       <OptionLabel option={option} label={labelContent} />
@@ -158,13 +165,13 @@ function EntryRow({
   label,
   highlighted,
   onActivate,
-  onMouseEnter,
+  onHover,
   id,
 }: {
   label: string;
   highlighted: boolean;
   onActivate: () => void;
-  onMouseEnter: () => void;
+  onHover: (e: React.MouseEvent) => void;
   id: string;
 }) {
   return (
@@ -175,7 +182,7 @@ function EntryRow({
       data-tl-state={highlighted ? 'highlighted' : undefined}
       className="tl-select__option"
       onClick={onActivate}
-      onMouseEnter={onMouseEnter}
+      onMouseMove={onHover}
     >
       <span>{label}</span>
     </div>
@@ -207,6 +214,32 @@ function EntryRow({
  * choosing the chosen option again just closes the list. The list of a multi select holds only the
  * options not chosen, the chosen ones being chips in the field.
  *
+ * In the list of a multi select, options are marked and then taken together (see useListMarking).
+ * Marking leaves the field's value as it is: a marked option stays in the list, `aria-selected` and
+ * checked, and the listbox is `aria-multiselectable`. Ctrl or Cmd + click toggles the mark of an
+ * option, keeping the list open and the search; Shift + click marks the listed options from the
+ * anchor - the option toggled last or where the last range started, else the highlighted one - to
+ * the clicked one. The arrow keys, PageUp, PageDown, Home and End move the highlight only (see
+ * moveListCursor: it stops at the first and the last option, and Home and End stay with the text of
+ * a field accepting free entry); with Shift they mark the range from where the highlight stood when
+ * Shift was first pressed to where it is, and going back unmarks what that range had marked. The
+ * pointer takes the highlight when it is moved, not when the list scrolls under it (see
+ * usePointerMoved). Ctrl + Space toggles the mark of the highlighted option, and so does Space
+ * alone in a list without a search field while no type-ahead is going on. The marks survive a change
+ * of the search, so that the options of several searches are collected; a status line below the
+ * list counts them, the ones filtered out included. Enter takes all marked options in the order of
+ * the options with one change of the value, clears marks and search, and keeps the list open; Escape
+ * drops the marks, and only once there are none closes the list; leaving the list - a press
+ * outside, Tab, a click on the field - takes them. A marked option the server no longer offers is
+ * dropped. A plain click still takes just the clicked option, the marks staying. A single select
+ * marks nothing: a click with a modifier chooses like a plain one.
+ *
+ * A multi select in little room (`compact`), in a table cell for instance, is a single line high:
+ * the field shows the chosen values as one text ending with an ellipsis (see OptionValues), and the
+ * chips stand at the top of the open list, where all of them can be removed and reordered.
+ * Shift + Tab leads from the search field - without one, from the field - to the last chip, Tab
+ * through the chips and back; leaving them otherwise closes the list, as Escape does.
+ *
  * Where the server asks for no filter (`noFilter`), the open list has no search field: the focus
  * stays on the field, which then carries the `aria-activedescendant`, and the list is operated by
  * the keyboard alone. Besides the arrow keys, Enter and Escape, typing the beginning of a label moves
@@ -223,8 +256,10 @@ function EntryRow({
  * highlighted. Closing the list by leaving it - a press outside, Tab, a click on the field - takes a
  * non-blank text as well; Escape closes the list and drops the text. Once the text is taken, the
  * search is cleared; a single-valued field closes its list, a multi-valued one keeps it open for
- * the next entry. A text the server refuses (e.g. one that is no valid value) is reported by the
- * server like any failed command, in the window's snackbar.
+ * the next entry. A text the server refuses (e.g. one that is no valid value, `rejectedText`) stays:
+ * a single-valued field shows it in place of its value, a multi-valued one after its chips - in
+ * little room in place of them -, and opening the list puts it into the search field for correction.
+ * Leaving the emptied search field withdraws it.
  */
 const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<DropdownSelectStateJson>>();
@@ -232,7 +267,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const sendCommand = useTLCommand();
 
   // Server state
-  const value = (state.value ?? []) as OptionDescriptor[];
+  const { value, current, choose, add, move, rejectedText, enterText } = useChoiceValue();
   const multiSelect = state.multiSelect === true;
   const customOrder = state.customOrder === true;
   const disabled = state.disabled === true;
@@ -247,6 +282,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   // Drag-and-drop is enabled only for custom-order multi-select editable fields
   const dragEnabled = customOrder && multiSelect && !disabled && editable;
 
+  // In little room the chips of the chosen values stand in the open list instead of the field.
+  const chipsInList = multiSelect && state.compact === true && value.length > 0;
+
   // I18N for client-side labels
   const i18n = useI18N({
     'js.dropdownSelect.nothingFound': 'Nothing found',
@@ -256,6 +294,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     'js.dropdownSelect.loading': 'Loading\u2026',
     'js.dropdownSelect.error': 'Failed to load options. Retry',
     'js.dropdownSelect.useText': 'Use "{0}"',
+    'js.dropdownSelect.marked': '{0} marked',
   });
 
   const nothingFoundLabel = i18n['js.dropdownSelect.nothingFound'];
@@ -273,22 +312,44 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  // The pointer takes the highlight only when it is moved itself, not when the list scrolls under it.
+  const pointerMoved = usePointerMoved();
   const [loadError, setLoadError] = useState(false);
 
   // Refs
   const containerRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-
-  // Tracks the latest selection to avoid stale closures when the user
-  // selects multiple options faster than the SSE round-trip.
-  const valueRef = useRef(value);
-  valueRef.current = value;
+  const listChipsRef = useRef<HTMLDivElement>(null);
+  /** Whether the user has typed into the search field since it was filled or cleared by the field. */
+  const typedRef = useRef(false);
 
   // Type-ahead in a list without a search field. A prefix typed before the options have arrived
   // waits for them in pendingPrefixRef.
   const typeAhead = useTypeAhead();
   const pendingPrefixRef = useRef<string | null>(null);
+
+  /** Fills the search field with the given text, which is nothing the user has typed. */
+  const presetSearch = useCallback((text: string) => {
+    typedRef.current = false;
+    setSearchTerm(text);
+  }, []);
+
+  const handleSearch = useCallback((text: string) => {
+    typedRef.current = true;
+    setSearchTerm(text);
+  }, []);
+
+  /** Takes the typed text of a free entry when the user leaves the open list. */
+  const takeTextOnLeave = useCallback(() => {
+    if (freeEntry && typedRef.current) enterText(searchTerm);
+  }, [freeEntry, enterText, searchTerm]);
+
+  // A refused text is put into the search field when the list is opened, and when the refusal arrives
+  // while the list of a multi-valued field is still open.
+  useEffect(() => {
+    if (isOpen && rejectedText !== null && !typedRef.current) presetSearch(rejectedText);
+  }, [isOpen, rejectedText, presetSearch]);
 
   // Derived: selected value IDs for fast lookup
   const selectedIds = useMemo(
@@ -302,6 +363,12 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     () => filterOptions(multiSelect ? allOptions.filter((o) => !selectedIds.has(o.value)) : allOptions, searchTerm),
     [allOptions, multiSelect, selectedIds, searchTerm]
   );
+
+  // The marks of the options of a multi select, kept by option value across searches. Only an open,
+  // editable list marks; a single select never does.
+  const markable = multiSelect && !disabled && editable;
+  const listedKeys = useMemo(() => filteredOptions.map((o) => o.value), [filteredOptions]);
+  const marking = useListMarking(listedKeys);
 
   // Derived: the text a free entry takes, and whether the list offers the entry taking it - not for a
   // text naming an option or a chosen value, which the server would choose instead.
@@ -350,38 +417,44 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   // Focus search input when dropdown is open and options are loaded (with free entry at once, its
   // search field being there while the options load).
-  // Re-runs on value changes to restore focus after SSE state updates.
+  // Re-runs on value changes to restore focus after SSE state updates; a focus within the chips of
+  // the list stays there, e.g. on the handle of a chip just moved.
   useEffect(() => {
+    if (listChipsRef.current?.contains(document.activeElement)) return;
     if (isOpen && (optionsLoaded || freeEntry) && searchRef.current) {
       searchRef.current.focus();
     }
   }, [isOpen, optionsLoaded, freeEntry, value]);
 
-  // A chip vanishes with its focused remove button once the server has dropped its value: the focus
-  // goes to the neighbour (same place, else the one before), see chipFocusTargets; without any to the
-  // field.
+  // A chip vanishes with its focused remove button: the focus goes to the neighbour (same place, else
+  // the one before), see chipFocusTargets; without any to the field.
   const noteRemoval = useFocusAfterRemove(
     value,
-    () => chipFocusTargets(containerRef.current, VALUE_CHIP_ATTR),
+    () => chipFocusTargets(chipsInList ? listChipsRef.current : containerRef.current, VALUE_CHIP_ATTR),
     () => containerRef.current,
   );
 
-  /** Sends the given text as a free entry; a blank one is not sent. */
-  const sendText = useCallback(
-    (text: string) => {
-      const entered = text.trim();
-      if (entered === '') return;
-      sendCommand(CMD_ENTER_TEXT, { [ARG_TEXT]: entered });
-    },
-    [sendCommand]
-  );
+  /**
+   * Takes the marked options together with the chosen ones, with one change of the value: in the
+   * order of all options, those no longer offered or already chosen left out. Drops the marks.
+   */
+  const takeMarked = useCallback(() => {
+    add(allOptions.filter((o) => marking.isMarked(o.value)));
+    marking.clear();
+  }, [allOptions, marking, add]);
 
-  // Close the dropdown on a press outside the control and its (portalled) list, taking the text of a
-  // free entry.
+  /** Takes what the user leaves the open list with: the marked options, then the typed text of a free entry. */
+  const takeOnLeave = useCallback(() => {
+    takeMarked();
+    takeTextOnLeave();
+  }, [takeMarked, takeTextOnLeave]);
+
+  // Close the dropdown on a press outside the control and its (portalled) list, taking the marked
+  // options and the text of a free entry.
   useCloseOnOutsidePress(isOpen, [containerRef, dropdownRef], () => {
-    if (freeEntry) sendText(searchTerm);
+    takeOnLeave();
     setIsOpen(false);
-    setSearchTerm('');
+    presetSearch('');
   });
 
   // The popup is placed at the field by the one popover placement (flipped, shifted, following
@@ -394,10 +467,11 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const openDropdown = useCallback(() => {
     if (disabled || !editable) return;
     setIsOpen(true);
-    setSearchTerm('');
+    presetSearch('');
     setHighlightedIndex(-1);
     setLoadError(false);
-  }, [disabled, editable]);
+    marking.clear();
+  }, [disabled, editable, presetSearch, marking]);
 
   // The open list asks for its options while it has none: on opening, and when the server drops
   // them while the list stands open (after a free entry, whose value the options then include).
@@ -409,70 +483,76 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   const closeDropdown = useCallback(() => {
     setIsOpen(false);
-    setSearchTerm('');
+    presetSearch('');
     setHighlightedIndex(-1);
+    marking.clear();
     containerRef.current?.focus();
-  }, []);
+  }, [presetSearch, marking]);
 
   const selectOption = useCallback(
     (optionValue: string) => {
-      let newValue: OptionDescriptor[];
+      const opt = allOptions.find((o) => o.value === optionValue);
+      if (!opt) return;
       if (multiSelect) {
-        const opt = allOptions.find((o) => o.value === optionValue);
-        if (opt) {
-          newValue = [...valueRef.current, opt];
-        } else {
-          return;
-        }
-      } else {
-        if (valueRef.current.length === 1 && valueRef.current[0].value === optionValue) {
-          // The chosen option again: nothing changes.
-          closeDropdown();
-          return;
-        }
-        const opt = allOptions.find((o) => o.value === optionValue);
-        if (opt) {
-          newValue = [opt];
-        } else {
-          return;
-        }
-      }
-
-      valueRef.current = newValue;
-      sendCommand(CMD_VALUE_CHANGED, { value: newValue.map((v) => v.value) });
-
-      if (!multiSelect) {
-        closeDropdown();
-      } else {
-        setSearchTerm('');
+        choose([...current(), opt]);
+        // The option is chosen now; the other marks stay.
+        marking.retain((key) => key !== optionValue);
+        presetSearch('');
         setHighlightedIndex(-1);
+        return;
+      }
+      // The chosen option replaces a refused text, too.
+      if (current()[0]?.value !== optionValue || rejectedText !== null) {
+        choose([opt]);
+      }
+      closeDropdown();
+    },
+    [multiSelect, allOptions, choose, current, marking, closeDropdown, presetSearch, rejectedText]
+  );
+
+  /**
+   * A click on an option: with Ctrl or Cmd it toggles the option's mark, with Shift it marks the range
+   * up to the option, starting at the anchor, else at the highlighted option; otherwise, and always in
+   * a single select, it chooses the option.
+   */
+  const handleOptionClick = useCallback(
+    (optionValue: string, gesture: MarkGesture | null) => {
+      if (markable && gesture !== null) {
+        marking.click(optionValue, gesture, filteredOptions[highlightedIndex]?.value ?? null);
+      } else {
+        selectOption(optionValue);
       }
     },
-    [multiSelect, allOptions, sendCommand, closeDropdown]
+    [markable, marking, filteredOptions, highlightedIndex, selectOption]
   );
+
+  /** Takes the marked options with Enter; the list stays open for the next search, as after choosing one option. */
+  const takeMarkedAndContinue = useCallback(() => {
+    takeMarked();
+    presetSearch('');
+    setHighlightedIndex(-1);
+  }, [takeMarked, presetSearch]);
 
   /**
    * Takes the typed text as a free entry: a single-valued field closes its list, a multi-valued one
    * keeps it open for the next entry, with the search cleared.
    */
   const takeText = useCallback(() => {
-    sendText(searchTerm);
+    enterText(searchTerm);
     if (!multiSelect) {
       closeDropdown();
     } else {
-      setSearchTerm('');
+      presetSearch('');
       setHighlightedIndex(-1);
     }
-  }, [sendText, searchTerm, multiSelect, closeDropdown]);
+  }, [enterText, searchTerm, multiSelect, closeDropdown, presetSearch]);
 
   const removeOption = useCallback(
     (optionValue: string, removed: Element | null = null) => {
-      noteRemoval(valueRef.current.findIndex((v) => v.value === optionValue), removed);
-      const newValue = valueRef.current.filter((v) => v.value !== optionValue);
-      valueRef.current = newValue;
-      sendCommand(CMD_VALUE_CHANGED, { value: newValue.map((v) => v.value) });
+      noteRemoval(current().findIndex((v) => v.value === optionValue), removed);
+      choose(current().filter((v) => v.value !== optionValue));
     },
-    [sendCommand, noteRemoval]
+    [choose, current, noteRemoval]
   );
 
   // A click anywhere on the field toggles the list. Clicks inside the list bubble up here as well,
@@ -481,22 +561,22 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     (e: React.MouseEvent) => {
       if (!containerRef.current?.contains(e.target as Node)) return;
       if (isOpen) {
-        if (freeEntry) sendText(searchTerm);
+        takeOnLeave();
         closeDropdown();
       } else {
         openDropdown();
       }
     },
-    [isOpen, openDropdown, closeDropdown, freeEntry, sendText, searchTerm]
+    [isOpen, openDropdown, closeDropdown, takeOnLeave]
   );
 
   const clearAll = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      sendCommand(CMD_VALUE_CHANGED, { value: [] });
+      choose([]);
       closeDropdown();
     },
-    [sendCommand, closeDropdown]
+    [choose, closeDropdown]
   );
 
   /** Leads to the place the given option is displayed at. */
@@ -548,25 +628,38 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
         return;
       }
 
+      // Home and End stay with the text of a field accepting free entry, where the text is the value.
+      if (isListCursorKey(e.key) && !(freeEntry && (e.key === 'Home' || e.key === 'End'))) {
+        e.preventDefault();
+        e.stopPropagation();
+        const list = dropdownRef.current?.querySelector<HTMLElement>('[role="listbox"]') ?? null;
+        const pageSize = listPageSize(list, list?.querySelector<HTMLElement>('[role="option"]') ?? null);
+        const next = moveListCursor(e.key, highlightedIndex, rowCount, pageSize);
+        setHighlightedIndex(next);
+        // The entry taking a typed text is no option and is never marked.
+        marking.move(filteredOptions[highlightedIndex]?.value ?? null, filteredOptions[next]?.value ?? null,
+          markable && e.shiftKey);
+        return;
+      }
+
       switch (e.key) {
-        case 'ArrowDown':
-          e.preventDefault();
-          e.stopPropagation();
-          setHighlightedIndex((prev) =>
-            prev < rowCount - 1 ? prev + 1 : 0
-          );
-          break;
-        case 'ArrowUp':
-          e.preventDefault();
-          e.stopPropagation();
-          setHighlightedIndex((prev) =>
-            prev > 0 ? prev - 1 : rowCount - 1
-          );
+        case ' ':
+          // Ctrl + Space toggles the mark of the highlighted option; without a search field, where
+          // Space types nothing, Space alone does (a Space within a type-ahead prefix is taken above).
+          if (markable && (e.ctrlKey || (noFilter && !e.metaKey && !e.altKey))
+            && highlightedIndex >= 0 && highlightedIndex < filteredOptions.length
+            && !isButton(e.target as HTMLElement)) {
+            e.preventDefault();
+            e.stopPropagation();
+            marking.toggle(filteredOptions[highlightedIndex].value);
+          }
           break;
         case 'Enter':
           e.preventDefault();
           e.stopPropagation();
-          if (highlightedIndex >= 0 && highlightedIndex < filteredOptions.length) {
+          if (markable && marking.count > 0) {
+            takeMarkedAndContinue();
+          } else if (highlightedIndex >= 0 && highlightedIndex < filteredOptions.length) {
             selectOption(filteredOptions[highlightedIndex].value);
           } else if (entryText !== '') {
             // The entry taking the text, or no option highlighted.
@@ -576,10 +669,23 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
         case 'Escape':
           e.preventDefault();
           e.stopPropagation();
-          closeDropdown();
+          if (marking.count > 0) {
+            marking.clear();
+          } else {
+            closeDropdown();
+          }
           break;
         case 'Tab':
-          if (freeEntry) sendText(searchTerm);
+          if (e.shiftKey && chipsInList) {
+            const targets = chipFocusTargets(listChipsRef.current, VALUE_CHIP_ATTR);
+            if (targets.length > 0) {
+              e.preventDefault();
+              e.stopPropagation();
+              targets[targets.length - 1].focus();
+              break;
+            }
+          }
+          takeOnLeave();
           closeDropdown();
           // Let Tab propagate naturally for focus management.
           break;
@@ -592,6 +698,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     },
     [
       noFilter,
+      freeEntry,
       typeAhead,
       disabled,
       editable,
@@ -605,13 +712,45 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       selectOption,
       entryText,
       takeText,
-      freeEntry,
-      sendText,
+      takeOnLeave,
+      markable,
+      marking,
+      takeMarkedAndContinue,
       searchTerm,
       multiSelect,
       value,
       removeOption,
+      chipsInList,
     ]
+  );
+
+  /**
+   * The keys in the chips standing in the list: Escape drops the marks, or closes the list if there
+   * are none; Tab where it leads out of the list takes the marked options and closes the list, which
+   * then moves on from the field.
+   */
+  const handleListChipsKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (marking.count > 0) {
+          marking.clear();
+        } else {
+          closeDropdown();
+        }
+      } else if (e.key === 'Tab') {
+        const buttons = e.currentTarget.querySelectorAll('button');
+        const leaves = e.shiftKey
+          ? e.target === buttons[0]
+          : e.target === buttons[buttons.length - 1] && searchRef.current === null;
+        if (leaves) {
+          takeOnLeave();
+          closeDropdown();
+        }
+      }
+    },
+    [marking, closeDropdown, takeOnLeave]
   );
 
   const handleRetry = useCallback(
@@ -629,22 +768,11 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   // -- Reordering the chips: the common gesture (useListReorder), along the row of chips --
 
-  const moveChip = useCallback(
-    (from: number, to: number) => {
-      const reordered = [...valueRef.current];
-      const [moved] = reordered.splice(from, 1);
-      reordered.splice(to, 0, moved);
-      valueRef.current = reordered;
-      sendCommand(CMD_VALUE_CHANGED, { value: reordered.map((v) => v.value) });
-    },
-    [sendCommand]
-  );
-
-  // The chips are keyed by value: after Alt + arrow the hook gives the focus back to the moved chip's
-  // handle once the server's new order has arrived.
+  // The chips are keyed by value: after Alt + arrow the focus stays on the handle of the moved chip.
   const reorder = useListReorder({
     axis: 'horizontal',
-    onMove: moveChip,
+    wraps: true,
+    onMove: move,
     enabled: dragEnabled,
     count: value.length,
     labelOf: (i) => value[i]?.label ?? '',
@@ -671,8 +799,27 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   // -- Editable or disabled rendering --
 
-  const showClearButton = offersClearByModel(state, value.length > 0);
+  const showClearButton = offersClearByModel(state, value.length > 0 || rejectedText !== null);
   const listboxId = `${controlId}-listbox`;
+
+  const chips = multiSelect && value.map((v, idx) => (
+    <ValueChip
+      key={v.value}
+      option={v}
+      removable={!disabled}
+      onRemove={removeOption}
+      removeLabel={removeChipLabel(v.label)}
+      reorderable={dragEnabled}
+      itemProps={dragEnabled ? reorder.itemProps(idx) : undefined}
+      handleProps={dragEnabled ? reorder.handleProps(idx) : undefined}
+      dragState={dragEnabled ? reorderState(reorder.itemState(idx)) : undefined}
+    />
+  ));
+
+  /** The refused text of a free entry, as the field shows a single value. */
+  const rejected = rejectedText === null ? null : (
+    <span className="tl-select__value"><span className="tl-field-value__text">{rejectedText}</span></span>
+  );
 
   // The position is usePopover's (see above); layer, surface and shadow are the design system's
   // (tl-popover), the inner layout is tl-select__popup's.
@@ -683,6 +830,21 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       style={{ ...popoverStyle, width: containerRef.current?.getBoundingClientRect().width }}
       {...anchoredOverlayOf(controlId)}
     >
+      {/* The chosen values, where the field has no room for their chips; named like the field */}
+      {chipsInList && (
+        <div
+          ref={listChipsRef}
+          {...labelProps}
+          role="group"
+          className="tl-select__chosen"
+          data-tl-axis="horizontal"
+          onKeyDown={handleListChipsKeyDown}
+          {...reorder.containerProps}
+        >
+          {chips}
+        </div>
+      )}
+
       {/* Search field - shown when options are loaded (with free entry at once), unless the field
           asks for none */}
       {!noFilter && (optionsLoaded || loadError || freeEntry) && (
@@ -691,7 +853,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
             ref={searchRef}
             icon={ICON_SEARCH}
             value={searchTerm}
-            onChange={setSearchTerm}
+            onChange={handleSearch}
             onKeyDown={handleKeyDown}
             placeholder={i18n['js.dropdownSelect.filterPlaceholder']}
             aria-label={i18n['js.dropdownSelect.filterPlaceholder']}
@@ -732,6 +894,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
         id={listboxId}
         {...labelProps}
         role="listbox"
+        aria-multiselectable={multiSelect || undefined}
         className="tl-select__list tl-type-body"
       >
         {optionsLoaded &&
@@ -740,11 +903,11 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
               key={opt.value}
               id={`${controlId}-opt-${idx}`}
               option={opt}
-              selected={!multiSelect && selectedIds.has(opt.value)}
+              selected={multiSelect ? marking.marked.has(opt.value) : selectedIds.has(opt.value)}
               highlighted={idx === highlightedIndex}
               searchTerm={searchTerm}
-              onSelect={selectOption}
-              onMouseEnter={() => setHighlightedIndex(idx)}
+              onSelect={handleOptionClick}
+              onHover={(e) => { if (pointerMoved(e)) setHighlightedIndex(idx); }}
             />
           ))}
         {offerEntry && (
@@ -753,10 +916,17 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
             label={i18n['js.dropdownSelect.useText'].replace('{0}', entryText)}
             highlighted={highlightedIndex === entryIndex}
             onActivate={takeText}
-            onMouseEnter={() => setHighlightedIndex(entryIndex)}
+            onHover={(e) => { if (pointerMoved(e)) setHighlightedIndex(entryIndex); }}
           />
         )}
       </div>
+
+      {/* The number of marked options, the ones the search hides included - a line of the popup */}
+      {marking.count > 0 && (
+        <div className="tl-status tl-type-body" role="status" aria-live="polite">
+          {i18n['js.dropdownSelect.marked'].replace('{0}', String(marking.count))}
+        </div>
+      )}
     </div>
   ) : null;
 
@@ -780,34 +950,22 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
         onClick={handleFieldClick}
         onKeyDown={handleKeyDown}
       >
-        <span className="tl-select__values" data-tl-axis={multiSelect ? 'horizontal' : undefined} {...reorder.containerProps}>
-          {value.length === 0 ? (
-            <span className="tl-select__placeholder">{emptyOptionLabel}</span>
-          ) : !multiSelect ? (
-            // A single value is shown as it is. A chip sets one entry off from the next and
-            // carries the button removing just that one; with a single value there is nothing to
-            // set it off from, and removing it is what the clear button beside the arrow does. A
-            // value with a color role is a pill of that role, as it is in the list, its text in
-            // tl-pill__label; a value without one has its text in tl-field-value__text.
-            <span className="tl-select__value" {...optionTooltipProps(value[0])}>
-              <OptionLabel option={value[0]} labelClassName="tl-field-value__text" />
-            </span>
-          ) : (
-            value.map((v, idx) => (
-              <ValueChip
-                key={v.value}
-                option={v}
-                removable={!disabled}
-                onRemove={removeOption}
-                removeLabel={removeChipLabel(v.label)}
-                reorderable={dragEnabled}
-                itemProps={dragEnabled ? reorder.itemProps(idx) : undefined}
-                handleProps={dragEnabled ? reorder.handleProps(idx) : undefined}
-                dragState={dragEnabled ? reorderState(reorder.itemState(idx)) : undefined}
-              />
-            ))
-          )}
-        </span>
+        {chipsInList && rejectedText === null ? <OptionValues value={value} singleLine /> : (
+          <span className="tl-select__values" data-tl-axis={multiSelect ? 'horizontal' : undefined} {...reorder.containerProps}>
+            {rejectedText !== null && (!multiSelect || chipsInList) ? rejected : value.length === 0 ? (
+              rejected ?? <span className="tl-select__placeholder">{emptyOptionLabel}</span>
+            ) : !multiSelect ? (
+              // A single value is shown as it is. A chip sets one entry off from the next and
+              // carries the button removing just that one; with a single value there is nothing to
+              // set it off from, and removing it is what the clear button beside the arrow does. A
+              // value with a color role is a pill of that role, as it is in the list, its text in
+              // tl-pill__label; a value without one has its text in tl-field-value__text.
+              <span className="tl-select__value" {...optionTooltipProps(value[0])}>
+                <OptionLabel option={value[0]} labelClassName="tl-field-value__text" />
+              </span>
+            ) : <>{chips}{rejected}</>}
+          </span>
+        )}
         <span className="tl-select__controls">
           {showClearButton && (
             <ClearButton label={i18n['js.dropdownSelect.clear']} onClick={clearAll} />

@@ -108,4 +108,25 @@ public class MinimalService extends ConfiguredManagedClass&lt;MinimalService.Con
 	&lt;/services&gt;
 &lt;/application&gt;
 </code></pre>
+<h2>Checking an edited configuration</h2>
+<p>A configuration edited in the running application takes effect with the next start of the service. A service that refuses to start with certain configurations should therefore refuse them already when they are saved:</p>
+<ul>
+<li>What can be decided from the configuration alone is annotated as <code class="hljs inlineCode">@Constraint</code> at the configuration property. Constraints are also checked when the application starts, before any other service is available.</li>
+<li>What depends on the running application, e.g. whether a configured role or type exists, is checked by the descriptor class of the service. For this, it implements the interface <code class="hljs inlineCode">com.top_logic.util.autoconf.ServiceConfigurationCheck</code> and returns an internationalized message for each problem. If there are any, the configuration is not saved and the messages are displayed.</li>
+</ul>
+<pre><code class="language-java">public static class Module extends TypedRuntimeModule&lt;MinimalService&gt; implements ServiceConfigurationCheck {
+
+	...
+
+	@Override
+	public List&lt;ResKey&gt; getConfigurationProblems(ServiceConfiguration&lt;?&gt; config) {
+		// Example for a configuration option holding the name of a role.
+		String role = ((Config&lt;?&gt;) config).getRole();
+		if (PersistencyLayer.Module.INSTANCE.isActive() &amp;&amp; BoundedRole.getRoleByName(role) == null) {
+			return List.of(I18NConstants.ERROR_UNKNOWN_ROLE__NAME.fill(role));
+		}
+		return List.of();
+	}
+}</code></pre>
+<p>The check is also called when the service is stopped. A check that needs another service that is not running must be skipped. The service itself performs the same checks in <code class="hljs inlineCode">startUp()</code>, because a configuration file can also be changed outside the application.</p>
 <p></p>

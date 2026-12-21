@@ -62,7 +62,7 @@ The editor preselects the named secret for a new mandatory secret and shows its 
 
 ## Why secrets are not referenced by aliases
 
-An alias defined as `<entry name="%MY_KEY%" value="${env:my_key}"/>` and used as `api-key="%MY_KEY%"` would read the same variable as `<api-key name="my_key"/>` with the default environment store. It is an attribute value of a secret property and therefore rejected (see [above](#no-secret-in-the-configuration)), for good reason:
+An alias defined as `<entry name="%MY_KEY%" value="${env:my_key}"/>` and used as `api-key="%MY_KEY%"` would read the same variable as `<api-key name="my_key"/>` with the default store. It is an attribute value of a secret property and therefore rejected (see [above](#no-secret-in-the-configuration)), for good reason:
 
 - The alias is resolved once, when the configuration is loaded at startup. The secret would become part of the effective configuration, and a rotated key would need a restart.
 - When the secret property is changed in the Service Editor, its effective value is written: the resolved key would end up in the `autoconf` file, which is often part of a deployment or of the source tree.

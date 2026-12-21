@@ -100,4 +100,9 @@ public final class NamedOptions extends AbstractConfiguredInstance<NamedOptions.
 		return _impl.getOptionOrder();
 	}
 
+	@Override
+	public Comparator<?> getStatedOrder() {
+		return _impl.getStatedOrder();
+	}
+
 }

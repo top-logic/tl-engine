@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
@@ -47,6 +48,8 @@ abstract class CopyOperationImpl extends CopyOperation implements CopyFilter, Co
 
 	private Boolean _useSecurity;
 
+	private Function<? super TLObject, ? extends TLObject> _valueSource = Function.identity();
+
 	private boolean _skipTransactionDefaults;
 
 	/**
@@ -71,6 +74,20 @@ abstract class CopyOperationImpl extends CopyOperation implements CopyFilter, Co
 	public CopyOperation withSecurity(Boolean useSecurity) {
 		_useSecurity = useSecurity;
 		return this;
+	}
+
+	@Override
+	public CopyOperation setValueSource(Function<? super TLObject, ? extends TLObject> valueSource) {
+		_valueSource = valueSource == null ? Function.identity() : valueSource;
+		return this;
+	}
+
+	/**
+	 * The object the values of the given original are read from, see
+	 * {@link #setValueSource(Function)}.
+	 */
+	protected final TLObject valueSource(TLObject orig) {
+		return _valueSource.apply(orig);
 	}
 
 	@Override
@@ -114,7 +131,8 @@ abstract class CopyOperationImpl extends CopyOperation implements CopyFilter, Co
 
 	/**
 	 * Reads the value of the given part from the original, applying a read-access check when
-	 * {@link #useSecurity() security is enabled}.
+	 * {@link #useSecurity() security is enabled}. The value is read from the
+	 * {@link #valueSource(TLObject) object the values of the original come from}.
 	 *
 	 * <p>
 	 * This mirrors a TL-Script attribute read ({@code $orig.get(part)}): if the current user must
@@ -125,10 +143,11 @@ abstract class CopyOperationImpl extends CopyOperation implements CopyFilter, Co
 	 * </p>
 	 */
 	protected final Object readValue(TLObject orig, TLStructuredTypePart part) {
-		if (useSecurity() && !ModelAccessRights.getInstance().isReadAllowed(orig, part)) {
+		TLObject source = valueSource(orig);
+		if (useSecurity() && !ModelAccessRights.getInstance().isReadAllowed(source, part)) {
 			return TLModelUtil.getEmptyValue(part);
 		}
-		return orig.tValue(part);
+		return source.tValue(part);
 	}
 
 	@Override

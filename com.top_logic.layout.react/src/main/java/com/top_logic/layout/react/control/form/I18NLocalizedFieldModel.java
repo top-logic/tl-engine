@@ -37,6 +37,19 @@ import com.top_logic.util.TLContext;
  */
 public class I18NLocalizedFieldModel implements FieldModel, FieldModelListener {
 
+	/**
+	 * The {@link FieldModel#getRejectedInput() rejected input} of the underlying model: an input
+	 * entered in one language.
+	 *
+	 * @param locale
+	 *        The {@link #editLocale() locale} the input was entered for.
+	 * @param input
+	 *        What was entered.
+	 */
+	private record LocalizedInput(Locale locale, Object input) {
+		// Pure data.
+	}
+
 	private final FieldModel _delegate;
 
 	private final I18NValueEditor _valueEditor;
@@ -121,6 +134,31 @@ public class I18NLocalizedFieldModel implements FieldModel, FieldModelListener {
 	@Override
 	public boolean isDirty() {
 		return _delegate.isDirty();
+	}
+
+	@Override
+	public ResKey getInputError() {
+		return _delegate.getInputError();
+	}
+
+	/**
+	 * The input rejected in the {@link #editLocale() edit locale}. An input rejected in another
+	 * language, after which the user has changed the language, is none of this model.
+	 */
+	@Override
+	public Object getRejectedInput() {
+		return _delegate.getRejectedInput() instanceof LocalizedInput input && input.locale().equals(editLocale())
+			? input.input() : null;
+	}
+
+	@Override
+	public void rejectInput(ResKey error, Object input) {
+		_delegate.rejectInput(error, input == null ? null : new LocalizedInput(editLocale(), input));
+	}
+
+	@Override
+	public void discardRejectedInput() {
+		_delegate.discardRejectedInput();
 	}
 
 	@Override

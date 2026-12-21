@@ -18,6 +18,7 @@ import java.util.function.Supplier;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.button.CommandModel;
+import com.top_logic.layout.react.control.button.CommandTrigger;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.state.MenuState.EntryType;
 
@@ -159,6 +160,12 @@ public class ContextMenuOpener {
 	/** Told when the menu currently shown closes, see {@link #open(String, List, Runnable)}. */
 	private Runnable _closed;
 
+	/** Where the menu currently shown, or the one a command was just chosen from, is placed. */
+	private Place _place;
+
+	/** Whether a command chosen from the menu is being dispatched. */
+	private boolean _dispatching;
+
 	/** The head of the menu currently shown, or {@code null} for none. */
 	private Supplier<MenuEntry> _header;
 
@@ -218,6 +225,7 @@ public class ContextMenuOpener {
 			return false;
 		}
 		activate(contributions, header, menu, closed);
+		_place = new Place(null, x, y);
 		_renderer.show(x, y, menu.items(), this::handleSelect, this::handleClose);
 		return true;
 	}
@@ -259,8 +267,69 @@ public class ContextMenuOpener {
 			return false;
 		}
 		activate(contributions, header, menu, closed);
+		_place = new Place(anchorId, 0, 0);
 		_renderer.show(anchorId, menu.items(), this::handleSelect, this::handleClose);
 		return true;
+	}
+
+	/**
+	 * Opens a menu asking the user for one of the given alternatives, as the follow-up of a command.
+	 *
+	 * <p>
+	 * The menu hangs off the element the command was {@link CommandTrigger#currentId() triggered}
+	 * from. A command chosen from another menu opens it where that menu was.
+	 * </p>
+	 *
+	 * <p>
+	 * Either one of the alternatives is executed, or the dismissal is reported, never both: a caller
+	 * waiting for the answer learns of each outcome.
+	 * </p>
+	 *
+	 * @param choices
+	 *        The alternatives to choose from, in the order they are displayed.
+	 * @param fallbackAnchorId
+	 *        The ID of the client-side element the menu is placed at when the command has no trigger,
+	 *        {@code null} for the corner of the window.
+	 * @param dismissed
+	 *        Told once when the menu closes without a choice, also when another menu replaces it. May
+	 *        be {@code null}.
+	 * @return Whether a menu is shown; {@code false} if there is no visible alternative. The dismissal
+	 *         is not reported then.
+	 */
+	public boolean openChoice(List<? extends CommandModel> choices, String fallbackAnchorId, Runnable dismissed) {
+		List<Targeted> contributions = List.of(new Targeted(new ContextMenuContribution(target -> {
+			// The alternatives need no target.
+		}, choices), null));
+		Runnable closed = dismissed == null ? null : () -> {
+			if (!_dispatching) {
+				dismissed.run();
+			}
+		};
+		String triggerId = CommandTrigger.currentId();
+		if (triggerId != null) {
+			return open(triggerId, contributions, closed);
+		}
+		if (_dispatching && _place.anchorId() == null) {
+			return open(_place.x(), _place.y(), contributions, closed);
+		}
+		if (fallbackAnchorId != null) {
+			return open(fallbackAnchorId, contributions, closed);
+		}
+		return open(0, 0, contributions, closed);
+	}
+
+	/**
+	 * Where a menu is placed.
+	 *
+	 * @param anchorId
+	 *        The ID of the client-side element the menu hangs off, {@code null} for a menu at a point.
+	 * @param x
+	 *        The horizontal position of a menu at a point.
+	 * @param y
+	 *        The vertical position of a menu at a point.
+	 */
+	private record Place(String anchorId, int x, int y) {
+		// record
 	}
 
 	/**
@@ -470,13 +539,23 @@ public class ContextMenuOpener {
 		// Closing the menu is part of dispatching the selection, so it happens before the command
 		// runs. Otherwise a command that itself opens a menu (e.g. to choose among element types)
 		// would have that menu closed again right after opening it.
-		close();
-
 		if (cmd == null) {
 			// A selection from a menu that has been replaced in the meantime.
+			close();
 			return;
 		}
-		cmd.executeCommand(currentReactContext());
+		_dispatching = true;
+		try {
+			close();
+			if (_place != null && _place.anchorId() != null) {
+				// A menu the command opens hangs off the element this one did.
+				CommandTrigger.runTriggeredBy(_place.anchorId(), () -> cmd.executeCommand(currentReactContext()));
+			} else {
+				cmd.executeCommand(currentReactContext());
+			}
+		} finally {
+			_dispatching = false;
+		}
 	}
 
 	private boolean keepsMenuOpen(String itemId) {

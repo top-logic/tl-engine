@@ -24,6 +24,9 @@ public class ReactCodeEditorControl extends ReactFormFieldControl {
 	/** State key for the {@link CodeEditorLanguage#clientId() client language id}. */
 	public static final String LANGUAGE = "language";
 
+	/** State key for the number of {@link #setRows(int) lines the editor shows at least}. */
+	public static final String ROWS = "rows";
+
 	/**
 	 * Creates a new {@link ReactCodeEditorControl}.
 	 *
@@ -37,6 +40,16 @@ public class ReactCodeEditorControl extends ReactFormFieldControl {
 	public ReactCodeEditorControl(ReactContext context, FieldModel model, CodeEditorLanguage language) {
 		super(context, model, "TLCodeEditor");
 		putState(LANGUAGE, language.clientId());
+	}
+
+	/**
+	 * Sets the number of lines the editor shows at least, its height for a short text.
+	 *
+	 * @param rows
+	 *        The number of lines; {@code 0} or less for the default height of the editor.
+	 */
+	public void setRows(int rows) {
+		putState(ROWS, Integer.valueOf(Math.max(rows, 0)));
 	}
 
 	@Override

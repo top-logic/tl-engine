@@ -40,6 +40,7 @@ import com.top_logic.react.flow.svg.RenderContext;
 import com.top_logic.react.flow.svg.SvgConstants;
 import com.top_logic.react.flow.svg.SvgWriter;
 import com.top_logic.react.flow.svg.event.MouseButton;
+import com.top_logic.react.flow.svg.event.Registration;
 import com.top_logic.react.flow.svg.event.SVGClickEvent;
 import com.top_logic.react.flow.svg.event.SVGEvent;
 import com.top_logic.react.flow.svg.event.SVGKeyEvent;
@@ -617,12 +618,17 @@ public interface GanttLayoutOperations extends BoxOperations, DragController, SV
 	default void draw(SvgWriter out) {
 		GanttLayout self = (GanttLayout) this;
 
+		Registration wheelHandler = self.getWheelHandler();
+		if (wheelHandler != null) {
+			wheelHandler.cancel();
+		}
+
 		// Create a wrapping group linked to the GanttLayout model.
 		// This triggers linkModel() in the SVGBuilder, which assigns clientId
 		// and attaches __tlWidget for DOM-to-model lookup.
 		out.beginGroup();
 		out.attachModel(self);
-		out.attachOnWheel(this, self);
+		self.setWheelHandler(out.attachOnWheel(this, self));
 
 		double x0 = self.getX();
 		double y0 = self.getY();

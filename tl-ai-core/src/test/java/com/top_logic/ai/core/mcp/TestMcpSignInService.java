@@ -25,6 +25,9 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.basic.Logger.LogEntry;
+import com.top_logic.basic.credential.SecretPhase;
+import com.top_logic.basic.credential.SecretReference;
+import com.top_logic.basic.credential.SecretReferences;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -294,6 +297,21 @@ public class TestMcpSignInService extends BasicTestCase {
 
 		System.setProperty(KEY_SECRET, key);
 		assertEquals(tokens, _service.tokens(_anna, GITEA_TARGET));
+	}
+
+	/**
+	 * The key is one of the secrets the overview of the administration lists.
+	 */
+	public void testKeyInSecretOverview() {
+		List<SecretReference> references =
+			SecretReferences.of(McpSignInService.Module.INSTANCE, _service.getConfig());
+
+		assertEquals(1, references.size());
+		SecretReference key = references.get(0);
+		assertEquals(McpSignInService.Config.KEY_SECRET, key.getPath());
+		assertEquals(KEY_SECRET, key.getSecretName());
+		assertEquals(SecretPhase.STARTUP, key.getPhase());
+		assertEquals(SecretReference.Status.AVAILABLE, key.getStatus());
 	}
 
 	public void testRevokeRemovesSignInAndTokens() {

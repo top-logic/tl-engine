@@ -24,6 +24,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 UNKNOWN_COMPONENT__NAME;
 
+	/**
+	 * @en The drop cannot be recorded, because the dragged objects "{0}" cannot be referenced.
+	 */
+	public static ResKey1 ERROR_DRAGGED_OBJECTS_WITHOUT_NAME__OBJECTS;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

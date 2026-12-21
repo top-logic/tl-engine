@@ -64,9 +64,10 @@
   transition-timing-function: var(--tl-easing-entrance);
 }
 
-/* Offen eingefügt (die mobile Sidebar rendert die Schublade erst beim Öffnen): der Übergang beginnt außerhalb des
-   Randes, sonst stünde sie ohne Bewegung da. Das Schließen nimmt sie mit dem Scrim aus dem DOM, ohne Bewegung — die
-   Bewegung im Ganzen kommt mit dem UI-Durchgang nach Welle 5. Ohne @starting-style erscheint sie wie bisher. */
+/* Offen eingefügt (die mobile Sidebar rendert die Schublade erst beim Öffnen) oder aus display: none geholt (die
+   Schublade im Behälter): der Übergang beginnt außerhalb des Randes, sonst stünde sie ohne Bewegung da. Das
+   Schließen nimmt sie mit dem Scrim aus dem DOM, ohne Bewegung — die Bewegung im Ganzen kommt mit dem UI-Durchgang
+   nach Welle 5. Ohne @starting-style erscheint sie wie bisher. */
 @starting-style {
   .tl-drawer--start[data-tl-state~="open"] { transform: translateX(-100%); }
   .tl-drawer--start[data-tl-state~="open"]:dir(rtl) { transform: translateX(100%); }
@@ -87,6 +88,16 @@
 .tl-drawer--container {
   position: absolute;
   z-index: var(--tl-layer-raised);
+  transition-property: transform, display;
+  transition-behavior: allow-discrete;
+}
+
+/* Geschlossen hat die Schublade im Behälter keine Box: aus dem Rand geschoben, vergrößerte sie den rollbaren Bereich
+   jedes Ankers, der nicht beschneidet (overflow: hidden), und ein Fokus oder scrollIntoView rollte den Anker seitwärts.
+   display wechselt erst am Ende des Schließens (allow-discrete), das Öffnen beginnt außerhalb des Randes
+   (@starting-style oben). */
+.tl-drawer--container:not([data-tl-state~="open"]) {
+  display: none;
 }
 
 /* Der Scrim einer modalen Schublade im Behälter: er deckt nur den Behälter, wie die Schublade, und steht im DOM vor

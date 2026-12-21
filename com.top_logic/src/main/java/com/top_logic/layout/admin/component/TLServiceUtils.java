@@ -8,6 +8,7 @@ package com.top_logic.layout.admin.component;
 import java.io.File;
 import java.io.IOError;
 import java.io.IOException;
+import java.util.List;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.XMLProperties;
@@ -29,6 +30,7 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.util.autoconf.InAppServiceConfigBaseline;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
+import com.top_logic.util.autoconf.ServiceConfigurationCheck;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -188,6 +190,12 @@ public class TLServiceUtils {
 	 * Stores the given configuration of the service of the given module in the application.
 	 *
 	 * <p>
+	 * A configuration that would prevent the service from starting is refused before anything is
+	 * stored: its constraints are checked, and a module implementing
+	 * {@link ServiceConfigurationCheck} is asked for further problems.
+	 * </p>
+	 *
+	 * <p>
 	 * Only the changes of the given configuration compared to the configuration of the underlying
 	 * configuration layers are stored, see
 	 * {@link InAppServiceConfigStore#store(BasicRuntimeModule, ServiceConfiguration)}: settings
@@ -202,10 +210,12 @@ public class TLServiceUtils {
 	 * @param config
 	 *        The configuration to store, see {@link #getServiceConfiguration(BasicRuntimeModule)}.
 	 * @throws TopLogicException
-	 *         When the configuration violates its constraints, or cannot be stored.
+	 *         When the configuration violates its constraints, is refused by the service, or cannot
+	 *         be stored.
 	 */
 	public static void storeServiceConfiguration(BasicRuntimeModule<?> module, ServiceConfiguration<?> config) {
 		checkConstraints(config);
+		checkAcceptedByService(module, config);
 
 		synchronized (module) {
 			File file;
@@ -297,6 +307,17 @@ public class TLServiceUtils {
 
 	private static void recordBaseline(BasicRuntimeModule<?> module) {
 		module.recordConfigurationBaseline(() -> InAppServiceConfigBaseline.capture(module));
+	}
+
+	private static void checkAcceptedByService(BasicRuntimeModule<?> module, ServiceConfiguration<?> config) {
+		if (!(module instanceof ServiceConfigurationCheck check)) {
+			return;
+		}
+		List<ResKey> problems = check.getConfigurationProblems(config);
+		problems.stream().reduce(com.top_logic.basic.I18NConstants.JOIN__A_B::fill).ifPresent(reasons -> {
+			throw new TopLogicException(I18NConstants.ERROR_SERVICE_CONFIGURATION_REFUSED__SERVICE_REASONS
+				.fill(getServiceName(module), reasons));
+		});
 	}
 
 	/**

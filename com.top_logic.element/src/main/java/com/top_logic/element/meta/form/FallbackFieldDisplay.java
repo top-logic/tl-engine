@@ -14,6 +14,7 @@ import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.listener.EventType.Bubble;
 import com.top_logic.basic.util.Utils;
+import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.AttributeUpdateContainer;
 import com.top_logic.element.meta.AttributeUpdateContainer.Handle;
@@ -23,7 +24,9 @@ import com.top_logic.layout.form.ActivePropertyListener;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.ValueListener;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.util.Pointer;
 
@@ -35,7 +38,7 @@ import com.top_logic.model.util.Pointer;
  * While the field is {@link FormField#isActive() active}, it displays the explicit value as value
  * and the fallback value as {@link FormField#getPlaceholder() placeholder}. An inactive field does
  * not display a placeholder. Therefore, it displays the fallback value as value, if there is no
- * explicit value.
+ * explicit value, and the value is marked as {@link FormField#isValueInherited() inherited}.
  * </p>
  *
  * <p>
@@ -51,6 +54,11 @@ import com.top_logic.model.util.Pointer;
  * the fallback value is computed again. This includes a fallback attribute that is derived from
  * other attributes and has no field of its own. When the field of the storage attribute changes,
  * its value becomes the new explicit value.
+ * </p>
+ *
+ * <p>
+ * If the storage attribute cannot be empty, each stored object has an explicit value. The field
+ * does not display a fallback value then, see {@link #canInherit(EditContext)}.
  * </p>
  *
  * @see #install(EditContext, FormField, AttributeWithFallbackStorage.Config)
@@ -69,6 +77,11 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 	private final TLStructuredTypePart _storageAttr;
 
 	private final TLStructuredTypePart _fallbackAttr;
+
+	/**
+	 * Whether the fallback value applies to an object without explicit value.
+	 */
+	private final boolean _inherits;
 
 	private final String _cssExplicit;
 
@@ -96,7 +109,8 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 	private Object _explicit;
 
 	/**
-	 * The current fallback value, in the representation of the field.
+	 * The current fallback value, in the representation of the field. <code>null</code>, if the
+	 * attribute cannot inherit a value.
 	 */
 	private Object _fallback;
 
@@ -123,6 +137,7 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 		_overlay = editContext.getOverlay();
 		_storageAttr = _overlay.tType().getPart(config.getStorageAttribute());
 		_fallbackAttr = _overlay.tType().getPart(config.getFallbackAttribute());
+		_inherits = canHoldNoValue(_storageAttr);
 		_cssExplicit = config.getCssExplicit();
 		_cssFallback = config.getCssFallback();
 	}
@@ -145,6 +160,33 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 		display.init();
 		field.addValueListener(display);
 		field.addListener(FormField.ACTIVE_PROPERTY, display);
+	}
+
+	/**
+	 * The storage configuration of the edited attribute, if it has an
+	 * {@link AttributeWithFallbackStorage}, <code>null</code> otherwise.
+	 */
+	public static AttributeWithFallbackStorage.Config<?> getFallbackStorage(EditContext editContext) {
+		TLStorage storage = editContext.getAnnotation(TLStorage.class);
+		return storage != null && storage.getImplementation() instanceof AttributeWithFallbackStorage.Config<?> config
+			? config
+			: null;
+	}
+
+	/**
+	 * Whether the edited attribute has an {@link AttributeWithFallbackStorage} and an object can be
+	 * without explicit value, so that the fallback value applies to it.
+	 *
+	 * @see StorageWithFallback#canInherit()
+	 */
+	public static boolean canInherit(EditContext editContext) {
+		AttributeWithFallbackStorage.Config<?> config = getFallbackStorage(editContext);
+		TLStructuredType type = editContext.getType();
+		return config != null && type != null && canHoldNoValue(type.getPart(config.getStorageAttribute()));
+	}
+
+	private static boolean canHoldNoValue(TLStructuredTypePart storageAttr) {
+		return storageAttr.getStorageImplementation().canHoldNoValue(storageAttr);
 	}
 
 	/**
@@ -249,6 +291,11 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 	 * Computes the fallback value and observes the attributes the computation reads.
 	 */
 	private void updateFallback() {
+		if (!_inherits) {
+			refresh();
+			return;
+		}
+
 		AttributeUpdateContainer scope = _overlay.getScope();
 
 		Set<Pointer> dependencies = new LinkedHashSet<>();
@@ -274,8 +321,8 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 	}
 
 	/**
-	 * Sets value, default value, placeholder and CSS classes of the field according to the explicit
-	 * value, the fallback value and the active state of the field.
+	 * Sets value, default value, placeholder, inherited state and CSS classes of the field according
+	 * to the explicit value, the fallback value and the active state of the field.
 	 */
 	private void refresh() {
 		boolean active = _field.isActive();
@@ -283,6 +330,7 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 		_updating = true;
 		try {
 			_field.setPlaceholder(active ? _fallback : null);
+			_field.setValueInherited(!active && displaysFallback() && !Utils.isEmpty(_fallback));
 
 			Object defaultValue = active ? _originalExplicit : display(_originalExplicit);
 			if (!Utils.equals(_field.getDefaultValue(), defaultValue)) {
@@ -308,8 +356,15 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 		return Utils.isEmpty(explicit) ? _fallback : explicit;
 	}
 
+	/**
+	 * Whether the attribute has no explicit value, so that the fallback value applies.
+	 */
+	private boolean displaysFallback() {
+		return _inherits && Utils.isEmpty(_explicit);
+	}
+
 	private void updateCss() {
-		boolean displaysFallback = Utils.isEmpty(_explicit);
+		boolean displaysFallback = displaysFallback();
 		String remove = displaysFallback ? _cssExplicit : _cssFallback;
 		String add = displaysFallback ? _cssFallback : _cssExplicit;
 		if (remove != null) {

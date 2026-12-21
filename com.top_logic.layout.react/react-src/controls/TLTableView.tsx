@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
 import { ButtonDefaults } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowCells } from './tableRowFocus';
 import type { TLCellProps, TLDropZone, TLDropMarker, TLRunningDrag } from 'tl-react-bridge';
@@ -28,7 +28,14 @@ const TableKeyBindings: React.FC<{
   onExpand: (expanded: boolean) => void;
   onGrid: () => boolean;
   inEditor: () => boolean;
-}> = ({ isMulti, cursorIndex, onMove, onToggle, onSelectAll, onActivate, onExpand, onGrid, inEditor }) => {
+  /** Whether rows can be opened and closed (a tree, or grouped rows): the names of the left and right arrows. */
+  expandable: boolean;
+}> = ({ isMulti, cursorIndex, onMove, onToggle, onSelectAll, onActivate, onExpand, onGrid, inEditor, expandable }) => {
+  // The names of the keys in the overview of the keyboard shortcuts; a key that does nothing of its
+  // own in this table (Shift and Ctrl in a single selection) is not listed.
+  const i18n = useI18N(TABLE_KEY_I18N);
+  const name = (key: keyof typeof TABLE_KEY_I18N, when = true) => () => (when ? i18n[key] : null);
+  const multi = (key: keyof typeof TABLE_KEY_I18N) => name(key, isMulti);
   // An editor in a cell - a text input, a dropdown, a checkbox, an editable text - keeps every key
   // it answers itself: the grid declines them, so the arrows move the caret or the option and Space
   // and Enter reach the editor.
@@ -43,41 +50,105 @@ const TableKeyBindings: React.FC<{
   // nothing to open or close, the arrows scroll the body sideways (the focus is on the grid, not on
   // the scrolling body). Only while the grid itself has the focus: a dropdown, a checkbox, a chip or
   // a button in the table keeps its arrows.
-  useKeyboardBinding('ArrowRight', () => { if (!onGrid()) { return false; } onExpand(true); return true; });
-  useKeyboardBinding('ArrowLeft', () => { if (!onGrid()) { return false; } onExpand(false); return true; });
-  useKeyboardBinding('ArrowUp', () => move(DIR_UP, false, false));
-  useKeyboardBinding('ArrowDown', () => move(DIR_DOWN, false, false));
-  useKeyboardBinding('Home', () => move('home', false, false));
-  useKeyboardBinding('End', () => move('end', false, false));
-  useKeyboardBinding('PageUp', () => move('pageUp', false, false));
-  useKeyboardBinding('PageDown', () => move('pageDown', false, false));
+  useKeyboardBinding('ArrowRight', () => { if (!onGrid()) { return false; } onExpand(true); return true; },
+    name(KEY_EXPAND, expandable));
+  useKeyboardBinding('ArrowLeft', () => { if (!onGrid()) { return false; } onExpand(false); return true; },
+    name(KEY_COLLAPSE, expandable));
+  useKeyboardBinding('ArrowUp', () => move(DIR_UP, false, false), name(KEY_ROW_UP));
+  useKeyboardBinding('ArrowDown', () => move(DIR_DOWN, false, false), name(KEY_ROW_DOWN));
+  useKeyboardBinding('Home', () => move('home', false, false), name(KEY_ROW_FIRST));
+  useKeyboardBinding('End', () => move('end', false, false), name(KEY_ROW_LAST));
+  useKeyboardBinding('PageUp', () => move('pageUp', false, false), name(KEY_PAGE_UP));
+  useKeyboardBinding('PageDown', () => move('pageDown', false, false), name(KEY_PAGE_DOWN));
   // Shift extends the range (multi only); in single selection it behaves like a plain move.
-  useKeyboardBinding('Shift+ArrowUp', () => move(DIR_UP, isMulti, false));
-  useKeyboardBinding('Shift+ArrowDown', () => move(DIR_DOWN, isMulti, false));
-  useKeyboardBinding('Shift+Home', () => move('home', isMulti, false));
-  useKeyboardBinding('Shift+End', () => move('end', isMulti, false));
-  useKeyboardBinding('Shift+PageUp', () => move('pageUp', isMulti, false));
-  useKeyboardBinding('Shift+PageDown', () => move('pageDown', isMulti, false));
+  useKeyboardBinding('Shift+ArrowUp', () => move(DIR_UP, isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+ArrowDown', () => move(DIR_DOWN, isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+Home', () => move('home', isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+End', () => move('end', isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+PageUp', () => move('pageUp', isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+PageDown', () => move('pageDown', isMulti, false), multi(KEY_EXTEND));
   // Ctrl moves the focus cursor without changing the selection (multi only).
-  useKeyboardBinding('Ctrl+ArrowUp', () => move(DIR_UP, false, isMulti));
-  useKeyboardBinding('Ctrl+ArrowDown', () => move(DIR_DOWN, false, isMulti));
+  useKeyboardBinding('Ctrl+ArrowUp', () => move(DIR_UP, false, isMulti), multi(KEY_CURSOR));
+  useKeyboardBinding('Ctrl+ArrowDown', () => move(DIR_DOWN, false, isMulti), multi(KEY_CURSOR));
   // Space toggles the cursor row - on the grid only: on a button or a checkbox in the table it is
   // that control's. Ctrl+A selects all (multi only).
-  useKeyboardBinding('Space', () => { if (cursorIndex < 0 || !onGrid()) { return false; } onToggle(); return true; });
-  useKeyboardBinding('Ctrl+A', () => { if (!isMulti || inEditor()) { return false; } onSelectAll(); return true; });
+  useKeyboardBinding('Space', () => { if (cursorIndex < 0 || !onGrid()) { return false; } onToggle(); return true; },
+    name(KEY_TOGGLE, cursorIndex >= 0));
+  useKeyboardBinding('Ctrl+A', () => { if (!isMulti || inEditor()) { return false; } onSelectAll(); return true; },
+    multi(KEY_SELECT_ALL));
   // Enter opens the cursor row; it declines when there is nothing to open, so the gesture falls
   // through to an enclosing scope (a dialog's default button).
-  useKeyboardBinding('Enter', () => !inEditor() && onActivate());
+  useKeyboardBinding('Enter', () => !inEditor() && onActivate(), name(KEY_OPEN, cursorIndex >= 0));
   return null;
 };
 
+/** Key of the name of the right arrow in a table whose rows open, also the label of the button opening a row. */
+const KEY_EXPAND = 'js.treeView.expand';
+
+/** Key of the name of the left arrow in a table whose rows close, also the label of the button closing a row. */
+const KEY_COLLAPSE = 'js.treeView.collapse';
+
+/** Key of the name of Ctrl+A in a table, also the label of the checkbox selecting all rows. */
+const KEY_SELECT_ALL = 'js.table.selectAll';
+
+/** Key of the name of the key moving to the previous row in the overview of the keyboard shortcuts. */
+const KEY_ROW_UP = 'js.table.key.up';
+
+/** Key of the name of the key moving to the next row in the overview of the keyboard shortcuts. */
+const KEY_ROW_DOWN = 'js.table.key.down';
+
+/** Key of the name of the key moving to the first row in the overview of the keyboard shortcuts. */
+const KEY_ROW_FIRST = 'js.table.key.first';
+
+/** Key of the name of the key moving to the last row in the overview of the keyboard shortcuts. */
+const KEY_ROW_LAST = 'js.table.key.last';
+
+/** Key of the name of the key moving one page up in the overview of the keyboard shortcuts. */
+const KEY_PAGE_UP = 'js.table.key.pageUp';
+
+/** Key of the name of the key moving one page down in the overview of the keyboard shortcuts. */
+const KEY_PAGE_DOWN = 'js.table.key.pageDown';
+
+/** Key of the name of the keys extending the selection in the overview of the keyboard shortcuts. */
+const KEY_EXTEND = 'js.table.key.extend';
+
+/** Key of the name of the keys moving the cursor without selecting in the overview of the keyboard shortcuts. */
+const KEY_CURSOR = 'js.table.key.cursor';
+
+/** Key of the name of the key selecting or deselecting the cursor row in the overview of the keyboard shortcuts. */
+const KEY_TOGGLE = 'js.table.key.toggle';
+
+/** Key of the name of the key opening the cursor row in the overview of the keyboard shortcuts. */
+const KEY_OPEN = 'js.table.key.open';
+
+/** The names of the keys of a table ({@link TableKeyBindings}) in the overview of the keyboard shortcuts. */
+const TABLE_KEY_I18N = {
+  [KEY_EXPAND]: 'Expand',
+  [KEY_COLLAPSE]: 'Collapse',
+  [KEY_SELECT_ALL]: 'Select all rows',
+  [KEY_ROW_UP]: 'Previous row',
+  [KEY_ROW_DOWN]: 'Next row',
+  [KEY_ROW_FIRST]: 'First row',
+  [KEY_ROW_LAST]: 'Last row',
+  [KEY_PAGE_UP]: 'One page up',
+  [KEY_PAGE_DOWN]: 'One page down',
+  [KEY_EXTEND]: 'Extend the selection',
+  [KEY_CURSOR]: 'Move without selecting',
+  [KEY_TOGGLE]: 'Select or deselect the row',
+  [KEY_OPEN]: 'Open the row',
+};
+
+/** Key of the name of the table in the overview of the keyboard shortcuts. */
+const KEY_TABLE_LABEL = 'js.table.label';
+
 const I18N_KEYS = {
-  'js.table.selectAll': 'Select all rows',
+  [KEY_TABLE_LABEL]: 'Table',
+  [KEY_SELECT_ALL]: 'Select all rows',
   'js.table.selectRow': 'Select this row',
   'js.table.empty': 'No entries',
   'js.table.rows': 'Rows of the table',
-  'js.treeView.expand': 'Expand',
-  'js.treeView.collapse': 'Collapse',
+  [KEY_EXPAND]: 'Expand',
+  [KEY_COLLAPSE]: 'Collapse',
   'js.table.freezeUpTo': 'Freeze up to here',
   'js.table.columnMovedLocked': '{0}, frozen, position {1} of {2}',
   'js.table.columnMovedMovable': '{0}, movable, position {1} of {2}',
@@ -103,6 +174,8 @@ const I18N_KEYS = {
   'js.table.deleteFilter': 'Delete this filter',
   'js.table.morePresets': '+ {0} more',
   'js.table.cancelSave': 'Do not save',
+  'js.table.transferValue': 'Transfer the value to the selected rows ({0})',
+  'js.table.transferNoTargets': 'Select the rows to transfer the value to',
 };
 
 /**
@@ -286,6 +359,11 @@ interface RowState {
   groupCount?: number;
   /** Whether the row may be dragged; present while the table's rows are draggable at all. */
   draggable?: boolean;
+  /**
+   * The columns whose cells of the row transfer their value to the selected rows; present only
+   * while the table transfers values. Such a cell carries the transfer button behind its content.
+   */
+  transferCells?: string[];
 }
 
 /** The selection of a table that has no row selected, shared so that it keeps its identity. */
@@ -318,6 +396,111 @@ const ARG_CTRL_KEY = 'ctrlKey';
 /** Argument of a {@link CMD_SELECT} telling whether the selection is extended up to the row. */
 const ARG_SHIFT_KEY = 'shiftKey';
 
+/**
+ * Command of the header checkbox and of Ctrl+A (TableViewControl.CMD_SELECT_ALL), selecting or
+ * deselecting as {@link ARG_SELECTED} says.
+ */
+const CMD_SELECT_ALL = 'selectAll';
+
+/**
+ * Command selecting the subtree of a row, or deselecting the row and every row below it
+ * (TableViewControl.CMD_SELECT_SUBTREE), naming the row by {@link ARG_ROW_ID}.
+ */
+const CMD_SELECT_SUBTREE = 'selectSubtree';
+
+/** Argument of {@link CMD_SELECT_ALL} and {@link CMD_SELECT_SUBTREE}: select (`true`) or deselect. */
+const ARG_SELECTED = 'selected';
+
+/**
+ * State key (TableViewControl.SUBTREE_SELECTION) of how completely the subtrees of the rows sent are
+ * selected, in a table selecting several rows of a tree: an entry per row, naming it by
+ * {@link SUBTREE_INDEX}. Absent in every other table.
+ */
+const STATE_SUBTREE_SELECTION = 'subtreeSelection';
+
+/** Key of an entry of {@link STATE_SUBTREE_SELECTION}: the index of its row. */
+const SUBTREE_INDEX = 'index';
+
+/**
+ * Key of an entry of {@link STATE_SUBTREE_SELECTION}: how completely the rows of the subtree below
+ * the row are selected, which decides what its checkbox shows (see checkboxDrawing) and what a click
+ * on it sends (see checkboxCommand).
+ */
+const SUBTREE_DESCENDANTS = 'descendants';
+
+/** Value of a selection state ({@link SUBTREE_DESCENDANTS}, selectAllState): nothing selected. */
+const SELECTION_NONE = 'none';
+
+/** Value of a selection state: some, but not all selected. */
+const SELECTION_SOME = 'some';
+
+/** Value of a selection state: all selected. */
+const SELECTION_ALL = 'all';
+
+/** An entry of {@link STATE_SUBTREE_SELECTION}. */
+type SubtreeState = Record<string, unknown>;
+
+/** The subtree states of a table without them, shared so that it keeps its identity. */
+const NO_SUBTREES: SubtreeState[] = [];
+
+/** What the checkbox of a row shows: the props of the part `Checkbox` drawing it. */
+export interface CheckboxDrawing {
+  checked: boolean;
+  indeterminate: boolean;
+  outlined: boolean;
+}
+
+/**
+ * What the checkbox of a row shows.
+ *
+ * In a table selecting subtrees the box shows two facts. Its mark tells about the row: a tick where
+ * the row is selected, a dash where it is not but some row below it is. Its fill tells about the
+ * rows below it: the box is filled where all of them are selected, else outlined. A row with no
+ * rows below it counts all of them as selected exactly while it is selected itself, so its box is
+ * an ordinary filled or empty one. Everywhere else the box shows whether the row is selected.
+ *
+ * @param selected Whether the row is selected itself.
+ * @param subtree The entry of {@link STATE_SUBTREE_SELECTION} of the row, absent outside a table
+ *   selecting subtrees.
+ */
+export function checkboxDrawing(selected: boolean, subtree: SubtreeState | undefined): CheckboxDrawing {
+  if (subtree === undefined) {
+    return { checked: selected, indeterminate: false, outlined: false };
+  }
+  const descendants = subtree[SUBTREE_DESCENDANTS];
+  const below = descendants === SELECTION_SOME || descendants === SELECTION_ALL;
+  return {
+    checked: selected,
+    indeterminate: !selected && below,
+    outlined: (selected || below) && descendants !== SELECTION_ALL,
+  };
+}
+
+/**
+ * The command a click on the checkbox of a row sends, and its arguments besides the row.
+ *
+ * In a table selecting subtrees the click cycles through selecting the row, its subtree,
+ * deselecting the row and its subtree: with some of the rows below it selected, it toggles the row;
+ * with none, it selects the row - or its subtree where the row is selected already; with all, it
+ * deselects the row - or its subtree where the row is not selected. Everywhere else it toggles the
+ * row.
+ *
+ * @param selected Whether the row is selected itself.
+ * @param subtree The entry of {@link STATE_SUBTREE_SELECTION} of the row, absent outside a table
+ *   selecting subtrees.
+ */
+export function checkboxCommand(selected: boolean, subtree: SubtreeState | undefined):
+    { command: string; args: Record<string, unknown> } {
+  const descendants = subtree?.[SUBTREE_DESCENDANTS];
+  if (descendants === SELECTION_NONE && selected) {
+    return { command: CMD_SELECT_SUBTREE, args: { [ARG_SELECTED]: true } };
+  }
+  if (descendants === SELECTION_ALL && !selected) {
+    return { command: CMD_SELECT_SUBTREE, args: { [ARG_SELECTED]: false } };
+  }
+  return { command: CMD_SELECT, args: { [ARG_CTRL_KEY]: true, [ARG_SHIFT_KEY]: false } };
+}
+
 /** Command grouping the rows (TableViewControl.CMD_GROUP) by the columns {@link ARG_COLUMNS} names. */
 const CMD_GROUP = 'group';
 
@@ -332,6 +515,11 @@ const STATE_GROUPING = 'grouping';
 
 /** The grouping of a table whose rows are not grouped, shared so that it keeps its identity. */
 const NO_GROUPING: string[] = [];
+
+/** The columns the rows are grouped by, outermost group level first. */
+function groupingOf(state: Record<string, unknown>): string[] {
+  return (state[STATE_GROUPING] as string[] | undefined) ?? NO_GROUPING;
+}
 
 /**
  * State key (TableViewControl.SELECT_ON_EDITOR_FOCUS) telling whether the focus of a control in a
@@ -373,6 +561,18 @@ const CMD_COMMIT_ROW = 'commitRow';
 
 /** Command (TableViewControl.CMD_DISCARD_ROW) discarding the changes of the row of the editor Escape was pressed in. */
 const CMD_DISCARD_ROW = 'discardRow';
+
+/**
+ * Command (TableViewControl.CMD_TRANSFER_VALUE) transferring the value of a cell, named by
+ * {@link ARG_ROW_ID} and {@link ARG_COLUMN}, to the selected rows.
+ */
+const CMD_TRANSFER_VALUE = 'transferValue';
+
+/**
+ * State key (TableViewControl.TRANSFER_TARGETS) of how many selected rows the filter lets pass;
+ * present only while the table transfers values.
+ */
+const TRANSFER_TARGETS = 'transferTargets';
 
 /** State word (drag.css) of each marker drawn at a row. */
 const ROW_MARKER_STATE: Record<Exclude<TLDropMarker, 'control'>, string> = {
@@ -525,7 +725,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
    * select-all acts on - the rows the filter lets pass, collapsed group members included - are
    * selected: `none`, `some` or `all`.
    */
-  const selectAllState = (state.selectAllState as string) ?? 'none';
+  const selectAllState = (state.selectAllState as string) ?? SELECTION_NONE;
   const cursorIndex = (state.cursorIndex as number) ?? -1;
   /** The id of the row at the cursor, empty when no row has keyboard focus. */
   const cursorId = (state.cursorId as string) ?? '';
@@ -536,10 +736,44 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const selectedRows = (state.selectedRows as number[] | undefined) ?? NO_ROWS;
   const selectedIndexes = React.useMemo(() => new Set(selectedRows), [selectedRows]);
   const isSelected = (row: RowState) => selectedIndexes.has(row.index);
+  /**
+   * How completely the subtrees of the rows sent are selected, by row index; empty unless the table
+   * selects several rows of a tree.
+   */
+  const subtreeStates = (state[STATE_SUBTREE_SELECTION] as SubtreeState[] | undefined) ?? NO_SUBTREES;
+  const subtreeByIndex = React.useMemo(
+    () => new Map(subtreeStates.map(entry => [entry[SUBTREE_INDEX] as number, entry])),
+    [subtreeStates]);
+
+  // The button behind the content of a cell transferring its value to the selected rows other than
+  // the row of the cell; a cell that does not transfer its value keeps no room for it.
+  const transferButton = (row: RowState, column: string) => {
+    if (!row.transferCells?.includes(column)) {
+      return null;
+    }
+    const targets = transferTargets - (isSelected(row) ? 1 : 0);
+    return (
+      <span className="tl-table__transfer">
+        <Button
+          label={targets > 0
+            ? i18n['js.table.transferValue'].replace('{0}', () => String(targets))
+            : i18n['js.table.transferNoTargets']}
+          image={ICON_TRANSFER}
+          display="icon-only"
+          appearance="ghost"
+          small
+          disabled={targets <= 0}
+          onClick={() => sendCommand(CMD_TRANSFER_VALUE, { [ARG_ROW_ID]: row.id, [ARG_COLUMN]: column })}
+        />
+      </span>
+    );
+  };
   const frozenColumnCount = shownCount(allColumns, columns, (state.frozenColumnCount as number) ?? 0);
   const treeMode = (state.treeMode as boolean) ?? false;
   /** The columns the rows are grouped by, outermost group level first, empty when they are not grouped. */
-  const grouping = (state[STATE_GROUPING] as string[] | undefined) ?? NO_GROUPING;
+  const grouping = groupingOf(state);
+  // What the commands of the user lead to; the rows and the headings follow the grouping the server has applied.
+  const { value: chosenGrouping, edit: editGrouping } = usePendingValue(groupingOf);
   const columnSelect = (state.columnSelect as boolean) ?? false;
   /** Whether the table keeps its state (columns, order, widths, sorting): the arrangement can then be reset. */
   const canReset = (state.viewOptions as boolean) ?? false;
@@ -563,6 +797,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const rowCountSelected = (state.rowCountSelected as string) ?? '';
   const selectOnEditorFocus = (state[SELECT_ON_EDITOR_FOCUS] as boolean) ?? false;
   const rowEditKeys = (state[ROW_EDIT_KEYS] as boolean) ?? false;
+  const transferTargets = (state[TRANSFER_TARGETS] as number | undefined) ?? 0;
 
   const sortedColumnCount = React.useMemo(
     () => columns.filter((c) => c.sortPriority && c.sortPriority > 0).length,
@@ -1328,7 +1563,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       gridRef.current?.focus({ preventScroll: true });
       // A plain selecting click enters the clicked cell for editing: once the row re-renders
       // editable, the focus effect moves the caret into that column's input.
-      if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      if (!isCommandKeyHeld(event) && !event.shiftKey) {
         const col = (event.target as Element)?.closest?.('[data-col]')?.getAttribute('data-col');
         pendingFocusRef.current = { index: row.index, col: col ?? undefined };
       }
@@ -1341,12 +1576,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     // nothing with the click, which then selects the row as a click on its text would.
     // Where the focus of a control selects its row (see handleRowFocus), that focus has already
     // decided what a click on the control selects, also with a modifier key held.
-    if (isOperableTarget(event.target) && (selectOnEditorFocus || (!event.ctrlKey && !event.metaKey && !event.shiftKey))) {
+    if (isOperableTarget(event.target) && (selectOnEditorFocus || (!isCommandKeyHeld(event) && !event.shiftKey))) {
       return;
     }
     sendCommand('select', {
       [ARG_ROW_ID]: row.id,
-      ctrlKey: event.ctrlKey || event.metaKey,
+      ctrlKey: isCommandKeyHeld(event),
       shiftKey: event.shiftKey,
     });
   }, [sendCommand, selectOnEditorFocus]);
@@ -1394,7 +1629,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   }, [sendCommand, cursorId, isMulti]);
 
   const handleSelectAllRows = React.useCallback(() => {
-    sendCommand('selectAll', { selected: true });
+    sendCommand(CMD_SELECT_ALL, { [ARG_SELECTED]: true });
   }, [sendCommand]);
 
   // Enter opens the row carrying the keyboard cursor. Declined (false) when no row does, or when
@@ -1574,11 +1809,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     // The box is no stop of its own (tabindex -1): the keyboard stays with the grid, whose cursor
     // follows the selection.
     gridRef.current?.focus({ preventScroll: true });
-    sendCommand('select', { [ARG_ROW_ID]: row.id, ctrlKey: true, shiftKey: false });
-  }, [sendCommand]);
+    const { command, args } = checkboxCommand(selectedIndexes.has(row.index), subtreeByIndex.get(row.index));
+    sendCommand(command, { [ARG_ROW_ID]: row.id, ...args });
+  }, [sendCommand, selectedIndexes, subtreeByIndex]);
 
   const handleSelectAll = React.useCallback(() => {
-    sendCommand('selectAll', { selected: selectAllState !== 'all' });
+    sendCommand(CMD_SELECT_ALL, { [ARG_SELECTED]: selectAllState !== SELECTION_ALL });
   }, [sendCommand, selectAllState]);
 
   // -- Expand handler --
@@ -1663,20 +1899,20 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     }
     // Grouping by a further column adds it as the innermost group level; removing the grouping by a column removes
     // its level alone, the other levels stay.
-    if (column?.groupable && !grouping.includes(column.name)) {
+    if (column?.groupable && !chosenGrouping.includes(column.name)) {
       entries.push({
-        key: 'groupBy', label: i18n[grouping.length > 0 ? 'js.table.groupByAlso' : 'js.table.groupBy'],
-        onSelect: () => handleGroup([...grouping, column.name]),
+        key: 'groupBy', label: i18n[chosenGrouping.length > 0 ? 'js.table.groupByAlso' : 'js.table.groupBy'],
+        onSelect: () => handleGroup((columns) => [...columns.filter((name) => name !== column.name), column.name]),
       });
     }
-    if (column && grouping.includes(column.name)) {
+    if (column && chosenGrouping.includes(column.name)) {
       entries.push({
         key: 'ungroupColumn', label: i18n['js.table.ungroupColumn'],
-        onSelect: () => handleGroup(grouping.filter((name) => name !== column.name)),
+        onSelect: () => handleGroup((columns) => columns.filter((name) => name !== column.name)),
       });
     }
-    if (grouping.length > 0) {
-      entries.push({ key: 'ungroup', label: i18n['js.table.ungroup'], onSelect: () => handleGroup(NO_GROUPING) });
+    if (chosenGrouping.length > 0) {
+      entries.push({ key: 'ungroup', label: i18n['js.table.ungroup'], onSelect: () => handleGroup(() => NO_GROUPING) });
     }
     return entries;
   };
@@ -1692,11 +1928,11 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     setContextMenu(null);
   }, [sendCommand]);
 
-  /** Groups the rows by the given columns, outermost group level first, or shows them ungrouped. */
-  const handleGroup = React.useCallback((columns: string[]) => {
-    sendCommand(CMD_GROUP, { [ARG_COLUMNS]: columns });
+  /** Changes the columns the rows are grouped by, outermost group level first; none shows them ungrouped. */
+  const handleGroup = React.useCallback((change: (columns: string[]) => string[]) => {
+    editGrouping(CMD_GROUP, change, (columns) => ({ [ARG_COLUMNS]: columns }));
     setContextMenu(null);
-  }, [sendCommand]);
+  }, [editGrouping]);
 
   // -- Frozen column splitter: drag the boundary of the frozen area onto another column border. --
   const handleFrozenSplitStart = React.useCallback((event: React.PointerEvent) => {
@@ -1971,8 +2207,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     return () => observer.disconnect();
   }, []);
 
-  const allSelected = selectAllState === 'all';
-  const someSelected = selectAllState === 'some';
+  const allSelected = selectAllState === SELECTION_ALL;
+  const someSelected = selectAllState === SELECTION_SOME;
 
   // The cursor row as the grid's active descendant: only while it is rendered - the body renders
   // exactly the rows the server sent - and within the visible part of the body; otherwise the grid
@@ -2130,7 +2366,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     draggedRow && (row.id === draggedRow.id || (draggedRow.selection && isSelected(row))) ? 'dragging' : undefined;
 
   return (
-    <KeyboardScopeProvider active={isTableFocused}>
+    <KeyboardScopeProvider active={isTableFocused} label={i18n[KEY_TABLE_LABEL]}>
     <TableKeyBindings
       isMulti={isMulti}
       cursorIndex={cursorIndex}
@@ -2141,6 +2377,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       onExpand={handleExpandCursor}
       onGrid={isGridFocused}
       inEditor={isEditorFocused}
+      expandable={treeMode || grouping.length > 0}
     />
     <div ref={rootRef} id={controlId}
       className={rootClassName(state, 'tl-table', fillClass)}
@@ -2263,7 +2500,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
             >
               <Checkbox
                 small
-                aria-label={i18n['js.table.selectAll']}
+                aria-label={i18n[KEY_SELECT_ALL]}
                 checked={allSelected}
                 indeterminate={someSelected}
                 onChange={handleSelectAll}
@@ -2485,7 +2722,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                 // double-click); plain click-and-drag still selects cell text, and
                 // interactive cell elements keep their own mouse handling (e.g.
                 // double-click word selection in a text input).
-                if ((e.shiftKey || e.ctrlKey || e.metaKey || e.detail > 1) && !isInteractiveTarget(e.target)) {
+                if ((e.shiftKey || isCommandKeyHeld(e) || e.detail > 1) && !isInteractiveTarget(e.target)) {
                   e.preventDefault();
                 }
               }}
@@ -2506,7 +2743,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                     <Checkbox
                       small
                       aria-label={i18n['js.table.selectRow']}
-                      checked={isSelected(row)}
+                      {...checkboxDrawing(isSelected(row), subtreeByIndex.get(row.index))}
                       onChange={() => handleCheckboxClick(row)}
                       tabIndex={-1}
                     />
@@ -2530,7 +2767,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                 // sits on the value, so the toggle and the group size stay out of it.
                 const cellTooltip = row.tooltips?.[col.name];
                 const cellTooltipProps = cellTooltip ? tooltipProps(cellTooltip) : TOOLTIP_WHEN_CLIPPED;
-                const toggleLabel = row.expanded ? i18n['js.treeView.collapse'] : i18n['js.treeView.expand'];
+                const toggleLabel = row.expanded ? i18n[KEY_COLLAPSE] : i18n[KEY_EXPAND];
                 return (
                   <div
                     key={col.name}
@@ -2574,12 +2811,16 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                         <span className="tl-table__value" {...cellTooltipProps}>
                           {!!row.cells[col.name] && <TLChild control={row.cells[col.name]} />}
                         </span>
+                        {transferButton(row, col.name)}
                         {row.groupCount != null && (
                           <span className="tl-table__count tl-type-label">({row.groupCount})</span>
                         )}
                       </div>
                     ) : (
-                      !!row.cells[col.name] && <TLChild control={row.cells[col.name]} />
+                      <>
+                        {!!row.cells[col.name] && <TLChild control={row.cells[col.name]} />}
+                        {transferButton(row, col.name)}
+                      </>
                     )}
                   </div>
                 );

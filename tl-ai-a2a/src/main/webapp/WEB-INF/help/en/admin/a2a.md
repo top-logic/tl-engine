@@ -1,12 +1,12 @@
 ---
-description: The section A2A of the administration - the agent-to-agent conversations of the application in both directions, with their tasks, messages and tool calls.
+description: The view A2A in the section AI of the administration - the agent-to-agent conversations of the application in both directions, with their tasks, messages and tool calls.
 order: 70
 ---
 
 # A2A
 
-The section *A2A* of the [administration](doc:admin) shows the conversations the agents of this
-application have with agents of other applications over the A2A protocol - those other
+The view *A2A* in the section *AI* of the [administration](doc:admin) shows the conversations the
+agents of this application have with agents of other applications over the A2A protocol - those other
 applications started with us, and those our agents started with them. It is read-only: you watch
 the agents talk, you do not join in. Eavesdropping has rarely been this well organized.
 

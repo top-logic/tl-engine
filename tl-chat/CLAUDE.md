@@ -16,29 +16,31 @@ The browser component reaches the server only through the chat controls of its w
    - **`startSignIn`** (`CMD_START_SIGN_IN`): `requestId`, for a sign-in with OAuth (card `method` `oauth`) that a run of the account waits for (`AccountRuns.startSignIn`). Starts the login at the authorization server of the waiting request's server (`McpServerRegistry.startOAuthSignIn`) and answers a `SignInStartReply`: `status` `ok` with the `url` of the page of the service, `error` with a `reason` when the authorization server cannot be reached, or `ignored`. The card opens a blank window inside the click, then points it at the `url` (popup blockers allow only a window opened inside the click); the `url` goes into that window only, never into the page, and only an `http`/`https` address is opened. A browser that refuses the window gets the request to allow pop-ups, and no login is started. The browser returns to `/mcp-sign-in/callback` (`McpSignInServlet` in tl-ai-core), which stores the sign-in and ends the request with the response `signed_in` (as `CANCELLED` when the person refused at the service). Technical and browser-only like `signIn`: the `url` holds the state of the login. `TestChatSignIn` pins it.
    - **`cancel`** (`CMD_CANCEL`): `sessionId`; answered `cancelled`. Found among the account's runs (#465, below).
    - **`setApprovalMode`** (`CMD_SET_APPROVAL_MODE`): `mode`, `sessionId` (absent for a conversation that has no chat yet); answered `status` `ok`, `forbidden` for a chat the account may read but not change, `notFound` for a chat it may not read, `error` for an unknown mode. The browser puts the switch back on anything else.
-   - **`rate`** (`CMD_RATE`): `sessionId`, `turnIndex`, `rating` (`up`, `down`, empty to withdraw), `note`; stored in the rated chat's metadata without switching the conversation to it; answered `status` `ok` / `notFound`. The browser takes an optimistic rating back on anything else.
+   - **`rate`** (`CMD_RATE`): `sessionId`, `turnIndex`, `rating` (`up`, `down`, empty to withdraw), `note`; stored on the recorded `Turn` of that index in the rated chat (`ChatHistoryService.rate`) without switching the conversation to it; answered `status` `ok` / `notFound`, and `error` for a turn that is not recorded yet. The browser takes an optimistic rating back on anything else.
    - **`messageSubagent`** (`CMD_MESSAGE_SUBAGENT`): `subagentId`, `sessionId`, `parentToolCallId`, `text`; answered `status` `sent` / `ended` / `unknown` / `empty` (`AccountRuns.SubagentMessageStatus`) and `messageId`, which the card shows as sent until the read receipt names it. **`cancelSubagent`** (`CMD_CANCEL_SUBAGENT`): the same without the text, answered `cancelled`.
    - **`improvePrompt`** (`CMD_IMPROVE_PROMPT`): `draft`, `requestId`. An improvement is a call to a model and takes seconds, so the command must not hold the window's command channel: `PromptImprovementProcessor.start` checks the request, registers it on the tracker and hands the run to a chat worker (`ChatRunExecutor`), in the window's sub-session, and the command is answered `status` `started` at once (`error` for a request or configuration that cannot run, `rejected` with `reason` when there is no room). The result arrives as a **`prompt_improved`** frame (`ChatSSEHandler.PROMPT_IMPROVED`, `PromptImprovedEvent`: `requestId`, `improvedText`, `status` `completed` / `cancelled` / `stale` / `error` / `forbidden`, `reason`) on the stream the conversation has when the run ends (`ChatViewBinding.sendPromptImproved`). The store keeps a promise per request id (`ChatActions.improvePrompt`) and settles it with the frame; **`cancelPromptImprovement`** (`CMD_CANCEL_PROMPT_IMPROVEMENT`, `requestId`, answered `cancelled`) settles it as `cancelled` at once.
    - **Recording.** These commands are user intent and stay in the headless interface like `send` and `selectSession`. The script recorder captures a `Map`-argument command by its name only (`ReactControl.recordCommand` binds no argument type for it), and their arguments are session-bound ids - a request id, a chat id, a subagent id - that a replay in a later session could not resolve anyway; a replay of one of them reaches nothing and is answered like a request for something that does not exist.
    - `TestChatCommandOwnership`, `TestChatCancelOwnership`, `TestChatPendingInteraction`, `TestApprovalModeSwitch`, `TestSubagentMessageCommands` and `TestChatConversationRouting` drive these commands through `ChatCommandDriver` (test sources).
 
 2. **Sending** is a set of React commands of the chat controls (`ChatControl`) as well, so it travels the window's FIFO command channel like every other command:
-   - **`send`** (`ChatControl.CMD_SEND`): arguments `text`, `sessionId`, `title`, and the turn settings `agent`, `model`, `mcpOverride`, `mcpServers`, `effort`, `approvalMode` (`ARG_*`). It checks that the account may write the chat (see "Access to a chat" below), switches the conversation's tracker to it, applies the approval mode the switch shows (`ApprovalChoice.applyToChat`, `ApprovalChoice.save`), asks `SendRefusal` (or, for a chat a `ConversationBackend` answers, what the backend supports) and starts the run (`ChatProcessor.sendMessage`). The answer is `status` - one of `processing`, `busy`, `forbidden` (the policy or the backend refuses, or the account may read the chat but not write it; `reason` is the sentence the composer shows), `rejected` (no room for the run right now, `reason`), `notFound` (a chat the account may not read answered exactly like one that does not exist, an agent no agent is called), `error` (`STATUS_*`) - and for a message that went `sessionId` and `features` (`ConversationFeaturesDto`). The browser shows `forbidden` as a sticky notice, `rejected` as one that goes by itself (`ForbiddenError` / `RefusedError` in `api.ts`), `busy` as the busy hint, everything else as "could not be sent".
-   - **A send without `sessionId` creates its chat**, titled `title` (the browser's `autoTitle` of the message), with the approval mode the switch shows and about the object the page offers as its `subject` (`ChatViewBinding.subject()`, see "`subject`" below), and answers with its id: one command where a create and an open used to be two. What refuses a first message without its chat - the agent policy or the backend's features, the room for the run - is asked before the chat is created (`ChatControl.firstSendRefusal`); a chat the send created and could not send into afterwards is deleted again in the same command (as `ChatStart` does), so a refused first message leaves no empty row in the list. A chat whose subject the send created (`subject-factory`, see "`subject`" below) is kept instead, and the answer names it.
+   - **`send`** (`ChatControl.CMD_SEND`): arguments `text`, `sessionId`, and the turn settings `agent`, `model`, `mcpOverride`, `mcpServers`, `effort`, `approvalMode` (`ARG_*`). It checks that the account may write the chat (see "Access to a chat" below), switches the conversation's tracker to it, applies the approval mode the switch shows (`ApprovalChoice.applyToChat`, `ApprovalChoice.save`), asks `SendRefusal` (or, for a chat a `ConversationBackend` answers, what the backend supports) and starts the run (`ChatProcessor.sendMessage`). The answer is `status` - one of `processing`, `busy`, `forbidden` (the policy or the backend refuses, or the account may read the chat but not write it; `reason` is the sentence the composer shows), `rejected` (no room for the run right now, `reason`), `notFound` (a chat the account may not read answered exactly like one that does not exist, an agent no agent is called), `error` (`STATUS_*`) - and for a message that went `sessionId` and `features` (`ConversationFeaturesDto`), and `title` when it created the chat. The browser shows `forbidden` as a sticky notice, `rejected` as one that goes by itself (`ForbiddenError` / `RefusedError` in `api.ts`), `busy` as the busy hint, everything else as "could not be sent".
+   - **A send without `sessionId` creates its chat**, titled by the server after its message (`ChatTitles.provisional`; the title of the transient session of the `input` channel wins), with the approval mode the switch shows and about the object the page offers as its `subject` (`ChatViewBinding.subject()`, see "`subject`" below), and answers with its id and `title`, which the browser shows at once: one command where a create and an open used to be two. What refuses a first message without its chat - the element's `writable` function (`ChatControl.newConversationRefusal`, answered `forbidden` with `I18NConstants.ERROR_NEW_CONVERSATION_NOT_WRITABLE`), the agent policy or the backend's features, the room for the run - is asked before the chat is created (`ChatControl.firstSendRefusal`); a chat the send created and could not send into afterwards is deleted again in the same command (as `ChatStart` does), so a refused first message leaves no empty row in the list. A chat whose subject the send created (`subject-factory`, see "`subject`" below) is kept instead, and the answer names it.
    - **What the page states about the situation** (`<chat-conversation><context>` and `<selection/>`) is evaluated on the server when the message is sent: the displayed conversation offers its facts to its chat (`ChatViewBinding.offerFacts`), and `send` and `regenerate` read them there (`ChatViewBinding.facts()`). The browser carries none of it; the harness renders the stable facts into the run's system prompt and the message text stays untouched.
    - **`editSend`** (`CMD_EDIT_SEND`, plus `fromTurn`): drops the turn and everything after it and sends the edited message, in **one** command, so no other command of the window can come between the two. The busy check, the backend's `editMessages`, the send's refusal checks and the installation's room are all asked before anything is dropped, so a refused edit removes nothing; the browser puts the transcript back as it was. Answered like `send`, plus `removedTurns`. An edited message carries no files.
    - **`regenerate`** (`CMD_REGENERATE`): busy check, refusal (`SendRefusal` / the backend's `regenerate`), `ChatProcessor.noRoomReason`, then the last turn is dropped and its message sent again; answered with `status`, `reason`, `removedTurns` and the message sent again as `text`, which the browser puts back as the user bubble.
-   - **Attachments** are uploads to a chat control (`ChatControl` is an `UploadHandler`; the bridge's `useTLUpload()` posts to `/react-api/upload`, where the engine's size limit and upload guard apply). The files belong to the chat session they were attached in, not to the place that shows it (#30552): they wait on the server in one `ChatAttachments` per chat session of the window's conversation (`ChatViewBinding.attachments(sessionId)`), the chat the next send creates having its own under `ChatViewBinding.NEW_CONVERSATION` (`""`). Switching the place to another chat therefore shows that chat's files, and switching back shows the first chat's again. Every displayed chat control of the conversation states them as `draftAttachments`, a map from session id (`""` for the chat not yet created) to the list of `DraftAttachmentDto` (id, name, media type, size) attached in it - a session without files has no entry -, and the composer shows the entry of the session on screen. The browser names the chat with every gesture - the form part `sessionId` of the upload (`ChatControl.UPLOAD_SESSION_PART`), `sessionId` of `removeAttachment` and of `send` -, because the server has no notion of which chat a place shows: "new chat" happens in the browser alone and leaves the tracker's active session where it was, so the key comes from the request, as `send` always took it. An upload or a removal in an existing chat needs the right to write it (`writeRefusal`, like `send`); in the chat not yet created it is always allowed. Which files a message may carry is the `AttachmentPolicy` of the chat's answerer (`ConversationBackendService.attachmentPolicy`: a backend's `BackendFeatures.attachments()`, otherwise the configured `internal-attachments`, by default images and PDF, 5 files, 10 MB each, 50 MB in all); for the chat not yet created that is the backend the first send will ask, resolved from the element's subject or `subject-factory` type (`ChatControl.newChatFeatures`, shared by the upload and the first send). A file of another type, a file too large, one file too many and a file that makes the message too large are refused with a sentence (`I18NConstants.ERROR_*`), answered as `reason` of the upload; the browser checks the same first (`attachments.ts`, with the policy in the `features` of the chat on screen - for the chat not yet created the `subjectFeatures`), so the user is told without a round trip. The upload's size limit before it is read (`maxUploadSize`) is the application-wide one, because it is asked before the upload names its chat; the policy's file size is checked per file. The send checks the files again against the policy of the chat it goes to. `removeAttachment` (`attachmentId`, `sessionId`) takes one off; `send` carries the files of its chat that are there when it starts and takes exactly those off once the message went - a refused send keeps them, and a first send that is refused (the chat it created is deleted again) leaves them with the chat not yet created. The files of a deleted chat are dropped in every window (`ChatWindowService.onSessionDeleted`). The browser's `send` waits for uploads still on their way.
+   - **Attachments** are uploads to a chat control (`ChatControl` is an `UploadHandler`; the bridge's `useTLUpload()` posts to `/react-api/upload`, where the engine's size limit and upload guard apply). The files belong to the chat session they were attached in, not to the place that shows it (#30552): they wait on the server in one `ChatAttachments` per chat session of the window's conversation (`ChatViewBinding.attachments(sessionId)`), the chat the next send creates having its own under `ChatViewBinding.NEW_CONVERSATION` (`""`). Switching the place to another chat therefore shows that chat's files, and switching back shows the first chat's again. Every displayed chat control of the conversation states them as `draftAttachments`, a map from session id (`""` for the chat not yet created) to the list of `DraftAttachmentDto` (id, name, media type, size) attached in it - a session without files has no entry -, and the composer shows the entry of the session on screen. The browser names the chat with every gesture - the form part `sessionId` of the upload (`ChatControl.UPLOAD_SESSION_PART`), `sessionId` of `removeAttachment` and of `send` -, because the server has no notion of which chat a place shows: "new chat" happens in the browser alone and leaves the tracker's active session where it was, so the key comes from the request, as `send` always took it. An upload or a removal in an existing chat needs the right to write it (`writeRefusal`, like `send`); in the chat not yet created it needs the element's `writable` function to admit a new conversation (`ChatControl.changeRefusal`). Which files a message may carry is the `AttachmentPolicy` of the chat's answerer (`ConversationBackendService.attachmentPolicy`: a backend's `BackendFeatures.attachments()`, otherwise the configured `internal-attachments`, by default images and PDF, 5 files, 10 MB each, 50 MB in all); for the chat not yet created that is the backend the first send will ask, resolved from the element's subject or `subject-factory` type (`ChatControl.newChatFeatures`, shared by the upload and the first send). A file of another type, a file too large, one file too many and a file that makes the message too large are refused with a sentence (`I18NConstants.ERROR_*`), answered as `reason` of the upload; the browser checks the same first (`attachments.ts`, with the policy in the `features` of the chat on screen - for the chat not yet created the `subjectFeatures`), so the user is told without a round trip. The upload's size limit before it is read (`maxUploadSize`) is the application-wide one, because it is asked before the upload names its chat; the policy's file size is checked per file. The send checks the files again against the policy of the chat it goes to. `removeAttachment` (`attachmentId`, `sessionId`) takes one off; `send` carries the files of its chat that are there when it starts and takes exactly those off once the message went - a refused send keeps them, and a first send that is refused (the chat it created is deleted again) leaves them with the chat not yet created. The files of a deleted chat are dropped in every window (`ChatWindowService.onSessionDeleted`). The browser's `send` waits for uploads still on their way.
    - A command's answer is what tells the window's event stream that frames are due (`expectEvents` in the bridge), so a send needs nothing of its own behind a buffering proxy. A send's command that is never answered because the bridge reloads a stale page leaves its text in `sessionStorage` (`keepUnsent`) for the reloaded composer, as before (#574).
    - `TestChatCommandOwnership`, `TestChatRunAccess`, `TestChatBackendFeatures`, `TestApprovalModeSwitch` and `TestChatDraftCommands` drive these commands through `ChatCommandDriver` (test sources).
 
 3. **Push** (real-time frames, on the window's event stream): `ChatSSEHandler` receives `AgentEvent`s and emits structured frames: `connected`, `run_state`, `run_started`, `turn_started`, `text_delta`, `tool_started`, `tool_completed`, `approval_required`, `approval_resolved`, `interaction_resolved`, `message_complete`, `heartbeat`, etc.
+   - **`run_started` carries the user's message** (`userText`, read from the turn by `ChatProcessor.streamForwarder`, empty for a woken lead). The window that sent it shows it already (`sentAwaitingRun` in `chat-store.ts`); every other window showing the chat - another tab, a reader, a run `ChatStart` began - shows it before the answer, which would otherwise read as more of the turn before. With it come the number of the turn (`turnNumber`, from one, zero where it is not known) and whether its message is an edited one (`edited`), and whether a message of the user started it (`fromUser`), which tells a message with attachments only, shown as the label `attachmentOnly`, from a woken lead: such a window drops the turns from that number on, which an edit or an answer given again removed, and their ratings, so it shows what the sending window shows.
+   - **`run_started` and `lead_woken` name their turn** (`turnId`, `Turn#id()`, the id the turn has in the transcript). `ChatProcessor.sendMessage` records the turn before the run starts, so a window that opens the chat in between has the turn from the transcript and gets its start afterwards. `chat-store.ts` recognizes the turn by this id (`openingOf`, `userMessageId`, `wokenNoticeId`), shows its message once, and goes on from where the snapshot ends. Never compare the texts: a user may send the same words twice.
    - **Attach** is the technical React command `attachStream` (`ChatControl.CMD_ATTACH_STREAM`, argument `stream` = the token, answered with `attached`), which every chat control answers - `ChatConversationControl`, `ChatDockControl`, `ChatSectionControl` all extend `ChatControl`. The store sends it through the command function of whichever of its elements joined last (`useChat` hands the element's `useTLCommand()` to `ChatStore.subscribe`), so it travels the window's FIFO command channel like every other command, and its answer is what tells the window's stream that the first frames are due (`expectEvents`). The frames travel on the event stream the browser window already holds for the React layer (`/react-api/events`), as one `PatchEvent` per 50 ms flush to the listener id `tl-chat-stream:<token>`, which the browser subscribes with the bridge's `subscribe` before it asks (`chat-stream.ts`). The token is new for every attach, so the frames of a replaced handler reach nobody. The handler registers that id with the window's queue (`SSEUpdateQueue.registerListener`): the first frames are written inside the command's interaction, and an interaction drops a patch to an id that names no displayed control.
    - **Detach** is `detachStream` with the same token, sent when the last chat element of the conversation leaves a page that stays open, or when the store attaches again after a silence.
    - **Lifetime.** The stream belongs to the conversation of the window, not to the control it was attached through: `ChatViewBinding` keeps it and the set of the conversation's chat controls displayed in the window, and stops it when the last of them is detached or disposed - the server half of the store's "first element opens, last one closes". That is also what ends the stream of a page that is left (reloaded, closed): `command-channel.ts` sends no command once the page is leaving, while the window's unload detaches its controls and `windowClosed` disposes them. The handler further stops itself once its window is no longer displayed (`isWindowShown`). It lives, therefore, while its window shows the chat, and that is what "a window shows this chat" means for waking a lead and marking a result seen.
    - **The chats of the account** are state, commands and data of the chat controls (`ChatControl`), so they travel the window's command channel and event stream like everything else:
      - **The list** (id, title, `lastUpdated` of every chat of the account - no paging, the list is small) is the `sessions` state entry of `<chat-conversation>` (`SessionListWatch.SESSIONS`, a list of `ChatSessionDto`), written on every render and again whenever the account's chats change - see "the browser store keeps the chat list" below. The agents, models and MCP servers the account may choose from are its `capabilities` entry (`ChatConversationControl.STATE_CAPABILITIES`, `ChatCapabilities.build`), computed on every render, in the session's language. A visitor gets neither. The store takes both whenever the element's state brings new ones (`ChatStore.takeLists`); the first capabilities choose the agent.
-     - **Opening a chat** is the command `selectSession` (`ChatControl.CMD_SELECT_SESSION`, argument `sessionId`): it checks that the account may read the chat, switches the conversation's tracker to it (`ChatSessionManager.switchSession`) and answers `opened` plus the chat's `runState` (`RunStateFrame.of`). The run state comes in the answer, not on the stream, because the store applies it once the transcript is on screen - a frame arriving while it opens a chat is dropped. The transcript is read afterwards, as data of the same control: `ChatControl` is a `DataProvider`, and `/react-api/data?controlId=…&windowName=…&key=session/<id>` answers the `ChatSessionDetailResponse` (`ChatTranscripts.sessionDetail`: the run in flight, else the window's live log, else the recorded runs; ratings, effort and approval mode only for the chat the conversation has open). The store builds the URL from the element's `useTLDataUrl()`, handed to `ChatStore.subscribe` beside its command function and its `useTLUpload()`. A chat a first send creates is opened by that send; the store sends no `selectSession` for it.
+     - **Opening a chat** is the command `selectSession` (`ChatControl.CMD_SELECT_SESSION`, argument `sessionId`): it checks that the account may read the chat, switches the conversation's tracker to it (`ChatSessionManager.switchSession`) and answers `opened` plus the chat's `runState` (`RunStateFrame.of`). The run state comes in the answer, not on the stream, because the store applies it once the transcript is on screen - a frame arriving while it opens a chat is dropped. The transcript is read afterwards, as data of the same control: `ChatControl` is a `DataProvider`, and `/react-api/data?controlId=…&windowName=…&key=session/<id>` answers the `ChatSessionDetailResponse` (`ChatTranscripts.sessionDetail`: the run in flight, else the window's live log - read afresh first when a run of another window changed the chat (`markChangedElsewhere`) and no run of this window works on it -, else the recorded runs; the ratings, read from the chat's turns; effort and approval mode only for the chat the conversation has open). The store builds the URL from the element's `useTLDataUrl()`, handed to `ChatStore.subscribe` beside its command function and its `useTLUpload()`. A chat a first send creates is opened by that send; the store sends no `selectSession` for it.
      - **A subagent's transcript** is `key=subagent/<id>[/<runId>]` (`ChatTranscripts.subagentTranscript`): the live log while the subagent works, its recorded run afterwards, found by the run id its card names when the window holds no job for it any more. Every id in a key is URL-encoded (`ChatControl.DATA_KEY_SEPARATOR`).
      - **Deleting a chat** is the command `deleteSession` (`ChatControl.CMD_DELETE_SESSION`, answered `deleted`); `ChatHistoryService.deleteSession` cascades over recorded executions, tasks and interactions, and `ChatWindowService.onSessionDeleted` drops the chat out of the owner's windows.
      - Every one of them answers a chat the account may not read exactly like an id that names nothing (`opened`/`deleted` false, data not found), so the answer says nothing about which ids exist (`TestChatSessionCommands`).
@@ -81,9 +83,9 @@ channels of chats of the run's account (`ChatViewBinding.presentable(scope, name
 Who may do what with a chat session is decided by the model-based security alone, never by comparing its owner: `ChatHistoryService.findAccessibleSession(id, person, op)` / `isAllowed(person, session, op)` ask `ModelAccessRights.isAllowed`.
 
 - **Read** opens a chat (`selectSession`, the `input` channel, `publishSession`), delivers its transcript and the transcripts of its subagents over the data route, builds its `run_state`, and puts a window among the stream targets of its runs (`ChatEventHandlerRegistry.findViewers`: a window whose tracker has the chat active, for the account the switch checked).
-- **Write** is asked by every command that changes the chat - `send`, `editSend`, `regenerate`, `rate`, `respond`, `cancel`, `setApprovalMode`, the subagent commands, `improvePrompt`, uploads, `deleteSession` - and by every store of the chat's data: the metadata persisted on a switch, the seen mark, the approval mode, the transcript of a run (`ChatProcessor.resolveAgentSession`). A window of an account that may only read stores nothing on the chat and is not registered to answer its subagents.
-- `<chat-conversation writable="...">` narrows Write for reasons that are no question of rights (an archived subject): `ChatControl.isWritable`, overridden by `ChatConversationControl`. A command answers `forbidden` for a chat the account may read but not write here, `notFound` for one it may not read (`ChatControl.writeRefusal`). A new conversation, without a chat yet, is always writable.
-- The state `readOnly` (`ChatConversationControl.STATE_READ_ONLY`) tells the browser: `chat-conversation.tsx` shows the transcript with its copy action and, in place of the composer, the note "Read only" / "Nur lesen" - no approval or question cards, no stop, no editing, regenerating or rating.
+- **Write** is asked by every command that changes the chat - `send`, `editSend`, `regenerate`, `rate`, `respond`, `cancel`, `setApprovalMode`, the subagent commands, `improvePrompt`, uploads, `deleteSession` - and by every store of the chat's data: the settings persisted on a switch, the seen mark, the approval mode, the transcript of a run (`ChatProcessor.resolveAgentSession`). A window of an account that may only read stores nothing on the chat and is not registered to answer its subagents.
+- `<chat-conversation writable="...">` is a function of the session and its subject (`Writable.writable(session, subject)`; `ChatControl.isWritable(TLObject, TLObject)`, overridden by `ChatConversationControl`). For an existing chat it narrows Write for reasons that are no question of rights (an archived subject) and gets the chat's `AgentSession#subject`; a command answers `forbidden` for a chat the account may read but not write here, `notFound` for one it may not read (`ChatControl.writeRefusal`). For a new conversation it gets the transient session of the `input` channel and its subject, else the object the chat offers as its subject (`ChatViewBinding.subject()`, none while a `subject-factory` would create it) and decides whether the account may begin one: the first `send` and the upload of a file are refused before anything is created (`ChatControl.newConversationRefusal`). While the channel holds no session at all, nothing may be begun (`ChatControl.mayBegin`). Without the function, Write alone decides an existing chat and every new conversation may be begun. A one-argument function still works: TL-Script ignores the further argument.
+- The state `readOnly` (`ChatConversationControl.STATE_READ_ONLY`) tells the browser: `chat-conversation.tsx` shows the transcript with its copy action and, in place of the composer, the note "Read only" / "Nur lesen" - no prompt cards, no approval or question cards, no stop, no editing, regenerating or rating. It is decided for the conversation in the state `selected` - for a new conversation from the element's `subject` channel, again when the channel changes -, and the browser applies it only while it shows that conversation (`readOnlyConversation`).
 - What a run asks (`approval_required`, `approval_resolved`, questions, `interaction_resolved`) reaches only the windows of the run's account, which answers it (`ChatEventHandlerRegistry.findAnswerTargets`); everything else of a run reaches every window showing the chat.
 - The shipped policy `tl-ai-core.chatSecurity.config.xml` gives the owner Read and Write; an application grants further roles (developer article `ai/security/administration`).
 - `TestChatReadAccess` and `TestReaderWatchesTheRun` pin it.
@@ -96,6 +98,7 @@ Who may do what with a chat session is decided by the model-based security alone
 4. Agent events (tool calls, thinking, text deltas) are delivered to the SSE handler in real-time and recorded in the `ConversationLog`
 5. `ChatProcessor.applyPollUpdates()` flushes pending messages into Chat
 6. On completion, agent response added as `ChatMessage` and `ConversationLog` persisted
+7. After the end of a run that answered the first message of a chat, `ChatTitleService` formulates the chat's title on a worker of its own (`ChatProcessor.firstExchange` decides which runs qualify)
 
 ### Who decides that a call needs a person (#381)
 
@@ -113,7 +116,7 @@ deserve an approval card. `ApprovalMode` cannot express that - it decides who an
 whether one is raised. The factory is asked once per run and returns a context whose
 `checkApproval(Tool, ToolCall)` reads the call's arguments; extend `SecurityContextProxy` over
 `DefaultSecurityContextFactory.defaultContext(run)` so that every other question keeps its answer.
-Every other entry point - the TL-Script functions, the MCP endpoint, the prompt improver - goes
+Every other entry point - the TL-Script functions, the MCP endpoint, the prompt improver, the chat titler - goes
 through the same call, so the substitution is one class and not five call sites. See
 the developer article `ai/security/administration` (approval decided from the call).
 
@@ -133,6 +136,7 @@ addresses one at a time (the chat control's window and `chat-id` → tracker). T
 | Who may answer | The account named as the run's responder, and nobody else. Another account finds nothing and is told exactly what a caller naming a request that does not exist is told (`status` `ignored`), so the answer says nothing about which ids exist. |
 | Order of effects | "Approve for this session" is recorded onto the **run's own** tracker *before* the request ends. Ending it unparks the agent mid-turn, and it may call the next tool before this request has returned. The decision reaches the conversation log from the run alone: `ConversationLogListener` writes it from `ApprovalResolved`, with the comment of a rejection and the way the answer came. |
 | Telling the windows | `interaction_resolved`, pushed to every live chat UI of the account (`ChatEventHandlerRegistry.findOfAccount`), the run's own window included, whenever a request ends: on an answer, the timeout and the stop. `ChatWindowsInteractionListener` sends it from the store's `ended`; it hangs on the run's store (`ChatProcessor`) and on the store of every background subagent (`PendingInteractionRegistry.subagentListener`), and holds no window. `outcome` is the decision or the end of an approval, only the end of a question (`RESOLVED`, `TIMED_OUT`, `CANCELLED`). A chat UI says which account it is (`ChatEventHandler.getAccount()`) and takes the frame (`sendInteractionResolved`, on the ending thread, without blocking); both have no-op defaults. |
+| Closing a card | A card no run waits for takes no answer. Beside `interaction_resolved`, which reports an end the server knows, the store closes the cards of the lead's run when the run ends (`finish`, `END_PROMPTS`; a card a background subagent raised stays), and on every `run_state` frame the cards the frame does not list (`endUnlistedPrompts`): as `TIMED_OUT` past their deadline, else as `INTERRUPTED` - but while the run or the asking subagent works only past the deadline, because a run's newest request is recorded after its card is announced, and the state the open of a chat answers with is read before the transcript. A card a `run_state` frame on the stream lists as waiting is open again, also one the window had closed, unless the user answered it: that frame is built after every frame before it, so it is newer than the cards on screen; the state the open of a chat answers with is older than the transcript and opens nothing again (`keepEnded`). A card past its deadline disables its buttons, and an answer the server did not take leaves the card open with a notice (`prompts.tsx`). `ChatTranscripts.sessionDetail` answers the waiting approvals of a chat without a running run as `INTERRUPTED` (`InterruptedTranscript.endOpenApprovals`). |
 | Timeouts and stops | `InteractionTimeoutService` bounds both waits (30 min by default). `await` ends a request as `TIMED_OUT` at the timeout and as `CANCELLED` on a stop of the asking run's token, through the same `end` an answer takes; an answer that comes in the same moment wins. `AgentExecutionStore` cancels every still-pending row at startup, because no run survives a restart. |
 | Sign-in | A request of the type `sign_in` (`UserInteractionStore.createSignInRequest`, asked by `McpSignInPrompt` of tl-ai-core) waits in the same store and ends through the same `end`: `RESOLVED` with the response `signed_in` once `signIn` or the return of `startSignIn` stored the sign-in, `CANCELLED` when the person cancels the card (`respond`) or refuses at the service, `TIMED_OUT` after the approval timeout. The windows hear its end like that of a question. |
 
@@ -218,6 +222,9 @@ no wait was dropped ("no run of this account is waiting for it") while the run w
 - **`ChatProcessor`** – Static utility: orchestrator execution, state sync, and the two pre-checks a send passes before anything is written down (pool room, per-account run cap)
 - **`ConversationBackend`** (`…chat.backend`) – What answers a conversation instead of the framework's agent (an external process); chosen per run from the conversation's subject by the `ConversationBackendResolver`s of `ConversationBackendService` (`backendFor(TLObject subject)`; none configured here, a session without subject is always the framework's agent's). What a conversation about a subject of a type offers is answered per type (`featuresFor(TLStructuredType)`), so an empty chat knows it before the first message: `ChatConversationControl` writes it as state `subjectFeatures` for the type of the object in its `subject` channel, and `chat-store` gives it to every new conversation. `ChatProcessor.executeOrchestrator` is the run frame both share, `runInternal` the framework agent's part, `BackendRun` the backend's (recording through `RunRecording`, events only on the worker thread). Its `BackendFeatures` reach the browser as `features` of a chat's transcript (`ChatTranscripts.sessionDetail`) and of the answer to `send`, where `ui/src/features.ts` gates the controls; the framework's own agent states `ConversationBackendService.internalFeatures()`, whose attachment policy is the configured `internal-attachments`. `ChatControl` refuses an unsupported regenerate or edit and files the backend's `AttachmentPolicy` does not allow, and skips the agent policy for such a chat. See the developer article `ai/chat-ui`
 - **`ChatRunExecutor`** – The pool the chat's agent runs execute on. Unbounded unless `<capacity>` on `AgentRuntimeService` (tl-ai-core) names a `chat-workers` ceiling, next to the per-account cap; with a ceiling a send that finds every worker busy waits, and it is refused only where `chat-queue` bounds the waiting room. See the developer article `ai/limits-and-caching` (run limits)
+- **`ChatTitles`** – The titles a chat gets without a person naming it: `provisional(message)`, the start of the first message (references by their summary, as `referenceSummary` in `reference.ts`), used by `ChatControl` and `ChatStart`, and the cleaning of what a model formulated
+- **`ChatTitleService`** – Gives a chat a title formulated by the agent of its property `agent` (`tl_ai_chat_title_agent`, by default `TL_ChatTitler`; empty switches it off) after the first answer. Written by `AgentExecutionStore.replaceTitle` only while the chat carries its provisional title. See the developer article `ai/chat-ui`
+- **`InfrastructureAgent`** – One run of an agent the chat uses for the user, beside the conversation: no transcript, no execution, exempt from the agent allowlist. `PromptImprovementProcessor` and `ChatTitleService` share it, and `AnswerWrapper`, which takes lead-in, fence and quotation marks off the answer
 - **`TaskProgressTracker`** – One window's chat: its processing states, and accessors that read and write the `ChatState` of the chat the window shows
 - **`ChatEventHandler`** – The contract a chat UI implements to observe a run: the `AgentEvent` stream plus the
   final-message and provider-error notifications `ChatProcessor` produces itself
@@ -235,14 +242,14 @@ no wait was dropped ("no run of this account is waiting for it") while the run w
 - **`ChatControl`** – Base class of the controls whose browser elements join a conversation's store (`<chat-conversation>`, `<chat-dock>`, `<chat-sources>`): binds the window's conversation, writes the bootstrap and the render state, and answers the stream commands `attachStream`, `detachStream` and `refreshRunState`, the chat commands `selectSession` and `deleteSession`, the sending commands `send`, `editSend`, `regenerate` and `removeAttachment`, the run's gestures `respond`, `cancel`, `setApprovalMode`, `rate`, `improvePrompt`, `cancelPromptImprovement`, `messageSubagent` and `cancelSubagent`, and the upload of attachments. Every one of them answers all of these, because the store sends its commands through whichever element joined last
 - **`Chat`** – Thread-safe in-memory container using `CopyOnWriteArrayList<ChatMessage>` (max 500)
 - **`ChatSessionManager`** – Holds a `ChatState` per chat with LRU caching (max 5 sessions). Handles session switching with persist/load/rebuild cycle.
-- **`ChatState`** – Everything one chat holds in a window's memory: Chat, ConversationMemory, ConversationLog, the agent's plan (`TaskStore`) and tool catalog, and the settings of its metadata bag (approval mode, approved tools, loaded skills, ratings, effort, token usage). They belong to the chat, not to the window: a window that comes back to a chat it holds finds them as it left them. A send captures the state of its chat under the send lock, and the run reads and writes only that state, also when the window has switched to another chat by the time the run starts or ends (#844)
-- **`ChatHistoryService`** – Static access to persistent `AgentSession` objects (kind CHAT) via `AgentExecutionStore` (tl-ai-core). Conversations are stored as one transcript per `AgentExecution` (written by `AgentRunner` at run end) and merged in run order on load.
+- **`ChatState`** – Everything one chat holds in a window's memory: Chat, ConversationMemory, ConversationLog, the agent's plan (`TaskStore`) and tool catalog, and its settings (approval mode, approved tools, loaded skills, effort, token usage). They belong to the chat, not to the window: a window that comes back to a chat it holds finds them as it left them. A send captures the state of its chat under the send lock, and the run reads and writes only that state, also when the window has switched to another chat by the time the run starts or ends (#844)
+- **`ChatHistoryService`** – Static access to persistent `AgentSession` objects (kind CHAT) via `AgentExecutionStore` (tl-ai-core). Conversations are stored as the `Turn` objects (`tl.ai.execution:Turn`) of their `AgentExecution`s and read in run order on load; the settings of a chat are attributes of its session.
 - **`AgentTask`** (`…chat.sched`) – The scheduler task above. Not to be confused with
   `tl.ai.execution:AgentTask`, which is one entry of the plan an agent writes while it works
 - **`ChatSessionRegistry`** – The trackers of a window's conversations, keyed by `(sub-session, conversation)`: a window showing a page's chat beside a `<chat-dock>`'s has a `TaskProgressTracker` for each (#502). A caller that names no conversation registers and resolves the window's unnamed one. A tracker serves one account: `tracker(subSession, conversation, account)` replaces one that serves another, after a login in the window. Published API: `ChatStart` and an application's own control register here from outside the chat controls, and `ChatWindowService` reaches every tracker of a window through `trackers`.
 - **`ChatViewBinding`** – Once per (sub-session, conversation) and account: tracker, stream, the files attached in each of its chats, and the channels the agent may write there. The split elements (`<chat-conversation>`, `<chat-dock>`, `<chat-sources>`) delegate to it so several controls do not bind the window several times. It also holds the conversation's stream and the chat controls of the conversation the window displays, and stops the stream when the last of them goes. The conversation is the `chat-id`; it is read as a key of its own because a chat that shared its conversation with nobody would key its tracker differently - the one-element `<agent-chat>` did, until #487 removed it. What depends on the person or the session - `authenticated`, the user's names, the language, the auto-approve choice - is not held: it is read whenever `writeRenderState` is asked for it, which every chat control does from its constructor and from `onBeforeWrite` - see "where the chat's state lives". It is also where every join is tallied for `ChatJoinLog`.
 - **`ChatWindowService`** – Connects agent runs to the browser windows the chat is displayed in. It installs the `RunWindow` of tl-ai-core over the engine's `ReactWindowReplay.inWindow(subSession, action)`; it offers `inWindow` / `hasWindow`, through which a tool writes into the window of its run and tells "this run is headless" from "this page allows nothing" (a write waits at most `write-timeout-millis`, 5 s, for a browser command in progress and answers `BUSY` otherwise); and on `AgentExecutionStore.ChangeListener.onSessionDeleted` it drops the deleted chat out of every live window of its owner (`ReactWindowRegistry.windowSubSessions()`, filtered by the sub-session's person). Following commits is not its job: the engine's `WindowModelEventService` delivers commits of other threads, such as an agent run's, to every browser window whose model listeners they affect.
-- **`ChatPresentTool`** – The `present` tool of a chat page (`com.top_logic.ai.chat.tools`), over the base `PresentTool` in tl-ai-core: the agent shows objects - found by a TL-Script query or named by id - as a table, a chart or a form on a channel of the page it is on. Registered from this module's own configuration, so every application that depends on `tl-chat` has the tool; **which** channel it may write is the page's decision (`<chat-conversation present="…">`, deny by default), and a run whose page displays no such channel is not offered the tool at all (#649). See "the agent writes a channel" below.
+- **`ChatPresentTool`** – The `present` tool of a chat page (`com.top_logic.ai.chat.tools`), over the base `PresentTool` in tl-ai-core: the agent shows objects - found by a TL-Script query or named by id - as a table, a tree table, a chart or a form on a channel of the page it is on. Registered from this module's own configuration, so every application that depends on `tl-chat` has the tool; **which** channel it may write is the page's decision (`<chat-conversation present="…">`, deny by default), and a run whose page displays no such channel is not offered the tool at all (#649). See "the agent writes a channel" below.
 - **`PresentationPane` / `PresentationPaneElement` / `PresentationPaneControl`** – `<presentation-pane input="…">` (client `TLPresentationPane`, `ui/src/presentation-pane.tsx`): renders what stands on that channel for any type, and keeps the history "back" walks. See "the presentation pane" below.
 - **`ChatScope` / `ChatScopeElement`** – The `<chat>` scope around exactly one element, and the ambient value it puts into that element's `ViewContext`. An element's conversation is its own `chat-id`, else the enclosing `<chat>`, else `default`.
 - **`ChatJoinLog`** – Per render, which element joined which chat id; logged when the interaction ends, with a WARN for an element that joined nobody while another id has several.
@@ -256,12 +263,12 @@ no wait was dropped ("no run of this account is waiting for it") while the run w
 ## Persistence Model
 
 - **Module**: `tl.ai.execution` (tl-ai-core), **Types**: `AgentSession` (kind CHAT) + `AgentExecution` per run
-- Session: `title`, `kind`, `owner`, `metadata` (approved tools, approval mode, tasks, skills), timestamps
-- The approval mode in `metadata` is the chat's "auto-approve" switch, and only the switch writes it: `setApprovalMode` names the chat and stores the mode at once, and every other save of the bag keeps the stored mode, so no window writes back the mode it opened the chat with (#658). A chat's transcript (`ChatTranscripts.sessionDetail`) answers it as `approvalMode`, which the switch shows. A chat that stores no mode runs `MANUAL` (#808). The switch also belongs to the person (#948): every `setApprovalMode`, also one without a chat, stores the position as the person's last choice (`ApprovalChoice`, `PersonalConfiguration` key `tl-chat.approvalMode`); the chat controls boot with it (`approvalMode` in the state), and a new chat starts with it. The browser names the mode with every `send` (`approvalMode`), so the chat a first send creates stores it, as a scheduled task's mode is, and every turn runs with the position the switch shows.
-- Execution: `runId`, `agentName`, `model`, `provider`, `status`, `stopReason`, token columns, `transcript` (CLOB)
-- Transcript format: `ConversationLog` turns serialized via `ConversationLogSerializer` (tl-ai-core, `PersistedConversationV2`)
+- Session: `title`, `kind`, `owner`, timestamps, and the chat's settings as attributes: `approvalMode`, `lastEffort`, `approvedTools`, `loadedSkills`, `newsSeen` (when the owner last saw a subagent's result) and `lastTaskId`. A window writes the settings it changes through `AgentExecutionStore.saveSettings`, each only when it differs; `markNewsSeen` writes `newsSeen` only when a subagent run ended after it. The token total of a chat is the sum over its top-level runs (`conversationUsage`), so it drops when "Neu beantworten" removes a run
+- The approval mode is the chat's "auto-approve" switch, and only the switch writes it: `setApprovalMode` names the chat and stores the mode at once, and a window saving its settings leaves the mode alone, so no window writes back the mode it opened the chat with (#658). A chat's transcript (`ChatTranscripts.sessionDetail`) answers it as `approvalMode`, which the switch shows. A chat that stores no mode runs `MANUAL` (#808). The switch also belongs to the person (#948): every `setApprovalMode`, also one without a chat, stores the position as the person's last choice (`ApprovalChoice`, `PersonalConfiguration` key `tl-chat.approvalMode`); the chat controls boot with it (`approvalMode` in the state), and a new chat starts with it. The browser names the mode with every `send` (`approvalMode`), so the chat a first send creates stores it, as a scheduled task's mode is, and every turn runs with the position the switch shows.
+- Execution: `runId`, `agentName`, `model`, `provider`, `status`, `stopReason`, token columns
+- Turn: one `Turn` object per turn of a run (`Turn#execution`, deleted with the run), with ID, number, start, model, provider, token counts, question, answer and the user's rating; its parts are kept as `PersistedTurn` JSON in `content`. `AgentExecutionStore.readTurns` reads a run's turns, `ConversationLogSerializer.fromDtos` turns them into a `ConversationLog`
 - Human-in-the-loop requests persist as `InteractionRequest` rows (approval/question/choice with resolution)
-- The agent's task plan persists as `AgentTask` rows of the session. `TaskStore` (tl-ai-core) stays the truth of the running turn - it also carries `activeForm`, `owner` and the blocks/blocked-by sets, which the model does not - and `AgentTaskMirror` writes what it says onto the rows after every mutation, through `AgentExecutionStore.syncTasks` (one transaction, on the writer thread). The store is still serialized into the session metadata as well, because that is what restores it when a session is re-opened and what the SSE `task_update` frame reads. So: the blob is the store's own persistence, the rows are the model a view binds to.
+- The agent's task plan persists as `AgentTask` objects of the session, with `activeForm`, `owner` and the reference `blockedBy` to the tasks it waits for. `TaskStore` (tl-ai-core) stays the truth of the running turn, and `AgentTaskMirror` writes what it says onto the objects after every mutation, through `AgentExecutionStore.syncTasks` (one transaction, on the writer thread), together with the highest task ID handed out (`AgentSession#lastTaskId`). A chat loaded anew restores its plan from them (`AgentTaskMirror.restore`): `blocks` is the inverse of `blockedBy`, and the next task gets an ID no task of the plan ever had. The SSE `task_update` frame carries the store's JSON.
 - Legacy `tl.ai.chat:ChatSession` single-blob sessions were migrated to this model eagerly at startup by a conversion service; both the legacy model and that service have since been removed (#487)
 
 ## Engine dependencies
@@ -302,7 +309,7 @@ API and the React chat in React pages.
 |--|--|
 | Sources | `ui/src` (TypeScript, `.tsx`, `jsx: "react"` - the classic runtime, because React comes from the host) |
 | Bundler | Vite library build, entries `ui/src/main.tsx` (`tl-chat-ui.js`) and `ui/src/index.ts` (`tl-chat-seams.js`) |
-| Output | `src/main/webapp/script/tl-chat-ui.js`, `tl-chat-ui.css`, `tl-chat-seams.js` - **git-ignored build output, never commit it** |
+| Output | `src/main/webapp/script/tl-chat-ui.js`, `tl-chat-ui.css`, `tl-chat-seams.js` and the chunk both entries import, `tl-chat-shared-<hash>.js` - **git-ignored build output, never commit it**. The chunk's name changes with its content: the page loads the entries with a content version, but they import the chunk by name, and a fixed name kept a browser on an old copy, because the server answers the revalidation of a file of a jar with "not modified". The build deletes the chunks of earlier builds (`dropEarlierChunks` in `vite.config.ts`). |
 | Node | installed by `frontend-maven-plugin` into `ui/node/` (v20.20.2 - 20.19 or newer, because jsdom 29 reaches `@exodus/bytes` through a `require()` of an ES module); a local Node 20.19+ works too. After a version bump, delete `ui/node/` once: the plugin swaps the binary but keeps the old bundled npm, which then fails with "Class extends value undefined is not a constructor or null". |
 | Dependencies | `marked` (MIT) + `dompurify` (Apache-2.0 or MPL-2.0) for markdown, `highlight.js` (BSD-3-Clause) for code blocks - core plus 13 registered grammars. All three are bundled into `tl-chat-ui.js`, so their licences travel with the WAR. |
 
@@ -381,10 +388,10 @@ is what the shipped page `tl-chat/albert.view.xml` configures.
 **The shipped page.** `src/main/webapp/WEB-INF/views/tl-chat/albert.view.xml` is the chat page every
 React application gets with this module: the account's chats (grouped by day, new / rename / delete,
 rename through `tl-chat/rename-chat.view.xml`), the conversation with `present="paneObject"`, and a
-`<side-rail id="rail">` with Progress, Sources and Memory, open on the first visit. While `paneObject`
+`<side-rail id="rail">` with Progress, Sources, Documents (`tl-chat/chat-documents.view.xml`) and Memory, open on the first visit. While `paneObject`
 holds something, the rail's section `presented` (visibility `!isEmpty($paneObject)`, `reveal="true"`,
 `header="false"`: the pane's own title bar is its header) shows it in a `<presentation-pane>`, and the other sections, which carry `isEmpty($paneObject)`, give
-way to it. The button at the head of the transcript is a command of `<chat-conversation><commands>`
+way to it. The pane is `detachable` (#30870): opened in a browser window of its own, it writes `true` to `paneDetached`, which every section's visibility reads as well (`$paneDetached != true` beside `!isEmpty($paneObject)`, `|| $paneDetached == true` beside `isEmpty($paneObject)`), so that the rail shows its other sections meanwhile. The button at the head of the transcript is a command of `<chat-conversation><commands>`
 that toggles the rail's `open-channel` `railOpen` and is pressed while it is open
 (`active-expr="$railOpen"`); its badge is the rail's `badge-channel` `railBadge`. The derived channel `paneItem` (the
 one object in the pane, empty for a table or a chart) is the conversation's `subject`, and the chat
@@ -450,8 +457,9 @@ what an `<executability>` rule therefore sees (as `$session` below), re-evaluate
         <generic-command image="css:bi bi-trash" inputs="session" clique="delete">
             <label><en>Delete</en><de>Löschen</de></label>
             <confirm><expr>…names $session…</expr></confirm>
-            <execute-script function="aiSessionDelete($session)"/>
-            <write-channel name="chatSession" clear="true"/>
+            <execute-script function="session -> { aiSessionDelete($session); chatNew(); }">
+                <with-result><write-channel name="chatSession"/></with-result>
+            </execute-script>
         </generic-command>
     </row-commands>
 </data-list>
@@ -487,14 +495,11 @@ its 20 rem floor (#511) and the rail's strip. Below the
 width they need together (688 px in the demo) the row overflowed into the engine's scrolling
 `.tlSidebar__content`: the composer started off-screen and the chat scrolled in two dimensions.
 
-The list has no collapse of its own: the chat's session lists stand in a `<side-rail>` of one
-section (`header="false"`, the list's own title is the head; `width="264"`, `drawer-below="44"`;
-`dismiss-on="chatSession"`, so that a picked chat closes the drawer).
-The rail collapses the list to its strip, and below 44 rem of the area it stands in it keeps only the
-strip and opens the list as the rail's modal drawer over the conversation - see the side-rail section
-of `view-layer/layout`. Whether the rail is open is remembered per user. In the shipped views the
-rails stand in panes of a `<split-panel>`: a rail that is a strip - closed, or in drawer mode -
-shrinks its pane to the strip, and the conversation's pane takes the room.
+The list has no collapse of its own: the chat's session lists stand in a `<panel>` in the
+`<selector>` of an `<adaptive-detail>`, with "New chat" in its title bar. The panel minimizes to a
+strip, the split panel remembers this per user, and the conversation takes the room. In the display
+class `COMPACT` (a phone) the list and the conversation replace each other, with a link back to the
+list. The page opens with a new chat, so there it opens with the conversation.
 
 - The conversation's floor gives way by `--chat-conversation-floor-reserve` (two strips and two
   gaps, 10 rem) while a side rail beside it is a strip - closed, or in drawer mode - so a 320 px
@@ -637,8 +642,8 @@ before the picker sees it. A request that names something the account may not us
 tone.
 
 `entryPointAgent` is resolved for the caller, not read from the configuration: a client that names no
-agent runs the agent the payload reports. The prompt improver is exempt from the agent allowlist -
-it rewrites a draft and never answers as a persona.
+agent runs the agent the payload reports. The prompt improver and the chat titler are exempt from the agent
+allowlist - they work for the user and never answer as a persona.
 
 ### Module map
 
@@ -646,7 +651,7 @@ it rewrites a draft and never answers as a persona.
 |--|--|
 | `chat-conversation.tsx` | `<chat-conversation/>` as `TLChatConversation`: transcript plus prompt field over the chat's store, and the toolbar of its `<commands>` in the head of the transcript |
 | `chat-dock.tsx` | `<chat-dock/>` as `TLChatDock`: the floating launcher and the panel it opens over the page |
-| `presentation-pane.tsx` | `<presentation-pane/>` as `TLPresentationPane`: the history of what stands on its channel, the top step shown, with back and close |
+| `presentation-pane.tsx` | `<presentation-pane/>` as `TLPresentationPane`: the history of what stands on its channel, the top step shown, with back, the step's commands (the export of a table) and close |
 | `chat-sources.tsx` | `<chat-sources/>` as `TLChatSources`: the session-wide list of cited sources, for a section of a `<side-rail>` |
 | `chat-store.ts` | The chat's state, one store per `chat-id`: bootstrap, capabilities, sessions, turn settings, transcript, run and the attach to the window's event stream |
 | `composer.tsx` | Input, plus menu, model picker, attachments, drag and drop, improve-prompt |
@@ -688,7 +693,7 @@ registerMenuItem('my-item', { id: 'my-item', label: '…', action: (composer) =>
 ```
 
 ```xml
-<chat-conversation menu-items="my-item"/>
+<chat-conversation input="chatSession" menu-items="my-item"/>
 ```
 
 | Registry (`registry.ts`) | Named by | What it adds |
@@ -731,7 +736,7 @@ While the agent works and has written nothing yet, the answer's place holds thre
 with one attribute:
 
 ```xml
-<chat-conversation working-indicator="/images/app-working.svg"/>
+<chat-conversation input="chatSession" working-indicator="/images/app-working.svg"/>
 ```
 
 It is a `ThemeImage`, named like every other icon of the chat, in one of three forms:
@@ -820,9 +825,12 @@ A footnote is a small raised number after the link's text, drawn with the part `
 source's kind icon and label, where it comes from and which one it is (the page's path, or the
 record's id), and what the source says: prose with the cited passage highlighted - the link's title,
 kept only when what the tool read really contains it - or, for a kind declared `passage="false"`,
-the record's fields as a field list. A web page also offers its **archived copy**
-(`/archived-page/{handle}`), kept when the agent read it, so the citation still shows what the page
-said after it changed. Clicking opens the source: the renderer named by `citation-renderer` decides that for a
+the record's fields as a field list. A web page also offers its **archived copy**, kept when the
+agent read it, so the citation still shows what the page said after it changed: the citation's
+`archiveUrl` is the reference `/archived-page/{handle}`, and the link reads the copy from the chat
+control under the data key `archived-page/<handle>` (`archivedPageHref` in `api.ts`). A screenshot
+the agent shows as `![name](/screenshot/<id>)` is read the same way, under `screenshot/<id>`
+(`screenshotHref`), and so is a link the model writes to either reference. Clicking opens the source: the renderer named by `citation-renderer` decides that for a
 host kind (returning nothing leaves the web default, which opens the page).
 
 **Kinds are declared, not invented.** The framework knows `web` and `object`; a host declares its
@@ -857,7 +865,7 @@ counts as seen while the dock is closed
 Everything the conversation *is* lives in `chat-store.ts`, not in a component: one `ChatStore` per
 `chat-id`, held in a module-scoped map and subscribed with `useSyncExternalStore` through
 `useChat(chatId, boot)`. The whole chat bundle is a single ES module instance in the browser
-(`tl-chat-ui.js` and `tl-chat-seams.js` are shims over one `tl-chat-shared.js`), so that map is one
+(`tl-chat-ui.js` and `tl-chat-seams.js` are shims over one `tl-chat-shared-<hash>.js`), so that map is one
 object for every chat element on the page - which is what lets several view elements show one
 conversation.
 
@@ -897,30 +905,33 @@ conversation and nothing in the product says so.
 
 ```xml
 <chat chat-id="chat">
-    <split-panel id="chatSplit" orientation="horizontal" resizable="true">
-        <panes>
-            <pane id="chatListPane" size="264" unit="px">
-                <side-rail id="chatList" drawer-below="44" width="264">
-                    <section name="chats" header="false" dismiss-on="chatSession" …>
-                        <data-list selection="chatSession" …/>  <!-- joins by channel, not by chat-id -->
-                    </section>
-                </side-rail>
-            </pane>
-            <pane id="conversationPane" size="100" unit="%">
-                <panel fill="true"><chat-conversation input="chatSession"/></panel>
-            </pane>
-            <pane id="railPane" size="300" unit="px">
-                <side-rail id="rail" side="right" open-channel="railOpen" badge-channel="railBadge">…</side-rail>
-            </pane>
-        </panes>
-    </split-panel>
+    <adaptive-detail id="chatMasterDetail" selection="chatSession">
+        <selector size="264" unit="px">
+            <panel id="chatList">
+                <title>…</title>
+                <data-list id="chats" selection="chatSession" …/>  <!-- joins by channel, not by chat-id -->
+            </panel>
+        </selector>
+        <detail size="100">
+            <split-panel id="chatSplit" orientation="horizontal" resizable="true">
+                <panes>
+                    <pane id="conversationPane" size="100" unit="%">
+                        <panel fill="true"><chat-conversation input="chatSession"/></panel>
+                    </pane>
+                    <pane id="railPane" size="300" unit="px">
+                        <side-rail id="rail" side="right" open-channel="railOpen" badge-channel="railBadge">…</side-rail>
+                    </pane>
+                </panes>
+            </split-panel>
+        </detail>
+    </adaptive-detail>
 </chat>
 ```
 
 `<chat>` is a scope and nothing else: it holds **exactly one** element and returns that element's
 control unchanged, created in the scoped context - no control, no DOM node, no layout options. A
 `<chat>` with several children is a configuration error that names a layout element to put them in.
-The layout is the layout element's: the shipped views use a `<split-panel>`, whose widths the user
+The layout is the layout element's: the shipped views use an `<adaptive-detail>` and a `<split-panel>`, whose widths the user
 drags and which remembers them per user; a `<stack>` does where nothing is to be dragged. Because
 the `<chat>` has no element of its own, the fill contract (`useFillHost`) passes through it: a
 `<panel fill="true">` inside fills as if the `<chat>` were not there.
@@ -964,7 +975,7 @@ flags as render guards on the existing `Thread` and `Composer` props.
 
 | Channel | Direction | Value |
 |--|--|--|
-| `input` | two-way | The open `tl.ai.execution:AgentSession`, as the object. Empty means a fresh conversation, so "new chat" is the list clearing it. |
+| `input` | two-way, mandatory | The open `tl.ai.execution:AgentSession`, as the object. A transient one (`chatNew()`, `ChatHistoryService.newDraft`) is a new chat, which the first message stores. Empty means that no chat is chosen: no composer (state `noneChosen`). |
 | `subject` | in | The object a conversation *created here* is about, written onto it as `AgentSession#subject` - see below. |
 | `busy` | out | `Boolean`, `true` while the agent works. |
 | `agent` | two-way | The agent's **name** (`String`). |
@@ -993,9 +1004,10 @@ what writes it:
 |--|--|
 | When | Once, by the command that brings the conversation into being - the first `send`, which creates the chat before its message goes. The element offers its channel to its chat (`ChatViewBinding.offerSubject`) while it is displayed, and the send reads it there (`ChatViewBinding.subject()`), so the subject stands before the first run asks the `ConversationBackendResolver`s. A conversation started on the server - `chatStart(chatId, subject, text)`, `ChatStart` - is created with its subject the same way. |
 | Never | On the way in. Which conversation is shown stays `input`'s business, and which ones the user may pick stays the `<data-list>`'s. A conversation opened beside another object is not moved there, and one started while the channel was empty is not given a subject later (other than the one a `subject-factory` creates with its first message, below) - `AgentExecutionStore.setSubject` refuses a session that already has one, and no path backfills the rest. |
+| Who may begin one | The element's `writable` function, called with no session and the subject (`ChatControl.newConversationRefusal`): a refusal answers the first `send` with `forbidden` and a reason before the chat exists, and the empty chat shows no composer (`readOnly`). Without the function, everyone the page shows the chat. |
 | What counts | One model object, or a one-row selection. Several objects name no single subject, and nothing on the channel means the page was showing nothing; both stamp nothing (`ChatViewBinding.singleObject`). |
 | Scoping the list | The `<data-list>`'s own `rows`, by navigating back - which is the point of a reference rather than a remembered id (see below). `referers` is not a security boundary, so the owner filter stays. |
-| A deleted subject | Clears the reference (the default deletion policy): the conversation outlives the object it was about, and it drops out of that object's list. **But navigating back from the deleted object itself throws** - `TLObject.tReferers`, which TL-Script's `referers` calls, refuses a lookup from a deleted object, and TL-Script has no "is this still there" to guard with. So the expression below answers while the channel is empty and while it holds a live object, and fails in the window where it still holds one that was deleted meanwhile. That window is not this feature's: a `<form>` or a `<table>` over the same channel is in the same position, and a page that must survive it asks the sessions (`all(...).filter(s -> $s.get(...) == $x)`) instead of the object. `TestSessionSubject` pins both halves. |
+| A deleted subject | Clears the reference (the default deletion policy): the conversation outlives the object it was about, and it drops out of that object's list. While a channel still holds the deleted object, the scoped list is empty: TL-Script's `referers` finds nothing for a deleted object. `TestSessionSubject` pins both halves. |
 
 ```xml
 <rows>project -> ifElse(isEmpty($project), list(),
@@ -1021,7 +1033,7 @@ what writes it:
 | | |
 |--|--|
 | When | Only in the `send` that creates a conversation, and only while `subject` holds no object (an object there wins). The function gets the text and the files of the message as a list of `BinaryData` and returns the subject - the created object as its last expression, since `set` returns nothing. `subject-type` is required with it (`ChatConversationElement.missingSubjectType`). |
-| Before it | Everything decidable without a session (`ChatControl.firstSendRefusal`), on the features of `subject-type` (`ConversationBackendService.backendFeaturesFor`): a resolver answers the type - the files are checked against its features; none does - the agent policy (`SendRefusal.forRun`). Then the room for the run. A refusal creates nothing. |
+| Before it | The element's `writable` function, with the transient session and no subject (`ChatControl.newConversationRefusal`). Everything decidable without a session (`ChatControl.firstSendRefusal`), on the features of `subject-type` (`ConversationBackendService.backendFeaturesFor`): a resolver answers the type - the files are checked against its features; none does - the agent policy (`SendRefusal.forRun`). Then the room for the run. A refusal creates nothing. |
 | It | Its own transaction, as the signed-in account (the model-based security decides what it may create). A `TopLogicException` refuses the message with its text (`forbidden`); `null` or an object of another type refuses it with `ERROR_SUBJECT_NOT_OF_TYPE__TYPE`. Rolled back either way; the text stays in the composer. |
 | After it | The session is created about the object, `subject` shows it (`ChatSubjectFactory.show`). Should the session not come into being, the object is deleted again (`discard`). A send that fails afterwards keeps the session: the answer names it (`sessionId` beside a status other than `processing`), the files move to its draft (`ChatAttachments.moveTo`), and `chat-store` opens it with the text in the composer (`openKeptChat`). |
 | Empty chat | `subjectFeatures` are those of `subject-type` while `subject` is empty. |
@@ -1065,13 +1077,15 @@ itself to offer:
 
 | | |
 |--|--|
-| The tool | `present(query, ids, as, chart, title, channel)` - `PresentTool` in tl-ai-core holds the logic, `com.top_logic.ai.chat.tools.ChatPresentTool` delivers to the page; registered as `present.present` from `tl-chat.conf.config.xml`, so every host of this module has it. Classified READ / `interaction`: it reads business data and changes page state, not the knowledge base, so there is nothing to approve - and the approval card would sit in the very page it is filling. |
-| What | A TL-Script `query` evaluating to the objects - "show me all events as a table" is `present(query: all(`demo.events:Event`), as: TABLE)`, one call, with no listing and fetching first (#616) - or the `ids` of objects the model already holds. `as` is `TABLE`, `CHART` (with `chart: {kind, label, value}`, two TL-Script functions of one object) or `FORM`; omitted, one object is a form and several are a table. The answer lists the objects as JSON identities `{"_tid", "_type", "_display"}` (a chart's points as `{"object": <identity>, "label", "value"}`), cut at 50 as `{"items", "total"}`, so the model can talk about them without reading them again. |
+| The tool | `present(query, ids, as, chart, children, types, title, channel)` - `PresentTool` in tl-ai-core holds the logic, `com.top_logic.ai.chat.tools.ChatPresentTool` delivers to the page; registered as `present.present` from `tl-chat.conf.config.xml`, so every host of this module has it. Classified READ / `interaction`: it reads business data and changes page state, not the knowledge base, so there is nothing to approve - and the approval card would sit in the very page it is filling. |
+| What | A TL-Script `query` evaluating to the objects - "show me all events as a table" is `present(query: all(`demo.events:Event`), as: TABLE)`, one call, with no listing and fetching first (#616) - or the `ids` of objects the model already holds. `as` is `TABLE`, `TREE_TABLE` (with `children`, a TL-Script function of one object giving its children), `CHART` (with `chart: {kind, label, value}`, two TL-Script functions of one object) or `FORM`; omitted, `children` asks for a tree table, otherwise one object is a form and several are a table. The answer lists the objects as JSON identities `{"_tid", "_type", "_display"}` (a chart's points as `{"object": <identity>, "label", "value"}`), cut at 50 as `{"items", "total"}`, so the model can talk about them without reading them again. |
+| Tree table (#30840) | `as: TREE_TABLE` shows the objects as the top-level rows of a `<tree-table>`; the rows below an object are what `children` computes for it - `present(query: all(`my.module:Node`).filter(n -> $n.get(`my.module:Node#parent`) == null), as: TREE_TABLE, children: n -> $n.get(`my.module:Node#children`))`. The `Presentation` carries the compiled function and the run's `ReadFilter`; `Presentation.children(object)` evaluates it when the pane opens a row, without modifications like the query: it may create transient children (#30832), which are created anew with every opening, and a write to stored data refuses the row's children and keeps only the children the user may discover. The tool tries it on every top-level object before anything is shown, as it tries a chart's functions. The pane builds the tree from the presentation itself (`PaneTreeChildren`, the `children` function of the `<tree-table>`), opened one level; its first column, which carries the tree, shows the object of each row itself (`value="$row"`) by its icon and label (`MetaResourceControlProvider`, `link="false"`, as a `<tree>` shows its nodes, and as the classic tree table shows the business object), because the levels are often of different types, and the attributes of the common type of the level types follow it, without one that only repeats the label (`PresentationPane.treeColumns`). The level types are `types`, the qualified names the agent may pass for all levels of the tree (`Presentation.types()`), or else the classes of the rows of the first two levels; they are the `types` of the `<tree-table>`, so its column selection offers the attributes of all of them, as the classic tree table's `type` list does, and its personalization key is `chat-pane-tree:` with their sorted names; a row click opens the object's form like a table's. `children` or `types` for any other `as`, a name in `types` that is no class, and data as a tree table, are refused. |
 | Data (#655) | A query may compute data instead of objects, in the format of a chart component's `data` script: a whole Chart.js configuration `{'type', 'data': {'labels', 'datasets'}, 'options'}` - stacked, a line over bars, two axes - or its short forms, `{label: number}` (what `groupBy(key, g -> $g.size())` returns), `{label: {series: number}}` and a list of records. `ChartData` (tl-ai-core) turns every form into the one configuration, checks it (a known type, numbers only, objects only in `metadata` and only readable ones) and cuts it to 200 points per series and 20 series, saying so in the answer. Shown as `CHART` (the default for data) or as `TABLE` - a label column and a column per series, `ComputedColumn`s over plain rows. A point of data has no object, so a click opens nothing. |
 | The value | A form's object stands on the channel as itself - what a `<form>`, a subject or a context fact reading "the open object" understands. A table or a chart stands there as the `Presentation`, which a `<presentation-pane>` renders and `ChatSelection` states to the agent. |
-| The rights | A query is evaluated without being able to modify anything, and its objects are reduced to the ones the **acting user** may read (`ReadFilter`), the way `filterSecurity` would. Every id resolves through `TidResolver` with the same rights, all or nothing: an object they may not read is refused exactly like one that does not exist. A chart's functions are tried on every object before anything is shown, so a failing function is the model's error to correct, not an empty chart. |
+| Transient rows (#30832) | A query may create transient objects (`new(type, transient: true)`) and set their attributes, so an evaluation that is not to be stored is shown as a table or a form. It runs without modifications (`TLScriptExecutor.executeTransient`): a write to the knowledge base refuses the call with a sentence asking for transient objects, an effect outside the knowledge base is refused before it runs. A transient object has no id: the answer marks it `{"_transient": true, ...}` instead of `_tid`, and it cannot be passed as `ids` later. |
+| The rights | A query is evaluated without being able to modify stored data, and its objects are reduced to the ones the **acting user** may read (`ReadFilter`), the way `filterSecurity` would. Every id resolves through `TidResolver` with the same rights, all or nothing: an object they may not read is refused exactly like one that does not exist. A chart's functions are tried on every object before anything is shown, so a failing function is the model's error to correct, not an empty chart. |
 | The allow list | **Deny by default.** `ChatConversationControl` resolves each `present="…"` entry and registers it on the `ChatViewBinding` of its (window, chat-id); the tool looks the name up across the bindings of that *window* - which is what a run knows about itself, the chat id being something the tool layer is never told. **So a window's allow list is the union of its chats' lists.** A window that offers exactly one channel is written without the model naming it; one that offers several makes the model choose and names them. **A channel counts while its element is displayed** (#649): the registration follows the control's attach and detach, so a page of the shell the user left, a classic tab that is not selected and the React page a browser tab showed before the classic UI offer nothing - before, a run presented into such a page and told the user they saw a table they could not see. |
-| Offered or not | The run is offered `present` only while its window displays such a channel (`ChatPresentTool.noPlaceToShow`, through the generic `Tool.unavailableReason` that `AgentLoop` asks before every request). A run without one - a page that names none, no window at all - is not sent the tool, so it answers "show me" in text instead of with a call that is refused. Albert's prompt states the rule conditionally ("you have `present` only where the page has a place ... without it, `query` and a Markdown table"), so the page's `present` attribute stays the one switch: a second, page-dependent prompt section would be a second source of truth, and a second reason for the prompt to change between turns. A call that names the tool anyway is answered with the same sentence. |
+| Offered or not | The run is offered `present` only while its window displays such a channel (`ChatPresentTool.noPlaceToShow`, through the generic `Tool.unavailableReason` that `AgentLoop` asks before every request). A run without one - a page that names none, no window at all - is not sent the tool, so it answers "show me" in text instead of with a call that is refused. Albert's prompt states the rule conditionally ("you have `present` only where the page has a place ... without it, `query` and an answer in the chat"), so the page's `present` attribute stays the one switch: a second, page-dependent prompt section would be a second source of truth, and a second reason for the prompt to change between turns. A call that names the tool anyway is answered with the same sentence. |
 | The window | The value is written in the window's sub-session, **within its interaction**, through `ChatWindowService.inWindow` - a `ReactControl`'s state map is a plain `HashMap`. A run with no window (headless, TL-Script, the scheduler) says "no page is attached" and does nothing; that is a fact about the run, and is deliberately a different sentence from "this page allows nothing". |
 
 **What a page needs, all three or none:** the channel, `present="…"` on the `<chat-conversation>`, and
@@ -1165,7 +1179,7 @@ Two existing engine actions, no new class. What to know about it:
   `quote` takes the token itself, as a map:
 
   ```xml
-  <chat-conversation quote="chatQuote"/>
+  <chat-conversation input="chatSession" quote="chatQuote"/>
   ```
 
   ```
@@ -1293,9 +1307,10 @@ text stays exactly what the user wrote, in the bubble, in the log and in the req
 **`stable` decides where a fact is rendered, and nothing else does.**
 
 `stable="true"` (the default) means the value holds for the whole conversation: it goes into the
-`{{context}}` section of the run's environment block, in the system prompt. That block sits in front
-of every request of the conversation and has to stay byte-identical, or the provider's prompt cache
-misses on every turn - which is why nothing that changes may be in it.
+`{{context}}` section of the run's environment block, in the system prompt. The system
+prompt is composed with the first message of a conversation and sent unchanged with every later one
+(`AgentSession#conversationPrompt`). A stable fact that has another value later is stated in the
+`<turn-context>` block of every turn from then on.
 
 `stable="false"` means the value changes while the user talks - the open object, the selected row,
 the section being read. Such a fact goes into the per-turn `<turn-context>` block, which travels in
@@ -1314,7 +1329,8 @@ which is exactly why the environment block states the date at day granularity an
 The block is composed per run (`TurnContext`, from the same facts), attached by `AgentLoop` where the
 request is built - so a compaction cannot lose the newest one - and stored on the turn
 (`Turn#turnContext`), apart from the user's text: the bubble shows what the user wrote, the
-transcript and the run detail show both. A page that states no per-turn fact gets no block at all.
+transcript and the run detail show both. A turn without a per-turn fact and without a
+changed value gets no block at all.
 See the developer article `ai/environment`.
 
 A fact that throws is sent empty with a WARN rather than taking the page down - the user is in the
@@ -1416,17 +1432,13 @@ accepts a value that stays after the user leaves the page.
 Invoices and Venues write it, and Venues is a tile stack whose venue frame states the venue.
 
 **State them from every place one conversation is reachable from.** A page that declares a
-`<context>` and a dock over the same conversation that declares none flips the environment block
-between the turns of one chat: the stable facts *and* the `{{turn_context}}` sentence are part of
-the system prompt, and a prompt that changes mid-conversation misses every provider's prompt cache.
-The demo's dock embeds the page itself, so it states the same facts by construction.
+`<context>` and a dock over the same conversation that declares none tells
+the agent that these facts have no value now: the system prompt keeps the values of the first message,
+and the turn states them as gone. The demo's dock embeds the page itself, so it states the same facts by construction.
 
 **What the agent remembers about the user** (#439) rides in the same block, under its own heading,
-and is read **once per conversation** for the same prompt-cache reason: `ChatProcessor.sendMessage`
-asks `ChatSessionManager.getMemories` when the first message of a conversation is sent, keeps
-the answer on the session state and binds it for every run of that conversation
-(`UserMemoryBinding`). A memory the agent writes in turn 3 therefore shows up in the user's memory
-list at once, and in the agent's block in the *next* conversation. The rail section that lists them
+and is fixed with the system prompt of the conversation. A memory the agent writes in turn 3 shows up
+in the user's memory list at once, and in the agent's block in the *next* conversation. The rail section that lists them
 is an ordinary `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`,
 with a Forget command that calls `aiMemoryDelete`. See the developer article `ai/environment`.
 
@@ -1494,10 +1506,16 @@ WARN - the same trade a `<fact>` makes. One card fewer, not a broken page.
 Coupling to know: elements share one conversation only when they agree on a chat id - which is what
 the enclosing `<chat>` is for - and a session list feeds the conversation over a **two-way** channel — `<data-list selection>` ↔
 `<chat-conversation input>`. The list writes the picked session; the conversation follows it and
-writes its own session back (so a chat created on first send gets highlighted). An **empty** selection
-means a fresh, empty conversation, so "new chat" is just the list clearing the channel — a
-`<data-list create-action="clear-selection">`, no separate binding element. (This replaced the former
-`<chat-session-binding>`.)
+writes its own session back (so a chat created on first send gets highlighted). A
+**transient** session on the channel is a new chat (`chatNew()`), an **empty** channel no chosen chat
+at all. A store that left the stored chat of the channel reports no session, and the server then
+writes a new chat (`SessionSelection.publish`).
+
+**The element follows only its channel.** The active session of the window's `TaskProgressTracker`
+is what runs, progress and stop are found by, not a second selection: an element that is built again
+shows what its channel holds. A command of a React view that calls `chatStart` writes the result to
+the channel itself (`<write-channel>`); for a command of the classic UI, `<follow-chat>` of
+`tl-chat-classic` does it. `TestChatFollowsItsChannel` pins it.
 
 **The channel is the selection; what the conversation writes back is a proposal** (#576). A host may
 bind the channel to something else on its page - one conversation per project, say - and
@@ -1517,8 +1535,7 @@ first send) and reports them, and until the channel answers, `selected` still na
 chat that was left. **Only the latest choice of chat takes effect**: `selectSession` ignores the chat
 the store already shows or is opening, and an opening that another choice overtook is dropped when
 its transcript arrives. The tab's remembered chat (`sessionStorage`) is never restored where an
-element wires an `input` channel - there the channel is the whole selection, and empty means a fresh
-conversation - and elsewhere only into a store nothing has chosen a chat for yet (#577).
+element wires an `input` channel - there the channel is the whole selection - and elsewhere only into a store nothing has chosen a chat for yet (#577).
 
 The column beside the conversation is the engine's `<side-rail>` (`SideRailElement`, control
 `ReactSideRailControl`, see [the side rail](../com.top_logic.layout.view/src/main/java/META-INF/tl-docs/view-layer/side-rail.md)):
@@ -1529,12 +1546,12 @@ application configured there.
 <side-rail open-channel="railOpen" badge-channel="railBadge" shown="chatShown" drawer-below="70" side="right">
     <section name="presented" header="false" icon="css:bi bi-easel" reveal="true" width="420">
         <label><en>Presented</en><de>Angezeigt</de></label>
-        <visibility inputs="paneObject" expr="!isEmpty($paneObject)"/>
-        <presentation-pane input="paneObject"/>
+        <visibility inputs="paneObject, paneDetached" expr="!isEmpty($paneObject) &amp;&amp; $paneDetached != true"/>
+        <presentation-pane input="paneObject" detachable="true" detached="paneDetached"/>
     </section>
     <section name="progress" icon="css:bi bi-list-check" badge="progressBadge">
         <label><en>Progress</en><de>Fortschritt</de></label>
-        <visibility inputs="paneObject" expr="isEmpty($paneObject)"/>
+        <visibility inputs="paneObject, paneDetached" expr="isEmpty($paneObject) || $paneDetached == true"/>
         <data-list count="progressBadge" observed-types="tl.ai.execution:AgentTask" …/>
     </section>
 </side-rail>
@@ -1564,16 +1581,28 @@ the rail with that section; the other sections carry the opposite condition and 
 
 | On the channel | The pane shows |
 |--|--|
-| one object | its form: every attribute not hidden from display, inherited ones first (so `name` leads), each composition and each computed list of objects (a derived multi-valued reference, such as a research run's `citedSources`) as a `<composition-table>` below the fields - the engine's `<field>` prints a composition as text (`PaneLayouts.isTable`). Such a table annotated `<collapsed/>` (`CollapsedDisplay`, tl-ai-core) is in a closed `<group>` of its own, and the body of a binary value of type `text/html` is shown in place (`<html display="inline">`) below its field, which keeps the download - without the elements of class `download-only`, which say what the fields already show (#764, #827) |
+| one object | its form: every attribute not hidden from display, inherited ones first (so `name` leads), each composition and each computed list of objects (a derived multi-valued reference to a class; a computed list of classifiers of an enumeration is a field) as a `<composition-table>` below the fields - the engine's `<field>` prints a composition as text (`PaneLayouts.isTable`). Such a table annotated `<collapsed/>` (`CollapsedDisplay`, tl-ai-core) is in a closed `<group>` of its own |
+| a document an agent wrote (`tl.ai.execution:GeneratedDocument`) | the document view (`DocumentViewControl`, `com.top_logic.ai.chat.view.document`) in place of the form: the page of `GeneratedDocuments.view` (tl-ai-core) in a frame that runs no script, a download per format, and for an account that may write `source` an edit mode saved by the form's own save (`SourceWritableRule` offers it for a text only); a `script` document has no edit mode. See the developer article `ai/chat-ui` (documents of a chat) |
 | several objects | a `<table>` typed to their most specific common type: the type's `<main-properties>`, or else up to six single-valued attributes that are not long text; the rest of the type is offered in the column selection. One personalization per type (`chat-pane:<type>`), so the columns a user picked for events are those of the next table of events |
-| a `Presentation` (what `present` writes) | the table, chart (the engine's React `<chart>`, `tl-layout-react-chartjs`) or form it names, titled with the agent's `title`. Every chart is the one Chart.js configuration `Presentation.chartData()` computes; `PaneCharts` adds the pane's look only where the configuration says nothing itself |
+| a `Presentation` (what `present` writes) | the table, tree table (a `<tree-table>` built from the presentation by `PaneTreeChildren`, its own personalization `chat-pane-tree:<type>`), chart (the engine's React `<chart>`, `tl-layout-react-chartjs`) or form it names, titled with the agent's `title`. Every chart is the one Chart.js configuration `Presentation.chartData()` computes; `PaneCharts` adds the pane's look only where the configuration says nothing itself |
 
 **History.** Every value that reaches the channel is a step on top of the ones before, and so is a
-row clicked in a table or a bar in a chart, which opens that object's form. The back button (command
+row clicked in a table or a tree table or a bar in a chart, which opens that object's form. The back button (command
 `back`) drops the top step and writes the value of the one below back onto the channel, so whatever
 else reads it - a scoped chat list, a context fact - sees what the user sees. A value equal to the
 top step's is not a new step. At most 20 steps; the oldest goes first. The close button (command
 `close`) empties the channel, and with it the history, and the rail's other sections come back.
+
+**Export to Excel (#30840).** A table and a tree table offer "Export to Excel" in the pane's header,
+between the title and the close button - the engine's table export (`<export>`, `TableExportCommand`,
+see the article `view-layer/tables`), so the file holds what the user sees: the displayed columns,
+rows filtered and sorted as shown, a tree as an outline of the sheet with every row, opened or not.
+Each table step builds its table with an `<export>` named after the step's title (download name a
+TL-Script literal of it, `PresentationPane.literal` / `fileName`; sheet name the title) in a
+`CommandScope` of its own, and a live toolbar of that scope (`ToolbarBuilder.buildLive`, icons only)
+is the step's `toolbar` in the state `steps`; the client renders the top step's toolbar in the header.
+A form and a chart have none. The export is added to the scope when the table is attached, so the
+toolbar is empty before.
 
 **Every step stays mounted.** The control state `steps` lists the history, bottom first; the browser
 keeps all steps in the DOM, the top one shown and the ones below hidden and `inert`, each its own

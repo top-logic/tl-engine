@@ -93,6 +93,19 @@ public class CompositionRowModel {
 	}
 
 	/**
+	 * Whether a cell of the row holds an input that was {@link BoundFieldModel#getInputError()
+	 * rejected}, which is an unsaved change the {@link #getRowOverlay() overlay} knows nothing of.
+	 */
+	public boolean holdsRejectedInput() {
+		for (BoundFieldModel model : _columnModels.values()) {
+			if (model.getInputError() != null) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Re-reads all column model values from the underlying row object.
 	 *
 	 * <p>

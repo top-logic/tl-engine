@@ -32,6 +32,13 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_DATABASE_SECRET_IS_KEY__NAME;
 
 	/**
+	 * @en The secret "{0}" is needed to start the application and cannot be kept in its database.
+	 * @de Das Geheimnis „{0}“ wird zum Start der Anwendung benötigt und kann nicht in ihrer
+	 *     Datenbank abgelegt werden.
+	 */
+	public static ResKey1 ERROR_DATABASE_SECRET_FOR_STARTUP__NAME;
+
+	/**
 	 * @en The secret "{0}" stored in the database cannot be decrypted: it was modified or encrypted
 	 *     with another key.
 	 */

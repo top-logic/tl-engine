@@ -26,6 +26,9 @@ public class AttachmentPolicyDto extends de.haumacher.msgbuf.data.AbstractDataOb
 	/** @see #getTypes() */
 	public static final String TYPES__PROP = "types";
 
+	/** @see #getTypeNames() */
+	public static final String TYPE_NAMES__PROP = "typeNames";
+
 	/** @see #getMaxFiles() */
 	public static final String MAX_FILES__PROP = "maxFiles";
 
@@ -38,6 +41,8 @@ public class AttachmentPolicyDto extends de.haumacher.msgbuf.data.AbstractDataOb
 	private String _accept = "";
 
 	private final java.util.List<String> _types = new java.util.ArrayList<>();
+
+	private final java.util.List<String> _typeNames = new java.util.ArrayList<>();
 
 	private int _maxFiles = 0;
 
@@ -78,7 +83,7 @@ public class AttachmentPolicyDto extends de.haumacher.msgbuf.data.AbstractDataOb
 	/**
 	 * The allowed file types one by one: MIME types like <code>text/csv</code>, MIME patterns like
 	 * <code>text/*</code> and file patterns like <code>*.zip</code>. Empty, or holding
-	 * <code>*&#47;*</code> or <code>*.*</code>, when every type is allowed.
+	 * <code>*&#47;*</code>, <code>*.*</code> or <code>*</code>, when every type is allowed.
 	 */
 	public final java.util.List<String> getTypes() {
 		return _types;
@@ -116,6 +121,48 @@ public class AttachmentPolicyDto extends de.haumacher.msgbuf.data.AbstractDataOb
 	 */
 	public final void removeType(String value) {
 		_types.remove(value);
+	}
+
+	/**
+	 * The names of the {@link #getTypes()} in the user's language, for telling the user what they may
+	 * attach: in the order of the types, each name once. Empty when every type is allowed.
+	 */
+	public final java.util.List<String> getTypeNames() {
+		return _typeNames;
+	}
+
+	/**
+	 * @see #getTypeNames()
+	 */
+	public com.top_logic.ai.chat.api.messages.AttachmentPolicyDto setTypeNames(java.util.List<? extends String> value) {
+		internalSetTypeNames(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getTypeNames()} without chain call utility. */
+	protected final void internalSetTypeNames(java.util.List<? extends String> value) {
+		_typeNames.clear();
+		_typeNames.addAll(value);
+	}
+
+	/**
+	 * Adds a value to the {@link #getTypeNames()} list.
+	 */
+	public com.top_logic.ai.chat.api.messages.AttachmentPolicyDto addTypeName(String value) {
+		internalAddTypeName(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addTypeName(String)} without chain call utility. */
+	protected final void internalAddTypeName(String value) {
+		_typeNames.add(value);
+	}
+
+	/**
+	 * Removes a value from the {@link #getTypeNames()} list.
+	 */
+	public final void removeTypeName(String value) {
+		_typeNames.remove(value);
 	}
 
 	/**
@@ -188,6 +235,7 @@ public class AttachmentPolicyDto extends de.haumacher.msgbuf.data.AbstractDataOb
 		java.util.List<String> local = java.util.Arrays.asList(
 			ACCEPT__PROP, 
 			TYPES__PROP, 
+			TYPE_NAMES__PROP, 
 			MAX_FILES__PROP, 
 			MAX_FILE_SIZE__PROP, 
 			MAX_MESSAGE_SIZE__PROP);
@@ -217,6 +265,7 @@ public class AttachmentPolicyDto extends de.haumacher.msgbuf.data.AbstractDataOb
 		switch (field) {
 			case ACCEPT__PROP: return getAccept();
 			case TYPES__PROP: return getTypes();
+			case TYPE_NAMES__PROP: return getTypeNames();
 			case MAX_FILES__PROP: return getMaxFiles();
 			case MAX_FILE_SIZE__PROP: return getMaxFileSize();
 			case MAX_MESSAGE_SIZE__PROP: return getMaxMessageSize();
@@ -229,6 +278,7 @@ public class AttachmentPolicyDto extends de.haumacher.msgbuf.data.AbstractDataOb
 		switch (field) {
 			case ACCEPT__PROP: internalSetAccept((String) value); break;
 			case TYPES__PROP: internalSetTypes(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
+			case TYPE_NAMES__PROP: internalSetTypeNames(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
 			case MAX_FILES__PROP: internalSetMaxFiles((int) value); break;
 			case MAX_FILE_SIZE__PROP: internalSetMaxFileSize((long) value); break;
 			case MAX_MESSAGE_SIZE__PROP: internalSetMaxMessageSize((long) value); break;
@@ -258,6 +308,12 @@ public class AttachmentPolicyDto extends de.haumacher.msgbuf.data.AbstractDataOb
 			out.value(x);
 		}
 		out.endArray();
+		out.name(TYPE_NAMES__PROP);
+		out.beginArray();
+		for (String x : getTypeNames()) {
+			out.value(x);
+		}
+		out.endArray();
 		out.name(MAX_FILES__PROP);
 		out.value(getMaxFiles());
 		out.name(MAX_FILE_SIZE__PROP);
@@ -278,6 +334,16 @@ public class AttachmentPolicyDto extends de.haumacher.msgbuf.data.AbstractDataOb
 				}
 				in.endArray();
 				setTypes(newValue);
+			}
+			break;
+			case TYPE_NAMES__PROP: {
+				java.util.List<String> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in));
+				}
+				in.endArray();
+				setTypeNames(newValue);
 			}
 			break;
 			case MAX_FILES__PROP: setMaxFiles(in.nextInt()); break;

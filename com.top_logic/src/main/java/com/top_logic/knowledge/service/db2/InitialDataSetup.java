@@ -45,11 +45,26 @@ import com.top_logic.util.model.ModelService;
  */
 public class InitialDataSetup implements StartupAction {
 
-	private static final String DATA_PATH = "/WEB-INF/data/";
+	/**
+	 * Path of the folder the initial data files are read from, with trailing slash.
+	 */
+	public static final String DATA_PATH = "/WEB-INF/data/";
+
 	/**
 	 * File name suffix required for initial data files to be automatically picked up.
 	 */
 	public static final String FILE_SUFFIX = ".objects.xml";
+
+	/**
+	 * Prefix of the name of the {@link DBProperties#GLOBAL_PROPERTY global property} recording that
+	 * a file was loaded. The name of the file follows.
+	 */
+	private static final String LOADED_PROPERTY_PREFIX = "initial-data.";
+
+	/**
+	 * Value of the property recording that a file was loaded.
+	 */
+	private static final String LOADED = "loaded";
 
 	@Override
 	public void perform() {
@@ -60,7 +75,7 @@ public class InitialDataSetup implements StartupAction {
 		Predicate<? super String> requiresLoading = name -> {
 			try {
 				return DBProperties.getProperty(readCon, DBProperties.GLOBAL_PROPERTY,
-					"initial-data." + name) == null;
+					LOADED_PROPERTY_PREFIX + name) == null;
 			} catch (SQLException ex) {
 				Logger.error("Cannot test whether data is already loaded.", ex, InitialDataSetup.class);
 				return false;
@@ -103,8 +118,7 @@ public class InitialDataSetup implements StartupAction {
 					}
 
 					try {
-						DBProperties.setProperty(commitCon, DBProperties.GLOBAL_PROPERTY, "initial-data." + name,
-							"loaded");
+						setLoaded(commitCon, name, true);
 					} catch (SQLException ex) {
 						Logger.error("Cannot mark as loaded: " + resource, ex, InitialDataSetup.class);
 					}
@@ -114,6 +128,26 @@ public class InitialDataSetup implements StartupAction {
 			}
 		}
 
+	}
+
+	/**
+	 * Records whether the initial data file of the given name is loaded.
+	 *
+	 * <p>
+	 * The next startup loads each file that is not recorded as loaded. The change is effective with
+	 * the commit of the given connection.
+	 * </p>
+	 *
+	 * @param connection
+	 *        The connection to write the record with.
+	 * @param fileName
+	 *        Name of the file in {@link #DATA_PATH}.
+	 * @param loaded
+	 *        Whether the file counts as loaded.
+	 */
+	public static void setLoaded(PooledConnection connection, String fileName, boolean loaded) throws SQLException {
+		DBProperties.setProperty(connection, DBProperties.GLOBAL_PROPERTY, LOADED_PROPERTY_PREFIX + fileName,
+			loaded ? LOADED : null);
 	}
 
 }

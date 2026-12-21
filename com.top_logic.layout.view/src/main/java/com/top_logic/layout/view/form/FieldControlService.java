@@ -60,6 +60,7 @@ import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.form.AttributeSelectFieldModel.OptionSource;
+import com.top_logic.layout.view.element.AttributeViewEditing;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.mig.html.HTMLFormatter;
@@ -88,6 +89,7 @@ import com.top_logic.model.annotate.ui.TLAcceptedTypes;
 import com.top_logic.model.annotate.ui.TLDimensions;
 import com.top_logic.model.annotate.util.ValueCountConstraintCheck;
 import com.top_logic.model.annotate.util.ValueNormalizer;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -117,7 +119,10 @@ import com.top_logic.util.model.ModelService;
  * with a preview each, single- and multi-valued alike; a multi-valued binary value whose
  * {@link BinaryDisplay} asks for a list is edited as a list with one file field per value.</li>
  * <li>Built-in fallback based on {@link com.top_logic.model.TLPrimitive.Kind}: e.g. the files of a
- * multi-valued binary value as file chips.</li>
+ * multi-valued binary value as file chips. A value of a class or an enumeration has no fallback: it
+ * is chosen from options by a select, and the parts of a composition are edited in the table of
+ * the parts (see {@link com.top_logic.layout.view.element.CompositionTableElement}), never by a
+ * text input.</li>
  * </ol>
  *
  * <p>
@@ -412,11 +417,9 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @return A React control for the cell input widget.
 	 */
 	public ReactControl createCellControl(ReactContext context, TLStructuredTypePart part, FieldModel model) {
+		// The description names the object of the row as owner: the dialog of a compact cell edits a
+		// copy of the value, which knows nothing of the row.
 		FieldSpec field = cellSpec(fieldSpec(part, model));
-		if (model instanceof AttributeFieldModel attributeField) {
-			// The dialog of a compact cell edits a copy of the value, which knows nothing of the row.
-			field.setOwner(attributeField.getObject());
-		}
 		return createFieldControl(context, part, field, model, null);
 	}
 
@@ -571,27 +574,36 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 */
 	private ReactControl resolveControl(ReactContext context, TLType type, AnnotationLookup annotations,
 			FieldSpec field, FieldModel model, ReactFieldControlProvider control) {
+		return createControl(context, field, model, resolveProvider(type, annotations, field, model, control));
+	}
+
+	/**
+	 * The provider creating the control of the given field, see
+	 * {@link #resolveControl(ReactContext, TLType, AnnotationLookup, FieldSpec, FieldModel, ReactFieldControlProvider)}.
+	 */
+	private ReactFieldControlProvider resolveProvider(TLType type, AnnotationLookup annotations, FieldSpec field,
+			FieldModel model, ReactFieldControlProvider control) {
 		// 0. The control the display asks for.
 		if (control != null) {
-			return createControl(context, field, model, control);
+			return control;
 		}
 
 		// 1. The control annotated at the value, or at its type.
 		TLInputControl annotation =
 			annotations == null ? null : annotation(annotations, type, TLInputControl.class);
 		if (annotation != null) {
-			return createControl(context, field, model, _context.getInstance(annotation.getImpl()));
+			return _context.getInstance(annotation.getImpl());
 		}
 
 		// 2. Option-based values use a select control.
 		if (model instanceof SelectFieldModel) {
-			return createControl(context, field, model, _selectProvider);
+			return _selectProvider;
 		}
 
 		// 3. Configured control by type.
 		ReactFieldControlProvider mapped = byType(type, field);
 		if (mapped != null) {
-			return createControl(context, field, model, mapped);
+			return mapped;
 		}
 
 		// 4. Files displayed as the binary display asks: images as previews, a list of one file field
@@ -599,16 +611,21 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		if (isBinary(type)) {
 			BinaryPresentation presentation = binaryPresentation(annotations, type);
 			if (presentation == BinaryPresentation.IMAGE_UPLOAD) {
-				return createControl(context, field, model, FieldControlRegistry.IMAGE);
+				return FieldControlRegistry.IMAGE;
 			}
 			if (field.isMultiple() && presentation == BinaryPresentation.LIST) {
-				return createControl(context, field, model, FieldControlRegistry.BINARY);
+				return FieldControlRegistry.BINARY;
 			}
 		}
 
 		// 5. The control registered for the kind of value the type holds. The same registry
 		// serves configuration properties, so both are edited alike.
-		return FieldControlRegistry.getInstance().createControl(context, field, model);
+		if (!(type instanceof TLPrimitive)) {
+			throw new IllegalArgumentException("No input edits a value of type '" + TLModelUtil.qualifiedName(type)
+				+ "' held by a plain field: an object is chosen from options (a select field), the parts of a"
+				+ " composition are edited in the table of the parts.");
+		}
+		return FieldControlRegistry.getInstance().providerFor(field);
 	}
 
 	/**
@@ -781,7 +798,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * that names the control editing it.
 	 *
 	 * <p>
-	 * A boolean attribute with a {@link com.top_logic.model.fallback.StorageWithFallback} is
+	 * A boolean attribute that can {@link StorageWithFallback#canInherit() inherit} a value is
 	 * {@link FieldSpec#isTriState() tri-state}: its third state is "no explicit value", in which the
 	 * fallback applies, see {@link FallbackPlaceholder}.
 	 * </p>
@@ -796,9 +813,10 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		FieldSpec spec =
 			fieldSpec(part.getType(), annotations, MetaLabelProvider.INSTANCE.getLabel(part), multiple, model);
 		return spec
-			.setTriState(spec.isTriState() || isBoolean(part.getType()) && FallbackPlaceholder.storage(part) != null)
+			.setTriState(spec.isTriState() || isInheritingBoolean(part))
 			.setOrdered(multiple && part.isOrdered())
 			.setOptionOrder(optionOrder(part, fieldControl))
+			.setValueOrder(valueOrder(part, fieldControl))
 			.setOptionLabels(optionLabels(part, fieldControl));
 	}
 
@@ -817,14 +835,16 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 *        Whether the value is a collection of values rather than a single one.
 	 * @param model
 	 *        The field model holding the value. The object it is {@link BoundFieldModel#getObject()
-	 *        bound to} is the object a {@link TLUnit unit} function is computed for.
+	 *        bound to} is the object a {@link TLUnit unit} function is computed for, and the
+	 *        {@link FieldSpec#getOwner() owner} of the described value.
 	 * @return The description to pass to {@link ReactFieldControlProvider#createControl}. Its values
 	 *         are not {@link FieldSpec#isOrdered() ordered}: with no attribute holding them, the type
 	 *         states no order the user could arrange; a caller whose values carry an order states it
 	 *         instead. Its {@link FieldSpec#getOptionOrder() options
 	 *         are ordered} as the options of the type are, see
 	 *         {@link AttributeOptions#orderFor(TLType)}; a caller offering options of its own states
-	 *         their order instead.
+	 *         their order instead. The {@link FieldSpec#getValueOrder() order of the chosen values}
+	 *         is the one of {@link AttributeOptions#valueOrderFor(TLType)}.
 	 */
 	public static FieldSpec fieldSpec(TLType type, AnnotationLookup annotations, String label, boolean multiple,
 			FieldModel model) {
@@ -840,6 +860,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			.setSelectDisplay(radio == null ? SelectDisplay.DROPDOWN : SelectDisplay.RADIO)
 			.setSelectOrientation(radio == null ? Orientation.VERTICAL : radio)
 			.setOptionOrder(AttributeOptions.orderFor(type))
+			.setValueOrder(AttributeOptions.valueOrderFor(type))
 			.setDateKind(DatePickerControlProvider.kind(annotations, type))
 			.setDateFormat(dateFormat(annotations, type))
 			.setNumberFormat(numberFormat(annotations, type))
@@ -850,7 +871,8 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			.setWidth(dimension(annotations, TLDimensions::getWidth))
 			.setHeight(dimension(annotations, TLDimensions::getHeight))
 			.setSendValueOnBlur(ValueNormalizer.isAnnotated(annotations))
-			.setAnnotations(annotations);
+			.setAnnotations(annotations)
+			.setOwner(ownerOf(model));
 	}
 
 	/**
@@ -936,17 +958,9 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	}
 
 	/**
-	 * Tells the given control the unit of the given attribute for the given object, after the field
-	 * the control edits has switched to that object.
+	 * The unit of the given attribute for the given object, as a field of a form shows it, see
+	 * {@link FieldUnitDisplay}.
 	 *
-	 * <p>
-	 * A control that writes no {@link FieldUnitDisplay unit of its field}, or a unit of its own
-	 * configuration instead, is left as it is.
-	 * </p>
-	 *
-	 * @param control
-	 *        The control created by
-	 *        {@link #createFieldControl(ReactContext, TLStructuredTypePart, FieldModel, PolymorphicConfiguration)}.
 	 * <p>
 	 * The unit is computed in a {@link TracingScope} over the given overlays: a function reading
 	 * an attribute of an object the form edits reads the value entered there, and each read is
@@ -963,15 +977,12 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 *        Receives the attributes the computation of the unit reads.
 	 * @param overlays
 	 *        The overlays holding the values entered in the form.
+	 * @return See {@link #unit(AnnotationLookup, TLType, Object)}.
 	 */
-	public static void updateUnit(ReactControl control, TLStructuredTypePart part, Object object,
-			Sink<Pointer> trace, OverlayLookup overlays) {
-		if (control instanceof FieldUnitDisplay display) {
-			String unit;
-			try (TracingScope scope = TracingScope.open(trace, overlays)) {
-				unit = unit(part, part.getType(), object);
-			}
-			display.setFieldUnit(unit);
+	public static String traceUnit(TLStructuredTypePart part, Object object, Sink<Pointer> trace,
+			OverlayLookup overlays) {
+		try (TracingScope scope = TracingScope.open(trace, overlays)) {
+			return unit(part, part.getType(), object);
 		}
 	}
 
@@ -1136,6 +1147,10 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 
 	/**
 	 * The Java type of the values of the given model type, which decides the control editing them.
+	 *
+	 * <p>
+	 * The value of a class, an association or an enumeration is a {@link TLObject}.
+	 * </p>
 	 */
 	static Class<?> valueType(TLType type) {
 		if (type instanceof TLPrimitive primitive) {
@@ -1157,7 +1172,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 					return String.class;
 			}
 		}
-		return String.class;
+		return TLObject.class;
 	}
 
 	/**
@@ -1238,6 +1253,22 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			annotation = type.getAnnotation(annotationType);
 		}
 		return annotation;
+	}
+
+	/**
+	 * Whether the given attribute is a {@link #isBoolean(TLType) boolean} that can
+	 * {@link StorageWithFallback#canInherit() inherit} a value.
+	 *
+	 * <p>
+	 * Only a boolean attribute is asked for its storage.
+	 * </p>
+	 */
+	private static boolean isInheritingBoolean(TLStructuredTypePart part) {
+		if (!isBoolean(part.getType())) {
+			return false;
+		}
+		StorageWithFallback fallback = FallbackPlaceholder.storage(part);
+		return fallback != null && fallback.canInherit();
 	}
 
 	/**
@@ -1327,6 +1358,15 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * </p>
 	 *
 	 * <p>
+	 * The value of an attribute with a {@link TLAttributeView} is shown by a preview with a button
+	 * opening the view of the attribute over the object owning the value, which displays it without
+	 * editing it, see {@link AttributeViewEditing#createDisplayControl(ReactContext, TLStructuredTypePart,
+	 * AnnotationLookup, boolean, TLAttributeView, TLObject, Object)}. The {@link TLAttributeView} is read from
+	 * {@link ColumnType#annotations()}, so one the column declares takes precedence over the one of
+	 * the attribute. Without an owner, the value is displayed as any other.
+	 * </p>
+	 *
+	 * <p>
 	 * A value of an unknown type is displayed by its label, the one thing every value has.
 	 * </p>
 	 *
@@ -1376,6 +1416,12 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		TLStructuredTypePart part = columnType.part();
 		boolean multiple = columnType.multiple();
 		if (part != null) {
+			TLAttributeView attributeView = AttributeViewEditing.attributeView(columnType.annotations());
+			if (owner instanceof TLObject object && attributeView != null) {
+				// The view of the attribute displays the object holding the value, in a dialog.
+				return AttributeViewEditing.createDisplayControl(context, part, columnType.annotations(), multiple,
+					attributeView, object, value);
+			}
 			if (displaysPartsAsSelection(part)) {
 				// The parts of a composition are viewed in a dialog, with their own attributes.
 				return CompositionEditing.createDisplayControl(context, part, value);
@@ -1387,12 +1433,49 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		}
 		TLType type = columnType.type();
 		if (type == null) {
-			return new ReactTextControl(context, MetaLabelProvider.INSTANCE.getLabel(value));
+			return new ReactTextControl(context, ColumnProviderService.label(value));
 		}
 		AbstractFieldModel model = displayModel(type, multiple, value);
 		FieldSpec field =
 			ownedBy(cellSpec(fieldSpec(type, columnType.annotations(), null, multiple, model)), columnType, owner);
 		return createFieldControl(context, type, field, model);
+	}
+
+	/**
+	 * The single line of text a read-only table cell shows for the given value of the given
+	 * attribute where its display has no room.
+	 *
+	 * <p>
+	 * The preview the control displaying the value in a cell gives, see
+	 * {@link #createDisplayControl(ReactContext, ColumnType, Object, Object)} and
+	 * {@link FieldControlRegistry#previewText(FieldSpec, ReactFieldControlProvider, Object)}: a value
+	 * whose display is computed for the object owning it - the HTML of a macro, for instance - is
+	 * previewed by what it shows for the given owner, never by its label.
+	 * </p>
+	 *
+	 * @param part
+	 *        The attribute holding the value.
+	 * @param annotations
+	 *        Where the display annotations are read from: the attribute itself, or a column's
+	 *        annotations layered over it.
+	 * @param multiple
+	 *        Whether the value is a collection of the attribute's values.
+	 * @param owner
+	 *        The object owning the value, {@code null} for none.
+	 * @param value
+	 *        The value to preview, may be {@code null}.
+	 * @return The preview text, never {@code null}.
+	 */
+	public String previewText(TLStructuredTypePart part, AnnotationLookup annotations, boolean multiple,
+			Object owner, Object value) {
+		if (ColumnProviderService.hasUnreadable(value)) {
+			return ColumnProviderService.label(value);
+		}
+		AbstractFieldModel model = displayModel(part, multiple, value);
+		FieldSpec field = ownedBy(cellSpec(fieldSpec(part, annotations, multiple, model)), annotations,
+			part.getType(), owner);
+		ReactFieldControlProvider provider = resolveProvider(part.getType(), part, field, model, null);
+		return FieldControlRegistry.previewText(field, provider, value);
 	}
 
 	/**
@@ -1405,10 +1488,20 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * </p>
 	 */
 	private static FieldSpec ownedBy(FieldSpec field, ColumnType columnType, Object owner) {
+		return ownedBy(field, columnType.annotations(), columnType.type(), owner);
+	}
+
+	/**
+	 * The given description of a displayed value of the given type, {@link FieldSpec#getOwner()
+	 * owned by} the given object, with the unit computed for it.
+	 *
+	 * @see #ownedBy(FieldSpec, ColumnType, Object)
+	 */
+	private static FieldSpec ownedBy(FieldSpec field, AnnotationLookup annotations, TLType type, Object owner) {
 		if (owner == null) {
 			return field;
 		}
-		return field.setOwner(owner).setUnit(unit(columnType.annotations(), columnType.type(), owner));
+		return field.setOwner(owner).setUnit(unit(annotations, type, owner));
 	}
 
 	/**
@@ -1519,7 +1612,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @param part
 	 *        The attribute to bind to.
 	 * @param form
-	 *        The enclosing form.
+	 *        The enclosing form, {@code null} for an object edited without form.
 	 *
 	 * @see #createModel(TLObject, TLStructuredTypePart, FormControl, PolymorphicConfiguration)
 	 */
@@ -1568,7 +1661,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @param part
 	 *        The attribute to bind to.
 	 * @param form
-	 *        The enclosing form.
+	 *        The enclosing form, {@code null} for an object edited without form.
 	 * @param control
 	 *        The control the field names, the one passed to
 	 *        {@link #createFieldControl(ReactContext, TLStructuredTypePart, FieldModel, PolymorphicConfiguration)}
@@ -1738,6 +1831,69 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			return AttributeOptions.byLabel();
 		}
 		return AttributeOptions.orderFor(part);
+	}
+
+	/**
+	 * The order the values of the given attribute are displayed in where the user does not arrange
+	 * them.
+	 *
+	 * <p>
+	 * An option source configured for the control of the attribute states no order, so the values
+	 * decide, see {@link AttributeOptions#valueOrderFor(TLType)}; values without an order of their
+	 * own are sorted by their labels like the
+	 * {@link #optionOrder(TLStructuredTypePart, ReactFieldControlProvider) options}. Where the
+	 * attribute offers options of its own,
+	 * {@link AttributeOptions#valueOrderFor(TLStructuredTypePart)} decides.
+	 * </p>
+	 *
+	 * @param fieldControl
+	 *        The control the field names, {@code null} for none.
+	 * @return The order of the values, or {@code null} to display them as they are stored.
+	 */
+	private Comparator<?> valueOrder(TLStructuredTypePart part, ReactFieldControlProvider fieldControl) {
+		if (configuredProvider(part, fieldControl) instanceof SelectControlProvider select
+			&& configuredOptions(part, select) != null) {
+			Comparator<?> order = AttributeOptions.valueOrderFor(part.getType());
+			return order != null ? order : AttributeOptions.byLabel();
+		}
+		return AttributeOptions.valueOrderFor(part);
+	}
+
+	/**
+	 * The order a read-only cell of the described column displays its values in, see
+	 * {@link #createDisplayControl(ReactContext, ColumnType, Object, Object)}.
+	 *
+	 * @param columnType
+	 *        What the displayed values are, see {@link ColumnType}.
+	 * @return The order of the values, or {@code null} to display them as they are stored.
+	 */
+	public static Comparator<?> valueOrder(ColumnType columnType) {
+		if (!columnType.multiple()) {
+			return null;
+		}
+		TLStructuredTypePart part = columnType.part();
+		if (part == null) {
+			return AttributeOptions.valueOrderFor(columnType.type());
+		}
+		if (part.isOrdered()) {
+			return null;
+		}
+		if (part.getAnnotation(TLInputControl.class) == null
+			&& (part.getType() instanceof TLPrimitive || AttributeOptions.isComposition(part))) {
+			// Without a control of their own, neither the values of a primitive type nor the parts of
+			// a composition are arranged by the control configured for their type.
+			return AttributeOptions.valueOrderFor(part);
+		}
+		return getInstance().controlOrder(part);
+	}
+
+	/** The order the control displaying the given attribute in a cell shows its values in. */
+	private Comparator<?> controlOrder(TLStructuredTypePart part) {
+		Comparator<?> order = valueOrder(part, null);
+		if (configuredProvider(part, null) instanceof SelectControlProvider select) {
+			return select.valueOrder(order, optionOrder(part, null), optionLabels(part, null));
+		}
+		return order;
 	}
 
 	/**

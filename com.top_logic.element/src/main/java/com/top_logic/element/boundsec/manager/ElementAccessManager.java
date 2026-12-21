@@ -22,9 +22,11 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -54,6 +56,7 @@ import com.top_logic.basic.Log;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.Settings;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.basic.col.TupleFactory;
 import com.top_logic.basic.col.map.MultiMaps;
@@ -70,6 +73,8 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.module.ServiceDependencies;
+import com.top_logic.basic.module.ServiceDependency;
+import com.top_logic.basic.thread.ExecutorShutdown;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.boundsec.ElementBoundHelper;
@@ -248,23 +253,55 @@ public class ElementAccessManager extends AccessManager {
 	@Override
 	protected void startUp() {
 		super.startUp();
-		_securityModuleByClass = loadRoleRootForMetaElements();
-		synchronized (_loadLock) {
-			LoadedRules initial = collectInitialRules();
-			if (initial != null) {
-				setLoadedRules(initial);
+		boolean started = false;
+		try {
+			// Before the rules are loaded, so that no change of the rules during the load is missed.
+			ClusterManager clusterManager = ClusterManager.getInstance();
+			if (!clusterManager.isDeclared(PROPERTY_ROLE_RULES_CHANGED)) {
+				clusterManager.declareValue(PROPERTY_ROLE_RULES_CHANGED, PropertyType.STRING);
+			}
+			clusterManager.addClusterMessageListener(_clusterListener);
+			AccessManager.Module.INSTANCE.addServiceDependency(_lifecycleListener);
+
+			_securityModuleByClass = loadRoleRootForMetaElements();
+			synchronized (_loadLock) {
+				LoadedRules initial = collectInitialRules();
+				if (initial != null) {
+					setLoadedRules(initial);
+				}
+			}
+			startStorage();
+			started = true;
+		} finally {
+			if (!started) {
+				// A service whose startup failed is not shut down.
+				stopRefresh();
 			}
 		}
-		_refreshExecutor = Executors.newSingleThreadExecutor(job -> {
-			Thread thread = new Thread(job, REFRESH_THREAD_NAME);
-			thread.setDaemon(true);
-			return thread;
-		});
-		ClusterManager clusterManager = ClusterManager.getInstance();
-		if (!clusterManager.isDeclared(PROPERTY_ROLE_RULES_CHANGED)) {
-			clusterManager.declareValue(PROPERTY_ROLE_RULES_CHANGED, PropertyType.STRING);
+		if (!isActiveService()) {
+			// No module announces the end of the startup.
+			acceptRefresh();
 		}
-		clusterManager.addClusterMessageListener(_clusterListener);
+	}
+
+	/**
+	 * Starts the storage of data derived from the rules, if there is one.
+	 *
+	 * <p>
+	 * Called during the startup after the rules were loaded.
+	 * </p>
+	 */
+	void startStorage() {
+		// No storage.
+	}
+
+	/**
+	 * Whether this is the access manager {@link AccessManager#getInstance()} answers, which is
+	 * already the case during its startup.
+	 */
+	private boolean isActiveService() {
+		AccessManager.Module module = AccessManager.Module.INSTANCE;
+		return module.isActive() && module.getImplementationInstance() == this;
 	}
 
 	private Map<TLClass, TLModule> loadRoleRootForMetaElements() {
@@ -337,6 +374,34 @@ public class ElementAccessManager extends AccessManager {
 
 	private final ClusterManagerListener _clusterListener = new RefreshListener();
 
+	private final ServiceDependency<AccessManager> _lifecycleListener = new LifecycleListener();
+
+	/**
+	 * Whether loads in the background are run.
+	 *
+	 * <p>
+	 * Must be accessed while synchronized on {@link #_refreshLock}.
+	 * </p>
+	 */
+	private RefreshState _refreshState = RefreshState.STARTING;
+
+	/**
+	 * The loads requested in state {@link RefreshState#STARTING}.
+	 *
+	 * <p>
+	 * Must be accessed while synchronized on {@link #_refreshLock}.
+	 * </p>
+	 */
+	private final List<RefreshTask> _deferredRefreshes = new ArrayList<>();
+
+	/**
+	 * The executor of the loads in the background, <code>null</code> except in state
+	 * {@link RefreshState#ACCEPTING}.
+	 *
+	 * <p>
+	 * Must be accessed while synchronized on {@link #_refreshLock}.
+	 * </p>
+	 */
 	private ExecutorService _refreshExecutor;
 
 	/**
@@ -352,83 +417,106 @@ public class ElementAccessManager extends AccessManager {
 
 	private Map<TLClass, TLModule> _securityModuleByClass;
 
-    /**
-     * Flag indicating whether element access manager is currently in update/cached mode
-     * (> 0) or not (= 0). This is implemented as an int for the case that more than one
-     * updates are triggered parallel.
-     */
-    protected int cacheMode = 0;
-
-    /**
-	 * Cache for rule evaluation, saving the results of the {@link RoleRule#getGroupsFor(Wrapper)}
-	 * method while the element access manager is in cache mode.
+	/**
+	 * The results kept by the current thread while it is in cache mode, see
+	 * {@link #beginCacheMode()}.
+	 *
+	 * <p>
+	 * The results belong to the thread: Another thread evaluating rules at the same time sees the
+	 * data without the changes of the running transaction.
+	 * </p>
 	 */
-    private Map<Object, Object>     resultCache    = new HashMap<>();
+	private final ThreadLocal<RuleResults> _ruleResults = new ThreadLocal<>();
 
-	private Map<Object, Collection<Group>> getGroupsCache = new HashMap<>();
-    
 	private final ElementBoundHelper _boundHelper;
 
 
-    /**
-	 * Sets the {@link ElementAccessManager} into cache mode, which will cache results of the
-	 * {@link RoleRule#getGroupsFor(Wrapper)} method until cache mode gets leaved. When calling this
-	 * method, ensure to call a {@link #endCacheMode()} in a finally block!
+	/**
+	 * Sets the {@link ElementAccessManager} into cache mode for the current thread, which will cache
+	 * results of the {@link RoleRule#getGroupsFor(Wrapper)} method until cache mode gets leaved. When
+	 * calling this method, ensure to call a {@link #endCacheMode()} in a finally block!
+	 *
+	 * <p>
+	 * Results cached before are dropped.
+	 * </p>
 	 */
-    public synchronized void beginCacheMode() {
-        resultCache    = new HashMap<>();
-		getGroupsCache = new HashMap<>();
-        cacheMode++;
-    }
+	public void beginCacheMode() {
+		RuleResults outer = _ruleResults.get();
+		_ruleResults.set(new RuleResults(outer == null ? 1 : outer._depth + 1));
+	}
 
-    /**
-     * Leaves the cache mode, and frees all cached results.
-     * Call this method in a finally block after a call of {@link #beginCacheMode()} only!
-     */
-    public synchronized void endCacheMode() {
-        cacheMode--;
-        if (cacheMode < 1) {
-            resultCache    = new HashMap<>();
-			getGroupsCache = new HashMap<>();
-        }
-    }
+	/**
+	 * Leaves the cache mode, and frees all cached results. Call this method in a finally block after
+	 * a call of {@link #beginCacheMode()} only!
+	 */
+	public void endCacheMode() {
+		RuleResults current = _ruleResults.get();
+		if (current._depth > 1) {
+			_ruleResults.set(new RuleResults(current._depth - 1));
+		} else {
+			_ruleResults.remove();
+		}
+	}
 
-    /**
-     * Checks whether the element access manager is currently in cache/update mode.
-     *
-     * @return <code>true</code>, if the element access manager is currently in
-     *         cache/update mode, <code>false</code> otherwise
-     */
-    public boolean isInCacheMode() {
-        return cacheMode > 0;
-    }
+	/**
+	 * Checks whether the current thread is in cache mode.
+	 *
+	 * @return <code>true</code>, if the current thread is between {@link #beginCacheMode()} and
+	 *         {@link #endCacheMode()}, <code>false</code> otherwise.
+	 */
+	public boolean isInCacheMode() {
+		return _ruleResults.get() != null;
+	}
 
-    /**
-     * Stores a value in the cache. The value is stored until cache mode gets leaved or
-     * reentered.
-     *
-     * @param aKey
-     *        the key for the value to store
-     * @param aValue
-     *        the value to store
-     */
-    public void putResult(Object aKey, Object aValue) {
-        resultCache.put(aKey, aValue);
-    }
+	/**
+	 * Stores a value in the cache. The value is stored until cache mode gets leaved or reentered.
+	 *
+	 * <p>
+	 * Must only be called, if {@link #isInCacheMode()}.
+	 * </p>
+	 *
+	 * @param aKey
+	 *        the key for the value to store
+	 * @param aValue
+	 *        the value to store
+	 */
+	public void putResult(Object aKey, Object aValue) {
+		_ruleResults.get()._results.put(aKey, aValue);
+	}
 
-    /**
-     * Gets a stored value from the cache. Values are only stored until cache mode gets
-     * leaved or reentered.
-     *
-     * @param aKey
-     *        the key for the value to get
-     * @return the stored value or <code>null</code>, if no value was stored before or
-     *         the element access manager is currently not in cache/update mode
-     */
-    public Object getResult(Object aKey) {
-        return resultCache.get(aKey);
-    }
+	/**
+	 * Gets a stored value from the cache. Values are only stored until cache mode gets leaved or
+	 * reentered.
+	 *
+	 * @param aKey
+	 *        the key for the value to get
+	 * @return the stored value or <code>null</code>, if no value was stored before or the current
+	 *         thread is not in cache mode
+	 */
+	public Object getResult(Object aKey) {
+		RuleResults current = _ruleResults.get();
+		return current == null ? null : current._results.get(aKey);
+	}
 
+	/**
+	 * Results of rule evaluations in cache mode.
+	 */
+	private static final class RuleResults {
+
+		/** Number of {@link ElementAccessManager#beginCacheMode()} calls not yet ended. */
+		final int _depth;
+
+		/** The groups a single rule delivers, see {@link ElementAccessManager#putResult}. */
+		final Map<Object, Object> _results = new HashMap<>();
+
+		/** The groups having a role on an object. */
+		final Map<Object, Collection<Group>> _groups = new HashMap<>();
+
+		RuleResults(int depth) {
+			_depth = depth;
+		}
+
+	}
 
 	private TLModule getSecurityModule(MEConfig meConfig, Log log) {
 		String structureName = meConfig.getRoleRoot();
@@ -579,14 +667,71 @@ public class ElementAccessManager extends AccessManager {
 	 * rules must be committed before the request.
 	 * </p>
 	 *
-	 * @return The load on this node. Its result is the result of {@link #reloadRoleRules()}.
+	 * <p>
+	 * A request that arrives before the access manager has started completely is remembered, the
+	 * load runs after the startup. The startup of the active service is complete, when its module
+	 * has started it, the startup of any other instance with the return of {@link #startUp()}. An
+	 * access manager that is being stopped finishes the loads requested before, but accepts no
+	 * further requests: A restarted access manager loads the rules itself.
+	 * </p>
+	 *
+	 * @return The load on this node. Its result is the result of {@link #reloadRoleRules()}. The
+	 *         result is <code>false</code> without loading the rules, if this access manager is
+	 *         being stopped or is stopped when the request arrives, or if its startup fails.
 	 */
 	public Future<Boolean> refreshRoleRules() {
 		synchronized (_refreshLock) {
 			if (_pendingRefresh == null) {
-				_pendingRefresh = _refreshExecutor.submit(this::runRefresh);
+				RefreshTask refresh = new RefreshTask(this::runRefresh);
+				if (!schedule(refresh)) {
+					return refresh;
+				}
+				_pendingRefresh = refresh;
 			}
 			return _pendingRefresh;
+		}
+	}
+
+	/**
+	 * Runs the given load in the background, after the startup if it is not yet complete.
+	 *
+	 * <p>
+	 * Must be called while synchronized on {@link #_refreshLock}.
+	 * </p>
+	 *
+	 * @return Whether the load is run. Otherwise, the task is {@link RefreshTask#skip() skipped}.
+	 */
+	private boolean schedule(RefreshTask refresh) {
+		switch (_refreshState) {
+			case STARTING:
+				_deferredRefreshes.add(refresh);
+				return true;
+			case ACCEPTING:
+				_refreshExecutor.execute(refresh);
+				return true;
+			case STOPPED:
+				refresh.skip();
+				return false;
+		}
+		throw new UnreachableAssertion("No such state: " + _refreshState);
+	}
+
+	/**
+	 * Runs the loads requested during the startup, and from now on each requested load.
+	 */
+	private void acceptRefresh() {
+		synchronized (_refreshLock) {
+			if (_refreshState != RefreshState.STARTING) {
+				return;
+			}
+			_refreshExecutor = Executors.newSingleThreadExecutor(job -> {
+				Thread thread = new Thread(job, REFRESH_THREAD_NAME);
+				thread.setDaemon(true);
+				return thread;
+			});
+			_refreshState = RefreshState.ACCEPTING;
+			_deferredRefreshes.forEach(_refreshExecutor::execute);
+			_deferredRefreshes.clear();
 		}
 	}
 
@@ -602,8 +747,18 @@ public class ElementAccessManager extends AccessManager {
 		});
 	}
 
-	private void scheduleFollowUp() {
-		_refreshExecutor.submit(this::runFollowUp);
+	/**
+	 * Loads the rules in the background, if another cluster node has announced a load of rules that
+	 * are not the rules of this node.
+	 *
+	 * @return The load, see {@link #refreshRoleRules()}.
+	 */
+	final Future<Boolean> scheduleFollowUp() {
+		RefreshTask followUp = new RefreshTask(this::runFollowUp);
+		synchronized (_refreshLock) {
+			schedule(followUp);
+		}
+		return followUp;
 	}
 
 	private Boolean runFollowUp() throws RefetchTimeout {
@@ -789,12 +944,50 @@ public class ElementAccessManager extends AccessManager {
 
 	@Override
 	protected void shutDown() {
-		ClusterManager.getInstance().removeClusterMessageListener(_clusterListener);
-		if (_refreshExecutor != null) {
-			_refreshExecutor.shutdownNow();
-			_refreshExecutor = null;
-		}
+		stopRefresh();
 		super.shutDown();
+	}
+
+	/**
+	 * Ends loading the role rules in the background: No further load is accepted, the loads
+	 * requested before are finished.
+	 *
+	 * <p>
+	 * Nothing happens, if the background loads are already stopped.
+	 * </p>
+	 *
+	 * @see #finishRefresh()
+	 */
+	final void stopRefresh() {
+		ClusterManager.getInstance().removeClusterMessageListener(_clusterListener);
+		AccessManager.Module.INSTANCE.removeServiceDependency(_lifecycleListener);
+		finishRefresh();
+	}
+
+	/**
+	 * Accepts no further refresh requests and waits a bounded time for the loads requested before.
+	 * Loads waiting for the end of the startup are {@link RefreshTask#skip() skipped}.
+	 *
+	 * <p>
+	 * Only the first call waits. A load acquires {@link #_refreshLock} and {@link #_loadLock}, the
+	 * caller must hold neither of them.
+	 * </p>
+	 */
+	private void finishRefresh() {
+		ExecutorService executor;
+		synchronized (_refreshLock) {
+			_refreshState = RefreshState.STOPPED;
+			executor = _refreshExecutor;
+			_refreshExecutor = null;
+			if (!_deferredRefreshes.isEmpty()) {
+				_deferredRefreshes.forEach(RefreshTask::skip);
+				_deferredRefreshes.clear();
+				_pendingRefresh = null;
+			}
+		}
+		if (executor != null) {
+			ExecutorShutdown.stop(executor, REFRESH_THREAD_NAME);
+		}
 	}
 
 	/**
@@ -1182,7 +1375,7 @@ public class ElementAccessManager extends AccessManager {
 		Object cacheKey = null;
 		if (useCache) {
 			cacheKey = new TupleFactory.Pair<>(((BoundObject) wrapper).getID(), role.getID());
-			Collection<Group> cached = getGroupsCache.get(cacheKey);
+			Collection<Group> cached = _ruleResults.get()._groups.get(cacheKey);
 			if (cached != null) {
 				return cached instanceof Set ? (Set<Group>) cached : new HashSet<>(cached);
 			}
@@ -1190,8 +1383,8 @@ public class ElementAccessManager extends AccessManager {
 		Set<Group> result = new HashSet<>();
 		addRuleGroups(result, wrapper, role, rule -> true);
 		addDirectGroups(result, wrapper, role);
-		if (useCache) {
-			getGroupsCache.put(cacheKey, ElementAccessHelper.shrink(result));
+		if (useCache && !RoleQuestions.isProvisional()) {
+			_ruleResults.get()._groups.put(cacheKey, ElementAccessHelper.shrink(result));
 		}
 		return result;
 	}
@@ -1773,6 +1966,69 @@ public class ElementAccessManager extends AccessManager {
 		@Override
 		public void clusterPropertyChangeConfirmed(String propertyName, Object currentValue) {
 			// Loading starts as soon as the change is announced.
+		}
+
+	}
+
+	/**
+	 * Whether an {@link ElementAccessManager} loads the role rules in the background.
+	 */
+	private enum RefreshState {
+
+		/** The startup is not complete: Requested loads are remembered. */
+		STARTING,
+
+		/** Requested loads are run. */
+		ACCEPTING,
+
+		/** The access manager is being stopped or is stopped: Requested loads are skipped. */
+		STOPPED;
+
+	}
+
+	/**
+	 * A load of the role rules in the background.
+	 */
+	private static final class RefreshTask extends FutureTask<Boolean> {
+
+		RefreshTask(Callable<Boolean> load) {
+			super(load);
+		}
+
+		/**
+		 * Completes this task without loading the rules.
+		 */
+		void skip() {
+			set(Boolean.FALSE);
+		}
+
+	}
+
+	/**
+	 * Starts the loads in the background after the startup of the active service, and finishes them
+	 * before it is stopped.
+	 *
+	 * <p>
+	 * The evaluation of a role rule uses {@link AccessManager#getInstance()}, which is no longer
+	 * available when {@link ElementAccessManager#shutDown()} is called. Therefore, the running load
+	 * is awaited while the service is still active.
+	 * </p>
+	 */
+	private final class LifecycleListener implements ServiceDependency<AccessManager> {
+
+		@Override
+		public void onConnect(AccessManager impl) {
+			// Also called when the listener is added during the startup.
+			if (impl == ElementAccessManager.this && isStarted()) {
+				acceptRefresh();
+			}
+		}
+
+		@Override
+		public void onDisconnect(AccessManager oldInstance) {
+			if (oldInstance == ElementAccessManager.this) {
+				finishRefresh();
+			}
 		}
 
 	}

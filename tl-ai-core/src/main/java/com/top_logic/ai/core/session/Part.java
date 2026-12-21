@@ -12,6 +12,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.TokenUsage;
 
 /**
@@ -38,16 +39,31 @@ public sealed interface Part {
 	 * @param timestamp when the text was produced
 	 * @param text the text content
 	 * @param citations citations the validator kept for this text; empty when none
+	 * @param modelText the text exactly as the model wrote it, when {@code text} was edited for the
+	 *        reader (citation markers resolved to footnotes); {@code null} when it was not
 	 */
-	record TextPart(String id, Instant timestamp, String text, List<Citation> citations) implements Part {
+	record TextPart(String id, Instant timestamp, String text, List<Citation> citations, String modelText)
+			implements Part {
 
 		/** Text with no citations. */
 		public TextPart(String id, Instant timestamp, String text) {
 			this(id, timestamp, text, List.of());
 		}
 
+		/** Text that reads for the user as the model wrote it. */
+		public TextPart(String id, Instant timestamp, String text, List<Citation> citations) {
+			this(id, timestamp, text, citations, null);
+		}
+
 		public TextPart {
 			citations = citations == null ? List.of() : List.copyOf(citations);
+		}
+
+		/**
+		 * The text exactly as the model wrote it, which is what its conversation history holds.
+		 */
+		public String originalText() {
+			return modelText == null ? text : modelText;
 		}
 	}
 
@@ -66,13 +82,27 @@ public sealed interface Part {
 	 * @param provider
 	 *        catalog ID of the provider that produced it, or {@code null} when unrecorded. A token
 	 *        means nothing to any other provider, so replaying a block needs both.
+	 * @param prefixFingerprint
+	 *        {@link com.top_logic.ai.core.provider.PrefixFingerprint} of the request the block answers,
+	 *        or {@code null} when unrecorded
+	 * @param redacted
+	 *        whether the provider keeps the reasoning to itself, see {@link ThinkingContent#redacted()}.
+	 *        Such a part is recorded for the model only, there is nothing to show for it.
 	 */
-	record ThinkingPart(String id, Instant timestamp, String text, String continuityToken, String provider)
+	record ThinkingPart(String id, Instant timestamp, String text, String continuityToken, String provider,
+			String prefixFingerprint, boolean redacted)
 			implements Part {
 
 		/** A thinking part whose origin is not recorded. */
 		public ThinkingPart(String id, Instant timestamp, String text, String continuityToken) {
-			this(id, timestamp, text, continuityToken, null);
+			this(id, timestamp, text, continuityToken, null, null, false);
+		}
+
+		/** Names the part without its {@link #continuityToken()}, which does not belong into a log. */
+		@Override
+		public String toString() {
+			return "ThinkingPart[id=" + id + ", " + (redacted ? "redacted" : "text=" + text) + ", provider="
+				+ provider + "]";
 		}
 	}
 
@@ -109,6 +139,8 @@ public sealed interface Part {
 	 *        {@code ConversationLogListener#retractCompletedWrites}.
 	 * @param status current lifecycle status
 	 * @param result tool execution result, or {@code null}
+	 * @param toolReferences names of the tools the result makes available to the model, see
+	 *        {@link com.top_logic.ai.core.message.ToolReferenceContent}
 	 * @param errorMessage error details, or the rollback reason for
 	 *        {@link ToolCallStatus#ROLLED_BACK}; {@code null} if neither applies
 	 * @param denyReason denial reason, or {@code null}
@@ -116,34 +148,49 @@ public sealed interface Part {
 	 */
 	record ToolCallPart(
 			String id, Instant timestamp, String toolName, String argsJson, ToolMode mode,
-			ToolCallStatus status, String result, String errorMessage,
+			ToolCallStatus status, String result, List<String> toolReferences, String errorMessage,
 			String denyReason, long durationMs
 	) implements Part {
+
+		/** */
+		public ToolCallPart {
+			toolReferences = List.copyOf(toolReferences);
+		}
 
 		/** Creates a new tool call in {@link ToolCallStatus#RUNNING} state. */
 		public static ToolCallPart started(String id, Instant timestamp,
 				String toolName, String argsJson, ToolMode mode) {
 			return new ToolCallPart(id, timestamp, toolName, argsJson, mode,
-				ToolCallStatus.RUNNING, null, null, null, 0L);
+				ToolCallStatus.RUNNING, null, List.of(), null, null, 0L);
 		}
 
 		/** Creates a tool call that was denied before execution. */
 		public static ToolCallPart denied(String id, Instant timestamp,
 				String toolName, String argsJson, ToolMode mode, String denyReason) {
 			return new ToolCallPart(id, timestamp, toolName, argsJson, mode,
-				ToolCallStatus.DENIED, null, null, denyReason, 0L);
+				ToolCallStatus.DENIED, null, List.of(), null, denyReason, 0L);
 		}
 
 		/** Transitions this call to {@link ToolCallStatus#COMPLETED}. */
 		public ToolCallPart completed(String output, Duration duration) {
+			return completed(output, List.of(), duration);
+		}
+
+		/**
+		 * Transitions this call to {@link ToolCallStatus#COMPLETED}.
+		 *
+		 * @param references
+		 *        The {@link #toolReferences() tools} the result makes available.
+		 */
+		public ToolCallPart completed(String output, List<String> references, Duration duration) {
 			return new ToolCallPart(id, timestamp, toolName, argsJson, mode,
-				ToolCallStatus.COMPLETED, output, null, null, duration.toMillis());
+				ToolCallStatus.COMPLETED, output, references, null, null, duration.toMillis());
 		}
 
 		/** Transitions this call to {@link ToolCallStatus#FAILED}. */
 		public ToolCallPart failed(String error, Duration duration) {
 			return new ToolCallPart(id, timestamp, toolName, argsJson, mode,
-				ToolCallStatus.FAILED, null, error, null, duration.toMillis());
+				ToolCallStatus.FAILED, null, List.of(), error, null, duration.toMillis());
 		}
 
 		/**
@@ -168,7 +215,7 @@ public sealed interface Part {
 		 */
 		public ToolCallPart rolledBack(String reason) {
 			return new ToolCallPart(id, timestamp, toolName, argsJson, mode,
-				ToolCallStatus.ROLLED_BACK, result, reason, null, durationMs);
+				ToolCallStatus.ROLLED_BACK, result, toolReferences, reason, null, durationMs);
 		}
 	}
 
@@ -187,12 +234,15 @@ public sealed interface Part {
 		/** The run was stopped while the request was open. */
 		CANCELLED,
 		/**
-		 * The process ended while the request was open (#598).
+		 * The run that asked ended while the request was open: the process ended (#598), or the run
+		 * ended without the answer.
 		 *
 		 * <p>
-		 * Written by the startup sweep, never by a person: nobody can answer the request any more,
-		 * because the run that asked is gone. Distinct from {@link #TIMED_OUT}, which says the user
-		 * had the chance and let it pass.
+		 * Written by the startup sweep, and shown for an open request of a transcript that is read
+		 * while no run of its conversation is running - never by a person: nobody can answer the
+		 * request any more. Distinct from {@link #TIMED_OUT}, which says the user had the chance and
+		 * let it pass, and from {@link #CANCELLED}, which a run writes when it is stopped while it
+		 * waits.
 		 * </p>
 		 */
 		INTERRUPTED
@@ -208,6 +258,8 @@ public sealed interface Part {
 	 * @param argsJson tool arguments as JSON
 	 * @param displayReason human-readable reason shown to user
 	 * @param mode what the tool was classified as, or {@code null} if it was not recorded
+	 * @param summary what the call changes, in the language of the user who was asked, or
+	 *        {@code null} when the tool's commit message is the same for every call
 	 * @param decision user's decision, or {@code null} if pending
 	 * @param userComment optional user comment
 	 * @param answeredVia the way the decision came, for example a chat window; {@code null} when
@@ -216,9 +268,17 @@ public sealed interface Part {
 	 */
 	record ApprovalPart(
 			String id, Instant timestamp, String toolCallId,
-			String toolName, String argsJson, String displayReason, ToolMode mode,
+			String toolName, String argsJson, String displayReason, ToolMode mode, String summary,
 			ApprovalDecision decision, String userComment, String answeredVia, Instant resolvedAt
 	) implements Part {
+
+		/** An approval without a {@link #summary()}. */
+		public ApprovalPart(String id, Instant timestamp, String toolCallId, String toolName, String argsJson,
+				String displayReason, ToolMode mode, ApprovalDecision decision, String userComment,
+				String answeredVia, Instant resolvedAt) {
+			this(id, timestamp, toolCallId, toolName, argsJson, displayReason, mode, null, decision, userComment,
+				answeredVia, resolvedAt);
+		}
 
 		/**
 		 * Creates a pending approval request awaiting user decision.
@@ -228,19 +288,28 @@ public sealed interface Part {
 		 *        recorded because {@code displayReason} is the security context's English sentence
 		 *        and the mode is what lets a reader be told in their own language - in the live card
 		 *        and in the recorded history alike (issue #512).
+		 * @param summary
+		 *        What the call changes, see {@link #summary()}.
 		 */
 		public static ApprovalPart pending(String id, Instant timestamp,
 				String toolCallId, String toolName, String argsJson,
-				String displayReason, ToolMode mode) {
+				String displayReason, ToolMode mode, String summary) {
 			return new ApprovalPart(id, timestamp, toolCallId, toolName,
-				argsJson, displayReason, mode, null, null, null, null);
+				argsJson, displayReason, mode, summary, null, null, null, null);
+		}
+
+		/** A pending approval without a {@link #summary()}. */
+		public static ApprovalPart pending(String id, Instant timestamp,
+				String toolCallId, String toolName, String argsJson,
+				String displayReason, ToolMode mode) {
+			return pending(id, timestamp, toolCallId, toolName, argsJson, displayReason, mode, null);
 		}
 
 		/** Records the user's approval decision. */
 		public ApprovalPart resolve(ApprovalDecision choice,
 				String comment, String via, Instant resolvedTime) {
 			return new ApprovalPart(id, timestamp, toolCallId, toolName,
-				argsJson, displayReason, mode, choice, comment, via, resolvedTime);
+				argsJson, displayReason, mode, summary, choice, comment, via, resolvedTime);
 		}
 	}
 
@@ -323,6 +392,17 @@ public sealed interface Part {
 		 * </p>
 		 */
 		CONTINUATION_REQUESTED,
+		/**
+		 * The model was told that skills it loaded are not loaded any more, because the conversation
+		 * does not contain their tools any more.
+		 *
+		 * <p>
+		 * Conversation content like {@link #SUBAGENT_RESULT}: its {@code details} are verbatim the
+		 * text the model was shown, and {@code ConversationLogReplay} rebuilds the same user message
+		 * from it.
+		 * </p>
+		 */
+		SKILLS_UNLOADED,
 		/**
 		 * The agent that started this background subagent sent it a message, read at the start of a
 		 * turn.
@@ -562,7 +642,16 @@ public sealed interface Part {
 	 * @param type the transaction event type
 	 * @param revisionNumber KB revision number, or 0
 	 * @param reason human-readable reason
+	 * @param notice for {@link TransactionType#ROLLED_BACK}: verbatim the user message that told the
+	 *        model its changes are void; {@code null} when the model was told nothing
 	 */
 	record TransactionPart(String id, Instant timestamp,
-			TransactionType type, long revisionNumber, String reason) implements Part {}
+			TransactionType type, long revisionNumber, String reason, String notice) implements Part {
+
+		/** A transaction event the model was told nothing about. */
+		public TransactionPart(String id, Instant timestamp, TransactionType type, long revisionNumber,
+				String reason) {
+			this(id, timestamp, type, revisionNumber, reason, null);
+		}
+	}
 }

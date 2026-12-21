@@ -31,6 +31,6 @@ public interface EdgeDecorationOperations extends WidgetOperations {
 
 	@Override
 	default void draw(SvgWriter out) {
-		self().getContent().draw(out);
+		out.write(self().getContent());
 	}
 }

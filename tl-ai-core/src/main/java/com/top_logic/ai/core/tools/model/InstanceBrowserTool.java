@@ -60,9 +60,9 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * Both methods reach the knowledge base with the run's identity, so both are filtered by the run's
- * {@link ReadFilter}: an instance the principal may not read is absent from the listing and absent
- * from the total count, and an unreadable attribute of a readable instance is absent from its
- * description. This class holds no serialiser of its own - it used to hold three, which is how the
+ * {@link ReadFilter}: an instance the principal may not discover is absent from the listing and
+ * absent from the total count, and an attribute the principal may not read is absent from the
+ * description of an instance, also of one the principal may discover but not read. This class holds no serialiser of its own - it used to hold three, which is how the
  * filtering came to be missing here in the first place.
  * </p>
  *
@@ -169,7 +169,7 @@ public class InstanceBrowserTool {
 	 * @return JSON object with the page's instances, each with its identity, plus pagination
 	 *         metadata, marked as business data; or error JSON, unmarked, if the type was not found.
 	 */
-	@ToolMethod(description = "Get a paginated list of instances for a specific type, to look at a few of them. Each entry has the instance's id, label and type, plus the values of the 'attributes' you name - name the ones you need instead of calling getInstance per instance. For a type with an agent representation, each entry also has a 'brief' one-line description. Only instances you may read are listed, and the total count is the number of those. Never page through instances to select, sort, count or aggregate them: use query (to state a result) or present (to show objects) with a TL-Script expression. Page size: limit (default 20, max 200); cursor from the previous response for the next page.", mode = ToolMode.READ, group = ToolGroups.DATA_READ, marking = AnswerMarking.TOOL)
+	@ToolMethod(description = "Get a paginated list of instances for a specific type, to look at a few of them. Each entry has the instance's id, label and type, plus the values of the 'attributes' you name - name the ones you need instead of calling getInstance per instance. For a type with an agent representation, each entry also has a 'brief' one-line description. Only instances you may discover are listed, and the total count is the number of those; an attribute you may not read is left out. In an attribute value, a referenced object you may not see is {\"" + ReadFilter.HIDDEN + "\": true} at its place - unlike query, whose result leaves such an object out. Never page through instances to select, sort, count or aggregate them: use query (to state a result) or present (to show objects) with a TL-Script expression. Page size: limit (default 20, max 200); cursor from the previous response for the next page.", mode = ToolMode.READ, group = ToolGroups.DATA_READ, marking = AnswerMarking.TOOL)
 	public String listInstances(
 			@P("The module containing the type") String moduleName,
 			@P("The name of the type") String typeName,
@@ -219,12 +219,12 @@ public class InstanceBrowserTool {
 				"Type '" + typeName + "' not found in module '" + moduleName + "'");
 		}
 
-		// Every instance the principal may read, and no other. Filtered before the count is taken and
+		// Every instance the principal may discover, and no other. Filtered before the count is taken and
 		// before the page is cut: a total taken over the unfiltered list would disclose how many
 		// instances exist, and a page cut before the filter would return short pages whose length says
 		// the same thing.
 		List<TLObject> allInstances =
-			readFilter.readable(MetaElementUtil.getAllInstancesOf(type, TLObject.class));
+			readFilter.discoverable(MetaElementUtil.getAllInstancesOf(type, TLObject.class));
 		int totalCount = allInstances.size();
 
 		// Apply pagination
@@ -344,9 +344,10 @@ public class InstanceBrowserTool {
 	 * <p>
 	 * Returns a JSON object with one entry per instance found - its TID, type information, the
 	 * attribute values the principal may read, and metadata (container, transient status) - and one
-	 * error sentence per identifier that names nothing readable. References to other objects are
-	 * represented as structured objects with TIDs, and a referenced object the principal may not read
-	 * is left out of them.
+	 * error sentence per identifier that names nothing the principal may discover. An object the
+	 * principal may discover but not read is reported with the attributes they may read. References to
+	 * other objects are represented as structured objects with TIDs, and a referenced object the
+	 * principal may not discover is the placeholder <code>{"_hidden": true}</code> at its place.
 	 * </p>
 	 *
 	 * <p>
@@ -368,10 +369,11 @@ public class InstanceBrowserTool {
 	 * @param context
 	 *        Injected execution context, supplying the read filter of the run.
 	 * @return JSON object with the instances, marked as business data; an identifier that does not
-	 *         exist and one the principal may not read get the same error sentence - deliberately,
-	 *         see {@link TidResolver#resolve(String, com.top_logic.ai.core.security.ModelSecurity)}.
+	 *         exist and one the principal may not discover get the same error sentence - deliberately,
+	 *         see
+	 *         {@link TidResolver#resolveDiscoverable(String, com.top_logic.ai.core.security.ModelSecurity)}.
 	 */
-	@ToolMethod(description = "Get detailed information about instances by their TIDs, including the attribute values you may read. Pass every id you need in one call (at most 50). For a type with an agent representation, an instance is described by its 'representation' (Markdown, often including its linked objects with their ids) instead of its attributes - read it rather than collecting the linked objects yourself. Pass raw=true to get the attribute values instead, e.g. before updateObject.", mode = ToolMode.READ, group = ToolGroups.DATA_READ, marking = AnswerMarking.TOOL)
+	@ToolMethod(description = "Get detailed information about instances by their TIDs, including the attribute values you may read. A referenced object you may not see is {\"" + ReadFilter.HIDDEN + "\": true} at its place, so a list keeps its length and order - unlike query, whose result leaves such an object out. Pass every id you need in one call (at most 50). For a type with an agent representation, an instance is described by its 'representation' (Markdown, often including its linked objects with their ids) instead of its attributes - read it rather than collecting the linked objects yourself. Pass raw=true to get the attribute values instead, e.g. before updateObject.", mode = ToolMode.READ, group = ToolGroups.DATA_READ, marking = AnswerMarking.TOOL)
 	public String getInstance(@P("The TopLogic identifiers (TIDs) in format 'TypeName:id'") List<String> tids,
 			@P(value = "true to get the attribute values also for a type with an agent representation (default: false)", required = false) Boolean raw,
 			ToolExecutionContext context) {
@@ -431,8 +433,8 @@ public class InstanceBrowserTool {
 	}
 
 	private InstanceResponse doGetInstance(String tid, boolean raw, ReadFilter readFilter) throws IOException {
-		// Refuses an object this run may not read, with the message of one that does not exist.
-		TLObject tlObject = TidResolver.resolve(tid, readFilter.security());
+		// Refuses an object this run may not discover, with the message of one that does not exist.
+		TLObject tlObject = TidResolver.resolveDiscoverable(tid, readFilter.security());
 		ReadFilter.shown(tlObject, tid);
 
 		// Build response using data class
@@ -459,10 +461,10 @@ public class InstanceBrowserTool {
 		result.setAttributes(readFilter.attributesOf(tlObject));
 
 		// Additional metadata. The container is another object's identity, so it is disclosed only when
-		// that object is readable too - a readable child of a hidden parent must not name the parent.
+		// that object is discoverable too - a child of a hidden parent must not name the parent.
 		InstanceMetadata metadata = InstanceMetadata.create();
 		TLObject container = tlObject.tContainer();
-		boolean containerVisible = container != null && readFilter.canRead(container);
+		boolean containerVisible = container != null && readFilter.canDiscover(container);
 		metadata.setContainer(containerVisible ? readFilter.disclose(container) : null);
 		metadata.setContainerReference(containerVisible && tlObject.tContainerReference() != null
 			? tlObject.tContainerReference().getName() : null);

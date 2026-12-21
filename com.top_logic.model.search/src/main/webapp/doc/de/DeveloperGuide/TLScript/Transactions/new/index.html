@@ -3,7 +3,7 @@
 <pre>
 <code>new(`my.module:MyType`)
 
-new(type: $type, context: $context, transient: false)
+new(type: $type, context: $context, transient: $transient)
 </code>
 </pre>
 
@@ -45,9 +45,9 @@ new(type: $type, context: $context, transient: false)
 		<tr>
 			<td>transient</td>
 			<td>Boolean</td>
-			<td>Ob ein transientes Objekt angelegt werden soll. Transiente Objekte sind nur lokal in der Session des Benutzers sichtbar und können nicht in die Referenz eines persistenten Objektes gespeichert werden. Umgekehrt kann aber ein transientes Objekt in seinen Referenzen normale persistente Objekte referenzieren.</td>
+			<td>Ob ein transientes Objekt angelegt werden soll. Transiente Objekte sind nur lokal in der Session des Benutzers sichtbar und können nicht in die Referenz eines persistenten Objektes gespeichert werden. Umgekehrt kann aber ein transientes Objekt in seinen Referenzen normale persistente Objekte referenzieren. Ein Objekt eines transienten Typs (z.B. aus einem mit <code class="hljs inlineCode">modelInstantiateModule()</code> angelegten Modul) ist immer transient; <code class="hljs inlineCode">false</code> wird dafür abgewiesen.</td>
 			<td>nein</td>
-			<td>false</td>
+			<td><code class="hljs inlineCode">true</code> bei einem transienten Typ, sonst <code class="hljs inlineCode">false</code></td>
 		</tr>
 	</tbody>
 </table>

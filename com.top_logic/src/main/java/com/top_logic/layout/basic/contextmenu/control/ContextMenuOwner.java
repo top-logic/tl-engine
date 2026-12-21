@@ -7,6 +7,9 @@ package com.top_logic.layout.basic.contextmenu.control;
 
 import com.top_logic.layout.Control;
 import com.top_logic.layout.basic.CommandModel;
+import com.top_logic.layout.basic.DefaultPopupMenuModel;
+import com.top_logic.layout.basic.PopupMenuModel;
+import com.top_logic.layout.basic.contextmenu.ElementContextMenu;
 import com.top_logic.layout.basic.contextmenu.menu.Menu;
 import com.top_logic.mig.html.HTMLConstants;
 
@@ -33,6 +36,23 @@ public interface ContextMenuOwner {
 	 *        surrounding the area on which the context menu click occurred.
 	 */
 	Menu createContextMenu(String contextInfo);
+
+	/**
+	 * Creates the model of the pop-up displaying the given context menu.
+	 * 
+	 * <p>
+	 * The entries of the menu can be recorded in a script, if the model has a name. This is the case
+	 * for an {@link ElementContextMenu}.
+	 * </p>
+	 * 
+	 * @param contextInfo
+	 *        See {@link #createContextMenu(String)}.
+	 * @param menu
+	 *        The menu created by {@link #createContextMenu(String)} for the same context.
+	 */
+	default PopupMenuModel createContextMenuModel(String contextInfo, Menu menu) {
+		return new DefaultPopupMenuModel(null, menu);
+	}
 
 }
 

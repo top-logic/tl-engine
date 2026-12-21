@@ -26,6 +26,13 @@ public class SAXUtil {
 
 	private static final SAXParserFactory PARSER_FACTORY = safeFactory();
 
+	private static final SAXParserFactory PARSER_FACTORY_IGNORING_EXTERNAL_DTD;
+
+	static {
+		PARSER_FACTORY_IGNORING_EXTERNAL_DTD = unsafeFactory();
+		disableExternalEntities(PARSER_FACTORY_IGNORING_EXTERNAL_DTD);
+	}
+
 	private static final SAXParserFactory PARSER_FACTORY_VALIDATING;
 
 	static {
@@ -100,6 +107,10 @@ public class SAXUtil {
 		// Xerces 2 only - http://xerces.apache.org/xerces2-j/features.html#disallow-doctype-decl
 		setFeature(result, "http://apache.org/xml/features/disallow-doctype-decl", true);
 
+		disableExternalEntities(result);
+	}
+
+	private static void disableExternalEntities(SAXParserFactory result) {
 		// If you can't completely disable DTDs, then at least do the following:
 		// Xerces 1 - http://xerces.apache.org/xerces-j/features.html#external-general-entities
 		// Xerces 2 - http://xerces.apache.org/xerces2-j/features.html#external-general-entities
@@ -153,6 +164,24 @@ public class SAXUtil {
 	 */
 	public static SAXParser newSAXParser() throws ParserConfigurationException, SAXException {
 		return requireNonNull(PARSER_FACTORY.newSAXParser());
+	}
+
+	/**
+	 * Variant of {@link #newSAXParser()} that accepts a document type declaration.
+	 * 
+	 * <p>
+	 * Neither the DTD the declaration refers to nor any other external entity is loaded.
+	 * </p>
+	 * 
+	 * <p>
+	 * Note: Special care must be taken not to use the resulting parser for user-provided content, because
+	 * the declaration may define internal entities.
+	 * </p>
+	 * 
+	 * @return Never null.
+	 */
+	public static SAXParser newSAXParserIgnoringExternalDTD() throws ParserConfigurationException, SAXException {
+		return requireNonNull(PARSER_FACTORY_IGNORING_EXTERNAL_DTD.newSAXParser());
 	}
 
 	/**

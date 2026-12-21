@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The key figures of the agent activity as a drill-down: the initial frame holds a tile for each figure
+	(overview/figures.view.xml), and a tile opens the list its figure counts as a frame of its own. The
+	breadcrumb in the app bar and "Back" in the list lead back.
+	
+	Every frame takes the period from this view, so a list shows another period as soon as it is selected
+	above the tabs.
+-->
+<view>
+	<channels>
+		<channel name="period"/>
+		<channel name="activityNavPath"/>
+	</channels>
+	<stack fill="true">
+		<slot-content to="appbar-content">
+			<tile-breadcrumb path="activityNavPath">
+				<home-label>
+					<en>Agent activity</en>
+					<de>Agentenaktivität</de>
+				</home-label>
+			</tile-breadcrumb>
+		</slot-content>
+		<tile-stack id="frames"
+			bind-path-to="navPath"
+			initial="tl-ai-core/admin/activity/overview/figures.view.xml"
+			path="activityNavPath"
+		>
+			<bindings>
+				<bind
+					channel="period"
+					to="period"
+				/>
+			</bindings>
+			<frame id="running"
+				route="running"
+				view="tl-ai-core/admin/activity/overview/running.view.xml"
+			>
+				<label class="com.top_logic.layout.view.tiles.StaticTileLabel">
+					<value>
+						<en>Running now</en>
+						<de>Läuft jetzt</de>
+					</value>
+				</label>
+			</frame>
+			<frame id="waiting"
+				route="waiting"
+				view="tl-ai-core/admin/activity/overview/waiting.view.xml"
+			>
+				<label class="com.top_logic.layout.view.tiles.StaticTileLabel">
+					<value>
+						<en>Waiting for a human</en>
+						<de>Wartet auf einen Menschen</de>
+					</value>
+				</label>
+			</frame>
+			<frame id="failed"
+				route="failed"
+				view="tl-ai-core/admin/activity/overview/failed.view.xml"
+			>
+				<label class="com.top_logic.layout.view.tiles.StaticTileLabel">
+					<value>
+						<en>Failures</en>
+						<de>Fehler</de>
+					</value>
+				</label>
+			</frame>
+			<frame id="period-runs"
+				route="period-runs"
+				view="tl-ai-core/admin/activity/overview/period-runs.view.xml"
+			>
+				<label class="com.top_logic.layout.view.tiles.StaticTileLabel">
+					<value>
+						<en>Runs</en>
+						<de>Läufe</de>
+					</value>
+				</label>
+			</frame>
+			<frame id="tokens"
+				route="tokens"
+				view="tl-ai-core/admin/activity/overview/tokens.view.xml"
+			>
+				<label class="com.top_logic.layout.view.tiles.StaticTileLabel">
+					<value>
+						<en>Tokens</en>
+						<de>Token</de>
+					</value>
+				</label>
+			</frame>
+		</tile-stack>
+	</stack>
+</view>

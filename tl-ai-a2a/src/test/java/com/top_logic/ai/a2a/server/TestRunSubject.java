@@ -5,40 +5,36 @@
  */
 package com.top_logic.ai.a2a.server;
 
-import java.util.List;
+import static com.top_logic.ai.a2a.server.ServedRuns.*;
+
 import java.util.Map;
 
 import junit.framework.Test;
-import junit.framework.TestSuite;
 
-import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
-import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
-import com.top_logic.ai.a2a.A2AService;
 import com.top_logic.ai.a2a.A2ASubjectResolver;
+import com.top_logic.ai.a2a.model.ServedContext;
+import com.top_logic.ai.a2a.model.ServedTask;
+import com.top_logic.ai.a2a.model.TlAiA2aFactory;
 import com.top_logic.ai.a2a.protocol.A2AJson;
 import com.top_logic.ai.a2a.protocol.Json;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentSession;
-import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
-import com.top_logic.basic.config.SimpleInstantiationContext;
-import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.security.SecurityConfigurationService;
-import com.top_logic.tool.boundsec.manager.AccessManager;
-import com.top_logic.util.model.ModelService;
+import com.top_logic.model.TLStructuredTypePart;
 
 /**
  * The subject an {@link A2ASubjectResolver} finds for an incoming A2A conversation reaches the
@@ -48,15 +44,11 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * The subject here is a conversation of another account. Under the access policy that
  * {@code tl-ai-core} ships for conversations, only its owner may read it, so the caller of the
- * second test has no Read on it. No language model is involved: the run is refused before its first
- * request, because no agent service runs. Everything the engine names about the subject is named
- * before that point, in the answer.
+ * second test has no Read on it. Everything the engine names about the subject is named before the
+ * run is refused, in the answer (see {@link ServedRuns}).
  * </p>
  */
 public class TestRunSubject extends BasicTestCase {
-
-	/** How long a test waits for the run of a task to end. */
-	private static final long TIMEOUT_MILLIS = 30_000;
 
 	/** May read {@link #subject}. */
 	private static Person owner;
@@ -80,22 +72,23 @@ public class TestRunSubject extends BasicTestCase {
 	}
 
 	/**
-	 * The control case: an account that may read the subject gets it in the answer. The session
-	 * stays without a subject: a role rule over the subject of a session would otherwise show the
-	 * transcript of the A2A run to each reader of the object.
+	 * The control case: an account that may read the subject gets it in the answer, and its context
+	 * keeps it. The session stays without a subject: a role rule over the subject of a session would
+	 * otherwise show the transcript of the A2A run to each reader of the object.
 	 */
 	public void testReadableSubjectIsKept() throws Exception {
 		A2ATask task = runTask(owner, "ctx-readable").task();
 
 		assertNotNull("The answer names the subject: " + metadata(task),
 			metadata(task).get(A2AJson.SUBJECT_METADATA));
-		assertNull("The session of an A2A run is about the subject of the run.",
-			sessionOf(owner, "ctx-readable").getSubject());
+		ServedContext context = contextOf(owner, "ctx-readable");
+		assertEquals("The context keeps its checked subject.", subject, context.getSubject());
+		assertNull("The session of an A2A run is about the subject of the run.", context.getSession().getSubject());
 	}
 
 	/**
 	 * A subject that the calling account may not read is named nowhere: not in the answer to the
-	 * calling application and not on the session.
+	 * calling application, not on the session and not in the record of the context.
 	 */
 	public void testUnreadableSubjectIsNamedNowhere() throws Exception {
 		assertFalse("Precondition: the caller may not read the subject.",
@@ -106,10 +99,12 @@ public class TestRunSubject extends BasicTestCase {
 
 		assertNull("The answer to the calling application names a subject its account may not read: "
 			+ metadata(task), metadata(task).get(A2AJson.SUBJECT_METADATA));
-		AgentSession session = sessionOf(stranger, "ctx-unreadable");
-		assertNull("The session is about a subject its owner may not read.", session.getSubject());
-		assertFalse("The metadata of the session names the identifier of the subject: " + session.getMetadata(),
-			session.getMetadata().contains(ReadFilter.idOf(subject)));
+		ServedContext context = contextOf(stranger, "ctx-unreadable");
+		assertNull("The session is about a subject its owner may not read.", context.getSession().getSubject());
+		assertNull("The context names a subject its account may not read.", context.getSubject());
+		String recorded = recordedText(context);
+		assertFalse("The record of the context names the identifier of the subject: " + recorded,
+			recorded.contains(ReadFilter.idOf(subject)));
 		String told = userText(run.backend().conversationLog("ctx-unreadable"));
 		assertTrue("The message the agent was given: " + told, told.contains("Which tickets are still open here?"));
 		assertFalse("The message names the identifier of the subject: " + told,
@@ -123,53 +118,65 @@ public class TestRunSubject extends BasicTestCase {
 	 * subject again, although its session has none and no resolver finds one.
 	 */
 	public void testRestoredContextKeepsItsSubject() throws Exception {
-		runTask(owner, "ctx-restored", "ctx-restored-first", subject);
+		ServedRuns.runTask(owner, "ctx-restored", "ctx-restored-first", subject);
 
-		A2ATask next = runTask(owner, "ctx-restored", "ctx-restored-next", null).task();
+		A2ATask next = ServedRuns.runTask(owner, "ctx-restored", "ctx-restored-next", null).task();
 
 		assertNotNull("The continued context names its subject: " + metadata(next),
 			metadata(next).get(A2AJson.SUBJECT_METADATA));
 		assertNull("The session of an A2A run is about the subject of the run.",
-			sessionOf(owner, "ctx-restored").getSubject());
+			contextOf(owner, "ctx-restored").getSession().getSubject());
 	}
 
-	/** A task and the backend that ran it. */
-	private record Run(A2ATask task, AgentRunBackend backend) {
-		// Plain data.
+	/**
+	 * Deleting the subject of a context leaves the context without a subject, and keeps it with its
+	 * session and tasks.
+	 */
+	public void testDeletedSubjectLeavesTheContext() throws Exception {
+		AgentSession doomed =
+			AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, owner, "Office move");
+		HistoryUtils.updateSessionRevision();
+		ServedRuns.runTask(owner, "ctx-deleted", "ctx-deleted-task", doomed);
+		ServedContext context = contextOf(owner, "ctx-deleted");
+		assertEquals("Precondition: the context keeps its subject.", doomed, context.getSubject());
+
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			doomed.tDelete();
+			tx.commit();
+		}
+
+		assertTrue("The context outlives its subject.", context.tValid());
+		assertNull("The context still names its deleted subject.", context.getSubject());
+		assertTrue("The session of the context outlives the subject.", context.getSession().tValid());
+		assertEquals("The task of the context outlives the subject.", 1,
+			context.tReferers(TlAiA2aFactory.getContextServedTaskAttr()).size());
 	}
 
 	/** Runs one task of the exposed agent as the given account, with a resolver that finds {@link #subject}. */
 	private static Run runTask(Person caller, String contextId) throws Exception {
-		return runTask(caller, contextId, contextId + "-task", subject);
+		return ServedRuns.runTask(caller, contextId, contextId + "-task", subject);
 	}
 
-	/**
-	 * Runs one task of the exposed agent as the given account, until its run ends.
-	 *
-	 * <p>
-	 * Each call has a backend of its own, as an application after a restart has.
-	 * </p>
-	 *
-	 * @param found
-	 *        What the resolver of the service finds, <code>null</code> for nothing.
-	 */
-	private static Run runTask(Person caller, String contextId, String taskId, TLObject found) throws Exception {
-		AgentRunBackend backend = new AgentRunBackend(service(found));
-		A2ATask task = new A2ATask(taskId, contextId, "alpha", caller.getName());
-		try {
-			backend.start(task,
-				A2AJson.textMessage(A2AJson.ROLE_USER, contextId, task.id(), "Which tickets are still open here?"),
-				Map.of());
-			long end = System.currentTimeMillis() + TIMEOUT_MILLIS;
-			while (!task.state().isTerminal()) {
-				assertTrue("The run did not end in time.", System.currentTimeMillis() < end);
-				Thread.sleep(50);
-			}
-		} finally {
-			backend.shutDown();
+	/** The values of the context and of its tasks, as text. */
+	private static String recordedText(ServedContext context) {
+		StringBuilder result = new StringBuilder();
+		appendValues(result, context);
+		for (TLObject task : context.tReferers(TlAiA2aFactory.getContextServedTaskAttr())) {
+			appendValues(result, (ServedTask) task);
 		}
-		HistoryUtils.updateSessionRevision();
-		return new Run(task, backend);
+		return result.toString();
+	}
+
+	private static void appendValues(StringBuilder result, TLObject object) {
+		for (TLStructuredTypePart part : object.tType().getAllParts()) {
+			Object value = object.tValue(part);
+			if (value instanceof TLObject reference) {
+				result.append(ReadFilter.idOf(reference));
+			} else {
+				result.append(value);
+			}
+			result.append('\n');
+		}
 	}
 
 	/** The text of the user turns of a conversation log. */
@@ -186,35 +193,6 @@ public class TestRunSubject extends BasicTestCase {
 		return result.toString();
 	}
 
-	/** The service the backend serves: one exposed agent, and a resolver that finds the given object. */
-	private static A2AService service(TLObject found) throws Exception {
-		A2AService.Config<?> config = (A2AService.Config<?>) TypedConfiguration.parse(CharacterContents.newContent(
-			"<service xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-				+ " config:interface='" + A2AService.Config.class.getName() + "'"
-				+ " class='" + A2AService.class.getName() + "' app='alpha-app'>"
-				+ "<agents><agent path='alpha' agent='TL_ModelExplorer'/></agents>"
-				+ "</service>"));
-		return new A2AService(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config) {
-			@Override
-			public List<A2ASubjectResolver> subjectResolvers() {
-				return List.of(request -> found);
-			}
-		};
-	}
-
-	/** The session the backend recorded the given context in. */
-	private static AgentSession sessionOf(Person caller, String contextId) {
-		for (AgentSession session : AgentExecutionStore.getInstance().sessionsForOwner(caller,
-			SessionKind.BACKGROUND)) {
-			String metadata = session.getMetadata();
-			if (metadata != null && metadata.contains("\"" + contextId + "\"")) {
-				return session;
-			}
-		}
-		fail("No session was recorded for context " + contextId + ".");
-		return null;
-	}
-
 	private static Map<String, Object> metadata(A2ATask task) {
 		return Json.obj(task.toJson(null), "metadata");
 	}
@@ -224,13 +202,6 @@ public class TestRunSubject extends BasicTestCase {
 	 * of a run is built with.
 	 */
 	public static Test suite() {
-		return PersonManagerSetup.createPersonManagerSetup(
-			ServiceTestSetup.createSetup(
-				new TestSuite(TestRunSubject.class),
-				ModelService.Module.INSTANCE,
-				AccessManager.Module.INSTANCE,
-				SecurityConfigurationService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE,
-				AiToolAccessService.Module.INSTANCE));
+		return ServedRuns.suite(TestRunSubject.class);
 	}
 }

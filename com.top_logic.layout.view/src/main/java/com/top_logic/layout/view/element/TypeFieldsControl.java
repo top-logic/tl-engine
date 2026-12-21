@@ -27,7 +27,9 @@ import com.top_logic.model.util.TLModelUtil;
  *
  * <p>
  * The content for an annotated type is a {@link ReferenceElement} embedding the view file of its
- * {@link TLFormView}, which renders a placeholder for a view file that cannot be loaded. The
+ * {@link TLFormView}, which renders a placeholder for a view file that cannot be loaded, and binds
+ * the {@link TLFormView#getSelfChannel() self channel} of the annotation to the object of the form.
+ * The
  * content for a type without such an annotation is the view {@link ViewFunctions#fields(TLClass, TLClass)}
  * generates. Both are built in a context sharing the form, so that their fields edit the form's
  * object.
@@ -96,7 +98,7 @@ public class TypeFieldsControl extends ReactContentSwapControl implements FormMo
 		}
 		TLFormView formView = clazz.getAnnotation(TLFormView.class);
 		if (formView != null) {
-			return List.of(ReferenceElement.of(formView.getView()));
+			return List.of(ReferenceElement.of(formView));
 		}
 		try {
 			return List.of(ViewLoader.instantiateView(ViewFunctions.fields(clazz, null)));

@@ -5,6 +5,10 @@ tl-ai-demo.conf.xml
 # grants). See the section "Roles" of the README.
 demo.events.security.config.xml
 
+# Who may read the workflows of the process engine, start processes and work on tasks (the role
+# processParticipant of every account that logged in). See the section "Roles" of the README.
+demo.bpe.security.config.xml
+
 # Hybrid search (tl-ai-index): Albert finds events and sessions by words and by meaning - a German
 # question finds an English event. The model files go into %AI_INDEX_MODEL_DIR% (env
 # tl_ai_index_model_dir); without them the index searches words only. See the file.

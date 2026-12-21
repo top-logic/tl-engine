@@ -1,0 +1,38 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40fortawesome/fontawesome-free@6.7.1",
+      "authors": [
+        {
+          "name": "Fonticons, Inc."
+        }
+      ],
+      "group": "@fortawesome",
+      "name": "fontawesome-free",
+      "version": "6.7.1",
+      "description": "The iconic font, CSS, and SVG framework",
+      "licenses": [
+        {
+          "expression": "CC-BY-4.0 AND OFL-1.1 AND MIT"
+        }
+      ],
+      "copyright": "Copyright 2024 Fonticons, Inc.",
+      "purl": "pkg:npm/%40fortawesome/fontawesome-free@6.7.1",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://fontawesome.com/"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/FortAwesome/Font-Awesome"
+        }
+      ]
+    }
+  ]
+}

@@ -79,7 +79,7 @@ public class TestNameBasedInstanceResolver extends BasicTestCase {
 	 * (issue #167, root cause E).
 	 *
 	 * <p>
-	 * The resolver is generic - {@code ExportToDataFolderCommand.Config#getTypeName()} picks the
+	 * The resolver is generic - {@link DataFolderInstances#exportInstances(com.top_logic.model.TLClass)} picks the
 	 * type it is applied to - so this contract matters for every type without a persistence-level
 	 * uniqueness guard. {@code Agent} can no longer serve as the vehicle: issue #172 added a unique
 	 * index on the agent name, so two same-name agents cannot be committed at all (that guard is

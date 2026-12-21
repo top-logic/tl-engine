@@ -14,8 +14,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -86,8 +85,7 @@ public interface ValueChannelConfig extends ChannelConfig, Inputs {
 	 */
 	@Name(INIT)
 	@Label("Initialization")
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getInit();
+	PolymorphicConfiguration<? extends InputFunction> getInit();
 
 	/**
 	 * Types whose object changes (create / update / delete) evaluate the {@link #getInit()

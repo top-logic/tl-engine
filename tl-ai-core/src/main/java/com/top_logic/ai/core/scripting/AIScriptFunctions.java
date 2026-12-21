@@ -30,9 +30,11 @@ import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.sched.SchedulerService;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
@@ -61,8 +63,10 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.CostConversion;
+import com.top_logic.ai.core.cost.CostTotals;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentEnvironment;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -72,6 +76,7 @@ import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.execution.RunRecording;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.limits.RunLimitExceededException;
@@ -103,6 +108,7 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.ToolExecutions;
 import com.top_logic.ai.core.tools.perception.BinaryPerception;
@@ -201,20 +207,29 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 */
 	public static final String MODEL_STATUS = "status";
 
-	/** Key of the {@link #modelCatalogStatus()} map: the {@link CatalogStatus.State}. */
-	public static final String CATALOG_STATE = "state";
+	/**
+	 * Key of the {@link #modelCatalogStatus()} map: where the applied catalog comes from, a
+	 * {@link CatalogStatus.Source}.
+	 */
+	public static final String CATALOG_SOURCE = "source";
 
-	/** Key of the {@link #modelCatalogStatus()} map: the URL of the remote catalog. */
+	/**
+	 * Key of the {@link #modelCatalogStatus()} map: when the applied catalog was downloaded, a
+	 * {@link Date}; absent for the bundled copy.
+	 */
+	public static final String CATALOG_UPDATED_AT = "updatedAt";
+
+	/**
+	 * Key of the {@link #modelCatalogStatus()} map: the URL the applied catalog was downloaded
+	 * from, or for the bundled copy the URL an update downloads from.
+	 */
 	public static final String CATALOG_URL = "url";
 
 	/**
-	 * Key of the {@link #modelCatalogStatus()} map: when the metadata in use was installed, a
-	 * {@link Date}.
+	 * Key of the {@link #modelCatalogStatus()} map: when the metadata in use was installed in the
+	 * running service, a {@link Date}.
 	 */
 	public static final String CATALOG_INSTALLED_AT = "installedAt";
-
-	/** Key of the {@link #modelCatalogStatus()} map: why loading the remote catalog failed. */
-	public static final String CATALOG_FAILURE = "failure";
 
 	/** The TL-Script name of {@link #agentRunStatus(Object, boolean)}, for the log of a denial. */
 	private static final String RUN_STATUS_FUNCTION = "aiAgentRunStatus";
@@ -394,6 +409,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * Messages can be strings, maps with role/content, or lists. Content can be text strings or a
 	 * binary attachment carrying text, an image or a PDF document. An attachment of any other
 	 * content type is refused, naming it: no model provider can carry it.
+	 * </p>
+	 *
+	 * <p>
+	 * The model is told the name of the binary data of an image or a PDF document, so that the text
+	 * of a message can refer to a file by its name.
 	 * </p>
 	 *
 	 * @param messages
@@ -722,7 +742,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @param agentName
 	 *        The agent name as configured in the knowledge base.
 	 * @param userMessage
-	 *        The user message to send to the agent.
+	 *        The user message to send to the agent: a text, binary data, or a list of both, as in
+	 *        {@link #chat(List, String, Object, Collection)}.
 	 * @param subject
 	 *        The object the run is about; optional. Without Read on it, the run has no subject.
 	 * @return The agent's final text response.
@@ -838,7 +859,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @param agentName
 	 *        The agent name as configured in the knowledge base.
 	 * @param userMessage
-	 *        The user message to send to the agent.
+	 *        The user message to send to the agent: a text, binary data, or a list of both, as in
+	 *        {@link #chat(List, String, Object, Collection)}.
 	 * @param subject
 	 *        The object the run is about; optional. Without Read on it, the run has no subject.
 	 * @return The session's persistent id as a {@link String} handle to poll for status and result.
@@ -881,7 +903,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentSession session =
 			store.createSession(AgentExecutionStore.SessionKind.BACKGROUND, owner,
-				"ai.agentChatAsync: " + agentName);
+				"ai.agentChatAsync: " + agentName,
+				// The run auto-approves every tool call, see its tool context below.
+				ApprovalMode.AUTO_APPROVE);
 
 		Object messageContent = userMessage;
 		// Read on the calling thread, as the sub-session is: the run whose script starts this one, if
@@ -980,7 +1004,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * <b>Where the report goes.</b> The run is recorded as a chat of the owner, titled "Research:" and
 	 * the start of the question. The chat appears in the owner's chat list, and the owner reads the
-	 * report there, with its footnotes. {@link #agentRunResult(Object, boolean)} returns the same
+	 * report there, with its footnotes, and as a document of the chat with its list of sources. {@link #agentRunResult(Object, boolean)} returns the same
 	 * report for the handle; {@link #agentRunStatus(Object, boolean)} and
 	 * {@link #agentRunCancel(Object, boolean)} work as for {@link #agentChatAsync(String, Object, TLObject)}.
 	 * As there, read the handle in a later request than the one that started the run.
@@ -1209,7 +1233,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <b>Who reads the transcript.</b> The transcript holds the arguments and the results of the
 	 * tool calls, which the run read with the rights of its owner. A script that applies the access
 	 * rights of the current account reads the transcript only where this account may read the
-	 * attribute {@code transcript} of the run, as {@code $run.get(...)} does. With the shipped access
+	 * attribute {@code transcriptHtml} of the run, which shows the same turns, as
+	 * {@code $run.get(...)} does. With the shipped access
 	 * policy, these are the runs of the account itself, and every run for an administrator. For
 	 * another run, the result is {@code null}, as for an unknown handle. A script without access
 	 * checks, such as a scheduler task, reads the transcript of every run.
@@ -1220,17 +1245,18 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        {@link AgentSession} directly, an {@link AgentExecution} directly, or a run-id string.
 	 * @param usesSecurity
 	 *        Whether the call is evaluated with the access rights of the current account.
-	 * @return The serialized transcript, or {@code null} if the handle cannot be resolved to a run
+	 * @return The run's turns as JSON, or {@code null} if the handle cannot be resolved to a run
 	 *         whose transcript the current account may read, or no transcript has been recorded yet.
 	 */
 	public static String agentRunTranscript(Object handle, @UsesSecurity boolean usesSecurity) {
 		AgentExecution execution =
 			resolveExecution(handle, usesSecurity, SimpleBoundCommandGroup.READ, RUN_TRANSCRIPT_FUNCTION,
-				TlAiExecutionFactory.getTranscriptAgentExecutionAttr());
+				TlAiExecutionFactory.getTranscriptHtmlAgentExecutionAttr());
 		if (execution == null) {
 			return null;
 		}
-		return execution.getTranscript();
+		List<PersistedTurn> turns = AgentExecutionStore.getInstance().readTurns(execution);
+		return turns.isEmpty() ? null : ConversationLogSerializer.dtosToJson(turns);
 	}
 
 	/**
@@ -1383,6 +1409,26 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * Deletes a document an agent wrote in a conversation.
+	 *
+	 * <p>
+	 * Goes through the {@link AgentExecutionStore} and refuses a document the acting account may
+	 * not write, for the reasons {@link #memoryDelete(Object)} gives.
+	 * </p>
+	 *
+	 * @param document
+	 *        The {@code tl.ai.execution:GeneratedDocument} to delete.
+	 * @return Always {@code true}; a refusal is a {@link TopLogicException}, not a {@code false}.
+	 * @throws TopLogicException
+	 *         If {@code document} is not such a document or may not be written.
+	 * @see SimpleBoundCommandGroup#WRITE The right checked on the document.
+	 */
+	public static boolean documentDelete(Object document) {
+		AgentExecutionStore.getInstance().deleteDocument(writableDocument(document));
+		return true;
+	}
+
+	/**
 	 * What every model of this installation is currently known to be good for.
 	 *
 	 * <p>
@@ -1427,7 +1473,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * One map per pair of a configured provider and a model it is configured to serve, the providers
 	 * and their models in configuration order; a model served by two providers appears twice. The
 	 * keys are {@link #MODEL_PROVIDER}, {@link #MODEL_NAME}, {@link #MODEL_ORIGIN} (where the metadata
-	 * comes from: the bundled catalog, the remote catalog or a model override of the service
+	 * comes from: the bundled catalog, the updated catalog or a model override of the service
 	 * configuration), the limits {@link #MODEL_CONTEXT_WINDOW} and {@link #MODEL_MAX_OUTPUT}, the
 	 * prices in US dollars per million tokens {@link #MODEL_INPUT_PRICE}, {@link #MODEL_OUTPUT_PRICE},
 	 * {@link #MODEL_CACHE_READ_PRICE} and {@link #MODEL_CACHE_WRITE_PRICE}, the capabilities
@@ -1518,14 +1564,15 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The state of the model catalog that {@link #modelCatalog()} reports from.
+	 * Which model catalog {@link #modelCatalog()} reports from.
 	 *
 	 * <p>
-	 * The keys are {@link #CATALOG_STATE} (whether the remote catalog is switched off, being loaded,
-	 * loaded or failed to load), {@link #CATALOG_URL} (the remote catalog), {@link #CATALOG_INSTALLED_AT}
-	 * (when the metadata in use was installed: at the start of the service, or when the remote
-	 * catalog arrived) and {@link #CATALOG_FAILURE} (why loading the remote catalog failed, only in
-	 * the state "failed").
+	 * The keys are {@link #CATALOG_SOURCE} (the copy bundled with the application, or the catalog
+	 * an administrator updated and stored in the database), {@link #CATALOG_UPDATED_AT} (when the
+	 * updated catalog was downloaded; absent for the bundled copy), {@link #CATALOG_URL} (where the
+	 * updated catalog was downloaded from, or for the bundled copy where an update downloads from)
+	 * and {@link #CATALOG_INSTALLED_AT} (when the metadata in use was installed in the running
+	 * service: at its start, or at the last update or reset).
 	 * </p>
 	 *
 	 * <p>
@@ -1533,6 +1580,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @return The status; <code>null</code> while the LLM provider service is not running.
+	 *
+	 * @see #modelCatalogUpdate()
+	 * @see #modelCatalogReset()
 	 */
 	@SideEffectFree
 	public static Map<String, Object> modelCatalogStatus() {
@@ -1546,16 +1596,83 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * The map of {@link #modelCatalogStatus()} for the given service.
 	 */
 	static Map<String, Object> modelCatalogStatus(LLMProviderService service) {
-		CatalogStatus status = service.catalogStatus();
+		return statusMap(service.catalogStatus());
+	}
+
+	/**
+	 * The map of {@link #modelCatalogStatus()} for the given status.
+	 */
+	private static Map<String, Object> statusMap(CatalogStatus status) {
 		if (status == null) {
 			return null;
 		}
 		Map<String, Object> result = new LinkedHashMap<>();
-		result.put(CATALOG_STATE, status.state());
+		result.put(CATALOG_SOURCE, status.source());
+		putPresent(result, CATALOG_UPDATED_AT, status.updatedAt() == null ? null : Date.from(status.updatedAt()));
 		result.put(CATALOG_URL, status.catalogUrl());
 		result.put(CATALOG_INSTALLED_AT, Date.from(status.installedAt()));
-		result.put(CATALOG_FAILURE, status.failure());
 		return result;
+	}
+
+	/**
+	 * Downloads the current model catalog from the catalog URL of the LLM provider service, stores
+	 * it in the database and applies it at once.
+	 *
+	 * <p>
+	 * From then on the downloaded catalog applies, also after a restart, completed by the copy
+	 * bundled with the application for the models it does not list; the model overrides of the
+	 * service configuration still take precedence. A catalog that cannot be downloaded or read
+	 * changes nothing. The request goes to the configured catalog URL, which the operation of the
+	 * installation must allow.
+	 * </p>
+	 *
+	 * <p>
+	 * Administrators only: the catalog decides about the limits and prices of every model of the
+	 * installation.
+	 * </p>
+	 *
+	 * @return The status after the update, as {@link #modelCatalogStatus()} reports it.
+	 * @throws TopLogicException
+	 *         If the acting account does not administer the application, the LLM providers are not
+	 *         running, or the catalog cannot be downloaded, read or stored.
+	 *
+	 * @see #modelCatalogReset()
+	 */
+	@Label("Update model catalog")
+	public static Map<String, Object> modelCatalogUpdate() {
+		return statusMap(catalogService().updateCatalog());
+	}
+
+	/**
+	 * Removes the updated model catalog from the database and applies the copy bundled with the
+	 * application again, at once.
+	 *
+	 * <p>
+	 * Administrators only, as {@link #modelCatalogUpdate()}.
+	 * </p>
+	 *
+	 * @return The status after the reset, as {@link #modelCatalogStatus()} reports it.
+	 * @throws TopLogicException
+	 *         If the acting account does not administer the application, the LLM providers are not
+	 *         running, or the stored catalog cannot be removed.
+	 */
+	@Label("Reset model catalog")
+	public static Map<String, Object> modelCatalogReset() {
+		return statusMap(catalogService().resetCatalog());
+	}
+
+	/**
+	 * The running {@link LLMProviderService}, for an administrator changing its model catalog.
+	 */
+	private static LLMProviderService catalogService() {
+		Person actor = TLContext.currentUser();
+		if (actor == null || !actor.isAdmin()) {
+			throw new TopLogicException(I18NConstants.ERROR_MODEL_CATALOG_NOT_ADMIN);
+		}
+		if (!LLMProviderService.Module.INSTANCE.isActive()) {
+			throw new TopLogicException(I18NConstants.ERROR_MODEL_CATALOG_UNAVAILABLE);
+		}
+		return LLMProviderService.getInstance();
 	}
 
 	/**
@@ -1590,6 +1707,29 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	public static String costCurrency(Object execution) {
 		Money shown = shownCost(execution);
 		return shown == null ? null : shown.currency();
+	}
+
+	/**
+	 * What the given runs cost together, as text in the number format of the current user.
+	 *
+	 * <p>
+	 * Each run counts with the amount and the currency of {@link #cost(Object)}. Amounts in
+	 * different currencies are not added but written one after the other, for example
+	 * <code>12.50 EUR + 0.31 USD</code>.
+	 * </p>
+	 *
+	 * @param executions
+	 *        The agent runs ({@code tl.ai.execution:AgentExecution}). Anything else is ignored.
+	 * @return The text; {@code null} if none of the runs recorded a cost.
+	 */
+	@Label("Total cost of agent runs")
+	public static String costTotal(Collection<?> executions) {
+		if (executions == null) {
+			return null;
+		}
+		return CostTotals
+			.of(executions.stream().filter(AgentExecution.class::isInstance).map(AgentExecution.class::cast).toList())
+			.format(ThreadContext.getLocale());
 	}
 
 	private static Money shownCost(Object execution) {
@@ -1670,6 +1810,21 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * as an administration view.
 	 * </p>
 	 */
+	private static GeneratedDocument writableDocument(Object document) {
+		GeneratedDocument resolved = document instanceof GeneratedDocument found ? found : null;
+		if (resolved == null && document instanceof Collection<?> many && many.size() == 1) {
+			Object only = many.iterator().next();
+			resolved = only instanceof GeneratedDocument found ? found : null;
+		}
+		if (resolved == null) {
+			throw new TopLogicException(I18NConstants.ERROR_NOT_A_DOCUMENT);
+		}
+		if (!mayWrite(resolved)) {
+			throw new TopLogicException(I18NConstants.ERROR_DOCUMENT_WRITE_DENIED);
+		}
+		return resolved;
+	}
+
 	private static UserMemory writableMemory(Object memory) {
 		UserMemory resolved = memory instanceof UserMemory found ? found : null;
 		if (resolved == null && memory instanceof Collection<?> many && many.size() == 1) {
@@ -1907,7 +2062,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		}
 		try {
 			return AgentExecutionStore.getInstance()
-				.createSession(AgentExecutionStore.SessionKind.SCRIPT, currentPerson(), title);
+				.createSession(AgentExecutionStore.SessionKind.SCRIPT, currentPerson(), title,
+					// Both script entry points run with ToolContext.forCurrentUser(), which auto-approves.
+					ApprovalMode.AUTO_APPROVE);
 		} catch (RuntimeException ex) {
 			Logger.warn("Failed to create script session '" + title + "': " + ex.getMessage(),
 				AIScriptFunctions.class);
@@ -1983,11 +2140,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Serializes the invocation's ephemeral conversation log as the execution transcript.
+	 * The turns of the invocation's ephemeral conversation log, as the execution records them.
 	 */
-	private static String scriptTranscript(AgentEnvironment env) {
+	private static List<PersistedTurn> scriptTranscript(AgentEnvironment env) {
 		try {
-			return ConversationLogSerializer.toJson(env.logListener().log());
+			return ConversationLogSerializer.toDtos(env.logListener().log().turns());
 		} catch (RuntimeException ex) {
 			return null;
 		}
@@ -2080,8 +2237,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Only what a provider request builder can actually carry is accepted: text is inlined, an image
-	 * becomes an {@link ImageContent} data URI and a PDF a {@link PdfContent}. Every other content
-	 * type is refused with an {@link IllegalArgumentException} naming it. It has nowhere to go - the
+	 * becomes an {@link ImageContent} data URI and a PDF a {@link PdfContent}, both with the
+	 * {@link BinaryDataSource#getName() name} of the data. Every other content type is refused with
+	 * an {@link IllegalArgumentException} naming it. It has nowhere to go - the
 	 * four builders (Anthropic, Bedrock, Chat Completions, OpenAI Responses) each render exactly
 	 * {@link TextContent}, {@link ImageContent} and {@link PdfContent} and silently drop anything
 	 * else - so encoding it as base64 inside a text block only hands the model an unreadable blob,
@@ -2137,11 +2295,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 					+ "Accepted image types are " + ImageContent.acceptedMediaTypes()
 					+ ". Convert the file before passing it to the model.");
 			}
-			return new ImageContent("data:" + imageType + ";base64," + base64(bytes), imageType);
+			return new ImageContent("data:" + imageType + ";base64," + base64(bytes), imageType, binary.getName());
 		}
 		if (PDF_MEDIA_TYPE.equals(mediaType)) {
 			requireContent(binary, bytes, "PDF document");
-			return new PdfContent(base64(bytes), PDF_MEDIA_TYPE);
+			return new PdfContent(base64(bytes), PDF_MEDIA_TYPE, binary.getName());
 		}
 		throw new IllegalArgumentException("Cannot attach '" + name(binary)
 			+ "' to an AI message: content type " + contentType + " is not supported. A message can "

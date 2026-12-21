@@ -1096,8 +1096,8 @@ public class TestFormSaveCommitFailure extends AbstractModelAccessTest {
 
 		refuseCommits();
 		for (int attempt = 0; attempt < 2; attempt++) {
-			assertFails(COMMIT_REFUSED, () -> session.saveRow(changedRow));
-			assertFails(COMMIT_REFUSED, () -> session.saveRow(newRow));
+			assertFails(COMMIT_REFUSED, () -> session.saveRow(changedRow, null));
+			assertFails(COMMIT_REFUSED, () -> session.saveRow(newRow, null));
 
 			assertTrue(session.isRowDirty(changedRow));
 			assertEquals(CHANGED_TASK, changedRow.tValueByName(NAME));
@@ -1109,8 +1109,8 @@ public class TestFormSaveCommitFailure extends AbstractModelAccessTest {
 		}
 
 		acceptCommits();
-		assertSame(_task, session.saveRow(changedRow));
-		TLObject created = session.saveRow(newRow);
+		assertSame(_task, session.saveRow(changedRow, null));
+		TLObject created = session.saveRow(newRow, null);
 
 		assertEquals(CHANGED_TASK, _task.tValueByName(NAME));
 		assertFalse(created.tTransient());

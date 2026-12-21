@@ -21,6 +21,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.execution.AgentEnvironment;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -55,7 +56,7 @@ import com.top_logic.util.error.TopLogicException;
  * and works on a background thread as its owner. It is recorded as a <em>chat session</em> of the
  * owner, not as a background session, because the report is meant to be read: the session appears
  * in the owner's chat list, opens like any chat, and shows the report with its footnotes and the
- * cards of the workers. The new entry in the list is how the owner learns that the report is there.
+ * cards of the workers, and the report as a document among the chat's documents. The new entry in the list is how the owner learns that the report is there.
  * The engine has no notification for an account that is not logged in, and mail is a module this
  * product does not depend on.
  * </p>
@@ -111,7 +112,7 @@ public final class HeadlessResearch {
 			throw new IllegalStateException("aiResearch needs the AgentExecutionStore service, which is not active.");
 		}
 		AgentSession session = AgentExecutionStore.getInstance()
-			.createSession(SessionKind.CHAT, account, titleOf(question, account));
+			.createSession(SessionKind.CHAT, account, titleOf(question, account), ApprovalMode.AUTO_APPROVE);
 		String text = prompt(question.trim(), level);
 		SchedulerService.getInstance().submit(
 			() -> TLContextManager.inPersonContext(account, () -> run(account, text, session)));
@@ -221,7 +222,8 @@ public final class HeadlessResearch {
 			Turn turn = log.startTurn();
 			turn.setUserParts(List.of(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), text)));
 			try {
-				AgentRunner.run(LEAD, conversation, null, context, null, null, log, session, null);
+				// A conversation of the owner, who opens the session and continues it in the chat.
+				AgentRunner.runTurn(LEAD, conversation, null, context, null, null, log, session, null);
 			} catch (RunLimitExceededException ex) {
 				// Refused where every run enters: no model was asked. Said as the run's answer, in the
 				// owner's language, because the owner looks for the report in the chat.
@@ -255,7 +257,7 @@ public final class HeadlessResearch {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentExecution execution = store.beginExecution(session, UUID.randomUUID().toString(), LEAD, null, null, null);
 		store.finishExecution(execution, ExecutionStatus.REJECTED, stopReason, reason, null,
-			ConversationLogSerializer.toJson(log), reason);
+			ConversationLogSerializer.toDtos(log.turns()), reason);
 	}
 
 	/** Records a run that failed before the agent loop could record it, so the handle reports it. */

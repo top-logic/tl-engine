@@ -184,6 +184,18 @@ message WindowFocusEvent extends SSEEvent {
 }
 
 /**
+ * Instructs the target window to show a new title: a window the server opened, whose content
+ * changed its title.
+ */
+message WindowTitleEvent extends SSEEvent {
+	/** The window ID that shows the title (for client-side filtering). */
+	string targetWindowId;
+
+	/** The title to show. */
+	string title;
+}
+
+/**
  * Tells the client to update the browser URL ({@code pushState} or {@code replaceState}).
  * Sent after a route-forming navigation on the server.
  */
@@ -265,4 +277,16 @@ message OpenUrlEvent extends SSEEvent {
 	 * application.
 	 */
 	boolean newWindow = true;
+}
+
+/**
+ * Tells the client to open the overview of the keyboard shortcuts of the page: the keys in force
+ * where the user is, with what they do.
+ *
+ * <p>
+ * Sent by a command of the user, e.g. the entry "Keyboard shortcuts" of the user menu. The client
+ * opens the same overview as with the key {@code ?}.
+ * </p>
+ */
+message ShowShortcutsEvent extends SSEEvent {
 }

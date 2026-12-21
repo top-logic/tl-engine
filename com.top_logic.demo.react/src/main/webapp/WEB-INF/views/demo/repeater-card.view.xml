@@ -24,7 +24,10 @@
 			inputs="element"
 		/>
 	</channels>
-	<card>
+	<panel
+		appearance="card"
+		with-inset="true"
+	>
 		<overlay>
 			<image
 				aspect-ratio="16/9"
@@ -66,5 +69,5 @@
 				/>
 			</action>
 		</button>
-	</card>
+	</panel>
 </view>

@@ -40,7 +40,7 @@ import com.top_logic.table.SelectionMode;
  * together with their objects ({@link #setItems(List)}). Clicking an item then makes its object the
  * {@link #getSelection() selection} and reports it to the {@link #setSelectionListener(Consumer)
  * selection listener}; the selected items are highlighted. The selection behaves like the one of a
- * kanban board, see {@link ItemSelection}: in the {@link #setSelectionMode(SelectionMode) selection
+ * data grid, see {@link ItemSelection}: in the {@link #setSelectionMode(SelectionMode) selection
  * mode} {@link SelectionMode#MULTI}, a click that {@link SelectItemArguments#isToggle() toggles} adds
  * an item to the selection or takes it out again, and one that {@link SelectItemArguments#isRange()
  * extends} the selection adds the items from the one clicked last up to the clicked one.

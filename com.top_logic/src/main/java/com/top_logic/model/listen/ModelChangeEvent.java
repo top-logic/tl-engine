@@ -47,6 +47,13 @@ public interface ModelChangeEvent {
 	/**
 	 * Tests a given object for a change.
 	 * 
+	 * <p>
+	 * Changes made to an object between its creation and the delivery of this event are part of its
+	 * creation. For a listener that knows the object already, an object reported as
+	 * {@link ChangeType#CREATED} may therefore have changed as one reported as
+	 * {@link ChangeType#UPDATED}.
+	 * </p>
+	 * 
 	 * @return The kind of change performed to the given object.
 	 */
 	ChangeType getChange(TLObject existingObject);

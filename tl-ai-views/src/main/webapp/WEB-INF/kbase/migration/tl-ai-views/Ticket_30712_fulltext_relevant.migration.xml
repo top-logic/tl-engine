@@ -13,7 +13,7 @@
 		module="tl-ai-views"
 	/>
 	<dependencies>
-		<dependency name="Ticket_29492_enlarge_layout_key"
+		<dependency name="Ticket_29721_widen_flex_varchar"
 			module="tl"
 		/>
 		<dependency name="Ticket_27736_Upgrade_layout"
@@ -34,7 +34,7 @@
 		<dependency name="Ticket_30712_fulltext_relevant"
 			module="tl-security-auth-pac4j"
 		/>
-		<dependency name="Ticket_30513_full_text_annotations"
+		<dependency name="Ticket_29715_binary_inline"
 			module="tl-model-wysiwyg"
 		/>
 		<dependency name="Ticket_30712_fulltext_relevant"

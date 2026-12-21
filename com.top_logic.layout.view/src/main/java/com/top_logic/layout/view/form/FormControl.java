@@ -6,7 +6,9 @@
 package com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.StringServices;
@@ -34,6 +36,7 @@ import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.layout.view.channel.ViewChannel.VetoListener;
+import com.top_logic.layout.view.model.AnyChangeObserver;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.model.TLObject;
@@ -44,10 +47,11 @@ import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.listen.ModelChangeEvent;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
-import com.top_logic.layout.form.component.I18NConstants;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.layout.view.command.ViewCommitMessage;
 import com.top_logic.util.Resources;
 
 /**
@@ -82,6 +86,14 @@ import com.top_logic.util.Resources;
  * listeners do not run when the edit session starts, when an attribute's change is discarded, or
  * while the form stores its changes.
  * </p>
+ *
+ * <p>
+ * A form may edit on top of the {@link EditLevel} its object is edited in, see
+ * {@link #setParentLevel(EditLevel)}: the form displaying the {@link TLAttributeView} of an attribute
+ * of a table row in a dialog, whose object is the buffer of the row. Its edit session holds its
+ * changes on a level of its own, and storing it confirms that level into the level of the row
+ * instead of writing anything to the knowledge base.
+ * </p>
  */
 public class FormControl extends ReactControl implements FormModel, ModelListener, StateHandler {
 
@@ -112,6 +124,12 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	private TLObject _currentObject;
 
 	private TLObjectOverlay _overlay;
+
+	/** See {@link #setParentLevel(EditLevel)}. */
+	private EditLevel _parentLevel;
+
+	/** The level holding {@link #_overlay}, {@code null} for a form stored on its own. */
+	private EditLevel _level;
 
 	private boolean _editMode;
 
@@ -168,6 +186,17 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 */
 	private Registration _modelRegistration = Registration.NONE;
 
+	/** The checks run after each commit, see {@link #followRights(BooleanSupplier)}. */
+	private final List<BooleanSupplier> _rightsFollowers = new ArrayList<>();
+
+	/** Calls {@link #recheckRights()} after each commit, while this form is displayed. */
+	private final AnyChangeObserver _rightsObserver = new AnyChangeObserver(this::recheckRights);
+
+	/**
+	 * The {@link #editPermission() edit permission} announced last, {@code null} if it is unknown.
+	 */
+	private ExecutableState _announcedPermission;
+
 	/** Whether this control was {@link #detach() detached} and has not been attached again. */
 	private boolean _suspended;
 
@@ -201,6 +230,15 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	private ViewExecutabilityRule _editRule = ViewExecutabilityRule.ALWAYS_EXECUTABLE;
 
 	private BoundCommandGroup _editOperation = SimpleBoundCommandGroup.WRITE;
+
+	/**
+	 * The only attribute this form edits, {@code null} for a form editing the object as a whole, see
+	 * {@link #setEditedAttribute(TLStructuredTypePart)}.
+	 */
+	private TLStructuredTypePart _editedAttribute;
+
+	/** See {@link #setCommitMessage(WithCommitMessage)}. */
+	private WithCommitMessage _commitMessage;
 
 	/**
 	 * Creates a new {@link FormControl}.
@@ -273,6 +311,39 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
+	 * Makes this form edit on top of the level its object is edited in.
+	 *
+	 * <p>
+	 * The object of the form is then a buffer of the given level - the buffer of a row of a table,
+	 * say. An edit session buffers the object on a {@link EditLevel#nested() nested} level, the
+	 * {@link #editLevel()} of the form, which buffers the rows of the composition tables in the form
+	 * as well (see {@link RowSetOwner#level()}). Storing the edit session - {@link #executeApply()},
+	 * {@link #executeSave()}, {@link #executeStoreState()} - validates it and
+	 * {@link EditLevel#commit(TLObjectOverlay, Collection) confirms} that level into the given one,
+	 * with the {@link FormParticipant#levelBuffers() buffers its participants edit along}: nothing is
+	 * written to the knowledge base, no lock is acquired, and the write rights are checked when the
+	 * root level is stored. Cancelling drops the level.
+	 * </p>
+	 *
+	 * @param parentLevel
+	 *        The level the object of the form is edited in, {@code null} for a form that stores its
+	 *        object itself.
+	 */
+	public void setParentLevel(EditLevel parentLevel) {
+		_parentLevel = parentLevel;
+	}
+
+	/**
+	 * The level holding the {@link #getOverlay() overlay} of an edit session of a form editing on
+	 * top of the {@link #setParentLevel(EditLevel) level of its object}.
+	 *
+	 * @return {@code null} outside edit mode and for a form that stores its object itself.
+	 */
+	public EditLevel editLevel() {
+		return _level;
+	}
+
+	/**
 	 * The current validation model, or {@code null} if not in edit mode.
 	 */
 	public FormValidationModel getValidationModel() {
@@ -314,6 +385,44 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
+	 * Makes this form edit its object for the value of the given attribute only: the
+	 * {@link #setEditOperation(BoundCommandGroup) edit operation} is then asked for on that
+	 * attribute instead of on the object as a whole.
+	 *
+	 * <p>
+	 * For a form opened from a place that edits a single attribute, e.g. the dialog of a table
+	 * cell. Another attribute displayed in the form is an input only where the user may write it,
+	 * as in any other form.
+	 * </p>
+	 *
+	 * @param attribute
+	 *        The attribute of the displayed object, {@code null} to ask for the right on the object.
+	 *
+	 * @see #editPermission()
+	 */
+	public void setEditedAttribute(TLStructuredTypePart attribute) {
+		_editedAttribute = attribute;
+		fireFormStateChanged();
+	}
+
+	/**
+	 * Sets the message annotated to the changes this form stores.
+	 *
+	 * <p>
+	 * The message is filled with the label the stored object has before the change. It applies to
+	 * the object of the form and to an object {@link #storeAlong(TLObjectOverlay) stored along}
+	 * with it. Within an outer transaction, the message of that transaction is used instead.
+	 * </p>
+	 *
+	 * @param commitMessage
+	 *        The configuration of the message, {@code null} for the default message naming the
+	 *        stored object.
+	 */
+	public void setCommitMessage(WithCommitMessage commitMessage) {
+		_commitMessage = commitMessage;
+	}
+
+	/**
 	 * Whether the current user may edit the displayed object here.
 	 *
 	 * <p>
@@ -327,8 +436,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * <p>
 	 * The permission combines the {@link #setEditRule(ViewExecutabilityRule) configured rule} with
 	 * the {@link #setEditOperation(BoundCommandGroup) edit operation} on the displayed object, see
-	 * {@link ModelAccessPolicy#onEdit(BoundCommandGroup, TLObject)}: editing is offered only where
-	 * both allow it. Of two
+	 * {@link ModelAccessPolicy#onEdit(BoundCommandGroup, TLObject)}, or on the
+	 * {@link #setEditedAttribute(TLStructuredTypePart) single attribute} the form edits: editing is
+	 * offered only where both allow it. Of two
 	 * refusals, the stronger one wins (a hidden command beats a disabled one, see
 	 * {@link ExecutableState#combine(ExecutableState)}); of two equally strong refusals, the one of
 	 * the model right gives the reason. A transient draft (e.g. of a create dialog) is not refused
@@ -342,12 +452,19 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		}
 		ExecutableState right = _editOperation == null
 			? ExecutableState.NOT_EXEC_HIDDEN
-			: ModelAccessPolicy.onEdit(_editOperation, _currentObject);
+			: _editedAttribute == null
+				? ModelAccessPolicy.onEdit(_editOperation, _currentObject)
+				: ModelAccessPolicy.onAttribute(_editOperation, _currentObject, _editedAttribute);
 		return right.combine(_editRule.isExecutable(getCurrentObject()));
 	}
 
 	@Override
 	public FormControl getFormControl() {
+		return this;
+	}
+
+	@Override
+	public FormControl getCommandForm() {
 		return this;
 	}
 
@@ -384,7 +501,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
-	 * Listener notified when the value of a field in this form changes.
+	 * Listener notified when a value edited in this form changes: that of a field, or that of a row
+	 * of a table in the form.
 	 *
 	 * <p>
 	 * Used by option-based fields whose options depend on other fields, so that they can recompute
@@ -417,10 +535,11 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
-	 * Notifies all {@link FieldChangeListener}s that the field for the given attribute changed.
+	 * Notifies all {@link FieldChangeListener}s that a value of the given attribute changed in the
+	 * form: that of a field, or that of a row or another object edited with the object of the form.
 	 *
 	 * @param part
-	 *        The attribute whose field value changed.
+	 *        The attribute whose value changed.
 	 */
 	public void notifyFieldChanged(TLStructuredTypePart part) {
 		if (_fieldChangeListeners.isEmpty()) {
@@ -572,8 +691,24 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			return;
 		}
 		deregisterModelListener();
+		_rightsObserver.detach();
 		_modelScope = scope;
 		registerModelListener();
+		if (isAttached()) {
+			_rightsObserver.attach(scope);
+		}
+	}
+
+	/**
+	 * The {@link ModelScope} the changes of the model are observed in, also by the fields of this
+	 * form.
+	 *
+	 * @return {@code null} for a form built outside a browser window and for a disposed one.
+	 *
+	 * @see #setModelScope(ModelScope)
+	 */
+	public ModelScope getModelScope() {
+		return _modelScope;
 	}
 
 	/**
@@ -591,6 +726,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	@Override
 	protected void onAttach() {
 		registerModelListener();
+		_rightsObserver.attach(_modelScope);
 		if (_suspended) {
 			_suspended = false;
 			catchUp();
@@ -623,6 +759,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	@Override
 	protected void onDetach() {
 		deregisterModelListener();
+		_rightsObserver.detach();
 		_suspended = true;
 		if (_editMode && !isDirty()) {
 			_resumeEditMode = true;
@@ -654,16 +791,78 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		_modelRegistration = Registration.NONE;
 	}
 
+	/**
+	 * Makes this form check the rights a part of it depends on after each commit: those of the
+	 * display of an attribute, see {@link AttributeModeTracker#recheckRights()}, and those of the
+	 * edit of a set of rows, see {@link RowSetEditSession#recheckRights()}.
+	 *
+	 * <p>
+	 * The roles a right is granted by are no attribute values of the displayed object: a change of
+	 * any object may give or take them. The form therefore has one observation of all changes for all
+	 * its displays, instead of one for each of them. It notices a change of the rights before the
+	 * displays follow the changed values, so that no value reaches the client that the same commit
+	 * has withdrawn from the user.
+	 * </p>
+	 *
+	 * @param recheck
+	 *        Compares the rights with those known before and reacts to a difference. Tells whether
+	 *        the rights, or an input depending on them, changed.
+	 * @return Ends the checks.
+	 */
+	Runnable followRights(BooleanSupplier recheck) {
+		_rightsFollowers.add(recheck);
+		return () -> _rightsFollowers.remove(recheck);
+	}
+
+	/**
+	 * Checks the rights of the user on the displayed objects again: those on the displayed
+	 * attributes, and the {@link #editPermission() permission to edit} the object.
+	 */
+	private void recheckRights() {
+		boolean changed = false;
+		for (BooleanSupplier recheck : new ArrayList<>(_rightsFollowers)) {
+			// A display may be disposed by the reaction of the one enclosing it.
+			if (_rightsFollowers.contains(recheck)) {
+				changed |= recheck.getAsBoolean();
+			}
+		}
+		if (changed && _editMode) {
+			// An input may have been dropped.
+			fireValidityChanged();
+		}
+		recheckEditPermission();
+	}
+
+	private void recheckEditPermission() {
+		if (_editMode || _currentObject == null || !_currentObject.tValid()) {
+			return;
+		}
+		ExecutableState permission = editPermission();
+		if (permission.equals(_announcedPermission)) {
+			return;
+		}
+		_announcedPermission = permission;
+		for (FormModelListener listener : new ArrayList<>(_formModelListeners)) {
+			listener.onEditPermissionChanged(this);
+		}
+	}
+
 	@Override
 	public void notifyChange(ModelChangeEvent event) {
 		if (_currentObject == null) {
 			return;
 		}
-		ModelChangeEvent.ChangeType change = event.getChange(_currentObject);
-		if (change == ModelChangeEvent.ChangeType.DELETED) {
-			onCurrentObjectChanged(true);
-		} else if (change == ModelChangeEvent.ChangeType.UPDATED) {
-			onCurrentObjectChanged(false);
+		switch (event.getChange(_currentObject)) {
+			case DELETED:
+				onCurrentObjectChanged(true);
+				break;
+			case CREATED:
+				// The object was displayed before its creation was delivered and may have changed since.
+			case UPDATED:
+				onCurrentObjectChanged(false);
+				break;
+			case NONE:
+				break;
 		}
 	}
 
@@ -716,7 +915,6 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		for (FormParticipant participant : new ArrayList<>(_participants)) {
 			participant.onObjectChanged();
 		}
-		updateDirtyState();
 		fireValidityChanged();
 	}
 
@@ -864,8 +1062,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		}
 
 		// Acquire lock first -- if this fails, no overlay is created. A transient object (e.g. the
-		// draft of a create dialog) is invisible to other sessions and needs no lock.
-		if (!_currentObject.tTransient()) {
+		// draft of a create dialog) is invisible to other sessions and needs no lock, nor does an
+		// object edited on top of another level, whose edit holds the lock.
+		if (!_currentObject.tTransient() && _parentLevel == null) {
 			try {
 				_lockHandler.acquireLock(_currentObject);
 			} catch (TopLogicException ex) {
@@ -1115,9 +1314,36 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			return null;
 		}
 
+		if (_level != null) {
+			return commitLevel(afterStore);
+		}
+
 		checkWriteRights();
 
 		return storeOverlay(afterStore);
+	}
+
+	/**
+	 * Stores the edit session of a form editing on top of the {@link #setParentLevel(EditLevel)
+	 * level of its object}: confirms the level of the session into that level.
+	 *
+	 * @return The buffer of the parent level that took the changes.
+	 */
+	private TLObject commitLevel(AfterStore afterStore) {
+		List<TLObjectOverlay> along = new ArrayList<>();
+		for (FormParticipant participant : _participants) {
+			along.addAll(participant.levelBuffers());
+		}
+		TLObject result = _level.commit(_overlay, along);
+		switch (afterStore) {
+			case FRESH_SESSION:
+				setupEditSession();
+				break;
+			case LEAVE_EDIT_MODE:
+				exitEditMode();
+				break;
+		}
+		return result;
 	}
 
 	private TLObject storeOverlay(AfterStore afterStore) {
@@ -1142,8 +1368,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			} else {
 				// Without unsaved changes, the transaction changes nothing and needs no observer.
 				boolean unsaved = overlay.isDirty() || hasParticipantChanges();
-				Transaction tx = base.tKnowledgeBase().beginTransaction(
-					I18NConstants.UPDATED__MODEL.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
+				Transaction tx = base.tKnowledgeBase().beginTransaction(ViewCommitMessage.forEdit(_commitMessage, base));
 				try {
 					// Storing transfers the values, which is no change the listeners react to.
 					_valueListenerDispatch.suspended(() -> {
@@ -1242,6 +1467,42 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			throw new IllegalStateException("The form stores nothing.");
 		}
 		_activeStore.join(tx, true);
+	}
+
+	/**
+	 * Stores the changes of a buffer edited along with the object of the form, for a participant
+	 * during {@link FormParticipant#applyState()}.
+	 *
+	 * <p>
+	 * A new (transient) object receives the changes and becomes persistent with the object that
+	 * makes it so. A persistent one is stored through the {@link #bufferSave() save of the form} in
+	 * a transaction of its own that {@link #joinStore(Transaction) joins} the store of the form; the
+	 * buffer keeps the changes until the outermost transaction is committed.
+	 * </p>
+	 *
+	 * @param buffer
+	 *        The buffer to store; one without changes stores nothing.
+	 */
+	public void storeAlong(TLObjectOverlay buffer) {
+		if (!buffer.isDirty()) {
+			return;
+		}
+		TLObject base = buffer.getBase();
+		if (base.tTransient()) {
+			buffer.apply();
+			return;
+		}
+		Transaction tx = base.tKnowledgeBase().beginTransaction(ViewCommitMessage.forEdit(_commitMessage, base));
+		try {
+			bufferSave().store(buffer);
+			tx.afterCommit(changes -> buffer.reset());
+			// Also a form over a transient object, which stores in no transaction of its own,
+			// continues its edit session when this one is committed.
+			joinStore(tx);
+			tx.commit();
+		} finally {
+			tx.rollback();
+		}
 	}
 
 	/**
@@ -1439,7 +1700,13 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 		stopObservingOverlay();
 		_uncommittedStore = null;
-		_overlay = TLObjectOverlay.newOverlay(_currentObject);
+		if (_parentLevel != null) {
+			_level = _parentLevel.nested();
+			_overlay = (TLObjectOverlay) _level.buffer(_currentObject);
+		} else {
+			_level = null;
+			_overlay = TLObjectOverlay.newOverlay(_currentObject);
+		}
 		_overlay.addValueChangeListener(_overlayListener);
 
 		// Participants announce a changed validity themselves, once they have applied the new
@@ -1510,7 +1777,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	@Override
 	public boolean hasErrors() {
-		return _validationModel != null && !_validationModel.isValid();
+		return (_validationModel != null && !_validationModel.isValid()) || hasVisibleErrors();
 	}
 
 	@Override
@@ -1623,6 +1890,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		}
 		stopObservingOverlay();
 		_overlay = null;
+		_level = null;
 		_editMode = false;
 		// What the session stored in an open transaction is no unsaved input of the form anymore.
 		_uncommittedStore = null;
@@ -1647,6 +1915,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	private void fireFormStateChanged() {
+		// The commands ask for the permission again, for the object displayed now.
+		_announcedPermission = null;
 		// A listener may deregister while being notified, e.g. a field grid disposed by the change.
 		for (FormModelListener listener : new ArrayList<>(_formModelListeners)) {
 			listener.onFormStateChanged(this);
@@ -1658,7 +1928,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
-	 * Announces that the validation errors visible to the user may have changed.
+	 * Announces that the validation errors visible to the user may have changed, and with an input
+	 * that was rejected the {@link #isDirty() unsaved changes}.
 	 *
 	 * <p>
 	 * Called by participants whose displayed validation state changed, so that commands gated on
@@ -1666,6 +1937,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * </p>
 	 */
 	public void fireValidityChanged() {
+		updateDirtyState();
 		for (FormModelListener listener : new ArrayList<>(_formModelListeners)) {
 			listener.onValidityChanged(this);
 		}
@@ -1731,6 +2003,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			discardEditSession();
 		}
 		deregisterModelListener();
+		_rightsObserver.detach();
 		// A disposed form observes nothing; it must not keep the window's model scope alive.
 		_modelScope = null;
 		_inputRegistration.dispose();

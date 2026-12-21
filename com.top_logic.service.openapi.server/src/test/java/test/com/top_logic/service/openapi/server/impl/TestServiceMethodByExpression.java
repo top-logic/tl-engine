@@ -28,10 +28,18 @@ import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.servlet.ContentDisposition;
+import com.top_logic.model.TLModel;
+import com.top_logic.model.search.expr.EvalContext;
+import com.top_logic.model.search.expr.ReadDenied;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.search.expr.query.Args;
+import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.service.openapi.server.impl.ComputationFailure;
 import com.top_logic.service.openapi.server.impl.ServiceMethod;
 import com.top_logic.service.openapi.server.impl.ServiceMethodBuilderByExpression;
@@ -40,6 +48,7 @@ import com.top_logic.service.openapi.server.parameter.ConcreteRequestParameter;
 import com.top_logic.service.openapi.server.parameter.HeaderParameter;
 import com.top_logic.service.openapi.server.script.HTTPResponse;
 import com.top_logic.service.openapi.server.script.Response;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -229,6 +238,73 @@ public class TestServiceMethodByExpression extends TestCase {
 			assertTrue(message, message.startsWith("arguments: {text=abc}: "));
 			assertFalse(message, message.contains("variables"));
 			assertFalse(message, message.contains("ERROR"));
+		}
+	}
+
+	/**
+	 * A script reading a value the calling user must not read answers the request with
+	 * {@link HttpServletResponse#SC_FORBIDDEN} and the message that the user must not read the
+	 * value.
+	 */
+	public void testReadDeniedIsForbidden() throws Exception {
+		ServiceMethodByExpression method =
+			new ServiceMethodByExpression("/denied", List.of(), true, new DeniedOperation());
+
+		try {
+			method.handleRequest(null, Map.of(), new CapturingHttpServletResponse());
+			fail("A denied read must fail the request.");
+		} catch (ComputationFailure ex) {
+			assertEquals(HttpServletResponse.SC_FORBIDDEN, ex.getStatus());
+			assertEquals(Resources.getInstance().getString(ReadDenied.INSTANCE.getErrorKey()), ex.getMessage());
+		}
+	}
+
+	/**
+	 * Other failures of a script are still internal server errors.
+	 */
+	public void testScriptFailureIsServerError() throws Exception {
+		ServiceMethodBuilderByExpression.Config impl =
+			TypedConfiguration.newConfigItem(ServiceMethodBuilderByExpression.Config.class);
+		impl.setOperation(ExprFormat.INSTANCE.getValue(ServiceMethodBuilderByExpression.Config.OPERATION,
+			"subString($text, 10, 20)"));
+		ServiceMethod method = ThreadContext.inSystemContext(TestServiceMethodByExpression.class,
+			() -> TypedConfigUtil.createInstance(impl).build("/fail", List.of("text")));
+		try {
+			method.handleRequest(null, Map.of("text", "abc"), new CapturingHttpServletResponse());
+			fail("Script must fail.");
+		} catch (ComputationFailure ex) {
+			assertEquals(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, ex.getStatus());
+		}
+	}
+
+	/**
+	 * An operation reading a value the user must not read.
+	 */
+	private static final class DeniedOperation extends QueryExecutor {
+
+		@Override
+		protected KnowledgeBase getKnowledgeBase() {
+			return PersistencyLayer.getKnowledgeBase();
+		}
+
+		@Override
+		protected TLModel getTLModel() {
+			return ModelService.getApplicationModel();
+		}
+
+		@Override
+		protected void internalDisableSecurity() {
+			// No security of its own.
+		}
+
+		@Override
+		public SearchExpression getSearch() {
+			return null;
+		}
+
+		@Override
+		protected Object internalExecuteWith(EvalContext definitions, Args args) {
+			throw ReadDenied.INSTANCE;
 		}
 	}
 

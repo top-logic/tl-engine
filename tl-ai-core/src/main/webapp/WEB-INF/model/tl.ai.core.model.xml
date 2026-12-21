@@ -15,6 +15,7 @@
 			</generalizations>
 			<annotations>
 				<table name="AIAgent"/>
+				<form-view view="tl-ai-core/admin/agent-form.view.xml"/>
 				<form-definition>
 					<form>
 						<field
@@ -132,7 +133,7 @@
 					type="tl.core:Text"
 				>
 					<annotations>
-						<multi-line/>
+						<multi-line rows="16"/>
 						<size-constraint/>
 						<constraints>
 							<!--
@@ -192,6 +193,7 @@
 			</generalizations>
 			<annotations>
 				<table name="AISkill"/>
+				<form-view view="tl-ai-core/admin/skill-form.view.xml"/>
 				<form-definition>
 					<form>
 						<field
@@ -253,7 +255,7 @@
 					type="tl.core:Text"
 				>
 					<annotations>
-						<multi-line/>
+						<multi-line rows="16"/>
 						<size-constraint/>
 					</annotations>
 				</property>

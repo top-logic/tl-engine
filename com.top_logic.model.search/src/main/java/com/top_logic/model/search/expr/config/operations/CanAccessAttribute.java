@@ -13,6 +13,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.element.meta.TypeSpec;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
@@ -35,6 +36,12 @@ import com.top_logic.util.TLContext;
  * silently, but returns the outcome of the attribute-level access check as a boolean, so that a
  * script can branch explicitly (e.g. before a {@code set(...)} that would otherwise throw when the
  * attribute must not be written).
+ * </p>
+ *
+ * <p>
+ * For an object being edited in a form, the right on the
+ * {@link TLFormObjectBase#editedObject(TLObject) edited object} is reported. Everything is
+ * allowed on an object being created.
  * </p>
  *
  * <p>
@@ -84,8 +91,8 @@ public class CanAccessAttribute extends GenericMethod {
 			return Boolean.FALSE;
 		}
 		TLStructuredTypePart part = asTypePart(this, arguments[1]);
-		return Boolean.valueOf(
-			ModelAccessRights.getInstance().isAllowed(TLContext.currentUser(), object, part, _commandGroup));
+		return Boolean.valueOf(ModelAccessRights.getInstance()
+			.isAllowed(TLContext.currentUser(), TLFormObjectBase.editedObject(object), part, _commandGroup));
 	}
 
 	/**

@@ -5,12 +5,11 @@
  */
 package com.top_logic.model.search.providers;
 
-import java.util.function.Function;
-
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.layout.dnd.DndData;
 import com.top_logic.layout.dnd.DropActionOp;
 import com.top_logic.layout.scripting.action.ApplicationAction;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
@@ -18,6 +17,7 @@ import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.scripting.runtime.action.AbstractApplicationActionOp;
 import com.top_logic.layout.tree.TreeData;
+import com.top_logic.layout.tree.dnd.TreeDropTarget.DropType;
 import com.top_logic.layout.tree.model.TLTreeNode;
 import com.top_logic.model.search.expr.query.Args;
 
@@ -53,17 +53,17 @@ public class OrderedTreeDropActionOp extends TreeDropActionOp<OrderedTreeDropAct
 		 * Builds a {@link OrderedTreeDropAction}.
 		 * <p>
 		 * See
-		 * {@link com.top_logic.layout.dnd.DropActionOp.DropAction#fill(DropActionOp.DropAction, Object, Object, Object, Function)}
+		 * {@link com.top_logic.layout.dnd.DropActionOp.DropAction#fill(DropActionOp.DropAction, Object, DndData, Object)}
 		 * for the parameters.
 		 * </p>
 		 * 
 		 * @param dropPositionParent
 		 *        See: {@link #getDropPositionParent()}
 		 */
-		static OrderedTreeDropAction create(TreeData dropView, Object dragView, TLTreeNode<?> dropPositionParent,
-				TLTreeNode<?> dropPosition, Function<Object, ModelName> dragData) {
+		static OrderedTreeDropAction create(TreeData dropView, DndData dragData, TLTreeNode<?> dropPositionParent,
+				TLTreeNode<?> dropPosition) {
 			OrderedTreeDropAction action = TypedConfiguration.newConfigItem(OrderedTreeDropAction.class);
-			DropActionOp.DropAction.fill(action, dropView, dragView, dropPosition, dragData);
+			DropActionOp.DropAction.fill(action, dropView, dragData, dropPosition);
 			action.setDropPositionParent(ModelResolver.buildModelName(dropView, dropPositionParent));
 			return action;
 		}
@@ -76,9 +76,14 @@ public class OrderedTreeDropActionOp extends TreeDropActionOp<OrderedTreeDropAct
 	}
 
 	@Override
+	protected DropType getDropType() {
+		return DropType.ORDERED;
+	}
+
+	@Override
 	protected Args toDropArguments(ActionContext context, TreeData dropTree, Object dropPosition) {
 		Object dropPositionParent = context.resolve(getConfig().getDropPositionParent(), dropTree);
-		return Args.some(businessObjectForPosition(dropPositionParent), dropPosition);
+		return Args.some(businessObjectForPosition(dropPositionParent), businessObjectForPosition(dropPosition));
 	}
 
 }

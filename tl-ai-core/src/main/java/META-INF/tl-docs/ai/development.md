@@ -12,7 +12,7 @@ The modules follow the engine's layout. Package roots:
 | Module | Base package |
 |---|---|
 | `tl-ai-tool-api` | `com.top_logic.ai.tool.api` (+ `.registry`) |
-| `tl-ai-core` | `com.top_logic.ai.core.*` (`agent`, `provider`, `tools`, `message`, `memory`, `mcp`, `session`, `scripting`, `security`, `citation`, `limits`, `cost`, `observe`, `access`, ...) |
+| `tl-ai-core` | `com.top_logic.ai.core.*` (`agent`, `provider`, `tools`, `message`, `memory`, `mcp`, `session`, `scripting`, `security`, `citation`, `limits`, `cost`, `observe`, `access`, `activity`, ...) |
 | `tl-ai-classic` | `com.top_logic.ai.classic.*` (`agent`, `execution.layout`, `security.layout`) |
 | `tl-ai-browser` | `com.top_logic.ai.browser.*` |
 | `tl-chat` | `com.top_logic.ai.chat.*` (`api`, `layout`, `history`, `sched`) |
@@ -50,13 +50,13 @@ How tests are placed and run is described in [testing](doc:ai/testing).
 
 ## Code
 
-- **No hand-written POJO DTOs** - data transfer objects are msgbuf `.proto` messages (see [msgbuf](doc:engine/msgbuf) and the `create-dto` skill), and JSON is read and written with msgbuf's `JsonWriter` / `JsonReader`, not with Jackson's `ObjectMapper`.
+- **No hand-written POJO DTOs** - data transfer objects are msgbuf `.proto` messages (see [defining messages](doc:engine/msgbuf#defining-messages)), and JSON is read and written with msgbuf's `JsonWriter` / `JsonReader`, not with Jackson's `ObjectMapper`.
 - **No `@author` tags** in JavaDoc; the history is in git.
-- **Configuration property constants** carry an `@see` pointing to their getter (see the `toplogic-service` skill).
+- **Configuration property constants** carry an `@see` pointing to their getter (see [services](doc:services#the-configuration-interface)).
 - **Service start-up errors** are `RuntimeException`s; `ConfigurationError` only for errors a user acts on.
 - **All LLM providers stream** - there are no blocking request/response calls.
 - **Services** are TopLogic `ConfiguredManagedClass` singletons with a `Module`: `LLMProviderService`, `AgentRuntimeService`, `ToolRegistryService`, `McpServerRegistry`, `AiToolAccessService`, ...
-- **Run state that code beneath a tool needs** travels in thread-local bindings bound around the call - `RunInfoBinding`, `TaskStoreBinding`, `UserInteractionStoreBinding`, `ConversationLogListenerBinding`, `LoadedSkillsBinding`, `UserMemoryBinding` - on the thread the tool actually runs on.
+- **Run state that code beneath a tool needs** travels in thread-local bindings bound around the call - `RunInfoBinding`, `TaskStoreBinding`, `UserInteractionStoreBinding`, `ConversationLogListenerBinding`, `LoadedSkillsBinding` - on the thread the tool actually runs on.
 - **Reflection-based tools** rely on the compiler option `parameters=true`, which the engine's parent POM sets.
 - A new entry point of an agent run builds its `SecurityContext` through `RunSecurity.contextFor(RunPrincipal)`, never `TopLogicSecurityContext` directly, or the installation's `<security-context>` factory is skipped - see [approval from the call](doc:ai/security/administration#approval-decided-from-the-call).
 - HTML is made from model text only through `Converters.markdownToHtmlString` - see [rendering the answer](doc:ai/security/output-guard-and-audit#rendering-the-answer).

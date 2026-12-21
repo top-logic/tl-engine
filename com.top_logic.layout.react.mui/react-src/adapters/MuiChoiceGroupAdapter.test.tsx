@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { CMD_VALUE_CHANGED, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR, fieldLabel, replacePart } from 'tl-react-bridge';
 import MuiChoiceGroupAdapter from './MuiChoiceGroupAdapter';
 import MuiCheckboxAdapter from './MuiCheckboxAdapter';
-import { CONTROL_ID, mountAdapter, settle } from './wire-test-support';
+import { CONTROL_ID, mountAdapter, patchState, settle } from './wire-test-support';
 import type { MountOptions } from './wire-test-support';
 import MuiChipAdapter from './MuiChipAdapter';
 import MuiFieldValueAdapter from './MuiFieldValueAdapter';
@@ -145,6 +145,46 @@ describe('TLChoiceGroup of several options as MUI checkboxes', () => {
     await settle();
 
     expect(sent.mock.calls).toEqual([changedTo('a', 'b'), changedTo('b')]);
+  });
+
+  /** The labels of the checked boxes. */
+  function checked(): string[] {
+    return screen.getAllByRole('checkbox').filter(box => (box as HTMLInputElement).checked)
+      .map(box => box.closest('label')!.textContent!);
+  }
+
+  it('keeps every edit when the answer to the first arrives before the second is answered', async () => {
+    const sent = mountGroup({ value: [], multiSelect: true });
+    const answers: (() => void)[] = [];
+    const record = vi.mocked(fetch).getMockImplementation()!;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      // The server answers without the state the commands lead to, which the test brings.
+      const { controlId, command, arguments: args } = JSON.parse(String(init?.body ?? '{}'));
+      if (controlId !== CONTROL_ID) return record(url, init);
+      sent(command, args);
+      await new Promise<void>(resolve => answers.push(resolve));
+      return new Response('{}', { status: 200 });
+    }));
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Alpha' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Beta' }));
+    await settle();
+    patchState({ value: [ALPHA] });
+    answers.shift()!();
+    await settle();
+    expect(checked()).toEqual(['Alpha', 'Beta']);
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Gamma' }));
+    await settle();
+    patchState({ value: [ALPHA, BETA] });
+    answers.shift()!();
+    await settle();
+    expect(sent.mock.calls).toEqual([changedTo('a'), changedTo('a', 'b'), changedTo('a', 'b', 'c')]);
+
+    // The server refuses the last edit: its answer brings no value, and the one before applies.
+    answers.shift()!();
+    await settle();
+    expect(checked()).toEqual(['Alpha', 'Beta']);
   });
 
   it('marks every checkbox of an invalid field', () => {

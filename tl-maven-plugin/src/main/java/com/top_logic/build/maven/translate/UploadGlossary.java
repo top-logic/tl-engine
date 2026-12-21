@@ -6,11 +6,8 @@
 package com.top_logic.build.maven.translate;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
+import java.nio.charset.Charset;
 
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
@@ -44,7 +41,7 @@ public class UploadGlossary extends AbstractTranslateMojo {
 		}
 
 		if (file.isDirectory()) {
-			for (File glossary : file.listFiles(f -> f.getName().endsWith(".tsv"))) {
+			for (File glossary : file.listFiles(f -> GlossaryFile.isFile(f.getName()))) {
 				upload(glossary);
 			}
 		} else {
@@ -53,36 +50,19 @@ public class UploadGlossary extends AbstractTranslateMojo {
 	}
 
 	private void upload(File glossary) throws MojoExecutionException {
-		String fileName = glossary.getName();
+		String name = GlossaryFile.baseName(glossary);
+		int targetIndex = name.lastIndexOf('-');
+		int sourceIndex = name.lastIndexOf('-', targetIndex - 1);
 
-		int separatorIndex = fileName.lastIndexOf('.');
-		if (separatorIndex < 0) {
-			separatorIndex = fileName.length();
-		}
-		int targetIndex = fileName.lastIndexOf('-', separatorIndex - 1);
-		int sourceIndex = fileName.lastIndexOf('-', targetIndex - 1);
-
-		String name = fileName.substring(0, separatorIndex);
-		String source = fileName.substring(sourceIndex + 1, targetIndex);
-		String target = fileName.substring(targetIndex + 1, separatorIndex);
+		String source = name.substring(sourceIndex + 1, targetIndex);
+		String target = name.substring(targetIndex + 1);
 
 		getLog().info("Uploading '" + name + "' (" + source + "-" + target + ") from: " + glossary.getAbsolutePath());
 
-		StringBuilder contents = new StringBuilder();
-		try (InputStream in = new FileInputStream(glossary)) {
-			Reader r = new InputStreamReader(in, charset);
-
-			int direct;
-			char[] buffer = new char[4096];
-			while ((direct = r.read(buffer)) >= 0) {
-				contents.append(buffer, 0, direct);
-			}
-		} catch (IOException ex) {
-			throw new MojoExecutionException("Cannot read glossary file: " + glossary.getAbsolutePath(), ex);
-		}
+		String contents = GlossaryFile.read(glossary, Charset.forName(charset));
 
 		try {
-			_translator.createGlossary(source, target, name, contents.toString());
+			_translator.createGlossary(source, target, name, contents);
 		} catch (IOException ex) {
 			throw new MojoExecutionException("Glossary upload failed.", ex);
 		}

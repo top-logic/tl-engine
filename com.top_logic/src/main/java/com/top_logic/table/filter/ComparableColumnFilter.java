@@ -221,6 +221,10 @@ public class ComparableColumnFilter<V> implements ColumnFilter<V> {
 			if (value == null) {
 				return operator == ComparisonOperator.NE;
 			}
+			if (operator == ComparisonOperator.BETWEEN) {
+				return (primary == null || _comparator.compare(value, primary) >= 0)
+					&& (secondary == null || _comparator.compare(value, secondary) <= 0);
+			}
 			int toPrimary = _comparator.compare(value, primary);
 			switch (operator) {
 				case EQ:
@@ -235,8 +239,6 @@ public class ComparableColumnFilter<V> implements ColumnFilter<V> {
 					return toPrimary > 0;
 				case GE:
 					return toPrimary >= 0;
-				case BETWEEN:
-					return toPrimary >= 0 && _comparator.compare(value, secondary) <= 0;
 				default:
 					return false;
 			}

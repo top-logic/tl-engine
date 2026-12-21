@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The fields of a stored skill, named by the <form-view> annotation of tl.ai.core:Skill: the detail
+	of the skills view and its create dialog embed them with <type-fields/>. A specialization of the
+	type with attributes of its own names a form view of its own.
+	
+	A same-path overlay addresses the groups by their ids.
+-->
+<view>
+	<fields>
+		<group id="general">
+			<label>
+				<en>General</en>
+				<de>Allgemein</de>
+			</label>
+			<field attribute="name"/>
+			<field attribute="description"/>
+		</group>
+		<group id="instructions">
+			<label>
+				<en>Instructions</en>
+				<de>Anweisungen</de>
+			</label>
+			<field attribute="content"/>
+		</group>
+		<group id="capabilities">
+			<label>
+				<en>Capabilities</en>
+				<de>Fähigkeiten</de>
+			</label>
+			<field attribute="tools"/>
+		</group>
+	</fields>
+</view>

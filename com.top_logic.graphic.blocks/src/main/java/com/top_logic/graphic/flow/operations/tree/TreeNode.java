@@ -12,10 +12,18 @@ import com.top_logic.graphic.flow.data.Box;
 
 /**
  * Temporary object that contains information for computing a tree layout.
+ *
+ * <p>
+ * Position and size of a node are given in the logical frame of the layout, see
+ * {@link TreeOrientation}: the logical X axis runs from a parent to its children, the logical Y axis
+ * across the siblings.
+ * </p>
  */
 public class TreeNode {
 
 	private final Box _box;
+
+	private final TreeOrientation _orientation;
 
 	private Box _anchor;
 
@@ -40,14 +48,26 @@ public class TreeNode {
 	private double _busXOverride = Double.NaN;
 
 	/**
+	 * Number of raster columns this node's subtree starts further out than its siblings without
+	 * an offset.
+	 *
+	 * @see #getColumnOffset()
+	 */
+	private int _columnOffset;
+
+	/**
 	 * Creates a {@link TreeNode}.
 	 *
 	 * @param node
 	 *        The box that represents one node in a tree layout.
+	 * @param orientation
+	 *        The mapping between the logical frame of the layout and the box's physical
+	 *        coordinates.
 	 */
-	public TreeNode(Box node) {
+	public TreeNode(Box node, TreeOrientation orientation) {
 		_box = node;
 		_anchor = node;
+		_orientation = orientation;
 	}
 
 	/**
@@ -69,6 +89,50 @@ public class TreeNode {
 	 */
 	public void setAnchor(Box anchor) {
 		_anchor = anchor;
+	}
+
+	/**
+	 * The extent of the node's box along the logical X axis (from a parent to its children).
+	 */
+	public double getWidth() {
+		return _orientation.width(_box);
+	}
+
+	/**
+	 * The extent of the node's box along the logical Y axis (across the siblings).
+	 */
+	public double getHeight() {
+		return _orientation.height(_box);
+	}
+
+	/**
+	 * The logical X coordinate of the {@link #getAnchor() anchor} relative to the node's
+	 * {@link #getX()}.
+	 */
+	public double getAnchorX() {
+		return _orientation.anchorX(_box, _anchor);
+	}
+
+	/**
+	 * The logical Y coordinate of the {@link #getAnchor() anchor} relative to the node's
+	 * {@link #getY()}.
+	 */
+	public double getAnchorY() {
+		return _orientation.anchorY(_anchor);
+	}
+
+	/**
+	 * The extent of the {@link #getAnchor() anchor} along the logical X axis.
+	 */
+	public double getAnchorWidth() {
+		return _orientation.width(_anchor);
+	}
+
+	/**
+	 * The extent of the {@link #getAnchor() anchor} along the logical Y axis.
+	 */
+	public double getAnchorHeight() {
+		return _orientation.height(_anchor);
 	}
 
 	/**
@@ -104,7 +168,9 @@ public class TreeNode {
 	}
 
 	/**
-	 * The X coordinate of this node (defined by the tree layout algorithm).
+	 * The logical X coordinate of this node (defined by the tree layout algorithm).
+	 *
+	 * @see TreeOrientation#nodeX(TreeNode)
 	 */
 	public double getX() {
 		return _offsetX;
@@ -118,7 +184,9 @@ public class TreeNode {
 	}
 
 	/**
-	 * The Y coordinate of this node (defined by the tree layout algorithm).
+	 * The logical Y coordinate of this node (defined by the tree layout algorithm).
+	 *
+	 * @see TreeOrientation#nodeY(TreeNode)
 	 */
 	public double getY() {
 		return _offsetY;
@@ -132,10 +200,10 @@ public class TreeNode {
 	}
 
 	/**
-	 * The Y coordinate of the bottom border of this node.
+	 * The logical Y coordinate of the bottom border of this node.
 	 */
 	public double getBottom() {
-		return getY() + getBox().getHeight();
+		return getY() + getHeight();
 	}
 
 	/**
@@ -146,7 +214,7 @@ public class TreeNode {
 	}
 
 	/**
-	 * X coordinate of an explicit bus override for this node's outgoing connections, or
+	 * Logical X coordinate of an explicit bus override for this node's outgoing connections, or
 	 * {@link Double#NaN} if no override is set.
 	 *
 	 * @see #hasBusXOverride()
@@ -160,6 +228,27 @@ public class TreeNode {
 	 */
 	public void setBusXOverride(double busXOverride) {
 		_busXOverride = busXOverride;
+	}
+
+	/**
+	 * Number of raster columns this node (and its subtree) starts further out than a sibling
+	 * without an offset.
+	 *
+	 * <p>
+	 * Taken from {@link com.top_logic.graphic.flow.data.TreeConnection#getColumnOffset()} of the
+	 * connection from the parent to this node. The connection line from the parent's bus to this
+	 * node is extended accordingly.
+	 * </p>
+	 */
+	public int getColumnOffset() {
+		return _columnOffset;
+	}
+
+	/**
+	 * @see #getColumnOffset()
+	 */
+	public void setColumnOffset(int columnOffset) {
+		_columnOffset = columnOffset;
 	}
 
 }

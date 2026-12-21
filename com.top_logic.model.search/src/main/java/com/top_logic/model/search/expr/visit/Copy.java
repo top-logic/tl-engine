@@ -305,6 +305,9 @@ public class Copy extends DescendingVisitor<SearchExpression, Void> {
 
 	@Override
 	protected SearchExpression composeForeach(Foreach expr, Void arg, SearchExpression baseResult, SearchExpression functionResult) {
+		if (expr.isSkipReadDenied()) {
+			return map(baseResult, functionResult);
+		}
 		return foreach(baseResult, functionResult);
 	}
 

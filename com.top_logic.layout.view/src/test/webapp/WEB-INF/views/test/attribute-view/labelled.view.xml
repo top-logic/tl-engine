@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<fields>
+		<field attribute="remark">
+			<label>
+				<en>Own label</en>
+			</label>
+		</field>
+	</fields>
+</view>

@@ -210,8 +210,9 @@ public interface TableView<R> {
 	 *
 	 * @param keys
 	 *        The {@link Row#key() row keys} to check.
-	 * @return The keys among the given ones this table has a data row for, in the order they are
-	 *         given.
+	 * @return The keys of the data rows of this table equal to one of the given keys, in the order
+	 *         the given keys have; a returned key is the key of the row itself, see
+	 *         {@link RowSource#containedKeys(Collection)}.
 	 *
 	 * @see RowSource#containedKeys(Collection)
 	 */
@@ -221,6 +222,19 @@ public interface TableView<R> {
 	 * The content of the given row's cell in the named column.
 	 */
 	CellContent cell(Row<R> row, String column);
+
+	/**
+	 * Brings the display of the given row's cell in the named column up to date, see
+	 * {@link Column#updateCell(Object, Object)}.
+	 *
+	 * @param display
+	 *        What was created to display the {@link #cell(Row, String) content} of the cell.
+	 * @return Whether the display stays; <code>false</code>, the default, if the cell must be
+	 *         rendered again.
+	 */
+	default boolean updateCell(Row<R> row, String column, Object display) {
+		return false;
+	}
 
 	/**
 	 * The definition of the named column, or {@code null} if this table has no such column.

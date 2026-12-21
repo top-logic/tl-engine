@@ -29,6 +29,7 @@
 			<field attribute="i18nMultiline"/>
 			<field attribute="i18nHtml"/>
 			<field attribute="password"/>
+			<field attribute="encryptedPassword"/>
 			<field attribute="aliases"/>
 			<field attribute="notes"/>
 			<field attribute="count"/>
@@ -80,9 +81,18 @@
 				label-position="placeholder"
 			/>
 			<field attribute="tags"/>
+			<field attribute="phases"/>
 			<field attribute="owner"/>
 			<field attribute="watchers"/>
 			<field attribute="related"/>
+			<field attribute="prerequisites"/>
+			<field attribute="workSequence"/>
+			<composition-table attribute="checks">
+				<columns>
+					<column attribute="name"/>
+					<column attribute="done"/>
+				</columns>
+			</composition-table>
 			<commands>
 				<generic-command
 					inputs="model"

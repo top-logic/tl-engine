@@ -23,6 +23,7 @@ import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.DataUris;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.chatcompletions.messages.ChatCompletionsRequest;
@@ -40,6 +41,42 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * etc.).</p>
  */
 public class ChatCompletionsRequestBuilder {
+
+	/** The {@link #PROPERTY_TYPE} of a content part with text. */
+	public static final String TYPE_TEXT = "text";
+
+	/** The {@link #PROPERTY_TYPE} of a content part with an image. */
+	public static final String TYPE_IMAGE_URL = "image_url";
+
+	/** The {@link #PROPERTY_TYPE} of a content part with a file, e.g. a PDF. */
+	public static final String TYPE_FILE = "file";
+
+	/** The property of a content part holding its type. */
+	public static final String PROPERTY_TYPE = "type";
+
+	/** The property of a {@link #TYPE_TEXT} part holding the text. */
+	public static final String PROPERTY_TEXT = "text";
+
+	/** The property of an {@link #TYPE_IMAGE_URL} part holding the image object. */
+	public static final String PROPERTY_IMAGE_URL = "image_url";
+
+	/** The property of the image object of an {@link #TYPE_IMAGE_URL} part holding its URL. */
+	public static final String PROPERTY_URL = "url";
+
+	/** The property of a {@link #TYPE_FILE} part holding the file object. */
+	public static final String PROPERTY_FILE = "file";
+
+	/** The property of the file object of a {@link #TYPE_FILE} part holding its name. */
+	public static final String PROPERTY_FILENAME = "filename";
+
+	/**
+	 * The property of the file object of a {@link #TYPE_FILE} part holding its content as a
+	 * {@code data:} URI.
+	 */
+	public static final String PROPERTY_FILE_DATA = "file_data";
+
+	/** The {@link #PROPERTY_FILENAME} a PDF is sent with. */
+	public static final String PDF_FILENAME = "document.pdf";
 
 	/**
 	 * Builds the JSON request body for a Chat Completions API request.
@@ -183,15 +220,16 @@ public class ChatCompletionsRequestBuilder {
 				messages.add(buildAssistantMessage(assistant));
 				i++;
 			} else if (msg instanceof ToolResultMessage) {
-				// The tool role is text-only in this API (its content-part union has exactly one
-				// member, text), so images a tool returned travel in one follow-up user message.
-				// It is emitted after the whole batch of tool results, because a tool message must
-				// answer the immediately preceding assistant tool_calls. Unlike Bedrock Converse,
-				// Chat Completions has no role-alternation rule, so a trailing user message is fine.
+				// The tool message carries the result text, and the tool role takes nothing else in
+				// this API, so the further content parts a tool returned - images, files, text -
+				// travel in one follow-up user message. It is emitted after the whole batch of tool
+				// results, because a tool message must answer the immediately preceding assistant
+				// tool_calls. Unlike Bedrock Converse, Chat Completions has no role-alternation rule,
+				// so a trailing user message is fine.
 				List<Object> attachments = new ArrayList<>();
 				while (i < history.size() && history.get(i) instanceof ToolResultMessage result) {
 					messages.add(buildToolResultMessage(result));
-					collectImageParts(result, attachments);
+					collectContentParts(result, attachments);
 					i++;
 				}
 				if (!attachments.isEmpty()) {
@@ -208,49 +246,81 @@ public class ChatCompletionsRequestBuilder {
 	}
 
 	/**
-	 * Appends the images of a tool result to the content of the follow-up user message, introduced by
-	 * a line naming the tool they came from.
+	 * Appends the content parts of a tool result that its tool message does not carry to the content
+	 * of the follow-up user message, introduced by a line naming the tool they came from.
+	 *
+	 * <p>
+	 * The tool message carries the result text, so a text part that repeats it is left out.
+	 * </p>
 	 */
-	private static void collectImageParts(ToolResultMessage result, List<Object> attachments) {
+	private static void collectContentParts(ToolResultMessage result, List<Object> attachments) {
 		if (!(result.state() instanceof ToolState.Completed completed)) {
 			return;
 		}
 		boolean introduced = false;
 		for (ContentPart part : completed.content()) {
-			if (part instanceof ImageContent image) {
-				if (!introduced) {
-					attachments.add(Map.of("type", "text",
-						"text", "Image content returned by tool '" + result.toolName() + "':"));
-					introduced = true;
-				}
-				Map<String, Object> imageUrlObj = new LinkedHashMap<>();
-				imageUrlObj.put("url", image.url());
-				attachments.add(Map.of("type", "image_url", "image_url", imageUrlObj));
+			if (part instanceof TextContent text && text.text().equals(completed.result())) {
+				continue;
 			}
+			Map<String, Object> contentPart = contentPart(part);
+			if (contentPart == null) {
+				continue;
+			}
+			if (!introduced) {
+				attachments.add(textPart("Content returned by tool '" + result.toolName() + "':"));
+				introduced = true;
+			}
+			attachments.add(contentPart);
 		}
 	}
 
+	/**
+	 * The content part of a user message for the given part, <code>null</code> for a part a user
+	 * message does not carry.
+	 */
+	private static Map<String, Object> contentPart(ContentPart part) {
+		if (part instanceof TextContent text) {
+			return textPart(text.text());
+		} else if (part instanceof ImageContent image) {
+			Map<String, Object> imageUrlObj = new LinkedHashMap<>();
+			imageUrlObj.put(PROPERTY_URL, image.url());
+			Map<String, Object> result = new LinkedHashMap<>();
+			result.put(PROPERTY_TYPE, TYPE_IMAGE_URL);
+			result.put(PROPERTY_IMAGE_URL, imageUrlObj);
+			return result;
+		} else if (part instanceof PdfContent pdf) {
+			Map<String, Object> file = new LinkedHashMap<>();
+			file.put(PROPERTY_FILENAME, PDF_FILENAME);
+			file.put(PROPERTY_FILE_DATA,
+				DataUris.base64DataUri(pdf.mediaType(), DataUris.base64Payload(pdf.data())));
+			Map<String, Object> result = new LinkedHashMap<>();
+			result.put(PROPERTY_TYPE, TYPE_FILE);
+			result.put(PROPERTY_FILE, file);
+			return result;
+		}
+		return null;
+	}
+
+	private static Map<String, Object> textPart(String text) {
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put(PROPERTY_TYPE, TYPE_TEXT);
+		result.put(PROPERTY_TEXT, text);
+		return result;
+	}
+
 	private static Map<String, Object> buildUserMessage(UserMessage user) {
-		boolean hasImages = user.content().stream()
+		boolean hasAttachments = user.content().stream()
 			.anyMatch(p -> p instanceof ImageContent || p instanceof PdfContent);
 
 		Map<String, Object> msg = new LinkedHashMap<>();
 		msg.put("role", "user");
 
-		if (hasImages) {
+		if (hasAttachments) {
 			List<Object> parts = new ArrayList<>();
 			for (ContentPart part : user.content()) {
-				if (part instanceof TextContent text) {
-					parts.add(Map.of("type", "text", "text", text.text()));
-				} else if (part instanceof ImageContent image) {
-					Map<String, Object> imageUrlObj = new LinkedHashMap<>();
-					imageUrlObj.put("url", image.url());
-					parts.add(Map.of("type", "image_url", "image_url", imageUrlObj));
-				} else if (part instanceof PdfContent) {
-					// This API has no document part: say so rather than dropping it without a trace.
-					parts.add(Map.of("type", "text", "text",
-						"[A PDF document was attached but cannot be shown to this model: "
-							+ "its API accepts no documents.]"));
+				Map<String, Object> contentPart = contentPart(part);
+				if (contentPart != null) {
+					parts.add(contentPart);
 				}
 			}
 			msg.put("content", parts);
@@ -309,17 +379,14 @@ public class ChatCompletionsRequestBuilder {
 	}
 
 	/**
-	 * Builds the {@code {"role": "tool"}} message, whose content is always plain text here.
-	 *
-	 * <p>A PDF a tool returned cannot be delivered by this API at all — neither in the tool message
-	 * (text-only) nor in a user message (which takes text, images and audio, not documents) — so the
-	 * model is told about it in the result text instead of losing it silently.</p>
+	 * Builds the {@code {"role": "tool"}} message, whose content is the plain result text here; the
+	 * further content parts of the result follow in a user message.
 	 */
 	private static Map<String, Object> buildToolResultMessage(ToolResultMessage result) {
 		String content;
 		ToolState state = result.state();
 		if (state instanceof ToolState.Completed c) {
-			content = c.result() + unsupportedDocumentNote(c.content());
+			content = c.result();
 		} else if (state instanceof ToolState.Failed f) {
 			content = f.error();
 		} else {
@@ -332,23 +399,6 @@ public class ChatCompletionsRequestBuilder {
 		msg.put("name", result.toolName());
 		msg.put("content", content);
 		return msg;
-	}
-
-	/**
-	 * The note appended to a tool result whose documents this API cannot carry, or the empty string.
-	 */
-	private static String unsupportedDocumentNote(List<ContentPart> content) {
-		int documents = 0;
-		for (ContentPart part : content) {
-			if (part instanceof PdfContent) {
-				documents++;
-			}
-		}
-		if (documents == 0) {
-			return "";
-		}
-		return "\n\n[" + (documents == 1 ? "A PDF document was" : documents + " PDF documents were")
-			+ " produced but cannot be shown to this model: its API accepts no documents.]";
 	}
 
 	// --- Utilities ---

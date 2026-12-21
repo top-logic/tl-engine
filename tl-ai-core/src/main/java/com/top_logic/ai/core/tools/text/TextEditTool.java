@@ -23,13 +23,17 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.document.GeneratedDocuments;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.ToolSecurityException;
 import com.top_logic.ai.core.text.TextEdits;
 import com.top_logic.ai.core.tools.I18NConstants;
 import com.top_logic.ai.core.tools.model.TidResolver;
+import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Reads one text-valued attribute of one object verbatim, and changes a named passage of it.
@@ -304,6 +308,10 @@ public class TextEditTool {
 		if (!security.canWrite(target, part)) {
 			throw new ToolSecurityException(SimpleBoundCommandGroup.WRITE, typeName(target));
 		}
+		GeneratedDocument document = documentSource(target, part);
+		if (document != null && !security.canWrite(target, document.tType().getPart(GeneratedDocument.FILE_ATTR))) {
+			throw new ToolSecurityException(SimpleBoundCommandGroup.WRITE, typeName(target));
+		}
 
 		String current = stored(target, part);
 		boolean all = replaceAll != null && replaceAll;
@@ -322,7 +330,16 @@ public class TextEditTool {
 		// DATA_WRITE tool runs and committed after the turn, which is where a constraint that refuses
 		// the new value is reported back.
 		context.transaction().acquireLock("editValues", target);
-		target.tUpdate(part, edit.text());
+		if (document != null) {
+			// The write rule of documents: the source of a script is run, and its file stored with it.
+			try {
+				GeneratedDocuments.writeSource(document, edit.text());
+			} catch (TopLogicException ex) {
+				return ERROR + "nothing was changed. " + TLScriptExecutor.messageOf(ex);
+			}
+		} else {
+			target.tUpdate(part, edit.text());
+		}
 
 		// The region as it now reads, so the change can be verified without reading the value again.
 		// Still business data - most of the excerpt is text this run did not write - so it carries the
@@ -335,6 +352,17 @@ public class TextEditTool {
 				+ ReadFilter.marked(objectId + "#" + attribute, region);
 		return edit.message() + " " + attribute + " now has " + TextGutter.lineCount(edit.text())
 			+ " lines." + shown + "\nThe change is committed when this turn ends.";
+	}
+
+	/**
+	 * The given object as a document of an agent when the given attribute is its source, whose writes
+	 * go through {@link GeneratedDocuments#writeSource(GeneratedDocument, String)}; <code>null</code>
+	 * otherwise.
+	 */
+	private static GeneratedDocument documentSource(TLObject target, TLStructuredTypePart part) {
+		return target instanceof GeneratedDocument document && GeneratedDocument.SOURCE_ATTR.equals(part.getName())
+			? document
+			: null;
 	}
 
 	/**

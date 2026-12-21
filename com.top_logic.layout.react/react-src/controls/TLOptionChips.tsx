@@ -60,7 +60,7 @@ const TLOptionChips: React.FC<TLCellProps> = ({ controlId }) => {
 
   if (showsValueOnly(state)) {
     return (
-      <OptionValues id={controlId} className={rootClassName(state)} value={value} groups={state.valueGroups} onGoto={goto} />
+      <OptionValues id={controlId} className={rootClassName(state)} value={value} groups={state.groups} onGoto={goto} />
     );
   }
 

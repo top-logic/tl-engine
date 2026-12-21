@@ -226,9 +226,9 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 		com.top_logic.layout.react.state.DropdownSelectState.Option setLink(boolean value);
 
 		/**
-		 * The index of the group the option stands in: in {@link DropdownSelectState#getGroups()} for an
-		 * entry of {@link DropdownSelectState#getOptions()}, in {@link DropdownSelectState#getValueGroups()}
-		 * for a chosen value. Only set where the options of the field are grouped.
+		 * The index of the group the option stands in, in {@link DropdownSelectState#getGroups()}, for an
+		 * entry of {@link DropdownSelectState#getOptions()} as for a chosen value. Only set where the
+		 * options of the field are grouped.
 		 */
 		int getGroup();
 
@@ -305,9 +305,6 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	/** @see #getGroups() */
 	String GROUPS__PROP = "groups";
 
-	/** @see #getValueGroups() */
-	String VALUE_GROUPS__PROP = "valueGroups";
-
 	/** @see #isOptionsLoaded() */
 	String OPTIONS_LOADED__PROP = "optionsLoaded";
 
@@ -375,10 +372,16 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	void removeOption(com.top_logic.layout.react.state.DropdownSelectState.Option value);
 
 	/**
-	 * The groups the {@link #getOptions()} are shown in, in the order they are shown in. Each option
-	 * names its group by {@link Option#getGroup()}; the options of a group stand next to each other in
-	 * {@link #getOptions()}, the groups following each other in this order. Absent or empty for a field
-	 * whose options are not grouped. Sent together with {@link #getOptions()}.
+	 * The groups the {@link #getOptions()} and the chosen values are shown in, in the order they are
+	 * shown in. One list for both: an option and a chosen value name their group by
+	 * {@link Option#getGroup()}, an index into this list, so an option copied into the value keeps its
+	 * group. The options of a group stand next to each other in {@link #getOptions()}, the groups
+	 * following each other in this order; within a group, the chosen values keep their order in the
+	 * value. The list covers the options the client holds and the chosen values, also a value that
+	 * is no option; while no options are loaded, it covers the chosen values only. The group of the
+	 * options and values that belong to no group comes last and has no label. A group may have
+	 * no option or no chosen value. Absent or empty for a field whose options are not grouped.
+	 * Sent together with the value.
 	 */
 	java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> getGroups();
 
@@ -396,31 +399,6 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	 * Removes a value from the {@link #getGroups()} list.
 	 */
 	void removeGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value);
-
-	/**
-	 * The groups the values of the field are shown in, in the order they are shown in, where the
-	 * options are grouped. Each value names its group by {@link Option#getGroup()}, an index into this
-	 * list; within a group, the values keep their order in the value. The groups follow the order
-	 * of the groups of the options; the group of the values that belong to no group comes last
-	 * and has no label. Absent or empty for a field whose options are not grouped. Sent together
-	 * with the value.
-	 */
-	java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> getValueGroups();
-
-	/**
-	 * @see #getValueGroups()
-	 */
-	com.top_logic.layout.react.state.DropdownSelectState setValueGroups(java.util.List<? extends com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> value);
-
-	/**
-	 * Adds a value to the {@link #getValueGroups()} list.
-	 */
-	com.top_logic.layout.react.state.DropdownSelectState addValueGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value);
-
-	/**
-	 * Removes a value from the {@link #getValueGroups()} list.
-	 */
-	void removeValueGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value);
 
 	/**
 	 * Whether {@link #getOptions()} is up to date.

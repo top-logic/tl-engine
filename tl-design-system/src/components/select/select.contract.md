@@ -29,8 +29,7 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier. Aus `ReactDropd
 | `hasError` | boolean | Fehler: `aria-invalid="true"` an der Wurzel. |
 | `hasWarnings` | boolean | Warnung: `data-tl-state="warning"` an der Wurzel, nur ohne Fehler. |
 | `disabled` | boolean | Inaktiv, wie beim Button (`button.contract.md`): der Client liest `state.disabled` (siehe Attribute). |
-| `valueGroups` | Liste, optional | Die Gruppen der gewählten Werte, gebaut wie `groups` und in deren Reihenfolge; jeder Wert nennt seine mit `group`. Der Lesewert zeigt die Werte Gruppe für Gruppe. Fehlt ohne Gruppierung. |
-| `groups` | Liste, optional | Die Gruppen der Optionen in ihrer Reihenfolge, je `label` (die Überschrift); die letzte Gruppe, die der Optionen ohne Gruppe, hat kein `label` und erscheint ohne Überschrift. Die Optionen einer Gruppe stehen in `options` beieinander, die Gruppen in dieser Reihenfolge. Fehlt ohne Gruppierung (`group-by`). |
+| `groups` | Liste, optional | Die Gruppen der Optionen und der gewählten Werte in ihrer Reihenfolge, je `label` (die Überschrift); die letzte Gruppe, die der Optionen und Werte ohne Gruppe, hat kein `label` und erscheint ohne Überschrift. Eine Liste für beide: sie deckt die geladenen Optionen und die Werte ab, auch einen Wert, der keine Option ist; ohne geladene Optionen nur die Werte. Die Optionen einer Gruppe stehen in `options` beieinander, die Gruppen in dieser Reihenfolge. Lesewert und Chips zeigen die Werte Gruppe für Gruppe. Fehlt ohne Gruppierung (`group-by`). |
 
 Deskriptor einer Option (`OptionDescriptor`), in `value` und `options` gleich:
 
@@ -41,7 +40,7 @@ Deskriptor einer Option (`OptionDescriptor`), in `value` und `options` gleich:
 | `image` | string, optional | Kodiertes ThemeImage (`ThemeIcon` in `tl-icon-sm`) vor der Beschriftung. |
 | `colorRole` | string, optional | Farbrolle des Wertes (`ReactValueColor`): der Wert erscheint als `tl-pill` dieser Rolle. Fehlt sie, ist der Wert Text. |
 | `link` | boolean, optional | Nur im Lesewert: die Option führt dorthin, wo die Anwendung sie zeigt (`goto`). |
-| `group` | number, optional | Nur wo die Optionen gruppiert sind: in `options` der Index der Gruppe in `groups`, in `value` der Index der Gruppe in `valueGroups`. |
+| `group` | number, optional | Nur wo die Optionen gruppiert sind: der Index der Gruppe in `groups`, in `options` wie in `value` – eine Liste für beide, so behält eine gewählte Option ihre Gruppe. |
 
 **Pill:** ein Wert mit `colorRole` erscheint als `tl-pill` der Rolle — in der Optionsliste, als
 gewählter Einzelwert (`tl-select__value`), im Wert-Chip und im Lesewert. Ein Wert-Chip ohne Rolle ist
@@ -159,8 +158,8 @@ Klassen:
 | `tl-select__values--line` | an `tl-select__values` im kompakten Feld mit Mehrfachwahl (in der Tabellenzelle gilt dasselbe ohne die Klasse): die Werte als Lesewerte (`tl-field-value`, `tl-select__separator`) in einer Zeile, die mit Ellipse endet |
 | `tl-select__placeholder` | `span` mit `emptyOptionLabel` |
 | `tl-select__value` | `span` um den gewählten Einzelwert: Text oder `tl-pill` |
-| `tl-select__values-heading` | `span` mit der Überschrift einer Gruppe gewählter Werte (`valueGroups`) und „: “, vor deren Werten als Kind von `tl-select__values`; `--tl-text-secondary`. Die Werte ohne Gruppe stehen zuletzt, ohne Überschrift |
-| `tl-select__values-break` | `span` „; “ zwischen zwei Gruppen gewählter Werte: in der Liste mit Platz ein Zeilenumbruch (`flex-basis` 100 %, Höhe 0, Text verborgen), in einer Zeile (`tl-select__values--line`, Tabellenzelle) der Text im Fluss |
+| `tl-select__values-heading` | `span` mit der Überschrift einer Gruppe gewählter Werte (`groups`) und „: “, vor deren Werten als Kind von `tl-select__values` – im Lesewert wie vor den Chips des bearbeiteten Felds und in `tl-select__chosen`; `--tl-text-secondary`. Die Werte ohne Gruppe stehen zuletzt, ohne Überschrift |
+| `tl-select__values-break` | `span` „; “ zwischen zwei Gruppen gewählter Werte: in der Liste mit Platz ein Zeilenumbruch (`flex-basis` 100 %, Höhe 0, Text verborgen), in einer Zeile (`tl-select__values--line`, Tabellenzelle) der Text im Fluss. Mit ihm hat die Liste den Takt einer Reihe Chips: jede Zeile mindestens `--tl-size-control-sm` hoch, Inhalt mittig, `--tl-space-2xs` zwischen zwei Zeilen; im Formular steht die erste Zeile mittig auf `--tl-size-control`, auf der Linie des Labels |
 | `tl-select__separator` | `span` mit „, “ zwischen zwei schreibgeschützten Werten, die beide Text sind (keine Pill); folgt dem Wert davor ohne Spalt, der Spalt der Reihe steht danach |
 | `tl-select__chip` | der Wert-Chip bei `multiSelect`: eine `tl-pill` mit dieser Klasse, darin Label und Entfernen-Knopf |
 | `tl-select__drag-handle` | Ziehgriff im Wert-Chip, nur bei `customOrder`: ein `button type="button"` mit `tl-button--icon --sm --ghost` vor dem Label |

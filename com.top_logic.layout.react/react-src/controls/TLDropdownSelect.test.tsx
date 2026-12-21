@@ -1144,3 +1144,113 @@ describe('grouped options', () => {
     expect(rows()).toEqual(['Alpha', 'Alpine', 'Beta']);
   });
 });
+
+describe('the chips of a multi select with grouped options', () => {
+  const GAMMA = { value: 'g', label: 'Gamma' };
+
+  /** Alpha and Alpine in the group "Greek", Beta in the group "Latin", Gamma in the trailing group without heading. */
+  const GROUPED = {
+    multiSelect: true,
+    groups: [{ label: 'Greek' }, { label: 'Latin' }, {}],
+    options: [
+      { ...ALPHA, group: 0 },
+      { ...ALPINE, group: 0 },
+      { ...BETA, group: 1 },
+      { ...GAMMA, group: 2 },
+    ],
+  };
+
+  /** The row of chips in the field: headings as they read, a break as "|", a chip by its label. */
+  function chipRow(): string[] {
+    const values = field().querySelector('.tl-select__values')!;
+    return [...values.children].map((e) => {
+      if (e.classList.contains('tl-select__values-heading')) return e.textContent ?? '';
+      if (e.classList.contains('tl-select__values-break')) return '|';
+      return e.querySelector('.tl-pill__label')?.textContent ?? '?';
+    });
+  }
+
+  /** Dispatches a key press at the focused element. */
+  function press(name: string, modifiers: KeyboardEventInit = {}): void {
+    act(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...modifiers }));
+    });
+  }
+
+  /** Focuses the drag handle of the chip with the given label. */
+  function focusHandle(label: string): void {
+    const chip = [...field().querySelectorAll<HTMLElement>('.tl-select__chip')]
+      .find((e) => e.querySelector('.tl-pill__label')?.textContent === label)!;
+    act(() => chip.querySelector<HTMLElement>('.tl-select__drag-handle')!.focus());
+  }
+
+  it('stand group by group, each group after its heading, the chips without group last', () => {
+    mountSelect({ ...GROUPED, value: [{ ...BETA, group: 1 }, { ...GAMMA, group: 2 }, { ...ALPHA, group: 0 }] });
+    expect(chipRow()).toEqual(['Greek: ', 'Alpha', '|', 'Latin: ', 'Beta', '|', 'Gamma']);
+  });
+
+  it('stand in a row without headings where the options are not grouped', () => {
+    mountSelect({ multiSelect: true, value: [BETA, ALPHA] });
+    expect(chipRow()).toEqual(['Beta', 'Alpha']);
+  });
+
+  it('show an option just chosen in its group before the server answers', async () => {
+    mountSelect({ ...GROUPED, value: [{ ...BETA, group: 1 }] });
+    open();
+    act(() => [...document.querySelectorAll<HTMLElement>('.tl-select__list [role="option"]')]
+      .find((row) => row.textContent === 'Alpha')!.click());
+
+    expect(chipRow()).toEqual(['Greek: ', 'Alpha', '|', 'Latin: ', 'Beta']);
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b', 'a'] } }]);
+  });
+
+  it('remove a value with the button of its chip', async () => {
+    mountSelect({ ...GROUPED, value: [{ ...BETA, group: 1 }, { ...ALPHA, group: 0 }] });
+    const alpha = [...field().querySelectorAll<HTMLElement>('.tl-select__chip')]
+      .find((e) => e.querySelector('.tl-pill__label')?.textContent === 'Alpha')!;
+    act(() => alpha.querySelector<HTMLElement>('button:not(.tl-select__drag-handle)')!.click());
+    await settle();
+
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b'] } }]);
+  });
+
+  it('move within their group in a field keeping the order of the user', async () => {
+    const value = [{ ...ALPHA, group: 0 }, { ...BETA, group: 1 }, { ...ALPINE, group: 0 }];
+    mountSelect({ ...GROUPED, customOrder: true, value });
+    expect(chipRow()).toEqual(['Greek: ', 'Alpha', 'Alpine', '|', 'Latin: ', 'Beta']);
+
+    focusHandle('Alpha');
+    press('ArrowRight', { altKey: true });
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b', 'p', 'a'] } }]);
+  });
+
+  it('move back within their group in a field keeping the order of the user', async () => {
+    const value = [{ ...ALPHA, group: 0 }, { ...BETA, group: 1 }, { ...ALPINE, group: 0 }];
+    mountSelect({ ...GROUPED, customOrder: true, value });
+
+    focusHandle('Alpine');
+    press('ArrowLeft', { altKey: true });
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['p', 'a', 'b'] } }]);
+  });
+
+  it('do not move into another group', async () => {
+    const value = [{ ...ALPHA, group: 0 }, { ...BETA, group: 1 }, { ...ALPINE, group: 0 }];
+    mountSelect({ ...GROUPED, customOrder: true, value });
+
+    focusHandle('Alpine');
+    press('ArrowRight', { altKey: true });
+    focusHandle('Beta');
+    press('ArrowLeft', { altKey: true });
+    await settle();
+    expect(sent).toEqual([]);
+  });
+
+  it('show the values of the compact field on one line in their groups', () => {
+    mountSelect({ ...GROUPED, compact: true, value: [{ ...BETA, group: 1 }, { ...ALPHA, group: 0 }] });
+    expect(field().querySelector('.tl-select__values--line')!.textContent).toBe('Greek: Alpha; Latin: Beta');
+  });
+});

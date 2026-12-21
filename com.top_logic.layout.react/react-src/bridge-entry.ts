@@ -118,7 +118,8 @@ export {
   useSuggestions, applySuggestion, CMD_SUGGEST, ARG_SUGGEST_TEXT, ARG_SUGGEST_CARET, SUGGEST_DEBOUNCE_MS,
 } from './bridge/suggestions';
 export type { Suggestions, SuggestionsOptions, SuggestionsAnswer, ComboboxAttributes } from './bridge/suggestions';
-export { OptionValues, OPTION_TOOLTIP_PREFIX, optionTooltipProps } from './bridge/option-values';
+export { OptionValues, OPTION_TOOLTIP_PREFIX, optionTooltipProps, valueBlocks, ValuesHeading, ValuesBreak } from './bridge/option-values';
+export type { OptionGroups, ValueBlock } from './bridge/option-values';
 export type { OptionDescriptor } from './bridge/option-values';
 export { moveItem, usePendingValue } from './bridge/pending-value';
 export type { PendingValue } from './bridge/pending-value';

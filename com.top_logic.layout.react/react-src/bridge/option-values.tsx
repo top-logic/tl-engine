@@ -56,6 +56,66 @@ const GROUP_HEADING_CLASS = 'tl-select__values-heading';
 /** The class of the separator between two groups of values. */
 const GROUP_SEPARATOR_CLASS = 'tl-select__values-break';
 
+/** The groups of a choice field as the state sends them, absent or empty where the options are not grouped. */
+export type OptionGroups = readonly Partial<DropdownSelectStateJson.OptionGroup>[] | null | undefined;
+
+/**
+ * The chosen values of one group, see {@link valueBlocks}.
+ */
+export interface ValueBlock<T extends OptionDescriptor = OptionDescriptor> {
+  /** The index of the group in the groups of the state. */
+  group: number;
+
+  /** The heading of the group; absent for the group of the values belonging to no group. */
+  label?: string;
+
+  /** The values of the group, each with its position in the value, in the order of the value. */
+  entries: { option: T; index: number }[];
+}
+
+/**
+ * Divides the given chosen values into the blocks of their groups, in the order of the groups, or
+ * answers `null` where the options are not grouped.
+ *
+ * <p>Each value names its group by its index into the groups of the state (`Option.group`), the
+ * same list the options name their groups in, so an option copied into the value keeps its group. A
+ * group without a chosen value has no block; a value naming no group stands in the last block,
+ * without heading. Within a block, the values keep their order in the value.</p>
+ *
+ * @param values the chosen values
+ * @param groups the groups of the state
+ */
+export function valueBlocks<T extends OptionDescriptor>(values: readonly T[], groups: OptionGroups): ValueBlock<T>[] | null {
+  if (!groups || groups.length === 0) return null;
+  const byGroup = new Map<number, ValueBlock<T>>();
+  values.forEach((option, index) => {
+    const group = option.group != null && option.group < groups.length ? option.group : groups.length;
+    let block = byGroup.get(group);
+    if (!block) {
+      block = { group, label: groups[group]?.label || undefined, entries: [] };
+      byGroup.set(group, block);
+    }
+    block.entries.push({ option, index });
+  });
+  return [...byGroup.values()].sort((a, b) => a.group - b.group);
+}
+
+/**
+ * The heading of a group of values, followed by the values of the group: in the read-only list
+ * ({@link OptionValues}) and among the chips of a field being edited.
+ */
+export function ValuesHeading({ label }: { label: string }) {
+  return <span className={GROUP_HEADING_CLASS}>{label + HEADING_SEPARATOR}</span>;
+}
+
+/**
+ * Separates two groups of values: in a list with room it starts a new line for the next group, in a
+ * single line it is the text "; ".
+ */
+export function ValuesBreak() {
+  return <span className={GROUP_SEPARATOR_CLASS}>{GROUP_SEPARATOR}</span>;
+}
+
 /**
  * The chosen values of a choice field that is not editable, in the list of the design system
  * (`tl-select__values`).
@@ -85,8 +145,8 @@ const GROUP_SEPARATOR_CLASS = 'tl-select__values-break';
  * @param id the ID of the list, the control ID of the field
  * @param className further classes, e.g. the result of rootClassName
  * @param value the chosen values
- * @param groups the groups of the values (`valueGroups` of the state), each value naming its group
- *        by its index; absent or empty where the options are not grouped
+ * @param groups the groups of the state (`groups`), each value naming its group by its index;
+ *        absent or empty where the options are not grouped
  * @param onGoto leads to the place the value of the given option is displayed at; without it no value
  *        is a link
  * @param singleLine whether the values stand in a single line
@@ -102,7 +162,7 @@ export function OptionValues({
   id?: string;
   className?: string;
   value: OptionDescriptor[];
-  groups?: readonly Partial<DropdownSelectStateJson.OptionGroup>[] | null;
+  groups?: OptionGroups;
   onGoto?: (optionValue: string) => void;
   singleLine?: boolean;
 }) {
@@ -122,21 +182,16 @@ export function OptionValues({
     );
   });
 
-  let content: React.ReactNode;
-  if (groups && groups.length > 0) {
-    const blocks = groups
-      .map((group, index) => ({ index, label: group.label, values: shown.filter(option => option.group === index) }))
-      .filter(block => block.values.length > 0);
-    content = blocks.map((block, n) => (
-      <React.Fragment key={block.index}>
-        {n > 0 && <span className={GROUP_SEPARATOR_CLASS}>{GROUP_SEPARATOR}</span>}
-        {block.label && <span className={GROUP_HEADING_CLASS}>{block.label + HEADING_SEPARATOR}</span>}
-        {renderValues(block.values)}
+  const blocks = valueBlocks(shown, groups);
+  const content = blocks
+    ? blocks.map((block, n) => (
+      <React.Fragment key={block.group}>
+        {n > 0 && <ValuesBreak />}
+        {block.label && <ValuesHeading label={block.label} />}
+        {renderValues(block.entries.map(entry => entry.option))}
       </React.Fragment>
-    ));
-  } else {
-    content = renderValues(shown);
-  }
+    ))
+    : renderValues(shown);
   return (
     <span id={id} className={[VALUES_CLASS, singleLine && SINGLE_LINE_CLASS, className].filter(Boolean).join(' ')}>
       {content}

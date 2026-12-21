@@ -327,7 +327,11 @@ annotation of the attribute, which then holds wherever the attribute is shown:
   wrap onto further lines where the row has no room. The `dropdown` shows the headings as section
   headers in its open list: a header is no option - the arrow keys, Home, End and the type-ahead pass
   over it - and the search hides the header of a group whose options it all filters out. The entry
-  taking a typed text (`<free-entry>`) follows all groups.
+  taking a typed text (`<free-entry>`) follows all groups. The chips of the chosen values stand
+  group by group as well: the heading of a group followed by its chips, each group on a line of its
+  own, the values without group last; a value just chosen shows in its group at once. Where the user
+  orders the values (`order="custom"`), a chip is dragged - or moved with Alt + arrow - within its
+  group only.
 - **The groups follow the options.** The groups are computed with every build of the option list, so
   an options expression reading other values of the form (`options-by-expression` with `self`) moves
   the blocks and headings while the user edits. The chosen values stay as they are when their options
@@ -335,12 +339,13 @@ annotation of the attribute, which then holds wherever the attribute is shown:
   attribute the options depend on removes them, as the demo does for the classifiers of an
   enumeration that is no longer chosen.
 - **Read-only and in a table cell.** A field that only displays its value - a read-only form, a
-  read-only table cell - shows the chosen values group by group, in the order of the groups of the
-  options: the heading of a group, `: `, its values separated by commas, the values without group
+  read-only table cell - shows the chosen values group by group, in the order of the groups: the heading of a group, `: `, its values separated by commas, the values without group
   last and without heading; a value the application can show stays a link. With room, each group
   starts a line of its own; in a single line (a table cell, a compact field) the groups follow each
-  other separated by `; `. The server sends the groups of the values with the value
-  (`DropdownSelectState#valueGroups`, each value naming its group by `group`). A field displaying its
+  other separated by `; `. The server sends one list of groups covering the options and the chosen
+  values (`DropdownSelectState#groups`, each option and each value naming its group by `group`); a
+  chosen value that is no option gets its group there as well, after the groups of the options and
+  before the trailing group. A field displaying its
   values as plain text (`SelectControlProvider#previewText`) writes them the same way.
 - **In an editable table cell.** A shape that cannot fit a single line - any shape showing every
   option with groups, or `radio` laid out vertically - is large (`SelectControlProvider#isLarge`):

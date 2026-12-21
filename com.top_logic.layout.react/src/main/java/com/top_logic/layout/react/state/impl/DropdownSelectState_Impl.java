@@ -224,8 +224,6 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 
 	private final java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> _groups = new java.util.ArrayList<>();
 
-	private final java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> _valueGroups = new java.util.ArrayList<>();
-
 	private boolean _optionsLoaded = false;
 
 	private boolean _customOrder = false;
@@ -349,40 +347,6 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 	@Override
 	public final void removeGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value) {
 		_groups.remove(value);
-	}
-
-	@Override
-	public final java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> getValueGroups() {
-		return _valueGroups;
-	}
-
-	@Override
-	public com.top_logic.layout.react.state.DropdownSelectState setValueGroups(java.util.List<? extends com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> value) {
-		internalSetValueGroups(value);
-		return this;
-	}
-
-	/** Internal setter for {@link #getValueGroups()} without chain call utility. */
-	protected final void internalSetValueGroups(java.util.List<? extends com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> value) {
-		if (value == null) throw new IllegalArgumentException("Property 'valueGroups' cannot be null.");
-		_valueGroups.clear();
-		_valueGroups.addAll(value);
-	}
-
-	@Override
-	public com.top_logic.layout.react.state.DropdownSelectState addValueGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value) {
-		internalAddValueGroup(value);
-		return this;
-	}
-
-	/** Implementation of {@link #addValueGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup)} without chain call utility. */
-	protected final void internalAddValueGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value) {
-		_valueGroups.add(value);
-	}
-
-	@Override
-	public final void removeValueGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value) {
-		_valueGroups.remove(value);
 	}
 
 	@Override
@@ -617,12 +581,6 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 			x.writeTo(out);
 		}
 		out.endArray();
-		out.name(VALUE_GROUPS__PROP);
-		out.beginArray();
-		for (com.top_logic.layout.react.state.DropdownSelectState.OptionGroup x : getValueGroups()) {
-			x.writeTo(out);
-		}
-		out.endArray();
 		out.name(OPTIONS_LOADED__PROP);
 		out.value(isOptionsLoaded());
 		out.name(CUSTOM_ORDER__PROP);
@@ -662,16 +620,6 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 				}
 				in.endArray();
 				setGroups(newValue);
-			}
-			break;
-			case VALUE_GROUPS__PROP: {
-				java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> newValue = new java.util.ArrayList<>();
-				in.beginArray();
-				while (in.hasNext()) {
-					newValue.add(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup.readOptionGroup(in));
-				}
-				in.endArray();
-				setValueGroups(newValue);
 			}
 			break;
 			case OPTIONS_LOADED__PROP: setOptionsLoaded(in.nextBoolean()); break;

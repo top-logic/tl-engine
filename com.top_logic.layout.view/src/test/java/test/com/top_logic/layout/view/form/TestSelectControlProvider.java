@@ -95,6 +95,9 @@ public class TestSelectControlProvider extends TestCase {
 	/** Heading of the group of {@code blue} and {@code green}. */
 	private static final String DARK = "dark";
 
+	/** Heading of the group of {@code black}, which is no option of {@link #COLORS}. */
+	private static final String MUTED = "muted";
+
 	/** Reference to {@link #colorGroup(Object)} as value of the group-by property. */
 	private static final String COLOR_GROUP = TestSelectControlProvider.class.getName() + "#colorGroup";
 
@@ -376,7 +379,7 @@ public class TestSelectControlProvider extends TestCase {
 	public void testADropdownReceivesTheGroupsWithItsOptions() throws Exception {
 		SelectControlProvider provider = instantiate(groupConfig(SelectDisplay.DROPDOWN, null, COLOR_GROUP));
 		ReactDropdownSelectControl control = colors(provider, null);
-		assertNull(control.scriptingScalarState().get(DropdownSelectState.GROUPS__PROP));
+		assertEquals("Without options and values, there is no group.", List.of(), groups(control));
 
 		control.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
 
@@ -446,17 +449,67 @@ public class TestSelectControlProvider extends TestCase {
 	}
 
 	/**
-	 * The chosen values name their groups, in groups of their own ordered like the groups of the
-	 * options, so that a field only displaying its value shows it group by group; the values keep
-	 * their order.
+	 * The options and the chosen values name their groups in one list, so that an option the client
+	 * copies into the value keeps its group; the values keep their order.
 	 */
-	public void testTheValuesAreSentWithTheirGroups() throws Exception {
+	public void testTheOptionsAndTheValuesNameTheirGroupsInOneList() throws Exception {
 		SelectControlProvider provider = instantiate(groupConfig(SelectDisplay.CHIPS, null, COLOR_GROUP));
 		ReactDropdownSelectControl control = chosenColors(provider, List.of("white", "green", "red", "blue"));
 
+		assertEquals(Arrays.asList(BRIGHT, DARK, null), groups(control));
+		assertEquals(List.of("red", "yellow", "blue", "green", "white"), offered(control));
+		assertEquals(List.of(0, 0, 1, 1, 2), optionGroups(control));
 		assertEquals(List.of("white", "green", "red", "blue"), valueLabels(control));
-		assertEquals(Arrays.asList(DARK, BRIGHT, null), headings(control, DropdownSelectState.VALUE_GROUPS__PROP));
+		assertEquals(List.of(2, 1, 0, 1), valueGroups(control));
+	}
+
+	/**
+	 * A chosen value that is no option gets its group in the list of the options: after the
+	 * groups of the options, before the group without heading.
+	 */
+	public void testAValueThatIsNoOptionGetsItsGroup() throws Exception {
+		SelectControlProvider provider = instantiate(groupConfig(SelectDisplay.CHIPS, null, COLOR_GROUP));
+		ReactDropdownSelectControl control = chosenColors(provider, List.of("black", "white", "red"));
+
+		assertEquals(Arrays.asList(BRIGHT, DARK, MUTED, null), groups(control));
+		assertEquals(List.of(0, 0, 1, 1, 3), optionGroups(control));
+		assertEquals(List.of(2, 3, 0), valueGroups(control));
+	}
+
+	/**
+	 * A value adding a group moves the group without heading: the options the client holds are
+	 * sent anew naming their groups in the changed list.
+	 */
+	public void testAValueAddingAGroupRenumbersTheGroupsOfTheOptions() throws Exception {
+		SelectControlProvider provider = instantiate(groupConfig(SelectDisplay.CHIPS, null, COLOR_GROUP));
+		SimpleSelectFieldModel model = new SimpleSelectFieldModel(List.of("white"), COLORS, true);
+		ReactDropdownSelectControl control =
+			(ReactDropdownSelectControl) provider.createControl(_context, FieldSpec.of(String.class, LABEL), model);
+		assertEquals(List.of(0, 0, 1, 1, 2), optionGroups(control));
+
+		model.setValue(List.of("white", "black"));
+
+		assertEquals(Arrays.asList(BRIGHT, DARK, MUTED, null), groups(control));
+		assertEquals(List.of(0, 0, 1, 1, 3), optionGroups(control));
+		assertEquals(List.of(3, 2), valueGroups(control));
+	}
+
+	/**
+	 * Before a list opening on demand holds its options, the groups cover the chosen values only;
+	 * with the options, the list covers both.
+	 */
+	public void testWithoutOptionsTheGroupsCoverTheValues() throws Exception {
+		SelectControlProvider provider = instantiate(groupConfig(SelectDisplay.DROPDOWN, null, COLOR_GROUP));
+		ReactDropdownSelectControl control = chosenColors(provider, List.of("white", "green", "red", "blue"));
+
+		assertEquals(Arrays.asList(DARK, BRIGHT, null), groups(control));
 		assertEquals(List.of(2, 0, 1, 0), valueGroups(control));
+
+		control.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
+
+		assertEquals(Arrays.asList(BRIGHT, DARK, null), groups(control));
+		assertEquals(List.of(0, 0, 1, 1, 2), optionGroups(control));
+		assertEquals(List.of(2, 1, 0, 1), valueGroups(control));
 	}
 
 	/** Without a group function, the values are sent without groups. */
@@ -464,7 +517,7 @@ public class TestSelectControlProvider extends TestCase {
 		SelectControlProvider provider = instantiate(groupConfig(SelectDisplay.CHIPS, null, null));
 		ReactDropdownSelectControl control = chosenColors(provider, List.of("white", "green"));
 
-		assertNull(control.scriptingScalarState().get(DropdownSelectState.VALUE_GROUPS__PROP));
+		assertNull(control.scriptingScalarState().get(DropdownSelectState.GROUPS__PROP));
 		assertEquals(Arrays.asList(null, null), valueGroups(control));
 	}
 
@@ -524,7 +577,7 @@ public class TestSelectControlProvider extends TestCase {
 
 	/**
 	 * The group of a color of {@link #COLORS}: {@link #BRIGHT} for red and yellow, {@link #DARK}
-	 * for blue and green, none for the others.
+	 * for blue and green, {@link #MUTED} for black, none for the others.
 	 */
 	public static Object colorGroup(Object option) {
 		switch ((String) option) {
@@ -534,6 +587,8 @@ public class TestSelectControlProvider extends TestCase {
 			case "blue":
 			case "green":
 				return DARK;
+			case "black":
+				return MUTED;
 			default:
 				return null;
 		}

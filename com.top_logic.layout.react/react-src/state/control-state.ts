@@ -883,22 +883,18 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	options: DropdownSelectStateJson.Option[];
 
 	/**
-	 * The groups the {@link DropdownSelectStateJson.options} are shown in, in the order they are shown in. Each option
-	 * names its group by {@link DropdownSelectStateJson.Option.group}; the options of a group stand next to each other in
-	 * {@link DropdownSelectStateJson.options}, the groups following each other in this order. Absent or empty for a field
-	 * whose options are not grouped. Sent together with {@link DropdownSelectStateJson.options}.
+	 * The groups the {@link DropdownSelectStateJson.options} and the chosen values are shown in, in the order they are
+	 * shown in. One list for both: an option and a chosen value name their group by
+	 * {@link DropdownSelectStateJson.Option.group}, an index into this list, so an option copied into the value keeps its
+	 * group. The options of a group stand next to each other in {@link DropdownSelectStateJson.options}, the groups
+	 * following each other in this order; within a group, the chosen values keep their order in the
+	 * value. The list covers the options the client holds and the chosen values, also a value that
+	 * is no option; while no options are loaded, it covers the chosen values only. The group of the
+	 * options and values that belong to no group comes last and has no label. A group may have
+	 * no option or no chosen value. Absent or empty for a field whose options are not grouped.
+	 * Sent together with the value.
 	 */
 	groups: DropdownSelectStateJson.OptionGroup[];
-
-	/**
-	 * The groups the values of the field are shown in, in the order they are shown in, where the
-	 * options are grouped. Each value names its group by {@link DropdownSelectStateJson.Option.group}, an index into this
-	 * list; within a group, the values keep their order in the value. The groups follow the order
-	 * of the groups of the options; the group of the values that belong to no group comes last
-	 * and has no label. Absent or empty for a field whose options are not grouped. Sent together
-	 * with the value.
-	 */
-	valueGroups: DropdownSelectStateJson.OptionGroup[];
 
 	/**
 	 * Whether {@link DropdownSelectStateJson.options} is up to date.
@@ -1023,9 +1019,9 @@ export namespace DropdownSelectStateJson {
 		link: boolean;
 
 		/**
-		 * The index of the group the option stands in: in {@link DropdownSelectStateJson.groups} for an
-		 * entry of {@link DropdownSelectStateJson.options}, in {@link DropdownSelectStateJson.valueGroups}
-		 * for a chosen value. Only set where the options of the field are grouped.
+		 * The index of the group the option stands in, in {@link DropdownSelectStateJson.groups}, for an
+		 * entry of {@link DropdownSelectStateJson.options} as for a chosen value. Only set where the
+		 * options of the field are grouped.
 		 */
 		group: number;
 	}

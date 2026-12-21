@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
+import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, valueBlocks, ValuesHeading, ValuesBreak, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
   isCompositionKey } from 'tl-react-bridge';
 import type { TLCellProps, DropdownSelectStateJson, ReorderItemProps, ReorderHandleProps, ColorRole, MarkGesture } from 'tl-react-bridge';
 import {
@@ -268,6 +268,12 @@ function EntryRow({
  * options belonging to no group comes last, its options without heading and without group element.
  * The search narrows the options and leaves out the heading of a group without a remaining option;
  * the entry taking a typed text follows all groups.
+ * The chips of the chosen values stand group by group as well (valueBlocks), each group after its
+ * heading `tl-select__values-heading`, two groups separated by `tl-select__values-break`, as in the
+ * read-only list; options and values name their groups in one list (`groups` of the state), so a chip
+ * of an option just chosen stands in its group at once. In a field keeping the order the user gives,
+ * a chip moves within its group only, by dragging and by Alt + arrow alike. The compact field shows
+ * the values on one line in the same groups.
  */
 const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<DropdownSelectStateJson>>();
@@ -780,15 +786,50 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   // -- Reordering the chips: the common gesture (useListReorder), along the row of chips --
 
+  // Where the options are grouped, the chips stand group by group (valueBlocks): the reordering
+  // addresses a chip by its position among the shown chips (chipOrder maps it to its position in the
+  // value) and moves it within its group only.
+  const chipBlocks = useMemo(() => (multiSelect ? valueBlocks(value, state.groups) : null), [multiSelect, value, state.groups]);
+  const chipOrder = useMemo(
+    () => (chipBlocks ? chipBlocks.flatMap((block) => block.entries.map((entry) => entry.index)) : null),
+    [chipBlocks]
+  );
+  const chipGroup = useMemo(
+    () => (chipBlocks ? chipBlocks.flatMap((block) => block.entries.map(() => block.group)) : null),
+    [chipBlocks]
+  );
+  /** The position in the value of the chip shown at the given position. */
+  const valueIndex = (shown: number) => (chipOrder ? chipOrder[shown] : shown);
+
+  /**
+   * Moves the chip shown at position `from` to the shown position `to`, within its group: in the value
+   * it moves right before or after the chip it is moved over, the order of the chips of other groups
+   * being of no concern for the group.
+   */
+  const moveChip = useCallback((from: number, to: number) => {
+    if (!chipOrder) {
+      move(from, to);
+      return;
+    }
+    const source = chipOrder[from];
+    const target = chipOrder[to];
+    if (from === to || source === target) return;
+    // Forward, the chip lands after the one moved over, backward before it.
+    const after = to > from;
+    const position = after ? (source < target ? target : target + 1) : (source < target ? target - 1 : target);
+    move(source, position);
+  }, [chipOrder, move]);
+
   // The chips are keyed by value: after Alt + arrow the focus stays on the handle of the moved chip.
   const reorder = useListReorder({
     axis: 'horizontal',
     wraps: true,
-    onMove: move,
+    onMove: moveChip,
     enabled: dragEnabled,
     count: value.length,
-    labelOf: (i) => value[i]?.label ?? '',
-    keyOf: (i) => value[i]?.value ?? String(i),
+    accepts: chipGroup ? (from, to) => chipGroup[from] === chipGroup[to] : undefined,
+    labelOf: (i) => value[valueIndex(i)]?.label ?? '',
+    keyOf: (i) => value[valueIndex(i)]?.value ?? String(i),
   });
 
   // Scroll highlighted option into view
@@ -809,7 +850,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   // affordance and would mislead in a read-only display) --
 
   if (showsValueOnly(state)) {
-    return <OptionValues id={controlId} className={rootClassName(state)} value={value} groups={state.valueGroups} onGoto={goto} />;
+    return <OptionValues id={controlId} className={rootClassName(state)} value={value} groups={state.groups} onGoto={goto} />;
   }
 
   // -- Editable or disabled rendering --
@@ -817,7 +858,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const showClearButton = offersClearByModel(state, value.length > 0 || rejectedText !== null);
   const listboxId = `${controlId}-listbox`;
 
-  const chips = multiSelect && value.map((v, idx) => (
+  /** The chip of the given value, shown at the given position among the chips. */
+  const renderChip = (v: OptionDescriptor, idx: number) => (
     <ValueChip
       key={v.value}
       option={v}
@@ -829,7 +871,20 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       handleProps={dragEnabled ? reorder.handleProps(idx) : undefined}
       dragState={dragEnabled ? reorderState(reorder.itemState(idx)) : undefined}
     />
-  ));
+  );
+
+  // Grouped, the chips of a group follow the heading of the group, as the values do in the read-only
+  // list; heading, chips and break stay children of the row of chips, which wraps.
+  let shownChips = 0;
+  const chips = multiSelect && (chipBlocks
+    ? chipBlocks.map((block, n) => (
+      <React.Fragment key={block.group}>
+        {n > 0 && <ValuesBreak />}
+        {block.label && <ValuesHeading label={block.label} />}
+        {block.entries.map(({ option }) => renderChip(option, shownChips++))}
+      </React.Fragment>
+    ))
+    : value.map(renderChip));
 
   /** The refused text of a free entry, as the field shows a single value. */
   const rejected = rejectedText === null ? null : (
@@ -981,7 +1036,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
         onClick={handleFieldClick}
         onKeyDown={handleKeyDown}
       >
-        {chipsInList && rejectedText === null ? <OptionValues value={value} singleLine /> : (
+        {chipsInList && rejectedText === null ? <OptionValues value={value} groups={state.groups} singleLine /> : (
           <span className="tl-select__values" data-tl-axis={multiSelect ? 'horizontal' : undefined} {...reorder.containerProps}>
             {rejectedText !== null && (!multiSelect || chipsInList) ? rejected : value.length === 0 ? (
               rejected ?? <span className="tl-select__placeholder">{emptyOptionLabel}</span>

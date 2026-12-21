@@ -174,7 +174,7 @@ describe('the read-only values of grouped options', () => {
       { value: 'a', label: 'Alpha', group: 0, link: true },
       { value: 'b', label: 'Beta', group: 0 },
     ],
-    valueGroups: GROUPS,
+    groups: GROUPS,
   };
 
   /** The texts of the children of the list of values, in order. */
@@ -198,7 +198,7 @@ describe('the read-only values of grouped options', () => {
   });
 
   it('stand as they are without groups', () => {
-    const root = mountField('TLChoiceGroup', { ...VALUE_STATE, valueGroups: undefined });
+    const root = mountField('TLChoiceGroup', { ...VALUE_STATE, groups: undefined });
     expect(root.querySelector('.tl-select__values-heading')).toBeNull();
     expect(parts(root)).toEqual(['Lambda', ', ', 'Other', ', ', 'Alpha', ', ', 'Beta']);
   });

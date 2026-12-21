@@ -78,10 +78,27 @@
   color: var(--tl-text-secondary);
 }
 
-.tl-select__values > .tl-select__values-break {
+:is(.tl-select__values, .tl-select__chosen) > .tl-select__values-break {
   flex-basis: 100%;
   height: 0;
   overflow: hidden;
+}
+
+/* Die Zeilen der Gruppen haben einen Takt: jede ist mindestens size-control-sm hoch, ihr Inhalt mittig, und zwei Zeilen
+   stehen space-2xs auseinander, ob eine Gruppe umbricht oder die nächste beginnt. Der Umbruch ist eine Flex-Zeile der
+   Höhe 0; mit row-gap trüge er den Spalt doppelt. Darum kein row-gap, sondern je Kind der halbe Spalt oben und unten,
+   den die Liste mit negativem Rand nach außen ausgleicht: sie ist so hoch wie ihre Zeilen, eine Zeile so hoch wie eine
+   Reihe Chips. */
+:is(.tl-select__values, .tl-select__chosen):has(> .tl-select__values-break):not(.tl-select__values--line, .tl-table__cell > .tl-select__values) {
+  row-gap: 0;
+  margin-block: calc(-1 * var(--tl-space-2xs) / 2);
+}
+
+:is(.tl-select__values, .tl-select__chosen):has(> .tl-select__values-break):not(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :not(.tl-select__values-break) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tl-size-control-sm);
+  margin-block: calc(var(--tl-space-2xs) / 2);
 }
 
 /* Der Einzelwert: Text oder Pill; Kinder dürfen schrumpfen, damit die Pill mit Ellipse endet. */

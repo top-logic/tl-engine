@@ -39,6 +39,7 @@ import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.DropdownSelectState;
+import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
@@ -445,6 +446,56 @@ public class TestSelectControlProvider extends TestCase {
 	}
 
 	/**
+	 * The chosen values name their groups, in groups of their own ordered like the groups of the
+	 * options, so that a field only displaying its value shows it group by group; the values keep
+	 * their order.
+	 */
+	public void testTheValuesAreSentWithTheirGroups() throws Exception {
+		SelectControlProvider provider = instantiate(groupConfig(SelectDisplay.CHIPS, null, COLOR_GROUP));
+		ReactDropdownSelectControl control = chosenColors(provider, List.of("white", "green", "red", "blue"));
+
+		assertEquals(List.of("white", "green", "red", "blue"), valueLabels(control));
+		assertEquals(Arrays.asList(DARK, BRIGHT, null), headings(control, DropdownSelectState.VALUE_GROUPS__PROP));
+		assertEquals(List.of(2, 0, 1, 0), valueGroups(control));
+	}
+
+	/** Without a group function, the values are sent without groups. */
+	public void testWithoutGroupByTheValuesHaveNoGroups() throws Exception {
+		SelectControlProvider provider = instantiate(groupConfig(SelectDisplay.CHIPS, null, null));
+		ReactDropdownSelectControl control = chosenColors(provider, List.of("white", "green"));
+
+		assertNull(control.scriptingScalarState().get(DropdownSelectState.VALUE_GROUPS__PROP));
+		assertEquals(Arrays.asList(null, null), valueGroups(control));
+	}
+
+	/**
+	 * A shape showing every option needs more than a single line where its options stand in
+	 * groups or one below the other; a dropdown and options side by side without groups do not.
+	 */
+	public void testAShapeShowingTheOptionsInGroupsOrVerticallyIsLarge() throws Exception {
+		FieldSpec field = FieldSpec.of(String.class, LABEL);
+
+		assertFalse(instantiate(groupConfig(SelectDisplay.CHIPS, null, null)).isLarge(field));
+		assertFalse(instantiate(groupConfig(SelectDisplay.SEGMENTED, null, null)).isLarge(field));
+		assertTrue(instantiate(groupConfig(SelectDisplay.CHIPS, null, COLOR_GROUP)).isLarge(field));
+		assertTrue(instantiate(groupConfig(SelectDisplay.SEGMENTED, null, COLOR_GROUP)).isLarge(field));
+		assertFalse(instantiate(groupConfig(SelectDisplay.DROPDOWN, null, COLOR_GROUP)).isLarge(field));
+		assertFalse(instantiate(groupConfig(SelectDisplay.DROPDOWN, null, null)).isLarge(field));
+		assertTrue(instantiate(groupConfig(SelectDisplay.RADIO, null, null)).isLarge(field));
+		assertFalse(instantiate(readConfig("<input-control "
+			+ SelectControlProvider.Config.DISPLAY + "='" + SelectDisplay.RADIO.getExternalName() + "' "
+			+ SelectControlProvider.Config.ORIENTATION + "='horizontal'/>")).isLarge(field));
+		assertTrue(instantiate(readConfig("<input-control "
+			+ SelectControlProvider.Config.DISPLAY + "='" + SelectDisplay.RADIO.getExternalName() + "' "
+			+ SelectControlProvider.Config.ORIENTATION + "='horizontal' "
+			+ SelectControlProvider.Config.GROUP_BY + "=\"" + COLOR_GROUP + "\"/>")).isLarge(field));
+		// The field decides the shape where the configuration states none.
+		assertTrue(instantiate(readConfig("<input-control/>"))
+			.isLarge(FieldSpec.of(String.class, LABEL).setSelectDisplay(SelectDisplay.RADIO)));
+		assertFalse(instantiate(readConfig("<input-control/>")).isLarge(field));
+	}
+
+	/**
 	 * An option whose group the user may not read stands in the group without heading, in the
 	 * options as in the preview, instead of aborting them.
 	 */
@@ -517,15 +568,49 @@ public class TestSelectControlProvider extends TestCase {
 		return (ReactDropdownSelectControl) provider.createControl(_context, field, model);
 	}
 
-	/** The headings of the groups the given control hands to its client, in the order handed over. */
-	private static List<String> groups(ReactDropdownSelectControl control) {
-		List<?> groups = (List<?>) control.scriptingScalarState().get(DropdownSelectState.GROUPS__PROP);
+	/**
+	 * The control the given provider builds for a multi-valued field picked from {@link #COLORS}
+	 * holding the given values.
+	 */
+	private ReactDropdownSelectControl chosenColors(SelectControlProvider provider, List<String> values) {
+		FieldSpec field = FieldSpec.of(String.class, LABEL);
+		SimpleSelectFieldModel model = new SimpleSelectFieldModel(values, COLORS, true);
+
+		return (ReactDropdownSelectControl) provider.createControl(_context, field, model);
+	}
+
+	/** The headings of the groups the given control hands to its client under the given key. */
+	private static List<String> headings(ReactDropdownSelectControl control, String key) {
+		List<?> groups = (List<?>) control.scriptingScalarState().get(key);
 		assertNotNull("The client is handed the groups.", groups);
 		List<String> result = new ArrayList<>();
 		for (Object group : groups) {
 			result.add((String) ((Map<?, ?>) group).get(DropdownSelectState.OptionGroup.LABEL__PROP));
 		}
 		return result;
+	}
+
+	/** The labels of the values the given control hands to its client, in the order handed over. */
+	private static List<Object> valueLabels(ReactDropdownSelectControl control) {
+		List<Object> result = new ArrayList<>();
+		for (Object value : (List<?>) control.scriptingScalarState().get(FieldState.VALUE__PROP)) {
+			result.add(((Map<?, ?>) value).get(DropdownSelectState.Option.LABEL__PROP));
+		}
+		return result;
+	}
+
+	/** The groups the values the given control hands to its client name, in the order handed over. */
+	private static List<Object> valueGroups(ReactDropdownSelectControl control) {
+		List<Object> result = new ArrayList<>();
+		for (Object value : (List<?>) control.scriptingScalarState().get(FieldState.VALUE__PROP)) {
+			result.add(((Map<?, ?>) value).get(DropdownSelectState.Option.GROUP__PROP));
+		}
+		return result;
+	}
+
+	/** The headings of the groups the given control hands to its client, in the order handed over. */
+	private static List<String> groups(ReactDropdownSelectControl control) {
+		return headings(control, DropdownSelectState.GROUPS__PROP);
 	}
 
 	/** The groups the options the given control hands to its client name, in the order handed over. */

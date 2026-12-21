@@ -44,6 +44,18 @@ const SINGLE_LINE_CLASS = 'tl-select__values--line';
 /** The class of the separator between two values shown as plain text. */
 const SEPARATOR_CLASS = 'tl-select__separator';
 
+/** Stands between the heading of a group of values and its values, as in the preview text of the server. */
+const HEADING_SEPARATOR = ': ';
+
+/** Stands between two groups of values, as in the preview text of the server. */
+const GROUP_SEPARATOR = '; ';
+
+/** The class of the heading of a group of values. */
+const GROUP_HEADING_CLASS = 'tl-select__values-heading';
+
+/** The class of the separator between two groups of values. */
+const GROUP_SEPARATOR_CLASS = 'tl-select__values-break';
+
 /**
  * The chosen values of a choice field that is not editable, in the list of the design system
  * (`tl-select__values`).
@@ -63,9 +75,18 @@ const SEPARATOR_CLASS = 'tl-select__separator';
  * room ends. The list directly in a table cell always stands in a single line, by the rules of the
  * design system.</p>
  *
+ * <p>Where the options of the field are grouped (`groups`, the groups of the values), the values
+ * stand group by group in the order of the groups: the heading of a group (`tl-select__values-heading`,
+ * ending in ": ") followed by its values, the group of the values without group last and without
+ * heading. Heading and values stay children of the list, so that a value is drawn as without groups.
+ * Two groups are separated by `tl-select__values-break`: in a single line it is the text "; ", in a
+ * list with room it starts a new line for the next group.</p>
+ *
  * @param id the ID of the list, the control ID of the field
  * @param className further classes, e.g. the result of rootClassName
  * @param value the chosen values
+ * @param groups the groups of the values (`valueGroups` of the state), each value naming its group
+ *        by its index; absent or empty where the options are not grouped
  * @param onGoto leads to the place the value of the given option is displayed at; without it no value
  *        is a link
  * @param singleLine whether the values stand in a single line
@@ -74,30 +95,51 @@ export function OptionValues({
   id,
   className,
   value,
+  groups,
   onGoto,
   singleLine,
 }: {
   id?: string;
   className?: string;
   value: OptionDescriptor[];
+  groups?: readonly Partial<DropdownSelectStateJson.OptionGroup>[] | null;
   onGoto?: (optionValue: string) => void;
   singleLine?: boolean;
 }) {
   const FieldValue = usePart('FieldValue');
   const shown = value.filter(option => option.label || option.image);
+
+  /** Renders the given values, separated where two of them are plain text. */
+  const renderValues = (values: OptionDescriptor[]) => values.map((option, n) => {
+    const goto = option.link && onGoto ? () => onGoto(option.value) : undefined;
+    return (
+      <React.Fragment key={option.value}>
+        {n > 0 && !values[n - 1].colorRole && !option.colorRole
+          && <span className={SEPARATOR_CLASS}>{VALUE_SEPARATOR}</span>}
+        <FieldValue text={option.label} icon={option.image} colorRole={option.colorRole as ColorRole | undefined}
+          onClick={goto} />
+      </React.Fragment>
+    );
+  });
+
+  let content: React.ReactNode;
+  if (groups && groups.length > 0) {
+    const blocks = groups
+      .map((group, index) => ({ index, label: group.label, values: shown.filter(option => option.group === index) }))
+      .filter(block => block.values.length > 0);
+    content = blocks.map((block, n) => (
+      <React.Fragment key={block.index}>
+        {n > 0 && <span className={GROUP_SEPARATOR_CLASS}>{GROUP_SEPARATOR}</span>}
+        {block.label && <span className={GROUP_HEADING_CLASS}>{block.label + HEADING_SEPARATOR}</span>}
+        {renderValues(block.values)}
+      </React.Fragment>
+    ));
+  } else {
+    content = renderValues(shown);
+  }
   return (
     <span id={id} className={[VALUES_CLASS, singleLine && SINGLE_LINE_CLASS, className].filter(Boolean).join(' ')}>
-      {shown.map((option, n) => {
-        const goto = option.link && onGoto ? () => onGoto(option.value) : undefined;
-        return (
-          <React.Fragment key={option.value}>
-            {n > 0 && !shown[n - 1].colorRole && !option.colorRole
-              && <span className={SEPARATOR_CLASS}>{VALUE_SEPARATOR}</span>}
-            <FieldValue text={option.label} icon={option.image} colorRole={option.colorRole as ColorRole | undefined}
-              onClick={goto} />
-          </React.Fragment>
-        );
-      })}
+      {content}
     </span>
   );
 }

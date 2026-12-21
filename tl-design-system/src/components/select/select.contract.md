@@ -29,6 +29,8 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier. Aus `ReactDropd
 | `hasError` | boolean | Fehler: `aria-invalid="true"` an der Wurzel. |
 | `hasWarnings` | boolean | Warnung: `data-tl-state="warning"` an der Wurzel, nur ohne Fehler. |
 | `disabled` | boolean | Inaktiv, wie beim Button (`button.contract.md`): der Client liest `state.disabled` (siehe Attribute). |
+| `valueGroups` | Liste, optional | Die Gruppen der gewählten Werte, gebaut wie `groups` und in deren Reihenfolge; jeder Wert nennt seine mit `group`. Der Lesewert zeigt die Werte Gruppe für Gruppe. Fehlt ohne Gruppierung. |
+| `groups` | Liste, optional | Die Gruppen der Optionen in ihrer Reihenfolge, je `label` (die Überschrift); die letzte Gruppe, die der Optionen ohne Gruppe, hat kein `label` und erscheint ohne Überschrift. Die Optionen einer Gruppe stehen in `options` beieinander, die Gruppen in dieser Reihenfolge. Fehlt ohne Gruppierung (`group-by`). |
 
 Deskriptor einer Option (`OptionDescriptor`), in `value` und `options` gleich:
 
@@ -39,6 +41,7 @@ Deskriptor einer Option (`OptionDescriptor`), in `value` und `options` gleich:
 | `image` | string, optional | Kodiertes ThemeImage (`ThemeIcon` in `tl-icon-sm`) vor der Beschriftung. |
 | `colorRole` | string, optional | Farbrolle des Wertes (`ReactValueColor`): der Wert erscheint als `tl-pill` dieser Rolle. Fehlt sie, ist der Wert Text. |
 | `link` | boolean, optional | Nur im Lesewert: die Option führt dorthin, wo die Anwendung sie zeigt (`goto`). |
+| `group` | number, optional | Nur wo die Optionen gruppiert sind: in `options` der Index der Gruppe in `groups`, in `value` der Index der Gruppe in `valueGroups`. |
 
 **Pill:** ein Wert mit `colorRole` erscheint als `tl-pill` der Rolle — in der Optionsliste, als
 gewählter Einzelwert (`tl-select__value`), im Wert-Chip und im Lesewert. Ein Wert-Chip ohne Rolle ist
@@ -130,7 +133,8 @@ außen gesetzt; `tl-select` hat keine Schriftregel. Laden, keine Treffer und Lad
 | `data-tl-state="highlighted"` | an der hervorgehobenen Option (Tastatur oder Zeiger). Die Tastaturposition ist Fokus, nicht Auswahl: Fläche `--tl-surface-interactive-strong`, dazu der Fokusring innen, den `base.css` am `::after` der Option zeichnet (Gate 3,0 `focus-ring` auf `surface-interactive-strong`); sie trägt weder Markenton noch Kante, die Wahl zeigt der Haken. |
 | `data-tl-state="dragging"` | am Wert-Chip, der gerade gezogen wird; die Optik zeichnet `drag.css`. |
 | `data-tl-state="drop-before"` / `"drop-after"` | am Wert-Chip, vor bzw. hinter dem der gezogene landet; die Optik zeichnet `drag.css`. |
-| `role="group"` | an `tl-select__chosen`, benannt wie das Feld. |
+| `role="group"` | an `tl-select__chosen`, benannt wie das Feld; an jeder `tl-select__group`, benannt über `aria-labelledby` von ihrer Überschrift. |
+| `role="presentation"` | an `tl-select__group-label`: die Überschrift ist keine Option; Hervorhebung, Tippen eines Anfangs und Markieren überspringen sie. |
 | `data-tl-axis="horizontal"` | an `tl-select__values` bzw. `tl-select__chosen`: die Wert-Chips stehen nebeneinander, die Einfügemarke links oder rechts. |
 | `aria-invalid="true"` | `hasError`, an der Wurzel. Das CSS von `tl-field` liest es selbst. |
 | `data-tl-state="warning"` | `hasWarnings && !hasError`, an der Wurzel. Der Fehler verdrängt die Warnung. |
@@ -155,6 +159,8 @@ Klassen:
 | `tl-select__values--line` | an `tl-select__values` im kompakten Feld mit Mehrfachwahl (in der Tabellenzelle gilt dasselbe ohne die Klasse): die Werte als Lesewerte (`tl-field-value`, `tl-select__separator`) in einer Zeile, die mit Ellipse endet |
 | `tl-select__placeholder` | `span` mit `emptyOptionLabel` |
 | `tl-select__value` | `span` um den gewählten Einzelwert: Text oder `tl-pill` |
+| `tl-select__values-heading` | `span` mit der Überschrift einer Gruppe gewählter Werte (`valueGroups`) und „: “, vor deren Werten als Kind von `tl-select__values`; `--tl-text-secondary`. Die Werte ohne Gruppe stehen zuletzt, ohne Überschrift |
+| `tl-select__values-break` | `span` „; “ zwischen zwei Gruppen gewählter Werte: in der Liste mit Platz ein Zeilenumbruch (`flex-basis` 100 %, Höhe 0, Text verborgen), in einer Zeile (`tl-select__values--line`, Tabellenzelle) der Text im Fluss |
 | `tl-select__separator` | `span` mit „, “ zwischen zwei schreibgeschützten Werten, die beide Text sind (keine Pill); folgt dem Wert davor ohne Spalt, der Spalt der Reihe steht danach |
 | `tl-select__chip` | der Wert-Chip bei `multiSelect`: eine `tl-pill` mit dieser Klasse, darin Label und Entfernen-Knopf |
 | `tl-select__drag-handle` | Ziehgriff im Wert-Chip, nur bei `customOrder`: ein `button type="button"` mit `tl-button--icon --sm --ghost` vor dem Label |
@@ -166,6 +172,8 @@ Klassen:
 | `tl-select__search` | das Suchfeld, zusammen mit `tl-field` |
 | `tl-select__list` | die Liste, `role="listbox"` |
 | `tl-select__option` | eine Option, `role="option"` |
+| `tl-select__group` | `div` um die Optionen einer Gruppe mit Überschrift (`groups`), `role="group"` in der Liste; die Optionen der letzten Gruppe ohne Überschrift stehen ohne sie am Ende. Eine Gruppe, deren Optionen die Suche alle ausblendet, fehlt samt Überschrift. Abstand zur Gruppe davor `--tl-space-xs` |
+| `tl-select__group-label` | die Überschrift einer Gruppe, erstes Kind ihrer `tl-select__group`, mit `tl-type-label`; `--tl-text-secondary`, Innenabstand `--tl-space-2xs` × `--tl-space-control-x` |
 | `tl-select__option-check` | der Haken der gewählten Option einer Einfachauswahl und der markierten Optionen einer Mehrfachauswahl, am Zeilenende (`ThemeIcon` `ICON_CONFIRM` in `tl-icon-sm`) |
 | `tl-select__option-icon` | das Icon eines Vorschlags des Teils `Listbox` vor der Beschriftung, in `tl-icon-sm` mit `aria-hidden="true"`; in `--tl-icon-secondary`. Fehlt ohne Icon |
 | `tl-select__option-text` | an einem Vorschlag mit Beschreibung: `span` um `tl-select__option-label` und `tl-select__option-description`, die untereinander stehen, `--tl-space-2xs` darüber und darunter |

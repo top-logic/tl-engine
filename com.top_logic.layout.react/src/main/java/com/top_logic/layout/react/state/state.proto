@@ -934,8 +934,9 @@ message DropdownSelectState extends FieldState {
 		bool link;
 
 		/**
-		 * The index of the group the option stands in, in {@link DropdownSelectState#groups}. Only
-		 * set on the {@link DropdownSelectState#options} of a field whose options are grouped.
+		 * The index of the group the option stands in: in {@link DropdownSelectState#groups} for an
+		 * entry of {@link DropdownSelectState#options}, in {@link DropdownSelectState#valueGroups}
+		 * for a chosen value. Only set where the options of the field are grouped.
 		 */
 		int group;
 	}
@@ -958,7 +959,9 @@ message DropdownSelectState extends FieldState {
 	Display display;
 
 	/**
-	 * The direction the options are laid out in. Only the shape {@link Display#RADIO} reads it.
+	 * The direction the options are laid out in. The shape {@link Display#RADIO} lays its options
+	 * out in it; where the options are grouped (see {@link #groups}), the shapes {@link Display#RADIO},
+	 * {@link Display#CHIPS} and {@link Display#SEGMENTED} lay the blocks of the groups out in it.
 	 * Absent means {@link Orientation#VERTICAL}, the options one below the other.
 	 */
 	Orientation orientation;
@@ -976,6 +979,16 @@ message DropdownSelectState extends FieldState {
 	 * whose options are not grouped. Sent together with {@link #options}.
 	 */
 	repeated OptionGroup groups;
+
+	/**
+	 * The groups the values of the field are shown in, in the order they are shown in, where the
+	 * options are grouped. Each value names its group by {@link Option#group}, an index into this
+	 * list; within a group, the values keep their order in the value. The groups follow the order
+	 * of the groups of the options; the group of the values that belong to no group comes last
+	 * and has no label. Absent or empty for a field whose options are not grouped. Sent together
+	 * with the value.
+	 */
+	repeated OptionGroup valueGroups;
 
 	/**
 	 * Whether {@link #options} is up to date.

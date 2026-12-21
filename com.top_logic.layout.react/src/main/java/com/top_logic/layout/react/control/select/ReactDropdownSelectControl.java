@@ -17,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import com.top_logic.basic.Logger;
@@ -410,8 +411,10 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * onto further lines.
 	 *
 	 * <p>
-	 * Only the shape {@link SelectDisplay#RADIO} lays its options out in a direction to choose;
-	 * the other shapes ignore it.
+	 * The shape {@link SelectDisplay#RADIO} lays its options out in this direction. Where the
+	 * options are {@link #setGroupBy(Function) grouped}, the shapes {@link SelectDisplay#RADIO},
+	 * {@link SelectDisplay#CHIPS} and {@link SelectDisplay#SEGMENTED} lay the blocks of the groups
+	 * out in it. The list opening on demand ignores it.
 	 * </p>
 	 */
 	public Orientation getOrientation() {
@@ -468,7 +471,10 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * <p>
 	 * The client receives the options of a group next to each other, each naming its group by
 	 * {@link com.top_logic.layout.react.state.DropdownSelectState.Option#GROUP__PROP}, an index into
-	 * the {@link DropdownSelectState#GROUPS__PROP groups} sent with the options.
+	 * the {@link DropdownSelectState#GROUPS__PROP groups} sent with the options. The chosen values
+	 * name their group the same way, an index into the
+	 * {@link DropdownSelectState#VALUE_GROUPS__PROP groups of the values}, so that a field that only
+	 * displays its value shows it group by group.
 	 * </p>
 	 *
 	 * @param groupOf
@@ -477,6 +483,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 */
 	public void setGroupBy(Function<Object, ?> groupOf) {
 		_groupOf = groupOf;
+		updateValueState();
 		invalidateOptions();
 	}
 
@@ -608,7 +615,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 		if (_display != SelectDisplay.DROPDOWN) {
 			putState(DropdownSelectState.DISPLAY__PROP, _display.getExternalName());
 		}
-		if (_display == SelectDisplay.RADIO && _orientation == Orientation.HORIZONTAL) {
+		if (_display != SelectDisplay.DROPDOWN && _orientation == Orientation.HORIZONTAL) {
 			putState(DropdownSelectState.ORIENTATION__PROP,
 				DropdownSelectState.Orientation.HORIZONTAL.protocolName());
 		}
@@ -743,17 +750,59 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 *
 	 * @return {@code null} to leave the display as it is, while an object of the value is deleted.
 	 */
-	private List<Map<String, Object>> describeValue() {
+	private OptionList describeValue() {
 		if (ModelDisplay.isDeleted(selection())) {
 			return null;
 		}
-		return toOptionDescriptors(getSelectionSorted());
+		List<?> values = getSelectionSorted();
+		List<Map<String, Object>> descriptors = toOptionDescriptors(values);
+		if (_groupOf == null) {
+			return new OptionList(descriptors, null);
+		}
+		List<OptionGroups.Group> groups = OptionGroups.group(values, _groupOf, OptionGroups.headings(),
+			OptionGroups.sortsByLabel(_optionComparator));
+		Map<Object, Integer> groupIndex = new HashMap<>();
+		List<Map<String, Object>> groupDescriptors = describeGroups(groups, (option, index) -> groupIndex.put(option, index));
+		for (int n = 0, cnt = values.size(); n < cnt; n++) {
+			descriptors.get(n).put(DropdownSelectState.Option.GROUP__PROP, groupIndex.get(values.get(n)));
+		}
+		return new OptionList(descriptors, groupDescriptors);
 	}
 
-	private void showValue(List<Map<String, Object>> descriptors) {
-		if (descriptors != null) {
-			putState(FieldState.VALUE__PROP, descriptors);
+	/**
+	 * Sends the descriptors of the value, and the groups the values stand in where the options are
+	 * grouped.
+	 */
+	private void showValue(OptionList value) {
+		if (value != null) {
+			Object tx = beginUpdate();
+			putState(FieldState.VALUE__PROP, value.options());
+			if (value.groups() != null || getState(DropdownSelectState.VALUE_GROUPS__PROP) != null) {
+				putState(DropdownSelectState.VALUE_GROUPS__PROP, value.groups());
+			}
+			commitUpdate(tx);
 		}
+	}
+
+	/**
+	 * Builds the descriptors of the given groups, reporting every option of a group with the index
+	 * of its group to the given consumer.
+	 */
+	private static List<Map<String, Object>> describeGroups(List<OptionGroups.Group> groups,
+			BiConsumer<Object, Integer> memberOf) {
+		List<Map<String, Object>> groupDescriptors = new ArrayList<>(groups.size());
+		for (OptionGroups.Group group : groups) {
+			Integer index = Integer.valueOf(groupDescriptors.size());
+			Map<String, Object> groupDescriptor = new HashMap<>();
+			if (group.heading() != null) {
+				groupDescriptor.put(DropdownSelectState.OptionGroup.LABEL__PROP, group.heading());
+			}
+			groupDescriptors.add(groupDescriptor);
+			for (Object option : group.options()) {
+				memberOf.accept(option, index);
+			}
+		}
+		return groupDescriptors;
 	}
 
 	/**
@@ -1247,20 +1296,11 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 			return new OptionList(descriptors, null);
 		}
 
-		List<Map<String, Object>> groupDescriptors = new ArrayList<>(groups.size());
-		for (OptionGroups.Group group : groups) {
-			Integer index = Integer.valueOf(groupDescriptors.size());
-			Map<String, Object> groupDescriptor = new HashMap<>();
-			if (group.heading() != null) {
-				groupDescriptor.put(DropdownSelectState.OptionGroup.LABEL__PROP, group.heading());
-			}
-			groupDescriptors.add(groupDescriptor);
-			for (Object option : group.options()) {
-				Map<String, Object> descriptor = describe(_optionIds.add(option), option, resourceProvider);
-				descriptor.put(DropdownSelectState.Option.GROUP__PROP, index);
-				descriptors.add(descriptor);
-			}
-		}
+		List<Map<String, Object>> groupDescriptors = describeGroups(groups, (option, index) -> {
+			Map<String, Object> descriptor = describe(_optionIds.add(option), option, resourceProvider);
+			descriptor.put(DropdownSelectState.Option.GROUP__PROP, index);
+			descriptors.add(descriptor);
+		});
 		return new OptionList(descriptors, groupDescriptors);
 	}
 

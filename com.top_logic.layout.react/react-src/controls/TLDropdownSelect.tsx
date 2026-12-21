@@ -11,6 +11,7 @@ import { chipFocusTargets } from './chip/chipFocus';
 import { fieldStateAttrs, showsValueOnly } from './form/fieldState';
 import { ClearButton, offersClearByModel } from './form/ClearButton';
 import { findTypeAheadMatch, isTypeAheadKey, useTypeAhead } from './typeAhead';
+import { optionBlocks } from './optionGroups';
 
 const { useState, useCallback, useRef, useEffect, useMemo } = React;
 
@@ -260,6 +261,13 @@ function EntryRow({
  * a single-valued field shows it in place of its value, a multi-valued one after its chips - in
  * little room in place of them -, and opening the list puts it into the search field for correction.
  * Leaving the emptied search field withdraws it.
+ *
+ * Grouped options (see optionBlocks) stand in the list under the headings of their groups: each
+ * group a `tl-select__group` of role `group` named by its heading `tl-select__group-label`, which
+ * is no option - the keyboard highlight, the type-ahead and the marks pass over it. The group of the
+ * options belonging to no group comes last, its options without heading and without group element.
+ * The search narrows the options and leaves out the heading of a group without a remaining option;
+ * the entry taking a typed text follows all groups.
  */
 const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<DropdownSelectStateJson>>();
@@ -368,6 +376,10 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   // editable list marks; a single select never does.
   const markable = multiSelect && !disabled && editable;
   const listedKeys = useMemo(() => filteredOptions.map((o) => o.value), [filteredOptions]);
+
+  // The listed options in the blocks of their groups, null where the options are not grouped. A
+  // group without a listed option has no block, so the search hides its heading with its options.
+  const optionGroups = useMemo(() => optionBlocks(filteredOptions, state.groups), [filteredOptions, state.groups]);
   const marking = useListMarking(listedKeys);
 
   // Derived: the text a free entry takes, and whether the list offers the entry taking it - not for a
@@ -786,6 +798,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       `[id="${controlId}-opt-${highlightedIndex}"]`
     );
     if (optionEl) {
+      // The first option of a group brings the heading of the group along.
+      const heading = optionEl.previousElementSibling;
+      if (heading?.classList.contains('tl-select__group-label')) heading.scrollIntoView({ block: 'nearest' });
       optionEl.scrollIntoView({ block: 'nearest' });
     }
   }, [highlightedIndex, controlId]);
@@ -794,7 +809,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   // affordance and would mislead in a read-only display) --
 
   if (showsValueOnly(state)) {
-    return <OptionValues id={controlId} className={rootClassName(state)} value={value} onGoto={goto} />;
+    return <OptionValues id={controlId} className={rootClassName(state)} value={value} groups={state.valueGroups} onGoto={goto} />;
   }
 
   // -- Editable or disabled rendering --
@@ -823,6 +838,20 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   // The position is usePopover's (see above); layer, surface and shadow are the design system's
   // (tl-popover), the inner layout is tl-select__popup's.
+  /** Renders the option at the given position of the listed options. */
+  const renderOption = (opt: OptionDescriptor, idx: number) => (
+    <OptionRow
+      key={opt.value}
+      id={`${controlId}-opt-${idx}`}
+      option={opt}
+      selected={multiSelect ? marking.marked.has(opt.value) : selectedIds.has(opt.value)}
+      highlighted={idx === highlightedIndex}
+      searchTerm={searchTerm}
+      onSelect={handleOptionClick}
+      onHover={(e) => { if (pointerMoved(e)) setHighlightedIndex(idx); }}
+    />
+  );
+
   const dropdownContent = isOpen ? (
     <div
       ref={popupRef}
@@ -897,19 +926,21 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
         aria-multiselectable={multiSelect || undefined}
         className="tl-select__list tl-type-body"
       >
-        {optionsLoaded &&
-          filteredOptions.map((opt, idx) => (
-            <OptionRow
-              key={opt.value}
-              id={`${controlId}-opt-${idx}`}
-              option={opt}
-              selected={multiSelect ? marking.marked.has(opt.value) : selectedIds.has(opt.value)}
-              highlighted={idx === highlightedIndex}
-              searchTerm={searchTerm}
-              onSelect={handleOptionClick}
-              onHover={(e) => { if (pointerMoved(e)) setHighlightedIndex(idx); }}
-            />
-          ))}
+        {optionsLoaded && (optionGroups
+          ? optionGroups.map((block) => {
+            const rows = block.entries.map(({ option, index }) => renderOption(option, index));
+            if (!block.label) return <React.Fragment key={block.key}>{rows}</React.Fragment>;
+            const headingId = `${controlId}-group-${block.key}`;
+            return (
+              <div key={block.key} role="group" aria-labelledby={headingId} className="tl-select__group">
+                <div id={headingId} role="presentation" className="tl-select__group-label tl-type-label">
+                  {block.label}
+                </div>
+                {rows}
+              </div>
+            );
+          })
+          : filteredOptions.map((opt, idx) => renderOption(opt, idx)))}
         {offerEntry && (
           <EntryRow
             id={`${controlId}-opt-${entryIndex}`}

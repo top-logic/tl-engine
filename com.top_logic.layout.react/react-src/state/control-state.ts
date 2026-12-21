@@ -869,7 +869,9 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	display: DropdownSelectStateJson.Display;
 
 	/**
-	 * The direction the options are laid out in. Only the shape `'radio'` reads it.
+	 * The direction the options are laid out in. The shape `'radio'` lays its options
+	 * out in it; where the options are grouped (see {@link DropdownSelectStateJson.groups}), the shapes `'radio'`,
+	 * `'chips'` and `'segmented'` lay the blocks of the groups out in it.
 	 * Absent means `'vertical'`, the options one below the other.
 	 */
 	orientation: DropdownSelectStateJson.Orientation;
@@ -887,6 +889,16 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	 * whose options are not grouped. Sent together with {@link DropdownSelectStateJson.options}.
 	 */
 	groups: DropdownSelectStateJson.OptionGroup[];
+
+	/**
+	 * The groups the values of the field are shown in, in the order they are shown in, where the
+	 * options are grouped. Each value names its group by {@link DropdownSelectStateJson.Option.group}, an index into this
+	 * list; within a group, the values keep their order in the value. The groups follow the order
+	 * of the groups of the options; the group of the values that belong to no group comes last
+	 * and has no label. Absent or empty for a field whose options are not grouped. Sent together
+	 * with the value.
+	 */
+	valueGroups: DropdownSelectStateJson.OptionGroup[];
 
 	/**
 	 * Whether {@link DropdownSelectStateJson.options} is up to date.
@@ -1011,8 +1023,9 @@ export namespace DropdownSelectStateJson {
 		link: boolean;
 
 		/**
-		 * The index of the group the option stands in, in {@link DropdownSelectStateJson.groups}. Only
-		 * set on the {@link DropdownSelectStateJson.options} of a field whose options are grouped.
+		 * The index of the group the option stands in: in {@link DropdownSelectStateJson.groups} for an
+		 * entry of {@link DropdownSelectStateJson.options}, in {@link DropdownSelectStateJson.valueGroups}
+		 * for a chosen value. Only set where the options of the field are grouped.
 		 */
 		group: number;
 	}

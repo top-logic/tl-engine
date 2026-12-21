@@ -1061,3 +1061,86 @@ describe('the highlight of the open list', () => {
     expect(highlighted()).toBe('Option H');
   });
 });
+
+describe('grouped options', () => {
+  /** Alpha and Alpine in the group "Greek", Beta in the group "Latin", Gamma in the trailing group without heading. */
+  const GROUPED = {
+    groups: [{ label: 'Greek' }, { label: 'Latin' }, {}],
+    options: [
+      { ...ALPHA, group: 0 },
+      { ...ALPINE, group: 0 },
+      { ...BETA, group: 1 },
+      { value: 'g', label: 'Gamma', group: 2 },
+    ],
+  };
+
+  /** The headings and the option labels of the open list, in the order shown; headings in brackets. */
+  function listed(): string[] {
+    const list = document.querySelector('.tl-select__list')!;
+    return [...list.querySelectorAll('.tl-select__group-label, [role="option"]')].map(
+      (e) => (e.classList.contains('tl-select__group-label') ? `[${e.textContent}]` : e.textContent ?? ''));
+  }
+
+  it('shows a heading above the options of each named group, none above the trailing group', () => {
+    mountSelect(GROUPED);
+    open();
+    expect(listed()).toEqual(['[Greek]', 'Alpha', 'Alpine', '[Latin]', 'Beta', 'Gamma']);
+
+    const groups = [...document.querySelectorAll<HTMLElement>('.tl-select__list [role="group"]')];
+    expect(groups).toHaveLength(2);
+    const heading = document.getElementById(groups[0].getAttribute('aria-labelledby')!)!;
+    expect(heading.textContent).toBe('Greek');
+    expect(heading.getAttribute('role')).toBe('presentation');
+    expect(groups[0].querySelectorAll('[role="option"]')).toHaveLength(2);
+  });
+
+  it('moves the highlight over the headings with the arrow keys, Home and End', () => {
+    mountSelect(GROUPED);
+    open();
+    key('ArrowDown');
+    expect(highlighted()).toBe('Alpha');
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(highlighted()).toBe('Beta');
+    key('ArrowDown');
+    expect(highlighted()).toBe('Gamma');
+    key('Home');
+    expect(highlighted()).toBe('Alpha');
+    key('End');
+    expect(highlighted()).toBe('Gamma');
+  });
+
+  it('hides the heading of a group the search leaves no option of', () => {
+    mountSelect(GROUPED);
+    open();
+    type('Bet');
+    expect(listed()).toEqual(['[Latin]', 'Beta']);
+    type('a');
+    expect(listed()).toEqual(['[Greek]', 'Alpha', 'Alpine', '[Latin]', 'Beta', 'Gamma']);
+  });
+
+  it('chooses an option of a group with Enter', async () => {
+    mountSelect(GROUPED);
+    open();
+    type('Bet');
+    key('Enter');
+    await settle();
+
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b'] } }]);
+  });
+
+  it('offers the entry taking a typed text after all groups', () => {
+    mountSelect({ ...GROUPED, freeEntry: true });
+    open();
+    type('Al');
+    expect(listed()).toEqual(['[Greek]', 'Alpha', 'Alpine', 'Use "Al"']);
+  });
+
+  it('lists the options without headings where the options are not grouped', () => {
+    mountSelect({});
+    open();
+    expect(document.querySelector('.tl-select__group-label')).toBeNull();
+    expect(document.querySelector('.tl-select__list [role="group"]')).toBeNull();
+    expect(rows()).toEqual(['Alpha', 'Alpine', 'Beta']);
+  });
+});

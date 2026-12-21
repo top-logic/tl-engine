@@ -197,8 +197,10 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		 * <p>
 		 * One below the other, the options are scanned like a list; side by side, a few short
 		 * options take a single line. Where neither this setting nor the annotation of the
-		 * attribute states a direction, the options are laid out one below the other. The other
-		 * shapes of the {@link #getDisplay() display} have no direction to choose and ignore it.
+		 * attribute states a direction, the options are laid out one below the other. Where the
+		 * options are {@link #getGroupBy() grouped}, the shapes {@link SelectDisplay#RADIO},
+		 * {@link SelectDisplay#CHIPS} and {@link SelectDisplay#SEGMENTED} lay the blocks of the
+		 * groups out in this direction. The list opening on demand ignores it.
 		 * </p>
 		 */
 		@Name(ORIENTATION)
@@ -321,9 +323,11 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		 * </p>
 		 *
 		 * <p>
-		 * Every shape of the {@link #getDisplay() display} shows the groups. A field displaying
-		 * its values as text, in the cell of a table, say, writes the values of each group after
-		 * the heading of the group.
+		 * Every shape of the {@link #getDisplay() display} shows the groups. A field that only
+		 * displays its value shows the values of each group after the heading of the group, also
+		 * where it displays them as text, in the cell of a table, say. A shape showing every option
+		 * in groups does not fit a single line and is opened in a dialog from a compact display,
+		 * see {@link SelectControlProvider#isLarge(FieldSpec)}.
 		 * </p>
 		 */
 		@Name(GROUP_BY)
@@ -698,6 +702,27 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 	 * belonging to no group come last, without heading.
 	 * </p>
 	 */
+	/**
+	 * A shape showing every option does not fit a single line where it lays its options out one
+	 * below the other or in blocks of their {@link Config#getGroupBy() groups}: a group of radio
+	 * buttons laid out vertically, or any shape showing every option with groups. In a compact
+	 * display, such a field shows its {@link #previewText(FieldSpec, Object) preview} with a button
+	 * opening the control in a dialog. A dropdown and the options of a shape laid out side by side
+	 * without groups fit a single line.
+	 */
+	@Override
+	public boolean isLarge(FieldSpec field) {
+		SelectDisplay display = _display == null ? field.getSelectDisplay() : _display;
+		if (display == null || !display.showsAllOptions()) {
+			return false;
+		}
+		if (_groupBy != null) {
+			return true;
+		}
+		Orientation orientation = _orientation == null ? field.getSelectOrientation() : _orientation;
+		return display == SelectDisplay.RADIO && orientation != Orientation.HORIZONTAL;
+	}
+
 	@Override
 	public String previewText(FieldSpec field, Object value) {
 		if (value == null) {

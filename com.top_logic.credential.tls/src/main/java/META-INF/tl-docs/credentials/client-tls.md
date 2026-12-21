@@ -29,6 +29,21 @@ The material - the CA certificate, the client certificate and its private key - 
   - `cert` and `key` are given together. Without both, the client presents no certificate and only checks the service against `ca`. Only one of them, or none of `ca`, `cert` and `key`, is a configuration error.
 - `<credentials>` authenticate each request as without client TLS, e.g. with an API key in a header. A service that authenticates the client by its certificate alone needs no `<credentials>`.
 
+A consumer that takes its authentication as one list (see [the authentication list](doc:credentials/credential-providers#the-authentication-list)) gets `SecretClientTLS` as entry `<client-tls>` with the same secrets, next to the entries authenticating each request:
+
+```xml
+<authentication>
+	<client-tls>
+		<ca name="my_service_ca"/>
+		<cert name="my_service_cert"/>
+		<key name="my_service_key"/>
+	</client-tls>
+	<api-key>
+		<secret name="my_service_api_key"/>
+	</api-key>
+</authentication>
+```
+
 Each of `ca`, `cert` and `key` is a secret source: an element without `class` names a secret of the [secret store](doc:credentials/secret-stores) of the installation, another source is selected by its `class`, e.g. a mounted file:
 
 ```xml

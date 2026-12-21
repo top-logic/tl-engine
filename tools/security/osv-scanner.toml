@@ -1,0 +1,23 @@
+# Findings of osv-scanner that need no action, see the article engine/dependency-check
+# (com.top_logic.basic/src/main/java/META-INF/tl-docs/engine/dependency-check.md).
+#
+# Each entry names the ticket and the reason, and carries an expiry date (effectiveUntil), after which
+# the finding is reported again and must be re-checked.
+
+[[IgnoredVulns]]
+id = "GHSA-7r32-vfj5-c2jv"
+effectiveUntil = 2027-12-31
+reason = """Ticket #30949: Not applicable. The advisory concerns the CKEditor 4 plugin codesnippetgeshi, \
+which is not shipped (ext.com.ckeditor, com.top_logic.layout.wysiwyg.highlighter ship codesnippet only)."""
+
+[[IgnoredVulns]]
+id = "GHSA-mw2c-vx6j-mg76"
+effectiveUntil = 2027-12-31
+reason = """Ticket #30949: Not applicable. The advisory concerns the preview feature of the CKEditor 4 \
+samples; the directory samples is not shipped (ext.com.ckeditor)."""
+
+[[IgnoredVulns]]
+id = "GHSA-wh5w-82f3-wrxh"
+effectiveUntil = 2027-12-31
+reason = """Ticket #30949: Not applicable. The advisory concerns the AJAX sample of CKEditor 4 \
+(samples/old/ajax.html); the directory samples is not shipped (ext.com.ckeditor)."""

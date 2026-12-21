@@ -38,6 +38,14 @@
 		-->
 		<tl.javac.doclint>-Xdoclint:none</tl.javac.doclint>
 
+		<!--
+			Whether the check for known vulnerabilities (dependency-check-maven) also asks the Sonatype OSS
+			Index. Its lookups are paid by credits, so the CI job switches it on in one run a week only:
+			-Dtl.dependencyCheck.ossIndex=true. The credentials are taken from the server "oss-index" of the
+			Maven settings.
+		-->
+		<tl.dependencyCheck.ossIndex>false</tl.dependencyCheck.ossIndex>
+
 		<!-- 
 			Whether to skip the check for unused imports. Engine modules set it to "false" to fail on an 
 			import that is not used. 
@@ -558,20 +566,25 @@
 			</plugin>
 
 			<!-- Check for well-known vulnerabilities. -->
-			<!-- 
-				Can be executed with `mvn dependency-check:check` in a certain module, or with 
-				`dependency-check:aggregate` from the parent for all modules.
+			<!--
+				Executed with `dependency-check:aggregate` in the root directory for all modules of the engine.
+				The configuration is not inherited, so that an application built on the engine does not refer to
+				the suppressions of the engine repository. The workflow around it is described in the article
+				engine/dependency-check.
 			-->
 			<plugin>
 			    <groupId>org.owasp</groupId>
 			    <artifactId>dependency-check-maven</artifactId>
 			    <version>12.2.2</version>
+			    <inherited>false</inherited>
 		        <configuration>
 	                <format>ALL</format>
 	                <skipProvidedScope>true</skipProvidedScope>
-	                <suppressionFile>http://tl/trac/wiki/DependencyCheckSuppressions?format=txt</suppressionFile>
-	                <suppressionFileServerId>tl-trac</suppressionFileServerId>
+	                <suppressionFile>${maven.multiModuleProjectDirectory}/tools/security/dependency-check-suppressions.xml</suppressionFile>
 					<nvdApiServerId>nvd-api-key</nvdApiServerId>
+					<ossIndexAnalyzerEnabled>${tl.dependencyCheck.ossIndex}</ossIndexAnalyzerEnabled>
+					<ossIndexServerId>oss-index</ossIndexServerId>
+					<ossIndexWarnOnlyOnRemoteErrors>true</ossIndexWarnOnlyOnRemoteErrors>
 		        </configuration>
 			</plugin>
 			

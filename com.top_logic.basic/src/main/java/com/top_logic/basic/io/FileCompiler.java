@@ -274,9 +274,9 @@ public abstract class FileCompiler extends ConfiguredManagedClass<FileCompiler.C
 	 */
 	public static String resolveResourcePath(Log log, String resource) {
 		String resourcePath;
-		// webjar:org.webjars/chartjs:webjars/chartjs:Chart.js
-		// /META-INF/maven/org.webjars/chartjs/pom.properties
-		// /META-INF/resources/webjars/chartjs/2.9.4/Chart.js
+		// webjar:org.webjars.npm/chart.js:/webjars/chart.js:dist/chart.umd.js
+		// /META-INF/maven/org.webjars.npm/chart.js/pom.properties
+		// /META-INF/resources/webjars/chart.js/4.6.3/dist/chart.umd.js
 		if (resource.startsWith("webjar:")) {
 			int start = "webjar:".length();
 			int pathIdx = resource.indexOf(':', start + 1);

@@ -38,14 +38,6 @@
 		-->
 		<tl.javac.doclint>-Xdoclint:none</tl.javac.doclint>
 
-		<!--
-			Whether the check for known vulnerabilities (dependency-check-maven) also asks the Sonatype OSS
-			Index. Its lookups are paid by credits, so the CI job switches it on in one run a week only:
-			-Dtl.dependencyCheck.ossIndex=true. The credentials are taken from the environment variables
-			TL_OSS_INDEX_USERNAME and TL_OSS_INDEX_PASSWORD, the key of the NVD API from TL_NVD_API_KEY.
-		-->
-		<tl.dependencyCheck.ossIndex>false</tl.dependencyCheck.ossIndex>
-
 		<!-- 
 			Whether to skip the check for unused imports. Engine modules set it to "false" to fail on an 
 			import that is not used. 
@@ -565,29 +557,6 @@
 				</configuration>
 			</plugin>
 
-			<!-- Check for well-known vulnerabilities. -->
-			<!--
-				Executed with `dependency-check:aggregate` in the root directory for all modules of the engine.
-				The configuration is not inherited, so that an application built on the engine does not refer to
-				the suppressions of the engine repository. The workflow around it is described in the article
-				engine/dependency-check.
-			-->
-			<plugin>
-			    <groupId>org.owasp</groupId>
-			    <artifactId>dependency-check-maven</artifactId>
-			    <version>12.2.2</version>
-			    <inherited>false</inherited>
-		        <configuration>
-	                <format>ALL</format>
-	                <skipProvidedScope>true</skipProvidedScope>
-	                <suppressionFile>${maven.multiModuleProjectDirectory}/tools/security/dependency-check-suppressions.xml</suppressionFile>
-					<nvdApiKeyEnvironmentVariable>TL_NVD_API_KEY</nvdApiKeyEnvironmentVariable>
-					<ossIndexAnalyzerEnabled>${tl.dependencyCheck.ossIndex}</ossIndexAnalyzerEnabled>
-					<ossIndexUsername>${env.TL_OSS_INDEX_USERNAME}</ossIndexUsername>
-					<ossIndexPassword>${env.TL_OSS_INDEX_PASSWORD}</ossIndexPassword>
-					<ossIndexWarnOnlyOnRemoteErrors>true</ossIndexWarnOnlyOnRemoteErrors>
-		        </configuration>
-			</plugin>
 			
 			<plugin>
 			    <groupId>org.basepom.maven</groupId>

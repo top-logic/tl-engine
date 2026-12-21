@@ -1,5 +1,5 @@
 ---
-description: Read when working on the TopLogic engine itself - creating engine modules, build/CI conformance, local build pitfalls, JavaDoc doclet warnings, the DeepL glossaries of the build, the dependency report (SBOM), known vulnerabilities of libraries, msgbuf, the demo apps.
+description: Read when working on the TopLogic engine itself - creating engine modules, build/CI conformance, local build pitfalls, JavaDoc doclet warnings, the DeepL glossaries of the build, the dependency report (SBOM), known vulnerabilities of libraries (Dependency-Track), msgbuf, the demo apps.
 order: 90
 ---
 

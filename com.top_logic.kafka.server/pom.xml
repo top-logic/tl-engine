@@ -13,10 +13,6 @@
 	<description>Code for bootstrapping an Apache Kafka server for testing.</description>
 	<url>https://github.com/top-logic/tl-engine/</url>
 
-	<properties>
-		<dependency-check.skip>true</dependency-check.skip>
-	</properties>
-
   <dependencies>
     <dependency>
       <groupId>com.top-logic</groupId>

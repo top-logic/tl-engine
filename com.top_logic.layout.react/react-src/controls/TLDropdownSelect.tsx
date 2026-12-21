@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, valueBlocks, ValuesHeading, ValuesBreak, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
+import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, valueBlocks, ValuesLead, ValuesBreak, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
   isCompositionKey } from 'tl-react-bridge';
 import type { TLCellProps, DropdownSelectStateJson, ReorderItemProps, ReorderHandleProps, ColorRole, MarkGesture } from 'tl-react-bridge';
 import {
@@ -19,6 +19,19 @@ const { useState, useCallback, useRef, useEffect, useMemo } = React;
 
 /** The attribute marking the chip of a chosen value, by which the focus finds a chip after a removal. */
 const VALUE_CHIP_ATTR = 'data-tl-value-chip';
+
+/** The elements of the open list that take the focus on a press: the search field, buttons, the chips of the values. */
+const FOCUS_TAKING = 'input, textarea, button, a[href], [tabindex], [draggable="true"]';
+
+/**
+ * Keeps the focus where it is - in the search field, or on the field - on a press of the open list
+ * outside of an element taking the focus: an option, the heading of a group, a status line. The keys
+ * of the list (Escape, the arrow keys, Enter) are taken there, so the press must not move the focus
+ * to the page, where no key would reach the list any more.
+ */
+function keepFocus(e: React.MouseEvent): void {
+  if (!(e.target as HTMLElement).closest(FOCUS_TAKING)) e.preventDefault();
+}
 
 /** Whether the given element is a button, e.g. the remove button of a chip or the clear button. */
 function isButton(element: HTMLElement): boolean {
@@ -118,11 +131,6 @@ function OptionRow({
     (e: React.MouseEvent) => onSelect(option.value, markGestureOf(e)),
     [onSelect, option.value]
   );
-  // A press marking an option selects no text and leaves the focus where it is.
-  const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    if (markGestureOf(e) !== null) e.preventDefault();
-  }, []);
-
   const labelContent = useMemo(() => {
     // The term the filter matches (filterOptions trims it): blanks around it mark nothing.
     const term = searchTerm.trim();
@@ -146,7 +154,6 @@ function OptionRow({
       aria-selected={selected}
       data-tl-state={highlighted ? 'highlighted' : undefined}
       className="tl-select__option"
-      onMouseDown={handleMouseDown}
       onClick={handleClick}
       onMouseMove={onHover}
       {...optionTooltipProps(option)}
@@ -269,7 +276,8 @@ function EntryRow({
  * The search narrows the options and leaves out the heading of a group without a remaining option;
  * the entry taking a typed text follows all groups.
  * The chips of the chosen values stand group by group as well (valueBlocks), each group after its
- * heading `tl-select__values-heading`, two groups separated by `tl-select__values-break`, as in the
+ * heading `tl-select__values-heading` - heading and first chip in one unit that does not break
+ * (ValuesLead) -, two groups separated by `tl-select__values-break`, as in the
  * read-only list; options and values name their groups in one list (`groups` of the state), so a chip
  * of an option just chosen stands in its group at once. In a field keeping the order the user gives,
  * a chip moves within its group only, by dragging and by Alt + arrow alike. The compact field shows
@@ -880,8 +888,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     ? chipBlocks.map((block, n) => (
       <React.Fragment key={block.group}>
         {n > 0 && <ValuesBreak />}
-        {block.label && <ValuesHeading label={block.label} />}
-        {block.entries.map(({ option }) => renderChip(option, shownChips++))}
+        {block.entries.map(({ option }, k) => (k === 0
+          ? <ValuesLead key={option.value} label={block.label}>{renderChip(option, shownChips++)}</ValuesLead>
+          : renderChip(option, shownChips++)))}
       </React.Fragment>
     ))
     : value.map(renderChip));
@@ -912,6 +921,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       ref={popupRef}
       className="tl-popover tl-select__popup"
       style={{ ...popoverStyle, width: containerRef.current?.getBoundingClientRect().width }}
+      onMouseDown={keepFocus}
       {...anchoredOverlayOf(controlId)}
     >
       {/* The chosen values, where the field has no room for their chips; named like the field */}

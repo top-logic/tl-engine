@@ -185,10 +185,20 @@ describe('the read-only values of grouped options', () => {
   it('stand group by group, each after its heading, the values without group last', () => {
     const root = mountField('TLOptionChips', VALUE_STATE);
     expect(root.classList.contains('tl-select__values')).toBe(true);
-    expect(parts(root)).toEqual(['Greek: ', 'Alpha', ', ', 'Beta', '; ', 'Latin: ', 'Lambda', '; ', 'Other']);
+    expect(parts(root)).toEqual(['Greek: Alpha', ', ', 'Beta', '; ', 'Latin: Lambda', '; ', 'Other']);
     expect([...root.querySelectorAll('.tl-select__values-heading')].map((e) => e.textContent))
       .toEqual(['Greek: ', 'Latin: ']);
     expect(root.querySelectorAll('.tl-select__values-break')).toHaveLength(2);
+  });
+
+  it('keep each heading together with the first value of its group', () => {
+    const root = mountField('TLOptionChips', VALUE_STATE);
+    const leads = [...root.querySelectorAll(':scope > .tl-select__values-lead')];
+    expect(leads.map((lead) => [...lead.children].map((e) => e.textContent))).toEqual([
+      ['Greek: ', 'Alpha'],
+      ['Latin: ', 'Lambda'],
+    ]);
+    expect(leads[0].firstElementChild!.classList.contains('tl-select__values-heading')).toBe(true);
   });
 
   it('keep their links', () => {

@@ -100,12 +100,28 @@ export function valueBlocks<T extends OptionDescriptor>(values: readonly T[], gr
   return [...byGroup.values()].sort((a, b) => a.group - b.group);
 }
 
+/** The class of the unit of the heading of a group of values and the first value of the group. */
+const GROUP_LEAD_CLASS = 'tl-select__values-lead';
+
 /**
- * The heading of a group of values, followed by the values of the group: in the read-only list
- * ({@link OptionValues}) and among the chips of a field being edited.
+ * The heading of a group of values together with the first value of the group, in the read-only
+ * list ({@link OptionValues}) and among the chips of a field being edited.
+ *
+ * <p>Heading and first value form one unit (`tl-select__values-lead`) that does not break, so a
+ * heading never stands alone at the end of a line, apart from its values. Without heading - the
+ * group of the values belonging to no group - the first value stands as it is.</p>
+ *
+ * @param label the heading, absent for the group without heading
+ * @param children the first value of the group
  */
-export function ValuesHeading({ label }: { label: string }) {
-  return <span className={GROUP_HEADING_CLASS}>{label + HEADING_SEPARATOR}</span>;
+export function ValuesLead({ label, children }: { label?: string; children: React.ReactNode }) {
+  if (!label) return <>{children}</>;
+  return (
+    <span className={GROUP_LEAD_CLASS}>
+      <span className={GROUP_HEADING_CLASS}>{label + HEADING_SEPARATOR}</span>
+      {children}
+    </span>
+  );
 }
 
 /**
@@ -137,7 +153,8 @@ export function ValuesBreak() {
  *
  * <p>Where the options of the field are grouped (`groups`, the groups of the values), the values
  * stand group by group in the order of the groups: the heading of a group (`tl-select__values-heading`,
- * ending in ": ") followed by its values, the group of the values without group last and without
+ * ending in ": ") followed by its values, the heading and the first value in one unit that does not
+ * break (`tl-select__values-lead`, see ValuesLead), the group of the values without group last and without
  * heading. Heading and values stay children of the list, so that a value is drawn as without groups.
  * Two groups are separated by `tl-select__values-break`: in a single line it is the text "; ", in a
  * list with room it starts a new line for the next group.</p>
@@ -169,26 +186,33 @@ export function OptionValues({
   const FieldValue = usePart('FieldValue');
   const shown = value.filter(option => option.label || option.image);
 
-  /** Renders the given values, separated where two of them are plain text. */
-  const renderValues = (values: OptionDescriptor[]) => values.map((option, n) => {
+  /** Renders the given value. */
+  const renderValue = (option: OptionDescriptor) => {
     const goto = option.link && onGoto ? () => onGoto(option.value) : undefined;
     return (
-      <React.Fragment key={option.value}>
-        {n > 0 && !values[n - 1].colorRole && !option.colorRole
-          && <span className={SEPARATOR_CLASS}>{VALUE_SEPARATOR}</span>}
-        <FieldValue text={option.label} icon={option.image} colorRole={option.colorRole as ColorRole | undefined}
-          onClick={goto} />
-      </React.Fragment>
+      <FieldValue text={option.label} icon={option.image} colorRole={option.colorRole as ColorRole | undefined}
+        onClick={goto} />
     );
-  });
+  };
+
+  /**
+   * Renders the given values, separated where two of them are plain text; the first one together
+   * with the given heading of their group.
+   */
+  const renderValues = (values: OptionDescriptor[], heading?: string) => values.map((option, n) => (
+    <React.Fragment key={option.value}>
+      {n > 0 && !values[n - 1].colorRole && !option.colorRole
+        && <span className={SEPARATOR_CLASS}>{VALUE_SEPARATOR}</span>}
+      {n === 0 ? <ValuesLead label={heading}>{renderValue(option)}</ValuesLead> : renderValue(option)}
+    </React.Fragment>
+  ));
 
   const blocks = valueBlocks(shown, groups);
   const content = blocks
     ? blocks.map((block, n) => (
       <React.Fragment key={block.group}>
         {n > 0 && <ValuesBreak />}
-        {block.label && <ValuesHeading label={block.label} />}
-        {renderValues(block.entries.map(entry => entry.option))}
+        {renderValues(block.entries.map(entry => entry.option), block.label)}
       </React.Fragment>
     ))
     : renderValues(shown);

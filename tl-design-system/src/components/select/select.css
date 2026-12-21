@@ -49,21 +49,28 @@
   white-space: nowrap;
 }
 
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:not(:has(> .tl-pill)) {
+/* Die Einheit aus Überschrift und erstem Wert einer Gruppe (tl-select__values-lead, siehe unten) löst sich in der Zeile
+   auf: ihr Wert steht im Fluss wie jeder andere. */
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-select__values-lead {
+  display: contents;
+}
+
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value):not(:has(> .tl-pill)) {
   display: inline;
 }
 
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value > .tl-icon-sm:not(:last-child),
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:has(> .tl-pill):not(:last-child) {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value) > .tl-icon-sm:not(:last-child),
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:has(> .tl-pill):not(:last-child),
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-select__values-lead:not(:last-child) > .tl-field-value:has(> .tl-pill) {
   margin-inline-end: var(--tl-space-2xs);
 }
 
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:has(> .tl-pill) {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value):has(> .tl-pill) {
   vertical-align: middle;
 }
 
 /* Die Zeile schneidet ab: der Fokusring eines Links liegt nach innen, wie der des Felds in der Zelle (table.css). */
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:focus-visible {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value):focus-visible {
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
@@ -71,11 +78,21 @@
   margin-inline-start: 0;
 }
 
-/* Gruppierte Werte (group-by, #30929): die Überschrift einer Gruppe steht vor ihren Werten als Kind der Liste, leiser als
+/* Gruppierte Werte (group-by, #30929): die Überschrift einer Gruppe steht vor ihren Werten (in tl-select__values-lead), leiser als
    die Werte. Zwischen zwei Gruppen steht tl-select__values-break: in der Liste mit Platz ein Zeilenumbruch (eine leere
    Zeile über die ganze Breite, der Text darin verborgen), in einer Zeile der Text „; “ im Fluss. */
 .tl-select__values-heading {
   color: var(--tl-text-secondary);
+}
+
+/* Die Überschrift steht nie allein am Zeilenende: mit dem ersten Wert (Lesewert) oder ersten Chip ihrer Gruppe bildet sie
+   eine Einheit, die nicht umbricht, im Abstand der Liste. */
+.tl-select__values-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tl-space-2xs);
+  min-width: 0;
+  white-space: nowrap;
 }
 
 :is(.tl-select__values, .tl-select__chosen) > .tl-select__values-break {

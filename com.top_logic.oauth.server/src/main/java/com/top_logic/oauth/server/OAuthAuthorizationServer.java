@@ -364,8 +364,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 
 		/**
 		 * Whether a client may use a redirect URI with a private-use scheme of a native application
-		 * (RFC 8252, section 7.1), e.g. <code>com.example.app:/cb</code>, see
-		 * {@link RedirectUris#isPrivateUse(java.net.URI)}.
+		 * (RFC 8252, section 7.1), e.g. <code>com.example.app:/cb</code>.
 		 *
 		 * <p>
 		 * Such a URI is compared with the registered one as the same string. Another application
@@ -377,6 +376,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		 * Switched off, a registration or client ID metadata document with such a URI is refused,
 		 * and so is an authorization request of a client registered before with such a URI.
 		 * </p>
+		 *
+		 * @see RedirectUris#isPrivateUse(java.net.URI)
 		 */
 		@Name(PRIVATE_USE_REDIRECT_SCHEMES)
 		@Label("Redirect URIs with a private scheme")

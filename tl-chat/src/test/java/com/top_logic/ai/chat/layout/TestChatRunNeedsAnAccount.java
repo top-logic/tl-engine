@@ -17,7 +17,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
@@ -57,13 +57,12 @@ public class TestChatRunNeedsAnAccount extends BasicTestCase {
 		_window = new TaskProgressTracker();
 		assertTrue(_window.setActiveSessionId(chat, owner));
 		_handler = new Handler(_window);
-		ChatEventHandlerRegistry.register(_handler);
+		Observers.register(_handler);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
-		ChatEventHandlerRegistry.unregister(_handler);
-		_window.close();
+		Observers.unregister(_handler);
 		super.tearDown();
 	}
 
@@ -86,14 +85,15 @@ public class TestChatRunNeedsAnAccount extends BasicTestCase {
 		assertEquals("No turn was recorded.", turns, log.turns().size());
 	}
 
-	/** A lead turn for subagent news is not started through a tracker that serves no account. */
+	/** A lead turn for subagent news is not started for a last message that was sent as no account. */
 	public void testWakeIsRefused() {
-		_window.setLastSend(new ChatProcessor.LastSend(new WeakReference<>(TLContextManager.getSubSession()),
+		ConversationRuntimes.of(chat).setLastSend(new ChatProcessor.LastSend(
+			new WeakReference<>(TLContextManager.getSubSession()), new WeakReference<>(_window), null,
 			ChatProcessor.ChatRunOptions.DEFAULT, List.of(), chat, null));
 		ConversationLog log = _window.getSessionManager().getOrCreateConversationLog();
 		int turns = log.turns().size();
 
-		assertFalse("No lead turn is started without an account.", ChatProcessor.sendWake(_window, chat));
+		assertFalse("No lead turn is started without an account.", ChatProcessor.sendWake(ConversationRuntimes.of(chat)));
 
 		assertNull("No run was started.", _window.getProcessingStateForSession(chat));
 		assertEquals("No turn was recorded.", turns, log.turns().size());
@@ -146,6 +146,7 @@ public class TestChatRunNeedsAnAccount extends BasicTestCase {
 				new TestSuite(TestChatRunNeedsAnAccount.class),
 				ModelService.Module.INSTANCE,
 				SchedulerService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE));
 	}
 }

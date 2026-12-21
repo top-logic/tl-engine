@@ -23,6 +23,7 @@ import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatThreads;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.ScriptedModel;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.core.agent.AgentApplicationService;
@@ -45,7 +46,7 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.core.agent.event.AgentEvent;
@@ -206,7 +207,7 @@ public class TestChatRemovedTurns extends BasicTestCase {
 				// Only the start of a run is of interest.
 			}
 		};
-		ChatEventHandlerRegistry.register(watching);
+		Observers.register(watching);
 		try {
 			send("First");
 			send("Second");
@@ -214,7 +215,7 @@ public class TestChatRemovedTurns extends BasicTestCase {
 			run(ChatControl.CMD_EDIT_SEND,
 				Map.of(ChatControl.ARG_TEXT, "Other", ChatControl.ARG_FROM_TURN, Integer.valueOf(0)));
 		} finally {
-			ChatEventHandlerRegistry.unregister(watching);
+			Observers.unregister(watching);
 		}
 
 		List<String> ids = answered.stream().map(ChatEventHandler.AnsweredTurn::turnId).toList();
@@ -321,6 +322,7 @@ public class TestChatRemovedTurns extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

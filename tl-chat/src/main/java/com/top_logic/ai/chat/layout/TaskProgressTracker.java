@@ -5,20 +5,19 @@
  */
 package com.top_logic.ai.chat.layout;
 
+import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
+import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.tool.api.CancellationToken;
-import com.top_logic.basic.Logger;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.layout.WindowScope;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.approval.InteractionListener;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
@@ -28,17 +27,22 @@ import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.task.TaskStore;
 
 /**
- * Session-scoped storage for chat state and processing management.
+ * One window's chat: which conversation it shows, the account it acts for, and the runs it started.
  *
  * <p>
- * This tracker stores session state associated with a {@link WindowScope}, making it
- * persist across UI navigation within the same session.
+ * What a conversation holds - its state, its runs, its subagents - is the
+ * {@link ConversationRuntime} of the conversation, shared by every window that shows it; the
+ * accessors of this tracker read and write the one of the conversation the window shows. A question
+ * about a named conversation - is it busy, what does it run - is answered by its runtime, whichever
+ * window started the run.
+ * </p>
+ *
+ * <p>
+ * The chat UIs of the window observe the conversation it shows ({@link #observe(ChatEventHandler)}):
+ * they are registered with its runtime, and moved along when the window switches to another one.
  * </p>
  */
 public class TaskProgressTracker {
-
-	/** Static storage keyed by WindowScope (weak references for automatic cleanup). */
-	private static final Map<WindowScope, TaskProgressTracker> TRACKERS = new WeakHashMap<>();
 
 	private final ChatSessionManager _sessionManager;
 
@@ -48,11 +52,12 @@ public class TaskProgressTracker {
 	}
 
 	/**
-	 * Active AI processing states keyed by task ID. Supports concurrent processing (e.g. when two
-	 * users share a session) and eliminates the single-slot overwrite race where a second request
-	 * could overwrite the first request's state before its background task starts.
+	 * The runtimes of the runs this window started, by task ID, until they are cleaned up.
 	 */
-	private final ConcurrentHashMap<String, AIProcessingState> _processingStates = new ConcurrentHashMap<>();
+	private final Map<String, ConversationRuntime> _runs = new ConcurrentHashMap<>();
+
+	/** The chat UIs of this window observing the conversation it shows. */
+	private final List<Observation> _observations = new CopyOnWriteArrayList<>();
 
 	/**
 	 * The account this window's chat acts for, <code>null</code> while nobody signed in has used it.
@@ -76,12 +81,6 @@ public class TaskProgressTracker {
 	/** Told of the requests of every run of this tracker; see {@link #getInteractionListener()}. */
 	private volatile InteractionListener _interactionListener;
 
-	/** What the user's last message in this window was sent with; see {@link #getLastSend()}. */
-	private volatile ChatProcessor.LastSend _lastSend;
-
-	/** Guards the decision that a chat of this window is idle and a turn may start. */
-	private final Object _sendLock = new Object();
-
 	/**
 	 * Returns the chat for this window. Same instance for add and render so messages persist.
 	 */
@@ -90,16 +89,20 @@ public class TaskProgressTracker {
 	}
 
 	/**
-	 * What the user's last message in this window was sent with, or <code>null</code> if they have
-	 * sent none. A lead turn started for subagents' news runs with it.
+	 * The runtime of the conversation this window shows, or the window's own one while it shows none.
+	 *
+	 * @see ChatSessionManager#runtime()
 	 */
-	ChatProcessor.LastSend getLastSend() {
-		return _lastSend;
+	public ConversationRuntime runtime() {
+		return _sessionManager.runtime();
 	}
 
-	/** @see #getLastSend() */
-	void setLastSend(ChatProcessor.LastSend lastSend) {
-		_lastSend = lastSend;
+	/**
+	 * The runtime a run of the given chat belongs to: the conversation's, or the window's own one for
+	 * a run without a chat.
+	 */
+	ConversationRuntime runtimeOf(String sessionId) {
+		return sessionId == null ? runtime() : ConversationRuntimes.of(sessionId);
 	}
 
 	/**
@@ -107,137 +110,96 @@ public class TaskProgressTracker {
 	 * news until their next message.
 	 */
 	public void holdSubagentWakes(String sessionId) {
-		SubagentWaker waker = _sessionManager.getSubagentWaker(sessionId);
-		if (waker != null) {
-			waker.userStopped();
-		}
+		runtimeOf(sessionId).holdSubagentWakes();
 	}
 
 	/**
-	 * The lock under which a send decides that the chat is idle and registers its run, so that a send
-	 * of the user and a lead turn started for subagents' news cannot both start.
-	 */
-	Object sendLock() {
-		return _sendLock;
-	}
-
-	/**
-	 * Registers a processing state for the given task ID.
+	 * Registers a run this window started with the runtime of its chat.
 	 *
 	 * @param taskId
 	 *        The task ID (must not be null).
 	 * @param state
-	 *        The processing state to register.
+	 *        The processing state to register; its {@link AIProcessingState#getSessionId() chat}
+	 *        names the runtime.
 	 */
 	public void addProcessingState(String taskId, AIProcessingState state) {
-		_processingStates.put(taskId, state);
+		ConversationRuntime runtime = runtimeOf(state.getSessionId());
+		runtime.addRun(taskId, state);
+		_runs.put(taskId, runtime);
 	}
 
 	/**
-	 * Removes the processing state for the given task ID (called when processing finishes).
+	 * Removes the run of the given task ID (called when processing finishes).
 	 *
 	 * @param taskId
 	 *        The task ID to remove.
 	 */
 	public void removeProcessingState(String taskId) {
-		if (taskId != null) {
-			_processingStates.remove(taskId);
-		}
-	}
-
-	/**
-	 * Evicts completed (non-{@link AIProcessingState#isProcessing() processing}) states for the
-	 * given chat session.
-	 *
-	 * <p>
-	 * Called when a new run starts for a session so a prior run's dead state cannot linger and
-	 * shadow the new run in {@link #getProcessingStateForSession(String)}. Only non-processing
-	 * states are removed, so an in-flight run of the same session is never touched. Evicting at run
-	 * start (rather than at run end) is safe: the completed run's final events have already been
-	 * flushed to the client - the user only sends a follow-up message after seeing the previous run
-	 * finish.
-	 * </p>
-	 *
-	 * @param sessionId
-	 *        The chat session id; {@code null} is a no-op.
-	 */
-	public void evictCompletedStatesForSession(String sessionId) {
-		if (sessionId == null) {
+		if (taskId == null) {
 			return;
 		}
-		_processingStates.values()
-			.removeIf(state -> sessionId.equals(state.getSessionId()) && !state.isProcessing());
+		ConversationRuntime runtime = _runs.remove(taskId);
+		if (runtime != null) {
+			runtime.removeRun(taskId);
+		}
 	}
 
 	/**
-	 * Returns the processing state for the given task ID, or null if not found.
+	 * Returns the run of the given task ID this window started, or null if not found.
 	 *
 	 * @param taskId
 	 *        The task ID.
 	 * @return The processing state, or null.
 	 */
 	public AIProcessingState getProcessingState(String taskId) {
-		return _processingStates.get(taskId);
+		ConversationRuntime runtime = taskId == null ? null : _runs.get(taskId);
+		return runtime == null ? null : runtime.run(taskId);
 	}
 
 	/**
-	 * Returns any active processing state, or null if none. Used by SSE handlers, polling
-	 * endpoints, and UI rendering that need to find "the" current state without knowing the task
-	 * ID.
-	 *
-	 * @return An active processing state, or any remaining state, or null.
+	 * Returns a run this window started: one in progress, else one that ended and was not cleaned up
+	 * yet; null for none.
 	 */
 	public AIProcessingState getAnyActiveProcessingState() {
-		for (AIProcessingState state : _processingStates.values()) {
+		AIProcessingState ended = null;
+		for (Map.Entry<String, ConversationRuntime> entry : _runs.entrySet()) {
+			AIProcessingState state = entry.getValue().run(entry.getKey());
+			if (state == null) {
+				continue;
+			}
 			if (state.isProcessing()) {
 				return state;
 			}
+			if (ended == null) {
+				ended = state;
+			}
 		}
-		// Fall back to any remaining state (completed but not yet cleaned up)
-		var it = _processingStates.values().iterator();
-		return it.hasNext() ? it.next() : null;
+		return ended;
 	}
 
 	/**
-	 * Returns the processing state of the run in the given chat session, or null if that session
-	 * has no run.
+	 * Returns the run of the given chat session, whichever window started it, or null if that
+	 * session has no run.
 	 *
 	 * <p>
-	 * Unlike {@link #getAnyActiveProcessingState()}, this never returns another session's run — so
-	 * a background run's interactions are not surfaced into the foreground chat.
-	 * </p>
-	 *
-	 * <p>
-	 * When several states share the session id (e.g. a completed run whose state has not been
-	 * evicted yet plus the live run of a follow-up message), the {@link AIProcessingState#isProcessing()
-	 * processing} one is preferred. This mirrors {@link #getAnyActiveProcessingState()} and prevents a
-	 * dead state (with a {@code null} {@code UserInteractionStore}) from shadowing the live run and
-	 * swallowing its pending questions.
+	 * The run in progress is preferred over one that ended and was not cleaned up yet, so that a dead
+	 * state (with a {@code null} {@code UserInteractionStore}) does not shadow the live run and
+	 * swallow its pending questions.
 	 * </p>
 	 *
 	 * @param sessionId
-	 *        The chat session id; null returns any active state (single-session fallback).
+	 *        The chat session id; null returns a run this window started.
 	 */
 	public AIProcessingState getProcessingStateForSession(String sessionId) {
 		if (sessionId == null) {
 			return getAnyActiveProcessingState();
 		}
-		AIProcessingState anyMatch = null;
-		for (AIProcessingState state : _processingStates.values()) {
-			if (sessionId.equals(state.getSessionId())) {
-				if (state.isProcessing()) {
-					return state;
-				}
-				if (anyMatch == null) {
-					anyMatch = state;
-				}
-			}
-		}
-		return anyMatch;
+		ConversationRuntime runtime = ConversationRuntimes.find(sessionId);
+		return runtime == null ? null : runtime.run();
 	}
 
 	/**
-	 * Returns whether an AI task is currently in progress for the given chat session.
+	 * Returns whether a turn of the given chat session is in progress, whichever window started it.
 	 *
 	 * <p>
 	 * Runs are per-session: a run in another session does not block this one.
@@ -247,8 +209,17 @@ public class TaskProgressTracker {
 		if (sessionId == null) {
 			return hasActiveProcessingState();
 		}
-		for (AIProcessingState state : _processingStates.values()) {
-			if (state.isProcessing() && sessionId.equals(state.getSessionId())) {
+		ConversationRuntime runtime = ConversationRuntimes.find(sessionId);
+		return runtime != null && runtime.isBusy();
+	}
+
+	/**
+	 * Returns whether a run this window started is in progress.
+	 */
+	public boolean hasActiveProcessingState() {
+		for (Map.Entry<String, ConversationRuntime> entry : _runs.entrySet()) {
+			AIProcessingState state = entry.getValue().run(entry.getKey());
+			if (state != null && state.isProcessing()) {
 				return true;
 			}
 		}
@@ -256,15 +227,42 @@ public class TaskProgressTracker {
 	}
 
 	/**
-	 * Returns whether any AI task is currently in progress for this tracker.
+	 * Registers a chat UI of this window with the runtime of the conversation the window shows, and
+	 * moves it along whenever the window switches to another one.
+	 *
+	 * <p>
+	 * A chat UI of an account other than the one the shown conversation was activated for - another
+	 * person signed in to the window - observes nothing until that person opens a conversation.
+	 * </p>
+	 *
+	 * @return The registration; disposing it ends the observation.
 	 */
-	public boolean hasActiveProcessingState() {
-		for (AIProcessingState state : _processingStates.values()) {
-			if (state.isProcessing()) {
-				return true;
-			}
+	public Registration observe(ChatEventHandler handler) {
+		Observation observation = new Observation(handler);
+		_observations.add(observation);
+		observation.follow();
+		return observation;
+	}
+
+	/** The window shows another conversation, or the same one for another account. */
+	void activeSessionChanged() {
+		for (Observation observation : _observations) {
+			observation.follow();
 		}
-		return false;
+	}
+
+	/** The runtime the given chat UI of this window observes, <code>null</code> for none. */
+	private ConversationRuntime observedBy(ChatEventHandler handler) {
+		String sessionId = _sessionManager.getActiveSessionId();
+		if (sessionId == null) {
+			return runtime();
+		}
+		Person account = handler.getAccount();
+		Person owner = _sessionManager.getActiveOwner();
+		if (account != null && !account.equals(owner)) {
+			return null;
+		}
+		return ConversationRuntimes.of(sessionId);
 	}
 
 	/**
@@ -557,62 +555,25 @@ public class TaskProgressTracker {
 	}
 
 	/**
-	 * The window this tracker belongs to has ended: stops listening to the subagents of its chats.
+	 * Stops the given run, as the stop button does: its subagents, then the run.
 	 *
-	 * @see ChatSessionManager#close()
-	 */
-	public void close() {
-		_sessionManager.close();
-		PendingInteractionRegistry.windowClosed(this);
-	}
-
-	/**
-	 * Stops the given run of this window, as the stop button does: its subagents, then the run.
-	 *
-	 * <p>
-	 * The subagents are cancelled through this window's {@link SubagentJobRegistry}, which the
-	 * tracker hands out for its active chat only, so that step is skipped when the window has moved
-	 * on to another chat since the run started - cancelling the subagents of a chat nobody asked
-	 * about would be worse than leaving this one's running until they finish. What the cancelled
-	 * subagents report does not start the lead again. Cancelling the run's token ends a wait for an
-	 * approval or an answer as well, which the run then discards.
-	 * </p>
-	 *
-	 * @param state
-	 *        A run of this window.
+	 * @see ConversationRuntime#cancelRun(AIProcessingState)
 	 */
 	public void cancelRun(AIProcessingState state) {
-		SubagentJobRegistry subagentRegistry =
-			Objects.equals(state.getSessionId(), getActiveSessionId()) ? getActiveSubagentRegistry() : null;
-		if (subagentRegistry != null) {
-			holdSubagentWakes(state.getSessionId());
-			int cancelledSubagents = subagentRegistry.cancelAll();
-			if (cancelledSubagents > 0) {
-				Logger.info("Cancelled " + cancelledSubagents + " running subagent(s) on orchestrator cancel.",
-					TaskProgressTracker.class);
-			}
-		}
-		CancellationToken cancellationToken = state.getCancellationToken();
-		if (cancellationToken != null) {
-			cancellationToken.cancel();
-		}
+		ConversationRuntime runtime = state.getRuntime();
+		(runtime != null ? runtime : runtimeOf(state.getSessionId())).cancelRun(state);
 	}
 
 	/**
-	 * Stops everything that runs in this window: every run ({@link #cancelRun(AIProcessingState)})
-	 * and the prompt improvement.
+	 * Stops the prompt improvement of this window.
 	 *
 	 * <p>
 	 * For a window whose chat no longer serves the account it was started for - another person
-	 * signed in to the window.
+	 * signed in to the window. The runs of that account go on: they belong to their conversations,
+	 * which the next person sees only if they may read them.
 	 * </p>
 	 */
-	public void cancelRuns() {
-		for (AIProcessingState state : _processingStates.values()) {
-			if (state.isProcessing()) {
-				cancelRun(state);
-			}
-		}
+	public void cancelPromptImprovement() {
 		PromptImprovementState improvement = _promptImprovementState.get();
 		if (improvement != null) {
 			improvement.getCancellationToken().cancel();
@@ -633,24 +594,6 @@ public class TaskProgressTracker {
 	 */
 	public ConversationMemory getConversationMemory() {
 		return _sessionManager.getActiveConversationMemory();
-	}
-
-	/**
-	 * Gets or creates a {@link TaskProgressTracker} from the given {@link WindowScope}.
-	 *
-	 * @param windowScope
-	 *        The window scope to get/store the tracker.
-	 * @return The tracker instance, never null.
-	 */
-	public static TaskProgressTracker getInstance(WindowScope windowScope) {
-		synchronized (TRACKERS) {
-			TaskProgressTracker tracker = TRACKERS.get(windowScope);
-			if (tracker == null) {
-				tracker = new TaskProgressTracker();
-				TRACKERS.put(windowScope, tracker);
-			}
-			return tracker;
-		}
 	}
 
 	/** Adds a skill to the ones loaded in the active chat. */
@@ -689,6 +632,54 @@ public class TaskProgressTracker {
 	 */
 	public String generateTaskId() {
 		return UUID.randomUUID().toString();
+	}
+
+	/** One chat UI of this window observing the conversation the window shows. */
+	private final class Observation implements Registration {
+
+		private final ChatEventHandler _handler;
+
+		private ConversationRuntime _runtime;
+
+		private Registration _registration;
+
+		private boolean _disposed;
+
+		Observation(ChatEventHandler handler) {
+			_handler = handler;
+		}
+
+		/** Registers the chat UI with the runtime of the conversation the window shows now. */
+		synchronized void follow() {
+			if (_disposed) {
+				return;
+			}
+			ConversationRuntime target = observedBy(_handler);
+			if (target == _runtime) {
+				return;
+			}
+			if (_registration != null) {
+				_registration.dispose();
+			}
+			_runtime = target;
+			_registration = target == null ? null : target.addHandler(_handler);
+		}
+
+		@Override
+		public synchronized void dispose() {
+			_disposed = true;
+			_observations.remove(this);
+			if (_registration != null) {
+				_registration.dispose();
+				_registration = null;
+			}
+			_runtime = null;
+		}
+
+		@Override
+		public synchronized boolean isActive() {
+			return !_disposed;
+		}
 	}
 
 	/**

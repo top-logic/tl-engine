@@ -12,6 +12,11 @@
 					-->
 					<module key="com.top_logic.ai.chat.view.ChatWindowService$Module" value="true"/>
 					<!--
+						Keeps what a conversation holds while it is in use - its state, its runs, its
+						subagents, the chat UIs observing it -, once per process.
+					-->
+					<module key="com.top_logic.ai.chat.layout.ConversationRuntimes$Module" value="true"/>
+					<!--
 						Decides which conversations an external backend answers instead of the
 						framework's own agent. Without a resolver, none.
 					-->
@@ -30,6 +35,13 @@
 		</config>
 		<config service-class="com.top_logic.ai.chat.view.ChatWindowService">
 			<instance class="com.top_logic.ai.chat.view.ChatWindowService"/>
+		</config>
+		<!--
+			An application tunes how many conversations nobody uses at the moment stay in memory
+			with the property max-idle (default 32).
+		-->
+		<config service-class="com.top_logic.ai.chat.layout.ConversationRuntimes">
+			<instance class="com.top_logic.ai.chat.layout.ConversationRuntimes"/>
 		</config>
 		<!--
 			The agent comes from the variable tl_ai_chat_title_agent; set to an empty value, chats keep

@@ -19,7 +19,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.RunStateFrame;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
@@ -218,7 +218,7 @@ public class TestChatWaitingNotice extends BasicTestCase {
 			_sessionId = sessionId;
 			_tracker.claim(_owner);
 			assertTrue(_tracker.setActiveSessionId(sessionId, _owner));
-			ChatEventHandlerRegistry.register(this);
+			Observers.register(this);
 		}
 
 		ChatProcessor.AIProcessingState send() {
@@ -233,7 +233,7 @@ public class TestChatWaitingNotice extends BasicTestCase {
 		}
 
 		void close() {
-			ChatEventHandlerRegistry.unregister(this);
+			Observers.unregister(this);
 		}
 
 		@Override
@@ -281,6 +281,7 @@ public class TestChatWaitingNotice extends BasicTestCase {
 				new TestSuite(TestChatWaitingNotice.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

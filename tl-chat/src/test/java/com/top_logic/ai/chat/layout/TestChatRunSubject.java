@@ -114,8 +114,6 @@ public class TestChatRunSubject extends BasicTestCase {
 				}
 			} catch (InterruptedException ex) {
 				throw new AssertionError(ex);
-			} finally {
-				tracker.close();
 			}
 		});
 		assertFalse("The model was not asked.", _systemPrompts.isEmpty());
@@ -138,6 +136,7 @@ public class TestChatRunSubject extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

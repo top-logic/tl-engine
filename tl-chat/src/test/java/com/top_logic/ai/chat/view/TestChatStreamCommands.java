@@ -15,10 +15,11 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.ChatSSEHandler;
 import com.top_logic.ai.chat.api.messages.StreamAttachReply;
 import com.top_logic.ai.chat.layout.ChatThreads;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -104,7 +105,7 @@ public class TestChatStreamCommands extends BasicTestCase {
 
 			command(conversation, ChatControl.CMD_DETACH_STREAM, Map.of(ChatControl.ARG_STREAM, "tok2"));
 			assertFalse(second.isActive());
-			assertNull(ChatEventHandlerRegistry.find(conversation.binding().tracker()));
+			assertNull(Observers.find(conversation.binding().tracker()));
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -193,7 +194,7 @@ public class TestChatStreamCommands extends BasicTestCase {
 	}
 
 	private static ChatSSEHandler stream(ChatConversationControl conversation) {
-		ChatEventHandler handler = ChatEventHandlerRegistry.find(conversation.binding().tracker());
+		ChatEventHandler handler = Observers.find(conversation.binding().tracker());
 		assertTrue("The conversation has a stream: " + handler, handler instanceof ChatSSEHandler);
 		return (ChatSSEHandler) handler;
 	}
@@ -212,6 +213,7 @@ public class TestChatStreamCommands extends BasicTestCase {
 				new TestSuite(TestChatStreamCommands.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,

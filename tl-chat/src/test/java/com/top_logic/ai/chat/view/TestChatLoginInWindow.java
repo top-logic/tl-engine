@@ -20,13 +20,13 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
 import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.api.messages.StreamAttachReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.ChatThreads;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.layout.WelcomeName;
@@ -59,8 +59,8 @@ import com.top_logic.util.model.ModelService;
  * A page opened by a visitor, signed in to through the header's login dialog in the same window,
  * kept the chat's sign-in note, and the user's names were missing, because the window's binding of
  * the conversation held what the first render had found. And the conversation of one person must
- * not be the next one's after a change of the account in the window - neither its run, which is
- * stopped, nor its waiting approvals, its frames or its presentations.
+ * not be the next one's after a change of the account in the window - neither its run, which goes
+ * on in its conversation, nor its waiting approvals, its frames or its presentations.
  * </p>
  */
 public class TestChatLoginInWindow extends BasicTestCase {
@@ -74,6 +74,9 @@ public class TestChatLoginInWindow extends BasicTestCase {
 	private ChatCommandDriver _driver;
 
 	private String _taskId;
+
+	/** The run {@link #runIn(TaskProgressTracker, String)} started, ended by {@link #tearDown()}. */
+	private AIProcessingState _run;
 
 	/** How the parked agent thread's wait ended. */
 	private final AtomicReference<InteractionAnswer> _agentEnded = new AtomicReference<>();
@@ -92,6 +95,9 @@ public class TestChatLoginInWindow extends BasicTestCase {
 	protected void tearDown() throws Exception {
 		if (_taskId != null) {
 			PendingInteractionRegistry.unregister(_taskId);
+			_run.getCancellationToken().cancel();
+			_run.completeSuccessfully();
+			ConversationRuntimes.of(_run.getSessionId()).removeRun(_taskId);
 		}
 		_driver.close();
 		super.tearDown();
@@ -140,12 +146,12 @@ public class TestChatLoginInWindow extends BasicTestCase {
 	}
 
 	/**
-	 * A run of the account before is stopped when another person takes the window over: its token
-	 * is cancelled, its approval wait ends and the approval with it, its frames reach none of
-	 * the new person's streams, its presentations none of the new person's channels, and the new
-	 * person's tracker holds nothing of it.
+	 * A run of the account before goes on when another person takes the window over: it belongs to
+	 * its conversation, which the new person does not see. Its approval still waits for the account
+	 * before, its frames reach none of the new person's streams, its presentations none of the new
+	 * person's channels, and the new person's tracker holds nothing of it.
 	 */
-	public void testTheRunOfTheAccountBeforeIsStopped() throws Exception {
+	public void testTheRunOfTheAccountBeforeGoesOn() throws Exception {
 		Conversation first = _driver.window(alice);
 		String chatId = openChat(first, "Alice's run");
 		TaskProgressTracker alicesTracker = ChatCommandDriver.tracker(first);
@@ -163,11 +169,10 @@ public class TestChatLoginInWindow extends BasicTestCase {
 		second.binding().allowPresenting(PANE, bobsPane);
 		attach(second, "bobsstream");
 
-		assertTrue("Alice's run is stopped.", run.getCancellationToken().isCancelled());
-		agent.join(TimeUnit.SECONDS.toMillis(10));
-		assertFalse("The parked agent thread is woken by the stop.", agent.isAlive());
-		assertEquals(InteractionState.CANCELLED, _agentEnded.get().state());
-		assertTrue("The approval has ended.", store.getPendingApprovals().isEmpty());
+		assertFalse("Alice's run goes on.", run.getCancellationToken().isCancelled());
+		assertTrue("The run still waits for Alice's approval.", agent.isAlive());
+		assertFalse("The approval still waits.", store.getPendingApprovals().isEmpty());
+		assertTrue("The conversation is still busy.", ConversationRuntimes.of(chatId).isBusy());
 
 		TaskProgressTracker bobsTracker = ChatCommandDriver.tracker(second);
 		assertNotSame(alicesTracker, bobsTracker);
@@ -175,12 +180,17 @@ public class TestChatLoginInWindow extends BasicTestCase {
 		assertNull(bobsTracker.getActiveSessionId());
 		assertNotSame("Alice's tracker left the window.", alicesTracker,
 			ChatSessionRegistry.tracker(TLContextManager.getSubSession(), first.binding().conversation()));
-		for (ChatEventHandler target : ChatEventHandlerRegistry.findStreamTargets(alicesTracker, chatId)) {
+		for (ChatEventHandler target : ConversationRuntimes.of(chatId).handlers()) {
 			assertNotSame("Alice's frames do not reach Bob's stream.", bobsTracker, target.getTracker());
 		}
 		assertNull("Alice's run presents nothing on Bob's page.",
 			ChatViewBinding.presentable(TLContextManager.getSubSession(), PANE, alice));
 		assertSame(bobsPane, ChatViewBinding.presentable(TLContextManager.getSubSession(), PANE, bob));
+
+		run.getCancellationToken().cancel();
+		agent.join(TimeUnit.SECONDS.toMillis(10));
+		assertFalse("The parked agent thread is woken by the stop.", agent.isAlive());
+		assertEquals(InteractionState.CANCELLED, _agentEnded.get().state());
 		first.cleanupTree();
 		second.cleanupTree();
 	}
@@ -217,7 +227,8 @@ public class TestChatLoginInWindow extends BasicTestCase {
 		state.setUserInteractionStore(new UserInteractionStore());
 		state.startProcessing();
 		window.addProcessingState(_taskId, state);
-		PendingInteractionRegistry.register(_taskId, window.getAccount(), window, state);
+		_run = state;
+		PendingInteractionRegistry.register(_taskId, window.getAccount(), ConversationRuntimes.of(state.getSessionId()), state);
 		return state;
 	}
 
@@ -255,6 +266,7 @@ public class TestChatLoginInWindow extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,

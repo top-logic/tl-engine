@@ -23,7 +23,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.api.RunStateFrame;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
@@ -135,8 +135,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		Recorder annas = new Recorder(annasWindow, anna);
 		Recorder bens = new Recorder(bensWindow, ben);
-		ChatEventHandlerRegistry.register(annas);
-		ChatEventHandlerRegistry.register(bens);
+		Observers.register(annas);
+		Observers.register(bens);
 		try {
 			ChatProcessor.SendResult sent = ChatProcessor.sendMessage(annasWindow, TLContextManager.getSubSession(),
 				anna.getName(), "Erkläre es.", null, new ChatProcessor.ChatRunOptions(AGENT, null, false, List.of()));
@@ -161,8 +161,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 			run._backgroundTask.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 			assertNull("The run failed: " + run.getError(), run.getError());
 		} finally {
-			ChatEventHandlerRegistry.unregister(annas);
-			ChatEventHandlerRegistry.unregister(bens);
+			Observers.unregister(annas);
+			Observers.unregister(bens);
 		}
 
 		assertTrue("The reader is told what the run answers: " + bens.seen(),
@@ -197,11 +197,11 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		Recorder annas = new Recorder(annasWindow, anna);
 		Recorder bens = new Recorder(bensWindow, ben);
-		ChatEventHandlerRegistry.register(annas);
-		ChatEventHandlerRegistry.register(bens);
+		Observers.register(annas);
+		Observers.register(bens);
 		try {
 			ConversationLogListener log = new ConversationLogListener(new ConversationLog());
-			var forwarder = ChatProcessor.streamForwarder(annasWindow,
+			var forwarder = ChatProcessor.streamForwarder(ConversationRuntimes.of(chat),
 				annasWindow.getSessionManager().getChatState(chat), anna, log);
 			String requestId = UUID.randomUUID().toString();
 			AgentEvent asked = new AgentEvent.ApprovalRequired("run-1", 1, Instant.now(), "call-1", requestId,
@@ -210,8 +210,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 			forwarder.onEvent(new AgentEvent.DelegatedEvent("run-1", 1, Instant.now(), "sa-1", "call-2", asked));
 			forwarder.onEvent(new AgentEvent.TurnStarted("run-1", 2, Instant.now()));
 		} finally {
-			ChatEventHandlerRegistry.unregister(annas);
-			ChatEventHandlerRegistry.unregister(bens);
+			Observers.unregister(annas);
+			Observers.unregister(bens);
 		}
 
 		assertEquals(List.of("ApprovalRequired", "DelegatedEvent", "TurnStarted"), annas.seen());
@@ -224,15 +224,15 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		window.claim(anna);
 		assertTrue(window.setActiveSessionId(chat, anna));
 		Recorder annas = new Recorder(window, anna);
-		ChatEventHandlerRegistry.register(annas);
+		Observers.register(annas);
 		ConversationLog log = new ConversationLog();
 		String turnId = log.startTurn().id();
 		try {
-			ChatProcessor.streamForwarder(window, window.getSessionManager().getChatState(chat), anna,
+			ChatProcessor.streamForwarder(ConversationRuntimes.of(chat), window.getSessionManager().getChatState(chat), anna,
 				new ConversationLogListener(log))
 				.onEvent(new AgentEvent.LeadWoken("", 0, Instant.now(), 1, 0, List.of()));
 		} finally {
-			ChatEventHandlerRegistry.unregister(annas);
+			Observers.unregister(annas);
 		}
 
 		assertEquals(turnId, annas._turnId);
@@ -251,9 +251,10 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		assertTrue(bensWindow.setActiveSessionId(chat, ben));
 
 		assertNotNull(annasWindow.getActiveSubagentRegistry());
-		assertNotNull("The owner's window wakes the lead turn.", annasWindow.getSessionManager().getSubagentWaker(chat));
+		assertNotNull("The owner's window wakes the lead turn.", ConversationRuntimes.of(chat).subagentWaker());
 		assertNotNull(bensWindow.getActiveSubagentRegistry());
-		assertNull("A reader's window wakes no lead turn.", bensWindow.getSessionManager().getSubagentWaker(chat));
+		assertSame("The reader's window does not make the reader the one the subagents ask.", anna,
+			ConversationRuntimes.of(chat).subagentResponder());
 	}
 
 	private static void await(CountDownLatch latch) {
@@ -359,6 +360,7 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

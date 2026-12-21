@@ -90,7 +90,7 @@ public class TestStreamedRunCost extends BasicTestCase {
 			}
 		} finally {
 			handler.stop();
-			ChatEventHandlerRegistry.unregister(handler);
+			Observers.unregister(handler);
 		}
 	}
 

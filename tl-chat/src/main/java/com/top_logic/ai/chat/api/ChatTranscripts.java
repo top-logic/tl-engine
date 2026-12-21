@@ -103,16 +103,13 @@ public final class ChatTranscripts {
 	 * What the conversation looks like right now, in three descending preferences. A run in flight is
 	 * the first of them, and it is the only one that can answer for a window other than the one that
 	 * started the run: the open turn - the user's message, what the agent has said so far, its steps,
-	 * the approval it is parked on - lives in the {@link ConversationLog} of the run's own window. The
+	 * the approval it is parked on - lives in the {@link ConversationLog} of the run. The
 	 * database has it complete only when the run ends - before that, only as far as its last
 	 * checkpoint: the run's start and every wait for a person (#598). A second tab, a reloaded page and
 	 * a new login all load the conversation from what is persisted, and were then shown a transcript
-	 * that ended before what they were looking at (issue #512). The live log of the window's own
-	 * conversation comes second - brought up to date first when a run of another window changed the
-	 * chat meanwhile
-	 * ({@link com.top_logic.ai.chat.layout.ChatSessionManager#markChangedElsewhere(String)}) - the
-	 * recorded runs
-	 * last.
+	 * that ended before what they were looking at (issue #512). The live log of the open conversation,
+	 * which every window showing it shares ({@link com.top_logic.ai.chat.layout.ConversationRuntime}),
+	 * comes second, the recorded runs last.
 	 * </p>
 	 *
 	 * <p>
@@ -150,13 +147,6 @@ public final class ChatTranscripts {
 			.setFeatures(featuresDto(backend));
 		boolean open = tracker != null && sessionId.equals(tracker.getActiveSessionId());
 		boolean ownRun = open && tracker.hasActiveProcessingStateFor(sessionId);
-		if (open && !ownRun) {
-			// A run of another window may have ended since the window opened the chat; its copy is
-			// then read afresh, or the window would show the chat without that run's turn. Not while
-			// this window's own run works: reading afresh would replace the copy that run writes
-			// into. The mark stays, and the next read after the run takes it.
-			tracker.adoptActiveSessionId(sessionId, person);
-		}
 
 		ChatProcessor.AIProcessingState running = RunStateFrame.runInFlight(sessionId);
 		String messagesJson = null;
@@ -167,8 +157,7 @@ public final class ChatTranscripts {
 			}
 		}
 		if (messagesJson == null && open) {
-			// The live log of the open chat: this window's own, which holds the open turn when the
-			// run was started here.
+			// The live log of the open chat, which every window showing it shares with its runs.
 			ConversationLog convLog = tracker.getSessionManager().getOrCreateConversationLog();
 			if (convLog.turnCount() > 0) {
 				messagesJson = ConversationLogSerializer.toJson(convLog);

@@ -19,7 +19,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
@@ -44,8 +44,10 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * A background subagent ends long after the lead's turn that started it, and that turn was written
- * to the database when it ended - with the subagent still at work. Every window but the one that
- * started it read the conversation from there, and showed the finished subagent as running for good.
+ * to the database when it ended - with the subagent still at work. Every window showing the
+ * conversation sees the end: they share the conversation's log in memory
+ * ({@link ConversationRuntime}), and a window opened later reads it from there or from the
+ * database.
  *
  * <p>
  * The run is set up the way {@code ChatProcessor} sets one up and the subagent's end is recorded the
@@ -85,7 +87,7 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 		assertTrue(_windowA.getSessionManager().switchSession(_chat, owner));
 		ConversationLog log = _windowA.getSessionManager().getOrCreateConversationLog();
 		_listener = new ConversationLogListener(log);
-		_listener.setParentListener(ChatProcessor.streamForwarder(_windowA, _windowA.activeChat(), owner, _listener));
+		_listener.setParentListener(ChatProcessor.streamForwarder(ConversationRuntimes.of(_chat), _windowA.activeChat(), owner, _listener));
 
 		// The lead's run: it starts a subagent and ends, writing its transcript, while the subagent
 		// works on.
@@ -106,12 +108,12 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 		assertTrue(_windowB.getSessionManager().switchSession(_chat, owner));
 		assertEquals(Part.SubagentStatus.RUNNING, subagentPart(_windowB).status());
 		_watcherB = new Watcher(_windowB, owner);
-		ChatEventHandlerRegistry.register(_watcherB);
+		Observers.register(_watcherB);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
-		ChatEventHandlerRegistry.unregister(_watcherB);
+		Observers.unregister(_watcherB);
 		super.tearDown();
 	}
 
@@ -127,7 +129,7 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 		assertEquals("Its transcript can be opened.", "child-run-1", part.childRunId());
 	}
 
-	/** A window that had the chat open reads it back with its next request. */
+	/** A window that had the chat open shows the end with its next request. */
 	public void testAnOpenWindowSeesTheEnd() {
 		subagentFinished();
 
@@ -183,7 +185,7 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 
 	/** No window shows the chat as the subagent ends: the chat list reports it until it is opened. */
 	public void testNoWindowShowingTheChatMakesTheEndNews() throws Exception {
-		ChatEventHandlerRegistry.unregister(_watcherB);
+		Observers.unregister(_watcherB);
 		childRunEnded();
 		subagentFinished();
 
@@ -282,6 +284,7 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestSubagentEndInEveryWindow.class),
 				ModelService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE));
 	}
 }

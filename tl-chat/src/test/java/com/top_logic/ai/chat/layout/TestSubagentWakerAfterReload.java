@@ -22,13 +22,14 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
+import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.util.model.ModelService;
 
 /**
- * A chat whose window state is rebuilt - reloaded because another window wrote to it, or loaded
- * again after the window's cache dropped it - listens to its subagents again at once, so that one
- * finishing or asking its lead before the window sends anything still wakes the lead.
+ * A conversation whose {@link ConversationRuntime} was let go - idle while others were used - listens
+ * to its subagents again as soon as a window shows it, so that one finishing or asking its lead
+ * before the window sends anything still wakes the lead.
  */
 public class TestSubagentWakerAfterReload extends BasicTestCase {
 
@@ -41,57 +42,54 @@ public class TestSubagentWakerAfterReload extends BasicTestCase {
 		super.setUp();
 		if (owner == null) {
 			owner = TestPerson.createPerson("waker-after-reload");
-			for (int i = 0; i < 8; i++) {
+			for (int i = 0; i < 2; i++) {
 				TLObject chat = ChatHistoryService.createSession("Chat " + i, owner);
 				CHATS.add(chat.tHandle().getObjectName().toExternalForm());
 			}
 			HistoryUtils.updateSessionRevision();
 		}
+		// The ids of the chats name other chats in an earlier test's database: their subagents
+		// are not these chats'.
+		for (String chat : CHATS) {
+			SubagentRegistries.removeConversation(chat);
+		}
 	}
 
-	/** Another window wrote to the chat, so this window reloads it: the waker is there again. */
-	public void testAReloadedChatStillWakesItsLead() {
+	/** The runtime of the chat was let go; showing the chat again listens to its subagents again. */
+	public void testAChatLoadedAgainStillWakesItsLead() {
 		TaskProgressTracker window = new TaskProgressTracker();
 		ChatSessionManager chats = window.getSessionManager();
 		String chat = CHATS.get(0);
 		assertTrue(chats.switchSession(chat, owner));
 		SubagentJobRegistry registry = window.getActiveSubagentRegistry();
-		assertNotNull("Spawning attaches the waker.", chats.getSubagentWaker(chat));
+		ConversationRuntime before = ConversationRuntimes.of(chat);
+		assertNotNull("Using the registry attaches the waker.", before.subagentWaker());
 
-		chats.markChangedElsewhere(chat);
-		assertTrue("The next request of the window reloads the chat.", chats.switchSession(chat, owner));
+		// Idle runtimes beyond the limit go, the least recently used first.
+		for (int i = 0; i <= ConversationRuntimes.getInstance().maxIdle(); i++) {
+			ConversationRuntimes.of("idle-" + getName() + "-" + i);
+		}
+		assertNull("The idle runtime was let go.", ConversationRuntimes.find(chat));
+		assertNull("It no longer listens.", before.subagentWaker());
 
-		assertNotNull("The reloaded chat listens to its subagents before anything else asks for them.",
-			chats.getSubagentWaker(chat));
+		assertTrue(chats.switchSession(CHATS.get(1), owner));
+		assertTrue(chats.switchSession(chat, owner));
+
+		ConversationRuntime again = ConversationRuntimes.of(chat);
+		assertNotSame(before, again);
+		assertNotNull("The chat listens to its subagents before anything else asks for them.",
+			again.subagentWaker());
 		assertSame(registry, window.getActiveSubagentRegistry());
 	}
 
-	/** The window's cache dropped the chat; coming back to it listens to its subagents again. */
-	public void testAChatLoadedAgainStillWakesItsLead() {
-		TaskProgressTracker window = new TaskProgressTracker();
-		ChatSessionManager chats = window.getSessionManager();
-		String chat = CHATS.get(1);
-		assertTrue(chats.switchSession(chat, owner));
-		window.getActiveSubagentRegistry();
-		for (int i = 2; i <= 7; i++) {
-			assertTrue(chats.switchSession(CHATS.get(i), owner));
-		}
-		assertNull("Dropped from the cache.", chats.getSubagentWaker(chat));
-
-		assertTrue(chats.switchSession(chat, owner));
-
-		assertNotNull(chats.getSubagentWaker(chat));
-	}
-
-	/** A chat that never started a subagent in this window gets no registry by being opened. */
+	/** A chat that never started a subagent gets no registry by being opened. */
 	public void testOpeningAChatCreatesNoRegistry() {
 		TaskProgressTracker window = new TaskProgressTracker();
-		ChatSessionManager chats = window.getSessionManager();
-		String chat = CHATS.get(2);
+		String chat = CHATS.get(1);
 
-		assertTrue(chats.switchSession(chat, owner));
+		assertTrue(window.getSessionManager().switchSession(chat, owner));
 
-		assertNull(chats.getSubagentWaker(chat));
+		assertNull(ConversationRuntimes.of(chat).subagentWaker());
 	}
 
 	/** */
@@ -101,6 +99,7 @@ public class TestSubagentWakerAfterReload extends BasicTestCase {
 				new TestSuite(TestSubagentWakerAfterReload.class),
 				ModelService.Module.INSTANCE,
 				SchedulerService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE));
 	}
 }

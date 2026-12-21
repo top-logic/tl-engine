@@ -21,6 +21,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.chat.api.messages.CancelReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
@@ -232,7 +233,7 @@ public class TestChatCancelOwnership extends BasicTestCase {
 		state.setSessionId(sessionId);
 		state.startProcessing();
 		window.addProcessingState(taskId, state);
-		PendingInteractionRegistry.register(taskId, anna, window, state);
+		PendingInteractionRegistry.register(taskId, anna, ConversationRuntimes.of(state.getSessionId()), state);
 		return state;
 	}
 
@@ -323,6 +324,7 @@ public class TestChatCancelOwnership extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,

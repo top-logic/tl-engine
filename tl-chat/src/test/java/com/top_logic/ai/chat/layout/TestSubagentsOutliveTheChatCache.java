@@ -37,9 +37,9 @@ import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.util.model.ModelService;
 
 /**
- * A chat window keeps a handful of conversations in memory and drops the oldest; that used to shut
- * down the dropped conversation's subagent registry and interrupt its running subagents. They now
- * work on, and coming back to the conversation finds them and what they finished.
+ * The subagents of a conversation work on while the window shows other conversations, and coming
+ * back to the conversation finds them and what they finished. Only deleting the conversation stops
+ * them.
  */
 public class TestSubagentsOutliveTheChatCache extends BasicTestCase {
 
@@ -68,7 +68,7 @@ public class TestSubagentsOutliveTheChatCache extends BasicTestCase {
 		super.tearDown();
 	}
 
-	/** Dropped from the cache while its subagent works: the subagent finishes, and its result waits. */
+	/** The window shows other chats while the subagent works: it finishes, and its result waits. */
 	public void testADroppedChatsSubagentWorksOn() throws Exception {
 		TaskProgressTracker window = new TaskProgressTracker();
 		ChatSessionManager chats = window.getSessionManager();
@@ -76,13 +76,13 @@ public class TestSubagentsOutliveTheChatCache extends BasicTestCase {
 		SubagentJobRegistry registry = window.getActiveSubagentRegistry();
 		SubagentJob job = startBlocking(registry);
 
-		// Five more chats push the first one out of the window's cache.
+		// The window shows five other chats meanwhile.
 		for (int i = 1; i <= 5; i++) {
 			assertTrue(chats.switchSession(CHATS.get(i), owner));
 			window.getActiveSubagentRegistry();
 		}
 		Thread.sleep(200);
-		assertEquals("Still at work after its chat was dropped.", SubagentJobStatus.RUNNING, job.status());
+		assertEquals("Still at work while the window shows other chats.", SubagentJobStatus.RUNNING, job.status());
 
 		_release.countDown();
 		awaitTerminal(job);
@@ -109,8 +109,8 @@ public class TestSubagentsOutliveTheChatCache extends BasicTestCase {
 	}
 
 	/**
-	 * Deleting a chat stops its subagents wherever they run: in a window that dropped the chat from
-	 * its cache, in another window, and in a run that has no window at all.
+	 * Deleting a chat stops its subagents wherever they were started: in a window that shows another
+	 * chat by now, in another window, and in a run that has no window at all.
 	 */
 	public void testADeletedChatsSubagentsAreStoppedEverywhere() throws Exception {
 		AgentSession chat = newChat("Überall gelöscht");
@@ -119,7 +119,7 @@ public class TestSubagentsOutliveTheChatCache extends BasicTestCase {
 		TaskProgressTracker first = new TaskProgressTracker();
 		assertTrue(first.getSessionManager().switchSession(id, owner));
 		SubagentJob dropped = startBlocking(first.getActiveSubagentRegistry());
-		// Five more chats push it out of the first window's cache.
+		// The first window shows other chats by now.
 		for (int i = 0; i < 5; i++) {
 			assertTrue(first.getSessionManager().switchSession(CHATS.get(i), owner));
 		}
@@ -141,14 +141,14 @@ public class TestSubagentsOutliveTheChatCache extends BasicTestCase {
 		assertNull(SubagentRegistries.find(headlessKey));
 	}
 
-	/** Each window keeps its own conversation, so it keeps its own subagents too. */
-	public void testTwoWindowsKeepTheirOwnSubagents() throws Exception {
+	/** Two windows showing one conversation show its one set of subagents. */
+	public void testTwoWindowsShareTheSubagents() throws Exception {
 		TaskProgressTracker first = new TaskProgressTracker();
 		TaskProgressTracker second = new TaskProgressTracker();
 		assertTrue(first.getSessionManager().switchSession(CHATS.get(6), owner));
 		assertTrue(second.getSessionManager().switchSession(CHATS.get(6), owner));
 
-		assertNotSame(first.getActiveSubagentRegistry(), second.getActiveSubagentRegistry());
+		assertSame(first.getActiveSubagentRegistry(), second.getActiveSubagentRegistry());
 	}
 
 	private static AgentSession newChat(String title) {
@@ -192,6 +192,7 @@ public class TestSubagentsOutliveTheChatCache extends BasicTestCase {
 				new TestSuite(TestSubagentsOutliveTheChatCache.class),
 				ModelService.Module.INSTANCE,
 				SchedulerService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE));
 	}
 }

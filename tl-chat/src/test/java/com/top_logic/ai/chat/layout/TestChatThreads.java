@@ -19,7 +19,7 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.ChatSSEHandler;
 import com.top_logic.ai.core.limits.BoundedWorkerPool;
 import com.top_logic.basic.module.ModuleUtil;
@@ -147,7 +147,7 @@ public class TestChatThreads extends TestCase {
 		ChatSSEHandler refused = new ChatSSEHandler(tracker, null, registry, WINDOW, queue, "t2", Locale.ENGLISH);
 		assertFalse(refused.start());
 		assertFalse(refused.isActive());
-		assertNull(ChatEventHandlerRegistry.find(tracker));
+		assertNull(Observers.find(tracker));
 		LiveThreads.withPrefix(ChatThreads.STREAM_THREAD_PREFIX)
 			.assertNoneStartedSince("A refused stream starts no worker", Collections.emptySet());
 	}

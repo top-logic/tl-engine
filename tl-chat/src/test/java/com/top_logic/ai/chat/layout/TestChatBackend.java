@@ -24,7 +24,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.backend.BackendFeatures;
@@ -117,12 +117,12 @@ public class TestChatBackend extends BasicTestCase {
 		_window.claim(_owner);
 		assertTrue(_window.setActiveSessionId(_sessionId, _owner));
 		_handler = new Handler(_window, _owner);
-		ChatEventHandlerRegistry.register(_handler);
+		Observers.register(_handler);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
-		ChatEventHandlerRegistry.unregister(_handler);
+		Observers.unregister(_handler);
 		ScriptedBackend.reset();
 		TLContextManager.getSubSession().setPerson(_previousPerson);
 		super.tearDown();
@@ -575,6 +575,7 @@ public class TestChatBackend extends BasicTestCase {
 				new TestSuite(TestChatBackend.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

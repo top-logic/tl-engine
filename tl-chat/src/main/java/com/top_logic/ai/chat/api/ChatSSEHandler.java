@@ -61,6 +61,7 @@ import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.tool.api.json.JsonEscape;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.protocol.PatchEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -108,8 +109,9 @@ import com.top_logic.ai.core.execution.model.AgentSession;
  * stops it when the browser detaches it or no chat element of the conversation is displayed in the
  * window any more. It also stops by itself once its window is no longer displayed: known to the
  * registry, served by the same queue, its page not unloaded. A tab that is closed or reloaded stops
- * it, and with it the window's presence in {@link ChatEventHandlerRegistry} - what waking a lead for
- * subagent news and marking a result seen go by.
+ * it, and with it the window's presence among the observers of the conversation
+ * ({@link TaskProgressTracker#observe(ChatEventHandler)}) - what waking a lead for subagent news and
+ * marking a result seen go by.
  * </p>
  *
  * <p>
@@ -190,6 +192,9 @@ public class ChatSSEHandler implements ChatEventHandler {
 	private final List<String> _frames = new ArrayList<>();
 
 	private final AtomicBoolean _closed = new AtomicBoolean(false);
+
+	/** This handler among the observers of the window's conversation, while it is started. */
+	private volatile Registration _observation;
 
 	/**
 	 * The context window the frames of the current run carry when a {@link ConversationBackend}
@@ -347,8 +352,9 @@ public class ChatSSEHandler implements ChatEventHandler {
 			return notStarted("the chat threads are not running.");
 		}
 
-		// Registering also drops the handler of an earlier attach of the same tracker.
-		ChatEventHandlerRegistry.register(this);
+		// Among the observers of the conversation the window shows, and of the next one it shows; a
+		// handler of an earlier attach of the same window is outranked by this one.
+		_observation = _tracker.observe(this);
 		_queue.registerListener(_listener);
 
 		synchronized (this) {
@@ -384,7 +390,10 @@ public class ChatSSEHandler implements ChatEventHandler {
 	 */
 	public void stop() {
 		if (_closed.compareAndSet(false, true)) {
-			ChatEventHandlerRegistry.unregister(this);
+			Registration observation = _observation;
+			if (observation != null) {
+				observation.dispose();
+			}
 			if (_queue != null) {
 				_queue.unregisterListener(_listener);
 			}
@@ -439,15 +448,8 @@ public class ChatSSEHandler implements ChatEventHandler {
 	public void onEvent(AgentEvent rawEvent) {
 		AgentEvent event = inUserLanguage(rawEvent);
 		if (_closed.get()) {
-			// This handler was replaced by a newer attach of the window, or its window is gone.
-			// Forward to the current active handler for the same tracker.
-			ChatEventHandler current = ChatEventHandlerRegistry.find(_tracker);
-			if (current != null && current != this) {
-				current.onEvent(event);
-			} else {
-				Logger.warn("SSE handler closed, no replacement found - dropping event: "
-					+ event.getClass().getSimpleName(), ChatSSEHandler.class);
-			}
+			// The run read the observers before this handler stopped; the handler of the window's
+			// newer attach is among them as well.
 			return;
 		}
 		if (event instanceof AgentEvent.RunStarted) {
@@ -460,13 +462,6 @@ public class ChatSSEHandler implements ChatEventHandler {
 	@Override
 	public void onRunStarted(AgentEvent.RunStarted started, AnsweredTurn turn) {
 		if (_closed.get()) {
-			ChatEventHandler current = ChatEventHandlerRegistry.find(_tracker);
-			if (current != null && current != this) {
-				current.onRunStarted(started, turn);
-			} else {
-				Logger.warn("SSE handler closed, no replacement found - dropping run start.",
-					ChatSSEHandler.class);
-			}
 			return;
 		}
 		_runContextWindow = backendContextWindow(_tracker);
@@ -476,13 +471,6 @@ public class ChatSSEHandler implements ChatEventHandler {
 	@Override
 	public void onLeadWoken(AgentEvent.LeadWoken woken, String turnId) {
 		if (_closed.get()) {
-			ChatEventHandler current = ChatEventHandlerRegistry.find(_tracker);
-			if (current != null && current != this) {
-				current.onLeadWoken(woken, turnId);
-			} else {
-				Logger.warn("SSE handler closed, no replacement found - dropping the start of a woken turn.",
-					ChatSSEHandler.class);
-			}
 			return;
 		}
 		_eventQueue.add(new LeadWake(woken, turnId));
@@ -605,18 +593,10 @@ public class ChatSSEHandler implements ChatEventHandler {
 	}
 
 	/**
-	 * Adds an already-rendered frame to the queue, or hands it to the handler that replaced this
-	 * one when the browser has reconnected in the meantime.
+	 * Adds an already-rendered frame to the queue; a no-op once this handler has stopped.
 	 */
 	private void enqueue(String type, String data) {
 		if (_closed.get()) {
-			ChatEventHandler current = ChatEventHandlerRegistry.find(_tracker);
-			if (current instanceof ChatSSEHandler handler && handler != this) {
-				handler.enqueue(type, data);
-			} else {
-				Logger.warn("SSE handler closed, no replacement found - dropping " + type,
-					ChatSSEHandler.class);
-			}
 			return;
 		}
 		_eventQueue.add(new Frame(type, data));
@@ -958,14 +938,12 @@ public class ChatSSEHandler implements ChatEventHandler {
 		// SSE handler re-emits this session's still-pending interactions (its emitted-id set is
 		// fresh), so nothing is lost.
 		String sessionId = _tracker.getActiveSessionId();
+		// The run of the conversation, whichever window of this account started it: this window
+		// streams it too (issue #544), and a question it asks is as much this window's to answer as
+		// an approval is (#393). What a run of another account asks is that account's to answer.
 		ChatProcessor.AIProcessingState procState = _tracker.getProcessingStateForSession(sessionId);
-		if (procState == null) {
-			// A run another window of this account started in this conversation: this window streams
-			// it too (issue #544), and a question it asks is as much this window's to answer as an
-			// approval is (#393).
-			PendingInteractionRegistry.PendingRun run =
-				PendingInteractionRegistry.findBySession(_account, sessionId);
-			procState = run == null ? null : run.state();
+		if (procState != null && procState.getAccount() != null && !procState.getAccount().equals(_account)) {
+			procState = null;
 		}
 		List<UserInteractionStore> stores = new ArrayList<>();
 		UserInteractionStore runStore = procState == null ? null : procState.getUserInteractionStore();

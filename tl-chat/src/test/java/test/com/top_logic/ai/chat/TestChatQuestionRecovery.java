@@ -19,6 +19,7 @@ import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.api.RunStateFrame;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.base.accesscontrol.Login;
@@ -105,7 +106,7 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 
 		TaskProgressTracker windowThatAsked = new TaskProgressTracker();
 		windowThatAsked.addProcessingState(_taskId, _run);
-		PendingInteractionRegistry.register(_taskId, mia, windowThatAsked, _run);
+		PendingInteractionRegistry.register(_taskId, mia, ConversationRuntimes.of(_run.getSessionId()), _run);
 
 		// The page has been reloaded: the frame is built for a new window with no run of its own,
 		// which has opened the chat.
@@ -246,6 +247,7 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 				new TestSuite(TestChatQuestionRecovery.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE));
 	}

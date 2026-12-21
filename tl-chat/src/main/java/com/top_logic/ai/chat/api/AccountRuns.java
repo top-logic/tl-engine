@@ -333,12 +333,10 @@ public final class AccountRuns {
 	 */
 	public static boolean cancel(TaskProgressTracker window, Person owner, String sessionId) {
 		ChatProcessor.AIProcessingState state = window.getAnyActiveProcessingState();
-		TaskProgressTracker runWindow = window;
 		if (sessionId != null) {
 			PendingInteractionRegistry.PendingRun run = PendingInteractionRegistry.findBySession(owner, sessionId);
 			if (run != null) {
 				state = run.state();
-				runWindow = run.tracker();
 			} else if (state != null && !sessionId.equals(state.getSessionId())) {
 				// This window runs something, but not the chat the user pressed stop in - and the
 				// account has no run there. Stopping the other one would stop a chat the user is not
@@ -350,7 +348,7 @@ public final class AccountRuns {
 			return false;
 		}
 
-		runWindow.cancelRun(state);
+		window.cancelRun(state);
 		return true;
 	}
 

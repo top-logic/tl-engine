@@ -43,9 +43,9 @@ import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.util.Resources;
 
 /**
- * Drives {@link ChatSSEHandler} over its real delivery path - register, resolve through
- * {@link ChatEventHandlerRegistry}, buffer, flush, write - and asserts the frames that reach the
- * window's event stream.
+ * Drives {@link ChatSSEHandler} over its real delivery path - observe, resolve through
+ * {@link com.top_logic.ai.chat.layout.ConversationRuntime}, buffer, flush, write - and asserts the
+ * frames that reach the window's event stream.
  *
  * <p>
  * Only the last step is stubbed: the handler runs with its real scheduled flush task and a real
@@ -95,7 +95,7 @@ public class TestChatSSEDelivery extends TestCase {
 	@Override
 	protected void tearDown() {
 		_handler.stop();
-		ChatEventHandlerRegistry.unregister(_handler);
+		Observers.unregister(_handler);
 	}
 
 	/**
@@ -104,7 +104,7 @@ public class TestChatSSEDelivery extends TestCase {
 	 * the wire as the same SSE frames as before the seam was extracted.
 	 */
 	public void testAgentEventsReachTheWire() throws InterruptedException {
-		ChatEventHandler resolved = ChatEventHandlerRegistry.find(_tracker);
+		ChatEventHandler resolved = Observers.find(_tracker);
 		assertSame("ChatProcessor must resolve the started SSE handler for its tracker.",
 			_handler, resolved);
 
@@ -137,7 +137,7 @@ public class TestChatSSEDelivery extends TestCase {
 	 * recognizes one it shows already, its number, its message and the mark.
 	 */
 	public void testRunStartedCarriesTheTurn() throws InterruptedException {
-		ChatEventHandlerRegistry.find(_tracker).onRunStarted(
+		Observers.find(_tracker).onRunStarted(
 			new AgentEvent.RunStarted("run1", 0, Instant.now(), "claude-opus-5"),
 			new ChatEventHandler.AnsweredTurn("turn-7", "Other", 2, true, true));
 
@@ -152,7 +152,7 @@ public class TestChatSSEDelivery extends TestCase {
 
 	/** The end-of-run notification reaches the wire. */
 	public void testMessageCompleteReachesTheWire() throws InterruptedException {
-		ChatEventHandlerRegistry.find(_tracker).sendMessageComplete(MessageCompleteEvent.create()
+		Observers.find(_tracker).sendMessageComplete(MessageCompleteEvent.create()
 			.setContentHtml("<p>done</p>")
 			.setContentText("done"));
 
@@ -169,7 +169,7 @@ public class TestChatSSEDelivery extends TestCase {
 	 * </p>
 	 */
 	public void testMessageCompleteDoesNotOvertakeTheDeltas() throws InterruptedException {
-		ChatEventHandler resolved = ChatEventHandlerRegistry.find(_tracker);
+		ChatEventHandler resolved = Observers.find(_tracker);
 		resolved.onEvent(new AgentEvent.TextDelta("run1", 1, Instant.now(), "Die Hauptstadt ist"));
 		resolved.onEvent(new AgentEvent.TextDelta("run1", 1, Instant.now(), " L"));
 		resolved.sendMessageComplete(MessageCompleteEvent.create()
@@ -181,7 +181,7 @@ public class TestChatSSEDelivery extends TestCase {
 
 	/** A provider error keeps its place in the stream too. */
 	public void testProviderErrorKeepsItsPlace() throws InterruptedException {
-		ChatEventHandler resolved = ChatEventHandlerRegistry.find(_tracker);
+		ChatEventHandler resolved = Observers.find(_tracker);
 		resolved.onEvent(new AgentEvent.TextDelta("run1", 1, Instant.now(), "Teil"));
 		resolved.sendProviderError(ProviderErrorEvent.create()
 			.setKind("OVERLOADED")
@@ -199,7 +199,7 @@ public class TestChatSSEDelivery extends TestCase {
 			.fill("mistral-medium-latest", "mistral", ResKey.text("tl_mistral_api_key"));
 		AgentEvent.ProviderError error = new AgentEvent.ProviderError("run1", 1, Instant.now(),
 			ProviderException.Kind.NO_CREDENTIALS.name(), "logged text", reason);
-		ChatEventHandler resolved = ChatEventHandlerRegistry.find(_tracker);
+		ChatEventHandler resolved = Observers.find(_tracker);
 		ThreadContext.inSystemContext(TestChatSSEDelivery.class, () -> {
 			ThreadContextManager.getSubSession().setCurrentLocale(Locale.GERMAN);
 			resolved.onEvent(error);
@@ -286,7 +286,7 @@ public class TestChatSSEDelivery extends TestCase {
 		int written = _wire.toString().length();
 
 		assertNull("A stopped handler must not be resolved for its tracker.",
-			ChatEventHandlerRegistry.find(_tracker));
+			Observers.find(_tracker));
 		_handler.sendMessageComplete(MessageCompleteEvent.create().setContentText("late"));
 		Thread.sleep(3 * 50);
 		assertEquals("A stopped handler must not write to its window any more.",

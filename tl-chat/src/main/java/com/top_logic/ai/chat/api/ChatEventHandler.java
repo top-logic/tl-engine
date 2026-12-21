@@ -29,20 +29,20 @@ import com.top_logic.ai.core.session.Turn;
  * </p>
  *
  * <p>
- * {@link ChatSSEHandler} is the implementation used by this module's SSE servlet. An application
- * that renders its chat differently implements this interface and registers the implementation
- * with {@link ChatEventHandlerRegistry}; {@link ChatProcessor} routes a run's events through the
- * registry and therefore reaches it in exactly the same places.
+ * {@link ChatSSEHandler} is the implementation used by this module's chat controls. An application
+ * that renders its chat differently implements this interface and lets it observe the conversation
+ * of its window ({@link TaskProgressTracker#observe(ChatEventHandler)}); {@link ChatProcessor} tells
+ * the observers of a conversation's {@link com.top_logic.ai.chat.layout.ConversationRuntime} what
+ * its runs do, and therefore reaches it in exactly the same places.
  * </p>
- *
- * @see ChatEventHandlerRegistry
  */
 public interface ChatEventHandler extends AgentEventListener {
 
 	/**
-	 * The tracker this handler observes; the key it is registered and looked up under.
+	 * The window this handler belongs to: of several handlers of one window observing a conversation,
+	 * only the newest is told.
 	 *
-	 * @return Never {@code null} for a registered handler.
+	 * @return Never {@code null} for an observing handler.
 	 */
 	TaskProgressTracker getTracker();
 
@@ -50,8 +50,8 @@ public interface ChatEventHandler extends AgentEventListener {
 	 * Whether this handler can still deliver events.
 	 *
 	 * <p>
-	 * A handler whose underlying connection is gone returns {@code false} and is skipped by
-	 * {@link ChatEventHandlerRegistry#find(TaskProgressTracker)}.
+	 * A handler whose underlying connection is gone returns {@code false} and is no longer told what
+	 * a run does.
 	 * </p>
 	 */
 	boolean isActive();

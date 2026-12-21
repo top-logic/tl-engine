@@ -29,17 +29,16 @@ import com.top_logic.ai.core.agent.subagent.SubagentJobStatus;
 import com.top_logic.ai.core.agent.subagent.SubagentResult;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.message.TokenUsage;
-import com.top_logic.util.TLContext;
 import com.top_logic.util.model.ModelService;
 
 /**
- * A closed window lets go of its chats, although their subagents - kept by the process - work on.
+ * A closed window can be collected, although the subagents of its chats - kept by the process - work
+ * on.
  *
  * <p>
- * The window's waker and the register of its questions listen to the chat's subagent registry, and
- * both hold the window's whole state: its tracker, its cached chats, their logs. Without letting go
- * when the window ends, every window that ever started a subagent stayed in memory as long as the
- * registry did.
+ * What listens to a chat's subagent registry - the waker and the register of its questions - is the
+ * {@link ConversationRuntime} of the chat, which holds no window. A window that started a subagent
+ * is therefore not kept in memory as long as the registry is.
  * </p>
  */
 public class TestClosedWindowIsReleased extends BasicTestCase {
@@ -67,41 +66,40 @@ public class TestClosedWindowIsReleased extends BasicTestCase {
 		super.tearDown();
 	}
 
-	/** The window ends while its subagent works: the window can be collected, the subagent goes on. */
+	/** The window goes while its subagent works: the window can be collected, the subagent goes on. */
 	public void testAClosedWindowCanBeCollected() throws Exception {
 		TaskProgressTracker window = new TaskProgressTracker();
 		SubagentJob job = spawnIn(window);
 		WeakReference<TaskProgressTracker> ref = new WeakReference<>(window);
 
-		window.close();
 		window = null;
 
 		assertTrue("Nothing may hold the closed window's chat any more.", collected(ref));
 		assertEquals("Its subagent works on.", SubagentJobStatus.RUNNING, job.status());
+		assertNotNull("The conversation still listens to its subagents.",
+			ConversationRuntimes.of(chat).subagentWaker());
 	}
 
-	/** The end of the window's sub-session is what closes its chats. */
-	public void testTheEndOfTheWindowClosesItsChats() throws Exception {
-		TLContext subSession = new TLContext();
+	/** A deleted conversation stops listening to its subagents. */
+	public void testADeletedConversationStopsListening() throws Exception {
 		TaskProgressTracker window = new TaskProgressTracker();
-		ChatSessionRegistry.register(subSession, "chat", window);
 		spawnIn(window);
+		ConversationRuntime runtime = ConversationRuntimes.of(chat);
 
-		subSession.informUnboundListeners();
+		ConversationRuntimes.deleted(chat);
 
-		assertNull("The closed window listens to no subagent any more.",
-			window.getSessionManager().getSubagentWaker(chat));
-		window.getActiveSubagentRegistry();
-		assertNull("A run of the closed window that ends later does not attach it again.",
-			window.getSessionManager().getSubagentWaker(chat));
+		assertNull("The deleted conversation listens to no subagent any more.", runtime.subagentWaker());
+		runtime.subagentRegistry(owner);
+		assertNull("A run of the deleted conversation that ends later does not attach it again.",
+			runtime.subagentWaker());
 	}
 
 	/** Spawns a blocking subagent in the window's chat. */
 	private SubagentJob spawnIn(TaskProgressTracker tracker) throws InterruptedException {
 		assertTrue(tracker.getSessionManager().switchSession(chat, owner));
 		SubagentJobRegistry registry = tracker.getActiveSubagentRegistry();
-		assertNotNull("The window listens to its chat's subagents.",
-			tracker.getSessionManager().getSubagentWaker(chat));
+		assertNotNull("The conversation listens to its subagents.",
+			ConversationRuntimes.of(chat).subagentWaker());
 		SubagentJob job = registry.register("worker", "task", new CancellationToken());
 		CountDownLatch running = new CountDownLatch(1);
 		registry.spawn(job, j -> {
@@ -132,6 +130,7 @@ public class TestClosedWindowIsReleased extends BasicTestCase {
 				new TestSuite(TestClosedWindowIsReleased.class),
 				ModelService.Module.INSTANCE,
 				SchedulerService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE));
 	}
 }

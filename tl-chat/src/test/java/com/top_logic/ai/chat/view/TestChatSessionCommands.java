@@ -24,6 +24,7 @@ import com.top_logic.ai.chat.api.messages.RunStateEvent;
 import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
 import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -353,6 +354,7 @@ public class TestChatSessionCommands extends SecurityCheckedTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ScreenshotService.Module.INSTANCE,
 				PageArchive.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,

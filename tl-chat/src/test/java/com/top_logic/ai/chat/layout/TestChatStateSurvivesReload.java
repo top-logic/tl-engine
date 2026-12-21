@@ -120,6 +120,8 @@ public class TestChatStateSurvivesReload extends BasicTestCase {
 		window.persistActiveSession();
 		assertEquals("Saving unchanged settings writes nothing.", revision, lastRevision());
 
+		// Another life of the process: nothing of the chat is in memory.
+		ConversationRuntimes.deleted(_chatId);
 		ChatSessionManager reloaded = new ChatSessionManager();
 		assertTrue(reloaded.switchSession(_chatId, owner));
 		ChatState restored = reloaded.getActiveChatState();
@@ -200,6 +202,8 @@ public class TestChatStateSurvivesReload extends BasicTestCase {
 		}
 		HistoryUtils.updateSessionRevision();
 
+		// Another life of the process: nothing of the chat is in memory.
+		ConversationRuntimes.deleted(_chatId);
 		ChatSessionManager reloaded = new ChatSessionManager();
 		assertTrue(reloaded.switchSession(_chatId, owner));
 		TaskStore restored = reloaded.getActiveTaskStore();
@@ -260,7 +264,8 @@ public class TestChatStateSurvivesReload extends BasicTestCase {
 		Test test = new TestSuite(TestChatStateSurvivesReload.class);
 		test = ServiceTestSetup.createSetup(test,
 			ModelService.Module.INSTANCE,
-			AgentExecutionStore.Module.INSTANCE);
+			AgentExecutionStore.Module.INSTANCE,
+			ConversationRuntimes.Module.INSTANCE);
 		return PersonManagerSetup.createPersonManagerSetup(test);
 	}
 }

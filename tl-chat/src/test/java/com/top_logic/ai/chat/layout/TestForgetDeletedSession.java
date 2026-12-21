@@ -91,7 +91,8 @@ public class TestForgetDeletedSession extends BasicTestCase {
 		Test test = new TestSuite(TestForgetDeletedSession.class);
 		test = ServiceTestSetup.createSetup(test,
 			ModelService.Module.INSTANCE,
-			AgentExecutionStore.Module.INSTANCE);
+			AgentExecutionStore.Module.INSTANCE,
+			ConversationRuntimes.Module.INSTANCE);
 		return PersonManagerSetup.createPersonManagerSetup(test);
 	}
 }

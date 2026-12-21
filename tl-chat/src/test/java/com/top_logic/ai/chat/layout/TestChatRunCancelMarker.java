@@ -20,7 +20,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
@@ -93,7 +93,7 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		if (_watcher != null) {
-			ChatEventHandlerRegistry.unregister(_watcher);
+			Observers.unregister(_watcher);
 		}
 		TLContextManager.getSubSession().setPerson(_previousPerson);
 		super.tearDown();
@@ -149,8 +149,8 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 		assertTrue(window.setActiveSessionId(sessionId, _owner));
 		// Somebody watches the window, so that a turn of the lead could be started for news.
 		_watcher = new Watcher(window, _owner);
-		ChatEventHandlerRegistry.register(_watcher);
-		SubagentJobRegistry subagents = window.getSessionManager().getSubagentRegistry(sessionId);
+		Observers.register(_watcher);
+		SubagentJobRegistry subagents = window.getActiveSubagentRegistry();
 
 		SubagentJob working = subagents.register("worker", "Work long.", new CancellationToken());
 		CountDownLatch workerRuns = new CountDownLatch(1);
@@ -275,6 +275,7 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 				new TestSuite(TestChatRunCancelMarker.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

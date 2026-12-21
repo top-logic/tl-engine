@@ -213,7 +213,7 @@ public final class HeadlessChatRun {
 			return started;
 		} finally {
 			if (end == null) {
-				release(subagents, cancel, tracker);
+				release(subagents, cancel);
 			}
 		}
 	}
@@ -242,16 +242,11 @@ public final class HeadlessChatRun {
 	}
 
 	/**
-	 * Releases the chat state of a run that has ended or never started: its subagents go on under
-	 * the caller's token, and the chat state, which is this run's window, ends.
+	 * Lets go of a run that has ended or never started: its subagents go on under the caller's token.
 	 */
-	private static void release(HeadlessSubagents subagents, CancellationToken cancel, TaskProgressTracker tracker) {
-		try {
-			if (subagents != null) {
-				subagents.runReturned(cancel);
-			}
-		} finally {
-			tracker.close();
+	private static void release(HeadlessSubagents subagents, CancellationToken cancel) {
+		if (subagents != null) {
+			subagents.runReturned(cancel);
 		}
 	}
 
@@ -391,7 +386,7 @@ public final class HeadlessChatRun {
 				result = new HeadlessChatOutcome(Status.FAILED, null, null, _session, _taskId, ex, null);
 			} finally {
 				try {
-					release(_subagents, _cancel, _tracker);
+					release(_subagents, _cancel);
 				} catch (RuntimeException ex) {
 					Logger.error("The chat state of headless chat run " + _taskId + " could not be released.",
 						ex, HeadlessChatRun.class);

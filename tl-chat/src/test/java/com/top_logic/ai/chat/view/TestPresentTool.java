@@ -21,6 +21,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.tools.ChatPresentTool;
 import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.Tool;
@@ -1189,6 +1190,7 @@ public class TestPresentTool extends BasicTestCase {
 				new TestSuite(TestPresentTool.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ChatWindowService.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				CommandCliqueService.Module.INSTANCE,

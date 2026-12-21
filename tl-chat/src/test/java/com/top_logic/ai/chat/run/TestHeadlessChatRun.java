@@ -28,6 +28,7 @@ import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ChatProcessor.ChatRunOptions;
 import com.top_logic.ai.chat.layout.ChatProcessor.SendResult;
 import com.top_logic.ai.chat.layout.ChatThreads;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.ScriptedModel;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome.Status;
@@ -145,31 +146,27 @@ public class TestHeadlessChatRun extends BasicTestCase {
 		installRecordingModel();
 		TLSubSessionContext window = newOrigin(windowUser);
 		TaskProgressTracker tracker = new TaskProgressTracker();
-		try {
-			assertTrue(tracker.claim(windowUser));
-			tracker.setApprovalMode(ApprovalMode.AUTO_APPROVE);
+		assertTrue(tracker.claim(windowUser));
+		tracker.setApprovalMode(ApprovalMode.AUTO_APPROVE);
 
-			AIProcessingState state = inThreadWithoutInteraction(() -> ThreadContextManager.inContext(window, () -> {
-				SendResult sent = ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(),
-					windowUser.getName(), "Work on it.", null, new ChatRunOptions(AGENT, null, false, List.of()));
-				assertFalse(sent.isBusy());
-				assertFalse(sent.isRejected());
-				return tracker.getProcessingState(sent.getTaskId());
-			}));
-			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
-			while (state.isProcessing() && System.nanoTime() < deadline) {
-				Thread.sleep(50);
-			}
-			assertFalse("The run did not end.", state.isProcessing());
-			assertNull(state.getError());
-
-			assertEquals("The run acts as the user of the window.", windowUser, _runUser.get());
-			TLSubSessionContext runSubSession = _runSubSession.get();
-			assertNotSame("The run does not share the window's sub-session.", window, runSubSession);
-			assertSame("The run works for the window.", window, runSubSession.getOrigin());
-		} finally {
-			tracker.close();
+		AIProcessingState state = inThreadWithoutInteraction(() -> ThreadContextManager.inContext(window, () -> {
+			SendResult sent = ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(),
+				windowUser.getName(), "Work on it.", null, new ChatRunOptions(AGENT, null, false, List.of()));
+			assertFalse(sent.isBusy());
+			assertFalse(sent.isRejected());
+			return tracker.getProcessingState(sent.getTaskId());
+		}));
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
+		while (state.isProcessing() && System.nanoTime() < deadline) {
+			Thread.sleep(50);
 		}
+		assertFalse("The run did not end.", state.isProcessing());
+		assertNull(state.getError());
+
+		assertEquals("The run acts as the user of the window.", windowUser, _runUser.get());
+		TLSubSessionContext runSubSession = _runSubSession.get();
+		assertNotSame("The run does not share the window's sub-session.", window, runSubSession);
+		assertSame("The run works for the window.", window, runSubSession.getOrigin());
 	}
 
 	/** A recorded run creates a session of its account, with the requested title and subject. */
@@ -405,6 +402,7 @@ public class TestHeadlessChatRun extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

@@ -24,6 +24,7 @@ import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
@@ -94,7 +95,7 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		for (ChatEventHandler handler : _handlers) {
-			ChatEventHandlerRegistry.unregister(handler);
+			Observers.unregister(handler);
 		}
 		_conversation.cleanupTree();
 		_driver.close();
@@ -171,7 +172,7 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 		run.setSessionId(id());
 		run.setChatState(runWindow.activeChat());
 		run.startProcessing();
-		PendingInteractionRegistry.register(taskId, anna, runWindow, run);
+		PendingInteractionRegistry.register(taskId, anna, ConversationRuntimes.of(run.getSessionId()), run);
 		try {
 			assertEquals(ApprovalMode.AUTO_APPROVE, run.getChatState().approvalMode());
 
@@ -280,7 +281,7 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 
 	private Listening listen(TaskProgressTracker tracker, Person account) {
 		Listening handler = new Listening(tracker, account);
-		ChatEventHandlerRegistry.register(handler);
+		Observers.register(handler);
 		_handlers.add(handler);
 		return handler;
 	}
@@ -352,6 +353,7 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,

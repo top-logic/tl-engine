@@ -23,8 +23,10 @@ import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.ChatSessionDto;
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.ChatThreads;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
@@ -74,6 +76,9 @@ import com.top_logic.util.model.ModelService;
  * </p>
  */
 public class TestChatRunAccess extends BasicTestCase {
+
+	/** How long a test waits for the end of a run it started. */
+	private static final long RUN_END_TIMEOUT_MILLIS = 30_000;
 
 	/** The model the test application assigns to every agent. */
 	private static final String ASSIGNED_MODEL = "test-assigned-model";
@@ -330,6 +335,7 @@ public class TestChatRunAccess extends BasicTestCase {
 			assertEquals("Ein neuer Chat " + getName(), reply.get(ChatSendReply.TITLE__PROP));
 			assertEquals(List.of("Ein neuer Chat " + getName()), titled("Ein neuer Chat " + getName()));
 		} finally {
+			awaitRunEnd(conversation);
 			conversation.cleanupTree();
 			driver.close();
 		}
@@ -353,6 +359,7 @@ public class TestChatRunAccess extends BasicTestCase {
 			fresh.setActiveSessionId(created, anna);
 			assertEquals(ApprovalMode.AUTO_APPROVE, fresh.getApprovalMode());
 		} finally {
+			awaitRunEnd(conversation);
 			conversation.cleanupTree();
 			driver.close();
 		}
@@ -585,6 +592,23 @@ public class TestChatRunAccess extends BasicTestCase {
 	}
 
 	/** What a command answered: its status, and the whole reply for the messages. */
+	/**
+	 * Waits until the run a command of the test started in the given conversation has ended.
+	 *
+	 * <p>
+	 * A run records its end on its own worker after the command has answered; a test that went on
+	 * without waiting would find that write in the revisions it counts.
+	 * </p>
+	 */
+	private static void awaitRunEnd(ChatConversationControl conversation) throws InterruptedException {
+		TaskProgressTracker tracker = ChatCommandDriver.tracker(conversation);
+		long deadline = System.currentTimeMillis() + RUN_END_TIMEOUT_MILLIS;
+		while (ChatProcessor.isProcessing(tracker)) {
+			assertTrue("The run did not end.", System.currentTimeMillis() < deadline);
+			Thread.sleep(20);
+		}
+	}
+
 	private record Reply(String status, String body) {
 		// Pure data.
 	}
@@ -607,6 +631,7 @@ public class TestChatRunAccess extends BasicTestCase {
 			Map<String, Object> reply = driver.command(conversation, name, arguments);
 			return new Reply((String) reply.get(ChatSendReply.STATUS__PROP), reply.toString());
 		} finally {
+			awaitRunEnd(conversation);
 			conversation.cleanupTree();
 			driver.close();
 		}
@@ -624,6 +649,7 @@ public class TestChatRunAccess extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,

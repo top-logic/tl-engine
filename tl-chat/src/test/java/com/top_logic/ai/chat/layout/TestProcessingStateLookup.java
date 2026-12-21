@@ -7,7 +7,12 @@ package com.top_logic.ai.chat.layout;
 
 import java.util.List;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
@@ -20,7 +25,8 @@ import com.top_logic.ai.core.agent.approval.UserInteractionStore;
  * <p>
  * When run 1 finishes, {@code ChatProcessor} nulls its interaction store but the completed state
  * is not evicted until the window's {@code run_state} frame is built again — and a follow-up
- * message may well come first. During run 2 the tracker therefore holds two states for the same session.
+ * message may well come first. During run 2 the {@link ConversationRuntime} of the session
+ * therefore holds two states.
  * Before the fix, the lookup returned the first match in map iteration order, which could be the
  * dead state → its {@code null} store made the SSE poll return early → run 2's question was never
  * emitted, so the agent parked until the interaction timeout.
@@ -31,7 +37,7 @@ public class TestProcessingStateLookup extends TestCase {
 	private static final String SESSION_ID = "session-A";
 
 	/**
-	 * The task ids are chosen so that, in the tracker's {@code ConcurrentHashMap}, the completed
+	 * The task ids are chosen so that, in the runtime's {@code ConcurrentHashMap}, the completed
 	 * state is iterated <em>before</em> the processing state (buckets 3 vs. 8 in the default
 	 * 16-bucket table). This makes the pre-fix "return first match" behavior deterministically
 	 * pick the dead state, so this test genuinely fails before the fix and passes after.
@@ -39,6 +45,13 @@ public class TestProcessingStateLookup extends TestCase {
 	private static final String COMPLETED_TASK_ID = "completed-task";
 
 	private static final String PROCESSING_TASK_ID = "processing-task";
+
+	@Override
+	protected void tearDown() throws Exception {
+		ConversationRuntimes.deleted(SESSION_ID);
+		ConversationRuntimes.deleted("session-B");
+		super.tearDown();
+	}
 
 	/**
 	 * The live/processing state must be preferred over a same-session completed state, and it must
@@ -104,7 +117,7 @@ public class TestProcessingStateLookup extends TestCase {
 		processing.startProcessing();
 		tracker.addProcessingState(PROCESSING_TASK_ID, processing);
 
-		tracker.evictCompletedStatesForSession(SESSION_ID);
+		ConversationRuntimes.of(SESSION_ID).evictEndedRuns();
 
 		assertNull("The completed state must be evicted.",
 			tracker.getProcessingState(COMPLETED_TASK_ID));
@@ -122,9 +135,18 @@ public class TestProcessingStateLookup extends TestCase {
 		other.completeSuccessfully();
 		tracker.addProcessingState(COMPLETED_TASK_ID, other);
 
-		tracker.evictCompletedStatesForSession(SESSION_ID);
+		ConversationRuntimes.of(SESSION_ID).evictEndedRuns();
 
 		assertSame("A completed state of another session must not be evicted.",
 			other, tracker.getProcessingState(COMPLETED_TASK_ID));
+	}
+
+	/**
+	 * The suite with the {@link ConversationRuntimes} the trackers keep their runs in.
+	 */
+	public static Test suite() {
+		return KBSetup.getSingleKBTest(
+			ServiceTestSetup.createSetup(new TestSuite(TestProcessingStateLookup.class),
+				ConversationRuntimes.Module.INSTANCE));
 	}
 }

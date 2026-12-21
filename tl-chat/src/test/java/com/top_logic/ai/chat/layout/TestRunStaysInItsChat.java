@@ -18,7 +18,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
@@ -219,7 +219,7 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 	 */
 	private void runIn(TaskProgressTracker window, Meanwhile meanwhile) throws Exception {
 		Handler handler = new Handler(window, _owner);
-		ChatEventHandlerRegistry.register(handler);
+		Observers.register(handler);
 		try {
 			ChatProcessor.SendResult sent = ChatProcessor.sendMessage(window, TLContextManager.getSubSession(),
 				_owner.getName(), "Plan it.", null,
@@ -231,7 +231,7 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 			assertNull("The run failed: " + run.getError(), run.getError());
 			HistoryUtils.updateSessionRevision();
 		} finally {
-			ChatEventHandlerRegistry.unregister(handler);
+			Observers.unregister(handler);
 		}
 	}
 
@@ -343,6 +343,7 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 				new TestSuite(TestRunStaysInItsChat.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

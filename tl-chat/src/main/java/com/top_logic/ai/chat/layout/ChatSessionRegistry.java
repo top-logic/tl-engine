@@ -42,8 +42,8 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
  * <p>
  * <b>A tracker serves one account.</b> A login in a window keeps the window's sub-session and
  * changes its person, so {@link #tracker(TLSubSessionContext, String, Person)} retires the
- * trackers that serve another account - their runs are stopped - and hands out a new one: the
- * chats, runs and approvals one person had in the window are never the next one's.
+ * trackers that serve another account and hands out a new one: the chats and approvals one person
+ * had in the window are never the next one's.
  * </p>
  */
 public final class ChatSessionRegistry {
@@ -112,35 +112,12 @@ public final class ChatSessionRegistry {
 			return;
 		}
 		TLSubSessionContext window = ReactWindowRegistry.windowSubSession(subSession);
-		boolean first;
 		Map<String, TaskProgressTracker> trackers;
 		synchronized (window) {
-			first = !window.isSet(CHAT_TRACKERS);
 			trackers = window.mkMap(CHAT_TRACKERS);
 		}
 		synchronized (trackers) {
 			trackers.put(key(conversation), tracker);
-		}
-		if (first) {
-			window.addUnboundListener(ChatSessionRegistry::windowEnded);
-		}
-	}
-
-	/**
-	 * The window - the sub-session - has ended: its conversations stop listening to their subagents,
-	 * which are kept by the process and would otherwise keep the window's state in memory.
-	 */
-	private static void windowEnded(TLSubSessionContext subSession) {
-		for (TaskProgressTracker tracker : trackers(subSession)) {
-			close(tracker);
-		}
-	}
-
-	private static void close(TaskProgressTracker tracker) {
-		try {
-			tracker.close();
-		} catch (RuntimeException ex) {
-			Logger.warn("Could not let go of a window's chat: " + ex.getMessage(), ex, ChatSessionRegistry.class);
 		}
 	}
 
@@ -166,9 +143,10 @@ public final class ChatSessionRegistry {
 	 * <p>
 	 * The trackers of the window that serve another account - the one signed in to the window
 	 * before a login in it - are retired, in every conversation of the window and not only in the
-	 * one asked for: what that account still runs there is stopped as the stop button stops it
-	 * ({@link TaskProgressTracker#cancelRuns()}), which ends its waits for an approval or an answer,
-	 * and the tracker is closed and taken out of the window. The conversation asked for gets a new
+	 * one asked for: the prompt improvement of that account is stopped
+	 * ({@link TaskProgressTracker#cancelPromptImprovement()}) and the tracker is taken out of the
+	 * window. The runs of that account go on, because they belong to their conversations, and the
+	 * next person sees a conversation only if they may read it. The conversation asked for gets a new
 	 * tracker in its place. A tracker that serves nobody yet is claimed for the account (see
 	 * {@link TaskProgressTracker#claim(Person)}).
 	 * </p>
@@ -233,15 +211,14 @@ public final class ChatSessionRegistry {
 		return retired;
 	}
 
-	/** Stops what a tracker of a former account of its window runs, and lets go of it. */
+	/** Stops the prompt improvement of a tracker of a former account of its window. */
 	private static void retire(TaskProgressTracker tracker) {
 		try {
-			tracker.cancelRuns();
+			tracker.cancelPromptImprovement();
 		} catch (RuntimeException ex) {
-			Logger.warn("Could not stop the runs of a window's former account: " + ex.getMessage(), ex,
-				ChatSessionRegistry.class);
+			Logger.warn("Could not stop the prompt improvement of a window's former account: " + ex.getMessage(),
+				ex, ChatSessionRegistry.class);
 		}
-		close(tracker);
 	}
 
 	/**

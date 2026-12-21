@@ -60,7 +60,7 @@ public class TestChatWindowStream extends TestCase {
 	@Override
 	protected void tearDown() {
 		_handler.stop();
-		ChatEventHandlerRegistry.unregister(_handler);
+		Observers.unregister(_handler);
 	}
 
 	/**
@@ -70,7 +70,7 @@ public class TestChatWindowStream extends TestCase {
 	public void testStartPutsOnePatchOnTheWindowsQueue() {
 		_handler.start();
 
-		assertSame(_handler, ChatEventHandlerRegistry.find(_tracker));
+		assertSame(_handler, Observers.find(_tracker));
 		assertEquals("The connected frames go out at once, as one event.", 1, _queue.pendingEventCount());
 	}
 
@@ -157,7 +157,7 @@ public class TestChatWindowStream extends TestCase {
 	 */
 	public void testHandlerLeavesTheRegistryWhenThePageIsLeft() throws InterruptedException {
 		_handler.start();
-		assertSame(_handler, ChatEventHandlerRegistry.find(_tracker));
+		assertSame(_handler, Observers.find(_tracker));
 
 		_registry.getWindow(WINDOW).markUnloaded();
 
@@ -166,7 +166,7 @@ public class TestChatWindowStream extends TestCase {
 			Thread.sleep(20);
 		}
 		assertFalse("The handler must stop once its window's page is left.", _handler.isActive());
-		assertNull(ChatEventHandlerRegistry.find(_tracker));
+		assertNull(Observers.find(_tracker));
 	}
 
 	/**

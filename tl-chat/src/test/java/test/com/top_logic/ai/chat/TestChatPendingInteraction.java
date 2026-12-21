@@ -25,7 +25,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.AccountRuns;
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.messages.ChatStatusReply;
 import com.top_logic.ai.chat.api.messages.InteractionResolvedEvent;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
@@ -33,6 +33,7 @@ import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ChatWindowsInteractionListener;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
@@ -129,7 +130,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		_windowA = newWindow(anna);
 
 		_store = new UserInteractionStore();
-		_store.addListener(new ChatWindowsInteractionListener(anna));
+		_store.addListener(new ChatWindowsInteractionListener(anna, ConversationRuntimes.of(chatId())));
 		_run = new AIProcessingState();
 		_taskId = UUID.randomUUID().toString();
 		_run.setCurrentTaskId(_taskId);
@@ -141,7 +142,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		_store.registerApproval(new ApprovalRequest(_requestId, "createObject",
 			"call-1", Map.of(), ToolMode.DATA_WRITE, "Creates a contract.", Duration.ofMinutes(30)));
 
-		PendingInteractionRegistry.register(_taskId, anna, _windowA.tracker(), _run);
+		PendingInteractionRegistry.register(_taskId, anna, ConversationRuntimes.of(_run.getSessionId()), _run);
 	}
 
 	@Override
@@ -403,7 +404,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	}
 
 	/**
-	 * Every window of the account is told that the approval was answered, the run's own window too,
+	 * Every window of the account showing the chat is told that the approval was answered, the run's own window too,
 	 * and a window opened after the approval was asked.
 	 */
 	public void testEveryWindowIsToldOfAnAnswer() throws Exception {
@@ -420,7 +421,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		}
 	}
 
-	/** Every window of the account is told that nobody answered the approval in time. */
+	/** Every window of the account showing the chat is told that nobody answered the approval in time. */
 	public void testEveryWindowIsToldOfATimeout() throws Exception {
 		Watching watching = watch(new TaskProgressTracker(), anna);
 		Watching runsOwnWindow = watch(_windowA.tracker(), anna);
@@ -435,7 +436,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		}
 	}
 
-	/** Every window of the account is told that the run was stopped while the approval was open. */
+	/** Every window of the account showing the chat is told that the run was stopped while the approval was open. */
 	public void testEveryWindowIsToldOfAStop() throws Exception {
 		Watching watching = watch(new TaskProgressTracker(), anna);
 		Watching runsOwnWindow = watch(_windowA.tracker(), anna);
@@ -481,9 +482,9 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		runEnded();
 		SubagentJob job = new SubagentJob("sa-4", "researcher", "find X", new CancellationToken());
 		SubagentJobRegistry.Listener windowA =
-			PendingInteractionRegistry.subagentListener(anna, _windowA.tracker(), chatId());
+			PendingInteractionRegistry.subagentListener(anna, ConversationRuntimes.of(chatId()), chatId());
 		SubagentJobRegistry.Listener windowB =
-			PendingInteractionRegistry.subagentListener(anna, newWindow(anna).tracker(), chatId());
+			PendingInteractionRegistry.subagentListener(anna, ConversationRuntimes.of(chatId()), chatId());
 		windowA.started(job);
 		windowB.started(job);
 		Watching watching = watch(new TaskProgressTracker(), anna);
@@ -508,7 +509,8 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 	/** Another account's window is not told what this account answered. */
 	public void testAnotherAccountsWindowIsNotTold() throws Exception {
-		Watching bens = watch(new TaskProgressTracker(), ben);
+		// Ben may not read the chat: his window cannot show it.
+		Watching bens = watch(new TaskProgressTracker(), ben, null);
 		try {
 			assertEquals(ChatControl.STATUS_OK, respond(newWindow(anna), anna, "APPROVED"));
 
@@ -532,7 +534,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		runEnded();
 		SubagentJob job = new SubagentJob("sa-1", "researcher", "find X", new CancellationToken());
 		SubagentJobRegistry.Listener listener =
-			PendingInteractionRegistry.subagentListener(anna, _windowA.tracker(), chatId());
+			PendingInteractionRegistry.subagentListener(anna, ConversationRuntimes.of(chatId()), chatId());
 		listener.started(job);
 		try {
 			UserInteractionRequest question =
@@ -556,7 +558,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	public void testAnotherAccountMayNotAnswerASubagent() throws Exception {
 		SubagentJob job = new SubagentJob("sa-2", "researcher", "find X", new CancellationToken());
 		SubagentJobRegistry.Listener listener =
-			PendingInteractionRegistry.subagentListener(anna, _windowA.tracker(), chatId());
+			PendingInteractionRegistry.subagentListener(anna, ConversationRuntimes.of(chatId()), chatId());
 		listener.started(job);
 		try {
 			UserInteractionRequest question =
@@ -577,7 +579,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	public void testAFinishedSubagentIsForgotten() throws Exception {
 		SubagentJob job = new SubagentJob("sa-3", "researcher", "find X", new CancellationToken());
 		SubagentJobRegistry.Listener listener =
-			PendingInteractionRegistry.subagentListener(anna, _windowA.tracker(), chatId());
+			PendingInteractionRegistry.subagentListener(anna, ConversationRuntimes.of(chatId()), chatId());
 		int before = PendingInteractionRegistry.subagentCount();
 		listener.started(job);
 		UserInteractionRequest question =
@@ -599,7 +601,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		try {
 			PendingInteractionRegistry.forgetEndedOf(registry);
 			SubagentJobRegistry.Listener window =
-				PendingInteractionRegistry.subagentListener(anna, _windowA.tracker(), chatId());
+				PendingInteractionRegistry.subagentListener(anna, ConversationRuntimes.of(chatId()), chatId());
 			registry.addListener(window);
 			int before = PendingInteractionRegistry.subagentCount();
 
@@ -635,8 +637,19 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 	/** Registers a recording chat UI of the given account for the given window. */
 	static Watching watch(TaskProgressTracker window, Person account) {
+		return watch(window, account, chatId());
+	}
+
+	/**
+	 * A chat UI of the given window showing the given chat, which the windows showing the chat are
+	 * told of what its runs ask; <code>null</code> leaves the window showing what it shows.
+	 */
+	static Watching watch(TaskProgressTracker window, Person account, String chat) {
+		if (chat != null && !chat.equals(window.getActiveSessionId())) {
+			assertTrue(window.setActiveSessionId(chat, account));
+		}
 		Watching watching = new Watching(window, account);
-		ChatEventHandlerRegistry.register(watching);
+		Observers.register(watching);
 		return watching;
 	}
 
@@ -695,7 +708,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 		@Override
 		public void close() {
-			ChatEventHandlerRegistry.unregister(this);
+			Observers.unregister(this);
 		}
 	}
 
@@ -748,7 +761,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		return (String) reply.get(ChatStatusReply.STATUS__PROP);
 	}
 
-	private static String chatId() {
+	static String chatId() {
 		return annasChat.tHandle().getObjectName().toExternalForm();
 	}
 
@@ -760,6 +773,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,

@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.zip.GZIPInputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import junit.framework.Test;
 
@@ -2813,10 +2815,20 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 
 	/** Files with equal content and another name are different elements of a union. */
 	public void testFileUnion() throws ParseException {
-		assertEquals(list("one.txt", "two.txt"), fileNames("a -> b -> c -> union(list($a, $b), $c)"));
-		assertEquals(list("one.txt", "two.txt"), fileNames("a -> b -> c -> union(list($a), list($b, $c))"));
-		assertEquals(list("one.txt", "two.txt"),
-			names(execute(search("union(" + LITERAL_ONE + ", " + LITERAL_TWO + ")"))));
+		// A union has no order.
+		assertEquals(set("one.txt", "two.txt"), new HashSet<>(fileNames("a -> b -> c -> union(list($a, $b), $c)")));
+		assertEquals(set("one.txt", "two.txt"),
+			new HashSet<>(fileNames("a -> b -> c -> union(list($a), list($b, $c))")));
+		assertEquals(set("one.txt", "two.txt"),
+			new HashSet<>(names(execute(search("union(" + LITERAL_ONE + ", " + LITERAL_TWO + ")")))));
+	}
+
+	/** Two binary literals are equal, if they have the same name, content type and content. */
+	public void testBinaryLiteralEquality() throws ParseException {
+		assertEquals(Boolean.TRUE, execute(search("binary(name: 'a.txt', data: 'x', encoding: 'utf-8') "
+			+ "== binary(name: 'a.txt', data: 'x', encoding: 'utf-8')")));
+		assertEquals(Boolean.FALSE, execute(search("binary(name: 'a.txt', data: 'x', encoding: 'utf-8') "
+			+ "== binary(name: 'b.txt', data: 'x', encoding: 'utf-8')")));
 	}
 
 	private static final String LITERAL_ONE = "binary(name: 'one.txt', data: 'content', encoding: 'utf-8')";
@@ -3237,6 +3249,29 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 
 		// A null input results in a null value.
 		assertNull(execute(search("gunzip(null)")));
+	}
+
+	/**
+	 * Test for the <code>unzip()</code> function: an entry has the content type of its name.
+	 */
+	public void testUnzipContentType() throws Exception {
+		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(buffer)) {
+			zip.putNextEntry(new ZipEntry("dir/hello.txt"));
+			zip.write("Hello world!".getBytes(StandardCharsets.UTF_8));
+			zip.closeEntry();
+		}
+		BinaryData zipData = BinaryDataFactory.createBinaryData(buffer.toByteArray(), "application/zip", "hello.zip");
+
+		List<?> entries = (List<?>) execute(search("x -> $x.unzip()"), zipData);
+		assertEquals(1, entries.size());
+		BinaryData data = (BinaryData) ((Map<?, ?>) entries.get(0)).get("data");
+		assertEquals("dir/hello.txt", data.getName());
+		assertEquals(MimeTypesModule.getInstance().getMimeType("hello.txt"), data.getContentType());
+		assertEquals("text/plain", data.getContentType());
+		try (InputStream in = data.getStream()) {
+			assertEquals("Hello world!", StreamUtilities.readAllFromStream(in, StandardCharsets.UTF_8));
+		}
 	}
 
 	@FunctionalInterface

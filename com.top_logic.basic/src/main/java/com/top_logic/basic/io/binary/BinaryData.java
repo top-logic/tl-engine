@@ -36,14 +36,15 @@ import com.top_logic.basic.io.StreamUtilities;
 public interface BinaryData extends BinaryDataSource, BinaryContent {
 
 	/**
-	 * The hash code of {@link BinaryData} is based on size, contents and name as follows:
+	 * The hash code of {@link BinaryData} is based on contents and name as follows:
 	 * 
 	 * <p>
-	 * The hash code of the content is the {@link Long#hashCode()} of {@link #getSize()} combined
-	 * with binary xor with the hash code of the first 256 bytes of the {@link #getStream() stream
-	 * contents}. It is multiplied by 31 and added to the {@link String#hashCode()} of the
-	 * {@link AbstractBinaryData#normalizedName(String) name}. The content type does not count, since
-	 * a content type guessed from the name may only be known later.
+	 * The hash code of the content is the hash code of the first 256 bytes of the
+	 * {@link #getStream() stream contents}. It is multiplied by 31 and added to the
+	 * {@link String#hashCode()} of the {@link AbstractBinaryData#normalizedName(String) name}. The
+	 * content type does not count, since a content type guessed from the name may only be known
+	 * later. The {@link #getSize() size} does not count either, since a file of unknown size (-1)
+	 * is equal to a file with the same content and a known size.
 	 * </p>
 	 * 
 	 * <p>

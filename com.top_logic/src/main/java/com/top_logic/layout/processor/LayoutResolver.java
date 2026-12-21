@@ -53,7 +53,11 @@ public class LayoutResolver extends Operation {
 
 	private Theme _theme;
 
-	private Map<BinaryData, ConstantLayout> _templates = new HashMap<>();
+	/**
+	 * The {@link ConstantLayout}s loaded by {@link #getLayout(String, BinaryData)}, indexed by the
+	 * {@link BinaryData#getName() resource name} of their layout file.
+	 */
+	private Map<String, ConstantLayout> _templates = new HashMap<>();
 
 	public LayoutResolver(Protocol protocol, Application application, FileManager fileManager, Theme theme) {
 		super(protocol, application);
@@ -67,6 +71,7 @@ public class LayoutResolver extends Operation {
 	 */
 	public void setFileManager(FileManager fileManager) {
 		_fileManager = fileManager;
+		_templates.clear();
 	}
 
 	/** The {@link FileManager} to load layout files with. */
@@ -257,10 +262,11 @@ public class LayoutResolver extends Operation {
 	 *        See {@link LayoutResolver#getLayout(String)}.
 	 */
 	public ConstantLayout getLayout(String layoutName, BinaryData layoutData) throws ResolveFailure {
-		ConstantLayout result = _templates.get(layoutData);
+		String resourceName = layoutData.getName();
+		ConstantLayout result = _templates.get(resourceName);
 		if (result == null) {
 			ConstantLayout newTemplate = new ConstantLayout(this, layoutName, layoutData, loadLayout(layoutData));
-			_templates.put(layoutData, newTemplate);
+			_templates.put(resourceName, newTemplate);
 			return newTemplate;
 		} else {
 			return result;

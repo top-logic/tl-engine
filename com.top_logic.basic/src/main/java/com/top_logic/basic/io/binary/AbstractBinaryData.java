@@ -53,9 +53,7 @@ public abstract class AbstractBinaryData implements BinaryData {
 	}
 
 	private static int hashCodeContent(BinaryData binary) {
-		long size = binary.getSize();
-		int result = (int) (size ^ (size >>> 32));
-		
+		int result = 0;
 		try {
 			try (InputStream in = binary.getStream()) {
 				readContents:

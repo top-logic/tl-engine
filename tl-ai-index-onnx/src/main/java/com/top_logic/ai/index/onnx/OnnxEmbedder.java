@@ -26,7 +26,6 @@ import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
@@ -34,15 +33,16 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.search.embed.AbstractEmbedder;
 import com.top_logic.search.embed.EmbeddingException;
+import com.top_logic.search.embed.ModelFiles;
 
 /**
  * An {@link com.top_logic.search.embed.Embedder} that runs the model in this process, on the
  * CPU: ONNX Runtime for the model, the Hugging Face tokenizer of DJL for the text.
  *
  * <p>
- * The model files are not part of any jar. Operations puts the model's ONNX file and its
- * {@code tokenizer.json} from the official model repository into {@link Config#getModelDir()}; see
- * {@code tl-ai-index/README.md}.
+ * The model files are not part of any jar. The model's ONNX file and its {@code tokenizer.json}
+ * lie in {@link Config#getModelDir()}; {@link Config#getFiles()} names where they are downloaded
+ * from, see {@link com.top_logic.search.embed.ModelDownloader} and {@code tl-ai-index/README.md}.
  * </p>
  *
  * <h2>Rules of operation</h2>
@@ -79,10 +79,7 @@ public class OnnxEmbedder extends AbstractEmbedder<OnnxEmbedder.Config<?>> {
 	/**
 	 * Configuration of an {@link OnnxEmbedder}.
 	 */
-	public interface Config<I extends OnnxEmbedder> extends AbstractEmbedder.Config<I> {
-
-		/** Configuration name of {@link #getModelDir()}. */
-		String MODEL_DIR = "model-dir";
+	public interface Config<I extends OnnxEmbedder> extends AbstractEmbedder.Config<I>, ModelFiles {
 
 		/** Configuration name of {@link #getModelFile()}. */
 		String MODEL_FILE = "model-file";
@@ -107,16 +104,6 @@ public class OnnxEmbedder extends AbstractEmbedder<OnnxEmbedder.Config<?>> {
 
 		/** Configuration name of {@link #getRowsPerInference()}. */
 		String ROWS_PER_INFERENCE = "rows-per-inference";
-
-		/**
-		 * The directory with the model's ONNX file and its tokenizer; aliases like {@code %VAR_PATH%}
-		 * are resolved.
-		 *
-		 * @see #MODEL_DIR
-		 */
-		@Name(MODEL_DIR)
-		@Mandatory
-		String getModelDir();
 
 		/**
 		 * The ONNX file in the model directory, e.g. {@code model_int8.onnx}.
@@ -221,7 +208,7 @@ public class OnnxEmbedder extends AbstractEmbedder<OnnxEmbedder.Config<?>> {
 		Path tokenizerFile = dir.resolve(config.getTokenizerFile());
 		if (!Files.isRegularFile(modelFile) || !Files.isRegularFile(tokenizerFile)) {
 			throw new IllegalArgumentException("The embedding model needs " + modelFile + " and " + tokenizerFile
-				+ "; see tl-ai-index/README.md for where to get them.");
+				+ "; see tl-ai-index/README.md for how to download them.");
 		}
 		_model = config.getModel() == null ? dir.getFileName().toString() : config.getModel();
 		if (System.getProperty("ai.djl.offline") == null) {

@@ -18,6 +18,7 @@ import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.search.config.ChunkingConfig;
 import com.top_logic.search.embed.Embedder;
+import com.top_logic.search.embed.ModelFiles;
 
 /**
  * Where an index lies, how its texts are cut and embedded, and how deep it is searched.
@@ -37,6 +38,9 @@ public interface SearchIndexConfig extends ConfigurationItem {
 
 	/** Configuration name of {@link #getEmbedder()}. */
 	String EMBEDDER = "embedder";
+
+	/** Configuration name of {@link #isDownloadModel()}. */
+	String DOWNLOAD_MODEL = "download-model";
 
 	/** Configuration name of {@link #getChunking()}. */
 	String CHUNKING = "chunking";
@@ -99,6 +103,23 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	 */
 	@Name(EMBEDDER)
 	String getEmbedder();
+
+	/**
+	 * Whether the service downloads the model files of the selected embedder when it starts and
+	 * finds them missing or with another checksum.
+	 *
+	 * <p>
+	 * Only an embedder whose configuration describes its {@link ModelFiles model files} has files to
+	 * download. The download runs in the background and does not delay the start; the index
+	 * searches words only until it is complete, then the service restarts with the embedder. Off,
+	 * the application never downloads on its own: an administrator starts the download, or the files
+	 * are installed by hand.
+	 * </p>
+	 *
+	 * @see #DOWNLOAD_MODEL
+	 */
+	@Name(DOWNLOAD_MODEL)
+	boolean isDownloadModel();
 
 	/**
 	 * How texts are cut into chunks.

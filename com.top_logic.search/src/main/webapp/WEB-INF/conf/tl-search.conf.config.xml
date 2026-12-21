@@ -28,11 +28,17 @@
 				tl_search_embed_dimensions dimensions, authenticated with the secret
 				tl_search_embed_api_key if that is set.
 
+				An embedder that runs its model in this process names its model files with their
+				download address and checksum. The variable tl_search_model_download=true downloads
+				missing files in the background when the service starts and restarts the service
+				afterwards; off (the default), the application never downloads on its own.
+
 				An application merges its own settings into an entry by naming it
 				(<embedder name="remote" timeout-seconds="120"/>) and adds an embedder under a
 				name of its own.
 			-->
 			<instance class="com.top_logic.search.SearchIndexService"
+				download-model="%SEARCH_MODEL_DOWNLOAD%"
 				embedder="%SEARCH_EMBEDDER%"
 			>
 				<embedders>

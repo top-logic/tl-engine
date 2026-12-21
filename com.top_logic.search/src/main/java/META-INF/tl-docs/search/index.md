@@ -1,5 +1,5 @@
 ---
-description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their options, the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_embed_api_key, tl_search_model_dir, chunking, min-similarity, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder), generations and rebuild (also after a change of the model), and the status and rebuild in the React administration (tl-search-view).
+description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their options, the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, min-similarity, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status and rebuild in the React administration (tl-search-view).
 ---
 
 # The search index
@@ -182,6 +182,7 @@ adds its own.
 ```xml
 <config service-class="com.top_logic.search.SearchIndexService">
 	<instance class="com.top_logic.search.SearchIndexService"
+		download-model="%SEARCH_MODEL_DOWNLOAD%"
 		embedder="%SEARCH_EMBEDDER%"
 	>
 		<embedders>
@@ -205,6 +206,7 @@ adds its own.
 | `location` | Directory of the index, default `%VAR_PATH%/tl-search`. Holds the text of every indexed object: protect it like the database files. |
 | `embedders` | The embedders the index can use, each `<embedder>` with a `name`. An entry an application gives with the name of a shipped one is merged into it (`<embedder name="remote" timeout-seconds="120"/>`), an entry of another name is added. Only the selected entry is created. |
 | `embedder` | The name of the entry of `embedders` that turns texts into vectors. Empty: the index searches words only. A name that is not in `embedders` is an error in the log and in the status (`embedderProblem` of `searchStatus()`); the index then searches words only, and the application starts. |
+| `download-model` | Whether the service downloads the missing model files of the selected embedder in the background when it starts, see [The model files](#the-model-files). Default `false`. |
 | `chunking` | `max-chars` (default 1200), `overlap-sentences` (1), `page-marker` (a regular expression for a line that starts a page, the page number as group 1), `max-text-chars` (2,000,000 per text). |
 | `min-similarity` | The lowest cosine to the query that finds a chunk by meaning (default 0: off). Without it, a query that nothing means still gets the nearest, unrelated chunks. It depends on the model: measure related and unrelated texts of the application and set it between. |
 | `max-candidates` | How many chunks each side reads in one round of a search (2000). It bounds the work of a round, not the depth of a search. |
@@ -220,6 +222,7 @@ adds its own.
 | `tl_search_embed_dimensions` | `%SEARCH_EMBED_DIMENSIONS%` | `768` | Number of dimensions of the vectors of `remote`. |
 | `tl_search_embed_api_key` | - | none | The plain API key of `remote`, a named secret; without it the requests carry no key. |
 | `tl_search_model_dir` | `%SEARCH_MODEL_DIR%` | `%VAR_PATH%/models/snowflake-arctic-embed-m-v2.0` | Directory of the model files of `onnx` (module `tl-ai-index-onnx`). |
+| `tl_search_model_download` | `%SEARCH_MODEL_DOWNLOAD%` | `false` | `true` downloads the missing model files of the selected embedder when the service starts, see [The model files](#the-model-files). |
 
 `tl-ai-index-onnx` defines `%SEARCH_EMBEDDER%` again with the default `onnx`: an application that contains
 it runs the in-process model, unless `tl_search_embedder` names another embedder or is set empty. An
@@ -255,7 +258,18 @@ The entry `onnx` that `tl-ai-index-onnx` ships:
 	name="onnx"
 	pooling="CLS"
 	query-prefix="query: "
-/>
+>
+	<files>
+		<file name="model_int8.onnx"
+			sha256="03d923bb1850ebdccb068e2f3abd8aa43fe81c50d07d037ef103fe3d0fb78e3b"
+			url="https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0/resolve/main/onnx/model_int8.onnx"
+		/>
+		<file name="tokenizer.json"
+			sha256="f1cc44ad7faaeec47241864835473fd5403f2da94673f3f764a77ebcb0a803ec"
+			url="https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0/resolve/main/tokenizer.json"
+		/>
+	</files>
+</embedder>
 ```
 
 For `multilingual-e5-small`: `pooling="MEAN"`, `dimensions="384"`, `query-prefix="query: "`,
@@ -264,21 +278,44 @@ For `multilingual-e5-small`: `pooling="MEAN"`, `dimensions="384"`, `query-prefix
 The module brings ONNX Runtime (MIT) and the DJL tokenizers (Apache-2.0), about 73 MB of native
 libraries.
 
-The model files are not in any jar. Fetch them from the official repositories into the model directory
-and compare the checksums:
+#### The model files
+
+The model files are not in any jar. `<files>` (interface `ModelFiles`, which the configuration of an
+in-process embedder extends) names each file of the model directory with its download address and its
+SHA-256 checksum. The application downloads them only when it is told to - never on its own, so a test
+or demo run does not fetch hundreds of megabytes:
+
+- **Administration.** The command *Download embedding model* on the page of the search index in the
+  administration downloads the missing files as a background job and restarts the service, which then
+  creates the embedder.
+- **At the start.** With `tl_search_model_download=true`, the service downloads the missing files in
+  the background when it starts, without delaying the start, and restarts itself afterwards; meanwhile
+  the index searches words only. The log names start, success and failure. For unattended
+  installations, e.g. a container whose model directory is a volume.
+
+A file is streamed into a temporary file in the model directory and moved into place only when its
+checksum matches; a failed or cancelled download leaves no partial file and an installed file as it
+was. Redirects are followed (Hugging Face answers with one to its CDN), and the proxy of the JVM
+(`-Dhttps.proxyHost`, `-Dhttps.proxyPort`) is used. The checksum of an installed file is computed once
+and stored next to it as `.<name>.sha256` with the file's size and modification time; a file replaced
+by hand is checked anew. An application points a file to a mirror by naming it in its own entry:
+`<embedder name="onnx"><files><file name="model_int8.onnx" url="https://mirror.example/model_int8.onnx"/></files></embedder>`.
+
+**Cluster.** Each node reads the files from its own model directory (`tl_search_model_dir`). Nodes that
+share the directory download once; a node that does not share it downloads its own copy.
+
+**Without internet access** (air-gapped servers), put the files into the model directory by hand and
+compare the checksums:
+
+| Model | File | Source | SHA-256 (2026-10-14) |
+|---|---|---|---|
+| snowflake-arctic-embed-m-v2.0 | `model_int8.onnx` | `https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0/resolve/main/onnx/model_int8.onnx` | `03d923bb1850ebdccb068e2f3abd8aa43fe81c50d07d037ef103fe3d0fb78e3b` |
+| snowflake-arctic-embed-m-v2.0 | `tokenizer.json` | `https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0/resolve/main/tokenizer.json` | `f1cc44ad7faaeec47241864835473fd5403f2da94673f3f764a77ebcb0a803ec` |
+| multilingual-e5-small | `model_int8.onnx` | `https://huggingface.co/intfloat/multilingual-e5-small/resolve/main/onnx/model_qint8_avx512_vnni.onnx` | `dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88` |
+| multilingual-e5-small | `tokenizer.json` | `https://huggingface.co/intfloat/multilingual-e5-small/resolve/main/tokenizer.json` | `0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39` |
 
 ```bash
-d=$VAR_PATH/models/snowflake-arctic-embed-m-v2.0; mkdir -p $d && cd $d
-curl -L -o model_int8.onnx https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0/resolve/main/onnx/model_int8.onnx
-curl -L -o tokenizer.json  https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0/resolve/main/tokenizer.json
-# sha256 (2026-10-14): model_int8.onnx 03d923bb1850ebdccb068e2f3abd8aa43fe81c50d07d037ef103fe3d0fb78e3b
-#                      tokenizer.json  f1cc44ad7faaeec47241864835473fd5403f2da94673f3f764a77ebcb0a803ec
-
-d=$VAR_PATH/models/multilingual-e5-small; mkdir -p $d && cd $d
-curl -L -o model_int8.onnx https://huggingface.co/intfloat/multilingual-e5-small/resolve/main/onnx/model_qint8_avx512_vnni.onnx
-curl -L -o tokenizer.json  https://huggingface.co/intfloat/multilingual-e5-small/resolve/main/tokenizer.json
-# sha256 (2026-10-14): model_int8.onnx dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88
-#                      tokenizer.json  0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39
+sha256sum $VAR_PATH/models/snowflake-arctic-embed-m-v2.0/*
 ```
 
 Licences: arctic-embed-m-v2.0 Apache-2.0, multilingual-e5-small MIT.

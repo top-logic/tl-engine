@@ -11,6 +11,14 @@ Depend on `tl-ai-index` (it brings `tl-search`), choose the embedder of `SearchI
 environment variable `tl_search_embedder` as the article describes (with `tl-ai-index-onnx` the in-process
 embedder `onnx` is the default), and give an agent the tools `index.search` and `index.similar`.
 
+The model files of the in-process embedder are in no jar. The application downloads them when it is
+told to, never on its own: with the command *Download embedding model* on the page of the search index
+in the administration, or, for unattended installations, at the start of the service with
+`tl_search_model_download=true`. Each node of a cluster downloads into its own model directory
+(`tl_search_model_dir`) unless the nodes share it. For a server without internet access, the section
+"The model files" of the article `search/index` lists the files, their sources and checksums to install
+by hand.
+
 ## The tools
 
 `index.search(query, types?, filters?, mode?, limit?)` and `index.similar(id, ...)`:

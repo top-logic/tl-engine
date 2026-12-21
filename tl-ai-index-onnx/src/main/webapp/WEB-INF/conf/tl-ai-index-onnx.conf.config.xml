@@ -7,7 +7,9 @@
 				onnx: the model snowflake-arctic-embed-m-v2.0 in this JVM, from model_int8.onnx and
 				tokenizer.json in tl_search_model_dir. This module makes it the default embedder of the
 				search index (variable tl_search_embedder). Without the model files the index searches
-				words only and the application starts all the same.
+				words only and the application starts all the same. <files> names where the files are
+				downloaded from, by the administration or, with tl_search_model_download=true, at the
+				start of the search index.
 			-->
 			<instance class="com.top_logic.search.SearchIndexService">
 				<embedders>
@@ -18,7 +20,18 @@
 						name="onnx"
 						pooling="CLS"
 						query-prefix="query: "
-					/>
+					>
+						<files>
+							<file name="model_int8.onnx"
+								sha256="03d923bb1850ebdccb068e2f3abd8aa43fe81c50d07d037ef103fe3d0fb78e3b"
+								url="https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0/resolve/main/onnx/model_int8.onnx"
+							/>
+							<file name="tokenizer.json"
+								sha256="f1cc44ad7faaeec47241864835473fd5403f2da94673f3f764a77ebcb0a803ec"
+								url="https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0/resolve/main/tokenizer.json"
+							/>
+						</files>
+					</embedder>
 				</embedders>
 			</instance>
 		</config>

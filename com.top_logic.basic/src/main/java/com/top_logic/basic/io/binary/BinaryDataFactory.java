@@ -364,6 +364,28 @@ public class BinaryDataFactory {
 	}
 
 	/**
+	 * Creates a file-based {@link BinaryData} from a stream contents with a content type guessed
+	 * from the given name.
+	 *
+	 * <p>
+	 * The content type is the one {@link MimeTypesModule} assigns to the given name when the result
+	 * is created. If {@link MimeTypesModule} is not active, the result has the content type
+	 * {@link BinaryData#CONTENT_TYPE_OCTET_STREAM}.
+	 * </p>
+	 *
+	 * @param content
+	 *        The content of the result.
+	 * @param name
+	 *        The name of the result, e.g. a file name with an extension.
+	 *
+	 * @see #createBinaryDataWithName(byte[], String)
+	 */
+	public static BinaryData createFileBasedBinaryDataWithName(InputStream content, String name)
+			throws IOException {
+		return createFileBasedBinaryData(content, guessContentType(name), name);
+	}
+
+	/**
 	 * Creates a file-based {@link BinaryData} from a stream contents with no name.
 	 */
 	public static BinaryData createFileBasedBinaryData(String contentType, InputStream content, long size)

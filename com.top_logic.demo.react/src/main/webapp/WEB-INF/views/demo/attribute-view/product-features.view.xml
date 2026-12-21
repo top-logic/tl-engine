@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The view of the features of a product, named by the <attribute-view> annotation of the composition
+	demo.react:Product#features. Instead of a table of the parts, it shows one multi-selection per
+	category the product offers: the element <demo-selection-per-category> of the demo module, built on
+	the public base class AbstractCompositionControl, without any change to the engine. Each part of
+	the composition holds the options chosen in one category; choosing the first option of a category
+	creates its part, taking back the last one removes it. The parts are saved and cancelled with the
+	form embedding the view.
+-->
+<view>
+	<demo-selection-per-category key="category"
+		attribute="features"
+		keys="product -> $product.get(`demo.react:Product#categories`)"
+		options="product -> category -> all($category)"
+		values="selection"
+	/>
+</view>

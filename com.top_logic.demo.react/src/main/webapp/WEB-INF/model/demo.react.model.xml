@@ -935,6 +935,91 @@
 					/>
 				</attributes>
 			</class>
+			<!--
+				Categories of the demo of an own presentation of a composition: each enumeration is a
+				category a product may offer, its classifiers are the options of that category.
+			-->
+			<enum name="ProductColor">
+				<classifier name="red"/>
+				<classifier name="blue"/>
+				<classifier name="green"/>
+				<classifier name="black"/>
+			</enum>
+			<enum name="ProductSteering">
+				<classifier name="left"/>
+				<classifier name="right"/>
+			</enum>
+			<enum name="ProductDrive">
+				<classifier name="petrol"/>
+				<classifier name="diesel"/>
+				<classifier name="electric"/>
+				<classifier name="hybrid"/>
+			</enum>
+			<!--
+				Product of the demo of an own presentation of a composition. Its features are parts, one
+				per category, holding the options chosen in that category. The view their <attribute-view>
+				annotation names shows them as one multi-selection per offered category instead of a table
+				of the parts. A category without a part offers all of its options.
+			-->
+			<class name="Product">
+				<annotations>
+					<instance-presentation icon="css:bi bi-box-seam"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<reference name="categories"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="tl.model:TLEnumeration"
+					>
+						<annotations>
+							<options>
+								<options-by-expression function="product -> list(`demo.react:ProductColor`, `demo.react:ProductSteering`, `demo.react:ProductDrive`)"/>
+							</options>
+						</annotations>
+					</reference>
+					<reference name="features"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						type="ProductFeature"
+					>
+						<annotations>
+							<attribute-view view="demo/attribute-view/product-features.view.xml"/>
+						</annotations>
+					</reference>
+				</attributes>
+			</class>
+			<class name="ProductFeature">
+				<annotations>
+					<label>
+						<label-provider
+							get-label="feature -> $feature.get(`demo.react:ProductFeature#category`).label()"
+							without-security="true"
+						/>
+					</label>
+				</annotations>
+				<attributes>
+					<reference name="category"
+						kind="forwards"
+						mandatory="true"
+						type="tl.model:TLEnumeration"
+					/>
+					<reference name="selection"
+						kind="forwards"
+						multiple="true"
+						type="tl.model:TLClassifier"
+					>
+						<annotations>
+							<reference-display value="radio"/>
+						</annotations>
+					</reference>
+				</attributes>
+			</class>
 		</module>
 	</modules>
 </model>

@@ -1198,10 +1198,11 @@ const KeyboardScopeProvider: React.FC<{ active?: () => boolean; modal?: boolean;
  * encloses (a page toolbar's button, a form on a page).
  *
  * <p>The handler runs when the gesture is pressed and this scope is the innermost
- * active scope binding it. Returning {@code false} from the handler declines, letting
- * the dispatcher continue to outer scopes (e.g. a disabled button declining Enter).
- * When several bindings in one scope share a gesture, the most recently mounted wins
- * (so a dialog's explicit Cancel action overrides the window's built-in Escape).</p>
+ * active scope binding it. When several bindings in one scope share a gesture, the most
+ * recently mounted is asked first (so a dialog's explicit Cancel action overrides the
+ * window's built-in Escape). Returning {@code false} from the handler declines, letting
+ * the dispatcher ask the binding mounted before it in the same scope, and after all of
+ * them the outer scopes (e.g. a disabled button declining Enter).</p>
  *
  * @param gesture
  *        A gesture spec ("ENTER", "ESCAPE", "Ctrl+S", "Shift+ArrowDown") or array

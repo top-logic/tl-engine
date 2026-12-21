@@ -261,7 +261,11 @@ A command whose effect can be in force - a button that opens and closes a panel,
 
 ## Keys: `key` and the overview of the keyboard shortcuts
 
-A command runs on a key with `key` (`ViewCommand.Config#getKey`): a key, optionally after modifiers joined by `+`, e.g. `F2`, `Ctrl+S`, `Shift+ArrowDown`, `Ctrl+Enter`, `Delete`. The modifiers are `Ctrl`, `Alt`, `Shift` and `Meta`; a key is a character or a key name of the browser (`Enter`, `Escape`, `Space`, `ArrowUp`, `Home`, `PageDown`, `F1` to `F12`, ...), in any case. The key holds where the button of the command stands: on the page, in its dialog or window while it is open, in a table while the table has the focus. While the command is disabled or hidden, the key does nothing and is left to the area around it. Without `key`, a dialog gives its single or primary button `Enter` and its cancel action `Escape`.
+A command runs on a key with `key` (`ViewCommand.Config#getKey`): a key, optionally after modifiers joined by `+`, e.g. `F2`, `Ctrl+S`, `Shift+ArrowDown`, `Ctrl+Enter`, `Delete`. The modifiers are `Ctrl`, `Alt`, `Shift` and `Meta`; a key is a character or a key name of the browser (`Enter`, `Escape`, `Space`, `ArrowUp`, `Home`, `PageDown`, `F1` to `F12`, ...), in any case. The key holds where the button of the command stands: on the page, in its dialog or window while it is open, in a table while the table has the focus. It holds while its button is drawn and enabled: the buttons in the body and the button bar of a minimized panel are not drawn and hold no key, while the commands of the toolbar in its head stay visible and usable, and so do their keys. Without `key`, a dialog gives its single or primary button `Enter` and its cancel action `Escape`.
+
+**Two commands with the same key.** The keys are asked from the innermost area outward - an open dialog, a table with the focus, the page - and the first area binding the key runs it; an open dialog or window keeps every key from the page behind it. Within one area, the command whose button was drawn last runs. While it is disabled or hidden, it passes the key on to the command with the same key drawn before it in the same area, and only when none of them runs, to the area around it. The overview of the keyboard shortcuts lists the command that would run.
+
+**Keys the browser keeps.** The browser and the operating system handle some keys before the page sees them, so a command cannot use them: `Ctrl+W`, `Ctrl+T` and `Ctrl+N` (closing a tab, opening a tab or a window; on a Mac ⌘W, ⌘T, ⌘N), ⌘Q on a Mac, and depending on the browser `F11` (full screen) and `F12` (developer tools). `F5` and `Ctrl+R` reach the page, but a command on them takes the reload away from the user. A key that a focused control answers itself - the arrow keys and Enter in an open menu or dropdown list, the keys of an input method while it composes a word - runs no command either.
 
 ```xml
 <generic-command key="Ctrl+S" image="css:bi bi-floppy" display="icon-only">
@@ -278,7 +282,14 @@ A command runs on a key with `key` (`ViewCommand.Config#getKey`): a key, optiona
 
 **Shift is no part of a punctuation key.** For a character that is neither a letter nor a digit, the character already says whether Shift was held: `?` and `Shift+?` are the same key, and on most keyboards `?` takes Shift. A key is written as the character it types, `?`, `/`, `+`. With a letter or a digit, Shift counts: `Shift+A` and `A` are two keys.
 
-**A character typed into a field is the field's.** A key without `Ctrl`, `Meta` or `Alt` that types a character - a letter, a digit, a punctuation character - runs no command while the focus is in a text field, a multi-line text, a rich-text editor (an element editable in place) or a native select: it types the character there, or picks the option starting with it. Function keys, `Enter`, `Escape` and keys with `Ctrl`, `Meta` or `Alt` run their commands from there as well, e.g. `F2` or `Ctrl+S` while the user writes in a field. A command that should work from a field therefore uses such a key; a single letter works only outside a field.
+**The keys of a field stay with the field.** While the focus is in a text field (also a field for a number, a date or a time), a multi-line text or a rich-text editor (an element editable in place), these keys run no command:
+
+- a key typing a character without `Ctrl`, `Meta` or `Alt` - a letter, a digit, a punctuation character -, which is typed; in a native select it picks the option starting with it;
+- the arrow keys, `Home`, `End`, `PageUp` and `PageDown`, `Delete`, `Backspace` and `Space`, also with a modifier (`Shift+ArrowDown` extends the selection of the text, `Ctrl+Backspace` deletes a word);
+- `Ctrl+A` (⌘A on a Mac), which selects the text of the field;
+- in a multi-line text or a rich-text editor, `Enter` without `Ctrl` or `Meta`, which starts a new line; `Ctrl+Enter` runs its command from there.
+
+On a focused button, `Enter` presses that button. Function keys, `Enter` in a single-line field, `Escape` and the other keys with `Ctrl`, `Meta` or `Alt` run their commands from a field, e.g. `F2` or `Ctrl+S` while the user writes. A command that should work from a field therefore uses such a key; a single letter works only outside a field.
 
 ### The overview of the keyboard shortcuts
 

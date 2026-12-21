@@ -627,11 +627,24 @@ describe('the global scope and the overview of the keys in force', () => {
     ]);
   });
 
-  it('lists only the bound last of the bindings of a key in a scope', () => {
+  it('lists the binding of a key that would run: the one bound last, else the one bound before', () => {
     bind(pageScope(), 'F2', () => true, () => 'Edit');
-    bind(pageScope(), 'F2', () => true, () => 'Rename');
+    let renameEnabled = true;
+    bind(pageScope(), 'F2', () => renameEnabled, () => (renameEnabled ? 'Rename' : null));
 
     expect(overview()).toEqual([['page', ['F2=Rename']]]);
+
+    renameEnabled = false;
+    expect(overview()).toEqual([['page', ['F2=Edit']]]);
+  });
+
+  it('lists the key in the scope outward when no binding of the scope would run', () => {
+    bind(pageScope(), 'F2', () => true, () => 'Edit');
+    const table = scope();
+    bind(table, 'F2', () => false, () => null);
+    bind(table, 'F2', () => false, () => null);
+
+    expect(overview()).toEqual([['page', ['F2=Edit']]]);
   });
 
   it('ends at a modal scope, followed by the global group, and skips inactive scopes', () => {
@@ -647,5 +660,84 @@ describe('the global scope and the overview of the keys in force', () => {
       ['scope' + dialog.id, ['Enter=Done', 'Escape=Close']],
       ['global', ['?=Overview']],
     ]);
+  });
+});
+
+describe('two bindings of one key in one scope', () => {
+  let cleanups: Array<() => void>;
+
+  beforeEach(() => {
+    initKeyboardDispatcher();
+    document.body.innerHTML = '';
+    cleanups = [];
+  });
+
+  afterEach(() => cleanups.forEach(c => c()));
+
+  /** Binds a gesture for the test. */
+  function bind(target: KeyboardScope, gesture: string, handler: GestureHandler): void {
+    cleanups.push(addBinding(target, gesture, handler));
+  }
+
+  /** A registered scope for the test. */
+  function scope(modal = false): KeyboardScope {
+    const result = createScope(() => true, modal);
+    cleanups.push(registerScope(result));
+    return result;
+  }
+
+  it('runs the one bound last', () => {
+    const inner = scope();
+    const first = vi.fn<GestureHandler>(() => true);
+    const last = vi.fn<GestureHandler>(() => true);
+    bind(inner, 'F2', first);
+    bind(inner, 'F2', last);
+
+    press('F2');
+
+    expect(last).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+  });
+
+  it('runs the one bound first when the last declines', () => {
+    const inner = scope();
+    const first = vi.fn<GestureHandler>(() => true);
+    const outer = vi.fn<GestureHandler>(() => true);
+    bind(pageScope(), 'F2', outer);
+    bind(inner, 'F2', first);
+    bind(inner, 'F2', () => false);
+
+    const event = press('F2');
+
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('runs the binding of the scope outward when both decline', () => {
+    const inner = scope();
+    const outer = vi.fn<GestureHandler>(() => true);
+    bind(pageScope(), 'F2', outer);
+    bind(inner, 'F2', () => false);
+    bind(inner, 'F2', () => false);
+
+    press('F2');
+
+    expect(outer).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs the global binding when both decline in a modal scope, never the page behind it', () => {
+    const dialog = scope(true);
+    const page = vi.fn<GestureHandler>(() => true);
+    const global = vi.fn<GestureHandler>(() => true);
+    bind(pageScope(), '?', page);
+    bind(globalScope(), '?', global);
+    bind(dialog, '?', () => false);
+    bind(dialog, '?', () => false);
+
+    press('?');
+
+    expect(page).not.toHaveBeenCalled();
+    expect(global).toHaveBeenCalledTimes(1);
   });
 });

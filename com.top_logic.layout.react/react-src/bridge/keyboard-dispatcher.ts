@@ -112,10 +112,37 @@ export function globalScope(): KeyboardScope {
   return _globalScope;
 }
 
-/** Runs the binding of the given gesture in the given scope; whether it took the key. */
+/**
+ * Runs the bindings of the given gesture in the given scope, the one bound last first, until one
+ * takes the key; whether one took it. A binding declining the key (a disabled button) passes it on
+ * to the binding bound before it.
+ */
 function runBinding(scope: KeyboardScope, gesture: string): boolean {
   const bindings = scope.bindings.get(gesture);
-  return bindings !== undefined && bindings.length > 0 && bindings[bindings.length - 1].handler() !== false;
+  if (bindings === undefined) {
+    return false;
+  }
+  // A copy: a handler may add or remove bindings.
+  for (const binding of bindings.slice().reverse()) {
+    if (binding.handler() !== false) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The name of what the given bindings of one gesture do in the overview: the name of the binding that
+ * would run, asked from the one bound last; `undefined` when none is listed.
+ */
+function describeBindings(bindings: readonly KeyBinding[]): string | undefined {
+  for (let i = bindings.length - 1; i >= 0; i--) {
+    const label = bindings[i].describe?.();
+    if (label) {
+      return label;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -528,11 +555,11 @@ export interface ShortcutGroup {
  * <p>The groups follow the active scopes from the innermost outward, as the dispatcher asks them
  * (see {@link dispatchKeydown}), and end with the first modal scope, which keeps every key from the
  * scopes behind it; the keys of the {@link globalScope global scope} follow as the last group. Of the
- * bindings of a gesture within a scope, the one bound last is in force. A
- * key is listed once, by the binding that would run: a binding answering no name
- * ({@link BindingDescription}) declines its key, which then belongs to the next scope outward; a
- * binding without description is not listed and leaves its key to the scopes outward as well. A
- * scope without listed keys is left out. The keys of a scope with the same description form one
+ * bindings of a gesture within a scope, the one bound last is asked first. A key is listed once, by
+ * the binding that would run: a binding answering no name ({@link BindingDescription}) declines its
+ * key, which then belongs to the binding bound before it in the same scope, and after the last of
+ * them to the next scope outward; a binding without description is not listed and passes its key on
+ * the same way. A scope without listed keys is left out. The keys of a scope with the same description form one
  * command, e.g. Shift with each arrow key extending the selection.</p>
  */
 export function activeShortcuts(): ShortcutGroup[] {
@@ -557,10 +584,10 @@ function collectShortcuts(scope: KeyboardScope, taken: Set<string>, groups: Shor
   // The keys of each description, in the order of the descriptions' first keys.
   const byLabel = new Map<string, string[]>();
   for (const [gesture, bindings] of scope.bindings) {
-    if (taken.has(gesture) || bindings.length === 0) {
+    if (taken.has(gesture)) {
       continue;
     }
-    const label = bindings[bindings.length - 1].describe?.();
+    const label = describeBindings(bindings);
     if (label) {
       taken.add(gesture);
       const gestures = byLabel.get(label);

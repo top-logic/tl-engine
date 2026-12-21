@@ -35,7 +35,7 @@ How the AI modules' own tests are organized and run is in [testing the AI module
         name="scripted"
       />
     </providers>
-    <model-catalog fetch-remote-catalog="false">
+    <model-catalog>
       <model-overrides>
         <model name="scripted-model"
           context-window="200000"

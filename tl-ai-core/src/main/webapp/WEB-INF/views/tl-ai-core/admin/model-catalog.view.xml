@@ -6,15 +6,30 @@
 	each entry comes from - the bundled catalog, the updated catalog or a model override of the service
 	configuration. A model without an origin is one the catalog does not describe; the service works
 	without limits and prices for it.
-	- The line above the table tells which catalog applies (aiModelCatalogStatus()).
+	- The line above the table tells which catalog applies (aiModelCatalogStatus()): the catalog an
+	administrator updated, with the time of the download and its address, or the catalog bundled with
+	the release, with the address an update downloads from.
 	- The table lists one row per provider and configured model (aiModelCatalog()), grouped by provider.
-	- Reload writes the current time to the reload channel, which the status and the rows read as
-	input, so both are computed again.
+	- Both read the reload channel as input. Every command writes the current time to it after its
+	work, so status and rows are computed again.
+	- "Update catalog" downloads the catalog from the configured address, stores it in the database
+	and applies it (aiModelCatalogUpdate()). The download may take up to a minute, so it runs as a
+	background job on the job channel, which the job-status below the status line displays; it shows
+	the message of a failure as well. Both catalog commands take job as input and are disabled while
+	the job runs.
+	- "Use bundled catalog" asks for confirmation, removes the stored catalog and applies the bundled
+	one again (aiModelCatalogReset()). It also clears the job channel, so the display of a finished
+	update no longer stands below a status line that contradicts it. It is disabled while the bundled
+	catalog applies (the status has no updatedAt).
+	- "Reload" only reads status and rows again: the view shows the catalog the service of this node
+	applies, which changes without a command of this view when the service is restarted: after its
+	configuration was changed, or to apply a catalog another cluster node stored.
 	The model overrides themselves are edited in the configuration of the LLM provider service.
 -->
 <view help="admin/ai-models">
 	<channels>
 		<channel name="reload"/>
+		<channel name="job"/>
 		<derived-channel name="status"
 			expr="aiModelCatalogStatus()"
 			inputs="reload"
@@ -24,8 +39,10 @@
 		>
 			<expr><![CDATA[switch {
 	$status == null: #('The LLM provider service is not running.'@en, 'Der LLM-Anbieterdienst läuft nicht.'@de);
-	default: #('Model catalog: {0} ({1}). Model metadata in use since {2}.'@en, 'Modellkatalog: {0} ({1}). Modell-Metadaten in Gebrauch seit {2}.'@de)
-		.fill(label($status['source']), if($status['url'] == null, '-', $status['url']), configuredFormat('medium-date-time').format($status['installedAt']));
+	$status['updatedAt'] != null: #('The model catalog was updated on {0} from {1}.'@en, 'Der Modellkatalog wurde am {0} von {1} aktualisiert.'@de)
+		.fill(configuredFormat('medium-date-time').format($status['updatedAt']), $status['url']);
+	default: #('The bundled model catalog applies. It can be updated from {0}.'@en, 'Es gilt der mit dem Release ausgelieferte Modellkatalog. Er kann von {0} aktualisiert werden.'@de)
+		.fill(if($status['url'] == null, '-', $status['url']));
 }]]></expr>
 		</derived-channel>
 	</channels>
@@ -36,6 +53,65 @@
 		</title>
 		<commands>
 			<generic-command
+				image="css:bi bi-cloud-download"
+				inputs="job as jobState, status"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Update catalog</en>
+					<de>Katalog aktualisieren</de>
+				</label>
+				<tooltip>
+					<en>Downloads the current model catalog from the configured address and stores it in the installation. From then on it applies instead of the bundled catalog, also after a restart.</en>
+					<de>Lädt den aktuellen Modellkatalog von der konfigurierten Adresse herunter und speichert ihn in der Installation. Ab dann gilt er anstelle des mit dem Release ausgelieferten Katalogs, auch nach einem Neustart.</de>
+				</tooltip>
+				<executability>
+					<disabled-if expr="switch { jobIsRunning($jobState): #('The model catalog is being updated.'@en, 'Der Modellkatalog wird gerade aktualisiert.'@de); $status == null: #('The LLM provider service is not running.'@en, 'Der LLM-Anbieterdienst läuft nicht.'@de); default: null; }"/>
+				</executability>
+				<start-job job="job">
+					<function><![CDATA[{
+	$job.jobIndeterminate();
+	$job.jobMessage(#('Downloading the model catalog.'@en, 'Der Modellkatalog wird heruntergeladen.'@de));
+	aiModelCatalogUpdate();
+	#('The model catalog has been updated.'@en, 'Der Modellkatalog wurde aktualisiert.'@de);
+}]]></function>
+					<with-result>
+						<execute-script function="now()">
+							<with-result>
+								<write-channel name="reload"/>
+							</with-result>
+						</execute-script>
+					</with-result>
+				</start-job>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-box-seam"
+				inputs="job as jobState, status"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Use bundled catalog</en>
+					<de>Ausgelieferten Katalog verwenden</de>
+				</label>
+				<tooltip>
+					<en>Removes the updated model catalog from the installation, so that the bundled catalog applies again.</en>
+					<de>Entfernt den aktualisierten Modellkatalog aus der Installation, sodass wieder der mit dem Release ausgelieferte Katalog gilt.</de>
+				</tooltip>
+				<executability>
+					<disabled-if expr="switch { jobIsRunning($jobState): #('The model catalog is being updated.'@en, 'Der Modellkatalog wird gerade aktualisiert.'@de); $status == null: #('The LLM provider service is not running.'@en, 'Der LLM-Anbieterdienst läuft nicht.'@de); $status['updatedAt'] == null: #('The bundled catalog already applies.'@en, 'Es gilt bereits der mit dem Release ausgelieferte Katalog.'@de); default: null; }"/>
+				</executability>
+				<confirm expr="#('Remove the updated model catalog? The bundled catalog applies again, also to the limits and prices of the models.'@en, 'Den aktualisierten Modellkatalog entfernen? Es gilt wieder der mit dem Release ausgelieferte Katalog, auch für die Grenzen und Preise der Modelle.'@de)"/>
+				<execute-script function="aiModelCatalogReset()"/>
+				<write-channel name="job"
+					clear="true"
+				/>
+				<execute-script function="now()">
+					<with-result>
+						<write-channel name="reload"/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+			<generic-command
 				image="css:bi bi-arrow-clockwise"
 				placement="TOOLBAR"
 			>
@@ -44,8 +120,8 @@
 					<de>Neu laden</de>
 				</label>
 				<tooltip>
-					<en>Reads the state of the model catalog and the configured models again.</en>
-					<de>Liest den Zustand des Modellkatalogs und die konfigurierten Modelle neu ein.</de>
+					<en>Reads the applied model catalog and the configured models again, e.g. after the LLM provider service was restarted with a changed configuration.</en>
+					<de>Liest den geltenden Modellkatalog und die konfigurierten Modelle neu ein, z. B. nachdem der LLM-Anbieterdienst mit geänderter Konfiguration neu gestartet wurde.</de>
 				</tooltip>
 				<execute-script function="now()">
 					<with-result>
@@ -57,6 +133,7 @@
 		<inset>
 			<stack>
 				<text input="statusText"/>
+				<job-status input="job"/>
 			</stack>
 		</inset>
 		<table

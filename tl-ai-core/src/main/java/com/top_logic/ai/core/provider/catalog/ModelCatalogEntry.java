@@ -109,7 +109,7 @@ public class ModelCatalogEntry {
 
 	/**
 	 * Editable model metadata for manually configured models (e.g. local or <code>OpenAI</code>-compatible
-	 * endpoints) that are not in the remote catalog.
+	 * endpoints) that are not in the model catalog.
 	 *
 	 * <p>
 	 * An override takes precedence over the catalog entry of the same model.

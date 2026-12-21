@@ -67,7 +67,6 @@ public class TestAIScriptChatOutputLimit extends BasicTestCase {
 		super.setUp();
 		LLMProviderService.ModelCatalogConfig catalog =
 			TypedConfiguration.newConfigItem(LLMProviderService.ModelCatalogConfig.class);
-		set(catalog, LLMProviderService.ModelCatalogConfig.FETCH_REMOTE_CATALOG, Boolean.FALSE);
 		ModelCatalogEntry.OverrideConfig override =
 			TypedConfiguration.newConfigItem(ModelCatalogEntry.OverrideConfig.class);
 		set(override, ModelCatalogEntry.OverrideConfig.NAME_ATTRIBUTE, KNOWN_MODEL);

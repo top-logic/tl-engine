@@ -91,7 +91,6 @@ public class TestOutputLimitOfRequests extends TestCase {
 		config.getProviders().put(provider.getName(), provider);
 
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		set(catalog, ModelCatalogConfig.FETCH_REMOTE_CATALOG, Boolean.FALSE);
 		catalog.getModelOverrides().put(WITH_MAX_OUTPUT,
 			override(WITH_MAX_OUTPUT, Integer.valueOf(OVERRIDE_MAX_OUTPUT)));
 		catalog.getModelOverrides().put(WITHOUT_MAX_OUTPUT, override(WITHOUT_MAX_OUTPUT, null));

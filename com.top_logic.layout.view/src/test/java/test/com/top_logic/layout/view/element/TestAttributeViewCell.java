@@ -720,6 +720,34 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * The view of a cell of a copied row edits the copy as it is typed, and its self channel holds
+	 * the new object of the copy, as for an added row: a name typed after copying is seen by the
+	 * form of the view, not by the channel, which holds the object of the row, not its buffer.
+	 */
+	public void testSelfChannelOfCopiedRow() throws Exception {
+		RowSetTableControl table = editTable(SELF_TABLE);
+		TLObject copy = table.copyRow(single(table.session().currentRows()));
+		copy.tUpdateByName(NAME, "typed");
+
+		open(cell(table, copy, TRACKED));
+		assertEquals("The form of the view edits the copy as typed.", "typed",
+			dialogForm().getOverlay().tValueByName(NAME));
+		Object draft = TestAttributeView.embeddedChannel(dialogForm(), SELF).get();
+		assertFalse("Not the buffer of the row.", draft instanceof TLObjectOverlay);
+		assertTrue("The new object is not stored yet.", ((TLObject) draft).tTransient());
+		assertSame(TLFormObjectBase.editedObject(copy), draft);
+		press(dialogActions().get(0));
+
+		TLObject added = table.addRow();
+		added.tUpdateByName(NAME, "typed");
+		open(cell(table, added, TRACKED));
+		assertEquals("typed", dialogForm().getOverlay().tValueByName(NAME));
+		assertNull("The new object of an added row does not see the typed name either.",
+			((TLObject) TestAttributeView.embeddedChannel(dialogForm(), SELF).get()).tValueByName(NAME));
+		press(dialogActions().get(0));
+	}
+
+	/**
 	 * The attribute view among the annotations of a column binds the self channel it names.
 	 */
 	public void testSelfChannelOfColumnAttributeView() throws Exception {

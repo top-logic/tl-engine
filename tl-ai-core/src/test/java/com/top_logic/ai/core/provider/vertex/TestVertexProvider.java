@@ -476,7 +476,7 @@ public class TestVertexProvider extends TestCase {
 			+ " class='" + VertexProviderConfig.class.getName() + "' name='test'"
 			+ " base-url='" + baseUrl + "' project='my-project' location='eu'"
 			+ models + " " + attributes + ">"
-			+ FixedSecretSource.element(VertexProviderConfig.Config.API_KEY, "vertex-key")
+			+ FixedSecretSource.apiKeyAuthentication("vertex-key")
 			+ content + "</provider>";
 		return (LLMProviderConfig.Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 	}

@@ -1,5 +1,5 @@
 ---
-description: Read before configuring how an application authenticates its requests to an external HTTP service (the <credentials> of LLM providers, web search, MCP client, A2A remote agents, embedder, DeepL, OpenAPI client, Gitea tool), or before writing an own HTTP consumer - HeaderCredentials, BasicCredentials, NoCredentials, ClientCredentialsProvider of tl-credential-oauth on the Nimbus SDK (client_secret, private_key_jwt, Kubernetes service account token), ManagedIdentityCredentials of tl-credential-azure on the Azure SDK (App Service, AKS workload identity, instance metadata service), DeviceLoginProvider for developers, BasicCredentials with user name and password in one secret (user:password, BasicCredentials.userPasswordSecret), an access token of a token provider as secret (SecretSource) e.g. as basic authentication password (x-access-token), CredentialProvider.create, RequestAuthentication, 401 handling (invalidate), client TLS as the separate consumer property tls (ClientTLSConfig, HttpClients.newBuilder), the authentication list of a consumer (AuthenticationConfig, <authentication> with api-key, header-credentials, basic-credentials, client-credentials, azure-managed-identity, client-tls entries, ApiKey, CombinedCredentials, Authentications.create).
+description: Read before configuring how an application authenticates its requests to an external HTTP service (the <credentials> of web search, MCP client, A2A remote agents, embedder, DeepL, OpenAPI client, Gitea tool), or before writing an own HTTP consumer - HeaderCredentials, BasicCredentials, NoCredentials, ClientCredentialsProvider of tl-credential-oauth on the Nimbus SDK (client_secret, private_key_jwt, Kubernetes service account token), ManagedIdentityCredentials of tl-credential-azure on the Azure SDK (App Service, AKS workload identity, instance metadata service), DeviceLoginProvider for developers, BasicCredentials with user name and password in one secret (user:password, BasicCredentials.userPasswordSecret), an access token of a token provider as secret (SecretSource) e.g. as basic authentication password (x-access-token), CredentialProvider.create, RequestAuthentication, 401 handling (invalidate), client TLS as the separate consumer property tls (ClientTLSConfig, HttpClients.newBuilder), the authentication list of a consumer such as the LLM providers (AuthenticationConfig, <authentication> with api-key, header-credentials, basic-credentials, client-credentials, azure-managed-identity, client-tls entries, ApiKey, CombinedCredentials, Authentications.create).
 order: 20
 ---
 
@@ -63,25 +63,27 @@ A consumer with neither `credentials` nor an `api-key` uses `NoCredentials`.
 
 ## The api-key shorthand
 
-Consumers whose service expects a static key in a known header accept an `api-key` next to `credentials`: the LLM providers, the search engines, the embedder of `tl-ai-index` and DeepL. The key is sent in the header the service expects (`x-api-key` for Anthropic, `api-key` for Azure OpenAI with `auth-scheme="API_KEY"`, `DeepL-Auth-Key` for DeepL, `Authorization: Bearer` otherwise):
+Consumers whose service expects a static key in a known header accept an `api-key` next to `credentials`: the search engines, the embedder of `tl-ai-index` and DeepL. The key is sent in the header the service expects (`X-Subscription-Token` for Brave, `DeepL-Auth-Key` for DeepL, `Authorization: Bearer` otherwise):
 
 ```xml
-<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig" name="anthropic">
-	<api-key name="tl_anthropic_api_key"/>
-</provider>
+<search-engine class="com.top_logic.ai.core.tools.web.BraveSearchEngine">
+	<api-key name="tl_brave_api_key"/>
+</search-engine>
 ```
 
 is the same as
 
 ```xml
-<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig" name="anthropic">
-	<credentials class="com.top_logic.basic.credential.HeaderCredentials" header="x-api-key">
-		<secret name="tl_anthropic_api_key"/>
+<search-engine class="com.top_logic.ai.core.tools.web.BraveSearchEngine">
+	<credentials class="com.top_logic.basic.credential.HeaderCredentials" header="X-Subscription-Token">
+		<secret name="tl_brave_api_key"/>
 	</credentials>
-</provider>
+</search-engine>
 ```
 
 Configuring both is an error; the consumer does not start.
+
+The LLM providers take the key as `<api-key>` entry of their [authentication list](#the-authentication-list) instead, sent in the header of their API (`x-api-key` for Anthropic, `api-key` for Azure OpenAI with `auth-scheme="API_KEY"`, `Authorization: Bearer` otherwise).
 
 ## OAuth client credentials
 
@@ -242,7 +244,7 @@ A client certificate secures the connection, not a single request, so it is not 
 
 ## The authentication list
 
-A consumer may take its whole authentication as one list `<authentication>` instead of separate `credentials`, `api-key` and `tls` properties. Its configuration inherits the mixin `AuthenticationConfig`. Each entry is one kind of authentication (`Authentication`, the common super type of `CredentialProvider` and `ClientTLS`) with its own options:
+A consumer may take its whole authentication as one list `<authentication>` instead of separate `credentials`, `api-key` and `tls` properties; the LLM providers of `tl-ai-core` do. Its configuration inherits the mixin `AuthenticationConfig`. Each entry is one kind of authentication (`Authentication`, the common super type of `CredentialProvider` and `ClientTLS`) with its own options:
 
 | Entry | Type | What it adds |
 |---|---|---|

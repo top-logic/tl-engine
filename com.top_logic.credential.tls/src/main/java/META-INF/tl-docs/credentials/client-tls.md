@@ -73,9 +73,10 @@ No message contains the content of a secret.
 
 ## Consumers
 
+The LLM providers take the client certificate as `<client-tls>` entry of their `<authentication>`, also for their model discovery; a provider whose TLS material is not available is inactive like one without its credentials.
+
 These HTTP consumers of the engine offer `<tls>` next to their `<credentials>`:
 
-- the LLM providers, including their model discovery; a provider whose TLS material is not available is inactive like one without its credentials,
 - the web search engines (Brave, Tavily),
 - the Gitea tool,
 - the MCP client (HTTP transport),

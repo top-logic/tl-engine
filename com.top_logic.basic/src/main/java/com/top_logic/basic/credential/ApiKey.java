@@ -8,6 +8,7 @@ package com.top_logic.basic.credential;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -70,6 +71,18 @@ public class ApiKey extends AbstractConfiguredInstance<ApiKey.Config> implements
 		 */
 		void setSecret(PolymorphicConfiguration<? extends SecretSource> value);
 
+	}
+
+	/**
+	 * The configuration of an {@link ApiKey} entry with the given key.
+	 *
+	 * @param secret
+	 *        See {@link Config#getSecret()}.
+	 */
+	public static Config config(PolymorphicConfiguration<? extends SecretSource> secret) {
+		Config result = TypedConfiguration.newConfigItem(Config.class);
+		result.setSecret(secret);
+		return result;
 	}
 
 	private final SecretSource _secret;

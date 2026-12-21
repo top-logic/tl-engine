@@ -383,6 +383,27 @@
 								<reference-display value="radio"/>
 							</annotations>
 						</reference>
+						<reference name="sorted"
+							kind="forwards"
+							multiple="true"
+							type="Contact"
+						>
+							<annotations>
+								<reference-display value="table"/>
+								<sort-columns order="city:descending, name:ascending"/>
+							</annotations>
+						</reference>
+						<reference name="ranked"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Contact"
+						>
+							<annotations>
+								<reference-display value="table"/>
+								<sort-columns order="name:ascending"/>
+							</annotations>
+						</reference>
 					</attributes>
 				</class>
 			</types>

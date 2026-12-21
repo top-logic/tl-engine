@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
 import { ButtonDefaults } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowCells } from './tableRowFocus';
 import type { TLCellProps, TLDropZone, TLDropMarker, TLRunningDrag } from 'tl-react-bridge';
@@ -28,7 +28,9 @@ const TableKeyBindings: React.FC<{
   onExpand: (expanded: boolean) => void;
   onGrid: () => boolean;
   inEditor: () => boolean;
-}> = ({ isMulti, cursorIndex, onMove, onToggle, onSelectAll, onActivate, onExpand, onGrid, inEditor }) => {
+  /** Moves the cursor row one step; absent while the rows cannot be put into another order. */
+  onMoveRow?: (direction: string) => void;
+}> = ({ isMulti, cursorIndex, onMove, onToggle, onSelectAll, onActivate, onExpand, onGrid, inEditor, onMoveRow }) => {
   // An editor in a cell - a text input, a dropdown, a checkbox, an editable text - keeps every key
   // it answers itself: the grid declines them, so the arrows move the caret or the option and Space
   // and Enter reach the editor.
@@ -65,6 +67,18 @@ const TableKeyBindings: React.FC<{
   // that control's. Ctrl+A selects all (multi only).
   useKeyboardBinding('Space', () => { if (cursorIndex < 0 || !onGrid()) { return false; } onToggle(); return true; });
   useKeyboardBinding('Ctrl+A', () => { if (!isMulti || inEditor()) { return false; } onSelectAll(); return true; });
+  // Alt+ArrowUp / Alt+ArrowDown move the cursor row before the row above or behind the row below,
+  // as dragging it there does - in a table whose rows are dragged into another order, and on the
+  // grid only, like the arrows of a reorderable list.
+  const moveRow = (direction: string) => {
+    if (!onMoveRow || cursorIndex < 0 || !onGrid()) {
+      return false;
+    }
+    onMoveRow(direction);
+    return true;
+  };
+  useKeyboardBinding('Alt+ArrowUp', () => moveRow(DIR_UP));
+  useKeyboardBinding('Alt+ArrowDown', () => moveRow(DIR_DOWN));
   // Enter opens the cursor row; it declines when there is nothing to open, so the gesture falls
   // through to an enclosing scope (a dialog's default button).
   useKeyboardBinding('Enter', () => !inEditor() && onActivate());
@@ -86,6 +100,7 @@ const I18N_KEYS = {
   'js.table.groupBy': 'Group by this column',
   'js.table.groupByAlso': 'Additionally group by this column',
   'js.table.ungroupColumn': 'Remove grouping by this column',
+  'js.table.unsortColumn': 'Remove sorting by this column',
   'js.table.ungroup': 'Remove grouping',
   'js.table.fitColumn': 'Fit width to content',
   'js.table.grouped': 'The rows are grouped by this column',
@@ -304,6 +319,12 @@ const ARG_ROW_ID = 'rowId';
 /** Command moving the keyboard cursor, resolved on the server relative to the cursor row. */
 const CMD_MOVE_SELECTION = 'moveSelection';
 
+/**
+ * Command moving the cursor row before the row above or behind the row below it
+ * (TableViewControl.CMD_MOVE_ROW), in the direction {@link DIR_UP} or {@link DIR_DOWN}.
+ */
+const CMD_MOVE_ROW = 'moveRow';
+
 /** Direction of a {@link CMD_MOVE_SELECTION} to the previous row. */
 const DIR_UP = 'up';
 
@@ -429,6 +450,12 @@ export function checkboxCommand(selected: boolean, subtree: SubtreeState | undef
   }
   return { command: CMD_SELECT, args: { [ARG_CTRL_KEY]: true, [ARG_SHIFT_KEY]: false } };
 }
+
+/** Command sorting the rows (TableViewControl.CMD_SORT) by a column. */
+const CMD_SORT = 'sort';
+
+/** The mode of {@link CMD_SORT} removing the column from the sort order (SortArguments.MODE_REMOVE). */
+const SORT_MODE_REMOVE = 'remove';
 
 /** Command grouping the rows (TableViewControl.CMD_GROUP) by the columns {@link ARG_COLUMNS} names. */
 const CMD_GROUP = 'group';
@@ -1331,7 +1358,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       newDirection = 'desc';
     }
     const mode = event.shiftKey ? 'add' : 'replace';
-    sendCommand('sort', { column: columnName, direction: newDirection, mode });
+    sendCommand(CMD_SORT, { column: columnName, direction: newDirection, mode });
   }, [sendCommand]);
 
   // -- Row drag-and-drop handlers --
@@ -1552,6 +1579,15 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // -- Keyboard navigation (server-resolved; see moveSelection) --
   const handleMove = React.useCallback((direction: string, extend: boolean, move: boolean) => {
     sendCommand(CMD_MOVE_SELECTION, { direction, extend, move });
+  }, [sendCommand]);
+
+  // The rows can be put into another order by the keyboard where they can be by the mouse: the table drags its rows
+  // and takes their kind back in an ordered drop (before or behind a row).
+  const rowsReorderable = dragEnabled && dragKind !== undefined
+    && (dropAcceptsAny || dropAccepts.includes(dragKind))
+    && (dropModesByKind[dragKind] ?? dropModes).includes(DROP_MODE_ORDERED);
+  const handleMoveRow = React.useCallback((direction: string) => {
+    sendCommand(CMD_MOVE_ROW, { direction });
   }, [sendCommand]);
 
   const handleToggleCursor = React.useCallback(() => {
@@ -1828,6 +1864,14 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       entries.push({
         key: 'fitColumn', label: i18n['js.table.fitColumn'],
         onSelect: () => { fitColumnToContent(column.name); setContextMenu(null); },
+      });
+    }
+    // A click on the heading only switches the direction, so the sort by a column is removed here: the column alone
+    // leaves the sort order; without a column left, the rows stand in the order the table is defined with.
+    if (column?.sortDirection) {
+      entries.push({
+        key: 'unsortColumn', label: i18n['js.table.unsortColumn'],
+        onSelect: () => { sendCommand(CMD_SORT, { column: column.name, mode: SORT_MODE_REMOVE }); setContextMenu(null); },
       });
     }
     // Grouping by a further column adds it as the innermost group level; removing the grouping by a column removes
@@ -2310,6 +2354,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       onExpand={handleExpandCursor}
       onGrid={isGridFocused}
       inEditor={isEditorFocused}
+      onMoveRow={rowsReorderable ? handleMoveRow : undefined}
     />
     <div ref={rootRef} id={controlId}
       className={rootClassName(state, 'tl-table', fillClass)}

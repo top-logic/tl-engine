@@ -79,7 +79,8 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `moveSelection` | Pfeile, Pos1/Ende, Bild auf/ab — mit Richtung, Umschalt (erweitern), Strg (nur Cursor) |
 | `activate` | Doppelklick, Enter |
 | `expand` | Toggle, Pfeil rechts/links an einer Baum- oder Gruppenzeile |
-| `sort` | Sortierknopf; mit Umschalt eine Stufe dazu |
+| `sort` | Sortierknopf; mit Umschalt eine Stufe dazu. Das Kontextmenü einer sortierten Kopfzelle („Sortierung nach dieser Spalte aufheben“) sendet `sort` mit `mode` `remove`: die Spalte verlässt die Sortierung, die übrigen Stufen bleiben; ohne Stufe stehen die Zeilen in der Ordnung, mit der die Tabelle definiert ist. Der Klick auf die Überschrift wechselt weiter nur die Richtung |
+| `moveRow` | Alt + `ArrowUp` / `ArrowDown` im Raster: verschiebt die Cursorzeile vor die Zeile darüber bzw. hinter die Zeile darunter (`direction` `up` / `down`), nur in einer Tabelle, die ihre Zeilen zieht (`dragEnabled`) und ihre eigene Art (`dragKind`) im Modus `ordered` annimmt. Der Server wendet sie wie die Ablage mit der Maus an derselben Stelle an, eine Ablehnung meldet er ebenso |
 | `columnResize` | Griff `tl-table__resize` losgelassen |
 | `columnMove` | Kopfzelle an eine neue Stelle gezogen oder mit Alt + Pfeil verschoben: Position und Fixierung in einem Schritt. Die Hälfte der Überschrift unter dem Zeiger entscheidet die Seite (`useListReorder`, `data-tl-axis="horizontal"`); die Ablage über einer fixierten Spalte fixiert, über einer beweglichen löst; angeheftete Spalten ziehen nicht und nehmen nichts an |
 | `setFrozenColumnCount` | Griff `tl-table__freeze` losgelassen, Kontextmenü „Bis hier fixieren“ / „Alle lösen“ |
@@ -118,6 +119,7 @@ oder Kästchen im Raster gehören sie dem Bedienelement.
 | `Space` | wählt die Cursorzeile bzw. wählt sie ab |
 | Strg + `A` | alle Zeilen (`selectAll`) |
 | `Enter` | öffnet die Cursorzeile (`activate`) |
+| Alt + `ArrowUp` / `ArrowDown` | verschiebt die Cursorzeile um einen Schritt (`moveRow`), wo sich die Zeilen durch Ziehen umordnen lassen; sonst bleiben die Tasten dem umgebenden Bereich |
 | `ArrowRight` / `ArrowLeft` | klappt eine Baum- oder Gruppenzeile auf bzw. zu; an jeder anderen Zeile schiebt der Körper waagerecht |
 
 | Taste | im Kopf |

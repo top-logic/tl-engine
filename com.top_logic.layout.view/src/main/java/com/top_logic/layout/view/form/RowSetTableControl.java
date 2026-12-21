@@ -52,6 +52,13 @@ import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.control.button.CommandTrigger;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.button.SimpleCommandModel;
+import com.top_logic.layout.react.control.dnd.AcceptedKinds;
+import com.top_logic.layout.react.control.dnd.DropEvent;
+import com.top_logic.layout.react.control.dnd.DropLocation;
+import com.top_logic.layout.react.control.dnd.DropMode;
+import com.top_logic.layout.react.control.dnd.DropRequest;
+import com.top_logic.layout.react.control.dnd.DropTarget;
+import com.top_logic.layout.react.control.dnd.DropVerdict;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
@@ -61,6 +68,7 @@ import com.top_logic.layout.react.control.table.CellContentReactAdapter;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.DeliveryScope;
+import com.top_logic.layout.table.SortConfig;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewContext;
@@ -76,6 +84,7 @@ import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.model.TableFilterBinding;
+import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.CellEditing;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
@@ -89,6 +98,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.TLSortColumns;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
@@ -110,6 +120,7 @@ import com.top_logic.table.Sort;
 import com.top_logic.table.NamedFilter;
 import com.top_logic.table.NamedFilterStore;
 import com.top_logic.table.RowSource;
+import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.SubtreeSelection;
 import com.top_logic.table.TableId;
@@ -240,6 +251,12 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	private boolean _rowCount = true;
 
 	private SortSpec _defaultSort = SortSpec.NONE;
+
+	/**
+	 * The beginning of the drag kind of the rows of a table whose rows are put into their order by
+	 * dragging them, followed by the ID of the table: the rows are dropped within the table only.
+	 */
+	private static final String ROW_ORDER_KIND_PREFIX = "row-order:";
 
 	/** The columns displayed only once the user selects them, taken from the resolved columns. */
 	private Set<String> _hiddenByDefault = Set.of();
@@ -1699,7 +1716,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		RowSource<TLObject> source =
 			_arrangement.createSource(rowObjects, isEditing() ? session() : null, columns);
 		TableViewState initialState =
-			DefaultTableView.initialState(columns, _defaultSort, _hiddenByDefault);
+			DefaultTableView.initialState(columns, defaultSort(columns), _hiddenByDefault);
 		initialState.setGrouping(_grouping.apply(columns));
 		initialState.setSelection(Selection.none(_valueTransfer ? SelectionMode.MULTI : _selectionMode));
 		if (_fixedColumns > 0) {
@@ -1773,6 +1790,12 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			});
 		}
 		_tableControl.setRowCount(_rowCount);
+		if (isEditing() && session().offersReorder()) {
+			// The rows of an ordered reference are put into their order by dragging them.
+			String kind = ROW_ORDER_KIND_PREFIX + getID();
+			_tableControl.setDragSource(kind);
+			_tableControl.setDropTarget(new RowOrderDrop(_tableControl, kind));
+		}
 		// A framed table is a field among others, as high as its rows in every mode.
 		_tableControl.setNaturalHeight(_framed);
 		_tableControl.setActivationHandler(_activationHandler);
@@ -1934,14 +1957,147 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			return List.of();
 		}
 		List<Column<TLObject, ?>> columns = new ArrayList<>(_columns.size());
-		List<ColumnDeclaration> declarations =
-			_columns.isEmpty() ? ColumnDeclarations.mainColumns(binding().getBoundPart(), scope.rowType()) : _columns;
+		List<ColumnDeclaration> declarations = withSortColumns(
+			_columns.isEmpty() ? ColumnDeclarations.mainColumns(binding().getBoundPart(), scope.rowType()) : _columns,
+			scope.rowType());
 		for (ColumnSetup resolved : ColumnDeclarations.resolve(declarations, scope)) {
 			ColumnSetup setup = _rowEditable == null ? resolved : resolved.restrictedTo(_rowEditable);
 			setups.add(setup);
 			columns.add(adapt(setup.buildColumn(), setup, editMode, edited));
 		}
 		return columns;
+	}
+
+	/**
+	 * The given declarations, with a column {@link AttributeColumn#offered(TLStructuredTypePart)
+	 * offered} for each of the {@link #sortColumns() sort columns} none of them shows, so that the
+	 * rows can be sorted by it.
+	 */
+	private List<ColumnDeclaration> withSortColumns(List<ColumnDeclaration> declarations, TLStructuredType rowType) {
+		List<SortColumn> sortColumns = sortColumns();
+		if (sortColumns.isEmpty() || rowType == null) {
+			return declarations;
+		}
+		Set<String> declared = new HashSet<>();
+		for (ColumnDeclaration declaration : declarations) {
+			declared.addAll(declaration.declaredNames());
+		}
+		List<ColumnDeclaration> result = new ArrayList<>(declarations);
+		for (SortColumn sortColumn : sortColumns) {
+			TLStructuredTypePart part = rowType.getPart(sortColumn.column());
+			if (part != null && declared.add(sortColumn.column())) {
+				result.add(AttributeColumn.offered(part));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The order of the rows until the user sorts the table: the {@link #setDefaultSort(SortSpec)
+	 * default sort} of the table, else the {@link #sortColumns() sort columns} of the reference
+	 * holding the rows, as far as the table has these columns.
+	 */
+	private SortSpec defaultSort(List<Column<TLObject, ?>> columns) {
+		if (!_defaultSort.columns().isEmpty()) {
+			return _defaultSort;
+		}
+		Set<String> names = new HashSet<>();
+		for (Column<TLObject, ?> column : columns) {
+			names.add(column.name());
+		}
+		List<SortColumn> result = new ArrayList<>();
+		for (SortColumn sortColumn : sortColumns()) {
+			if (names.contains(sortColumn.column())) {
+				result.add(sortColumn);
+			}
+		}
+		return result.isEmpty() ? SortSpec.NONE : new SortSpec(result);
+	}
+
+	/**
+	 * The columns the rows are sorted by as the {@link TLSortColumns} annotation of the reference
+	 * holding them - at the reference, else at the type of its values - says.
+	 *
+	 * <p>
+	 * The rows of an {@link TLStructuredTypePart#isOrdered() ordered} reference keep the order the
+	 * user gave them: they are not sorted, but can be put into another order by dragging them.
+	 * </p>
+	 */
+	private List<SortColumn> sortColumns() {
+		TLStructuredTypePart part = binding().getBoundPart();
+		if (part == null || part.isOrdered()) {
+			return List.of();
+		}
+		TLSortColumns annotation = FieldControlService.annotation(part, part.getType(), TLSortColumns.class);
+		if (annotation == null) {
+			return List.of();
+		}
+		List<SortColumn> result = new ArrayList<>();
+		for (SortConfig sort : annotation.getOrder()) {
+			result.add(new SortColumn(sort.getColumnName(), sort.getAscending()));
+		}
+		return result;
+	}
+
+	/**
+	 * The drop putting the rows of an {@link RowSetEditSession#offersReorder() ordered reference}
+	 * into another order: the rows dragged within the table are moved before the row they are
+	 * dropped before, see {@link RowSetEditSession#moveRows(Collection, TLObject)}.
+	 *
+	 * <p>
+	 * The drag kind is the table's own, so no other table drops rows into it. A table sorted or
+	 * grouped by a column does not show the order of the rows, and refuses the drop. The move of
+	 * the cursor row by the keyboard ({@link TableViewControl#CMD_MOVE_ROW}) is such a drop as well.
+	 * </p>
+	 */
+	private final class RowOrderDrop implements DropTarget {
+
+		private final TableViewControl<TLObject> _table;
+
+		private final String _kind;
+
+		RowOrderDrop(TableViewControl<TLObject> table, String kind) {
+			_table = table;
+			_kind = kind;
+		}
+
+		@Override
+		public AcceptedKinds acceptedKinds() {
+			return AcceptedKinds.of(List.of(_kind));
+		}
+
+		@Override
+		public Set<DropMode> dropModes() {
+			return Set.of(DropMode.ORDERED);
+		}
+
+		@Override
+		public DropVerdict check(DropRequest request) {
+			RowSetEditSession session = session();
+			if (request.source() != _table || session == null || !session.offersReorder()) {
+				return DropVerdict.refused(com.top_logic.layout.react.I18NConstants.ERROR_DROP_NOT_ACCEPTED);
+			}
+			TableViewState state = _table.getView().state();
+			if (!state.getSort().isEmpty() || !state.getGrouping().columns().isEmpty()) {
+				return DropVerdict.refused(I18NConstants.ERROR_ROW_ORDER_HIDDEN_BY_SORT);
+			}
+			return DropTarget.super.check(request);
+		}
+
+		@Override
+		public void onDrop(DropEvent event) {
+			RowSetEditSession session = session();
+			if (session == null || !(event.location() instanceof DropLocation.Insert insert)) {
+				return;
+			}
+			List<TLObject> rows = new ArrayList<>();
+			for (Object object : event.objects()) {
+				if (object instanceof TLObject row) {
+					rows.add(row);
+				}
+			}
+			session.moveRows(rows, insert.before() instanceof TLObject before ? before : null);
+		}
 	}
 
 	private <V> Column<TLObject, V> adapt(Column<Object, V> inner, ColumnSetup setup, boolean editable,

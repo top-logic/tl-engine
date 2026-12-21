@@ -794,9 +794,20 @@
 										<field attribute="workSequence"/>
 										<!--
 											The prerequisites once more as table, as in the edit dialog (attributes-detail.view.xml):
-											in view mode without commands, in edit mode "Add" chooses further demo objects.
+											in view mode without commands, in edit mode "Add" chooses further demo objects. The
+											rows are sorted by the sort columns of the reference.
 										-->
 										<attribute-table attribute="prerequisites">
+											<columns>
+												<column attribute="name"/>
+												<column attribute="priority"/>
+											</columns>
+										</attribute-table>
+										<!--
+											The work sequence once more as table: in edit mode its rows are dragged into another
+											order, which the field above follows.
+										-->
+										<attribute-table attribute="workSequence">
 											<columns>
 												<column attribute="name"/>
 												<column attribute="priority"/>

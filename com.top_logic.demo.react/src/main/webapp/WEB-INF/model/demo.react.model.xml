@@ -619,8 +619,9 @@
 						type="tl.accounts:Person"
 					/>
 					<!--
-						Several demo objects: the prerequisites have no order of their own and are displayed
-						by name, the work sequence keeps the order the user gives it.
+						Several demo objects: the prerequisites have no order of their own; their field shows
+						them by name, their table by priority (sort-columns). The work sequence keeps the order
+						the user gives it.
 					-->
 					<reference name="prerequisites"
 						kind="forwards"
@@ -631,6 +632,7 @@
 							<options>
 								<options-by-expression function="self -> all(`demo.react:Demo`).filter(other -> $other != $self)"/>
 							</options>
+							<sort-columns order="priority:descending, name:ascending"/>
 						</annotations>
 					</reference>
 					<reference name="workSequence"

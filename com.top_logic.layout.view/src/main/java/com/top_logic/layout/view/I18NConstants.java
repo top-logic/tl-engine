@@ -72,6 +72,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ATTRIBUTE_TABLE_UNLINK;
 
 	/**
+	 * @en The rows are sorted or grouped by a column. Remove the sort and the grouping to change their order.
+	 */
+	public static ResKey ERROR_ROW_ORDER_HIDDEN_BY_SORT;
+
+	/**
 	 * @en Add
 	 */
 	public static ResKey ATTRIBUTE_TABLE_ADD;

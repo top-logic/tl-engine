@@ -1206,6 +1206,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_UNGROUP_COLUMN;
 
 	/**
+	 * @en Remove sorting by this column
+	 */
+	@CustomKey("js.table.unsortColumn")
+	public static ResKey JS_TABLE_UNSORT_COLUMN;
+
+	/**
 	 * @en The rows are grouped by this column
 	 */
 	@CustomKey("js.table.grouped")

@@ -2259,6 +2259,77 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
+	 * Whether the user may change the order of the rows now.
+	 *
+	 * <p>
+	 * This is the case for a running session whose rows may be changed, of a multi-valued
+	 * {@link TLStructuredTypePart#isOrdered() ordered} reference - a composition or not -: its
+	 * value is a list whose order is stored, see {@link #moveRows(Collection, TLObject)}.
+	 * </p>
+	 */
+	public boolean offersReorder() {
+		TLStructuredTypePart part = _binding.getBoundPart();
+		return _fieldModel != null && _editable && part != null && part.isMultiple() && part.isOrdered();
+	}
+
+	/**
+	 * Moves the given rows to the place before the given row, keeping their order among each other.
+	 *
+	 * <p>
+	 * The new order is a change of the value of the reference like an added or a removed row: it is
+	 * written into the editing buffer of the owner, so that a field of the same reference shows it,
+	 * stored when the form is saved and dropped when it is cancelled.
+	 * </p>
+	 *
+	 * @param rowObjects
+	 *        The rows (the overlays they are edited in) to move; objects that are no rows are
+	 *        skipped.
+	 * @param before
+	 *        The row to move them before, {@code null} to move them to the end.
+	 * @return Whether the order of the rows changed; {@code false} if the session offers no
+	 *         {@link #offersReorder() reorder}, the place is one of the moved rows or no row.
+	 */
+	public boolean moveRows(Collection<? extends TLObject> rowObjects, TLObject before) {
+		if (!offersReorder()) {
+			return false;
+		}
+		List<TLObject> current = _fieldModel.getCurrentList();
+		Set<TLObject> moved = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (TLObject row : rowObjects) {
+			if (current.contains(row)) {
+				moved.add(row);
+			}
+		}
+		if (moved.isEmpty() || (before != null && (moved.contains(before) || !current.contains(before)))) {
+			return false;
+		}
+		List<TLObject> movedRows = new ArrayList<>(moved.size());
+		for (TLObject row : current) {
+			if (moved.contains(row)) {
+				movedRows.add(row);
+			}
+		}
+		List<TLObject> order = new ArrayList<>(current.size());
+		for (TLObject row : current) {
+			if (moved.contains(row)) {
+				continue;
+			}
+			if (row == before) {
+				order.addAll(movedRows);
+			}
+			order.add(row);
+		}
+		if (before == null) {
+			order.addAll(movedRows);
+		}
+		if (order.equals(current)) {
+			return false;
+		}
+		orderRows(order);
+		return true;
+	}
+
+	/**
 	 * Whether the current user may remove the given row.
 	 *
 	 * <p>

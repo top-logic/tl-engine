@@ -8,12 +8,14 @@ package test.com.top_logic.layout.view.element;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import junit.framework.Test;
 
+import test.com.top_logic.layout.react.control.CommandFailures;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.LockService;
@@ -43,6 +45,7 @@ import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.AttributeTableElement;
@@ -67,10 +70,19 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.util.Resources;
+import com.top_logic.layout.react.control.dnd.DropArguments;
+import com.top_logic.layout.react.control.dnd.DropSupport;
+import com.top_logic.layout.react.control.dnd.DropZone;
+import com.top_logic.layout.react.control.table.MoveRowArguments;
+import com.top_logic.layout.react.control.table.SelectRowArguments;
+import com.top_logic.layout.react.control.table.SortArguments;
+import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.table.CellContent;
+import com.top_logic.table.SortColumn;
 import com.top_logic.table.ColumnView;
 import com.top_logic.table.Row;
 import com.top_logic.table.TableView;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests the field of a composition without view of its own, and the field of a reference asking
@@ -147,6 +159,10 @@ public class TestCompositionField extends AbstractModelAccessTest {
 
 	private static final String CITY = "city";
 
+	private static final String SORTED = "sorted";
+
+	private static final String RANKED = "ranked";
+
 	private static final String FORM = "form";
 
 	private static final String INPUT = "item";
@@ -216,7 +232,7 @@ public class TestCompositionField extends AbstractModelAccessTest {
 	 */
 	public void testLabelOfFieldTitlesTable() throws Exception {
 		_input.set(newCart("cart", "first"));
-		ResKey label = com.top_logic.layout.view.I18NConstants.FORM_EDIT;
+		ResKey label = I18NConstants.FORM_EDIT;
 		FormControl form = display(field(ENTRIES, " " + FieldElement.Config.LABEL + "='" + label.getKey() + "'"));
 
 		RowSetTableControl table = find(form, RowSetTableControl.class);
@@ -559,6 +575,157 @@ public class TestCompositionField extends AbstractModelAccessTest {
 		assertEquals(SelectDisplay.RADIO, FieldControlService.selectDisplay(typePart(CLUB, FAVORITES)));
 	}
 
+	// -- Sorting and reordering --
+
+	/**
+	 * The rows of a reference that is not ordered stand in the order of its
+	 * <code>&lt;sort-columns&gt;</code>, also by a column the table does not show from the start
+	 * (offered in the column selection), in view and in edit mode; they cannot be dragged.
+	 */
+	public void testSortColumnsOfUnorderedReference() throws Exception {
+		TLObject a = newContact("a", "Berlin");
+		TLObject b = newContact("b", "Aachen");
+		TLObject c = newContact("c", "Berlin");
+		_input.set(newClub(SORTED, b, c, a));
+		FormControl form = display(field(SORTED, ""));
+
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		assertEquals(List.of("a", "c", "b"), shownNames(table));
+		assertEquals(List.of(new SortColumn(CITY, false), new SortColumn(NAME, true)),
+			table.getTableControl().getView().state().getSort());
+
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		table = find(form, RowSetTableControl.class);
+		assertEquals(List.of("a", "c", "b"), shownNames(table));
+		assertFalse("An unordered reference is not reordered.", table.session().offersReorder());
+		assertFalse(table.session().moveRows(List.of(table.session().findRow(b)), null));
+		form.executeCommand(FormControl.CMD_CANCEL, Map.of());
+	}
+
+	/**
+	 * The rows of an ordered reference keep their stored order - its <code>&lt;sort-columns&gt;</code>
+	 * does not apply -, are moved in edit mode, stored in the new order with the form and back in
+	 * the old one after cancelling. A field of the same reference in the form follows the order.
+	 */
+	public void testReorderOrderedReference() throws Exception {
+		TLObject a = newContact("a");
+		TLObject b = newContact("b");
+		TLObject c = newContact("c");
+		TLObject club = newClub(RANKED, c, a, b);
+		_input.set(club);
+		FormControl form = display(form("<" + FieldElement.Config.TAG_NAME + " " + FieldElement.Config.ATTRIBUTE + "='"
+			+ RANKED + "'/><" + FieldElement.Config.TAG_NAME + " " + FieldElement.Config.ATTRIBUTE + "='" + RANKED
+			+ "'><" + FieldElement.Config.INPUT_CONTROL + " class='" + SelectControlProvider.class.getName() + "' "
+			+ SelectControlProvider.Config.DISPLAY + "='" + SelectDisplay.CHIPS.getExternalName() + "'/></"
+			+ FieldElement.Config.TAG_NAME + ">"));
+
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		assertEquals("The stored order, not the sort columns.", List.of("c", "a", "b"), shownNames(table));
+
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		table = find(form, RowSetTableControl.class);
+		assertTrue(table.session().offersReorder());
+		assertTrue(table.session().moveRows(List.of(table.session().findRow(b)), table.session().findRow(c)));
+		assertEquals(List.of("b", "c", "a"), shownNames(table));
+		assertTrue(form.isDirty());
+		ReactDropdownSelectControl field = findOutside(form, ReactDropdownSelectControl.class, RowSetTableControl.class);
+		assertEquals("The field of the same reference follows.", List.of("b", "c", "a"),
+			names(field.getFieldModel().getValue()));
+		form.executeCommand(FormControl.CMD_SAVE, Map.of());
+		assertEquals(List.of(b, c, a), SearchExpression.asList(club.tValueByName(RANKED)));
+		assertEquals(List.of("b", "c", "a"), shownNames(find(form, RowSetTableControl.class)));
+
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		table = find(form, RowSetTableControl.class);
+		assertTrue(table.session().moveRows(List.of(table.session().findRow(b)), null));
+		assertEquals(List.of("c", "a", "b"), shownNames(table));
+		form.executeCommand(FormControl.CMD_CANCEL, Map.of());
+		assertEquals(List.of(b, c, a), SearchExpression.asList(club.tValueByName(RANKED)));
+		assertEquals(List.of("b", "c", "a"), shownNames(find(form, RowSetTableControl.class)));
+	}
+
+	/**
+	 * A row dropped within the table of an ordered reference moves before the row it is dropped
+	 * before; the table refuses the drop while it is sorted by a column, and in view mode it offers
+	 * no drag.
+	 */
+	public void testDropReordersRows() throws Exception {
+		TLObject a = newContact("a");
+		TLObject b = newContact("b");
+		TLObject club = newClub(RANKED, a, b);
+		_input.set(club);
+		FormControl form = display(field(RANKED, ""));
+		assertFalse("No drag in view mode.", find(form, RowSetTableControl.class).getTableControl().isDragEnabled());
+
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		TableViewControl<TLObject> control = table.getTableControl();
+		assertTrue(control.isDragEnabled());
+		// The second row dropped onto the upper part of the first one.
+		// The client attaches a table it renders.
+		control.attach();
+		assertNull(CommandFailures.outcome(() -> control.executeClientCommand(DropSupport.CMD_DROP, drop(control, 1, 0))));
+		assertEquals(List.of("b", "a"), shownNames(table));
+
+		control.executeClientCommand(TableViewControl.CMD_SORT, Map.of(SortArguments.COLUMN, NAME));
+		assertEquals(List.of("a", "b"), shownNames(table));
+		TopLogicException refused =
+			CommandFailures.outcome(() -> control.executeClientCommand(DropSupport.CMD_DROP, drop(control, 1, 0)));
+		assertNotNull("Sorted by a column, the table refuses to reorder.", refused);
+		assertEquals(I18NConstants.ERROR_ROW_ORDER_HIDDEN_BY_SORT, refused.getDetails());
+		control.executeClientCommand(TableViewControl.CMD_SELECT, Map.of(SelectRowArguments.ROW_ID, control.rowIdAt(1)));
+		assertNotNull("Also by the keyboard.", moveRow(control, MoveRowArguments.UP));
+
+		// Without the sort, the rows stand in the order they are given again.
+		control.executeClientCommand(TableViewControl.CMD_SORT,
+			Map.of(SortArguments.COLUMN, NAME, SortArguments.MODE, SortArguments.MODE_REMOVE));
+		assertEquals(List.of("b", "a"), shownNames(table));
+
+		// The cursor row "a" moved up by the keyboard, the cursor following it.
+		control.executeClientCommand(TableViewControl.CMD_SELECT, Map.of(SelectRowArguments.ROW_ID, control.rowIdAt(1)));
+		assertNull(moveRow(control, MoveRowArguments.UP));
+		assertEquals(List.of("a", "b"), shownNames(table));
+		assertNull(moveRow(control, MoveRowArguments.DOWN));
+		assertEquals(List.of("b", "a"), shownNames(table));
+
+		form.executeCommand(FormControl.CMD_SAVE, Map.of());
+		assertEquals(List.of(b, a), SearchExpression.asList(club.tValueByName(RANKED)));
+	}
+
+	private static TopLogicException moveRow(TableViewControl<TLObject> control, String direction) {
+		return CommandFailures.outcome(() -> control.executeClientCommand(TableViewControl.CMD_MOVE_ROW,
+			Map.of(MoveRowArguments.DIRECTION, direction)));
+	}
+
+	/** The arguments of a drop of the given row of the given table onto the upper part of another row. */
+	private static Map<String, Object> drop(TableViewControl<TLObject> control, int dragged, int before) {
+		Map<String, Object> arguments = new HashMap<>();
+		arguments.put(DropArguments.SOURCE, control.getID());
+		arguments.put(DropArguments.KEYS, List.of(control.rowIdAt(dragged)));
+		arguments.put(DropArguments.SELECTION, Boolean.FALSE);
+		arguments.put(DropArguments.ZONE, DropZone.UPPER.wireName());
+		arguments.put(DropArguments.TARGET_KEY, control.rowIdAt(before));
+		return arguments;
+	}
+
+	private static List<String> shownNames(RowSetTableControl table) {
+		TableView<TLObject> view = table.getTableControl().getView();
+		List<String> result = new ArrayList<>();
+		for (Row<TLObject> row : view.rows(0, view.rowCount())) {
+			result.add((String) row.data().tValueByName(NAME));
+		}
+		return result;
+	}
+
+	private TLObject newContact(String name, String city) {
+		TLObject result = newContact(name);
+		try (Transaction tx = kb().beginTransaction()) {
+			result.tUpdateByName(CITY, city);
+			tx.commit();
+		}
+		return result;
+	}
+
 	private void checkSelect(String xml, SelectDisplay expected) throws ConfigurationException {
 		FormControl form = display(xml);
 		form.executeCommand(FormControl.CMD_EDIT, Map.of());
@@ -720,6 +887,24 @@ public class TestCompositionField extends AbstractModelAccessTest {
 		}
 		for (ReactControl child : control.displayedChildren()) {
 			T result = find(child, type);
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
+	}
+
+	/** The first control of the given type that is not part of a control of the excluded type. */
+	private static <T extends ReactControl> T findOutside(ReactControl control, Class<T> type,
+			Class<? extends ReactControl> excluded) {
+		if (excluded.isInstance(control)) {
+			return null;
+		}
+		if (type.isInstance(control)) {
+			return type.cast(control);
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			T result = findOutside(child, type, excluded);
 			if (result != null) {
 				return result;
 			}

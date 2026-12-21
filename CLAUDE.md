@@ -146,13 +146,6 @@ diff for such names before committing.
   legacy X", "replaces Z"; a forward pointer from old code to its replacement is fine), no
   "new"-labelling ("the new UI"), no reference to unbuilt work and no scaffolding (a property, field or
   method whose only rationale is work that does not exist yet).
-- **No one-off TL-Script functions.** Work that only one place calls - the work of a command, the
-  body of a job, the executability check of a button - is a Java plug-in at the extension point of
-  that place: a `ViewAction` (`<action class="...">`), a `JobBody` (`<start-job><body class="..."/>`),
-  a `ViewExecutabilityRule` in `<executability>`, a polymorphic configuration of the service. A
-  `TLScriptFunctions` method is for a general operation that views and scripts reuse, not a bridge
-  from one view into Java. This holds also where neighbouring views call a script function for such
-  work; that code is converted when it is touched.
 - **Never mix natural languages in one text, and never put translations into code.** Text handed to a
   model is either English or a structured result (e.g. JSON) whose prose fields are in the language of
   the user — never an English sentence wrapping a German message. Tests use real `ResKey`s from a

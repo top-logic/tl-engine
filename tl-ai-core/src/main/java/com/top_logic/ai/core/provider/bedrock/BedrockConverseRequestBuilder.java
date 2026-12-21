@@ -128,8 +128,11 @@ public final class BedrockConverseRequestBuilder {
 		addConversationCachePoints(messages, cacheTtl);
 		body.put("messages", messages);
 
-		// inferenceConfig: maxTokens always; temperature/topP only if present
-		body.put("inferenceConfig", buildInferenceConfig(request));
+		// inferenceConfig: maxTokens, temperature and topP, each only if present
+		Map<String, Object> inferenceConfig = buildInferenceConfig(request);
+		if (!inferenceConfig.isEmpty()) {
+			body.put("inferenceConfig", inferenceConfig);
+		}
 
 		// toolConfig: only when tools are defined
 		if (!request.tools().isEmpty()) {
@@ -187,7 +190,7 @@ public final class BedrockConverseRequestBuilder {
 	private static Map<String, Object> buildClaudeFields(ProviderRequest request) {
 		Map<String, Object> fields = new LinkedHashMap<>();
 		ThinkingParams thinking = AnthropicRequestBuilder.thinkingParams(request.model(),
-			request.maxOutputTokens(), request.modelOptions());
+			request.requiredOutputLimit(), request.modelOptions());
 		if (thinking != null) {
 			fields.put(AnthropicRequest.THINKING__PROP, thinking.thinking());
 			if (thinking.effort() != null) {
@@ -489,7 +492,14 @@ public final class BedrockConverseRequestBuilder {
 
 	private static Map<String, Object> buildInferenceConfig(ProviderRequest request) {
 		Map<String, Object> cfg = new LinkedHashMap<>();
-		cfg.put("maxTokens", request.maxOutputTokens());
+		if (BedrockConverseProviderConfig.isClaude(request.model())) {
+			// Claude is asked with a limit, as on the Anthropic API: its thinking budget is derived
+			// from it, see BedrockConverseProvider.requiresOutputLimit().
+			cfg.put("maxTokens", request.requiredOutputLimit());
+		} else if (request.hasOutputLimit()) {
+			// Another model without limit answers as long as it allows.
+			cfg.put("maxTokens", request.maxOutputTokens());
+		}
 
 		Map<String, Object> opts = request.modelOptions();
 		Object temperature = opts.get("temperature");

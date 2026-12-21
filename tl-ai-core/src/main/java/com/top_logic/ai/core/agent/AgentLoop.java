@@ -93,6 +93,7 @@ import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.MessageHistorySanitizer;
+import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.StreamEvent;
@@ -2816,15 +2817,13 @@ public class AgentLoop {
 		String providerId = service.getProviderId(target);
 		String family = service.getApiFamily(target);
 		ModelInfo info = service.getModel(target.model());
-		int maxOutput = _config.maxOutputTokens();
 		int contextWindow = _config.contextWindowTokens();
 		if (info != null) {
-			// The lower of the two: an installation that asked for fewer tokens meant it, and a
-			// target that allows fewer cannot be asked for more.
-			maxOutput = Math.min(maxOutput, info.limits().maxOutput());
+			// The lower of the two: a target with a smaller window cannot be given more. The output
+			// limit of the target is applied to each request, see outputLimit().
 			contextWindow = Math.min(contextWindow, info.limits().contextWindow());
 		}
-		_config = _config.withModel(target.model(), maxOutput, contextWindow,
+		_config = _config.withModel(target.model(), contextWindow,
 			ModelOptions.forTarget(_config.modelOptions(), family, info));
 		_provider = provider;
 		_activeProviderName = target.provider();
@@ -2897,15 +2896,16 @@ public class AgentLoop {
 			providerId(), apiFamily(), systemPrompt, filteredTools, offer.deferred());
 		logChangedPrefixes(messages, sanitized.changedPrefixes(), runId, turn);
 		List<Message> history = sanitized.messages();
-		emit(listener, contextComposition(runId, turn, systemPrompt, offer.visible(history), history,
-			offer.loadedSkills()));
+		AgentEvent.ContextComposition composition = contextComposition(runId, turn, systemPrompt,
+			offer.visible(history), history, offer.loadedSkills());
+		emit(listener, composition);
 
 		ProviderRequest request = new ProviderRequest(
 			_config.model(),
 			systemPrompt,
 			history,
 			filteredTools,
-			_config.maxOutputTokens(),
+			outputLimit(composition),
 			_config.modelOptions(),
 			_config.responseFormat(),
 			_finalTurn ? ToolChoice.NONE : _config.toolChoice(),
@@ -2930,6 +2930,32 @@ public class AgentLoop {
 			}
 		}
 		return sanitized.stamp(collector.toAssistantMessage());
+	}
+
+	/**
+	 * The output limit of the request about to be sent to the model the run is currently on.
+	 *
+	 * <p>
+	 * The explicit limit of the run and the output limit the catalog knows for the model, combined by
+	 * {@link OutputLimit#of(int, ModelInfo)}. A model whose limit is known from neither gets no limit
+	 * - unless the protocol of its provider {@link LLMProvider#requiresOutputLimit(String) requires one}:
+	 * then it is the {@link OutputLimit#room(int, int) room} the context window leaves beside the
+	 * estimated input.
+	 * </p>
+	 *
+	 * @param composition
+	 *        The estimated size of the request.
+	 */
+	private int outputLimit(AgentEvent.ContextComposition composition) {
+		LLMProviderService service = LLMProviderService.getInstance();
+		ModelInfo info = service == null ? null : service.getModel(_config.model());
+		int limit = OutputLimit.of(_config.maxOutputTokens(), info);
+		if (OutputLimit.isSet(limit) || !_provider.requiresOutputLimit(_config.model())) {
+			return limit;
+		}
+		int input = composition.systemPromptTokens() + composition.toolDefinitionTokens()
+			+ composition.messageTokens();
+		return OutputLimit.room(_config.contextWindowTokens(), input);
 	}
 
 	/**

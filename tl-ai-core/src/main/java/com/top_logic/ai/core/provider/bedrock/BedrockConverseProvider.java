@@ -143,6 +143,15 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 		_catalogProviderId = catalogProviderId;
 	}
 
+	/**
+	 * A Claude model is asked as the Anthropic API asks it, see {@link BedrockConverseRequestBuilder}:
+	 * with an output limit, from which also the budget of its thinking is derived.
+	 */
+	@Override
+	public boolean requiresOutputLimit(String model) {
+		return BedrockConverseProviderConfig.isClaude(model);
+	}
+
 	@Override
 	protected String endpointPath(ProviderRequest request) {
 		// URLEncoder is form-encoding (space -> '+'), which is technically not RFC 3986 path

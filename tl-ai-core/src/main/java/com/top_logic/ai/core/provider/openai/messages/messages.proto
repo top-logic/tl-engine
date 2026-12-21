@@ -86,8 +86,8 @@ message FunctionCallArgsDeltaEvent {
 message OpenAIResponsesRequest {
 	/** The model identifier. */
 	string model [Name = "model"];
-	/** Maximum number of output tokens. */
-	int max_output_tokens [Name = "max_output_tokens"];
+	/** Maximum number of output tokens; absent for a request without limit. */
+	json max_output_tokens [Name = "max_output_tokens"];
 	/** Whether to stream the response. */
 	bool stream [Name = "stream"];
 	/** Whether to store the response. */

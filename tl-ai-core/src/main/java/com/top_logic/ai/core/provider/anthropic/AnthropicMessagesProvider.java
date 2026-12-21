@@ -122,6 +122,14 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 		return _apiVersion;
 	}
 
+	/**
+	 * The Messages API requires {@code max_tokens} in every request.
+	 */
+	@Override
+	public boolean requiresOutputLimit(String model) {
+		return true;
+	}
+
 	@Override
 	protected String endpointPath(ProviderRequest request) {
 		return "/v1/messages";

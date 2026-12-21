@@ -19,11 +19,13 @@ import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSe
 import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.command.I18NConstants;
+import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.table.ReadOnlyObjectTable;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.table.impl.PersonalConfigViewStateStore;
 
 /**
  * The edit of the parts of a composition of a table row in a dialog: a
@@ -184,6 +186,10 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 		protected ReactControl createContent(ReactContext context) {
 			RowSetTableControl table =
 				new RowSetTableControl(new DefaultViewContext(context), _session, List.of(), RowEditPolicy.ALL);
+			// The table shows the parts as the field of their composition does elsewhere, and keeps
+			// the columns the user chose under the same identity.
+			table.setPersonalization(PersonalConfigViewStateStore.INSTANCE,
+				AttributeTableElement.tableIds(null, List.of()));
 			table.init();
 			return table;
 		}

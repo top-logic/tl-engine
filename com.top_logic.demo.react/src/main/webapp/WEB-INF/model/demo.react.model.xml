@@ -888,6 +888,22 @@
 							/>
 						</annotations>
 					</reference>
+					<property name="departure"
+						type="tl.core:Date"
+					/>
+					<property name="transport"
+						type="tl.core:String"
+					/>
+					<property name="budget"
+						type="tl.core:Double"
+					/>
+					<property name="bookingCode"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+						</annotations>
+					</property>
 				</attributes>
 			</class>
 			<class name="TripStop">

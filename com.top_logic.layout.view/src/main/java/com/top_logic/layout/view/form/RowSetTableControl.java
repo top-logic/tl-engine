@@ -147,7 +147,8 @@ import com.top_logic.util.error.TopLogicException;
  * Data columns come from the declarations the table is built with, and from the
  * {@link ColumnDeclarations#mainColumns(TLStructuredTypePart, TLStructuredType) main columns} of the
  * reference holding the rows, or else of the row type, for a table declaring none (sortable, filterable, cells displayed through the view-mode field display of the
- * column's values). While the form is in edit
+ * column's values). The other attributes of the row type are {@link #setOfferColumns(boolean)
+ * offered} in the column selection, hidden until the user shows them. While the form is in edit
  * mode, the cells of rows covered by the {@link RowEditPolicy} render the input the column's
  * {@link CellEditing} builds, where it offers one.
  * An action column for row removal is appended in edit mode when the binding supports removal; a
@@ -231,9 +232,14 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	private AttributeTableElement.DetailDialogConfig _detailDialogConfig;
 
+	/** @see #setPersonalization(ViewStateStore, Function) */
 	private ViewStateStore _store;
 
-	private TableId _tableId;
+	/** @see #setPersonalization(ViewStateStore, Function) */
+	private Function<? super TLStructuredTypePart, TableId> _tableId = part -> null;
+
+	/** @see #setOfferColumns(boolean) */
+	private boolean _offerColumns = true;
 
 	/** @see #setNamedFilters(BiFunction, NamedFilterStore, String) */
 	private BiFunction<List<? extends Column<?, ?>>, Set<String>, List<NamedFilter>> _declaredFilters;
@@ -709,11 +715,48 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
-	 * Enables column personalization (order, widths) under the given key.
+	 * Enables the personalization of the table (the displayed columns, their order and widths, the
+	 * sort, the filters) under the given key.
 	 */
 	public void setPersonalization(ViewStateStore store, TableId tableId) {
+		setPersonalization(store, part -> tableId);
+	}
+
+	/**
+	 * Enables the personalization of the table (the displayed columns, their order and widths, the
+	 * sort, the filters) under a key derived from the attribute holding the rows.
+	 *
+	 * <p>
+	 * The personalization is kept in the store when the table is built again - for another mode of
+	 * the form, after a save - so that the columns the user chose stay displayed.
+	 * </p>
+	 *
+	 * @param store
+	 *        Where the personalization is kept.
+	 * @param tableId
+	 *        The key of the table, computed from the {@link RowSetBinding#getBoundPart() bound
+	 *        attribute} whenever the table is built; the attribute is {@code null} for rows no
+	 *        attribute holds or an attribute not resolved yet. A result of {@code null} keeps no
+	 *        personalization.
+	 */
+	public void setPersonalization(ViewStateStore store, Function<? super TLStructuredTypePart, TableId> tableId) {
 		_store = store;
 		_tableId = tableId;
+	}
+
+	/**
+	 * Whether the column selection offers the attributes of the row type that no data column
+	 * names, see {@link ColumnDeclarations#offeredColumns(Collection, TLStructuredType)}.
+	 *
+	 * <p>
+	 * Without a call, they are offered. A creator that brings the columns to offer with the
+	 * declarations of the table switches it off.
+	 * </p>
+	 *
+	 * @see com.top_logic.layout.view.table.OfferColumnsConfig#getOfferColumns()
+	 */
+	public void setOfferColumns(boolean offerColumns) {
+		_offerColumns = offerColumns;
 	}
 
 	/**
@@ -1737,8 +1780,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		ColumnExistence existence = ColumnExistence.of(setups);
 		List<NamedFilter> declaredFilters =
 			_declaredFilters == null ? List.of() : _declaredFilters.apply(columns, existence.withheldColumns());
+		TableId tableId = scope == null ? null : _tableId.apply(binding().getBoundPart());
 		DefaultTableView<TLObject> view = new DefaultTableView<>(columns, source, initialState, _store,
-			_tableId, _hiddenByDefault, declaredFilters, _filterStore, _initialFilter);
+			tableId, _hiddenByDefault, declaredFilters, _filterStore, _initialFilter);
 		view.setRowCssClass(rowStyle(_rowCssClass, record -> record._cssClasses));
 		view.setRowColor(rowStyle(_rowColor, record -> record._colors));
 		view.setAbsentColumns(existence.absentColumns());
@@ -1957,9 +2001,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			return List.of();
 		}
 		List<Column<TLObject, ?>> columns = new ArrayList<>(_columns.size());
-		List<ColumnDeclaration> declarations = withSortColumns(
+		List<ColumnDeclaration> declarations = withOfferedColumns(withSortColumns(
 			_columns.isEmpty() ? ColumnDeclarations.mainColumns(binding().getBoundPart(), scope.rowType()) : _columns,
-			scope.rowType());
+			scope.rowType()), scope.rowType());
 		for (ColumnSetup resolved : ColumnDeclarations.resolve(declarations, scope)) {
 			ColumnSetup setup = _rowEditable == null ? resolved : resolved.restrictedTo(_rowEditable);
 			setups.add(setup);
@@ -1989,6 +2033,32 @@ public class RowSetTableControl extends AbstractCompositionControl {
 				result.add(AttributeColumn.offered(part));
 			}
 		}
+		return result;
+	}
+
+	/**
+	 * The given declarations, followed by the columns {@link ColumnDeclarations#offeredColumns(Collection,
+	 * TLStructuredType) offered} for the attributes of the row type none of them names, when the
+	 * table {@link #setOfferColumns(boolean) offers columns}.
+	 *
+	 * <p>
+	 * A declared column covers its attribute also where it does not exist (see
+	 * {@link com.top_logic.layout.view.table.ExistsIfConfig#getExistsIf()}): such an attribute is
+	 * neither displayed nor offered.
+	 * </p>
+	 */
+	private List<ColumnDeclaration> withOfferedColumns(List<ColumnDeclaration> declarations,
+			TLStructuredType rowType) {
+		if (!_offerColumns || rowType == null) {
+			return declarations;
+		}
+		List<ColumnDeclaration> offered =
+			ColumnDeclarations.offeredColumns(ColumnDeclarations.declaredNames(declarations), rowType);
+		if (offered.isEmpty()) {
+			return declarations;
+		}
+		List<ColumnDeclaration> result = new ArrayList<>(declarations);
+		result.addAll(offered);
 		return result;
 	}
 

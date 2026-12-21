@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import junit.framework.Test;
 
 import test.com.top_logic.TLTestSetup;
+import test.com.top_logic.base.discovery.ApplicationHost;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.CustomPropertiesDecorator;
 import test.com.top_logic.basic.CustomPropertiesSetup;
@@ -99,7 +100,7 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 	protected static final String JSON_MEDIA_TYPE = "application/json";
 
 	/** The host the servlet runner answers for. */
-	private static final String BASE_URL = "http://localhost";
+	protected static final String BASE_URL = "http://localhost";
 
 	/**
 	 * {@link ClientMetadataFetcher} answering from {@link #DOCUMENTS} instead of the network.
@@ -154,9 +155,15 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 
 	private ServletUnitClient _client;
 
+	private String _host;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
+		// The consent page decides in a request of the application, from which the issuer of the
+		// answer is taken. A test decides outside of a request, where the issuer is the configured
+		// address of the application: set to the one the servlet runner answers for.
+		_host = ApplicationHost.set(BASE_URL);
 		ServletRunner runner = new ServletRunner();
 		for (String path : new String[] { OAuthAuthorizationServer.METADATA_PATH,
 			OAuthAuthorizationServer.OPENID_CONFIGURATION_PATH, OAuthAuthorizationServer.AUTHORIZATION_PATH,
@@ -173,6 +180,7 @@ public abstract class AbstractOAuthServerTest extends BasicTestCase {
 	protected void tearDown() throws Exception {
 		_client = null;
 		StaticFetcher.DOCUMENTS.clear();
+		ApplicationHost.set(_host);
 		super.tearDown();
 	}
 

@@ -95,6 +95,7 @@ public class TestOAuthAuthorizationServer extends AbstractOAuthServerTest {
 		assertEquals(List.of(ClientAuthenticationMethod.NONE), metadata.getTokenEndpointAuthMethods());
 		assertEquals(Boolean.TRUE,
 			metadata.getCustomParameter(OAuthAuthorizationServer.CLIENT_ID_METADATA_DOCUMENT_SUPPORTED));
+		assertTrue(metadata.supportsAuthorizationResponseIssuerParam());
 	}
 
 	/**

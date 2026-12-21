@@ -62,6 +62,7 @@ import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 
 import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.base.security.util.Secret;
+import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.DateUtil;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
@@ -116,6 +117,7 @@ import com.top_logic.util.model.ModelService;
  * <li>Clients identified by the URL of a client ID metadata document, or registered dynamically
  * (RFC 7591).</li>
  * <li>Authorization server metadata (RFC 8414).</li>
+ * <li>The issuer in every answer to the redirect URI (RFC 9207).</li>
  * </ul>
  *
  * <p>
@@ -571,9 +573,35 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 
 	/**
 	 * The issuer identifier: the absolute URL of the application, including its context path.
+	 *
+	 * <p>
+	 * Every answer to the redirect URI of a client carries it in the parameter <code>iss</code>
+	 * (RFC 9207), so that a client talking to several servers recognizes an answer of another
+	 * server.
+	 * </p>
+	 *
+	 * @throws IllegalStateException
+	 *         If the application URL of the context is not an absolute URL. That happens outside of a
+	 *         request (see {@link DiscoveryContext#current()}) when the alias
+	 *         {@link AliasManager#HOST} is not configured.
 	 */
 	public static Issuer issuer(DiscoveryContext context) {
-		return new Issuer(context.applicationUrl());
+		String url = context.applicationUrl();
+		if (!isAbsoluteUrl(url)) {
+			throw new IllegalStateException("The address of the application is not an absolute URL: '" + url
+				+ "'. Outside of a request it is built from the alias " + AliasManager.HOST
+				+ ", which must be configured with the public address of the application, e.g. https://app.example.com.");
+		}
+		return new Issuer(url);
+	}
+
+	private static boolean isAbsoluteUrl(String url) {
+		try {
+			URI uri = new URI(url);
+			return uri.isAbsolute() && uri.getHost() != null;
+		} catch (URISyntaxException ex) {
+			return false;
+		}
 	}
 
 	/**
@@ -611,6 +639,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		result.setGrantTypes(GRANT_TYPES);
 		result.setCodeChallengeMethods(List.of(CodeChallengeMethod.S256));
 		result.setTokenEndpointAuthMethods(List.of(ClientAuthenticationMethod.NONE));
+		result.setSupportsAuthorizationResponseIssuerParam(true);
 		result.setCustomParameter(CLIENT_ID_METADATA_DOCUMENT_SUPPORTED,
 			Boolean.valueOf(getConfig().getClientIdMetadataDocuments()));
 		return result;
@@ -1130,16 +1159,21 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 *        The names of the scopes the person chose. Only those {@link #offeredScopes(String,
 	 *        Person) offered} are granted, a scope that was not offered is dropped. What was granted
 	 *        is what the grant stores, not what the client asked for.
-	 * @return The URI to send the browser to: the redirect URI of the request with the code and the
-	 *         state of the client.
+	 * @return The URI to send the browser to: the redirect URI of the request with the code, the
+	 *         state of the client and the {@link #issuer(DiscoveryContext) issuer} (RFC 9207).
 	 * @throws OAuthException
 	 *         If the person is not logged in, or the pending authorization does not exist (any more)
 	 *         or expired.
+	 * @throws IllegalStateException
+	 *         If the {@link #issuer(DiscoveryContext) issuer} is unknown; the pending authorization
+	 *         stays open.
 	 */
 	public URI approve(String pendingId, Person owner, Collection<String> chosenScopes) throws OAuthException {
 		if (owner == null || PersonManager.getManager().isAnonymous(owner)) {
 			throw new OAuthException(OAuth2Error.ACCESS_DENIED, I18NConstants.ERROR_CONSENT_WITHOUT_LOGIN);
 		}
+		// Before the commit: without an issuer, the decision must not answer the pending authorization.
+		Issuer issuer = issuer(DiscoveryContext.current());
 		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_ISSUE_CODE)) {
 			OAuthPendingAuthorization pending = livePending(pendingId);
 			ValidatedAuthorization requested = toAuthorization(pending);
@@ -1151,7 +1185,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 				+ authorization.client().clientId() + "' for '" + authorization.resource() + "' with the scope '"
 				+ scopeValue(authorization.scope()) + "'.", OAuthAuthorizationServer.class);
 			return new AuthorizationSuccessResponse(authorization.redirectUri(), new AuthorizationCode(code), null,
-				authorization.state(), null).toURI();
+				authorization.state(), issuer, null).toURI();
 		} catch (KnowledgeBaseRuntimeException ex) {
 			throw concurrentlyAnswered(ex);
 		}
@@ -1163,18 +1197,24 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 * @param pendingId
 	 *        The identifier from {@link #createPendingAuthorization(ValidatedAuthorization)}.
 	 * @return The URI to send the browser to: the redirect URI of the request with the error
-	 *         <code>access_denied</code> and the state of the client.
+	 *         <code>access_denied</code>, the state of the client and the
+	 *         {@link #issuer(DiscoveryContext) issuer} (RFC 9207).
 	 * @throws OAuthException
 	 *         If the pending authorization does not exist (any more) or expired.
+	 * @throws IllegalStateException
+	 *         If the {@link #issuer(DiscoveryContext) issuer} is unknown; the pending authorization
+	 *         stays open.
 	 */
 	public URI deny(String pendingId) throws OAuthException {
+		// Before the commit: without an issuer, the decision must not answer the pending authorization.
+		Issuer issuer = issuer(DiscoveryContext.current());
 		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_DENY)) {
 			OAuthPendingAuthorization pending = livePending(pendingId);
 			ValidatedAuthorization authorization = toAuthorization(pending);
 			pending.tDelete();
 			tx.commit();
 			return new AuthorizationErrorResponse(authorization.redirectUri(), OAuth2Error.ACCESS_DENIED,
-				authorization.state(), null).toURI();
+				authorization.state(), issuer, null).toURI();
 		} catch (KnowledgeBaseRuntimeException ex) {
 			throw concurrentlyAnswered(ex);
 		}

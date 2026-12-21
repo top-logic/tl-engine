@@ -196,7 +196,8 @@ public class OAuthServerServlet extends HttpServlet {
 	 * URI is not known to be valid, is never sent back to the client: the browser goes to the
 	 * {@link OAuthAuthorizationServer.Config#getRefusalPage() refusal page}, see
 	 * {@link #refuse(OAuthAuthorizationServer, HttpServletRequest, HttpServletResponse, AuthorizationRefusal, String)}.
-	 * Any other refusal goes back to the redirect URI of the client with the error and the state.
+	 * Any other refusal goes back to the redirect URI of the client with the error, the state and
+	 * the {@link OAuthAuthorizationServer#issuer(DiscoveryContext) issuer}.
 	 * An accepted request is kept as pending authorization, and the browser is sent to the
 	 * {@link OAuthAuthorizationServer.Config#getConsentPage() consent page} with its identifier in
 	 * the parameter {@link OAuthAuthorizationServer#PENDING_PARAMETER}.
@@ -238,7 +239,8 @@ public class OAuthServerServlet extends HttpServlet {
 			Logger.info("Refused an authorization request: " + ex.description(), OAuthServerServlet.class);
 			if (ex.isRedirectable()) {
 				resp.sendRedirect(new AuthorizationErrorResponse(request.getRedirectionURI(), ex.toErrorObject(),
-					request.getState(), request.getResponseMode()).toURI().toString());
+					request.getState(), OAuthAuthorizationServer.issuer(context), request.getResponseMode()).toURI()
+						.toString());
 			} else {
 				refuseUnredirectable(server, request, ex, req, resp);
 			}
@@ -344,7 +346,8 @@ public class OAuthServerServlet extends HttpServlet {
 		ClientID clientId = ex.getClientID();
 		if (redirectUri != null && clientId != null && isRegisteredRedirect(server, clientId, redirectUri)) {
 			resp.sendRedirect(new AuthorizationErrorResponse(redirectUri, errorObject(ex), ex.getState(),
-				ex.getResponseMode()).toURI().toString());
+				OAuthAuthorizationServer.issuer(DiscoveryContext.fromRequest(req)), ex.getResponseMode()).toURI()
+					.toString());
 			return;
 		}
 		refuse(server, req, resp, AuthorizationRefusal.MALFORMED_REQUEST, null);

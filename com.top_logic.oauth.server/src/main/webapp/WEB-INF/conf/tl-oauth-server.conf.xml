@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!-- Main configuration file -->
+<root>
+	<alias>
+		<entry name="%OAUTH_PRIVATE_USE_REDIRECT_SCHEMES%" value="${env:tl_oauth_private_use_redirect_schemes:true}" comment="Whether a client of the OAuth authorization server may use a redirect URI with a private scheme of a native app, such as com.example.app:/cb."/>
+	</alias>
+</root>

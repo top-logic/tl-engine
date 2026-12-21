@@ -17,7 +17,6 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.ai.core.provider.mistral.MistralProviderConfig;
 import com.top_logic.basic.StringServices;
@@ -151,8 +150,6 @@ public class TestProviderApiKeyStorage extends TestCase {
 		@SuppressWarnings("unchecked")
 		LLMProviderService.Config<LLMProviderService> config =
 			(LLMProviderService.Config<LLMProviderService>) service(InAppServiceConfigStore.read(_file));
-		ModelCatalogConfig catalog = config.getModelCatalog();
-		catalog.update(catalog.descriptor().getProperty(ModelCatalogConfig.FETCH_REMOTE_CATALOG), false);
 
 		LLMProviderService service =
 			new LLMProviderService(new DefaultInstantiationContext(TestProviderApiKeyStorage.class), config);

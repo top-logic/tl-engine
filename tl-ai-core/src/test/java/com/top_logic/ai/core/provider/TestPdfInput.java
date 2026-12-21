@@ -525,7 +525,6 @@ public class TestPdfInput extends TestCase {
 				LLMProviderService.Config.class);
 		result.getProviders().put(provider.getName(), provider);
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		set(catalog, ModelCatalogConfig.FETCH_REMOTE_CATALOG, Boolean.FALSE);
 		ModelCatalogEntry.OverrideConfig override =
 			TypedConfiguration.newConfigItem(ModelCatalogEntry.OverrideConfig.class);
 		set(override, ModelCatalogEntry.OverrideConfig.NAME_ATTRIBUTE, textOnly);

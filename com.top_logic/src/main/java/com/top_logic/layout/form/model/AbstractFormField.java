@@ -222,6 +222,8 @@ public abstract class AbstractFormField extends AbstractFormMember implements Fo
 
 	private Object _placeholder;
 
+	private boolean _valueInherited;
+
     /**
 	 * Creates a new field with given parameters.
 	 * 
@@ -493,6 +495,20 @@ public abstract class AbstractFormField extends AbstractFormMember implements Fo
 		_placeholder = newValue;
 		if (!Utils.equals(newValue, oldValue)) {
 			notifyListeners(PLACEHOLDER_PROPERTY, this, oldValue, newValue);
+		}
+	}
+
+	@Override
+	public boolean isValueInherited() {
+		return _valueInherited;
+	}
+
+	@Override
+	public void setValueInherited(boolean inherited) {
+		boolean oldValue = _valueInherited;
+		_valueInherited = inherited;
+		if (inherited != oldValue) {
+			notifyListeners(VALUE_INHERITED_PROPERTY, this, oldValue, inherited);
 		}
 	}
 

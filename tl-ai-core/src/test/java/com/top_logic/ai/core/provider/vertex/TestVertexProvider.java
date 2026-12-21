@@ -404,7 +404,6 @@ public class TestVertexProvider extends TestCase {
 				LLMProviderService.Config.class);
 		config.getProviders().put(vertex.getName(), vertex);
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);
-		catalog.update(catalog.descriptor().getProperty(ModelCatalogConfig.FETCH_REMOTE_CATALOG), Boolean.FALSE);
 		config.update(config.descriptor().getProperty(LLMProviderService.Config.MODEL_CATALOG), catalog);
 		_service = LLMProviderServiceFixture.start(new DefaultInstantiationContext(TestVertexProvider.class), config);
 

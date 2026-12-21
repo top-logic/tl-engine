@@ -1,5 +1,5 @@
 ---
-description: Read when adding an NPM package, GWT code or copied third-party code (a class, script, font, style sheet, schema) to a module, when a library in the About dialog, license/version.json or license/bom.cdx.json has a missing or wrong license, or when an overview of all libraries with their licenses is needed - the lists META-INF/tl-libraries/*.cdx.json, the goals npm-libraries, gwt-libraries, overlay-libraries and dependency-report of tl-maven-plugin, toplogic:undetermined, license-corrections, license-categories, undeliveredModules, the comparison with an earlier SBOM, and the published SBOMs of an engine release (tl-dependency-report).
+description: Read when adding an NPM package, GWT code or copied third-party code (a class, script, font, style sheet, schema) to a module, when a library in the About dialog, license/version.json or license/bom.cdx.json has a missing or wrong license, or when an overview of all libraries with their licenses is needed - the lists META-INF/tl-libraries/*.cdx.json, scripts from webjars (org.webjars.npm, package.json), the goals npm-libraries, gwt-libraries, overlay-libraries and dependency-report of tl-maven-plugin, toplogic:undetermined, license-corrections, license-categories, undeliveredModules, the comparison with an earlier SBOM, and the published SBOMs of an engine release (tl-dependency-report).
 order: 70
 ---
 
@@ -67,6 +67,22 @@ with its own `listName`.
 The `package.json` needs a `version`, because `npm sbom`, which the goal runs, fails without one (`Purl can
 only be generated for "version" types`). The number has no meaning for a package that is never published: use
 `0.0.0` and leave it unchanged. The versions of the libraries listed come from the installed packages.
+
+### Scripts from a webjar
+
+A script or style sheet that a module uses unchanged comes from a webjar, a Maven dependency that
+serves the files of an npm package (referenced as `webjar:<groupId>/<artifactId>:/webjars/<name>:<file>`).
+The module needs no list for it: the build reads the description of the package in the webjar and lists
+the package under its npm name and version (`pkg:npm/jquery@3.8.0`) in addition to the webjar, because
+the advisories of known vulnerabilities name the npm package, not the webjar.
+
+Take the webjar of the group `org.webjars.npm`, which contains the `package.json` of the package, and
+reference its files with the paths of the npm package (e.g. `dist/jquery.min.js`). The classic webjars of
+the group `org.webjars` contain no description, their package is not listed. A package that only exists as
+a Bower webjar (`org.webjars.bower`) is listed from its `bower.json`.
+
+The packages bundled into a prebuilt script of a package (e.g. the bundle of `swagger-ui-dist`) are not
+visible this way; only the package itself is listed.
 
 ### Scripts compiled with GWT
 

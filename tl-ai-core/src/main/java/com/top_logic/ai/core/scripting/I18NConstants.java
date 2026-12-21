@@ -185,6 +185,23 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_MODEL_HEALTH_UNAVAILABLE;
 
 	/**
+	 * A non-administrator asked to update or reset the model catalog.
+	 *
+	 * @en Only an administrator can update or reset the model catalog.
+	 * @de Nur eine Administratorin oder ein Administrator kann den Modellkatalog aktualisieren oder
+	 *     zurücksetzen.
+	 */
+	public static ResKey ERROR_MODEL_CATALOG_NOT_ADMIN;
+
+	/**
+	 * The model catalog was to be updated or reset while the LLM providers are not running.
+	 *
+	 * @en The LLM providers are not running, so their model catalog cannot be changed.
+	 * @de Die LLM-Anbieter laufen nicht, daher kann ihr Modellkatalog nicht geändert werden.
+	 */
+	public static ResKey ERROR_MODEL_CATALOG_UNAVAILABLE;
+
+	/**
 	 * Error when {@code aiResearch} is called without a question.
 	 *
 	 * @en A research needs a question.

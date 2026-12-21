@@ -542,7 +542,7 @@
 					<file resource="tl/util.js" />
 					<file resource="tl/table.js" />
 					<file resource="tl/placeDialog.js" />
-					<file resource="webjar:org.webjars/jquery:/webjars/jquery:jquery.min.js" />
+					<file resource="webjar:org.webjars.npm/jquery:/webjars/jquery:dist/jquery.min.js" />
 					<file resource="tl/tl.js" />
 					<file resource="tl/dragAndDrop.js" />
 					<file resource="tl/viewport.js" />

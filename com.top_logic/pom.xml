@@ -127,7 +127,7 @@
 	</dependency>
 
 	<dependency>
-	    <groupId>org.webjars</groupId>
+	    <groupId>org.webjars.npm</groupId>
 	    <artifactId>jquery</artifactId>
 	    <version>3.8.0</version>
 	</dependency>
@@ -135,6 +135,13 @@
 	    <groupId>org.webjars.bower</groupId>
 	    <artifactId>fotorama</artifactId>
 	    <version>4.6.4</version>
+	    <exclusions>
+	    	<!-- Fotorama runs on the jQuery above, the copy it requests is not loaded. -->
+	    	<exclusion>
+	    		<groupId>org.webjars.bower</groupId>
+	    		<artifactId>jquery</artifactId>
+	    	</exclusion>
+	    </exclusions>
 	</dependency>
 	<!-- The flag images a country or a language is labelled with, see com.top_logic.util.FlagIcon. -->
 	<dependency>

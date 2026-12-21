@@ -25,6 +25,7 @@ import java.util.function.BiFunction;
 
 import junit.framework.Test;
 
+import test.com.top_logic.base.discovery.ApplicationHost;
 import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.ai.mcp.server.MCPServerService;
@@ -1196,7 +1197,16 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 		try {
 			oauthAuthenticator();
 			String pending = server.createPendingAuthorization(server.validateAuthorizationRequest(request, context));
-			URI callback = server.approve(pending, person, permissions(groups));
+			// The consent page decides in the request of the person; outside of one, the issuer of the
+			// answer is the configured address of the application.
+			URI application = URI.create(context.applicationUrl());
+			String previousHost = ApplicationHost.set(application.getScheme() + "://" + application.getRawAuthority());
+			URI callback;
+			try {
+				callback = server.approve(pending, person, permissions(groups));
+			} finally {
+				ApplicationHost.set(previousHost);
+			}
 			code = AuthorizationResponse.parse(callback).toSuccessResponse().getAuthorizationCode().getValue();
 		} catch (OAuthException | com.nimbusds.oauth2.sdk.ParseException ex) {
 			throw new AssertionError("The authorization request must be accepted.", ex);

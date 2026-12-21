@@ -13,7 +13,6 @@
 
 	<properties>
 		<javadocOutput>${project.build.directory}/javadoc</javadocOutput>
-		<dependency-check.skip>true</dependency-check.skip>
 	</properties>
 
   <dependencies>

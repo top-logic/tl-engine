@@ -390,6 +390,66 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A part of a copied row changed in the view keeps the change: the view shows it when opened
+	 * again, and the form stores it with the copy, while the part of the source keeps its value.
+	 */
+	public void testPartOfCopiedRow() throws Exception {
+		RowSetTableControl table = editOwners();
+		FormControl form = (FormControl) _controls.get(0);
+		TLObject copy = table.copyRow(single(table.session().currentRows()));
+		assertNotNull(copy);
+
+		renameFirstPart(table, copy, "changed");
+
+		assertEquals("Opened again, the view shows the change.", List.of("changed"), partNames(table, copy));
+		form.executeSave();
+		List<?> owners = (List<?>) _holder.tValueByName(OWNERS);
+		assertEquals(2, owners.size());
+		assertEquals("part", ((TLObject) single((List<?>) _owner.tValueByName(PARTS))).tValueByName(NAME));
+		TLObject copiedPart = (TLObject) single((List<?>) ((TLObject) owners.get(1)).tValueByName(PARTS));
+		assertEquals("changed", copiedPart.tValueByName(NAME));
+	}
+
+	/**
+	 * A part added to a new row and changed when the view is opened again keeps the change.
+	 */
+	public void testPartOfNewRowChangedAgain() throws Exception {
+		RowSetTableControl table = editOwners();
+		FormControl form = (FormControl) _controls.get(0);
+		TLObject row = table.addRow();
+		row.tUpdateByName(NAME, "new owner");
+		open(cell(table, row, PARTS));
+		find(dialogForm(), RowSetTableControl.class).addRow().tUpdateByName(NAME, "new part");
+		press(dialogActions().get(1));
+
+		renameFirstPart(table, row, "changed");
+
+		assertEquals(List.of("changed"), partNames(table, row));
+		form.executeSave();
+		TLObject created = (TLObject) ((List<?>) _holder.tValueByName(OWNERS)).get(1);
+		assertEquals("changed", ((TLObject) single((List<?>) created.tValueByName(PARTS))).tValueByName(NAME));
+	}
+
+	/** Renames the first part of the given row in the view of its parts, confirmed with OK. */
+	private void renameFirstPart(RowSetTableControl table, TLObject row, String name) {
+		open(cell(table, row, PARTS));
+		find(dialogForm(), RowSetTableControl.class).session().currentRows().get(0).tUpdateByName(NAME, name);
+		press(dialogActions().get(1));
+		assertTrue(_dialogs._open.isEmpty());
+	}
+
+	/** The names of the parts of the given row as the view of its parts shows them, closed with Cancel. */
+	private List<Object> partNames(RowSetTableControl table, TLObject row) {
+		open(cell(table, row, PARTS));
+		List<Object> result = new ArrayList<>();
+		for (TLObject part : find(dialogForm(), RowSetTableControl.class).session().currentRows()) {
+			result.add(part.tValueByName(NAME));
+		}
+		press(dialogActions().get(0));
+		return result;
+	}
+
+	/**
 	 * In a table editing its rows one by one, OK makes the row the edited one, which the table
 	 * saves.
 	 */

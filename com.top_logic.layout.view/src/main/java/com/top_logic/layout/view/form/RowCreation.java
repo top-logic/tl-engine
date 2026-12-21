@@ -41,6 +41,11 @@ public interface RowCreation {
 		public TLObject addRow(RowSetEditSession session, TLClass type, List<TLObject> selectedRows) {
 			return session.addRow(type, null);
 		}
+
+		@Override
+		public boolean offersCopy() {
+			return true;
+		}
 	};
 
 	/**
@@ -78,5 +83,18 @@ public interface RowCreation {
 	 *         created.
 	 */
 	TLObject addRow(RowSetEditSession session, TLClass type, List<TLObject> selectedRows);
+
+	/**
+	 * Whether the table offers to copy a row: the copy is a new row of the row set, created where
+	 * the {@link RowSetBinding} creates its rows, see {@link RowSetEditSession#copyRow(TLObject)}.
+	 *
+	 * <p>
+	 * A creation that places a new row elsewhere - into the composition of the selected row, say
+	 * - offers no copy.
+	 * </p>
+	 */
+	default boolean offersCopy() {
+		return false;
+	}
 
 }

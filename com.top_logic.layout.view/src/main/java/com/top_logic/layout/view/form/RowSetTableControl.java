@@ -191,7 +191,10 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	/** Column name for the row-removal action column. */
 	public static final String COLUMN_DELETE = "_delete";
 
-	/** Display width in pixels of the detail and the row-removal action columns. */
+	/** Column name for the row-copy action column. */
+	public static final String COLUMN_COPY = "_copy";
+
+	/** Display width in pixels of the detail, the row-copy and the row-removal action columns. */
 	public static final int ACTION_COLUMN_WIDTH = 48;
 
 	/** Command name for {@link #handleAddRow(ReactContext)}. */
@@ -1338,7 +1341,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 */
 	public boolean offersSelectedRowsRemoval() {
 		return isEditable() && _selectionMode == SelectionMode.MULTI
-			&& binding().getRemoveMode() != RowSetBinding.RemoveMode.NONE;
+			&& binding().offersRemoval();
 	}
 
 	private void removeSelectedRows() {
@@ -1647,6 +1650,42 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		return newRow;
 	}
 
+	/**
+	 * Whether the table offers to copy its rows now: while it is edited, where it creates its rows
+	 * as the binding does (see {@link RowCreation#offersCopy()}) and the session copies rows, see
+	 * {@link RowSetEditSession#offersCopy()}.
+	 */
+	public boolean offersRowCopy() {
+		return isEditing() && _creation.offersCopy() && session().offersCopy();
+	}
+
+	/**
+	 * Adds a copy of the given row to the table, see {@link RowSetEditSession#copyRow(TLObject)},
+	 * and selects it, as {@link #addRowOfType(TLClass)} does with a new row.
+	 *
+	 * @param rowObject
+	 *        The row object (the overlay it is edited in) to copy.
+	 * @return The copy, {@code null} if the row is not copied.
+	 */
+	public TLObject copyRow(TLObject rowObject) {
+		if (!offersRowCopy() || !session().offersCopy(rowObject)) {
+			return null;
+		}
+		// The copy is selected, which leaves the edited row: the copy must not be added if it
+		// cannot be selected.
+		checkLeaving(_selectedKeys);
+		if (_rowEdit != null) {
+			_rowEdit.saveEditedRow();
+		}
+		TLObject newRow = session().copyRow(rowObject);
+		if (newRow != null && _rowEdit != null) {
+			_rowEdit.added(newRow);
+		}
+		selected(newRow);
+		focusRow(newRow, null);
+		return newRow;
+	}
+
 	private TLObject selected(TLObject newRow) {
 		if (newRow != null && _tableControl != null) {
 			_tableControl.expandRows(_arrangement.ancestorKeys(newRow));
@@ -1735,10 +1774,22 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		_hiddenByDefault = ColumnDeclarations.hiddenByDefault(setups);
 		_dataSetups = setups;
 
-		// Removal action column (edit mode only, when the binding supports removal, no header label -
-		// see detail column). Like every per-row command column it is pinned to the end of the
-		// table: it keeps its width, and the last data column takes the room the columns leave.
-		if (editMode && binding().getRemoveMode() != RowSetBinding.RemoveMode.NONE) {
+		// Copy action column (edit mode only, when rows are copied, no header label - see detail
+		// column). Like every per-row command column it is pinned to the end of the table: it keeps
+		// its width, and the last data column takes the room the columns leave.
+		if (editMode && offersRowCopy()) {
+			columns.add(DefaultColumn.<TLObject, TLObject> builder(COLUMN_COPY, row -> row)
+				.label(ResKey.text(""))
+				.renderer(row -> decide(row, COLUMN_COPY, () -> session().offersCopy(row))
+					? new CellContent.Raw((CellControlFactory) (ctx -> createCopyButton(ctx, row)))
+					: CellContent.empty())
+				.width(ACTION_COLUMN_WIDTH)
+				.pinnedEnd(true)
+				.build());
+		}
+
+		// Removal action column (edit mode only, when the binding supports removal).
+		if (editMode && binding().offersRemoval()) {
 			columns.add(DefaultColumn.<TLObject, TLObject> builder(COLUMN_DELETE, row -> row)
 				.label(ResKey.text(""))
 				.renderer(row -> decide(row, COLUMN_DELETE, () -> isRemovable(row))
@@ -3185,6 +3236,25 @@ public class RowSetTableControl extends AbstractCompositionControl {
 				.setTooltip(resources.getString(I18NConstants.TABLE_UNLINK_SELECTED_ROWS.tooltip()))
 				.setImage(Icons.ATTRIBUTE_TABLE_UNLINK);
 		}
+	}
+
+	/**
+	 * The button adding a copy of the given row, see {@link #copyRow(TLObject)}.
+	 */
+	private ReactButtonControl createCopyButton(ReactContext ctx, Object rowObject) {
+		Resources resources = Resources.getInstance();
+		ReactButtonControl button = new ReactButtonControl(ctx, resources.getString(I18NConstants.ATTRIBUTE_TABLE_COPY),
+			context -> {
+				if (rowObject instanceof TLObject row) {
+					copyRow(row);
+				}
+			});
+		button.setTooltip(resources.getString(I18NConstants.ATTRIBUTE_TABLE_COPY.tooltip()));
+		button.setImage(Icons.ATTRIBUTE_TABLE_COPY);
+		button.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
+		button.setAppearance(ButtonAppearance.GHOST);
+		button.setSize(ButtonSize.SMALL);
+		return button;
 	}
 
 	/**

@@ -951,6 +951,20 @@
 						ordered="true"
 						type="Trip"
 					/>
+					<reference name="alternatives"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Trip"
+					>
+						<annotations>
+							<row-object
+								copyable="false"
+								sortable="false"
+							/>
+						</annotations>
+					</reference>
 				</attributes>
 			</class>
 		</module>

@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
+import com.top_logic.element.model.copy.CopyOperation;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -2023,8 +2024,9 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * These are the types the current user may create in the owner of this session; empty while the
-	 * session's rows may not be changed, and while the row set takes no further row, see
-	 * {@link RowSetBinding#acceptsNewRow(TLObject, List)}.
+	 * session's rows may not be changed, while the row set takes no further row, see
+	 * {@link RowSetBinding#acceptsNewRow(TLObject, List)}, and where the binding offers no new row,
+	 * see {@link RowSetBinding#offersCreation()}.
 	 * </p>
 	 *
 	 * @param candidates
@@ -2032,6 +2034,18 @@ public class RowSetEditSession implements FormParticipant {
 	 * @see #createTypes()
 	 */
 	public List<TLClass> createTypes(Collection<TLClass> candidates) {
+		if (!_binding.offersCreation()) {
+			return List.of();
+		}
+		return creatableTypes(candidates);
+	}
+
+	/**
+	 * The ones of the given types the current user may create a new row of in the owner of this
+	 * session, sorted by their labels; empty while the session's rows may not be changed, and while
+	 * the row set takes no further row, see {@link RowSetBinding#acceptsNewRow(TLObject, List)}.
+	 */
+	private List<TLClass> creatableTypes(Collection<TLClass> candidates) {
 		if (!_editable || !_binding.acceptsNewRow(_owner.object(), currentRows())) {
 			return List.of();
 		}
@@ -2087,12 +2101,129 @@ public class RowSetEditSession implements FormParticipant {
 		if (_fieldModel == null || !createTypes().contains(type)) {
 			return null;
 		}
+		return createRow(type, newRowContainer(), initializer);
+	}
 
-		// A row of an attribute of the owner is created within the owner, so that it navigates to its
-		// owner (e.g. in an options expression) before it is stored. A row of a query belongs to no
-		// object of the form and is created without a container, as it is stored.
-		TLObject container = _binding.getBoundPart() == null ? null : isNested() ? _owner.object() : _owner.base();
-		return createRow(type, container, initializer);
+	/**
+	 * The object a new row is created within.
+	 *
+	 * <p>
+	 * A row of an attribute of the owner is created within the owner, so that it navigates to its
+	 * owner (e.g. in an options expression) before it is stored. A row of a query belongs to no
+	 * object of the form and is created without a container, as it is stored.
+	 * </p>
+	 */
+	private TLObject newRowContainer() {
+		return _binding.getBoundPart() == null ? null : isNested() ? _owner.object() : _owner.base();
+	}
+
+	/**
+	 * Whether this session copies rows, see {@link #copyRow(TLObject)}.
+	 *
+	 * <p>
+	 * This is the case for a running session whose rows may be changed and are created by the
+	 * session (see {@link #ownsRows()}), of a row set that holds several rows, where the binding
+	 * offers the copy, see {@link RowSetBinding#offersCopy()}, and the user may create a row of
+	 * one of its {@link RowSetBinding#getCreateTypes() create types}. The rows of a binding that
+	 * chooses them are not copied, nor is the value of a single-valued reference, which leaves no
+	 * room for a copy.
+	 * </p>
+	 */
+	public boolean offersCopy() {
+		TLStructuredTypePart part = _binding.getBoundPart();
+		return _fieldModel != null && _editable && ownsRows() && _binding.offersCopy()
+			&& (part == null || part.isMultiple()) && !creatableTypes(_binding.getCreateTypes()).isEmpty();
+	}
+
+	/**
+	 * Whether the user may copy the given row now, see {@link #copyRow(TLObject)}.
+	 *
+	 * <p>
+	 * This is the case for a row of a session that {@link #offersCopy() copies rows}, while the
+	 * user may create a row of its type among the {@link RowSetBinding#getCreateTypes() create
+	 * types} of the binding. Whether the binding {@link RowSetBinding#offersCreation() offers} to
+	 * add a new row does not matter: the copy is a command of its own.
+	 * </p>
+	 *
+	 * @param rowObject
+	 *        The row object (the overlay it is edited in).
+	 */
+	public boolean offersCopy(TLObject rowObject) {
+		if (!offersCopy() || rowObject == null || indexOfRow(rowObject) < 0) {
+			return false;
+		}
+		return rowObject.tType() instanceof TLClass type
+			&& creatableTypes(_binding.getCreateTypes()).contains(type);
+	}
+
+	/**
+	 * Adds a copy of the given row to the row set.
+	 *
+	 * <p>
+	 * The copy is a new row like one the user adds, holding the values of the given row as it is
+	 * edited now: its stored values with the changes entered, see {@link CopyOperation}. A part of
+	 * the row is copied as a separate object with its own parts, read through the buffer it is
+	 * edited in, if any, and created as new object of the level of this session like a part added
+	 * in the dialog of a composition, see {@link EditLevel#create(TLClass, TLObject)}; a reference to
+	 * any other object points to the same object in the copy. The
+	 * copy is created within the same object as a new row, see {@link #addRow(TLClass, Consumer)},
+	 * so that it is checked, stored with the form and dropped when the form is cancelled like any
+	 * new row.
+	 * </p>
+	 *
+	 * <p>
+	 * In an {@link TLStructuredTypePart#isOrdered() ordered} reference, the copy is placed directly
+	 * after the given row, otherwise it is added at the end.
+	 * </p>
+	 *
+	 * @param rowObject
+	 *        The row object (the overlay it is edited in) to copy.
+	 * @return The buffer of the copy, {@code null} if the row is not {@link #offersCopy(TLObject)
+	 *         copied}.
+	 */
+	public TLObject copyRow(TLObject rowObject) {
+		if (!offersCopy(rowObject)) {
+			return null;
+		}
+		TLObject container = newRowContainer();
+		TLObject source = baseObject(rowObject);
+		TLObjectOverlay[] copy = new TLObjectOverlay[1];
+		CopyOperation operation = CopyOperation.initial()
+			.setTransient(Boolean.TRUE)
+			.withSecurity(Boolean.TRUE)
+			.setValueSource(orig -> orig == source ? rowObject : _level.current(orig))
+			.setConstructor((orig, reference, context) -> {
+				if (orig != source) {
+					// A part of the row: a new object of this level within the copy of its
+					// container, as a part created in the dialog of a composition is, so that an
+					// edit of the part on a nested level reaches it when confirmed.
+					return orig.tType() instanceof TLClass type ? _level.create(type, context) : null;
+				}
+				copy[0] = _level.create((TLClass) orig.tType(), container);
+				// The copied values are values of the new object, not changes of the row.
+				return copy[0].getBase();
+			});
+		TLStructuredTypePart part = _binding.getBoundPart();
+		operation.setContext(container, part instanceof TLReference reference ? reference : null);
+		operation.copyReference(source);
+		operation.finish();
+
+		int index = part != null && part.isOrdered() ? indexOfRow(rowObject) + 1 : -1;
+		return insertRow(copy[0], index);
+	}
+
+	/**
+	 * The position of the given row in the current rows, compared by identity; {@code -1} if it is
+	 * no row of this session.
+	 */
+	private int indexOfRow(TLObject rowObject) {
+		List<TLObject> current = _fieldModel.getCurrentList();
+		for (int n = 0, cnt = current.size(); n < cnt; n++) {
+			if (current.get(n) == rowObject) {
+				return n;
+			}
+		}
+		return -1;
 	}
 
 	/**
@@ -2141,13 +2272,14 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * This is the case for a running session whose rows may be changed, of a binding that
-	 * {@link RowSetBinding.AddMode#CHOOSE chooses} its rows, while the row set takes a further row
-	 * (see {@link RowSetBinding#acceptsNewRow(TLObject, List)}).
+	 * {@link RowSetBinding.AddMode#CHOOSE chooses} its rows and {@link RowSetBinding#offersCreation()
+	 * offers} to add one, while the row set takes a further row (see
+	 * {@link RowSetBinding#acceptsNewRow(TLObject, List)}).
 	 * </p>
 	 */
 	public boolean offersChoice() {
 		return _fieldModel != null && _editable && _binding.getAddMode() == RowSetBinding.AddMode.CHOOSE
-			&& _binding.acceptsNewRow(_owner.object(), currentRows());
+			&& _binding.offersCreation() && _binding.acceptsNewRow(_owner.object(), currentRows());
 	}
 
 	/**
@@ -2236,14 +2368,25 @@ public class RowSetEditSession implements FormParticipant {
 
 	private TLObject createRow(TLClass type, TLObject container, Consumer<TLObject> initializer) {
 		TLObjectOverlay row = _level.create(type, container);
-		TLObject transientObject = row.getBase();
 		if (initializer != null) {
 			// The initial values are values of the new object, not changes of the row.
-			initializer.accept(transientObject);
+			initializer.accept(row.getBase());
 		}
+		return insertRow(row, -1);
+	}
 
+	/**
+	 * Makes the given buffer of a new object a row of this session.
+	 *
+	 * @param row
+	 *        The buffer of the new object, see {@link EditLevel#create(TLClass, TLObject)}.
+	 * @param index
+	 *        The position of the new row in the current rows, {@code -1} for the end.
+	 * @return The new row.
+	 */
+	private TLObject insertRow(TLObjectOverlay row, int index) {
 		// Register with validation model so constraints are evaluated.
-		watchValidation(row, transientObject);
+		watchValidation(row, row.getBase());
 
 		_rowModels.add(CompositionRowModel.forNew(row));
 		row.addValueChangeListener(_rowListener);
@@ -2251,7 +2394,11 @@ public class RowSetEditSession implements FormParticipant {
 		// Replace the list instead of mutating it in place, so dirty tracking (comparison against
 		// the initial snapshot) and value-change events observe the membership change.
 		List<TLObject> currentList = new ArrayList<>(_fieldModel.getCurrentList());
-		currentList.add(row);
+		if (index < 0) {
+			currentList.add(row);
+		} else {
+			currentList.add(index, row);
+		}
 		_fieldModel.setValue(currentList);
 
 		membershipChanged(currentList);
@@ -2264,12 +2411,14 @@ public class RowSetEditSession implements FormParticipant {
 	 * <p>
 	 * This is the case for a running session whose rows may be changed, of a multi-valued
 	 * {@link TLStructuredTypePart#isOrdered() ordered} reference - a composition or not -: its
-	 * value is a list whose order is stored, see {@link #moveRows(Collection, TLObject)}.
+	 * value is a list whose order is stored, see {@link #moveRows(Collection, TLObject)}; unless the
+	 * binding switches the reorder off, see {@link RowSetBinding#offersReorder()}.
 	 * </p>
 	 */
 	public boolean offersReorder() {
 		TLStructuredTypePart part = _binding.getBoundPart();
-		return _fieldModel != null && _editable && part != null && part.isMultiple() && part.isOrdered();
+		return _fieldModel != null && _editable && part != null && part.isMultiple() && part.isOrdered()
+			&& _binding.offersReorder();
 	}
 
 	/**

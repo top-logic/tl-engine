@@ -1273,7 +1273,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (createsRows) {
 			contribute(scope, lifetime, control.getAddRowCommand());
 		}
-		if (binding.getRemoveMode() != RowSetBinding.RemoveMode.NONE
+		if (binding.offersRemoval()
 			&& _config.getSelectionMode() == SelectionMode.MULTI) {
 			contribute(scope, lifetime, control.getRemoveSelectedRowsCommand());
 		}

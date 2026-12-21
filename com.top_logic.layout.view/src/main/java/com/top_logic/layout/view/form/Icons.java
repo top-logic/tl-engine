@@ -39,6 +39,10 @@ public class Icons extends IconsBase {
 	@DefaultValue("css:fas fa-plus")
 	public static ThemeImage ATTRIBUTE_TABLE_ADD;
 
+	/** The row action adding a copy of a row to a table. */
+	@DefaultValue("css:fas fa-clone")
+	public static ThemeImage ATTRIBUTE_TABLE_COPY;
+
 	@DefaultValue("css:fas fa-copy")
 	public static ThemeImage TABLE_TRANSFER_VALUES;
 

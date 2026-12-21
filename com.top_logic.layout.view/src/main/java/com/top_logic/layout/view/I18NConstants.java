@@ -82,6 +82,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ATTRIBUTE_TABLE_ADD;
 
 	/**
+	 * @en Copy
+	 * @tooltip Adds a copy of the row, with the values entered in it and copies of its parts.
+	 */
+	public static ResKey ATTRIBUTE_TABLE_COPY;
+
+	/**
 	 * @en The attribute "{0}" of the type "{1}" is no reference: its values cannot be the rows of a
 	 *     table.
 	 */

@@ -1087,3 +1087,33 @@ describe('the keys of a table in the overview of the keyboard shortcuts', () => 
     expect(tableShortcuts()).toEqual(expect.arrayContaining(['Alt+ArrowUp,Alt+ArrowDown']));
   });
 });
+
+describe('the column selection of a table', () => {
+  /** The column holding a command per row, pinned to the end of the table. */
+  const COL_ACTION = '_action';
+
+  /** The button opening the column selection. */
+  const COLUMNS_BUTTON = '.tl-table__columns';
+
+  it('sits in the heading of an action column pinned to the end', () => {
+    mountTable({
+      columnSelect: true,
+      columns: [
+        { name: COL_NAME, label: 'Name', width: 100, sortable: false },
+        { name: COL_ACTION, label: '', width: 48, sortable: false, pinnedEnd: true },
+      ],
+    });
+
+    const buttons = document.querySelectorAll(COLUMNS_BUTTON);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].closest('[role="columnheader"]')).not.toBeNull();
+  });
+
+  it('stays reachable beside the table without an action column at its end', () => {
+    mountTable({ columnSelect: true });
+
+    const buttons = document.querySelectorAll(COLUMNS_BUTTON);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].closest('[role="columnheader"]')).toBeNull();
+  });
+});

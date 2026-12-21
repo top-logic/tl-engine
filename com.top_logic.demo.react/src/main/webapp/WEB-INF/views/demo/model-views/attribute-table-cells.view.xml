@@ -9,7 +9,10 @@
 	The view of the travelers gets the trip of the row through its self-channel and shows a line about
 	its stops. The column selection of the table offers the attributes of a trip it does not declare
 	(departure, transport), and the budget, declared hidden and read-only; the model hides the booking
-	code, so it is not offered. A new plan is created in the dialog demo/create-travel-plan.view.xml.
+	code, so it is not offered. In edit mode, the copy button of a row adds a copy of the trip below it,
+	with the values entered, its own copies of the stops and the same travelers. The alternative trips
+	of the plan are a composition whose annotation <row-object> switches off copying and reordering.
+	A new plan is created in the dialog demo/create-travel-plan.view.xml.
 -->
 <view>
 	<channels>
@@ -96,8 +99,8 @@
 					<inset>
 						<text>
 							<label>
-								<en>The trips are the rows of a composition table in the form of the plan; the cells of their stops and travelers open the view the attribute names with &lt;attribute-view&gt;. OK in the dialog writes into the row; the form saves the plan with its trips. The column selection of the table offers the departure and the transport, which the table does not declare, and the budget, declared hidden and read-only.</en>
-								<de>Die Reisen sind die Zeilen einer Kompositionstabelle im Formular des Plans; die Zellen ihrer Stationen und Reisenden öffnen die View, die das Attribut mit &lt;attribute-view&gt; nennt. OK im Dialog schreibt in die Zeile; das Formular speichert den Plan mit seinen Reisen. Die Spaltenauswahl der Tabelle bietet die Abreise und das Verkehrsmittel an, die die Tabelle nicht deklariert, und das Budget, das ausgeblendet und schreibgeschützt deklariert ist.</de>
+								<en>The trips are the rows of a composition table in the form of the plan; the cells of their stops and travelers open the view the attribute names with &lt;attribute-view&gt;. OK in the dialog writes into the row; the form saves the plan with its trips. The column selection of the table offers the departure and the transport, which the table does not declare, and the budget, declared hidden and read-only. In edit mode, the copy button of a row adds a copy of the trip below it, with the values entered, its own copies of the stops and the same travelers. The annotation &lt;row-object&gt; of the alternative trips switches off copying and reordering them.</en>
+								<de>Die Reisen sind die Zeilen einer Kompositionstabelle im Formular des Plans; die Zellen ihrer Stationen und Reisenden öffnen die View, die das Attribut mit &lt;attribute-view&gt; nennt. OK im Dialog schreibt in die Zeile; das Formular speichert den Plan mit seinen Reisen. Die Spaltenauswahl der Tabelle bietet die Abreise und das Verkehrsmittel an, die die Tabelle nicht deklariert, und das Budget, das ausgeblendet und schreibgeschützt deklariert ist. Im Bearbeitungsmodus fügt der Kopieren-Knopf einer Zeile eine Kopie der Reise unter ihr ein, mit den eingegebenen Werten, eigenen Kopien der Stationen und denselben Reisenden. Die Annotation &lt;row-object&gt; der alternativen Reisen schaltet das Kopieren und das Umsortieren ab.</de>
 							</label>
 						</text>
 					</inset>
@@ -121,6 +124,19 @@
 									attribute="budget"
 									readonly="true"
 									visible="false"
+								/>
+							</columns>
+						</attribute-table>
+						<attribute-table attribute="alternatives">
+							<columns>
+								<column attribute="name"/>
+								<column
+									attribute="stops"
+									width="280"
+								/>
+								<column
+									attribute="travelers"
+									width="220"
 								/>
 							</columns>
 						</attribute-table>

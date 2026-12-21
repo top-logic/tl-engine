@@ -17,6 +17,7 @@
 					<declaration file="/WEB-INF/model/TestViewComputedField.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewRejectedValue.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewOfferedColumns.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewRowCommands.model.xml"/>
 				</declarations>
 			</instance>
 		</config>

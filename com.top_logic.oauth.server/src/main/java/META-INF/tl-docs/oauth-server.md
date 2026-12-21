@@ -118,7 +118,7 @@ from them:
 | Function | Result |
 |----------|--------|
 | `oauthRefusal($pending)` | Why the request cannot be decided (a message), `null` for an open request. |
-| `oauthRequest($pending)` | Dictionary with `client`, `clientId`, `clientHost`, `redirectUri`, `redirectHost`, `resource`, `scope`; `null` if it cannot be decided. |
+| `oauthRequest($pending)` | Dictionary with `client`, `clientId`, `clientHost`, `redirectUri`, `redirectHost`, `redirectScheme` (private-use scheme of an app on the device, else `null`), `resource`, `scope`; `null` if it cannot be decided. |
 | `oauthScopes($pending)` | The scopes the current user may grant (access token permissions, shown by label with the description as tooltip); empty for an endpoint without scopes. |
 | `oauthPreselectedScopes($pending)` | Those of `oauthScopes` that are ticked in advance. |
 | `oauthApprove($pending, $scopes)` | Issues the code for the current user and the chosen scopes (as returned by `oauthScopes`, or their names; a scope that was not offered is dropped), returns the address to send the browser to (e.g. with `<open-url new-window="false"/>`). |

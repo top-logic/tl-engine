@@ -450,11 +450,21 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 		assertEquals(clientId, request.get(OAuthFunctions.CLIENT_ID_KEY));
 		assertNull(request.get(OAuthFunctions.CLIENT_HOST_KEY));
 		assertEquals(REDIRECT_URI.getHost(), request.get(OAuthFunctions.REDIRECT_HOST_KEY));
+		assertNull("No app on the device for a loopback redirect URI.",
+			request.get(OAuthFunctions.REDIRECT_SCHEME_KEY));
 		assertEquals(resource.toString(), request.get(OAuthFunctions.RESOURCE_KEY));
 
 		server().deny(pending);
 		assertEquals(I18NConstants.ERROR_UNKNOWN_PENDING_AUTHORIZATION, OAuthFunctions.refusal(pending));
 		assertNull(OAuthFunctions.request(pending));
+
+		String appClientId = register(APP_REDIRECT_URI);
+		String appPending = pendingId(get(authorizePath(request(appClientId, APP_REDIRECT_URI, new CodeVerifier(),
+			resource, new State(), CodeChallengeMethod.S256))));
+		Map<String, Object> appRequest = OAuthFunctions.request(appPending);
+		assertEquals(APP_REDIRECT_URI.getScheme(), appRequest.get(OAuthFunctions.REDIRECT_SCHEME_KEY));
+		assertEquals(APP_REDIRECT_URI.toString(), appRequest.get(OAuthFunctions.REDIRECT_URI_KEY));
+		assertNull(appRequest.get(OAuthFunctions.REDIRECT_HOST_KEY));
 	}
 
 	/**

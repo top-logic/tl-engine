@@ -36,6 +36,14 @@ public final class RunRights implements ModelSecurity {
 		_reads = reads;
 	}
 
+	/**
+	 * The run discovers exactly the objects it may read.
+	 */
+	@Override
+	public boolean canDiscover(TLObject obj) {
+		return canRead(obj);
+	}
+
 	@Override
 	public boolean canRead(TLObject obj) {
 		return _reads.canRead(obj);

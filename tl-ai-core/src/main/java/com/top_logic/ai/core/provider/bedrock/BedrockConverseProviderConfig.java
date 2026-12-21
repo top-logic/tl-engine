@@ -12,18 +12,10 @@ import java.util.Map;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
-import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
-import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.basic.credential.ClientTLS;
-import com.top_logic.basic.credential.CredentialProvider;
-import com.top_logic.basic.credential.SecretSource;
-import com.top_logic.basic.credential.SecretSourceFormat;
+import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.ApiFamilies;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
@@ -46,43 +38,12 @@ import com.top_logic.ai.core.provider.ToolLoading;
  */
 @Label("AWS Bedrock")
 @InApp
-public class BedrockConverseProviderConfig implements LLMProviderConfig {
+public class BedrockConverseProviderConfig extends AbstractLLMProviderConfig<BedrockConverseProviderConfig.Config> {
 
 	/**
 	 * Configuration for {@link BedrockConverseProviderConfig}.
 	 */
-	@DisplayOrder({
-		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
-		LLMProviderConfig.Config.BASE_URL,
-		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
-		LLMProviderConfig.Config.MODELS,
-		LLMProviderConfig.Config.CONNECT_TIMEOUT,
-		LLMProviderConfig.Config.REQUEST_TIMEOUT,
-		LLMProviderConfig.Config.PDF_INPUT,
-		LLMProviderConfig.Config.PDF_MAX_PAGES,
-		LLMProviderConfig.Config.CUSTOM_HEADERS,
-	})
-	public interface Config extends LLMProviderConfig.Config {
-
-		/** Configuration property name for {@link #getApiKey()}. */
-		String API_KEY = "api-key";
-
-		/**
-		 * The API key forwarded as {@code Authorization: Bearer}.
-		 *
-		 * <p>May be {@code null} for endpoints that use a different authentication mechanism,
-		 * see {@link #getCredentials()}.</p>
-		 *
-		 * @see #API_KEY
-		 */
-		@Name(API_KEY)
-		@Nullable
-		@Format(SecretSourceFormat.class)
-		PolymorphicConfiguration<? extends SecretSource> getApiKey();
-
-		/** @see #getApiKey() */
-		void setApiKey(PolymorphicConfiguration<? extends SecretSource> value);
+	public interface Config extends AbstractLLMProviderConfig.Config {
 
 		@Override
 		@Mandatory
@@ -108,63 +69,30 @@ public class BedrockConverseProviderConfig implements LLMProviderConfig {
 	/** The part of a Bedrock model ID that marks a model of Anthropic. */
 	private static final String CLAUDE = "claude";
 
-	private final Config _config;
-
-	private final CredentialProvider _credentials;
-
-	private final ClientTLS _tls;
-
 	/** */
 	@CalledByReflection
 	public BedrockConverseProviderConfig(InstantiationContext context, Config config) {
-		_config = config;
-		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
-		_tls = context.getInstance(config.getTls());
-	}
-
-	@Override
-	public CredentialProvider getCredentials() {
-		return _credentials;
-	}
-
-	@Override
-	public ClientTLS getClientTLS() {
-		return _tls;
-	}
-
-	@Override
-	public Config getConfig() {
-		return _config;
+		super(context, config);
 	}
 
 	@Override
 	public LLMProvider newProvider() {
 		// Do NOT run through normalizeBaseUrl — that strips /v1 which may be valid for some
 		// Bedrock gateway paths. AbstractStreamingProvider trims trailing slashes internally.
-		String baseUrl = _config.getBaseUrl();
-		int connectTimeout = _config.getConnectTimeout();
-		int requestTimeout = _config.getRequestTimeout();
-		Map<String, String> customHeaders = _config.getCustomHeaders();
+		Config config = getConfig();
+		String baseUrl = config.getBaseUrl();
+		int connectTimeout = config.getConnectTimeout();
+		int requestTimeout = config.getRequestTimeout();
+		Map<String, String> customHeaders = config.getCustomHeaders();
 
-		return new BedrockConverseProvider(_credentials, _tls, baseUrl, connectTimeout, requestTimeout, customHeaders,
-			_config.getCatalogProviderId());
+		return new BedrockConverseProvider(getCredentials(), getClientTLS(), baseUrl, connectTimeout, requestTimeout,
+			customHeaders, config.getCatalogProviderId());
 	}
 
 	@Override
 	public List<String> discoverModels() {
 		// AWS Bedrock has no model-listing endpoint; models must be configured manually.
 		return List.of();
-	}
-
-	@Override
-	public List<String> getConfiguredModels() {
-		List<String> models = _config.getModels();
-		return models != null ? models : List.of();
-	}
-
-	@Override
-	public String getCatalogProviderId() {
-		return _config.getCatalogProviderId();
 	}
 
 	/**

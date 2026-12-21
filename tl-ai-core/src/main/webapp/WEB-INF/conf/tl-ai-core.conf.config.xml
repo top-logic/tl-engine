@@ -428,7 +428,9 @@
 					>
 						<api-key name="tl_anthropic_api_key"/>
 					</provider>
-					<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig"
+					<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
+						base-url="https://api.openai.com"
+						catalog-provider-id="openai"
 						models="%OPENAI_MODELS%"
 						name="openai"
 						pdf-input="%OPENAI_PDF_INPUT%"
@@ -442,7 +444,9 @@
 					>
 						<api-key name="tl_mistral_api_key"/>
 					</provider>
-					<provider class="com.top_logic.ai.core.provider.xai.XAIProviderConfig"
+					<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
+						base-url="https://api.x.ai"
+						catalog-provider-id="xai"
 						models="%XAI_MODELS%"
 						name="xai"
 						pdf-input="%XAI_PDF_INPUT%"

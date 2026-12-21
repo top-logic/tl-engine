@@ -44,7 +44,7 @@ import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsRequestBuilder;
-import com.top_logic.ai.core.provider.openai.OpenAICompatibleProviderConfig;
+import com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -496,9 +496,9 @@ public class TestPdfInput extends TestCase {
 
 	private LLMProviderConfig.Config chatCompletionsConfig(String attributes, String model)
 			throws ConfigurationException {
-		return parse(OpenAICompatibleProviderConfig.Config.class, OpenAICompatibleProviderConfig.class,
+		return parse(ChatCompletionsProviderConfig.Config.class, ChatCompletionsProviderConfig.class,
 			"chat", attributes + " models='" + model + "'",
-			FixedSecretSource.element(OpenAICompatibleProviderConfig.Config.API_KEY, "key"));
+			FixedSecretSource.element(ChatCompletionsProviderConfig.Config.API_KEY, "key"));
 	}
 
 	private LLMProviderConfig.Config anthropicConfig(String attributes) throws ConfigurationException {

@@ -25,12 +25,13 @@ A configuration that names the service `com.top_logic.ai.core.provider.LLMServic
 `LLMProvider` (package `com.top_logic.ai.core.provider`) is a streaming-first interface: every provider streams, there are no blocking request/response calls. Implementations, each with a `...ProviderConfig` that is a `<provider>` of `LLMProviderService`:
 
 - `anthropic/` - the Anthropic Messages API,
-- `openai/` - OpenAI,
-- `mistral/` - Mistral,
-- `xai/` - xAI,
+- `openai/` - the OpenAI Responses API (`ResponsesProviderConfig`, e.g. OpenAI and xAI), the OpenAI Chat Completions API (`ChatCompletionsProviderConfig`, for every server offering it: gateways, other providers, local models) and Azure OpenAI (`AzureOpenAIProviderConfig`),
+- `mistral/` - Mistral, the Chat Completions API with the deviations of Mistral,
 - `bedrock/` - Amazon Bedrock (Converse API), see [Claude on Amazon Bedrock](#claude-on-amazon-bedrock),
 - `vertex/` - Google Vertex AI, for Claude (publisher `anthropic`), see [Claude on Google Vertex AI](#claude-on-google-vertex-ai),
-- `chatcompletions/` and `local/` - OpenAI-compatible chat-completions endpoints, for local models and custom providers with a configurable base URL.
+- `chatcompletions/` - the client of the Chat Completions API, which the Chat Completions, Azure OpenAI and Mistral providers use.
+
+The configurations share their properties (`api-key`, credentials, timeouts, model list) and their code through `AbstractLLMProviderConfig`; a class adds only what its API needs.
 
 All use the Java `HttpClient` and msgbuf JSON (`AbstractStreamingProvider`, `SSEReader`, `StreamHandler`). A provider's models are discovered from its endpoint (`ModelDiscoveryHelper`) or listed in its `models` attribute. The model catalog (`<model-catalog/>`) supplies model metadata - context window, output limit, prices, see [the model catalog](#the-model-catalog). Each provider authenticates its requests through one `CredentialProvider` held by `AbstractStreamingProvider` and used by `ModelDiscoveryHelper`: the configured `<credentials>`, else its `api-key` (a `SecretSource`, usually the name of the secret) in the header of its API, else none. On HTTP 401 the provider calls `invalidate()` and repeats the request once - nothing has been streamed at that point. See [the chapter introduction](doc:ai#configuring-the-llm-providers) for the environment variables and examples.
 
@@ -140,7 +141,7 @@ A PDF attached to a chat message or returned by a tool (`PdfContent`) reaches th
 | `file` | the PDF itself, as a document of the request |
 | `convert` | the PDF page by page as text and images, for a server that takes only text and images |
 
-Without the attribute, the API of the provider decides (`LLMProviderConfig#pdfInput()`): the providers speaking the Chat Completions API (`LocalProviderConfig`, `OpenAICompatibleProviderConfig`, `AzureOpenAIProviderConfig`, `MistralProviderConfig`, and `XAIProviderConfig` with the Chat Completions `protocol`) convert, all others send the file. The shipped providers take the attribute from the variable `tl_<provider>_pdf_input` (`tl_anthropic_pdf_input`, `tl_openai_pdf_input`, `tl_mistral_pdf_input`, `tl_xai_pdf_input`), so `tl_anthropic_pdf_input=convert` switches the conversion on without a configuration of the application. `pdf-max-pages` (default 20) limits the pages of one PDF that are converted.
+Without the attribute, the API of the provider decides (`LLMProviderConfig#pdfInput()`): the providers speaking the Chat Completions API (`ChatCompletionsProviderConfig`, `AzureOpenAIProviderConfig`, `MistralProviderConfig`) convert, all others send the file. The shipped providers take the attribute from the variable `tl_<provider>_pdf_input` (`tl_anthropic_pdf_input`, `tl_openai_pdf_input`, `tl_mistral_pdf_input`, `tl_xai_pdf_input`), so `tl_anthropic_pdf_input=convert` switches the conversion on without a configuration of the application. `pdf-max-pages` (default 20) limits the pages of one PDF that are converted.
 
 With `convert`, the model receives for each page (`PdfPages`):
 

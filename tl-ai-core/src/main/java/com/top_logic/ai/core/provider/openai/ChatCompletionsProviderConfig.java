@@ -1,0 +1,72 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.provider.openai;
+
+import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
+import com.top_logic.ai.core.provider.LLMProvider;
+import com.top_logic.ai.core.provider.LLMProviderConfig;
+import com.top_logic.ai.core.provider.PdfInput;
+import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
+
+/**
+ * {@link LLMProviderConfig} for a server speaking the <code>OpenAI</code> Chat Completions API
+ * (<code>/v1/chat/completions</code>).
+ *
+ * <p>
+ * Many providers and gateways offer this API, as do local servers (Ollama, LM Studio,
+ * <code>vLLM</code>), which take requests without API key. The requests are sent by a
+ * {@link ChatCompletionsProvider}.
+ * </p>
+ */
+@Label("OpenAI Chat Completions")
+@InApp
+public class ChatCompletionsProviderConfig extends AbstractLLMProviderConfig<ChatCompletionsProviderConfig.Config> {
+
+	/**
+	 * Configuration for {@link ChatCompletionsProviderConfig}.
+	 */
+	public interface Config extends AbstractLLMProviderConfig.Config {
+
+		/**
+		 * The URL of the server, without the path <code>/v1/chat/completions</code>, e.g.
+		 * <code>https://api.openai.com</code> or <code>http://localhost:11434</code>.
+		 */
+		@Override
+		@Mandatory
+		String getBaseUrl();
+
+		/** @see #getBaseUrl() */
+		void setBaseUrl(String value);
+	}
+
+	/** */
+	@CalledByReflection
+	public ChatCompletionsProviderConfig(InstantiationContext context, Config config) {
+		super(context, config);
+	}
+
+	/**
+	 * {@link ChatCompletionsProvider#DEFAULT_PDF_INPUT}: this provider speaks the Chat Completions
+	 * API.
+	 */
+	@Override
+	public PdfInput defaultPdfInput() {
+		return ChatCompletionsProvider.DEFAULT_PDF_INPUT;
+	}
+
+	@Override
+	public LLMProvider newProvider() {
+		Config config = getConfig();
+		return new ChatCompletionsProvider(
+			getCredentials(), getClientTLS(), normalizedBaseUrl(),
+			config.getConnectTimeout(), config.getRequestTimeout(), config.getCustomHeaders());
+	}
+}

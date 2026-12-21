@@ -18,7 +18,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
-import com.top_logic.ai.core.provider.openai.OpenAICompatibleProviderConfig;
+import com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig;
 import com.top_logic.ai.core.provider.vertex.VertexProviderConfig;
 import com.top_logic.util.error.TopLogicException;
 
@@ -150,7 +150,7 @@ public class TestModelRefResolution extends TestCase {
 		assertEquals("A resolved reference resolves to itself.", new ModelRef("gateway", LLAMA),
 			_service.resolve(new ModelRef("gateway", LLAMA)));
 		assertEquals(new ModelRef("gateway", LLAMA), _service.resolve(ModelRef.of(null, LLAMA)));
-		assertTrue(_service.getProvider("gateway") instanceof OpenAICompatibleProviderConfig);
+		assertTrue(_service.getProvider("gateway") instanceof ChatCompletionsProviderConfig);
 	}
 
 	/** A configured provider that does not offer the model is refused, naming what would work. */
@@ -227,9 +227,9 @@ public class TestModelRefResolution extends TestCase {
 	}
 
 	private static LLMProviderConfig.Config gateway(String name, String models) throws ConfigurationException {
-		return provider(OpenAICompatibleProviderConfig.Config.class, OpenAICompatibleProviderConfig.class, name,
+		return provider(ChatCompletionsProviderConfig.Config.class, ChatCompletionsProviderConfig.class, name,
 			" base-url='https://gateway.example.com/v1'",
-			FixedSecretSource.element(OpenAICompatibleProviderConfig.Config.API_KEY, "key"), models);
+			FixedSecretSource.element(ChatCompletionsProviderConfig.Config.API_KEY, "key"), models);
 	}
 
 	private static LLMProviderConfig.Config provider(Class<?> configInterface, Class<?> implementation, String name,

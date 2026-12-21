@@ -37,8 +37,9 @@ import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
  * Factory contract for LLM provider instances.
  *
  * <p>
- * Each concrete implementation (Anthropic, <code>OpenAI</code>, Mistral, <code>xAI</code>, etc.) defines its own nested
- * {@link Config} with provider-specific properties and knows how to create its
+ * There is one implementation per API a provider speaks (e.g. the Anthropic Messages API, the
+ * <code>OpenAI</code> Chat Completions API, the <code>OpenAI</code> Responses API). Each defines its
+ * own nested {@link Config} with the properties of its API and knows how to create its
  * {@link LLMProvider} and discover available models.
  * </p>
  *
@@ -100,9 +101,10 @@ public interface LLMProviderConfig {
 		 * The provider ID used to look up model metadata in the model catalog (models.dev).
 		 *
 		 * <p>
-		 * Each provider supplies a sensible default matching its models.dev entry. Leave empty
-		 * for providers that models.dev does not list (e.g. local servers) — their models must be
-		 * defined in the model catalog manually.
+		 * A provider type for the API of one vendor supplies the models.dev entry of the vendor as
+		 * default; a provider type for an API many servers speak (e.g. the <code>OpenAI</code>
+		 * Chat Completions API) has none. Leave empty for a server that models.dev does not list
+		 * (e.g. a local one) — its models must be defined in the model catalog manually.
 		 * </p>
 		 */
 		@Name(CATALOG_PROVIDER_ID)

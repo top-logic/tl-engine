@@ -10,7 +10,7 @@
 		>
 			<instance class="com.top_logic.ai.core.provider.LLMProviderService">
 				<providers>
-					<provider class="com.top_logic.ai.core.provider.local.LocalProviderConfig"
+					<provider class="com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig"
 						base-url="http://127.0.0.1:8233"
 						models="scripted"
 						name="scripted"
@@ -21,7 +21,9 @@
 					>
 						<api-key name="tl_anthropic_api_key"/>
 					</provider>
-					<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig"
+					<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
+						base-url="https://api.openai.com"
+						catalog-provider-id="openai"
 						models="gpt-5.6-luna"
 						name="openai"
 					>

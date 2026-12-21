@@ -17,11 +17,18 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.junit.TestResources;
+import com.top_logic.ai.core.provider.anthropic.AnthropicMessagesProvider;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ModelsDevFetcher;
+import com.top_logic.ai.core.provider.mistral.MistralProvider;
+import com.top_logic.ai.core.provider.mistral.MistralProviderConfig;
+import com.top_logic.ai.core.provider.openai.OpenAIResponsesProvider;
+import com.top_logic.ai.core.provider.openai.ResponsesProviderConfig;
 
 /**
  * The providers tl-ai-core ships in its configuration: the four public providers, each with its
@@ -35,20 +42,29 @@ import com.top_logic.ai.core.provider.catalog.ModelsDevFetcher;
  */
 public class TestShippedProviders extends TestCase {
 
-	/** Provider name, secret name, variable of the models and the models used without it. */
-	private record Shipped(String name, String secret, String modelsVariable, List<String> models) {
+	/**
+	 * Provider name, secret name, variable of the models and the models used without it, the
+	 * provider type, the base URL, the catalog provider ID and the provider speaking the API.
+	 */
+	private record Shipped(String name, String secret, String modelsVariable, List<String> models,
+			Class<? extends LLMProviderConfig> type, String baseUrl, String catalogId,
+			Class<? extends LLMProvider> api) {
 		// Plain value.
 	}
 
 	private static final List<Shipped> SHIPPED = List.of(
 		new Shipped("anthropic", "tl_anthropic_api_key", "tl_anthropic_models",
-			List.of("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5")),
+			List.of("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"),
+			AnthropicProviderConfig.class, "https://api.anthropic.com", "anthropic", AnthropicMessagesProvider.class),
 		new Shipped("openai", "tl_openai_api_key", "tl_openai_models",
-			List.of("gpt-5.5", "gpt-5.4-mini")),
+			List.of("gpt-5.5", "gpt-5.4-mini"),
+			ResponsesProviderConfig.class, "https://api.openai.com", "openai", OpenAIResponsesProvider.class),
 		new Shipped("mistral", "tl_mistral_api_key", "tl_mistral_models",
-			List.of("mistral-medium-latest", "mistral-small-latest")),
+			List.of("mistral-medium-latest", "mistral-small-latest"),
+			MistralProviderConfig.class, "https://api.mistral.ai", "mistral", MistralProvider.class),
 		new Shipped("xai", "tl_xai_api_key", "tl_xai_models",
-			List.of("grok-4.7", "grok-4.3")));
+			List.of("grok-4.7", "grok-4.3"),
+			ResponsesProviderConfig.class, "https://api.x.ai", "xai", OpenAIResponsesProvider.class));
 
 	/** The variable of the default model of the agents. */
 	private static final String DEFAULT_MODEL_VARIABLE = "tl_ai_default_model";
@@ -64,6 +80,32 @@ public class TestShippedProviders extends TestCase {
 			LLMProviderConfig.Config provider = providers.get(shipped.name());
 			NamedSecretSource.Config secret = apiKey(provider);
 			assertEquals(shipped.name(), shipped.secret(), secret.getName());
+		}
+	}
+
+	/**
+	 * Each provider is of the type of its API, reaches the server of its vendor and finds its models
+	 * under the catalog ID of the vendor.
+	 */
+	public void testTheTypesAndServersOfTheProviders() throws ConfigurationException {
+		Map<String, LLMProviderConfig.Config> providers = providers();
+		for (Shipped shipped : SHIPPED) {
+			LLMProviderConfig.Config provider = providers.get(shipped.name());
+			assertEquals(shipped.name(), shipped.type(), provider.getImplementationClass());
+			assertEquals(shipped.name(), shipped.baseUrl(), provider.getBaseUrl());
+			assertEquals(shipped.name(), shipped.catalogId(), provider.getCatalogProviderId());
+		}
+	}
+
+	/** Each provider can be created and creates the provider speaking its API. */
+	public void testTheProvidersCanBeCreated() throws ConfigurationException {
+		Map<String, LLMProviderConfig.Config> providers = providers();
+		for (Shipped shipped : SHIPPED) {
+			LLMProviderConfig provider =
+				SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(providers.get(shipped.name()));
+			assertTrue(shipped.name(), shipped.type().isInstance(provider));
+			assertTrue(shipped.name(),
+				shipped.api().isInstance(TestResources.closeAfterTest(provider.createProvider())));
 		}
 	}
 
@@ -144,6 +186,12 @@ public class TestShippedProviders extends TestCase {
 		assertNotNull("The shipped configuration switches the catalog on.", config.getModelCatalog());
 		assertEquals(LLMProviderService.ModelCatalogConfig.DEFAULT_CATALOG_URL,
 			config.getModelCatalog().getCatalogUrl());
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
 	}
 
 	private static boolean isSet(String variable) {

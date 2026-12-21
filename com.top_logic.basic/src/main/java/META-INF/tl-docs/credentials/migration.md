@@ -23,12 +23,12 @@ Put the secret into the [secret store](doc:credentials/secret-stores) of the ins
 
 ```xml
 <!-- Before -->
-<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig" name="openai"
+<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig" name="openai"
 	api-key="unencrypted:sk-..."
 />
 
 <!-- After -->
-<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig" name="openai">
+<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig" name="openai">
 	<api-key name="my_api_key"/>
 </provider>
 ```

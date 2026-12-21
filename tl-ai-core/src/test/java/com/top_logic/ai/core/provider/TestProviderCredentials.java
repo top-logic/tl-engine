@@ -43,9 +43,9 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.anthropic.AnthropicMessagesProvider;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
-import com.top_logic.ai.core.provider.local.LocalProviderConfig;
 import com.top_logic.ai.core.provider.openai.AzureOpenAIProviderConfig;
-import com.top_logic.ai.core.provider.openai.OpenAIProviderConfig;
+import com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig;
+import com.top_logic.ai.core.provider.openai.ResponsesProviderConfig;
 
 /**
  * Tests how the LLM providers authenticate their requests: with the <code>api-key</code> shorthand
@@ -129,8 +129,8 @@ public class TestProviderCredentials extends TestCase {
 
 	/** The <code>api-key</code> attribute of OpenAI is sent as bearer token. */
 	public void testOpenAIApiKey() throws Exception {
-		Map<String, String> headers = streamOnce(provider(OpenAIProviderConfig.class, "",
-			FixedSecretSource.element(OpenAIProviderConfig.Config.API_KEY, "oai-key")));
+		Map<String, String> headers = streamOnce(provider(ResponsesProviderConfig.class, "",
+			FixedSecretSource.element(ResponsesProviderConfig.Config.API_KEY, "oai-key")));
 
 		assertEquals("Bearer oai-key", headers.get(AUTHORIZATION));
 	}
@@ -155,7 +155,7 @@ public class TestProviderCredentials extends TestCase {
 
 	/** A provider without API key and credentials sends no credentials. */
 	public void testNoApiKey() throws Exception {
-		Map<String, String> headers = streamOnce(provider(OpenAIProviderConfig.class, ""));
+		Map<String, String> headers = streamOnce(provider(ResponsesProviderConfig.class, ""));
 
 		assertNull(headers.get(AUTHORIZATION));
 	}
@@ -184,7 +184,7 @@ public class TestProviderCredentials extends TestCase {
 
 	/** A provider without API key accepts credentials too. */
 	public void testCredentialsOfLocalProvider() throws Exception {
-		Map<String, String> headers = streamOnce(provider(LocalProviderConfig.class, "",
+		Map<String, String> headers = streamOnce(provider(ChatCompletionsProviderConfig.class, "",
 			"<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Token'>"
 				+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "local-token")
 				+ "</credentials>"));
@@ -195,8 +195,8 @@ public class TestProviderCredentials extends TestCase {
 	/** Credentials and an API key at the same time are refused. */
 	public void testCredentialsAndApiKey() throws Exception {
 		try {
-			provider(OpenAIProviderConfig.class, "",
-				FixedSecretSource.element(OpenAIProviderConfig.Config.API_KEY, "oai-key")
+			provider(ResponsesProviderConfig.class, "",
+				FixedSecretSource.element(ResponsesProviderConfig.Config.API_KEY, "oai-key")
 					+ "<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>"
 					+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "gateway-token")
 					+ "</credentials>");

@@ -30,11 +30,15 @@ import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.StreamEvent;
 import com.top_logic.ai.core.provider.StreamHandler;
 import com.top_logic.ai.core.provider.openai.OpenAIResponsesProvider;
+import com.top_logic.ai.core.provider.openai.ResponsesProviderConfig;
 
 /**
- * Tests for xAI provider creation via {@link XAIProviderConfig}.
+ * Tests of the <code>xAI</code> API, reached through a {@link ResponsesProviderConfig}.
  */
 public class TestXAIProvider extends TestCase {
+
+	/** The base URL of the <code>xAI</code> API. */
+	private static final String XAI_BASE_URL = "https://api.x.ai";
 
 	@Override
 	protected void tearDown() throws Exception {
@@ -50,7 +54,7 @@ public class TestXAIProvider extends TestCase {
 			return;
 		}
 
-		LLMProvider provider = createProvider(apiKey, XAIProviderConfig.Protocol.CHAT_COMPLETIONS);
+		LLMProvider provider = createProvider(apiKey);
 		String model = System.getProperty("xai.model", "grok-3-mini");
 
 		UserMessage userMsg = new UserMessage(
@@ -76,8 +80,8 @@ public class TestXAIProvider extends TestCase {
 
 	/** */
 	public void testResponsesProtocolToolArgumentsFromOutputItemDone() throws Exception {
-		// Use an OpenAIResponsesProvider directly since that's what RESPONSES protocol produces.
-		OpenAIResponsesProvider provider = TestResources.closeAfterTest(new OpenAIResponsesProvider(FixedCredentials.NONE, "https://api.x.ai"));
+		// The provider a ResponsesProviderConfig creates.
+		OpenAIResponsesProvider provider = TestResources.closeAfterTest(new OpenAIResponsesProvider(FixedCredentials.NONE, XAI_BASE_URL));
 
 		String sse = ""
 			+ "event: message\n"
@@ -122,7 +126,7 @@ public class TestXAIProvider extends TestCase {
 			return;
 		}
 
-		LLMProvider provider = createProvider(apiKey, XAIProviderConfig.Protocol.CHAT_COMPLETIONS);
+		LLMProvider provider = createProvider(apiKey);
 		String model = System.getProperty("xai.model", "grok-3-mini");
 
 		UserMessage userMsg = new UserMessage(
@@ -151,12 +155,13 @@ public class TestXAIProvider extends TestCase {
 		assertTrue("Expected non-empty content in completion.", hasTextPart);
 	}
 
-	private static LLMProvider createProvider(String apiKey, XAIProviderConfig.Protocol protocol) {
-		XAIProviderConfig.Config config = TypedConfiguration.newConfigItem(XAIProviderConfig.Config.class);
+	private static LLMProvider createProvider(String apiKey) {
+		ResponsesProviderConfig.Config config = TypedConfiguration.newConfigItem(ResponsesProviderConfig.Config.class);
+		config.setBaseUrl(XAI_BASE_URL);
 		config.setApiKey(FixedSecretSource.config(apiKey));
-		config.setProtocol(protocol);
-		return new XAIProviderConfig(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config)
-			.createProvider();
+		return TestResources.closeAfterTest(
+			new ResponsesProviderConfig(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config)
+				.createProvider());
 	}
 
 	private static String getApiKey() {

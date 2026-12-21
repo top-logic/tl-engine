@@ -282,3 +282,105 @@ describe('Enter after a composition of an input method', () => {
     expect(submit).toHaveBeenCalledTimes(1);
   });
 });
+
+/** Lets the browser report the given platform (see isApplePlatform); `null` restores the platform of the test environment. */
+function setPlatform(platform: string | null): void {
+  if (platform == null) {
+    delete (navigator as unknown as Record<string, unknown>).platform;
+  } else {
+    Object.defineProperty(navigator, 'platform', { value: platform, configurable: true });
+  }
+}
+
+/** Presses a key with modifiers on the focused element, bubbling to the document. */
+function pressWith(key: string, modifiers: KeyboardEventInit): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers });
+  (document.activeElement ?? document.body).dispatchEvent(event);
+  return event;
+}
+
+describe.each([
+  ['an Apple platform', 'MacIntel', { metaKey: true }, { ctrlKey: true }],
+  ['another platform', 'Win32', { ctrlKey: true }, { metaKey: true }],
+])('Ctrl on %s', (_, platform, commandKey, otherKey) => {
+  let save: ReturnType<typeof vi.fn<GestureHandler>>;
+  let selectAll: ReturnType<typeof vi.fn<GestureHandler>>;
+  let removers: Array<() => void>;
+
+  beforeEach(() => {
+    setPlatform(platform);
+    initKeyboardDispatcher();
+    document.body.innerHTML = '';
+    save = vi.fn<GestureHandler>(() => true);
+    selectAll = vi.fn<GestureHandler>(() => true);
+    removers = [addBinding(pageScope(), 'Ctrl+S', save), addBinding(pageScope(), 'Ctrl+A', selectAll)];
+  });
+
+  afterEach(() => {
+    removers.forEach(r => r());
+    document.body.innerHTML = '';
+    setPlatform(null);
+  });
+
+  it('runs the binding Ctrl+S with the command key of the platform', () => {
+    const event = pressWith('s', commandKey);
+
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('does not run the binding Ctrl+S with the other key', () => {
+    const event = pressWith('s', otherKey);
+
+    expect(save).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('leaves Ctrl+A in a text field to the field', () => {
+    const field = document.createElement('input');
+    field.type = 'text';
+    document.body.appendChild(field);
+    field.focus();
+
+    const event = pressWith('a', commandKey);
+
+    expect(selectAll).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('runs the binding Ctrl+A outside a text field', () => {
+    pressWith('a', commandKey);
+
+    expect(selectAll).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Meta on an Apple platform', () => {
+  let handler: ReturnType<typeof vi.fn<GestureHandler>>;
+  let remove: () => void;
+
+  beforeEach(() => {
+    setPlatform('MacIntel');
+    initKeyboardDispatcher();
+    document.body.innerHTML = '';
+    handler = vi.fn<GestureHandler>(() => true);
+    remove = addBinding(pageScope(), 'Meta+S', handler);
+  });
+
+  afterEach(() => {
+    remove();
+    setPlatform(null);
+  });
+
+  it('is the command key, as Ctrl is', () => {
+    pressWith('s', { metaKey: true });
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not the control key', () => {
+    pressWith('s', { ctrlKey: true });
+
+    expect(handler).not.toHaveBeenCalled();
+  });
+});

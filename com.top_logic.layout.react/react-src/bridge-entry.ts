@@ -31,6 +31,9 @@ export type { TLTypingField, TLTypingFieldOptions } from './bridge/tl-react-brid
 // Whether a key belongs to an input method composition, including the Enter that ends it, which
 // Safari reports after the end of the composition: a control's own key handler leaves such a key alone.
 export { isCompositionKey } from './bridge/keyboard-dispatcher';
+// The display of a key gesture (tooltip, menu entry, aria-keyshortcuts), `Ctrl` being the command key of the platform.
+export { formatGesture, ariaKeyShortcuts, useFormatGesture, KEY_NAME_TEXTS } from './bridge/gesture-format';
+export { isApplePlatform } from './bridge/platform';
 export { useUncontrolledFieldSync } from './bridge/uncontrolled-field';
 export type { UncontrolledFieldSync, UncontrolledFieldSyncOptions } from './bridge/uncontrolled-field';
 export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable, nextFocusable } from './bridge/focus-trap';

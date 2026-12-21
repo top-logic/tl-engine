@@ -15,6 +15,8 @@
  * gesture, so page bindings stay dormant while it is open.</p>
  */
 
+import { isApplePlatform } from './platform';
+
 /** A gesture handler. Returning {@code false} declines so the dispatcher keeps looking. */
 export type GestureHandler = () => boolean | void;
 
@@ -116,13 +118,30 @@ function withModifiers(key: string, ctrl: boolean, alt: boolean, shift: boolean,
   return (ctrl ? 'Ctrl+' : '') + (alt ? 'Alt+' : '') + (shift ? 'Shift+' : '') + (meta ? 'Meta+' : '') + key;
 }
 
-/** The canonical gesture string for a keyboard event (e.g. "Ctrl+S", "Shift+ArrowDown"). */
-export function eventToGesture(e: KeyboardEvent): string {
-  return withModifiers(canonicalKeyName(e.key), e.ctrlKey, e.altKey, e.shiftKey, e.metaKey);
+/**
+ * Prefix of the gesture of a key pressed with the control key on an Apple platform.
+ *
+ * <p>There, `Ctrl` of a binding is the command key (see {@link eventToGesture}), and the control
+ * key itself is not bindable: no binding spec normalizes to a gesture with this prefix.</p>
+ */
+const APPLE_CONTROL_PREFIX = 'AppleControl+';
+
+/** A key gesture split into its modifiers and its key, as written in a binding spec. */
+export interface ParsedGesture {
+  /** Whether the gesture names `Ctrl`, the command key of the platform. */
+  readonly ctrl: boolean;
+  /** Whether the gesture names `Alt` (Option on an Apple platform). */
+  readonly alt: boolean;
+  /** Whether the gesture names `Shift`. */
+  readonly shift: boolean;
+  /** Whether the gesture names `Meta` (the command key on an Apple platform, else the Windows key). */
+  readonly meta: boolean;
+  /** The canonical name of the key without modifiers: `S`, `F2`, `Enter`, `ArrowDown`. */
+  readonly key: string;
 }
 
-/** Normalizes a binding spec ("ENTER", "ESCAPE", "Ctrl+S", "Shift+ArrowDown") to canonical form. */
-export function normalizeGesture(spec: string): string {
+/** Splits a binding spec ("ENTER", "Ctrl+S", "Shift+ArrowDown") into its modifiers and its key. */
+export function parseGesture(spec: string): ParsedGesture {
   const parts = spec.split('+').map(p => p.trim()).filter(Boolean);
   let ctrl = false, alt = false, shift = false, meta = false;
   let key = '';
@@ -135,7 +154,37 @@ export function normalizeGesture(spec: string): string {
       default: key = p;
     }
   }
-  return withModifiers(canonicalKeyName(key), ctrl, alt, shift, meta);
+  return { ctrl, alt, shift, meta, key: canonicalKeyName(key) };
+}
+
+/**
+ * The canonical gesture string for a keyboard event (e.g. "Ctrl+S", "Shift+ArrowDown").
+ *
+ * <p>On an Apple platform (see {@link isApplePlatform}), the command key gives `Ctrl`, the
+ * command key of that platform, so that a binding `Ctrl+S` is pressed as ⌘S there. A key pressed
+ * with the control key gives a gesture no binding matches.</p>
+ */
+export function eventToGesture(e: KeyboardEvent): string {
+  const key = canonicalKeyName(e.key);
+  if (isApplePlatform()) {
+    const gesture = withModifiers(key, e.metaKey, e.altKey, e.shiftKey, false);
+    return e.ctrlKey ? APPLE_CONTROL_PREFIX + gesture : gesture;
+  }
+  return withModifiers(key, e.ctrlKey, e.altKey, e.shiftKey, e.metaKey);
+}
+
+/**
+ * Normalizes a binding spec ("ENTER", "ESCAPE", "Ctrl+S", "Shift+ArrowDown") to canonical form.
+ *
+ * <p>On an Apple platform, `Ctrl` and `Meta` both name the command key, so that `Ctrl+S` and
+ * `Meta+S` are the same gesture there (see {@link eventToGesture}).</p>
+ */
+export function normalizeGesture(spec: string): string {
+  const { ctrl, alt, shift, meta, key } = parseGesture(spec);
+  if (isApplePlatform()) {
+    return withModifiers(key, ctrl || meta, alt, shift, false);
+  }
+  return withModifiers(key, ctrl, alt, shift, meta);
 }
 
 // -- Input methods ---------------------------------------------------------------

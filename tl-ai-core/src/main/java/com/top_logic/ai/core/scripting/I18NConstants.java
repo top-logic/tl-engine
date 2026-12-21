@@ -66,6 +66,14 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_UNKNOWN_RESPONSE_FORMAT__VALUE;
 
 	/**
+	 * The output limit of an {@code aiChat} call is zero or negative.
+	 *
+	 * @en The argument {0} must be a positive number of tokens, but is {1}.
+	 * @de Das Argument {0} muss eine positive Anzahl von Token sein, ist aber {1}.
+	 */
+	public static ResKey2 ERROR_MAX_TOKENS_NOT_POSITIVE__ARGUMENT_VALUE;
+
+	/**
 	 * The response format of an {@code aiChat} call is a map, but carries no JSON schema.
 	 *
 	 * @en A response format map needs a "schema" entry holding the JSON schema of the answer.

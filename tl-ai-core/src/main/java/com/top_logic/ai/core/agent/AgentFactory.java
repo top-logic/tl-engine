@@ -935,16 +935,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	private AgentParams buildConfig(AgentModelAssignment assignment, RunPrompt prompt) {
-		LLMProviderService llmRegistry = LLMProviderService.getInstance();
 		String model = assignment.model().model();
-
-		ModelInfo modelInfo = llmRegistry.getModel(model);
-		if (modelInfo == null) {
-			Logger.warn("No catalog metadata for model '" + model + "'. "
-				+ "Using defaults — define the model in model-overrides for accurate limits.",
-				AgentFactory.class);
-			modelInfo = defaultModelInfo(model);
-		}
+		ModelInfo modelInfo = modelInfo(model);
 
 		// The explicit limit only: the loop combines it with the catalog's for each request, see
 		// OutputLimit.of().
@@ -1161,6 +1153,30 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		}
 
 		return options.isEmpty() ? Map.of() : Map.copyOf(options);
+	}
+
+	/**
+	 * What a run assumes about the given model: its entry in the model catalog, or for a model the
+	 * catalog does not list, the defaults of {@link #defaultModelInfo(String)}.
+	 *
+	 * <p>
+	 * A model without entry is logged, so that an operator learns to describe it in
+	 * {@code <model-overrides>}.
+	 * </p>
+	 *
+	 * @param model
+	 *        The model name, as its provider knows it.
+	 */
+	public static ModelInfo modelInfo(String model) {
+		LLMProviderService service = LLMProviderService.getInstance();
+		ModelInfo info = service == null ? null : service.getModel(model);
+		if (info != null) {
+			return info;
+		}
+		Logger.warn("No catalog metadata for model '" + model + "'. "
+			+ "Using defaults — define the model in model-overrides for accurate limits.",
+			AgentFactory.class);
+		return defaultModelInfo(model);
 	}
 
 	/**

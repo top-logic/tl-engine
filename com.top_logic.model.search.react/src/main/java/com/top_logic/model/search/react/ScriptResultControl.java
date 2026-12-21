@@ -18,6 +18,7 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -57,21 +58,15 @@ import com.top_logic.table.impl.ListRowSource;
  * <p>
  * A {@link DefaultTableView}'s columns are fixed at construction, so a changed result rebuilds the
  * whole {@link TableViewControl} and swaps it in. This control is the wrapper that performs the
- * swap: it reuses the {@code TLPanel} fill container (the same one {@code <full-page>} uses, so the
- * table bounds its own scroll viewport and keeps its header pinned) and replaces its single child -
- * the result table - on each evaluation.
+ * swap: a {@link ReactPanelControl} that {@link #setFill(Boolean) fills} its container (as the
+ * panel of {@code <full-page>} does, so the table bounds its own scroll viewport and keeps its
+ * header pinned) and replaces its single child - the result table - on each evaluation.
  * </p>
  *
  * @implNote The replaced table is disposed synchronously: its cell controls do not listen to the
  *           result channel that triggers the rebuild, so there is no re-entrant teardown.
  */
-public class ScriptResultControl extends ReactControl {
-
-	/** {@code TLPanel} state key holding the panel content (the result table). */
-	private static final String CHILD = "child";
-
-	/** {@code TLPanel} state key making the content fill the panel's bounded height. */
-	private static final String FILL = "fill";
+public class ScriptResultControl extends ReactPanelControl {
 
 	/** Column id of the label column shown for primitive (non-object) results. */
 	private static final String RESULT_COLUMN = "result";
@@ -103,12 +98,12 @@ public class ScriptResultControl extends ReactControl {
 	 *        {@code null} for a static empty table.
 	 */
 	public ScriptResultControl(ViewContext context, ViewChannel dataChannel) {
-		super(context, null, "TLPanel");
+		super(context, null, null, null, null, false, false, false);
 		_context = context;
-		putState(FILL, Boolean.TRUE);
+		setFill(Boolean.TRUE);
 
 		_currentTable = buildTable(dataChannel == null ? null : dataChannel.get());
-		putState(CHILD, _currentTable);
+		setChild(_currentTable);
 
 		if (dataChannel != null) {
 			ChannelListener listener = (sender, oldValue, newValue) -> rebuild(newValue);
@@ -122,9 +117,7 @@ public class ScriptResultControl extends ReactControl {
 		ReactControl built = buildTable(value);
 		_currentTable = built;
 
-		Object token = beginUpdate();
-		putState(CHILD, built);
-		commitUpdate(token);
+		setChild(built);
 
 		if (old != null && old != built) {
 			old.cleanupTree();
@@ -284,9 +277,7 @@ public class ScriptResultControl extends ReactControl {
 
 	@Override
 	protected void cleanupChildren() {
-		if (_currentTable != null) {
-			_currentTable.cleanupTree();
-			_currentTable = null;
-		}
+		super.cleanupChildren();
+		_currentTable = null;
 	}
 }

@@ -42,7 +42,6 @@ import com.top_logic.layout.react.control.overlay.DialogResultHandler;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.DialogCellModel;
 import com.top_logic.layout.view.form.FieldControlService;
@@ -720,23 +719,13 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * {@link AbstractCompositionControl} over a composition of the form object, without a
+	 * {@link RowSetProbe} over a composition of the form object, without a
 	 * presentation.
 	 */
-	private static class PartsControl extends AbstractCompositionControl {
+	private static class PartsControl extends RowSetProbe {
 
 		PartsControl(FormControl form, String composition) {
-			super(form.getReactContext(), form, composition, "TLPanel");
-		}
-
-		@Override
-		protected void buildContent(List<? extends TLObject> rows, boolean editMode) {
-			// No presentation.
-		}
-
-		@Override
-		protected void refreshRows() {
-			// No presentation.
+			super(form.getReactContext(), form, composition);
 		}
 	}
 

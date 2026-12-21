@@ -171,7 +171,7 @@ Then add `<access-control operation="AlbertChat"/>` to the `<nav-item>`. See [ac
 	</channels>
 	<app-shell>
 		<footer>
-			<chat-channels channels="pageSelection"/>
+			<window-channels channels="pageSelection"/>
 			<chat-dock icon="css:bi bi-stars">
 				<label>
 					<en>Albert</en>
@@ -187,7 +187,7 @@ Then add `<access-control operation="AlbertChat"/>` to the `<nav-item>`. See [ac
 </view>
 ```
 
-- `pageSelection` tells Albert what the page behind the dock has open. `<chat-channels>` publishes the channel to the pages, and each page writes its object with `<page-selection to="pageSelection">`. The Albert page states this object while its pane shows nothing.
+- `pageSelection` tells Albert what the page behind the dock has open. `<window-channels>` publishes the channel to every page of the browser window, and each page writes its object with `<feed-window-channel channel="pageSelection" inputs="...">` (see [window channels](doc:view-layer/channels#reaching-a-shell-channel-from-every-view-window-channels)). The Albert page states this object while its pane shows nothing.
 - A conversation in a closed dock offers Albert nothing: no channel for `present`, no page command and no facts. Albert presents tables, charts and forms in the pane that the user sees.
 - The dock hides itself while a page shows the same conversation, for example the Albert page. An open dock closes when such a page appears.
 - The user resizes the open dock at the edges away from the launcher: its side edge (the left one, in a right-to-left language the right one), its top edge and the corner between them. The smallest size keeps the conversation usable, the largest is the browser window less the dock's margins. The dock remembers the size for the account, also after a reload and in a later session, under its personalization key. In a smaller browser window it shows the remembered size limited to the window and keeps it for a larger one. A double click on an edge returns to the default size and forgets the remembered one. A compact display (a phone) has no grips.
@@ -235,7 +235,7 @@ A row of the section *Orders* opens the order in the section *Presented* of the 
 | Hide copy, rate or regenerate below the answers | `<actions copy="false" rate="false" regenerate="false"/>` |
 | Own text in the input field, first questions | `<placeholder>`, `<prompts>` |
 | Offer a first question only to who may read its answer | `<access-control operation="..."/>` in the `<prompt>`, as on a `<nav-item>` |
-| Tell Albert what the page shows | `<context>`, `<selection>`; for a dock: `<chat-channels>` in the shell and `<page-selection>` in the pages |
+| Tell Albert what the page shows | `<context>`, `<selection>`; for a dock: `<window-channels>` in the shell and `<feed-window-channel>` in the pages |
 
 The view hides controls only. What an account can do is the decision of the policy of step 5. [The chat UI](doc:ai/chat-ui) and the module documentation of `tl-chat` describe the elements.
 

@@ -1076,7 +1076,7 @@ public class ChatConversationElement implements UIElement {
 		 * A {@code <chat-dock/>} states it the same way, on the {@code <chat-conversation/>} nested
 		 * inside it - and should, because the dock is where a user asks about the page behind it.
 		 * The dock's own channel has to be handed the page's selection for that: a
-		 * {@code <page-selection>} in each page, and {@code <chat-channels>} in the shell.
+		 * {@code <feed-window-channel>} in each page, and {@code <window-channels>} in the shell.
 		 * </p>
 		 */
 		@Name(SELECTION)
@@ -1827,8 +1827,8 @@ public class ChatConversationElement implements UIElement {
 		 * <p>
 		 * Normally the {@code selection} channel of the table or list the user picks in. A channel
 		 * of <em>this</em> view: a page of a shell hands its selection to a dock in the shell's
-		 * footer with a {@code <page-selection>}, into a channel that {@code <chat-channels>}
-		 * publishes.
+		 * footer with a {@code <feed-window-channel>}, into a channel that
+		 * {@code <window-channels>} publishes.
 		 * </p>
 		 */
 		@Name(CHANNEL)

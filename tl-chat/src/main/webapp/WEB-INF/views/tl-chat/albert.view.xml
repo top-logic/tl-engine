@@ -44,7 +44,7 @@
 	The page uses the default chat id, so a <chat-dock> without chat-id in the footer of the
 	application shell shows the same conversation as this page. Such a dock embeds this page:
 
-	  <chat-channels channels="pageSelection"/>
+	  <window-channels channels="pageSelection"/>
 	  <chat-dock icon="css:bi bi-stars" badge="albertBadge" open-channel="albertOpen">
 	    <label><en>Albert</en><de>Albert</de></label>
 	    <view-ref view="tl-chat/albert.view.xml">
@@ -58,8 +58,8 @@
 	The shell declares "albertBadge" and "albertOpen" as well: the launcher counts what is new in the
 	rail, and the rail counts nothing as seen while the dock is closed.
 
-	The shell declares "pageSelection", <chat-channels> publishes it, and the pages write it with
-	<page-selection>. A conversation in a closed dock offers the agent nothing;
+	The shell declares "pageSelection", <window-channels> publishes it to the whole browser window,
+	and the pages write it with <feed-window-channel channel="pageSelection" inputs="...">. A conversation in a closed dock offers the agent nothing;
 	the dock hides itself while a page shows the same conversation, and closes when one appears.
 
 	An embedding view binds the channels of the page with <view-ref><bind channel="..." to="..."/>:
@@ -151,7 +151,7 @@
 		<channel name="chatQuote"/>
 		<!--
 			What the page behind a dock has open. Empty on its own; a dock that embeds this page binds
-			the shell's channel over it, which the pages write with <page-selection>.
+			the shell's channel over it, which the pages write with <feed-window-channel>.
 		-->
 		<channel name="pageSelection"/>
 		<!--

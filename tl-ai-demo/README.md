@@ -87,8 +87,8 @@ the one-line way to say which object the user has selected: the agent gets its l
 the identifier every tool reads back, so it can act on the object and not only name it (#494). The
 **dock** states one too: the selection is the object in the rail's pane, else the page's
 `pageSelection`, which the dock binds to the shell's channel. The shell declares it and publishes it
-with `<chat-channels>`, and the detail views of the Events, Venues and Invoices pages write what they
-show into it with `<page-selection>` (#928). Select an invoice on
+with `<window-channels>`, and the detail views of the Events, Venues and Invoices pages write what they
+show into it with `<feed-window-channel>` (#928). Select an invoice on
 **Rechnungen**, open the dock and ask "Welches Objekt habe ich gerade ausgewählt?" - what the model
 receives carries it. Double-click a venue on **Veranstaltungsorte**: the venue opens as a frame of a
 tile stack, and the dock states that venue. On a page that states nothing it states `none`.

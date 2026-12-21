@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.chat.view;
+package com.top_logic.layout.view.channel;
 
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
@@ -16,14 +16,12 @@ import junit.framework.TestCase;
 import com.top_logic.basic.col.LazyTypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.channel.ViewChannel;
 
 /**
- * {@code <page-selection>} and {@code <chat-channels>} (#928): the shell channel names the selection
- * of a page that is on screen, and nothing else.
+ * Test for {@link WindowChannels}, {@link FeedWindowChannelControl} and {@link WindowChannelsControl}:
+ * a window channel holds the value of a view that is on screen, and nothing else.
  */
-public class TestPageSelection extends TestCase {
+public class TestWindowChannels extends TestCase {
 
 	private static final String SHELL = "pageSelection";
 
@@ -38,26 +36,26 @@ public class TestPageSelection extends TestCase {
 		super.setUp();
 		_window = new LazyTypedAnnotatable();
 		_shell = new DefaultViewChannel(SHELL);
-		ChatChannels.publish(_window, SHELL, _shell);
+		WindowChannels.publish(_window, SHELL, _shell);
 	}
 
 	/**
 	 * The first input that holds one object wins. A set of one object is that object, a set of
-	 * several names no single object and is skipped - the shell channel never gets a list.
+	 * several names no single object and is skipped - the window channel never gets a list.
 	 */
 	public void testTheFirstInputThatHoldsOneObjectWins() {
-		assertEquals("document", PageSelectionControl.selectionOf(Arrays.asList(null, "document")));
-		assertEquals("section", PageSelectionControl.selectionOf(List.of("section", "document")));
-		assertEquals("row", PageSelectionControl.selectionOf(List.of(Set.of("row"), "document")));
-		assertEquals("document", PageSelectionControl.selectionOf(List.of(Set.of("a", "b"), "document")));
-		assertNull(PageSelectionControl.selectionOf(Arrays.asList(Set.of(), null)));
+		assertEquals("document", FeedWindowChannelControl.singleValueOf(Arrays.asList(null, "document")));
+		assertEquals("section", FeedWindowChannelControl.singleValueOf(List.of("section", "document")));
+		assertEquals("row", FeedWindowChannelControl.singleValueOf(List.of(Set.of("row"), "document")));
+		assertEquals("document", FeedWindowChannelControl.singleValueOf(List.of(Set.of("a", "b"), "document")));
+		assertNull(FeedWindowChannelControl.singleValueOf(Arrays.asList(Set.of(), null)));
 	}
 
 	/** The value comes when the page is displayed and goes when it leaves the screen. */
 	public void testTheSelectionIsGoneWhenThePageLeavesTheScreen() {
 		ViewChannel selected = new DefaultViewChannel("selected");
 		selected.set("order 1");
-		PageSelectionControl page = page(_window, selected);
+		FeedWindowChannelControl page = page(_window, selected);
 		assertNull("Built, not displayed yet.", _shell.get());
 
 		page.attach();
@@ -90,8 +88,8 @@ public class TestPageSelection extends TestCase {
 	public void testTwoPagesInOneWindow() {
 		ViewChannel left = new DefaultViewChannel("left");
 		ViewChannel right = new DefaultViewChannel("right");
-		PageSelectionControl leftPage = page(_window, left);
-		PageSelectionControl rightPage = page(_window, right);
+		FeedWindowChannelControl leftPage = page(_window, left);
+		FeedWindowChannelControl rightPage = page(_window, right);
 		leftPage.attach();
 		rightPage.attach();
 
@@ -110,7 +108,7 @@ public class TestPageSelection extends TestCase {
 	}
 
 	/**
-	 * A second browser window has its own channels. A page that is displayed before the shell
+	 * A second browser window has its own channels. A view that is displayed before the shell
 	 * publishes its channel is not lost.
 	 */
 	public void testEachWindowHasItsOwnChannel() {
@@ -121,17 +119,34 @@ public class TestPageSelection extends TestCase {
 		assertNull("Not the first window's channel.", _shell.get());
 
 		ViewChannel otherShell = new DefaultViewChannel(SHELL);
-		ChatChannels.publish(otherWindow, SHELL, otherShell);
+		WindowChannels.publish(otherWindow, SHELL, otherShell);
 		assertEquals("invoice", otherShell.get());
 	}
 
-	private PageSelectionControl page(TypedAnnotatable window, ViewChannel input) {
-		return new PageSelectionControl(context(), window, SHELL, List.of(input));
+	/** The channel is reachable while the publishing view exists, and no longer after it is disposed. */
+	public void testThePublishingViewWithdrawsTheChannel() {
+		TypedAnnotatable window = new LazyTypedAnnotatable();
+		ViewChannel channel = new DefaultViewChannel(SHELL);
+		WindowChannelsControl shell = new WindowChannelsControl(context());
+		shell.publish(window, SHELL, channel);
+
+		ViewChannel selected = new DefaultViewChannel("selected");
+		selected.set("event");
+		page(window, selected).attach();
+		assertEquals("event", channel.get());
+
+		shell.cleanupTree();
+		selected.set("other event");
+		assertEquals("Withdrawn: the view's value no longer reaches the channel.", "event", channel.get());
+	}
+
+	private FeedWindowChannelControl page(TypedAnnotatable window, ViewChannel input) {
+		return new FeedWindowChannelControl(context(), window, SHELL, List.of(input));
 	}
 
 	/** A context that allocates control ids and has no browser window to send updates to. */
 	private ReactContext context() {
-		return (ReactContext) Proxy.newProxyInstance(TestPageSelection.class.getClassLoader(),
+		return (ReactContext) Proxy.newProxyInstance(TestWindowChannels.class.getClassLoader(),
 			new Class<?>[] { ReactContext.class }, (proxy, method, args) -> switch (method.getName()) {
 				case "allocateId" -> "c" + _ids.incrementAndGet();
 				case "getSSEQueue" -> null;

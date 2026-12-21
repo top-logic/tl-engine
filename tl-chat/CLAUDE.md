@@ -1378,14 +1378,14 @@ states a derived channel `selected`: the object in the presentation pane, else i
 `pageSelection`, which is empty on its own and which a dock embedding the page binds to the shell's. The dock is where a user asks about the page
 *behind* it, so the page has to give its selection to a channel of the shell. There are two ways:
 
-| | `<bind>` on the page's `<view-ref>` | `<page-selection>` in the page (#928) |
+| | `<bind>` on the page's `<view-ref>` | `<feed-window-channel>` in the page (#928) |
 |--|--|--|
 | Reaches | a page that is a `<view-ref>` of the shell view | every page of the browser window: a `<view-ref>`, a tile-stack frame, a page that a control builds |
 | Direction | two-way: the page's table and the shell share one channel | one-way: the page writes, nothing writes back into the page |
 | When the page leaves the screen | the value stays | the value goes, the conversation states `none` |
-| Shell side | the channel | the channel, and `<chat-channels channels="..."/>` |
+| Shell side | the channel | the channel, and `<window-channels channels="..."/>` |
 
-Use `<page-selection>`. Use `<bind>` only for a shell whose pages are all `<view-ref>`s and that
+Use `<feed-window-channel>`. Use `<bind>` only for a shell whose pages are all `<view-ref>`s and that
 accepts a value that stays after the user leaves the page.
 
 ```xml
@@ -1393,7 +1393,7 @@ accepts a value that stays after the user leaves the page.
 <channels><channel name="pageSelection"/></channels>
 ...
 <footer>
-    <chat-channels channels="pageSelection"/>
+    <window-channels channels="pageSelection"/>
     <chat-dock ...>
         <view-ref view="tl-chat/albert.view.xml">
             <bind channel="pageSelection" to="pageSelection"/>
@@ -1402,29 +1402,28 @@ accepts a value that stays after the user leaves the page.
 </footer>
 
 <!-- a page, also a tile-stack frame -->
-<page-selection to="pageSelection">
-    <inputs>
-        <input channel="selectedSection"/>
-        <input channel="document"/>
-    </inputs>
-</page-selection>
+<feed-window-channel channel="pageSelection" inputs="selectedSection, document"/>
 ```
 
-- **`<chat-channels channels="a,b"/>`** goes into the shell view, once. It draws nothing. It puts the
-  named shell channels into a register of the browser window (`ChatChannels`), a property of the
-  window's sub-session. A new browser window has its own register. Java code of the same window gets
-  a channel with `ChatChannels.channel(name)`.
-- **`<page-selection to="...">`** goes into the view of a page. It draws nothing. While the page is on
-  screen (attached), it writes the first input that holds one object into the shell channel `to`. A
-  set of exactly one object counts as that object; nothing and several objects are skipped. When the
-  page leaves the screen (another nav item, a frame over it) or is disposed, it removes its value.
-- **Two pages on screen** in one window: the most recent selection wins. When one page leaves, the
+Both elements belong to the view layer (`com.top_logic.layout.view.channel`, article
+`view-layer/channels`, section on window channels); the chat uses them like any other view:
+
+- **`<window-channels channels="a,b"/>`** goes into the shell view, once. It draws nothing. It puts the
+  named shell channels into a register of the browser window (`WindowChannels`), a property of the
+  window's sub-session. A new browser window has its own register. Java code of the same window, also
+  an agent run in a sub-session derived from it, gets a channel with `WindowChannels.channel(name)`.
+- **`<feed-window-channel channel="..." inputs="...">`** goes into the view of a page. It draws
+  nothing. While the page is on screen (attached), it writes the first input that holds one object
+  into the window channel. A set of exactly one object counts as that object; nothing and several
+  objects are skipped. When the page leaves the screen (another nav item, a frame over it) or is
+  disposed, it removes its value.
+- **Two pages on screen** in one window: the most recent value wins. When one page leaves, the
   channel gets the value of the other one again, not `null`.
-- **Keep the shell channel for `<page-selection>` only.** Do not bind a table's selection of a page
-  to it: the table would get the objects of other pages as its selection. An application measured
+- **Keep the shell channel for `<feed-window-channel>` only.** Do not bind a table's selection of a
+  page to it: the table would get the objects of other pages as its selection. An application measured
   this: a list in a shared two-way channel gave a `ClassCastException`, a foreign object in a table's
-  selection gave `NullPointerException`s. This is why `<page-selection>` writes one object, never a
-  list.
+  selection gave `NullPointerException`s. This is why `<feed-window-channel>` writes one object, never
+  a list.
 - A dock and a page over the same conversation read the same shell channel, so both state the same
   object.
 

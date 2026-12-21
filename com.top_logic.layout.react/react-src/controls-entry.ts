@@ -226,4 +226,6 @@ register('TLWizard', TLWizard);
 register('TLAdaptiveDetail', TLAdaptiveDetail);
 register('TLSlot', TLSlot);
 register('TLSlotContent', TLSlotContent);
+// Server-side helpers without display, see InvisibleReactControl.
+register('TLInvisible', () => null);
 register('TLDrawerToggle', TLDrawerToggle);

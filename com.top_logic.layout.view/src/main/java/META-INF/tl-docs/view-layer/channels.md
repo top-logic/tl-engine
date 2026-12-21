@@ -1,5 +1,5 @@
 ---
-description: Read before declaring or connecting channels in a .view.xml - <channels> with <channel> (optionally declaring the class of its values with type for the access check of commands on an empty channel, optionally initialized from other channels with inputs, init, observed-types, and remembered per user with personalize, personalization-key), <derived-channel> (inputs, expr, reverse, observed-types), inputs naming channels declared later and channels reading each other in a cycle that comes to rest (a channel emptied when a channel depending on it changes), how channel scripts see their inputs as named variables (`as`, no lambda header), the overview of which variables every script of the view layer sees and which attribute renames them (row, node, element, column, value, entry, step, objects, target, result, job, …) and <source-channel> (a ChannelSource pushing values from a bus listener, queue or timer, and a source that keeps recording while its view is hidden, bound to the window's sub-session), how elements read and write channels, how a <view-ref> or <open-dialog> shares channels with the view it embeds through <bind channel to> (a bound channel must be declared by the referenced view, otherwise the placeholder of a view that cannot be loaded is shown), how <open-window> writes values computed in the opener into channels of the window's view (<channel-values>, <channel-value channel value>), also into an open singleton window, and <dynamic-view> embedding a view configuration stored in a model attribute of the datatype tl.view:ViewDefinition, edited with <open-view-designer> and written by a script with viewParse.
+description: Read before declaring or connecting channels in a .view.xml - <channels> with <channel> (optionally declaring the class of its values with type for the access check of commands on an empty channel, optionally initialized from other channels with inputs, init, observed-types, and remembered per user with personalize, personalization-key), <derived-channel> (inputs, expr, reverse, observed-types), inputs naming channels declared later and channels reading each other in a cycle that comes to rest (a channel emptied when a channel depending on it changes), how channel scripts see their inputs as named variables (`as`, no lambda header), the overview of which variables every script of the view layer sees and which attribute renames them (row, node, element, column, value, entry, step, objects, target, result, job, …) and <source-channel> (a ChannelSource pushing values from a bus listener, queue or timer, and a source that keeps recording while its view is hidden, bound to the window's sub-session), how elements read and write channels, how a <view-ref> or <open-dialog> shares channels with the view it embeds through <bind channel to> (a bound channel must be declared by the referenced view, otherwise the placeholder of a view that cannot be loaded is shown), how <open-window> writes values computed in the opener into channels of the window's view (<channel-values>, <channel-value channel value>), also into an open singleton window, how a shell publishes channels to every view of the browser window with <window-channels> and a page, also a tile-stack frame that no <bind> reaches, writes the object it shows into one while it is on screen with <feed-window-channel channel inputs> (WindowChannels.channel(name) from Java), and <dynamic-view> embedding a view configuration stored in a model attribute of the datatype tl.view:ViewDefinition, edited with <open-view-designer> and written by a script with viewParse.
 order: 15
 ---
 
@@ -387,3 +387,31 @@ A dialog is connected the same way: `<open-dialog dialog-view="…">` creates th
 ```
 
 A window of its own shares no channel with the window opening it - its view lives in another browser window. The action `<open-window view="…">` (`OpenViewWindowAction`, see [opening a window of a view](doc:view-layer/commands#opening-a-window-of-a-view-open-window)) instead writes values into channels of the window's view: each `<channel-value channel="…" value="…"/>` of its `<channel-values>` is a script computed in the window executing the chain, over the arguments of the chain. Executed again while its `singleton-key` window is open, the action writes the values it computes then into the open window, as a navigation of that window the user can go back from. A channel the window's view binds to a route parameter is taken up from the window's address once the window is reloaded, so a reload keeps what the window showed. The help button of the application shell is the worked example, see [the application help](doc:view-layer/app-shell#the-application-help-help-and-the-help-window).
+
+### Reaching a shell channel from every view: `<window-channels>`
+
+A `<bind>` connects a view with the view directly around it. A channel of the application shell that every page should write - for example what the page on screen shows, for a chat dock in the shell's footer - would need a `<bind>` on every level of embedding, and some views cannot get one at all: a frame of a `<tile-stack>` gets a context of its own with copies of its push parameters only, and a view that a control builds itself has only the channels its element was configured with.
+
+For this, a view publishes channels to its whole browser window, and any view of the window feeds a value into them:
+
+- `<window-channels channels="…"/>` (`WindowChannelsElement`) goes into the publishing view, typically the shell, once. It draws nothing. It makes the comma-separated channels of this view reachable under their names from every view of the browser window, for as long as the view exists. Each browser window has its own window channels: they belong to the window's sub-session, and work derived from that sub-session (an agent run for the window, for example) reaches the same ones. Java code gets a window channel with `WindowChannels.channel(name)`.
+- `<feed-window-channel channel="…" inputs="…"/>` (`FeedWindowChannelElement`) goes into any view of the window. It draws nothing. `channel` names a window channel, not a channel of this view; `inputs` are channels of this view, the most specific first. While the view is on screen, the element writes the first input that holds one object into the window channel; a collection of exactly one object (the selection of a table with one selected row) counts as that object, an empty input or one with several objects is skipped. When the view leaves the screen - the user opens another navigation item, a tile-stack frame covers it - or is disposed, the element removes its value.
+
+```xml
+<!-- app.view.xml, the shell -->
+<channels>
+	<channel name="pageSelection"/>
+</channels>
+...
+<window-channels channels="pageSelection"/>
+
+<!-- a page, also a tile-stack frame -->
+<feed-window-channel
+	channel="pageSelection"
+	inputs="selectedSection, document"
+/>
+```
+
+The window channel always holds the value of a view that is on screen: with several feeding views on screen, the most recent value wins, and when one of them leaves the screen, the channel gets the value of the other one again, or `null` when no feeding view is left. A view displayed before the shell publishes its channel is not lost; the channel gets its value when it is published.
+
+The flow is one-way: the views write, nothing is written back into them. Keep such a channel for `<feed-window-channel>`: a table that shared it as its selection through a `<bind>` would get the objects of other pages as its selection. This is also why only one object is written, never a collection - the elements reading the window channel can take it as their input.

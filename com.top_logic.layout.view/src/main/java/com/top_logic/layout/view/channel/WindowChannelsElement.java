@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.chat.view;
+package com.top_logic.layout.view.channel;
 
 import java.util.List;
 
@@ -17,31 +17,28 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.ChannelRef;
-import com.top_logic.layout.view.channel.CommaSeparatedChannelRefs;
 import com.top_logic.util.TLContextManager;
 
 /**
- * Declarative {@code <chat-channels/>} element: makes channels of the shell reachable from every
- * page of the browser window.
+ * Declarative {@code <window-channels/>} element: makes channels of this view reachable from every
+ * view of the browser window.
  *
  * <p>
- * Write it once, in the shell view, next to the {@code <chat-dock>}. It shows nothing. A
- * {@code <page-selection>} on a page writes into a channel named here, also from a tile-stack frame,
- * which a {@code <bind>} cannot reach. See {@link ChatChannels} for why.
+ * Write it once, typically in the application shell. It shows nothing. A
+ * {@code <feed-window-channel>} in any view of the window writes into a channel named here, also
+ * from a tile-stack frame, which a {@code <bind>} cannot reach. See {@link WindowChannels} for why.
  * </p>
  *
  * <pre>
  * &lt;channels&gt;&lt;channel name="pageSelection"/&gt;&lt;/channels&gt;
  * ...
- * &lt;chat-channels channels="pageSelection"/&gt;
- * &lt;chat-dock ...&gt; ... &lt;selection channel="pageSelection"/&gt; ... &lt;/chat-dock&gt;
+ * &lt;window-channels channels="pageSelection"/&gt;
  * </pre>
  */
-public class ChatChannelsElement implements UIElement {
+public class WindowChannelsElement implements UIElement {
 
-	/** Configuration for {@link ChatChannelsElement}. */
-	@TagName("chat-channels")
+	/** Configuration for {@link WindowChannelsElement}. */
+	@TagName("window-channels")
 	public interface Config extends UIElement.Config {
 
 		/** Configuration name for {@link #getChannels()}. */
@@ -54,16 +51,16 @@ public class ChatChannelsElement implements UIElement {
 		 */
 		@Override
 		@Hidden
-		@ClassDefault(ChatChannelsElement.class)
+		@ClassDefault(WindowChannelsElement.class)
 		Class<? extends UIElement> getImplementationClass();
 
 		/**
-		 * Channels of this view that the pages of the browser window can write, comma-separated.
+		 * Channels of this view that the views of the browser window can write, comma-separated.
 		 *
 		 * <p>
-		 * Each channel is reachable under its own name. A {@code <page-selection to="...">} names one
-		 * of them. Do not name a channel that tables of the pages share through {@code <bind>}: a
-		 * page writes its selection into the channel, and the tables would get it as their selection.
+		 * Each channel is reachable under its own name. A {@code <feed-window-channel channel="...">}
+		 * names one of them. Do not name a channel that tables share through {@code <bind>}: a view
+		 * feeds its value into the channel, and the tables would get it as their selection.
 		 * </p>
 		 */
 		@Name(CHANNELS)
@@ -73,15 +70,15 @@ public class ChatChannelsElement implements UIElement {
 
 	private final List<ChannelRef> _channels;
 
-	/** Creates a {@link ChatChannelsElement} from configuration. */
+	/** Creates a {@link WindowChannelsElement} from configuration. */
 	@CalledByReflection
-	public ChatChannelsElement(InstantiationContext context, Config config) {
+	public WindowChannelsElement(InstantiationContext context, Config config) {
 		_channels = config.getChannels();
 	}
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		ChatChannelsControl control = new ChatChannelsControl(context);
+		WindowChannelsControl control = new WindowChannelsControl(context);
 		for (ChannelRef ref : _channels) {
 			control.publish(TLContextManager.getSubSession(), ref.getChannelName(), context.resolveChannel(ref));
 		}

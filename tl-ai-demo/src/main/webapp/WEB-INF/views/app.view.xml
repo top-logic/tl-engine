@@ -17,13 +17,13 @@
 	<channels>
 		<!--
 			What the page BEHIND the dock has open (Issue #494, #928). Declared in the shell, because
-			the dock floats over every page. The pages do not <bind> it: <chat-channels> in the footer
-			makes it reachable from the whole window, and a <page-selection> in a page writes into it
+			the dock floats over every page. The pages do not <bind> it: <window-channels> in the footer
+			makes it reachable from the whole window, and a <feed-window-channel> in a page writes into it
 			while that page is on screen - also from a tile-stack frame, which no <bind> reaches. The
 			dock binds it over the chat page's own "pageSelection", which states it to the agent while
 			the pane in the rail shows nothing.
 			
-			Only <page-selection> writes it, and no table uses it as its selection: a page states what
+			Only <feed-window-channel> writes it, and no table uses it as its selection: a page states what
 			it has open, it does not select rows on another page. When the page leaves the screen, the
 			value goes, so on a page stating nothing the dock states "none".
 		-->
@@ -118,7 +118,7 @@
 
 					<!--
 						The event-management domain, one page per kind of thing the user looks for.
-						Each page tells the dock's conversation what it has open with a <page-selection>
+						Each page tells the dock's conversation what it has open with a <feed-window-channel>
 						in its detail view (Issue #928); the Events and Invoices pages also write the
 						chat's draft with their "Ask about this" command (Issue #440). Venues is a tile
 						stack: a double-click opens a venue as a frame over the list.
@@ -227,9 +227,9 @@
 		<footer>
 			<!--
 				Makes "pageSelection" reachable from every page of this browser window, for the
-				<page-selection> elements of the pages (Issue #928). It draws nothing.
+				<feed-window-channel> elements of the pages (Issue #928). It draws nothing.
 			-->
-			<chat-channels channels="pageSelection"/>
+			<window-channels channels="pageSelection"/>
 			<!-- The chat has no anonymous mode: a visitor who is not logged in gets no dock. -->
 			<switch id="dock"
 				input="currentUser"

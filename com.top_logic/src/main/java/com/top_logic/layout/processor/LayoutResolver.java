@@ -26,6 +26,7 @@ import org.xml.sax.SAXException;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.Protocol;
 import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
 import com.top_logic.basic.xml.DOMUtil;
@@ -56,8 +57,13 @@ public class LayoutResolver extends Operation {
 	/**
 	 * The {@link ConstantLayout}s loaded by {@link #getLayout(String, BinaryData)}, indexed by the
 	 * {@link BinaryData#getName() resource name} of their layout file.
+	 * 
+	 * <p>
+	 * Several files share one resource name, e.g. the overlays of a layout contributed by different
+	 * modules. They are told apart by their content.
+	 * </p>
 	 */
-	private Map<String, ConstantLayout> _templates = new HashMap<>();
+	private Map<String, List<ConstantLayout>> _templates = new HashMap<>();
 
 	public LayoutResolver(Protocol protocol, Application application, FileManager fileManager, Theme theme) {
 		super(protocol, application);
@@ -262,15 +268,15 @@ public class LayoutResolver extends Operation {
 	 *        See {@link LayoutResolver#getLayout(String)}.
 	 */
 	public ConstantLayout getLayout(String layoutName, BinaryData layoutData) throws ResolveFailure {
-		String resourceName = layoutData.getName();
-		ConstantLayout result = _templates.get(resourceName);
-		if (result == null) {
-			ConstantLayout newTemplate = new ConstantLayout(this, layoutName, layoutData, loadLayout(layoutData));
-			_templates.put(resourceName, newTemplate);
-			return newTemplate;
-		} else {
-			return result;
+		List<ConstantLayout> templates = _templates.computeIfAbsent(layoutData.getName(), name -> new ArrayList<>(1));
+		for (ConstantLayout template : templates) {
+			if (AbstractBinaryData.equalsContent(template.getLayoutData(), layoutData)) {
+				return template;
+			}
 		}
+		ConstantLayout newTemplate = new ConstantLayout(this, layoutName, layoutData, loadLayout(layoutData));
+		templates.add(newTemplate);
+		return newTemplate;
 	}
 
 	/**

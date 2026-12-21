@@ -65,7 +65,7 @@ public class TestToolLoading extends TestCase {
 	private static final String OTHER = "other-model";
 
 	private static final String API_KEY =
-		FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "key");
+		FixedSecretSource.apiKeyAuthentication("key");
 
 	private ScriptedProviderOverride _providers;
 

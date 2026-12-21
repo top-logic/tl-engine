@@ -982,6 +982,13 @@
 							<options>
 								<options-by-expression function="product -> list(`demo.react:ProductColor`, `demo.react:ProductSteering`, `demo.react:ProductDrive`)"/>
 							</options>
+							<value-listeners>
+								<listener>
+									<value-changed><![CDATA[product -> attribute -> oldValue -> newValue -> $product.set(`demo.react:Product#features`,
+	$product.get(`demo.react:Product#features`)
+		.filter(feature -> $newValue.containsElement($feature.get(`demo.react:ProductFeature#category`))))]]></value-changed>
+								</listener>
+							</value-listeners>
 						</annotations>
 					</reference>
 					<reference name="features"

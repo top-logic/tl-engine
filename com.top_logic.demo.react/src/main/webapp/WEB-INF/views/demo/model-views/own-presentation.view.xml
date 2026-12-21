@@ -13,7 +13,9 @@
 	which edits them in the edit session of the form: choosing the first option of a category creates its part, taking back the last
 	one removes it, and save and cancel of the form store or discard the parts. The categories of the
 	product are a plain field of the form; a change of them while the form is edited shows the
-	selections of the categories chosen.
+	selections of the categories chosen. A <value-listeners> annotation of the categories takes the
+	features of a category no longer offered out of the composition, in the form as in the edited row
+	of the table: saving deletes them, cancelling keeps them.
 	
 	The upper form contains nothing but <type-fields/>. The table below opens the same view from the
 	cells of the features: OK in the dialog starts the edit of the row, which is saved when another row

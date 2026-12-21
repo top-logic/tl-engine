@@ -40,12 +40,23 @@ import org.apache.lucene.util.BytesRef;
  *        specializations may be found by; the chunks of its other attributes do not pass.
  * @param excluded
  *        Objects whose chunks must not be found, e.g. the object a similarity search starts from.
+ * @param objects
+ *        The only objects whose chunks may be found, e.g. the objects that hold every phrase of the
+ *        query; <code>null</code> for every object.
  */
 public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
-		Map<String, Set<String>> attributes, Set<String> excluded) {
+		Map<String, Set<String>> attributes, Set<String> excluded, Set<String> objects) {
 
 	/** A filter that lets every chunk pass. */
 	public static final IndexFilter NONE = new IndexFilter(Set.of(), Map.of(), Set.of());
+
+	/**
+	 * Creates an {@link IndexFilter} that restricts no object to find.
+	 */
+	public IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
+			Map<String, Set<String>> attributes, Set<String> excluded) {
+		this(types, keywords, attributes, excluded, null);
+	}
 
 	/**
 	 * Creates an {@link IndexFilter} that restricts no attribute.
@@ -58,16 +69,28 @@ public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
 	 * This filter without its {@link #excluded()} objects.
 	 */
 	public IndexFilter withoutExclusions() {
-		return excluded.isEmpty() ? this : new IndexFilter(types, keywords, attributes, Set.of());
+		return excluded.isEmpty() ? this : new IndexFilter(types, keywords, attributes, Set.of(), objects);
 	}
 
 	/**
 	 * This filter, excluding the given objects as well.
 	 */
-	public IndexFilter excluding(Set<String> objects) {
+	public IndexFilter excluding(Set<String> others) {
 		Set<String> all = new HashSet<>(excluded);
-		all.addAll(objects);
-		return new IndexFilter(types, keywords, attributes, all);
+		all.addAll(others);
+		return new IndexFilter(types, keywords, attributes, all, objects);
+	}
+
+	/**
+	 * This filter, letting pass only the chunks of those of its objects that are among the given
+	 * ones as well.
+	 */
+	public IndexFilter restrictedTo(Set<String> only) {
+		Set<String> remaining = new HashSet<>(only);
+		if (objects != null) {
+			remaining.retainAll(objects);
+		}
+		return new IndexFilter(types, keywords, attributes, excluded, remaining);
 	}
 
 	/**
@@ -83,6 +106,12 @@ public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
 				return new MatchNoDocsQuery("No value of filter " + keyword.getKey() + ".");
 			}
 			required.add(anyOf(IndexSchema.keywordField(keyword.getKey()), keyword.getValue()));
+		}
+		if (objects != null) {
+			if (objects.isEmpty()) {
+				return new MatchNoDocsQuery("No object to find.");
+			}
+			required.add(anyOf(IndexSchema.OBJECT, objects));
 		}
 		List<Query> forbidden = new ArrayList<>();
 		for (Map.Entry<String, Set<String>> restriction : attributes.entrySet()) {

@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.index.LeafReaderContext;
@@ -151,9 +150,6 @@ public final class HybridSearch {
 	 */
 	private static final int PREFIX_EXPANSIONS = 50;
 
-	/** A word of the user's text: letters and digits. */
-	private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
-
 	/**
 	 * The word query for a text the user wrote, the last word also matching as the beginning of a
 	 * word.
@@ -165,15 +161,22 @@ public final class HybridSearch {
 	}
 
 	/**
-	 * The word query for a text the user wrote: its terms on both language fields, as one
-	 * disjunction, so a word that matches in both fields does not count twice. One of the words
-	 * suffices; the more of them a chunk holds, the higher it ranks.
+	 * The word query for a text the user wrote: its terms and its {@link QueryText phrases} on both
+	 * language fields, as one disjunction, so a word that matches in both fields does not count
+	 * twice. One of the words or phrases suffices; the more of them a chunk holds, the higher it
+	 * ranks.
 	 *
 	 * <p>
 	 * Unless the match is exact, the last word of the text also matches as the beginning of a word,
 	 * so a search while typing finds "Ticket" from "Tick". A text that holds the word as a whole ranks
-	 * higher, as it matches both as the word and as its beginning. Every word before the last matches
-	 * only as a whole.
+	 * higher, as it matches both as the word and as its beginning. Every word before the last and
+	 * every word of a phrase matches only as a whole; a text that ends with a phrase has no such last
+	 * word.
+	 * </p>
+	 *
+	 * <p>
+	 * The query does not require a phrase: which objects hold every phrase decide
+	 * {@link #phraseClauses(Analyzer, String)} and {@link AllWords}.
 	 * </p>
 	 *
 	 * @param exact
@@ -186,31 +189,45 @@ public final class HybridSearch {
 		if (text == null || text.isBlank()) {
 			return null;
 		}
+		QueryText query = QueryText.parse(text);
 		QueryBuilder builder = new QueryBuilder(analyzer);
-		Matcher last = lastWord(text);
+		String last = exact || !query.endsWithWords() ? null : lastWord(query.words());
 		List<Query> perField = new ArrayList<>(IndexSchema.WORD_FIELDS.length);
 		for (String field : IndexSchema.WORD_FIELDS) {
-			Query query = builder.createBooleanQuery(field, text, Occur.SHOULD);
-			if (query == null) {
-				continue;
-			}
-			if (!exact && last != null) {
-				Query prefix = prefix(analyzer, field, last.group());
-				if (prefix != null) {
-					query = new BooleanQuery.Builder()
-						.add(query, Occur.SHOULD)
-						.add(prefix, Occur.SHOULD)
-						.build();
+			List<Query> clauses = new ArrayList<>();
+			Query plain = builder.createBooleanQuery(field, query.words(), Occur.SHOULD);
+			if (plain != null) {
+				clauses.add(plain);
+				if (last != null) {
+					Query prefix = prefix(analyzer, field, last);
+					if (prefix != null) {
+						clauses.add(prefix);
+					}
 				}
 			}
-			perField.add(query);
+			for (String phrase : query.phrases()) {
+				Query phraseQuery = builder.createPhraseQuery(field, phrase);
+				if (phraseQuery != null) {
+					clauses.add(phraseQuery);
+				}
+			}
+			if (clauses.size() == 1) {
+				perField.add(clauses.get(0));
+			} else if (!clauses.isEmpty()) {
+				BooleanQuery.Builder any = new BooleanQuery.Builder();
+				for (Query clause : clauses) {
+					any.add(clause, Occur.SHOULD);
+				}
+				perField.add(any.build());
+			}
 		}
 		return perField.isEmpty() ? null : new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER);
 	}
 
 	/**
-	 * One query per searchable word of the text, each matching the chunks that hold this word, on
-	 * either language field; the last word, unless exact, also as the beginning of a word.
+	 * One query per searchable word and per {@link QueryText phrase} of the text, each matching the
+	 * chunks that hold this word or phrase, on either language field; the last word, unless exact,
+	 * also as the beginning of a word.
 	 *
 	 * <p>
 	 * A stop word has no clause: the texts do not hold it either. The clauses decide which objects
@@ -226,25 +243,57 @@ public final class HybridSearch {
 		if (text == null) {
 			return result;
 		}
+		QueryText query = QueryText.parse(text);
 		QueryBuilder builder = new QueryBuilder(analyzer);
-		Matcher words = WORD.matcher(text);
+		Matcher words = QueryText.WORD.matcher(query.words());
 		boolean found = words.find();
 		while (found) {
 			String word = words.group();
 			found = words.find();
-			boolean isLast = !found;
+			boolean prefixed = !found && !exact && query.endsWithWords();
 			List<Query> perField = new ArrayList<>(IndexSchema.WORD_FIELDS.length);
 			for (String field : IndexSchema.WORD_FIELDS) {
 				Query whole = builder.createBooleanQuery(field, word, Occur.SHOULD);
 				if (whole == null) {
 					continue;
 				}
-				Query prefix = isLast && !exact ? prefix(analyzer, field, word) : null;
+				Query prefix = prefixed ? prefix(analyzer, field, word) : null;
 				perField.add(prefix == null ? whole
 					: new BooleanQuery.Builder()
 						.add(whole, Occur.SHOULD)
 						.add(prefix, Occur.SHOULD)
 						.build());
+			}
+			if (!perField.isEmpty()) {
+				result.add(new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER));
+			}
+		}
+		result.addAll(phraseClauses(builder, query));
+		return result;
+	}
+
+	/**
+	 * One query per {@link QueryText phrase} of the text, each matching the chunks that hold the
+	 * words of the phrase one after the other in this order, on either language field.
+	 *
+	 * <p>
+	 * A phrase of stop words only has no clause. A search requires every phrase in a text of the
+	 * object, see {@link AllWords}.
+	 * </p>
+	 */
+	public static List<Query> phraseClauses(Analyzer analyzer, String text) {
+		return phraseClauses(new QueryBuilder(analyzer), QueryText.parse(text));
+	}
+
+	private static List<Query> phraseClauses(QueryBuilder builder, QueryText query) {
+		List<Query> result = new ArrayList<>();
+		for (String phrase : query.phrases()) {
+			List<Query> perField = new ArrayList<>(IndexSchema.WORD_FIELDS.length);
+			for (String field : IndexSchema.WORD_FIELDS) {
+				Query phraseQuery = builder.createPhraseQuery(field, phrase);
+				if (phraseQuery != null) {
+					perField.add(phraseQuery);
+				}
 			}
 			if (!perField.isEmpty()) {
 				result.add(new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER));
@@ -267,20 +316,15 @@ public final class HybridSearch {
 	}
 
 	/**
-	 * The match of the last word of the text, or <code>null</code> when it has none.
+	 * The last word of the text, or <code>null</code> when it has none.
 	 */
-	private static Matcher lastWord(String text) {
-		Matcher words = WORD.matcher(text);
-		int start = -1;
+	private static String lastWord(String text) {
+		Matcher words = QueryText.WORD.matcher(text);
+		String result = null;
 		while (words.find()) {
-			start = words.start();
+			result = words.group();
 		}
-		if (start < 0) {
-			return null;
-		}
-		Matcher last = WORD.matcher(text);
-		last.find(start);
-		return last;
+		return result;
 	}
 
 	/**

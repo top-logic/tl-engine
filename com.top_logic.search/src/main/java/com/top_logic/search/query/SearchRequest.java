@@ -12,7 +12,9 @@ import java.util.Set;
  * What to search for.
  *
  * @param query
- *        The words of the search, in the reader's language; ignored by a similarity search.
+ *        The words of the search, in the reader's language; ignored by a similarity search. A part
+ *        in double quotes is a phrase that an object must hold, its words one after the other in
+ *        this order, see {@link com.top_logic.search.lucene.QueryText}.
  * @param types
  *        Qualified type names one of which a hit must have; empty for every indexed type.
  * @param filters

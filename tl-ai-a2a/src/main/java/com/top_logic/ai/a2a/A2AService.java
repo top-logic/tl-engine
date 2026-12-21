@@ -43,11 +43,12 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.services.ServletContextService;
 import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
+import com.top_logic.service.openapi.server.authentication.EndpointAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
+import com.top_logic.service.openapi.server.authentication.conf.EndpointSecret;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentications;
-import com.top_logic.ai.core.access.EndpointAuthentication;
-import com.top_logic.ai.core.access.EndpointSecret;
+import com.top_logic.ai.core.access.AgentEndpointAuthentication;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.observe.ObserverQueue;
 
@@ -428,7 +429,7 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 	private void start() {
 		Config<?> config = getConfig();
 		_authenticator =
-			EndpointAuthentication.build(A2AServlet.ENDPOINT + "/*", config.getAuthentications(), config.getSecrets());
+			AgentEndpointAuthentication.build(A2AServlet.ENDPOINT + "/*", config.getAuthentications(), config.getSecrets());
 		_credentials = EndpointAuthentication.credentials(config.getAuthentications());
 		if (!_observers.isEmpty()) {
 			ObserverQueue queue = new ObserverQueue("a2a-observers");

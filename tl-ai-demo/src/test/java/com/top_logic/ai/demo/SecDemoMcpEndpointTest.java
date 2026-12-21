@@ -74,9 +74,10 @@ import com.top_logic.oauth.server.model.OAuthToken;
 import com.top_logic.oauth.server.model.TlOauthServerFactory;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
-import com.top_logic.ai.core.access.AccessTokenAuthenticator;
+import com.top_logic.service.openapi.server.authentication.EndpointAuthentication;
+import com.top_logic.service.openapi.server.authentication.accesstoken.AccessTokenAuthenticator;
+import com.top_logic.ai.core.access.AgentEndpointAuthentication;
 import com.top_logic.ai.core.access.AgentEndpointPermissions;
-import com.top_logic.ai.core.access.EndpointAuthentication;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.ToolPermissionFilter;
 import com.top_logic.ai.core.security.AiToolAccessService;
@@ -389,16 +390,16 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	public void testATokenForReadingGetsNoChangeData() {
 		EndpointAuthentication.Caller caller = resolveToken(AccessTokens.create(account(ANNA), "reading", null,
 			permissions(ToolGroups.MODEL_READ, ToolGroups.DATA_READ), null).plain());
-		assertEquals("The token reports its groups.", READING, caller.toolGroups());
+		assertEquals("The token reports its groups.", READING, toolGroups(caller));
 
 		List<McpExposure.Published> published = publish(SCRIPT_TOOL, QUERY_TOOL);
-		Set<String> listed = listedTools(ANNA, caller.toolGroups(), published);
+		Set<String> listed = listedTools(ANNA, toolGroups(caller), published);
 		assertFalse("change_data is not listed: " + listed, listed.contains(SCRIPT_TOOL));
 		assertTrue("A reading tool is: " + listed, listed.contains(QUERY_TOOL));
 
 		List<TLObject> seeded = tickets();
 		try {
-			McpSchema.CallToolResult result = callTool(ANNA, caller.toolGroups(), SCRIPT_TOOL,
+			McpSchema.CallToolResult result = callTool(ANNA, toolGroups(caller), SCRIPT_TOOL,
 				Map.of("script", CREATE_TICKET, "dryRun", Boolean.FALSE));
 			assertTrue("The call is refused: " + text(result), Boolean.TRUE.equals(result.isError()));
 			assertHas("The refusal names the credential.", "credential", text(result));
@@ -419,10 +420,10 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 			permissions(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE), null).plain());
 
 		assertTrue("change_data is listed.",
-			listedTools(ANNA, caller.toolGroups(), publish(SCRIPT_TOOL)).contains(SCRIPT_TOOL));
+			listedTools(ANNA, toolGroups(caller), publish(SCRIPT_TOOL)).contains(SCRIPT_TOOL));
 		List<TLObject> seeded = tickets();
 		try {
-			McpSchema.CallToolResult result = callTool(ANNA, caller.toolGroups(), SCRIPT_TOOL,
+			McpSchema.CallToolResult result = callTool(ANNA, toolGroups(caller), SCRIPT_TOOL,
 				Map.of("script", CREATE_TICKET, "dryRun", Boolean.FALSE));
 			assertFalse("The change goes through: " + text(result), Boolean.TRUE.equals(result.isError()));
 			HistoryUtils.updateSessionRevision();
@@ -465,18 +466,23 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	public void testAnApiKeyActsWithTheRolesOfItsAccount() throws Exception {
 		EndpointAuthentication.Caller caller = resolve(apiKeyAuthenticatorFor(ANNA), API_KEY_HEADER, API_KEY);
 		assertEquals(account(ANNA), caller.account());
-		assertNull("An API key names no tool groups.", caller.toolGroups());
+		assertNull("An API key names no tool groups.", toolGroups(caller));
 
 		Set<String> listed =
-			listedTools(ANNA, caller.toolGroups(), publish(CLASSIFIED_WRITE_SCRIPT_TOOL, EXTERNAL_TOOL));
+			listedTools(ANNA, toolGroups(caller), publish(CLASSIFIED_WRITE_SCRIPT_TOOL, EXTERNAL_TOOL));
 		assertTrue("Anna's roles grant data.write, the allowlist does not matter: " + listed,
 			listed.contains(CLASSIFIED_WRITE_SCRIPT_TOOL));
 		assertFalse("No role of Anna grants egress: " + listed, listed.contains(EXTERNAL_TOOL));
 	}
 
+	/** The tool groups of the given caller, as the endpoint derives them. */
+	private static Set<String> toolGroups(EndpointAuthentication.Caller caller) {
+		return AgentEndpointAuthentication.toolGroups(caller.scopes());
+	}
+
 	/** Resolves a request with the given access token, as the endpoint does. */
 	private static EndpointAuthentication.Caller resolveToken(String plain) {
-		return resolve(new AccessTokenAuthenticator(), "Authorization", "Bearer " + plain);
+		return resolve(new AccessTokenAuthenticator(AgentEndpointPermissions.PREFIX), "Authorization", "Bearer " + plain);
 	}
 
 	/** Resolves a request carrying the given header with the given authenticator, as the endpoint does. */
@@ -970,17 +976,17 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 			ToolGroups.MODEL_READ, ToolGroups.DATA_READ);
 		EndpointAuthentication.Caller readingCaller =
 			resolve(oauthAuthenticator(), "Authorization", "Bearer " + reading);
-		assertEquals(READING, readingCaller.toolGroups());
+		assertEquals(READING, toolGroups(readingCaller));
 		assertFalse("Without the groups for changing, change_data is not listed.",
-			listedTools(ANNA, readingCaller.toolGroups(), publish(SCRIPT_TOOL)).contains(SCRIPT_TOOL));
+			listedTools(ANNA, toolGroups(readingCaller), publish(SCRIPT_TOOL)).contains(SCRIPT_TOOL));
 
 		String writing = oauthAccessToken(account(ANNA), MCPServerService.MCP_ENDPOINT,
 			ToolGroups.SCRIPT, ToolGroups.DATA_WRITE);
 		EndpointAuthentication.Caller writingCaller =
 			resolve(oauthAuthenticator(), "Authorization", "Bearer " + writing);
-		assertEquals(Set.of(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE), writingCaller.toolGroups());
+		assertEquals(Set.of(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE), toolGroups(writingCaller));
 		assertTrue("With them, change_data is listed.",
-			listedTools(ANNA, writingCaller.toolGroups(), publish(SCRIPT_TOOL)).contains(SCRIPT_TOOL));
+			listedTools(ANNA, toolGroups(writingCaller), publish(SCRIPT_TOOL)).contains(SCRIPT_TOOL));
 	}
 
 	/**
@@ -1084,7 +1090,7 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 
 	/** Lists the seeded projects through the filter, with the given token, and answers the tool's text. */
 	private String listProjectsWith(String token) {
-		return listProjectsWith(new AccessTokenAuthenticator(), token);
+		return listProjectsWith(new AccessTokenAuthenticator(AgentEndpointPermissions.PREFIX), token);
 	}
 
 	/**
@@ -1114,7 +1120,7 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 
 	/** Sends one request with the given bearer token through the filter, running {@code inChain} as its body. */
 	private static Recording requestWith(String token, Runnable inChain) {
-		return requestWith(new AccessTokenAuthenticator(), token, inChain);
+		return requestWith(new AccessTokenAuthenticator(AgentEndpointPermissions.PREFIX), token, inChain);
 	}
 
 	/**
@@ -1393,7 +1399,7 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 		ApplicationConfig.Config application = (ApplicationConfig.Config) reader.read();
 		MCPServerService.Config<?> config =
 			(MCPServerService.Config<?>) application.getServices().get(MCPServerService.class).getInstance();
-		return EndpointAuthentication.build("/mcp/*", config.getAuthentications(), config.getSecrets());
+		return AgentEndpointAuthentication.build("/mcp/*", config.getAuthentications(), config.getSecrets());
 	}
 
 	/**

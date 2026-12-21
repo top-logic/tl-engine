@@ -1,5 +1,5 @@
 ---
-description: Read before letting MCP, A2A or REST clients sign in to an application through OAuth instead of a personal access token, or when changing the authorization server of tl-oauth-server - the OAuthAuthorizationServer service and its settings (token lifetimes, consent page, dynamic client registration, client ID metadata documents and their fetcher), the endpoints /.well-known/oauth-authorization-server, /oauth/authorize, /oauth/token and /oauth/register, the consent page oauth-consent.view.xml of tl-oauth-server-view with the TL-Script functions oauthRefusal, oauthRequest, oauthScopes, oauthPreselectedScopes, oauthApprove and oauthDeny, the authentication scheme oauth-access-token-authentication with its resource and scope-prefix (scopes from access token permissions, the scope chosen on the consent page and stored in the grant, reported to the endpoint through GrantedScopes), the protected resource metadata /.well-known/oauth-protected-resource (ProtectedResources, scopes_supported, resource_metadata in the challenge), how an MCP client such as Claude Code discovers the server, grants as tl.accounts:Connection in the settings tab connections and the administration list with oauthRevoke, and the stored model tl.oauth.server (OAuthPendingAuthorization, OAuthGrant, OAuthToken, OAuthAuthorizationCode, OAuthClient), redirect URIs with a private-use scheme for native apps (private-use-redirect-schemes, %OAUTH_PRIVATE_USE_REDIRECT_SCHEMES%, tl_oauth_private_use_redirect_schemes, state as data of the client), the issuer parameter iss in every authorization response (RFC 9207, %HOST% for a decision outside a request), and the revocation endpoint /oauth/revoke (RFC 7009).
+description: Read before letting MCP, A2A or REST clients sign in to an application through OAuth instead of a personal access token, or when changing the authorization server of tl-oauth-server - the OAuthAuthorizationServer service and its settings (token lifetimes, consent page, dynamic client registration, client ID metadata documents and their fetcher), the endpoints /.well-known/oauth-authorization-server, /oauth/authorize, /oauth/token and /oauth/register, the consent page oauth-consent.view.xml of tl-oauth-server-view with the TL-Script functions oauthRefusal, oauthRequest, oauthScopes, oauthPreselectedScopes, oauthApprove and oauthDeny, the authentication scheme oauth-access-token-authentication with its resource and scope-prefix (scopes from access token permissions, the scope chosen on the consent page and stored in the grant, reported to the endpoint through GrantedScopes), the protected resource metadata /.well-known/oauth-protected-resource (ProtectedResources, scopes_supported, resource_metadata in the challenge), how an MCP client such as Claude Code discovers the server, grants as tl.accounts:Connection in the settings tab connections and the administration list with oauthRevoke, and the stored model tl.oauth.server (OAuthPendingAuthorization, OAuthGrant, OAuthToken, OAuthAuthorizationCode, OAuthClient), redirect URIs with a private-use scheme for native apps (private-use-redirect-schemes, %OAUTH_PRIVATE_USE_REDIRECT_SCHEMES%, tl_oauth_private_use_redirect_schemes, state as data of the client), the issuer parameter iss in every authorization response (RFC 9207, %HOST% for a decision outside a request), the revocation endpoint /oauth/revoke (RFC 7009), and protecting a servlet of an application module with personal access tokens and OAuth (an AccessTokenPermissions permission, personal-access-token-authentication and personal-access-token-basic-authentication with their mandatory scope-prefix, EndpointAuthentication.build / resolve / Caller.requireScope with the insufficient_scope challenge, EndpointSecret in <secrets>).
 ---
 
 # OAuth authorization server
@@ -288,6 +288,104 @@ The scheme describes its credential to the self-description of the endpoint (`En
 of `tl-service-openapi-server`): a *sign-in*, a token the client obtains by itself, with the URL
 of the protected resource metadata. The MCP server card therefore requires no header, and the
 `llms.txt` section of the MCP endpoint shows a `claude mcp add` command without credential.
+
+## Protecting an endpoint of your own with access tokens and OAuth
+
+A servlet of an application module - in the examples `/my-endpoint` - accepts the same credentials
+as the MCP and A2A endpoints without code of its own for the authentication: a personal access
+token, the OAuth sign-in of this server, and, for clients that can only send a login name and a
+password, a personal access token as HTTP basic password.
+
+**The permission.** Contribute the permission a client needs for the endpoint to the access token
+permissions (`com.top_logic.element.accesstoken.AccessTokenPermissions` of `tl-element`). A person
+then chooses it when creating a token (*Settings → Connected applications → New token*) and on the
+consent page:
+
+```xml
+<config service-class="com.top_logic.element.accesstoken.AccessTokenPermissions">
+	<instance>
+		<permissions>
+			<permission name="my-endpoint:submit"
+				label="class.my.module.I18NConstants.PERMISSION_SUBMIT"
+			/>
+		</permissions>
+	</instance>
+</config>
+```
+
+A permission may `implies` others; a credential with it also has these.
+
+**The schemes.** The service of the endpoint has an `<authentications>` property
+(`ServerAuthentications` of `tl-service-openapi-server`) and a `<secrets>` property with elements
+of the type `com.top_logic.service.openapi.server.authentication.conf.EndpointSecret` (for an API
+key or the client credentials of an external OAuth server; the token schemes need none). All
+three schemes name the same `scope-prefix`:
+
+```xml
+<authentications>
+	<oauth-access-token-authentication domain="oauth" resource="/my-endpoint" scope-prefix="my-endpoint:"/>
+	<personal-access-token-authentication domain="tokens" scope-prefix="my-endpoint:"/>
+	<personal-access-token-basic-authentication domain="files" scope-prefix="my-endpoint:"/>
+</authentications>
+```
+
+| Scheme | The client sends |
+|--------|------------------|
+| `<oauth-access-token-authentication>` | `Authorization: Bearer tloat_...`, an access token of this server for the `resource` |
+| `<personal-access-token-authentication>` | `Authorization: Bearer tlpat_...`, a personal access token |
+| `<personal-access-token-basic-authentication>` | `Authorization: Basic` with the login name of the account and a personal access token of that account as password |
+
+`scope-prefix` is mandatory at both personal access token schemes: an application without it does
+not start. They accept a token only if it has at least one permission starting with the prefix,
+directly or implied; any other token is refused exactly like an unknown one. The basic variant
+also refuses a login name that is not the one of the owner of the token (ignoring case) and the
+password of the account; all its refusals are the same `401` with `WWW-Authenticate: Basic`, so a
+client learns nothing about tokens of others. Unlike the password of the account, a token is
+created for the client, can be revoked on its own and names what the client may do - a file
+manager sending a login name and a password, say, gets a token instead of the password.
+
+**The servlet.** Build the authenticator once from the configuration of the service
+(`com.top_logic.service.openapi.server.authentication.EndpointAuthentication` of
+`tl-service-openapi-server`), resolve the caller of every request with it, and demand the
+permission of the operation:
+
+```java
+Authenticator authenticator =
+	EndpointAuthentication.build("/my-endpoint/*", config.getAuthentications(), config.getSecrets());
+
+EndpointAuthentication.Caller caller;
+try {
+	caller = EndpointAuthentication.resolve(authenticator, req, resp, MyEndpointServlet.class);
+} catch (AuthenticationFailure ex) {
+	ex.enhanceResponse(resp, req.getRequestURI());
+	return;
+}
+if (caller == null) {
+	// The credential names no account: never serve a request in system context.
+	resp.sendError(HttpServletResponse.SC_FORBIDDEN);
+	return;
+}
+if (!caller.requireScope("my-endpoint:submit", resp)) {
+	return;
+}
+// Serve the request as caller.account().
+```
+
+- `build` combines the configured schemes, so a client presents any one of them; a refusal carries
+  the challenge of each. Nothing configured gives an authenticator that answers every request with
+  `503`; a scheme that cannot be created (a missing secret, say) authenticates nobody instead of
+  being left out.
+- `resolve` runs the authenticator in a system interaction of its own and refuses a
+  [locked](doc:authentication#locked-accounts) account. The `Caller` carries the account, its login name and the
+  `scopes` the credential grants: the permissions of the token or the scope of the OAuth grant,
+  together with all the permissions they imply. A credential that names no scopes - an API key, an
+  external bearer token - has `scopes` `null` and acts with what the roles of its account grant.
+- `requireScope` lets a caller pass whose `scopes` contain the permission or are `null`. Otherwise
+  it answers `403` with a bearer challenge naming the missing permission, and returns `false`:
+
+```
+WWW-Authenticate: Bearer realm="my-app",error="insufficient_scope",scope="my-endpoint:submit"
+```
 
 ## Protected resource metadata
 

@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.core.access;
+package com.top_logic.service.openapi.server.authentication.conf;
 
 import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.Container;
@@ -19,31 +19,32 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.service.openapi.common.authentication.SecretConfiguration;
 import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
 import com.top_logic.service.openapi.common.authentication.oauth.CredentialSecret;
+import com.top_logic.service.openapi.server.authentication.EndpointAuthentication;
 import com.top_logic.service.openapi.server.authentication.apikey.ServerAPIKeySecret;
 import com.top_logic.service.openapi.server.authentication.apikey.ServerAPIKeySecret.AllAPIKeyDomains;
-import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentications;
 import com.top_logic.service.openapi.server.authentication.oauth.ServerCredentialSecret;
 import com.top_logic.service.openapi.server.authentication.oauth.ServerCredentialSecret.AllServerCredentialsDomains;
 import com.top_logic.service.openapi.server.layout.AllUsers;
 import com.top_logic.service.openapi.server.layout.UserNameMapping;
 
 /**
- * A secret a caller of an agent endpoint ({@code /mcp/*}, {@code /a2a/*}) authenticates with,
+ * A secret a caller of an endpoint outside the <i>OpenAPI</i> server authenticates with,
  * configured in the {@code <secrets>} of the endpoint's service.
  *
  * <p>
  * The engine's own secret types ({@link ServerAPIKeySecret}, {@link ServerCredentialSecret}) may
  * only stand in the configuration of the <i>OpenAPI</i> server: their container property is typed
- * with that configuration, and the configuration framework refuses them anywhere else (issue #672).
- * So the endpoint services have these types, with the same tag names and properties, and
+ * with that configuration, and the configuration framework refuses them anywhere else. So the
+ * endpoint services have these types, with the same tag names and properties, and
  * {@link EndpointAuthentication} turns them into the engine's types when it builds the authenticator. A
  * configuration written for the <i>OpenAPI</i> server can therefore be copied unchanged.
  * </p>
  *
  * <p>
  * There is no counterpart of the engine's {@code basic-auth-server-secret}: HTTP basic with a
- * technical login processes a request in system context, which an agent endpoint refuses. HTTP basic
- * against the account's own password needs no secret.
+ * technical login processes a request in system context, which an endpoint resolving its caller
+ * with {@link EndpointAuthentication#resolve} refuses. HTTP basic against the account's own
+ * password needs no secret.
  * </p>
  */
 @Abstract
@@ -96,7 +97,7 @@ public interface EndpointSecret extends SecretConfiguration, ConfigPart {
 		 *
 		 * <p>
 		 * Required in practice: for a key without an account, the framework processes the request
-		 * in system context, and an agent endpoint refuses such a request.
+		 * in system context, and an endpoint refuses such a request.
 		 * </p>
 		 */
 		@Name(USER_ID)

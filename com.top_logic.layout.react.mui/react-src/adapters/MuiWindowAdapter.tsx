@@ -1,5 +1,5 @@
 import {
-  React, useTLState, useTLCommand, useI18N, TLChild, KeyboardScopeProvider, useKeyboardBinding, useFocusTrap,
+  React, useTLState, useTLCommand, useI18N, TLChild, KeyboardScopeProvider, EscapeToClose, useFocusTrap,
   FillBarrier, ButtonDefaults, rootClassName, tooltipProps, useFloatingFrame, FloatingFrame, FloatingRail,
 } from 'tl-react-bridge';
 import type { TLCellProps, WindowStateJson } from 'tl-react-bridge';
@@ -16,9 +16,6 @@ const { useCallback } = React;
 
 /** Command closing the window. */
 const CMD_CLOSE = 'close';
-
-/** The gesture closing a window that can be closed. */
-const GESTURE_ESCAPE = 'ESCAPE';
 
 /** The elevation of a dialog in Material UI. */
 const WINDOW_ELEVATION = 24;
@@ -98,18 +95,6 @@ const FOOTER_SX: SxProps<Theme> = { flexShrink: 0, minWidth: 0, '&:empty': { dis
 const HANDLE_STYLE: React.CSSProperties = { position: 'absolute' };
 
 /**
- * Binds Escape to closing the window in the window's keyboard scope. Mounted before the content,
- * so that an action of the content bound to Escape (mounted later) wins.
- */
-const EscapeToClose: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  useKeyboardBinding(GESTURE_ESCAPE, () => {
-    onClose();
-    return true;
-  });
-  return null;
-};
-
-/**
  * Renders the state of a TopLogic window (module name `TLWindow`) with the surface parts of an MUI
  * dialog: a `Paper` with a `DialogTitle`, a `DialogContent` and `DialogActions`, and `IconButton`s
  * in the title bar.
@@ -173,7 +158,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const closeLabel = i18n['js.window.close'];
 
   return (
-    <KeyboardScopeProvider modal>
+    <KeyboardScopeProvider modal label={state.title ?? undefined}>
       {closable && <EscapeToClose onClose={handleClose} />}
       <Paper
         id={controlId}

@@ -57,3 +57,31 @@ describe('a busy button (ButtonPart)', () => {
     expect(press).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a menu entry with a key (ButtonPart)', () => {
+  it('shows the key at the end of the entry, hidden from its name, and announces it', () => {
+    act(() => root.render(<ButtonPart label="Archive" display="label-only" appearance="menu-item" keyGesture="F8" keyHint={true} />));
+
+    const entry = container.querySelector('button')!;
+    const key = entry.querySelector('.tl-menu__value')!;
+    expect(key.textContent).toBe('F8');
+    expect(key.getAttribute('aria-hidden')).toBe('true');
+    expect(entry.getAttribute('aria-keyshortcuts')).toBe('F8');
+    expect(entry.getAttribute('data-tooltip')).toBe('text:Archive');
+  });
+
+  it('shows no key it is not to show', () => {
+    act(() => root.render(<ButtonPart label="Archive" display="label-only" appearance="menu-item" keyGesture="ENTER" />));
+
+    expect(container.querySelector('.tl-menu__value')).toBeNull();
+  });
+
+  it('shows the key of a button in its tooltip, not beside its label', () => {
+    act(() => root.render(<ButtonPart label="Archive" display="label-only" appearance="secondary" keyGesture="F8" keyHint={true} />));
+
+    const button = container.querySelector('button')!;
+    expect(button.querySelector('.tl-menu__value')).toBeNull();
+    expect(button.getAttribute('data-tooltip')).toBe('text:Archive (F8)');
+    expect(button.hasAttribute('keyhint')).toBe(false);
+  });
+});

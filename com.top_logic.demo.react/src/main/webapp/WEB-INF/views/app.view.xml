@@ -432,6 +432,15 @@
 							<de>Reiterüberlauf</de>
 						</label>
 					</nav-item>
+					<nav-item id="commands-demo"
+						icon="css:bi bi-keyboard"
+					>
+						<view-ref view="demo/commands-demo.view.xml"/>
+						<label>
+							<en>Keyboard shortcuts</en>
+							<de>Tastenkürzel</de>
+						</label>
+					</nav-item>
 					<nav-item id="popover-demo"
 						icon="css:bi bi-chat-square-text"
 					>

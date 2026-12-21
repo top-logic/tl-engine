@@ -7,6 +7,7 @@ import type { ReorderItemProps } from './list-reorder';
 import type { PopoverPlacement } from './popover';
 import type { SurfaceLevel } from './surface';
 import { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED } from './tooltip-host';
+import { ariaKeyShortcuts, formatGesture } from './gesture-format';
 
 // The parts (atoms) of the React UI: the presentational elements the controls draw themselves with
 // - a button, the trigger of a menu, the toggle disclosing content, a checkbox, a text box, the value
@@ -152,6 +153,21 @@ export interface ButtonPartProps extends PartAttributes {
    * the button does not read it out.
    */
   tooltip?: string;
+
+  /**
+   * The key that triggers the button, as written in a binding (`F2`, `Ctrl+S`, `ENTER`; see
+   * {@link formatGesture}). It is announced as `aria-keyshortcuts` (see
+   * {@link buttonPartAttributes}); absent: none.
+   */
+  keyGesture?: string;
+
+  /**
+   * Whether the button shows its {@link keyGesture} to the user: at the end of its tooltip, which is
+   * then always shown, and in a menu entry (appearance `menu-item`) at the right of the label
+   * instead. A key the button gets by convention (Enter for the default button of a dialog) is not
+   * shown.
+   */
+  keyHint?: boolean;
 
   /**
    * The badge of the button, drawn through the part `Badge`: after the label, over the corner of
@@ -1580,12 +1596,17 @@ export function buttonLinkAttributes(props: ButtonPartProps): {
  * <li>inside a menu the role and roving tabindex of an entry ({@link menuItemProps}),
  *     `aria-current` for the active entry and `aria-checked` for a toggle (a checkbox entry, or a radio entry, {@link ButtonPartProps.radio});</li>
  * <li>the tooltip: the explicit one, else the label - always for a button showing its icon alone,
- *     otherwise only while the label is clipped;</li>
+ *     otherwise only while the label is clipped. A button showing its
+ *     {@link ButtonPartProps.keyHint key} ends the tooltip with the key in parentheses
+ *     ({@link formatGesture}) and shows it always; a menu entry shows the key beside its label
+ *     instead (see {@link buttonKeyHint});</li>
+ * <li>`aria-keyshortcuts` for a button with a {@link ButtonPartProps.keyGesture key}
+ *     ({@link ariaKeyShortcuts});</li>
  * <li>`aria-disabled` and `aria-busy` for a {@link ButtonPartProps.busy busy} button.</li>
  * </ul>
  */
 export function buttonPartAttributes(props: ButtonPartProps): Record<string, string | number | boolean | undefined> {
-  const { label, image, display, appearance, active, checked, radio, tooltip, badge, busy } = props;
+  const { label, image, display, appearance, active, checked, radio, tooltip, badge, busy, keyGesture } = props;
   const asMenuItem = appearance === 'menu-item';
   const iconOnly = display === 'icon-only';
   const result: Record<string, string | number | boolean | undefined> = {
@@ -1597,13 +1618,41 @@ export function buttonPartAttributes(props: ButtonPartProps): Record<string, str
     'aria-label': image || iconOnly ? labelWithBadge(label, badge) : undefined,
     // Only when busy: an absent key keeps the aria-disabled of a disabled link (buttonLinkAttributes).
     ...(busy ? { 'aria-disabled': true, 'aria-busy': true } : {}),
+    'aria-keyshortcuts': keyGesture ? ariaKeyShortcuts(keyGesture) : undefined,
   };
   const tooltipText = tooltip ?? label;
-  if (tooltipText) {
+  // A menu entry shows its key beside the label (buttonKeyHint), not in its tooltip.
+  const keyText = asMenuItem ? null : buttonKeyHint(props);
+  if (keyText !== null) {
+    result[TOOLTIP_ATTR] = `text:${tooltipWithKey(tooltipText, keyText)}`;
+  } else if (tooltipText) {
     result[TOOLTIP_ATTR] = `text:${tooltipText}`;
     if (!tooltip && !iconOnly) {
       result[TOOLTIP_WHEN_ATTR] = WHEN_TRUNCATED;
     }
   }
   return result;
+}
+
+/**
+ * The tooltip of a button showing its key: the text of the tooltip followed by the key in
+ * parentheses ("Save (Ctrl+S)"), the key alone without a text.
+ *
+ * @param text The tooltip, else the label of the button.
+ * @param key The key as shown to the user ({@link buttonKeyHint}).
+ */
+export function tooltipWithKey(text: string | undefined, key: string): string {
+  return text ? `${text} (${key})` : key;
+}
+
+/**
+ * The key a button shows to the user ({@link ButtonPartProps.keyHint}) in the language of the user
+ * interface ({@link formatGesture}), `null` for a button showing none.
+ *
+ * <p>{@link buttonPartAttributes} puts it into the tooltip of a button; an implementation of the
+ * part draws it at the right of the label of a menu entry (appearance `menu-item`), in the design
+ * system with `tl-menu__value`.</p>
+ */
+export function buttonKeyHint(props: Pick<ButtonPartProps, 'keyGesture' | 'keyHint'>): string | null {
+  return props.keyHint && props.keyGesture ? formatGesture(props.keyGesture) : null;
 }

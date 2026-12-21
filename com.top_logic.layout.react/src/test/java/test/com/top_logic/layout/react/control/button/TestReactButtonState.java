@@ -20,8 +20,10 @@ import com.top_logic.layout.react.control.button.ButtonSize;
 import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.CommandPlacement;
+import com.top_logic.layout.react.control.button.KeyStroke;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.ButtonState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 
 /**
@@ -85,6 +87,14 @@ public class TestReactButtonState extends TestCase {
 		Object size() {
 			return getState("size");
 		}
+
+		Object keyGesture() {
+			return getState(ButtonState.KEY_GESTURE__PROP);
+		}
+
+		Object keyHint() {
+			return getState(ButtonState.KEY_HINT__PROP);
+		}
 	}
 
 	/**
@@ -98,14 +108,48 @@ public class TestReactButtonState extends TestCase {
 	}
 
 	/**
-	 * A command of the given tone, offered and executable.
+	 * A button shows the key configured for its command; the key it gets as the default button of a
+	 * dialog is bound but not shown.
+	 */
+	public void testKeyHintOnlyForTheKeyOfTheCommand() {
+		ReactContext context = new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+		KeyStroke save = KeyStroke.of('S').ctrl();
+
+		Button configured = new Button(context, new TonedModel(ButtonTone.DEFAULT, save));
+		assertEquals(save.toString(), configured.keyGesture());
+		assertEquals(Boolean.TRUE, configured.keyHint());
+
+		Button byConvention = new Button(context, new TonedModel(ButtonTone.DEFAULT));
+		byConvention.markAsDefault();
+		assertEquals(KeyStroke.ENTER.toString(), byConvention.keyGesture());
+		assertNull(byConvention.keyHint());
+
+		Button configuredEnter = new Button(context, new TonedModel(ButtonTone.DEFAULT, KeyStroke.ENTER));
+		configuredEnter.markAsDefault();
+		assertEquals(Boolean.TRUE, configuredEnter.keyHint());
+	}
+
+	/**
+	 * A command of the given tone and key, offered and executable.
 	 */
 	private static final class TonedModel implements CommandModel {
 
 		private final ButtonTone _tone;
 
+		private final KeyStroke _key;
+
 		TonedModel(ButtonTone tone) {
+			this(tone, null);
+		}
+
+		TonedModel(ButtonTone tone, KeyStroke key) {
 			_tone = tone;
+			_key = key;
+		}
+
+		@Override
+		public KeyStroke getKeyGesture() {
+			return _key;
 		}
 
 		@Override

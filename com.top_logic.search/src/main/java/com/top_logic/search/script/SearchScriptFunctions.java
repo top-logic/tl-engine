@@ -28,7 +28,6 @@ import com.top_logic.search.query.Hits;
 import com.top_logic.search.query.SearchMode;
 import com.top_logic.search.query.SearchRequest;
 import com.top_logic.search.query.SearchSecurity;
-import com.top_logic.search.sync.IndexStatus;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
@@ -94,7 +93,12 @@ public class SearchScriptFunctions extends TLScriptFunctions {
 	/** Status: the last error of the index, or <code>null</code>. */
 	public static final String STATUS_LAST_ERROR = "lastError";
 
-	/** Status: why the embedder is not available, or <code>null</code>. */
+	/**
+	 * Status: why the embedder is not available, as a message in the language of the reader, or
+	 * <code>null</code>.
+	 *
+	 * @see SearchIndexService#embedderProblem()
+	 */
 	public static final String STATUS_EMBEDDER_PROBLEM = "embedderProblem";
 
 	/**
@@ -149,27 +153,11 @@ public class SearchScriptFunctions extends TLScriptFunctions {
 	 */
 	@Label("State of the index")
 	public static Map<String, Object> status() {
-		SearchIndexService service = service();
-		IndexStatus status = service.index().status();
-		Map<String, Object> result = new LinkedHashMap<>();
-		result.put(STATUS_READY, status.ready());
-		result.put(STATUS_INDEXED_REVISION, status.indexedRevision());
-		result.put(STATUS_HEAD_REVISION, status.headRevision());
-		result.put(STATUS_PENDING_REVISIONS, status.pendingRevisions());
-		result.put(STATUS_REBUILDING, status.rebuilding());
-		result.put(STATUS_BUILD_TOTAL, status.buildTotal());
-		result.put(STATUS_BUILD_DONE, status.buildDone());
-		result.put(STATUS_MEANING, status.meaning());
-		result.put(STATUS_LAST_ERROR, status.lastError());
-		result.put(STATUS_EMBEDDER_PROBLEM, service.embedderProblem());
-		return result;
+		return service().statusSummary();
 	}
 
 	private static SearchIndexService service() {
-		if (!SearchIndexService.Module.INSTANCE.isActive()) {
-			throw new TopLogicException(I18NConstants.ERROR_SEARCH_INDEX_NOT_ACTIVE);
-		}
-		return SearchIndexService.getInstance();
+		return SearchIndexService.activeInstance();
 	}
 
 	private static SearchIndex runningIndex() {

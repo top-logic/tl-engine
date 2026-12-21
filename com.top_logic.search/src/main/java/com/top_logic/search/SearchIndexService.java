@@ -7,6 +7,8 @@ package com.top_logic.search;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
 
 import com.top_logic.basic.AliasManager;
@@ -26,6 +28,7 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.ScriptingCategory;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.convert.FormatConverterFactory;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -33,6 +36,9 @@ import com.top_logic.search.embed.DownloadProgress;
 import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.embed.ModelDownloader;
 import com.top_logic.search.embed.ModelFiles;
+import com.top_logic.search.script.SearchScriptFunctions;
+import com.top_logic.search.sync.IndexStatus;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -83,7 +89,7 @@ public class SearchIndexService extends ConfiguredManagedClass<SearchIndexServic
 
 	private final Embedder _embedder;
 
-	private final String _embedderProblem;
+	private final ResKey _embedderProblem;
 
 	private SearchIndex _index;
 
@@ -117,27 +123,49 @@ public class SearchIndexService extends ConfiguredManagedClass<SearchIndexServic
 	public SearchIndexService(InstantiationContext context, Config<?> config) {
 		super(context, config);
 		Embedder embedder = null;
-		String problem = null;
+		ResKey problem = null;
 		String name = config.getEmbedder();
 		if (!StringServices.isEmpty(name)) {
 			Embedder.Config<?> embedderConfig = config.getEmbedders().get(name);
 			if (embedderConfig == null) {
-				problem = "There is no embedder '" + name + "', the index searches words only. Configured embedders: "
-					+ config.getEmbedders().keySet() + ".";
-				Logger.error(problem, SearchIndexService.class);
+				String configured = String.join(", ", config.getEmbedders().keySet());
+				problem = I18NConstants.ERROR_NO_EMBEDDER__NAME_CONFIGURED.fill(name, configured);
+				Logger.error("There is no embedder '" + name + "', the index searches words only. Configured embedders: "
+					+ configured + ".", SearchIndexService.class);
 			} else {
 				try {
 					embedder = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(embedderConfig);
 				} catch (RuntimeException | LinkageError ex) {
 					// A native library that does not load is a LinkageError, not an exception.
-					problem = "The embedder '" + name + "' cannot be created, the index searches words only: "
-						+ ExceptionUtil.reason(ex);
-					Logger.error(problem, ex, SearchIndexService.class);
+					ModelDownloader missing = missingModelFiles(embedderConfig);
+					if (missing != null) {
+						String dir = missing.dir().toString();
+						problem = I18NConstants.ERROR_MODEL_FILES_MISSING__NAME_DIR.fill(name, dir);
+						Logger.error("The model files of the embedder '" + name + "' are not installed in " + dir
+							+ ", the index searches words only.", SearchIndexService.class);
+					} else {
+						String cause = ExceptionUtil.reason(ex);
+						problem = I18NConstants.ERROR_EMBEDDER_NOT_CREATED__NAME_CAUSE.fill(name, cause);
+						Logger.error("The embedder '" + name + "' cannot be created, the index searches words only: "
+							+ cause, ex, SearchIndexService.class);
+					}
 				}
 			}
 		}
 		_embedder = embedder;
 		_embedderProblem = problem;
+	}
+
+	/**
+	 * The downloader of the model files the given embedder configuration describes when they are
+	 * not all installed, otherwise <code>null</code>.
+	 */
+	private ModelDownloader missingModelFiles(Embedder.Config<?> embedderConfig) {
+		if (!(embedderConfig instanceof ModelFiles files)) {
+			return null;
+		}
+		ModelDownloader downloader = ModelDownloader.of(files, _httpClients);
+		return downloader.isInstalled() ? null : downloader;
 	}
 
 	/**
@@ -148,9 +176,14 @@ public class SearchIndexService extends ConfiguredManagedClass<SearchIndexServic
 	}
 
 	/**
-	 * Why the configured embedder is not used, or <code>null</code> when it is.
+	 * Why the configured embedder is not used, for the reader of the administration, or
+	 * <code>null</code> when it is used.
+	 *
+	 * @see I18NConstants#ERROR_NO_EMBEDDER__NAME_CONFIGURED
+	 * @see I18NConstants#ERROR_MODEL_FILES_MISSING__NAME_DIR
+	 * @see I18NConstants#ERROR_EMBEDDER_NOT_CREATED__NAME_CAUSE
 	 */
-	public String embedderProblem() {
+	public ResKey embedderProblem() {
 		return _embedderProblem;
 	}
 
@@ -386,10 +419,57 @@ public class SearchIndexService extends ConfiguredManagedClass<SearchIndexServic
 	}
 
 	/**
+	 * Where the index stands, as <code>searchStatus()</code> answers it.
+	 *
+	 * <p>
+	 * A new dictionary on each call, with the keys {@link SearchScriptFunctions#STATUS_READY},
+	 * {@link SearchScriptFunctions#STATUS_INDEXED_REVISION},
+	 * {@link SearchScriptFunctions#STATUS_HEAD_REVISION},
+	 * {@link SearchScriptFunctions#STATUS_PENDING_REVISIONS},
+	 * {@link SearchScriptFunctions#STATUS_REBUILDING}, {@link SearchScriptFunctions#STATUS_BUILD_TOTAL},
+	 * {@link SearchScriptFunctions#STATUS_BUILD_DONE}, {@link SearchScriptFunctions#STATUS_MEANING},
+	 * {@link SearchScriptFunctions#STATUS_LAST_ERROR} and
+	 * {@link SearchScriptFunctions#STATUS_EMBEDDER_PROBLEM}. Two summaries of the same state are
+	 * equal.
+	 * </p>
+	 *
+	 * @throws IllegalStateException
+	 *         When the index is not running.
+	 */
+	public Map<String, Object> statusSummary() {
+		IndexStatus status = index().status();
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put(SearchScriptFunctions.STATUS_READY, status.ready());
+		result.put(SearchScriptFunctions.STATUS_INDEXED_REVISION, status.indexedRevision());
+		result.put(SearchScriptFunctions.STATUS_HEAD_REVISION, status.headRevision());
+		result.put(SearchScriptFunctions.STATUS_PENDING_REVISIONS, status.pendingRevisions());
+		result.put(SearchScriptFunctions.STATUS_REBUILDING, status.rebuilding());
+		result.put(SearchScriptFunctions.STATUS_BUILD_TOTAL, status.buildTotal());
+		result.put(SearchScriptFunctions.STATUS_BUILD_DONE, status.buildDone());
+		result.put(SearchScriptFunctions.STATUS_MEANING, status.meaning());
+		result.put(SearchScriptFunctions.STATUS_LAST_ERROR, status.lastError());
+		result.put(SearchScriptFunctions.STATUS_EMBEDDER_PROBLEM, embedderProblem());
+		return result;
+	}
+
+	/**
 	 * The running service.
 	 */
 	public static SearchIndexService getInstance() {
 		return Module.INSTANCE.getImplementationInstance();
+	}
+
+	/**
+	 * The running service, for an operation the user asked for.
+	 *
+	 * @throws TopLogicException
+	 *         When the service is not active, with a message for the user.
+	 */
+	public static SearchIndexService activeInstance() {
+		if (!Module.INSTANCE.isActive()) {
+			throw new TopLogicException(com.top_logic.search.script.I18NConstants.ERROR_SEARCH_INDEX_NOT_ACTIVE);
+		}
+		return getInstance();
 	}
 
 	/**

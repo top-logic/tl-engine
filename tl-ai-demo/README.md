@@ -244,7 +244,9 @@ events and sessions and gives Albert the tools. The meaning side runs `snowflake
 in the JVM, the embedder `onnx` that `tl-ai-index-onnx` ships and makes the default (environment variable
 `tl_search_embedder`); put `model_int8.onnx` and `tokenizer.json` into `tmp/app-data/var/models/snowflake-arctic-embed-m-v2.0`
 or into the directory named by the environment variable `tl_search_model_dir`. Without them the demo
-starts all the same and the index searches words only.
+starts all the same and the index searches words only; *Download embedding model* on the page
+*Administration* > *System* > *Services* > *Search index* (`tl-search-view`) downloads them and restarts
+the index.
 
 ## The MCP endpoint
 

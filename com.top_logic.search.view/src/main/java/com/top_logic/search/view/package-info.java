@@ -5,6 +5,7 @@
  */
 /**
  * The search index of <code>tl-search</code> in the administration of the React view UI: the
- * status of the index and its rebuild on the page of the service.
+ * status of the index, its rebuild and the download of the model files of its embedder on the page
+ * of the service.
  */
 package com.top_logic.search.view;

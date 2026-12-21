@@ -1,5 +1,5 @@
 ---
-description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their options, the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, min-similarity, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status and rebuild in the React administration (tl-search-view).
+description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their options, the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, min-similarity, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
 ---
 
 # The search index
@@ -13,9 +13,9 @@ Every search runs under the rights of the reader, checked per hit. The index is 
 Lucene directory of its own and follows the commits of the application by itself.
 
 An application depending on `tl-search` has the index: the module switches its `SearchIndexService` on.
-A React application adds `tl-search-view` for the status and the rebuild of the index in its
-administration (see [Administration](#administration)). The agents of `tl-ai-index` search the same
-index with the tools `index.search` and `index.similar`, see the article `ai/semantic-memory` of `tl-ai-core`.
+A React application adds `tl-search-view` for the status of the index, its rebuild and the download of
+the model files in its administration (see [Administration](#administration)). The agents of
+`tl-ai-index` search the same index with the tools `index.search` and `index.similar`, see the article `ai/semantic-memory` of `tl-ai-core`.
 
 ## What is indexed
 
@@ -109,7 +109,7 @@ found by their words only. The object's label goes in front of each chunk when i
 |---|---|
 | `searchIndex(query, options)` | The objects found for the query, best first. |
 | `searchSimilar(object, options)` | The objects whose content is close to the given object's, best first, without it. |
-| `searchStatus()` | Where the index stands: a dictionary with `ready`, `indexedRevision`, `headRevision`, `pendingRevisions`, `rebuilding`, `buildTotal`, `buildDone`, `meaning`, `lastError` and `embedderProblem`. |
+| `searchStatus()` | Where the index stands: a dictionary with `ready`, `indexedRevision`, `headRevision`, `pendingRevisions`, `rebuilding`, `buildTotal`, `buildDone`, `meaning`, `lastError` (the technical message of the last failure) and `embedderProblem` (why the selected embedder is not used, a message in the language of the reader). |
 
 The options are a dictionary, every entry optional:
 
@@ -382,10 +382,24 @@ normal work. The worker runs in a system interaction with low thread priority.
 With `tl-search-view`, the page of the service in the administration of a React application
 (Administration → System → Services → *Search index*) shows where the index stands - the revision it
 holds of the revisions of the database, whether it searches by meaning, a rebuild in progress with the
-objects indexed so far, and the last error of the index or of its embedder. Its command *Rebuild*
-builds the index anew as a background job: the current index answers searches meanwhile, the job shows
-how many objects the new index holds, and it ends with the revision the new index holds once it serves.
-The command requires the operation Administration (TL-Script `searchAdminRebuild`).
+objects indexed so far, and the last error of the index or of its embedder - for missing model files,
+where they belong and how to get them. The page follows the index while it is displayed: the server
+publishes the status anew whenever it changes (the source channel `SearchIndexStatusSource` of
+`tl-search-view`, looking once a second), also after a restart of the service. Its commands run as
+background jobs on the page:
+
+- *Rebuild* builds the index anew (`RebuildSearchIndexJob`): the current index answers searches
+  meanwhile, the job shows how many objects the new index holds, and it ends with the revision the new
+  index holds once it serves.
+- *Download embedding model* is shown while the selected embedder reads model files (see
+  [The model files](#the-model-files)) and is disabled while all of them are installed (the
+  executability rule `<model-files-missing/>`, `ModelFilesMissing`). It downloads the missing files
+  (`ModelDownloadJob`), naming the file and the megabytes that have arrived; the job can be
+  cancelled. Only after a successful download it restarts the service, which then creates the
+  embedder.
+
+Both commands require the operation Administration on the security root (`<access>`) and are disabled
+while a job runs.
 
 ## Operation
 

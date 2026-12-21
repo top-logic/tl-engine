@@ -24,6 +24,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.search.embed.AbstractEmbedder;
 import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.embed.EmbeddingException;
@@ -41,7 +42,7 @@ public class TestSearchIndexServiceEmbedder extends TestCase {
 	public void testSelectedByName() throws Exception {
 		SearchIndexService service = service(read(SHIPPED.formatted("hashing")));
 
-		assertNull(service.embedderProblem(), service.embedderProblem());
+		assertNull(String.valueOf(service.embedderProblem()), service.embedderProblem());
 		Embedder embedder = service.embedder();
 		assertTrue(String.valueOf(embedder), embedder instanceof HashingEmbedder);
 		assertEquals("shipped", embedder.modelId());
@@ -55,7 +56,7 @@ public class TestSearchIndexServiceEmbedder extends TestCase {
 	public void testUnselectedEntriesAreNotCreated() throws Exception {
 		SearchIndexService service = service(read(SHIPPED.formatted("hashing")));
 
-		assertNull(service.embedderProblem(), service.embedderProblem());
+		assertNull(String.valueOf(service.embedderProblem()), service.embedderProblem());
 		assertEquals(Set.of("hashing", "missing", "remote"), service.getConfig().getEmbedders().keySet());
 	}
 
@@ -64,7 +65,7 @@ public class TestSearchIndexServiceEmbedder extends TestCase {
 		SearchIndexService service = service(read(SHIPPED.formatted("")));
 
 		assertNull(service.embedder());
-		assertNull(service.embedderProblem(), service.embedderProblem());
+		assertNull(String.valueOf(service.embedderProblem()), service.embedderProblem());
 	}
 
 	/** A name that is not configured leaves words only and is named in the status. */
@@ -72,9 +73,9 @@ public class TestSearchIndexServiceEmbedder extends TestCase {
 		SearchIndexService service = service(read(SHIPPED.formatted("nowhere")));
 
 		assertNull(service.embedder());
-		String problem = service.embedderProblem();
-		assertNotNull("The service must say why it searches words only.", problem);
-		assertTrue(problem, problem.contains("'nowhere'"));
+		assertEquals("The service must say why it searches words only.",
+			I18NConstants.ERROR_NO_EMBEDDER__NAME_CONFIGURED.fill("nowhere", "hashing, missing, remote"),
+			service.embedderProblem());
 	}
 
 	/**
@@ -98,7 +99,7 @@ public class TestSearchIndexServiceEmbedder extends TestCase {
 		assertEquals(Set.of("hashing", "missing", "remote", "own"), config.getEmbedders().keySet());
 
 		SearchIndexService service = service(config);
-		assertNull(service.embedderProblem(), service.embedderProblem());
+		assertNull(String.valueOf(service.embedderProblem()), service.embedderProblem());
 		assertEquals(4, service.embedder().dimensions());
 	}
 
@@ -110,9 +111,7 @@ public class TestSearchIndexServiceEmbedder extends TestCase {
 		SearchIndexService service = service(config(NativeLessEmbedder.class));
 
 		assertNull(service.embedder());
-		String problem = service.embedderProblem();
-		assertNotNull("The service must say why it searches words only.", problem);
-		assertTrue(problem, problem.contains("libnative-less.so"));
+		assertNotCreated(service.embedderProblem(), "test", "libnative-less.so");
 	}
 
 	/** A model whose files are not there is refused with an exception. */
@@ -120,10 +119,7 @@ public class TestSearchIndexServiceEmbedder extends TestCase {
 		SearchIndexService service = service(read(SHIPPED.formatted("missing")));
 
 		assertNull(service.embedder());
-		String problem = service.embedderProblem();
-		assertNotNull("The service must say why it searches words only.", problem);
-		assertTrue(problem, problem.contains("'missing'"));
-		assertTrue(problem, problem.contains("model.onnx"));
+		assertNotCreated(service.embedderProblem(), "missing", "model.onnx");
 	}
 
 	/**
@@ -144,6 +140,19 @@ public class TestSearchIndexServiceEmbedder extends TestCase {
 			</embedders>
 		</service>
 		""";
+
+	/**
+	 * Asserts that the given problem says that the embedder of the given name cannot be created,
+	 * with a cause containing the given technical detail.
+	 */
+	private static void assertNotCreated(ResKey problem, String name, String detail) {
+		assertNotNull("The service must say why it searches words only.", problem);
+		assertEquals(I18NConstants.ERROR_EMBEDDER_NOT_CREATED__NAME_CAUSE.getKey(), problem.plain().getKey());
+		Object[] arguments = problem.arguments();
+		assertEquals(name, arguments[0]);
+		assertTrue("The cause names the technical detail: " + arguments[1],
+			((String) arguments[1]).contains(detail));
+	}
 
 	private static SearchIndexService service(SearchIndexService.Config<?> config) {
 		return new SearchIndexService(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);

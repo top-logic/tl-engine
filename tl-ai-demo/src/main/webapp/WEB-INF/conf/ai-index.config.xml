@@ -9,11 +9,12 @@
 	"Cold Chain Logistics Forum 2027", whose text shares no word with the question.
 
 	The meaning side runs the model snowflake-arctic-embed-m-v2.0 in this JVM: the embedder onnx that
-	tl-ai-index-onnx ships and makes the default. Put model_int8.onnx and tokenizer.json from its
-	official repository into %SEARCH_MODEL_DIR% (by default
-	%VAR_PATH%/models/snowflake-arctic-embed-m-v2.0, or the directory in the environment variable
-	tl_search_model_dir) - see the article search/index of tl-search for the commands and checksums.
-	Without the files the demo starts all the same and the index searches words only.
+	tl-ai-index-onnx ships and makes the default. Its files model_int8.onnx and tokenizer.json belong
+	into %SEARCH_MODEL_DIR% (by default %VAR_PATH%/models/snowflake-arctic-embed-m-v2.0, or the
+	directory in the environment variable tl_search_model_dir). Without them the demo starts all the
+	same and the index searches words only; the command "Download embedding model" on the page of the
+	search index (Administration > System > Services > Search index) downloads them and restarts the
+	index. The article search/index of tl-search names the other ways and the checksums.
 -->
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>

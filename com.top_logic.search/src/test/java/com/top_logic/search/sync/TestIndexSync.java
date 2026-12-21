@@ -395,6 +395,59 @@ public class TestIndexSync extends BasicTestCase {
 	}
 
 	/**
+	 * A text changed while the embedder is missing is followed with words only; when the embedder
+	 * is back, a new generation embeds that text, and a search by meaning finds the object.
+	 */
+	public void testTextChangedWithoutEmbedderIsEmbeddedWhenItIsBack() throws Exception {
+		SearchIndex first = start(CONFIG, HashingEmbedder.create(32));
+		TLObject statement = committed(() -> create(STATEMENT, Map.of("text", "Kappa before the model is gone.")));
+		await(first);
+		int generation = generations();
+		stop(first);
+
+		SearchIndex withoutModel = start(WITH_EMBEDDER, null);
+		committed(() -> {
+			update(statement, Map.of("text", "Lambda turbines hum quietly."));
+			return null;
+		});
+		await(withoutModel);
+		assertEquals("The index of the model follows the change.", generation, generations());
+		assertEquals(List.of("Lambda turbines hum quietly."), texts(withoutModel, statement, "text"));
+		assertNull("The changed text is written without a vector.",
+			textChunk(withoutModel, statement).vectorKey());
+		stop(withoutModel);
+
+		HashingEmbedder embedder = HashingEmbedder.create(32);
+		SearchIndex back = start(CONFIG, embedder);
+		assertTrue("A new generation is built for the text without a vector.", back.sync().building());
+		awaitSwitch(back);
+		assertTrue("A new generation serves.", generations() > generation);
+		List<String> embedded = embedder.embedded();
+		assertEquals("Only the chunk written without a vector is embedded: " + embedded, 1, embedded.size());
+		assertTrue("The embedded passage is the changed text: " + embedded,
+			embedded.get(0).endsWith("Lambda turbines hum quietly."));
+		StoredChunk chunk = textChunk(back, statement);
+		assertNotNull("The changed text has a vector now.", chunk.vectorKey());
+		assertTrue("The index searches by meaning.", back.sync().servesVectors());
+
+		float[] query = embedder.embedQuery("Lambda turbines hum quietly.");
+		List<HybridSearch.ObjectHit> hits = back.sync().withServing(serving -> serving.index().search(searcher -> {
+			HybridSearch.Result result = HybridSearch.search(searcher,
+				new HybridSearch.Request(null, query, IndexFilter.NONE, 50, 4, Rrf.DEFAULT, 0f));
+			return result.hits();
+		}));
+		assertTrue("A search by meaning finds the object: " + hits, hits.stream()
+			.anyMatch(hit -> hit.object().equals(ObjectIds.idOf(statement)) && hit.meaningRank() > 0));
+	}
+
+	private static StoredChunk textChunk(SearchIndex index, TLObject object) throws IOException {
+		return chunks(index, ObjectIds.idOf(object)).stream()
+			.filter(chunk -> chunk.attribute().equals("text"))
+			.findFirst()
+			.orElseThrow();
+	}
+
+	/**
 	 * An object whose content cannot be computed - here a derived attribute fails - does not stop
 	 * the index: it is left out, the others are indexed.
 	 */

@@ -51,6 +51,12 @@
       <artifactId>tl-starter-ai-search</artifactId>
       <type>pom</type>
     </dependency>
+    <!-- The status of the search index, its rebuild and the download of the model of its embedder on
+         the page of its service (Administration > System > Services > Search index). -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-search-view</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-starter-classic</artifactId>

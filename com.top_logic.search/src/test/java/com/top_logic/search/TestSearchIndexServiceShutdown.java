@@ -79,7 +79,7 @@ public class TestSearchIndexServiceShutdown extends BasicTestCase {
 
 		SearchIndexService service =
 			new SearchIndexService(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config(_dir.toString()));
-		assertNull(service.embedderProblem(), service.embedderProblem());
+		assertNull(String.valueOf(service.embedderProblem()), service.embedderProblem());
 		LiveThreads.httpClientSelectors().assertNoneStartedSince("A service that is not started has no client",
 			before);
 		service.startUp();
@@ -104,7 +104,7 @@ public class TestSearchIndexServiceShutdown extends BasicTestCase {
 			ClosingEmbedder.CLOSED.set(0);
 			SearchIndexService service = new SearchIndexService(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
 				config(location, ClosingEmbedder.class));
-			assertNull(service.embedderProblem(), service.embedderProblem());
+			assertNull(String.valueOf(service.embedderProblem()), service.embedderProblem());
 			assertEquals("A service that is not started keeps its embedder open.", 0, ClosingEmbedder.CLOSED.get());
 
 			try {

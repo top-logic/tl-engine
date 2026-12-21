@@ -72,7 +72,9 @@ public class TestSearchIndexServiceModelDownload extends BasicTestCase {
 	public void testNoDownloadWithoutSwitch() throws Exception {
 		SearchIndexService service = new SearchIndexService(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
 			config(false));
-		assertNotNull("The embedder needs its model file.", service.embedderProblem());
+		assertEquals("The problem tells where the model files belong.",
+			I18NConstants.ERROR_MODEL_FILES_MISSING__NAME_DIR.fill("test", modelDir().toString()),
+			service.embedderProblem());
 		assertNotNull(service.modelFiles());
 		assertFalse(service.modelDownloader().isInstalled());
 

@@ -50,7 +50,7 @@ public class ScriptedModel implements LLMProvider {
 	public static final String END_TURN = "end_turn";
 
 	/** The finish reason of a reply cut off at the output limit. */
-	public static final String MAX_TOKENS = "max_tokens";
+	public static final String MAX_TOKENS = AssistantMessage.FINISH_MAX_TOKENS;
 
 	/** What a {@link Reply} reports as used unless it says otherwise. */
 	public static final TokenUsage DEFAULT_USAGE = new TokenUsage(120, 40, 0, 0, 0);

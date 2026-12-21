@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.function.Predicate;
 
 import com.top_logic.ai.core.message.AssistantMessage;
+import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.ToolChoice;
 
@@ -19,7 +20,10 @@ import com.top_logic.ai.core.provider.ToolChoice;
  * @param model               the model identifier (e.g. "claude-sonnet-4-20250514")
  * @param systemPrompt        system prompt, or {@code null} for none
  * @param maxTurns            maximum LLM call iterations before stopping (safety cap)
- * @param maxOutputTokens     maximum tokens per LLM response
+ * @param maxOutputTokens     maximum tokens per LLM response stated explicitly for this run, or
+ *                            {@link OutputLimit#NONE} for none; each request asks for at most the
+ *                            output limit the catalog knows for the model, see
+ *                            {@link OutputLimit#of(int, com.top_logic.ai.core.provider.catalog.ModelInfo)}
  * @param modelOptions        provider-specific options (temperature, {@code topP},
  *                            {@code thinking_effort}, etc.)
  * @param contextWindowTokens total context window size in tokens (used for memory/compaction)
@@ -66,23 +70,22 @@ public record AgentParams(
 	 *
 	 * <p>
 	 * What a run keeps when it fails over to another model (Gitea #344): its prompt, its turn
-	 * budget, its validator, its timeouts - everything that describes the <em>work</em>. What it
-	 * takes from the target instead are the three things that are properties of the model rather
-	 * than of the work: its name, the limits it accepts, and the sampling options its provider
-	 * understands.
+	 * budget, its explicit output limit, its validator, its timeouts - everything that describes the
+	 * <em>work</em>. What it takes from the target instead are the three things that are properties
+	 * of the model rather than of the work: its name, its context window, and the sampling options
+	 * its provider understands. The output limit of the target is combined with the explicit one for
+	 * each request.
 	 * </p>
 	 *
 	 * @param model
 	 *        The model to continue on; must not be <code>null</code>.
-	 * @param maxOutputTokens
-	 *        What to ask the target for at most.
 	 * @param contextWindowTokens
 	 *        The target's context window.
 	 * @param modelOptions
 	 *        The options rebuilt for the target's provider; see
 	 *        {@link com.top_logic.ai.core.provider.health.ModelOptions}.
 	 */
-	public AgentParams withModel(String model, int maxOutputTokens, int contextWindowTokens,
+	public AgentParams withModel(String model, int contextWindowTokens,
 			Map<String, Object> modelOptions) {
 		return new AgentParams(model, systemPrompt, maxTurns, maxOutputTokens, modelOptions,
 			contextWindowTokens, maxRetries, timeoutSeconds, toolChoice, responseValidator,
@@ -99,7 +102,10 @@ public record AgentParams(
 	 */
 	public static final int DEFAULT_MAX_TURNS = 60;
 
-	/** Default maximum output tokens per LLM call. */
+	/**
+	 * A moderate output limit for a call whose answer is meant to be short, e.g. the summary of a
+	 * compaction.
+	 */
 	public static final int DEFAULT_MAX_OUTPUT_TOKENS = 8192;
 
 	/** Default context window size (used when catalog is not available). */
@@ -120,8 +126,8 @@ public record AgentParams(
 		if (maxTurns <= 0) {
 			throw new IllegalArgumentException("maxTurns must be positive.");
 		}
-		if (maxOutputTokens <= 0) {
-			throw new IllegalArgumentException("maxOutputTokens must be positive.");
+		if (maxOutputTokens < OutputLimit.NONE) {
+			throw new IllegalArgumentException("maxOutputTokens must not be negative.");
 		}
 		if (contextWindowTokens <= 0) {
 			throw new IllegalArgumentException("contextWindowTokens must be positive.");

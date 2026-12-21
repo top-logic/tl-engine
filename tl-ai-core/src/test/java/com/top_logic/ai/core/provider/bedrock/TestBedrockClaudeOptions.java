@@ -31,6 +31,7 @@ import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.ai.core.provider.ApiFamilies;
 import com.top_logic.ai.core.provider.MessageHistorySanitizer;
+import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.StreamEvent;
 import com.top_logic.ai.core.provider.StreamEventContractAssertions;
@@ -293,6 +294,40 @@ public class TestBedrockClaudeOptions extends TestCase {
 	/**
 	 * Exposes the stream parsing of {@link BedrockConverseProvider} without an HTTP round trip.
 	 */
+	/**
+	 * Claude is asked with an output limit, as on the Anthropic API, because its thinking budget is
+	 * derived from it; another model may be asked without one.
+	 */
+	public void testClaudeRequiresAnOutputLimit() throws Exception {
+		BedrockConverseProvider provider = TestResources.closeAfterTest(new TestableProvider());
+		assertTrue(provider.requiresOutputLimit("eu.anthropic.claude-haiku-4-5"));
+		assertFalse(provider.requiresOutputLimit("amazon.nova-pro-v1:0"));
+
+		UserMessage user = new UserMessage(UUID.randomUUID().toString(), Instant.now(),
+			List.of(new TextContent("Think about it.")));
+		try {
+			BedrockConverseRequestBuilder.buildRequestJson(new ProviderRequest("eu.anthropic.claude-haiku-4-5",
+				null, List.<Message> of(user), List.of(), OutputLimit.NONE, Map.of("thinking_effort", "max")));
+			fail("A Claude request without output limit must be refused.");
+		} catch (IllegalArgumentException ex) {
+			// Expected.
+		}
+
+		@SuppressWarnings("unchecked")
+		Map<String, Object> body = (Map<String, Object>) JsonUtil.parseJsonValue(
+			BedrockConverseRequestBuilder.buildRequestJson(new ProviderRequest("eu.anthropic.claude-haiku-4-5",
+				null, List.<Message> of(user), List.of(), 40_000, Map.of("thinking_effort", "max"))));
+		@SuppressWarnings("unchecked")
+		Map<String, Object> inference = (Map<String, Object>) body.get("inferenceConfig");
+		assertEquals(40_000, ((Number) inference.get("maxTokens")).intValue());
+		@SuppressWarnings("unchecked")
+		Map<String, Object> additional = (Map<String, Object>) body.get("additionalModelRequestFields");
+		@SuppressWarnings("unchecked")
+		Map<String, Object> thinking = (Map<String, Object>) additional.get("thinking");
+		assertEquals("The budget stays below the limit.", 39_999,
+			((Number) thinking.get("budget_tokens")).intValue());
+	}
+
 	private static final class TestableProvider extends BedrockConverseProvider {
 
 		TestableProvider() {

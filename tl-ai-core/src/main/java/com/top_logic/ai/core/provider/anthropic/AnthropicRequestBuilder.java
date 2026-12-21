@@ -92,8 +92,11 @@ public final class AnthropicRequestBuilder {
 		int userRoleCount = countUserRolePositions(messages);
 		int cacheFrom = userRoleCount - Math.min(2, userRoleCount);
 
+		// The Messages API requires the limit; AnthropicMessagesProvider says so, and the agent loop
+		// gives a request to a model without known limit the room its context window leaves.
+		int maxTokens = request.requiredOutputLimit();
 		AnthropicRequest req = AnthropicRequest.create()
-			.setMaxTokens(request.maxOutputTokens())
+			.setMaxTokens(maxTokens)
 			.setStream(true);
 		if (anthropicVersion == null) {
 			req.setModel(request.model());
@@ -102,7 +105,7 @@ public final class AnthropicRequestBuilder {
 		}
 
 		writeSamplingParams(req, request.modelOptions());
-		writeThinkingParams(req, request.model(), request.maxOutputTokens(), request.modelOptions());
+		writeThinkingParams(req, request.model(), maxTokens, request.modelOptions());
 
 		if (request.systemPrompt() != null && !request.systemPrompt().isEmpty()) {
 			req.setSystem(List.of(buildSystemBlock(request.systemPrompt(), cacheTtl)));
@@ -495,7 +498,8 @@ public final class AnthropicRequestBuilder {
 	 *
 	 * <p>
 	 * With an effort, a Haiku model before generation 5 gets thinking enabled with a token budget
-	 * derived from the effort and the output limit; every other model gets adaptive thinking with
+	 * derived from the effort and the output limit - none if the limit leaves no room for the least
+	 * budget the API accepts -; every other model gets adaptive thinking with
 	 * the summarized display and the effort in the output configuration. Without an effort, only a
 	 * model that thinks unasked gets the adaptive configuration.
 	 * </p>
@@ -521,6 +525,11 @@ public final class AnthropicRequestBuilder {
 			return thinksUnasked(model) ? new ThinkingParams(adaptiveThinking(), null) : null;
 		}
 		if (requiresBudgetTokens(model)) {
+			if (maxOutputTokens <= MIN_BUDGET_TOKENS) {
+				// The API takes a budget of at least MIN_BUDGET_TOKENS below the output limit only: a
+				// smaller limit leaves no room to think.
+				return null;
+			}
 			int budgetTokens = effortToBudgetTokens(thinkingEffort.toString(), maxOutputTokens);
 			return new ThinkingParams(Map.<String, Object> of("type", "enabled", "budget_tokens", budgetTokens), null);
 		}
@@ -643,7 +652,17 @@ public final class AnthropicRequestBuilder {
 	private static final Pattern MODEL_GENERATION =
 		Pattern.compile("(?:opus|sonnet|haiku)-(\\d{1,2})(?!\\d)(?:[-.](\\d{1,2})(?!\\d))?");
 
-	private static int effortToBudgetTokens(String effort, int maxOutputTokens) {
+	/** The least thinking budget the Messages API accepts. */
+	static final int MIN_BUDGET_TOKENS = 1024;
+
+	/**
+	 * The thinking budget for the given effort: a share of the output limit, at least
+	 * {@link #MIN_BUDGET_TOKENS} and below the output limit, as the Messages API requires.
+	 *
+	 * @param maxOutputTokens
+	 *        The output limit of the request; greater than {@link #MIN_BUDGET_TOKENS}.
+	 */
+	static int effortToBudgetTokens(String effort, int maxOutputTokens) {
 		double fraction = switch (effort) {
 			case "low" -> 0.25;
 			case "medium" -> 0.5;
@@ -651,7 +670,9 @@ public final class AnthropicRequestBuilder {
 			case "max" -> 1.0;
 			default -> 0.5;
 		};
-		return Math.max(1024, (int) (maxOutputTokens * fraction));
+		int budget = Math.max(MIN_BUDGET_TOKENS, (int) (maxOutputTokens * fraction));
+		// Some of the limit must be left for the answer itself.
+		return Math.min(budget, maxOutputTokens - 1);
 	}
 
 	private static void writeSamplingParams(AnthropicRequest req, Map<String, Object> modelOptions) {

@@ -32,6 +32,10 @@ public class Icons extends IconsBase {
 	@DefaultValue("css:fas fa-trash")
 	public static ThemeImage ATTRIBUTE_TABLE_DELETE;
 
+	/** The row action removing an object from a table without deleting it. */
+	@DefaultValue("css:fas fa-link-slash")
+	public static ThemeImage ATTRIBUTE_TABLE_UNLINK;
+
 	@DefaultValue("css:fas fa-plus")
 	public static ThemeImage ATTRIBUTE_TABLE_ADD;
 

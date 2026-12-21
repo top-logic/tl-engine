@@ -11,6 +11,7 @@ import { chipFocusTargets } from './chip/chipFocus';
 import { fieldStateAttrs, showsValueOnly } from './form/fieldState';
 import { ClearButton, offersClearByModel } from './form/ClearButton';
 import { findTypeAheadMatch, isTypeAheadKey, useTypeAhead } from './typeAhead';
+import { useButtonPresentation } from './button/useButtonPresentation';
 
 const { useState, useCallback, useRef, useEffect, useMemo } = React;
 
@@ -260,6 +261,15 @@ function EntryRow({
  * a single-valued field shows it in place of its value, a multi-valued one after its chips - in
  * little room in place of them -, and opening the list puts it into the search field for correction.
  * Leaving the emptied search field withdraws it.
+ *
+ * A field whose chosen objects are displayed elsewhere (`triggerLabel`, e.g. the rows of a table the
+ * field adds rows to) is drawn as the part `Button` with that label and the icon `triggerImage`,
+ * presented like the buttons beside it: it shows neither its value nor a clear button, announces
+ * the list it opens (`aria-haspopup`, `aria-expanded`, `aria-controls`) and names the list by its
+ * label. A press or the arrow keys open the list, which takes the width of its content; closing it
+ * returns the focus to the button. The list offers the options not chosen as in every multi select,
+ * Backspace in the empty search removes nothing. A field that only displays its value renders
+ * nothing.
  */
 const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<DropdownSelectStateJson>>();
@@ -278,17 +288,26 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const freeEntry = state.freeEntry === true;
   // The text of a free entry is typed into the search field, so free entry always has one.
   const noFilter = state.noFilter === true && !freeEntry;
+  // A field drawn as a button opening the list: its chosen objects are displayed elsewhere, so it
+  // shows neither them nor a button clearing them.
+  const triggerLabel = state.triggerLabel ?? '';
+  const trigger = triggerLabel !== '';
+  const triggerImage = state.triggerImage ?? undefined;
+  // Like a button control requesting no display mode: with an icon, icon and label.
+  const triggerPresentation = useButtonPresentation({
+    image: triggerImage, displayMode: triggerImage ? 'icon-label' : undefined, appearance: undefined });
 
   // Drag-and-drop is enabled only for custom-order multi-select editable fields
-  const dragEnabled = customOrder && multiSelect && !disabled && editable;
+  const dragEnabled = customOrder && multiSelect && !disabled && editable && !trigger;
 
   // In little room the chips of the chosen values stand in the open list instead of the field.
-  const chipsInList = multiSelect && state.compact === true && value.length > 0;
+  const chipsInList = multiSelect && state.compact === true && value.length > 0 && !trigger;
 
   // I18N for client-side labels
   const i18n = useI18N({
     'js.dropdownSelect.nothingFound': 'Nothing found',
     'js.dropdownSelect.filterPlaceholder': 'Filter\u2026',
+    'js.dropdownSelect.filterLabel': 'Filter options',
     'js.dropdownSelect.clear': 'Clear selection',
     'js.dropdownSelect.removeChip': 'Remove {0}',
     'js.dropdownSelect.loading': 'Loading\u2026',
@@ -619,8 +638,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
       if (!isOpen) {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
-          // Let Enter/Space activate a focused child button (chip remove, clear).
-          if (isButton(e.target as HTMLElement)) return;
+          // Let Enter/Space activate a focused child button (chip remove, clear). The button the
+          // field is drawn as is no child: its keys open the list like those of the combobox.
+          if (isButton(e.target as HTMLElement) && e.target !== e.currentTarget) return;
           e.preventDefault();
           e.stopPropagation();
           openDropdown();
@@ -690,7 +710,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
           // Let Tab propagate naturally for focus management.
           break;
         case 'Backspace':
-          if (searchTerm === '' && multiSelect && value.length > 0) {
+          // The chosen objects of a field drawn as a button are not shown in it: nothing to remove.
+          if (searchTerm === '' && multiSelect && value.length > 0 && !trigger) {
             removeOption(value[value.length - 1].value);
           }
           break;
@@ -721,6 +742,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       value,
       removeOption,
       chipsInList,
+      trigger,
     ]
   );
 
@@ -794,6 +816,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   // affordance and would mislead in a read-only display) --
 
   if (showsValueOnly(state)) {
+    // A field drawn as a button displays nothing it could show read-only: its value is shown elsewhere.
+    if (trigger) return null;
     return <OptionValues id={controlId} className={rootClassName(state)} value={value} onGoto={goto} />;
   }
 
@@ -827,7 +851,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     <div
       ref={popupRef}
       className="tl-popover tl-select__popup"
-      style={{ ...popoverStyle, width: containerRef.current?.getBoundingClientRect().width }}
+      // A list opened from a button takes the width of its content, the button being no measure for it.
+      style={trigger ? popoverStyle : { ...popoverStyle, width: containerRef.current?.getBoundingClientRect().width }}
       {...anchoredOverlayOf(controlId)}
     >
       {/* The chosen values, where the field has no room for their chips; named like the field */}
@@ -856,7 +881,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
             onChange={handleSearch}
             onKeyDown={handleKeyDown}
             placeholder={i18n['js.dropdownSelect.filterPlaceholder']}
-            aria-label={i18n['js.dropdownSelect.filterPlaceholder']}
+            // Named for what it does, not by the hint of its placeholder, which vanishes on typing.
+            aria-label={i18n['js.dropdownSelect.filterLabel']}
             aria-activedescendant={
               highlightedIndex >= 0
                 ? `${controlId}-opt-${highlightedIndex}`
@@ -889,10 +915,11 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
         </div>
       )}
 
-      {/* Option list, named by the field's label like the field itself */}
+      {/* Option list, named by the field's label like the field itself, or by the button opening it */}
       <div
         id={listboxId}
         {...labelProps}
+        aria-label={trigger ? triggerLabel : undefined}
         role="listbox"
         aria-multiselectable={multiSelect || undefined}
         className="tl-select__list tl-type-body"
@@ -929,6 +956,30 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       )}
     </div>
   ) : null;
+
+  if (trigger) {
+    return (
+      <>
+        <Button
+          id={controlId}
+          // The button is the anchor of the list and receives the focus back when it closes.
+          ref={containerRef}
+          label={triggerLabel}
+          image={triggerImage}
+          display={triggerPresentation.display}
+          appearance={triggerPresentation.appearance}
+          disabled={disabled}
+          className={rootClassName(state)}
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? listboxId : undefined}
+          onClick={handleFieldClick}
+          onKeyDown={handleKeyDown}
+        />
+        {dropdownContent && createPortal(dropdownContent, document.body)}
+      </>
+    );
+  }
 
   return (
     <>

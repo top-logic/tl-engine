@@ -51,9 +51,13 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * </p>
  *
  * <p>
- * The rows are the parts of the object of the enclosing form model: of the form's own object, or,
- * inside an {@link ObjectFieldsElement <code>&lt;object-fields&gt;</code>}, of the referenced
- * object, whose parts are saved with the form as well.
+ * The rows are the values of the reference of the object of the enclosing form model: of the
+ * form's own object, or, inside an {@link ObjectFieldsElement <code>&lt;object-fields&gt;</code>},
+ * of the referenced object, whose values are saved with the form as well. The parts of a
+ * composition are edited in the rows and created by the Add button; the values of any other
+ * reference are chosen by the Add button among the options of the reference and are not edited,
+ * removing such a row unlinks the object (see {@link AttributeRowSetBinding}). An attribute that is
+ * no reference cannot be shown.
  * </p>
  *
  * <p>

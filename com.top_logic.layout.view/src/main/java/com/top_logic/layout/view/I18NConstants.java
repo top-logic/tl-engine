@@ -66,14 +66,32 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ATTRIBUTE_TABLE_DELETE;
 
 	/**
+	 * @en Remove
+	 * @tooltip Removes the object from the table. The object itself is kept.
+	 */
+	public static ResKey ATTRIBUTE_TABLE_UNLINK;
+
+	/**
 	 * @en Add
 	 */
 	public static ResKey ATTRIBUTE_TABLE_ADD;
 
 	/**
+	 * @en The attribute "{0}" of the type "{1}" is no reference: its values cannot be the rows of a
+	 *     table.
+	 */
+	public static ResKey2 ERROR_ROW_ATTRIBUTE_NO_REFERENCE__ATTRIBUTE_TYPE;
+
+	/**
 	 * @en Delete selected
 	 */
 	public static ResKey TABLE_REMOVE_SELECTED_ROWS;
+
+	/**
+	 * @en Remove selected
+	 * @tooltip Removes the selected objects from the table. The objects themselves are kept.
+	 */
+	public static ResKey TABLE_UNLINK_SELECTED_ROWS;
 
 	/**
 	 * @en Transfer values

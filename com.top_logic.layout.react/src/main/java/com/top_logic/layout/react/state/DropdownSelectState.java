@@ -271,6 +271,12 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	/** @see #getEmptyOptionLabel() */
 	String EMPTY_OPTION_LABEL__PROP = "emptyOptionLabel";
 
+	/** @see #getTriggerLabel() */
+	String TRIGGER_LABEL__PROP = "triggerLabel";
+
+	/** @see #getTriggerImage() */
+	String TRIGGER_IMAGE__PROP = "triggerImage";
+
 	/**
 	 * The shape the options are offered in. Absent means {@link Display#DROPDOWN}, a list that
 	 * opens on demand.
@@ -394,6 +400,33 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	 * @see #getEmptyOptionLabel()
 	 */
 	com.top_logic.layout.react.state.DropdownSelectState setEmptyOptionLabel(String value);
+
+	/**
+	 * The label of the button the field is drawn as, for a field whose chosen objects are displayed
+	 * elsewhere - the rows of a table it adds rows to, say. Such a field shows neither its value
+	 * nor a button clearing it: it is a button with this label and the {@link #getTriggerImage()},
+	 * drawn like the buttons beside it, that opens the list of options and receives the focus back
+	 * when the list closes. Its list offers the options not chosen, a field choosing several objects
+	 * keeps it open for further choices. Absent means the field shows its value. Only the shape
+	 * {@link Display#DROPDOWN} reads it.
+	 */
+	String getTriggerLabel();
+
+	/**
+	 * @see #getTriggerLabel()
+	 */
+	com.top_logic.layout.react.state.DropdownSelectState setTriggerLabel(String value);
+
+	/**
+	 * The icon of the button of a field with a {@link #getTriggerLabel()}, the encoded form of a theme
+	 * image; absent means none.
+	 */
+	String getTriggerImage();
+
+	/**
+	 * @see #getTriggerImage()
+	 */
+	com.top_logic.layout.react.state.DropdownSelectState setTriggerImage(String value);
 
 	@Override
 	com.top_logic.layout.react.state.DropdownSelectState setValue(Object value);

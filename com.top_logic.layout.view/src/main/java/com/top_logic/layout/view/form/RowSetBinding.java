@@ -10,21 +10,24 @@ import java.util.List;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.form.OverlayLookup;
 
 /**
  * Strategy defining the row-set semantics of a table edited within a form.
  *
  * <p>
  * A binding answers the four questions that distinguish editable tables from each other: which
- * objects are the rows, how a new row comes into existence (and which types are offered), what
- * removing a row means at commit time, and what is written back when the form is saved. The
+ * objects are the rows, how a new row comes into existence (created as one of the offered types, or
+ * chosen among existing objects, see {@link #getAddMode()}), what removing a row means at commit
+ * time, and what is written back when the form is saved. The
  * cell-editing mechanics (row overlays, per-cell field models, validation) are independent of the
  * binding and implemented by {@link RowSetEditSession}.
  * </p>
  *
  * <p>
  * Implementations: {@link AttributeRowSetBinding} derives everything from a reference attribute of
- * the object holding the rows (composition references delete removed rows, plain references only unlink them);
+ * the object holding the rows (a composition creates its rows and deletes removed ones, a plain
+ * reference chooses its rows among existing objects and only unlinks removed ones);
  * {@link QueryRowSetBinding} computes rows from an arbitrary query and takes its membership
  * semantics from explicit configuration.
  * </p>
@@ -44,6 +47,25 @@ public interface RowSetBinding {
 
 		/** The removed object is deleted. */
 		DELETE;
+	}
+
+	/**
+	 * How a new row comes into the row set.
+	 */
+	enum AddMode {
+
+		/**
+		 * A new row is a new object, created as one of the {@link RowSetBinding#getCreateTypes()
+		 * create types}; the rows belong to the row set and are edited with it.
+		 */
+		CREATE,
+
+		/**
+		 * A new row is an existing object, chosen among the
+		 * {@link RowSetBinding#getChoiceOptions(TLObject, OverlayLookup) choice options}; the rows
+		 * are only referred to and are not edited with the row set.
+		 */
+		CHOOSE;
 	}
 
 	/**
@@ -90,6 +112,37 @@ public interface RowSetBinding {
 	 *        bindings without a bound attribute.
 	 */
 	List<TLObject> readRows(TLObject object);
+
+	/**
+	 * How a new row comes into the row set: created as a new object, or chosen among existing ones.
+	 *
+	 * <p>
+	 * The rows of a binding that {@link AddMode#CHOOSE chooses} its rows are not edited with the
+	 * row set: their cells are displayed read-only, whatever the {@link RowEditPolicy} of the table
+	 * says, and removing such a row never deletes its object.
+	 * </p>
+	 */
+	default AddMode getAddMode() {
+		return AddMode.CREATE;
+	}
+
+	/**
+	 * The existing objects the user may choose a new row from, for a binding that
+	 * {@link AddMode#CHOOSE chooses} its rows; empty for one that creates them.
+	 *
+	 * <p>
+	 * The options include the objects that are rows already; the caller leaves them out.
+	 * </p>
+	 *
+	 * @param owner
+	 *        The editing buffer of the object holding the rows.
+	 * @param overlays
+	 *        The editing buffers of the other objects of the form, by which an options expression
+	 *        sees their edited values.
+	 */
+	default List<?> getChoiceOptions(TLObject owner, OverlayLookup overlays) {
+		return List.of();
+	}
 
 	/**
 	 * The concrete types a new row may be created as; empty if row creation is not offered.

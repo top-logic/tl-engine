@@ -526,9 +526,9 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		TLObject first = newCategory(OWN_CATEGORIES);
 		TLObject second = newObject(qualified(CATEGORY), "second");
 		setReader(second, _responsible);
-		set(_project, CATEGORIES, Set.of(first, second));
+		set(_project, OWN_CATEGORIES, List.of(first, second));
 		editProject();
-		RowSetTableControl table = table(CATEGORIES);
+		RowSetTableControl table = table(OWN_CATEGORIES);
 		TLObject firstRow = table.session().findRow(first);
 		TLObject secondRow = table.session().findRow(second);
 		AbstractFieldModel firstInput = input(table, firstRow);
@@ -834,10 +834,10 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		TLObject first = newCategory(OWN_CATEGORIES);
 		TLObject second = newObject(qualified(CATEGORY), "second");
 		setReader(second, _responsible);
-		set(_project, CATEGORIES, Set.of(first, second));
+		set(_project, OWN_CATEGORIES, List.of(first, second));
 		editProject();
 		RowSetTableControl table = new RowSetTableControl(new DefaultViewContext(_reactContext), _form,
-			new AttributeRowSetBinding(CATEGORIES), List.of(), RowEditPolicy.ALL);
+			new AttributeRowSetBinding(OWN_CATEGORIES), List.of(), RowEditPolicy.ALL);
 		table.setRowEditable(row -> false);
 		table.init();
 		_controls.add(table);

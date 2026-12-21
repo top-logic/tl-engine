@@ -208,6 +208,9 @@ export function createMuiRoot(themes: PageThemes) {
   component instead of the TopLogic one. The replacement receives the same props (`TLCellProps`) and
   runs in the same control context. The compositions of TopLogic obtain their child controls through
   the registry (`TLChild`), so a replaced select also appears inside forms, dialogs and tables.
+  A replacement that does not reproduce a form of the state - the select drawn as a button opening
+  its list (`triggerLabel` of `DropdownSelectState`), say - hands that state to the TopLogic
+  component, which `getRegisteredComponent(name)` returns regardless of the replacement.
 - **`useFormLayout()`** (`bridge/form-layout.ts`) returns what the form layout (`TLFormLayout`)
   around a control tells its fields through `FormLayoutContext`: whether the form is read-only and
   the label position it resolved for fields that state none. A replacement of `TLFormField` reads

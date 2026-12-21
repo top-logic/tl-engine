@@ -1373,6 +1373,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_DROPDOWN_SELECT_FILTER_PLACEHOLDER;
 
 	/**
+	 * @en Filter options
+	 */
+	@CustomKey("js.dropdownSelect.filterLabel")
+	public static ResKey JS_DROPDOWN_SELECT_FILTER_LABEL;
+
+	/**
 	 * @en Remove {0}
 	 */
 	@CustomKey("js.dropdownSelect.removeChip")

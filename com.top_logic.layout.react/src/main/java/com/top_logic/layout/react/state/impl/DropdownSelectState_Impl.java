@@ -162,6 +162,10 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 
 	private String _emptyOptionLabel = "";
 
+	private String _triggerLabel = "";
+
+	private String _triggerImage = "";
+
 	/**
 	 * Creates a {@link DropdownSelectState_Impl} instance.
 	 *
@@ -352,6 +356,38 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 	}
 
 	@Override
+	public final String getTriggerLabel() {
+		return _triggerLabel;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DropdownSelectState setTriggerLabel(String value) {
+		internalSetTriggerLabel(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getTriggerLabel()} without chain call utility. */
+	protected final void internalSetTriggerLabel(String value) {
+		_triggerLabel = value;
+	}
+
+	@Override
+	public final String getTriggerImage() {
+		return _triggerImage;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DropdownSelectState setTriggerImage(String value) {
+		internalSetTriggerImage(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getTriggerImage()} without chain call utility. */
+	protected final void internalSetTriggerImage(String value) {
+		_triggerImage = value;
+	}
+
+	@Override
 	public com.top_logic.layout.react.state.DropdownSelectState setValue(Object value) {
 		internalSetValue(value);
 		return this;
@@ -479,6 +515,10 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 		out.value(getRejectedText());
 		out.name(EMPTY_OPTION_LABEL__PROP);
 		out.value(getEmptyOptionLabel());
+		out.name(TRIGGER_LABEL__PROP);
+		out.value(getTriggerLabel());
+		out.name(TRIGGER_IMAGE__PROP);
+		out.value(getTriggerImage());
 	}
 
 	@Override
@@ -503,6 +543,8 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 			case FREE_ENTRY__PROP: setFreeEntry(in.nextBoolean()); break;
 			case REJECTED_TEXT__PROP: setRejectedText(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case EMPTY_OPTION_LABEL__PROP: setEmptyOptionLabel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case TRIGGER_LABEL__PROP: setTriggerLabel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case TRIGGER_IMAGE__PROP: setTriggerImage(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

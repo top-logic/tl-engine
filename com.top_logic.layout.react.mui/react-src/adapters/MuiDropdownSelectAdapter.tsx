@@ -1,8 +1,8 @@
 import {
-  BACKGROUND_COMMAND, React, useTLCommand, useFieldLabelProps, fieldInputId, rootClassName, anchoredOverlayOf, useI18N, usePart,
+  BACKGROUND_COMMAND, React, useTLCommand, useTLState, getRegisteredComponent, useFieldLabelProps, fieldInputId, rootClassName, anchoredOverlayOf, useI18N, usePart,
   OptionValues, labelMatches, optionTooltipProps, useListMarking, markGestureOf, usePointerMoved, isCompositionKey, ThemeIcon, ICON_CONFIRM,
 } from 'tl-react-bridge';
-import type { TLCellProps, ColorRole } from 'tl-react-bridge';
+import type { TLCellProps, ColorRole, DropdownSelectStateJson } from 'tl-react-bridge';
 import Autocomplete, { createFilterOptions } from '@mui/material/Autocomplete';
 import type {
   AutocompleteChangeReason, AutocompleteCloseReason, AutocompleteHighlightChangeReason, AutocompleteInputChangeReason,
@@ -17,6 +17,9 @@ import type { OptionDescriptor } from './choice';
 import { FIELD_ROOT_STYLE, fieldAriaProps, fieldColor, showsValueOnly } from './field';
 
 const { createContext, useContext, useEffect, useMemo, useRef, useState } = React;
+
+/** The module name of the TopLogic component this adapter replaces. */
+const MODULE_DROPDOWN_SELECT = 'TLDropdownSelect';
 
 /** Command asking the server for the options, answered by a state with optionsLoaded set. */
 const CMD_LOAD_OPTIONS = 'loadOptions';
@@ -153,7 +156,7 @@ function sameOption(option: ListOption, value: ListOption | string): boolean {
  * filter input (noFilter), whose type-ahead the `Autocomplete` does not offer: it always filters.
  * Not used: label, errorMessage, tooltip, placeholder, nullable, submitOnEnter, orientation.</p>
  */
-const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
+const MuiAutocompleteSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const { state, value, options, choose, add, rejectedText, enterText, goto } = useChoice();
   const sendCommand = useTLCommand();
   const inputId = fieldInputId(controlId);
@@ -467,6 +470,22 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
       </span>
     </MarkedLine.Provider>
   );
+};
+
+/**
+ * The adapter of a choice field whose options open in a list (module name `TLDropdownSelect`): the
+ * MUI `Autocomplete` of {@link MuiAutocompleteSelect}, except for a field drawn as a button opening
+ * the list (triggerLabel), which the `Autocomplete` does not reproduce. Such a field is rendered by
+ * the TopLogic component registered for the module, whose parts - the button, the search field -
+ * are drawn with Material UI where this module replaces them.
+ */
+const MuiDropdownSelectAdapter: React.FC<TLCellProps> = (props) => {
+  const state = useTLState<Partial<DropdownSelectStateJson>>();
+  if (state.triggerLabel) {
+    const Registered = getRegisteredComponent(MODULE_DROPDOWN_SELECT);
+    return Registered === undefined ? null : <Registered {...props} />;
+  }
+  return <MuiAutocompleteSelect {...props} />;
 };
 
 export default MuiDropdownSelectAdapter;

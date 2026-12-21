@@ -788,6 +788,16 @@
 										<!-- The prerequisites are displayed by name, the work sequence in the order given by the user. -->
 										<field attribute="prerequisites"/>
 										<field attribute="workSequence"/>
+										<!--
+											The prerequisites once more as table, as in the edit dialog (attributes-detail.view.xml):
+											in view mode without commands, in edit mode "Add" chooses further demo objects.
+										-->
+										<attribute-table attribute="prerequisites">
+											<columns>
+												<column attribute="name"/>
+												<column attribute="priority"/>
+											</columns>
+										</attribute-table>
 									</group>
 									<group
 										border="subtle"

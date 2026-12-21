@@ -181,6 +181,16 @@
 				<!-- The prerequisites are displayed by name, the work sequence in the order given by the user. -->
 				<field attribute="prerequisites"/>
 				<field attribute="workSequence"/>
+				<!--
+					The prerequisites once more as table: "Add" chooses further demo objects from the options of
+					the reference, removing a row unlinks the object. The rows are not edited here.
+				-->
+				<attribute-table attribute="prerequisites">
+					<columns>
+						<column attribute="name"/>
+						<column attribute="priority"/>
+					</columns>
+				</attribute-table>
 			</group>
 			<group
 				border="subtle"

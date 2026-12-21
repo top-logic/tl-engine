@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, cleanup, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ANCHORED_OVERLAY_ATTR, CMD_VALUE_CHANGED, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR, fieldLabel, replacePart } from 'tl-react-bridge';
+import { ANCHORED_OVERLAY_ATTR, CMD_VALUE_CHANGED, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR, fieldLabel, register, replacePart } from 'tl-react-bridge';
 import { deDE } from '@mui/material/locale';
 import MuiDropdownSelectAdapter from './MuiDropdownSelectAdapter';
 import { CONTROL_ID, mountAdapter, patchState, settle } from './wire-test-support';
@@ -768,5 +768,14 @@ describe('The highlight of the list of the MUI Autocomplete', () => {
 
     fireEvent.mouseMove(gamma, { clientX: 100, clientY: 103 });
     expect(highlighted()).toBe('Gamma');
+  });
+});
+
+describe('A field drawn as a button opening its list', () => {
+  it('is rendered by the TopLogic component registered for the module', () => {
+    register('TLDropdownSelect', ({ controlId }) => <span data-testid="registered">{controlId}</span>);
+    mountDropdown({ value: [], options: OPTIONS, optionsLoaded: true, multiSelect: true, triggerLabel: 'Add' });
+    expect(screen.getByTestId('registered').textContent).toBe(CONTROL_ID);
+    expect(screen.queryByRole('combobox')).toBeNull();
   });
 });

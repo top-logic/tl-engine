@@ -433,6 +433,30 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	}
 
 	/**
+	 * Draws the field as a button with the given label and icon that opens the list of options.
+	 *
+	 * <p>
+	 * This is for a field whose chosen objects are displayed elsewhere - the rows of a table the
+	 * field adds rows to, say: the field shows neither its value nor a button clearing it, and its
+	 * list offers the options not chosen. The button is drawn like the buttons beside it, it is
+	 * named by the label, announces the list it opens and receives the focus back when the list
+	 * closes. A field choosing several objects keeps the list open for further choices. Only the
+	 * shape {@link SelectDisplay#DROPDOWN} opens a list; the other shapes ignore the setting.
+	 * </p>
+	 *
+	 * @param label
+	 *        The label of the button, also its accessible name; {@code null} to show the value of
+	 *        the field again.
+	 * @param image
+	 *        The icon of the button, {@code null} for none.
+	 */
+	public void setTrigger(String label, ThemeImage image) {
+		putState(DropdownSelectState.TRIGGER_LABEL__PROP, label);
+		putState(DropdownSelectState.TRIGGER_IMAGE__PROP,
+			label == null || image == null ? null : ReactImages.encode(getReactContext(), image));
+	}
+
+	/**
 	 * Whether the user may enter a text that is no option, which then becomes the value of the
 	 * field.
 	 *
@@ -768,7 +792,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
 		return presentationKeys(super.scriptingPresentationKeys(), DropdownSelectState.DISPLAY__PROP,
-			DropdownSelectState.ORIENTATION__PROP, DropdownSelectState.NO_FILTER__PROP);
+			DropdownSelectState.ORIENTATION__PROP, DropdownSelectState.NO_FILTER__PROP,
+			DropdownSelectState.TRIGGER_IMAGE__PROP);
 	}
 
 	private void setOptionsLoaded(boolean loaded) {

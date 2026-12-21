@@ -918,6 +918,23 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	 * for it, the text the other shapes show while nothing is chosen.
 	 */
 	emptyOptionLabel: string;
+
+	/**
+	 * The label of the button the field is drawn as, for a field whose chosen objects are displayed
+	 * elsewhere - the rows of a table it adds rows to, say. Such a field shows neither its value
+	 * nor a button clearing it: it is a button with this label and the {@link DropdownSelectStateJson.triggerImage},
+	 * drawn like the buttons beside it, that opens the list of options and receives the focus back
+	 * when the list closes. Its list offers the options not chosen, a field choosing several objects
+	 * keeps it open for further choices. Absent means the field shows its value. Only the shape
+	 * `'dropdown'` reads it.
+	 */
+	triggerLabel: string;
+
+	/**
+	 * The icon of the button of a field with a {@link DropdownSelectStateJson.triggerLabel}, the encoded form of a theme
+	 * image; absent means none.
+	 */
+	triggerImage: string;
 }
 
 export namespace DropdownSelectStateJson {

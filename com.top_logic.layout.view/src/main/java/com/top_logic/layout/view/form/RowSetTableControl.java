@@ -8,6 +8,7 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -32,8 +33,12 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.LabelProvider;
+import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.model.SelectFieldModel;
+import com.top_logic.layout.provider.CombinedResourceProvider;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.layout.react.LabelDescription;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.ReactImages;
@@ -51,6 +56,7 @@ import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
 import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.table.CellContentReactAdapter;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.TableViewControl;
@@ -411,6 +417,12 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	private ReactToolbarControl _toolbar;
 
 	/**
+	 * The model of the choice of existing objects as new rows the {@link #_toolbar} shows, or
+	 * {@code null} if it shows none, see {@link #offersRowChoice()}.
+	 */
+	private RowChoiceFieldModel _rowChoice;
+
+	/**
 	 * The edit of the rows one by one of a table editing its rows without a form, {@code null} for
 	 * a table edited in a form.
 	 */
@@ -551,6 +563,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			.setPlacement(CommandPlacement.TOOLBAR)
 			.setVisible(this::offersSelectedRowsRemoval)
 			.setExecutable(() -> offersSelectedRowsRemoval() && !_selectedKeys.isEmpty() && selectionRemovable());
+		updateRemoveCommand();
 		_transferValuesCommand = SimpleCommandModel.create(COMMAND_TRANSFER_VALUES,
 			Resources.getInstance().getString(I18NConstants.TABLE_TRANSFER_VALUES),
 			context -> setValueTransfer(!_valueTransfer))
@@ -1323,7 +1336,16 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * of the table are edited at the same time.
 	 */
 	public boolean offersValueTransfer() {
-		return _rowEdit == null && _policy == RowEditPolicy.ALL && isEditable();
+		return _rowEdit == null && _policy == RowEditPolicy.ALL && isEditable() && ownsRows();
+	}
+
+	/**
+	 * Whether the rows are edited with the table: the rows of a binding that
+	 * {@link RowSetBinding.AddMode#CHOOSE chooses} them are only referred to, their cells are
+	 * displayed read-only whatever the {@link RowEditPolicy} says.
+	 */
+	private boolean ownsRows() {
+		return binding().getAddMode() == RowSetBinding.AddMode.CREATE;
 	}
 
 	/**
@@ -1934,13 +1956,18 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		}
 		// A row set taking a limited number of rows offers a new row depending on the rows it holds.
 		_addRowCommand.fireStateChanged();
+		updateRowChoice();
 	}
 
 	/**
 	 * Whether the given row is currently editable: in edit mode, all rows under
-	 * {@link RowEditPolicy#ALL}, exactly the selected row under {@link RowEditPolicy#SELECTED}.
+	 * {@link RowEditPolicy#ALL}, exactly the selected row under {@link RowEditPolicy#SELECTED}; no
+	 * row of a binding that {@link RowSetBinding.AddMode#CHOOSE chooses} its rows.
 	 */
 	private boolean isRowEditable(TLObject row) {
+		if (!ownsRows()) {
+			return false;
+		}
 		if (_rowEdit != null && _rowEdit.isReadOnly(row)) {
 			return false;
 		}
@@ -2084,11 +2111,17 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			_toolbar.cleanupTree();
 			_toolbar = null;
 		}
+		disposeRowChoice();
+		// The binding is resolved against the form object by now.
+		updateRemoveCommand();
 
 		List<ReactControl> buttons = new ArrayList<>();
 		if (showRowCommands) {
 			if (offersRowCreation()) {
 				buttons.add(_addRowCommand.createButton(_context));
+			}
+			if (offersRowChoice()) {
+				buttons.add(createRowChoice());
 			}
 			if (offersSelectedRowsRemoval()) {
 				buttons.add(_removeSelectedRowsCommand.createButton(_context));
@@ -2109,6 +2142,56 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			_toolbar = new ReactToolbarControl(_context);
 			_toolbar.addGroup("rows", ToolbarGroupDisplay.INLINE, null, null, buttons);
 			putState("toolbar", _toolbar);
+		}
+	}
+
+	/**
+	 * Whether the table offers to choose existing objects as new rows: while it is edited, for a
+	 * binding that {@link RowSetBinding.AddMode#CHOOSE chooses} its rows, as long as the row set
+	 * takes a further row, see {@link RowSetEditSession#offersChoice()}.
+	 *
+	 * <p>
+	 * A {@link #setFramed framed} table offers the choice in its toolbar, as a button that opens
+	 * the options of the bound attribute, see {@link ReactDropdownSelectControl#setTrigger(String,
+	 * ThemeImage)}: the user picks one or more of the objects that are no rows yet, and they
+	 * become rows of the running edit, saved with the form.
+	 * </p>
+	 */
+	public boolean offersRowChoice() {
+		return isEditing() && session().offersChoice();
+	}
+
+	/**
+	 * Whether the toolbar must be built again because the {@link #offersRowChoice() choice of new
+	 * rows} is offered now and was not, or the other way round.
+	 */
+	private void updateRowChoice() {
+		if (_framed && isEditing() && offersRowChoice() != (_rowChoice != null)) {
+			updateToolbar(true);
+		}
+	}
+
+	private ReactControl createRowChoice() {
+		TLStructuredTypePart part = binding().getBoundPart();
+		_rowChoice = new RowChoiceFieldModel(session(), part == null || part.isMultiple());
+		LabelProvider optionLabels = AttributeOptions.labelsFor(part);
+		LabelProvider labels = optionLabels == null ? MetaResourceProvider.INSTANCE
+			: new CombinedResourceProvider(MetaResourceProvider.INSTANCE, optionLabels);
+		Comparator<?> order = part == null ? AttributeOptions.byLabel() : AttributeOptions.orderFor(part);
+		if (optionLabels != null) {
+			order = SelectControlProvider.withLabels(order, optionLabels);
+		}
+		ReactDropdownSelectControl choice =
+			new ReactDropdownSelectControl(_context, _rowChoice, labels, order, false);
+		choice.setTrigger(Resources.getInstance().getString(I18NConstants.ATTRIBUTE_TABLE_ADD),
+			Icons.ATTRIBUTE_TABLE_ADD);
+		return choice;
+	}
+
+	private void disposeRowChoice() {
+		if (_rowChoice != null) {
+			_rowChoice.dispose();
+			_rowChoice = null;
 		}
 	}
 
@@ -2174,8 +2257,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		String editModeChannelName = _detailDialogConfig.getEditModeChannel();
 		if (editModeChannelName != null && !editModeChannelName.isEmpty()) {
 			DefaultViewChannel editModeChannel = new DefaultViewChannel(editModeChannelName);
-			// A table that is displayed view only while the form is edited opens its rows view only.
-			editModeChannel.set(Boolean.valueOf(isEditable()));
+			// A table that is displayed view only while the form is edited opens its rows view only, so
+			// does a table whose rows are objects it only refers to.
+			editModeChannel.set(Boolean.valueOf(isEditable() && ownsRows()));
 			dialogContext.registerChannel(editModeChannelName, editModeChannel);
 			dialogChannels.add(editModeChannel);
 		}
@@ -2844,14 +2928,41 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		}
 	}
 
+	/**
+	 * Names the {@link #getRemoveSelectedRowsCommand() removal of the selected rows} after what the
+	 * save does with the removed rows: "Delete selected" where it deletes their objects, "Remove
+	 * selected" where it only unlinks them, see {@link RowSetBinding#getRemoveMode()}.
+	 */
+	private void updateRemoveCommand() {
+		Resources resources = Resources.getInstance();
+		if (binding().getRemoveMode() == RowSetBinding.RemoveMode.DELETE) {
+			_removeSelectedRowsCommand.setLabel(resources.getString(I18NConstants.TABLE_REMOVE_SELECTED_ROWS))
+				.setTooltip(null)
+				.setImage(Icons.ATTRIBUTE_TABLE_DELETE);
+		} else {
+			_removeSelectedRowsCommand.setLabel(resources.getString(I18NConstants.TABLE_UNLINK_SELECTED_ROWS))
+				.setTooltip(resources.getString(I18NConstants.TABLE_UNLINK_SELECTED_ROWS.tooltip()))
+				.setImage(Icons.ATTRIBUTE_TABLE_UNLINK);
+		}
+	}
+
+	/**
+	 * The button removing the given row: "Delete" where the save deletes the object of a removed
+	 * row, "Remove" where it only unlinks it, see {@link RowSetBinding#getRemoveMode()}.
+	 */
 	private ReactButtonControl createDeleteButton(ReactContext ctx, Object rowObject) {
-		String label = Resources.getInstance().getString(I18NConstants.ATTRIBUTE_TABLE_DELETE);
+		boolean deletes = binding().getRemoveMode() == RowSetBinding.RemoveMode.DELETE;
+		Resources resources = Resources.getInstance();
+		String label = resources.getString(deletes ? I18NConstants.ATTRIBUTE_TABLE_DELETE : I18NConstants.ATTRIBUTE_TABLE_UNLINK);
 		ReactButtonControl button = new ReactButtonControl(ctx, label, context -> {
 			if (rowObject instanceof TLObject row) {
 				removeRow(row);
 			}
 		});
-		button.setImage(Icons.ATTRIBUTE_TABLE_DELETE);
+		if (!deletes) {
+			button.setTooltip(resources.getString(I18NConstants.ATTRIBUTE_TABLE_UNLINK.tooltip()));
+		}
+		button.setImage(deletes ? Icons.ATTRIBUTE_TABLE_DELETE : Icons.ATTRIBUTE_TABLE_UNLINK);
 		button.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
 		button.setAppearance(ButtonAppearance.GHOST);
 		button.setSize(ButtonSize.SMALL);
@@ -2930,7 +3041,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 		@Override
 		public boolean required() {
-			return _editable && _setup != null && _setup.editing() != null && _setup.editing().required();
+			// No row of a table choosing its rows is edited, so none asks for a value.
+			return _editable && ownsRows() && _setup != null && _setup.editing() != null
+				&& _setup.editing().required();
 		}
 
 		@Override

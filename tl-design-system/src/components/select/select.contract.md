@@ -24,6 +24,8 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier. Aus `ReactDropd
 | `customOrder` | boolean | Die Wahl behält ihre Reihenfolge: Wert-Chips lassen sich ziehen und mit der Tastatur verschieben (`tl-select__drag-handle`). Sonst sortiert der Server. |
 | `emptyOptionLabel` | string | Beschriftung für „nichts gewählt“: Platzhalter der Wurzel. |
 | `display` | string, optional | Fehlt bei `TLDropdownSelect`; `chips` bzw. `segmented` wählen die anderen Formen. |
+| `triggerLabel` | string, optional | Das Feld ist ein Knopf mit dieser Beschriftung, der die Liste öffnet (unten „Knopf statt Feld“): für ein Feld, dessen Gewähltes anderswo steht, etwa in den Zeilen einer Tabelle, der es Zeilen hinzufügt. Fehlt: das Feld zeigt seinen Wert. |
+| `triggerImage` | string, optional | Kodiertes ThemeImage des Knopfs bei `triggerLabel`. |
 | `editable` | boolean | `false`: kein Combobox, sondern der Lesewert `tl-field-value` (unten). |
 | `mandatory` | boolean | Pflichtfeld: `aria-required="true"` an der Wurzel. |
 | `hasError` | boolean | Fehler: `aria-invalid="true"` an der Wurzel. |
@@ -47,6 +49,20 @@ die neutrale `tl-pill`.
 **Wert-Chip:** ein gewählter Wert bei `multiSelect`, eine `tl-pill` mit `tl-select__chip` und einem
 Entfernen-Knopf darin. Er ist passiv bis auf diesen Knopf — nicht der wählbare `tl-chip` von
 `TLOptionChips` (`choice.contract.md`).
+
+**Knopf statt Feld:** mit `triggerLabel` ist die Wurzel kein Combobox, sondern der Teil `Button`
+(`button.contract.md`) mit Beschriftung `triggerLabel` und Icon `triggerImage` (mit Icon: Icon und
+Beschriftung, wie ein Kommandoknopf ohne eigenen Anzeigemodus), dargestellt wie die Knöpfe daneben, mit `aria-haspopup="listbox"`, `aria-expanded` und, solange das Popup offen ist,
+`aria-controls`. Er zeigt weder Wert noch Wert-Chips noch Leeren-Knopf; die Liste führt wie in jeder
+Mehrfachauswahl nur die ungewählten Optionen und trägt `triggerLabel` als `aria-label`. Das Popup
+nimmt die Breite seines Inhalts (`tl-popover`), nicht die des Knopfs. Klick, `Enter`, Leertaste,
+`ArrowDown` und `ArrowUp` öffnen; beim Schließen kehrt der Fokus zum Knopf zurück; `Backspace` im leeren
+Suchfeld entfernt nichts. Klick, Markieren und `Enter` in der Liste folgen den Regeln der
+Mehrfachauswahl, ohne eigene Regel. Bei `editable: false` rendert das Feld nichts.
+
+**Suchfeld:** ein `TextInput` mit Platzhalter `js.dropdownSelect.filterPlaceholder` und dem
+zugänglichen Namen `js.dropdownSelect.filterLabel` („Optionen filtern“) als `aria-label` — der
+Platzhalter ist ein Hinweis und verschwindet beim Tippen, er ist kein Name.
 
 **Knöpfe und Popup:** Wert-Chip entfernen und Leeren sind `tl-button tl-button--ghost tl-button--sm tl-button--icon`
 mit `aria-label` (`button.contract.md`); das Popup trägt `tl-popover tl-select__popup`

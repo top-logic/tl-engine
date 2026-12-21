@@ -1035,3 +1035,86 @@ describe('the highlight of the open list', () => {
     expect(highlighted()).toBe('Option H');
   });
 });
+
+describe('a select drawn as a button', () => {
+  const TRIGGER = { triggerLabel: 'Add', multiSelect: true };
+
+  function button(): HTMLElement {
+    return document.getElementById(SELECT_ID)!;
+  }
+
+  it('shows the label instead of its value and announces the list it opens', () => {
+    mountSelect({ ...TRIGGER, value: [ALPHA] });
+    expect(button().tagName).toBe('BUTTON');
+    expect(button().textContent).toContain('Add');
+    expect(button().textContent).not.toContain('Alpha');
+    expect(button().getAttribute('aria-haspopup')).toBe('listbox');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens the list of the options not chosen, named by its label', () => {
+    mountSelect({ ...TRIGGER, value: [ALPHA] });
+    act(() => button().click());
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    const list = document.getElementById(button().getAttribute('aria-controls')!)!;
+    expect(list.getAttribute('role')).toBe('listbox');
+    expect(list.getAttribute('aria-label')).toBe('Add');
+    expect(rows()).toEqual(['Alpine', 'Beta']);
+  });
+
+  it('chooses an option and returns the focus to the button when the list closes', async () => {
+    mountSelect(TRIGGER);
+    act(() => button().click());
+    type('Bet');
+    key('Enter');
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b'] } }]);
+
+    key('Escape');
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it.each(['Enter', 'ArrowDown', ' '])('opens the list with the key %o on the button', (name) => {
+    mountSelect(TRIGGER);
+    act(() => button().focus());
+    act(() => {
+      button().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+    });
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('.tl-select__list')).not.toBeNull();
+  });
+
+  it('shows its icon beside the label', () => {
+    mountSelect({ ...TRIGGER, triggerImage: 'css:fa-solid fa-plus' });
+    expect(button().querySelector('.tl-button__icon')).not.toBeNull();
+    expect(button().textContent).toContain('Add');
+  });
+
+  it('chooses with a plain click as the select does, also after options were marked', async () => {
+    mountSelect(TRIGGER);
+    act(() => button().click());
+    const option = (label: string) => [...document.querySelectorAll<HTMLElement>('.tl-select__list [role="option"]')]
+      .find(row => row.textContent === label)!;
+    act(() => option('Alpha').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })));
+    await settle();
+    expect(sent).toEqual([]);
+
+    act(() => option('Beta').click());
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b'] } }]);
+  });
+
+  it('removes nothing with Backspace in the empty search', async () => {
+    mountSelect({ ...TRIGGER, value: [ALPHA] });
+    act(() => button().click());
+    key('Backspace');
+    await settle();
+    expect(sent).toEqual([]);
+  });
+
+  it('renders nothing where it only displays its value', () => {
+    mountSelect({ ...TRIGGER, value: [ALPHA], editable: false });
+    expect(document.getElementById(SELECT_ID)).toBeNull();
+  });
+});

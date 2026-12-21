@@ -1561,10 +1561,29 @@ public class ChatProcessor {
 	 * </p>
 	 */
 	private static String withStopNotice(String response, AgentResult result, ToolContext context) {
-		if (result == null) {
+		ResKey notice = stopNotice(result, context);
+		if (notice == null) {
 			return response;
 		}
-		ResKey notice = switch (result.stopReason()) {
+		String text = Resources.getInstance().getString(notice);
+		return response == null || response.isBlank() ? text : response + "\n\n" + text;
+	}
+
+	/**
+	 * The notice {@link #withStopNotice(String, AgentResult, ToolContext)} appends for a run that
+	 * ended with the given result, or <code>null</code> for a run that needs none.
+	 *
+	 * @param result
+	 *        What the loop reported; <code>null</code> if no loop ran.
+	 * @param context
+	 *        The context of the run, which tells the budget notice whose budget ran out; only read
+	 *        for {@link StopReason#BUDGET_EXHAUSTED}.
+	 */
+	static ResKey stopNotice(AgentResult result, ToolContext context) {
+		if (result == null) {
+			return null;
+		}
+		return switch (result.stopReason()) {
 			case BUDGET_EXHAUSTED -> RunLimits.budgetStopNotice(context.security());
 			case NO_ANSWER -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_NO_ANSWER;
 			case OUTPUT_LIMIT -> result.contextWindowFull()
@@ -1573,11 +1592,6 @@ public class ChatProcessor {
 			case MAX_TURNS -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_TURN_LIMIT;
 			default -> null;
 		};
-		if (notice == null) {
-			return response;
-		}
-		String text = Resources.getInstance().getString(notice);
-		return response == null || response.isBlank() ? text : response + "\n\n" + text;
 	}
 
 	/**

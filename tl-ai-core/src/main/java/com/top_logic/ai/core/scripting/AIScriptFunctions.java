@@ -459,10 +459,14 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @return The assistant's response text.
 	 * @throws TopLogicException
 	 *         If {@code maxTokens} is zero or negative, or if the acting account may not use the
-	 *         model, with the reason of the policy, before any request is sent. If the run did not reach an answer - an HTTP error, a stream
-	 *         error, a refusal, a cancellation or an exhausted turn budget - carrying the provider's
-	 *         error kind and message. It never returns the empty string for a failed call: a caller
-	 *         cannot tell that apart from a model that answered nothing. A call with tools whose turn
+	 *         model, with the reason of the policy, before any request is sent. If the run did not
+	 *         reach an answer - an HTTP error, a stream error, a refusal, a cancellation or an
+	 *         exhausted turn budget - carrying the provider's error kind and message. If the answer
+	 *         was cut off at the output limit, also after some text, naming the limit and where it
+	 *         comes from; if it was cut off because input and answer fill the context window of the
+	 *         model, saying so, since a higher limit does not help there. It never returns the empty
+	 *         string for a failed call: a caller cannot tell that apart from a model that answered
+	 *         nothing. A call with tools whose turn
 	 *         spends the rest of the budget of the account stops after that turn, before the next
 	 *         request, and fails with the reason {@code BUDGET_EXHAUSTED}. An admitted call always
 	 *         gets its first turn.

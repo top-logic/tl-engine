@@ -257,8 +257,8 @@ public final class EndpointAuthentication {
 		 * A credential that names no scopes ({@link #scopes()} is <code>null</code>) passes: it acts
 		 * with what the roles of its account grant. Otherwise the scope must be among the
 		 * {@link #scopes()}, which contain all the reported ones imply. If it is not, the response
-		 * is a {@code 403} with the challenge
-		 * {@code WWW-Authenticate: Bearer error="insufficient_scope", scope="<scope>"} (RFC 6750,
+		 * is a {@code 403} with a bearer challenge carrying the error
+		 * {@link AuthorizationUtil#BEARER_ERROR_INSUFFICIENT_SCOPE} and the given scope (RFC 6750,
 		 * section 3.1), and nothing of the request may be served.
 		 * </p>
 		 *

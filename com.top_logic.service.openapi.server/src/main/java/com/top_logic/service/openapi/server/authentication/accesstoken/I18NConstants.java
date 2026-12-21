@@ -51,6 +51,35 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_ACCESS_TOKEN_EXPIRED;
 
 	/**
+	 * A login name and a personal access token sent with HTTP basic are refused, for whatever
+	 * reason.
+	 *
+	 * @en Invalid login name or personal access token.
+	 * @de Ungültiger Anmeldename oder ungültiges persönliches Zugriffstoken.
+	 */
+	public static ResKey ERROR_ACCESS_TOKEN_BASIC_REFUSED;
+
+	/**
+	 * {@link EndpointCredential#credential() Credential} of a personal access token sent with HTTP
+	 * basic.
+	 *
+	 * @en HTTP basic authentication with the login name and a personal access token of the account as
+	 *     password
+	 * @de HTTP-Basic-Authentifizierung mit dem Anmeldenamen und einem persönlichen Zugriffstoken des
+	 *     Kontos als Passwort
+	 */
+	public static ResKey CREDENTIAL_PERSONAL_ACCESS_TOKEN_BASIC;
+
+	/**
+	 * {@link EndpointCredential#headerValue() Header value} of a personal access token sent with
+	 * HTTP basic.
+	 *
+	 * @en Basic {@literal <login name:personal access token, Base64 encoded>}
+	 * @de Basic {@literal <Anmeldename:persönliches Zugriffstoken, Base64-kodiert>}
+	 */
+	public static ResKey CREDENTIAL_PERSONAL_ACCESS_TOKEN_BASIC_VALUE;
+
+	/**
 	 * {@link EndpointCredential#credential() Credential} of a personal access token.
 	 *
 	 * @en A personal access token

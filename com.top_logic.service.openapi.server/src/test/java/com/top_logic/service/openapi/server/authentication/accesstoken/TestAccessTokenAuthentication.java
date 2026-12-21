@@ -5,14 +5,10 @@
  */
 package com.top_logic.service.openapi.server.authentication.accesstoken;
 
+import static com.top_logic.service.openapi.server.authentication.accesstoken.AccessTokenFixture.*;
+
 import java.io.IOException;
-import java.lang.reflect.Proxy;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,77 +16,46 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
-import junit.framework.TestSuite;
 
-import test.com.top_logic.basic.module.ServiceTestSetup;
-import test.com.top_logic.element.util.ElementWebTestSetup;
 import test.com.top_logic.service.openapi.server.impl.CapturingHttpServletResponse;
 
 import com.top_logic.base.accesscontrol.AuthorizationUtil;
-import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.io.character.CharacterContents;
-import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.version.Version;
-import com.top_logic.element.accesstoken.AccessToken;
-import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.element.accesstoken.AccessTokens;
-import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
 import com.top_logic.service.openapi.server.authentication.EndpointAuthentication;
 
 /**
- * Test of {@link AccessTokenAuthentication}: which tokens its {@link AccessTokenAuthentication.Config#getScopePrefix() scope
- * prefix} admits, how a refusal looks, and the scopes {@link EndpointAuthentication#resolve}
- * reports for an accepted token.
+ * Test of {@link AccessTokenAuthentication}: which tokens its
+ * {@link AccessTokenSchemeConfig#getScopePrefix() scope prefix} admits, how a refusal looks, the
+ * scopes {@link EndpointAuthentication#resolve} reports for an accepted token, and
+ * {@link EndpointAuthentication.Caller#requireScope(String, HttpServletResponse)}.
  *
  * <p>
- * The permissions are contributed by the test configuration
- * <code>tl-service-openapi-server.test.config.xml</code>.
+ * The authenticator is called outside of any interaction, as by the <i>OpenAPI</i> server. The
+ * tokens and permissions are those of {@link AccessTokenFixture}.
  * </p>
  */
 public class TestAccessTokenAuthentication extends TestCase {
 
-	private static final String SUBMIT = "my-endpoint:submit";
-
-	/** Implies {@link #SUBMIT}. */
-	private static final String ADMIN = "my-endpoint:admin";
-
-	private static final String OTHER_READ = "other:read";
-
-	private static final String MY_ENDPOINT = "my-endpoint:";
-
-	private static final String OTHER = "other:";
-
-	private static final String PATH = "/my-endpoint";
-
-	private final List<AccessToken> _created = new ArrayList<>();
+	private final AccessTokenFixture _tokens = new AccessTokenFixture();
 
 	@Override
 	protected void tearDown() throws Exception {
-		inSystemContext(() -> {
-			for (AccessToken token : _created) {
-				if (token.tValid()) {
-					AccessTokens.revoke(token);
-				}
-			}
-			return null;
-		});
-		_created.clear();
+		_tokens.revokeAll();
 		super.tearDown();
 	}
 
 	/** A token is accepted where its permission has the prefix, and refused elsewhere. */
 	public void testTheScopePrefixSelectsTheTokens() throws IOException {
-		String submit = create(SUBMIT);
-		String otherRead = create(OTHER_READ);
+		String submit = _tokens.create(SUBMIT);
+		String otherRead = _tokens.create(OTHER_READ);
 
 		assertEquals(owner(), accepted(MY_ENDPOINT, submit));
 		assertUnknown(refused(OTHER, submit));
@@ -101,7 +66,7 @@ public class TestAccessTokenAuthentication extends TestCase {
 
 	/** A token whose only permission merely implies one with the prefix is accepted. */
 	public void testAnImpliedPermissionAdmits() {
-		String admin = create(ADMIN);
+		String admin = _tokens.create(ADMIN);
 
 		assertEquals(owner(), accepted(SUBMIT, admin));
 	}
@@ -111,10 +76,10 @@ public class TestAccessTokenAuthentication extends TestCase {
 	 * unknown token and one without a matching permission also the same message.
 	 */
 	public void testRefusalsLookAlike() throws IOException {
-		String expired = create(SUBMIT);
-		expire(expired);
+		String expired = _tokens.create(SUBMIT);
+		AccessTokenFixture.expire(expired);
 		String unknown = AccessTokens.newToken();
-		String unmatched = create(OTHER_READ);
+		String unmatched = _tokens.create(OTHER_READ);
 
 		CapturingHttpServletResponse expiredResponse = refused(MY_ENDPOINT, expired);
 		CapturingHttpServletResponse unknownResponse = refused(MY_ENDPOINT, unknown);
@@ -149,7 +114,7 @@ public class TestAccessTokenAuthentication extends TestCase {
 	 * {@code 403} naming it.
 	 */
 	public void testRequireScope() throws AuthenticationFailure, IOException {
-		EndpointAuthentication.Caller caller = resolve(MY_ENDPOINT, create(ADMIN));
+		EndpointAuthentication.Caller caller = resolve(MY_ENDPOINT, _tokens.create(ADMIN));
 
 		CapturingHttpServletResponse granted = new CapturingHttpServletResponse();
 		assertTrue(caller.requireScope(ADMIN, granted));
@@ -167,7 +132,7 @@ public class TestAccessTokenAuthentication extends TestCase {
 
 	/** A credential that names no scopes acts with the roles of its account and needs none. */
 	public void testRequireScopeWithoutScopes() throws IOException {
-		EndpointAuthentication.Caller caller = new EndpointAuthentication.Caller(owner(), "root", null);
+		EndpointAuthentication.Caller caller = new EndpointAuthentication.Caller(owner(), ownerName(), null);
 
 		CapturingHttpServletResponse response = new CapturingHttpServletResponse();
 		assertTrue(caller.requireScope(SUBMIT, response));
@@ -182,7 +147,7 @@ public class TestAccessTokenAuthentication extends TestCase {
 
 	/** The scopes of a resolved caller contain what the permissions of the token imply. */
 	public void testResolveReportsTheImpliedPermissions() throws AuthenticationFailure {
-		String admin = create(ADMIN);
+		String admin = _tokens.create(ADMIN);
 
 		EndpointAuthentication.Caller caller = resolve(MY_ENDPOINT, admin);
 
@@ -206,7 +171,7 @@ public class TestAccessTokenAuthentication extends TestCase {
 	private static Person accepted(String scopePrefix, String token) {
 		Authenticator authenticator = authenticator(scopePrefix);
 		try {
-			return inSystemContext(() -> authenticator.authenticate(request(token), new CapturingHttpServletResponse()));
+			return authenticator.authenticate(request(token), new CapturingHttpServletResponse());
 		} catch (AuthenticationFailure ex) {
 			throw new AssertionError("The token must be accepted with the prefix " + scopePrefix + ".", ex);
 		}
@@ -216,7 +181,7 @@ public class TestAccessTokenAuthentication extends TestCase {
 		Authenticator authenticator = authenticator(scopePrefix);
 		CapturingHttpServletResponse response = new CapturingHttpServletResponse();
 		try {
-			inSystemContext(() -> authenticator.authenticate(request(token), response));
+			authenticator.authenticate(request(token), response);
 			fail("The token must be refused with the prefix " + scopePrefix + ".");
 		} catch (AuthenticationFailure ex) {
 			ex.enhanceResponse(response, PATH);
@@ -232,61 +197,16 @@ public class TestAccessTokenAuthentication extends TestCase {
 		return TypedConfigUtil.createInstance(config).createAuthenticator(List.of());
 	}
 
-	private String create(String permission) {
-		AccessTokens.Created created =
-			inSystemContext(() -> AccessTokens.create(root(), permission, null, List.of(permission), null));
-		_created.add(created.token());
-		return created.plain();
-	}
-
-	private static void expire(String plain) {
-		inSystemContext(() -> {
-			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-				AccessTokens.find(plain).setExpiresAt(Date.from(Instant.now().minusSeconds(60)));
-				tx.commit();
-			}
-			return null;
-		});
-	}
-
-	/** The owner of the tokens, looked up outside a request. */
-	private static Person owner() {
-		return inSystemContext(() -> root());
-	}
-
-	private static Person root() {
-		return PersonManager.getManager().getRoot();
-	}
-
-	private static <T, E extends Throwable> T inSystemContext(ComputationEx2<T, E, RuntimeException> computation)
-			throws E {
-		return ThreadContext.inSystemContext(TestAccessTokenAuthentication.class, computation);
-	}
-
-	/** A request carrying the given token in the header {@code Authorization: Bearer}. */
+	/** A request presenting the given token as bearer token. */
 	private static HttpServletRequest request(String token) {
-		String header = AccessTokenAuthentication.headerValue(token);
-		Map<String, Object> attributes = new HashMap<>();
-		return (HttpServletRequest) Proxy.newProxyInstance(TestAccessTokenAuthentication.class.getClassLoader(),
-			new Class<?>[] { HttpServletRequest.class },
-			(proxy, method, args) -> switch (method.getName()) {
-				case "getHeader" -> AuthorizationUtil.AUTHORIZATION_HEADER_NAME.equalsIgnoreCase((String) args[0])
-					? header : null;
-				case "getAttribute" -> attributes.get(args[0]);
-				case "setAttribute" -> attributes.put((String) args[0], args[1]);
-				case "removeAttribute" -> attributes.remove(args[0]);
-				default -> throw new UnsupportedOperationException(method.getName());
-			});
+		return AccessTokenFixture.request(AccessTokenAuthentication.headerValue(token));
 	}
 
 	/**
 	 * The suite of tests to perform.
 	 */
 	public static Test suite() {
-		Test suite = ServiceTestSetup.createSetup(new TestSuite(TestAccessTokenAuthentication.class),
-			TLSecurityDeviceManager.Module.INSTANCE, PersonManager.Module.INSTANCE,
-			AccessTokenPermissions.Module.INSTANCE);
-		return ElementWebTestSetup.createElementWebTestSetup(suite);
+		return AccessTokenFixture.suite(TestAccessTokenAuthentication.class);
 	}
 
 }

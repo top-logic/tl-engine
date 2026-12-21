@@ -27,6 +27,9 @@ import com.top_logic.service.openapi.server.authentication.apikey.APIKeyAuthenti
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
 import com.top_logic.service.openapi.server.authentication.http.basic.BasicAuthentication;
 import com.top_logic.ai.core.access.AgentEndpointAuthentication;
+import com.top_logic.ai.core.access.AgentEndpointPermissions;
+import com.top_logic.ai.mcp.server.MCPServerService;
+import com.top_logic.base.accesscontrol.AuthorizationUtil;
 import com.top_logic.ai.core.access.I18NConstants;
 
 /**
@@ -105,6 +108,27 @@ public class TestMcpAuthentication extends TestCase {
 	public void testBasicAuthenticationIsRefused() {
 		assertBasicRefused(Map.of("basic", basicAuthentication()));
 		assertBasicRefused(Map.of("keys", apiKeyAuthentication(), "basic", basicAuthentication()));
+	}
+
+	/**
+	 * A personal access token as HTTP basic password is accepted for the agent endpoints: the
+	 * service configuration is read, the authenticator is built, and a request without credentials
+	 * is challenged with HTTP basic.
+	 */
+	public void testAccessTokenAsBasicPasswordIsAccepted() throws Exception {
+		MCPServerService.Config<?> config = TestMcpSecrets.read("<authentications>\n"
+			+ "  <personal-access-token-basic-authentication domain=\"files\" scope-prefix=\""
+			+ AgentEndpointPermissions.PREFIX + "\"/>\n"
+			+ "</authentications>");
+
+		Authenticator authenticator =
+			AgentEndpointAuthentication.build("/mcp/*", config.getAuthentications(), config.getSecrets());
+
+		Recorded recorded = refusalOf(authenticator);
+		assertEquals(HttpServletResponse.SC_UNAUTHORIZED, recorded.status);
+		String challenge = recorded.responseHeader(AuthorizationUtil.AUTHENTICATE_RESPONSE_HEADER_NAME);
+		assertNotNull(challenge);
+		assertTrue(challenge, challenge.startsWith("Basic "));
 	}
 
 	private static void assertBasicRefused(Map<String, ServerAuthentication.Config<?>> authentications) {

@@ -122,25 +122,40 @@ public class BinaryDataFactory {
 	}
 
 	/**
+	 * The content type that {@link MimeTypesModule} assigns to the given file name.
+	 *
+	 * @return <code>null</code>, if {@link MimeTypesModule} is not active, e.g. in a build tool. A
+	 *         {@link BinaryData} with a content type guessed from its name then answers
+	 *         {@link BinaryData#CONTENT_TYPE_OCTET_STREAM} without remembering it, so that comparing
+	 *         it does not fail.
+	 */
+	private static String guessContentType(String filename) {
+		if (!MimeTypesModule.Module.INSTANCE.isActive()) {
+			return null;
+		}
+		return MimeTypesModule.getInstance().getMimeType(filename);
+	}
+
+	/**
 	 * Creates a {@link BinaryData} from a {@link File} by guessing the content-type from the given
 	 * file name extension.
 	 */
 	public static BinaryData createBinaryDataWithName(File content, String name) {
 		// Resolve content type lazily, since this version is used from contexts, where no mime
-		// types module is available and the content type is not used at all.
+		// types module is available, see guessContentType(String).
 		return new FileBasedBinaryData(content, BinaryData.CONTENT_TYPE_OCTET_STREAM, name) {
 			String _lazyContentType = null;
 
 			@Override
 			public String getContentType() {
 				if (_lazyContentType == null) {
-					_lazyContentType = guessContentType(getName());
+					String guess = guessContentType(getName());
+					if (guess == null) {
+						return CONTENT_TYPE_OCTET_STREAM;
+					}
+					_lazyContentType = guess;
 				}
 				return _lazyContentType;
-			}
-
-			private String guessContentType(String filename) {
-				return MimeTypesModule.getInstance().getMimeType(filename);
 			}
 		};
 	}
@@ -151,20 +166,20 @@ public class BinaryDataFactory {
 	 */
 	public static BinaryData createBinaryDataWithName(Path content, String name) {
 		// Resolve content type lazily, since this version is used from contexts, where no mime
-		// types module is available and the content type is not used at all.
+		// types module is available, see guessContentType(String).
 		return new AbstractBinaryData() {
 			String _lazyContentType = null;
 
 			@Override
 			public String getContentType() {
 				if (_lazyContentType == null) {
-					_lazyContentType = guessContentType(getName());
+					String guess = guessContentType(getName());
+					if (guess == null) {
+						return CONTENT_TYPE_OCTET_STREAM;
+					}
+					_lazyContentType = guess;
 				}
 				return _lazyContentType;
-			}
-
-			private String guessContentType(String filename) {
-				return MimeTypesModule.getInstance().getMimeType(filename);
 			}
 
 			@Override
@@ -397,13 +412,13 @@ public class BinaryDataFactory {
 			@Override
 			public String getContentType() {
 				if (_lazyContentType == null) {
-					_lazyContentType = guessContentType(resourceName);
+					String guess = guessContentType(resourceName);
+					if (guess == null) {
+						return CONTENT_TYPE_OCTET_STREAM;
+					}
+					_lazyContentType = guess;
 				}
 				return _lazyContentType;
-			}
-
-			private String guessContentType(String filename) {
-				return MimeTypesModule.getInstance().getMimeType(filename);
 			}
 		};
 	}

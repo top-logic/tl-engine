@@ -36,6 +36,14 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_AUTHENTICATION_UNAVAILABLE__DOMAIN_ENDPOINT;
 
+	/**
+	 * The credential of a request does not grant the scope the request needs.
+	 *
+	 * @en The credential does not grant the permission "{0}" this request needs.
+	 * @de Die Zugangsdaten gewähren nicht die Berechtigung "{0}", die diese Anfrage braucht.
+	 */
+	public static ResKey1 ERROR_INSUFFICIENT_SCOPE__SCOPE;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

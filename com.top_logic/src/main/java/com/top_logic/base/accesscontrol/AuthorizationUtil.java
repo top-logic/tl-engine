@@ -153,6 +153,13 @@ public class AuthorizationUtil {
 	public static final String BEARER_ERROR_INVALID_TOKEN = "invalid_token";
 
 	/**
+	 * The error code of a {@link #setBearerAuthenticationRequestHeader(HttpServletResponse, String,
+	 * String, String) bearer challenge} for a request that needs a scope the access token does not
+	 * grant (RFC 6750, section 3.1).
+	 */
+	public static final String BEARER_ERROR_INSUFFICIENT_SCOPE = "insufficient_scope";
+
+	/**
 	 * Sets the response header that requests <code>Bearer</code> authentication.
 	 * 
 	 * @param error
@@ -162,22 +169,40 @@ public class AuthorizationUtil {
 	 */
 	public static void setBearerAuthenticationRequestHeader(HttpServletResponse response, String error,
 			String errorDescription) {
+		setBearerAuthenticationRequestHeader(response, error, errorDescription, null);
+	}
+
+	/**
+	 * Sets the response header that requests <code>Bearer</code> authentication, naming the scope
+	 * the request needs (RFC 6750, section 3).
+	 * 
+	 * @param error
+	 *        Error code like {@link #BEARER_ERROR_INSUFFICIENT_SCOPE}. May be <code>null</code>.
+	 * @param errorDescription
+	 *        Additional description of the error. May be <code>null</code>.
+	 * @param scope
+	 *        The space-separated scopes needed to access the requested resource. May be
+	 *        <code>null</code>.
+	 */
+	public static void setBearerAuthenticationRequestHeader(HttpServletResponse response, String error,
+			String errorDescription, String scope) {
 		StringBuilder headerValue = new StringBuilder();
 		headerValue.append(BEARER_HEADER_PREFIX);
 		appendRealm(headerValue);
-		if (!StringServices.isEmpty(error)) {
-			headerValue.append(",");
-			headerValue.append("error=\"");
-			headerValue.append(error);
-			headerValue.append("\"");
-		}
-		if (!StringServices.isEmpty(errorDescription)) {
-			headerValue.append(",");
-			headerValue.append("error_description=\"");
-			headerValue.append(errorDescription);
-			headerValue.append("\"");
-		}
+		appendParameter(headerValue, "error", error);
+		appendParameter(headerValue, "error_description", errorDescription);
+		appendParameter(headerValue, "scope", scope);
 		response.setHeader(AUTHENTICATE_RESPONSE_HEADER_NAME, headerValue.toString());
+	}
+
+	private static void appendParameter(StringBuilder headerValue, String name, String value) {
+		if (!StringServices.isEmpty(value)) {
+			headerValue.append(",");
+			headerValue.append(name);
+			headerValue.append("=\"");
+			headerValue.append(value);
+			headerValue.append("\"");
+		}
 	}
 
 	private static void appendRealm(StringBuilder headerValue) {

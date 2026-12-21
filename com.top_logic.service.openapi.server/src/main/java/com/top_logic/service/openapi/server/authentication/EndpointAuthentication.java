@@ -5,6 +5,7 @@
  */
 package com.top_logic.service.openapi.server.authentication;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,7 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.top_logic.base.accesscontrol.AuthorizationUtil;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.Login.AccountLockedException;
 import com.top_logic.basic.Logger;
@@ -21,6 +23,7 @@ import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.util.Resources;
 import com.top_logic.service.openapi.common.authentication.SecretConfiguration;
 import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
 import com.top_logic.service.openapi.common.authentication.oauth.CredentialSecret;
@@ -245,7 +248,36 @@ public final class EndpointAuthentication {
 	 *        credential that names none and acts with what the roles of its account grant.
 	 */
 	public record Caller(Person account, String name, Set<String> scopes) {
-		// Pure value.
+
+		/**
+		 * Whether the credential of this caller grants the given scope, answering the request
+		 * otherwise.
+		 *
+		 * <p>
+		 * A credential that names no scopes ({@link #scopes()} is <code>null</code>) passes: it acts
+		 * with what the roles of its account grant. Otherwise the scope must be among the
+		 * {@link #scopes()}, which contain all the reported ones imply. If it is not, the response
+		 * is a {@code 403} with the challenge
+		 * {@code WWW-Authenticate: Bearer error="insufficient_scope", scope="<scope>"} (RFC 6750,
+		 * section 3.1), and nothing of the request may be served.
+		 * </p>
+		 *
+		 * @param scope
+		 *        The scope the request needs, e.g. {@code my-endpoint:submit}.
+		 * @param resp
+		 *        The response, answered if the scope is missing.
+		 * @return Whether the request may be served.
+		 */
+		public boolean requireScope(String scope, HttpServletResponse resp) throws IOException {
+			if (scopes == null || scopes.contains(scope)) {
+				return true;
+			}
+			AuthorizationUtil.setBearerAuthenticationRequestHeader(resp,
+				AuthorizationUtil.BEARER_ERROR_INSUFFICIENT_SCOPE, null, scope);
+			resp.sendError(HttpServletResponse.SC_FORBIDDEN,
+				Resources.getLogInstance().getString(I18NConstants.ERROR_INSUFFICIENT_SCOPE__SCOPE.fill(scope)));
+			return false;
+		}
 	}
 
 	private static Authenticator create(String endpoint, String name, ServerAuthentication.Config<?> config,

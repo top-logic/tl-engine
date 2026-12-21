@@ -34,6 +34,7 @@ import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ComputationEx2;
+import com.top_logic.basic.version.Version;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.element.accesstoken.AccessTokens;
@@ -124,6 +125,7 @@ public class TestAccessTokenAuthentication extends TestCase {
 		assertEquals(unknownResponse.getHeader(AuthorizationUtil.AUTHENTICATE_RESPONSE_HEADER_NAME),
 			unmatchedResponse.getHeader(AuthorizationUtil.AUTHENTICATE_RESPONSE_HEADER_NAME));
 		assertEquals(unknownResponse.errorMessage(), unmatchedResponse.errorMessage());
+		assertUnknown(expiredResponse);
 		assertUnknown(unknownResponse);
 		assertUnknown(unmatchedResponse);
 	}
@@ -141,6 +143,38 @@ public class TestAccessTokenAuthentication extends TestCase {
 		}
 	}
 
+	/**
+	 * A caller passes {@link EndpointAuthentication.Caller#requireScope(String, HttpServletResponse)}
+	 * with a scope of its token, also an implied one; a missing scope is answered with a
+	 * {@code 403} naming it.
+	 */
+	public void testRequireScope() throws AuthenticationFailure, IOException {
+		EndpointAuthentication.Caller caller = resolve(MY_ENDPOINT, create(ADMIN));
+
+		CapturingHttpServletResponse granted = new CapturingHttpServletResponse();
+		assertTrue(caller.requireScope(ADMIN, granted));
+		assertTrue("An implied scope is granted.", caller.requireScope(SUBMIT, granted));
+		assertFalse(granted.errorSent());
+		assertNull(granted.getHeader(AuthorizationUtil.AUTHENTICATE_RESPONSE_HEADER_NAME));
+
+		CapturingHttpServletResponse refused = new CapturingHttpServletResponse();
+		assertFalse(caller.requireScope(OTHER_READ, refused));
+		assertEquals(HttpServletResponse.SC_FORBIDDEN, refused.errorStatus());
+		assertEquals("Bearer realm=\"" + Version.getApplicationName() + "\",error=\""
+			+ AuthorizationUtil.BEARER_ERROR_INSUFFICIENT_SCOPE + "\",scope=\"" + OTHER_READ + "\"",
+			refused.getHeader(AuthorizationUtil.AUTHENTICATE_RESPONSE_HEADER_NAME));
+	}
+
+	/** A credential that names no scopes acts with the roles of its account and needs none. */
+	public void testRequireScopeWithoutScopes() throws IOException {
+		EndpointAuthentication.Caller caller = new EndpointAuthentication.Caller(owner(), "root", null);
+
+		CapturingHttpServletResponse response = new CapturingHttpServletResponse();
+		assertTrue(caller.requireScope(SUBMIT, response));
+		assertFalse(response.errorSent());
+		assertNull(response.getHeader(AuthorizationUtil.AUTHENTICATE_RESPONSE_HEADER_NAME));
+	}
+
 	private static AccessTokenAuthentication.Config<?> parse(String xml) throws ConfigurationException {
 		return TypedConfiguration.parse("authentication", AccessTokenAuthentication.Config.class,
 			CharacterContents.newContent(xml));
@@ -150,11 +184,16 @@ public class TestAccessTokenAuthentication extends TestCase {
 	public void testResolveReportsTheImpliedPermissions() throws AuthenticationFailure {
 		String admin = create(ADMIN);
 
-		EndpointAuthentication.Caller caller = EndpointAuthentication.resolve(authenticator(MY_ENDPOINT),
-			request(admin), new CapturingHttpServletResponse(), TestAccessTokenAuthentication.class);
+		EndpointAuthentication.Caller caller = resolve(MY_ENDPOINT, admin);
 
 		assertNotNull(caller);
 		assertEquals(Set.of(ADMIN, SUBMIT), caller.scopes());
+	}
+
+	private static EndpointAuthentication.Caller resolve(String scopePrefix, String token)
+			throws AuthenticationFailure {
+		return EndpointAuthentication.resolve(authenticator(scopePrefix), request(token),
+			new CapturingHttpServletResponse(), TestAccessTokenAuthentication.class);
 	}
 
 	private static void assertUnknown(CapturingHttpServletResponse response) {

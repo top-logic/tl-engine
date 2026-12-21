@@ -64,13 +64,14 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
+import com.top_logic.service.openapi.server.authentication.EndpointAuthentication;
+import com.top_logic.service.openapi.server.authentication.accesstoken.AccessTokenAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
+import com.top_logic.service.openapi.server.authentication.conf.EndpointSecret;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentications;
-import com.top_logic.ai.core.access.AccessTokenAuthentication;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
-import com.top_logic.ai.core.access.EndpointAuthentication;
-import com.top_logic.ai.core.access.EndpointSecret;
+import com.top_logic.ai.core.access.AgentEndpointAuthentication;
 import com.top_logic.ai.core.mcp.ReactorRuntime;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.util.Resources;
@@ -611,7 +612,7 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 			Config<?> config = getConfig();
 
 			_authenticator =
-				EndpointAuthentication.build(MCP_ENDPOINT + "/*", config.getAuthentications(), config.getSecrets());
+				AgentEndpointAuthentication.build(MCP_ENDPOINT + "/*", config.getAuthentications(), config.getSecrets());
 			_credentials = EndpointAuthentication.credentials(config.getAuthentications());
 
 			// Create HTTP transport provider

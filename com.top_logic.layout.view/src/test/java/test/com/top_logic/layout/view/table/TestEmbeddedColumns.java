@@ -251,6 +251,32 @@ public class TestEmbeddedColumns extends TestCase {
 	}
 
 	/**
+	 * An embedded column has no cell for a row whose embedded object is of a type without the
+	 * attribute, and one where at least one of several embedded objects holds it.
+	 */
+	public void testCellOfAnObjectWithoutTheAttribute() {
+		TLObject person = person("Alice", null);
+		TLObject other = object(_contactType);
+
+		ColumnSetup single = column(embedded("assignee", attributeColumn("name")), "assignee.name");
+		assertTrue(single.cellExists().cellExists(row(person)));
+		assertFalse(single.cellExists().cellExists(row(other)));
+		assertTrue("The row may get an object holding the attribute.", single.cellExists().cellExists(row(null)));
+
+		ColumnSetup multiple = column(embedded("members", attributeColumn("name")), "members.name");
+		assertTrue(multiple.cellExists().cellExists(team(other, person)));
+		assertFalse(multiple.cellExists().cellExists(team(other)));
+		assertTrue(multiple.cellExists().cellExists(team()));
+	}
+
+	/** A row with the given members. */
+	private TLObject team(TLObject... members) {
+		TLObject result = row(null);
+		result.tUpdateByName("members", List.of(members));
+		return result;
+	}
+
+	/**
 	 * A declared label replaces what the path would say, and prefixes the embedded columns instead.
 	 */
 	public void testDeclaredLabelReplacesThePathPrefix() {

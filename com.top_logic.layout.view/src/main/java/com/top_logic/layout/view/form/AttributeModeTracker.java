@@ -21,6 +21,7 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.ModeSelector;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
@@ -50,7 +51,9 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * {@link AttributeChanges changes} of the edited object - the fields of a form, the cells of a row
  * - and calls back its owner when an attribute changes that the last {@link #computeMode(TLObject,
  * boolean, boolean) computed} dynamic mode depends on, so that the owner recomputes and applies the
- * mode.
+ * mode. A change of the attribute itself calls back no one, neither does a change of the
+ * {@link StorageWithFallback#getStorageAttr() storage attribute} holding its explicit value: the own
+ * input does not change the mode of its field.
  * </p>
  *
  * <p>
@@ -451,7 +454,8 @@ public class AttributeModeTracker {
 			// Detached, notified from a snapshot of the listeners.
 			return;
 		}
-		if (changedPart == _part) {
+		if (changedPart == _part || FallbackPlaceholder.isStorageAttribute(changedPart, _part)) {
+			// The own input does not change the mode of its field, which could lock it while typing.
 			return;
 		}
 		if (_dependencies.contains(changedPart)) {

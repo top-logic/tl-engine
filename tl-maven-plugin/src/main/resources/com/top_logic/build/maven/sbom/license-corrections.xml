@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Licenses of libraries whose own metadata names a wrong license, an imprecise one, or none.
+
+	Each "library" element selects a library by its package URL (purl) of the form
+	"pkg:<type>/<namespace>/<name>[@<version>]". The "@" of the scope of an NPM package is written as
+	"%40". An entry with version applies to this version only and takes precedence over the entry
+	without version.
+
+		<library purl="pkg:npm/%40my-scope/my-lib">
+			<license id="MIT"/>
+		</library>
+		<library purl="pkg:maven/my.group/my-artifact@1.2.3">
+			<license name="My License" url="https://example.com/license"/>
+		</library>
+
+	The "license" elements replace all licenses the library declares. A license has either an "id" (SPDX
+	license identifier) or a "name" (license without SPDX identifier), and optionally the "url" of its
+	text.
+
+	An entry requires evidence from the library itself (its POM, package.json or license file), which a
+	comment at the entry names.
+-->
+<license-corrections>
+	<!-- LICENSE.md in the jar: "MIT License". The POM names it "Bouncy Castle Licence". -->
+	<library purl="pkg:maven/org.bouncycastle/bcprov-jdk18on">
+		<license id="MIT" url="https://www.bouncycastle.org/licence.html"/>
+	</library>
+	<library purl="pkg:maven/org.bouncycastle/bcpkix-jdk18on">
+		<license id="MIT" url="https://www.bouncycastle.org/licence.html"/>
+	</library>
+	<library purl="pkg:maven/org.bouncycastle/bcutil-jdk18on">
+		<license id="MIT" url="https://www.bouncycastle.org/licence.html"/>
+	</library>
+	<library purl="pkg:maven/org.bouncycastle/bcmail-jdk18on">
+		<license id="MIT" url="https://www.bouncycastle.org/licence.html"/>
+	</library>
+	<!-- The POM names the Apache license in addition. -->
+	<library purl="pkg:maven/org.bouncycastle/bcpg-jdk18on">
+		<license id="MIT" url="https://www.bouncycastle.org/licence.html"/>
+		<license id="Apache-2.0" url="https://www.apache.org/licenses/LICENSE-2.0"/>
+	</library>
+
+	<!-- License address in the POM: http://opensource.org/licenses/BSD-3-Clause. The name is "BSD License". -->
+	<library purl="pkg:maven/com.github.virtuald/curvesapi">
+		<license id="BSD-3-Clause" url="http://opensource.org/licenses/BSD-3-Clause"/>
+	</library>
+
+	<!-- License comment in the POM: "Revised 2-clause BSD license". The name is "BSD-license". -->
+	<library purl="pkg:maven/com.yubico/webauthn-server-core">
+		<license id="BSD-2-Clause"/>
+	</library>
+	<library purl="pkg:maven/com.yubico/yubico-util">
+		<license id="BSD-2-Clause"/>
+	</library>
+
+	<!--
+		The POM names "GWT Terms" with the comment "GWT itself is Apache 2.0 licensed, but contains some elements
+		with different licenses". https://www.gwtproject.org/terms.html: "The GWT software and sample code developed
+		by Google is licensed under the Apache License, v. 2.0." The elements with different licenses listed there
+		(e.g. Rhino, Eclipse JDT, Protocol Buffers) are parts of the compiler and the development tools in gwt-dev.
+		The compiled scripts do not contain them: the headers of all source files of gwt-user and gwt-dev named in
+		the symbol maps of the engine's scripts are those of the Apache license (checked with 2.13.1), and the
+		file COPYING in the packages of gwt-user is its text.
+	-->
+	<library purl="pkg:maven/org.gwtproject/gwt-user">
+		<license id="Apache-2.0" url="https://www.apache.org/licenses/LICENSE-2.0"/>
+	</library>
+	<library purl="pkg:maven/org.gwtproject/gwt-dev">
+		<license id="Apache-2.0" url="https://www.apache.org/licenses/LICENSE-2.0"/>
+	</library>
+
+	<!-- License address in the POM: http://www.creativecommons.org/publicdomain/zero/1.0/. The name is "CC0 Universal". -->
+	<library purl="pkg:maven/com.github.peteroupc/datautilities">
+		<license id="CC0-1.0" url="http://www.creativecommons.org/publicdomain/zero/1.0/"/>
+	</library>
+
+	<!-- package.json: "SEE LICENSE IN LICENSE". That file is the MIT license with an additional condition on the bpmn.io watermark. -->
+	<library purl="pkg:npm/bpmn-js">
+		<license name="bpmn.io License" url="https://github.com/bpmn-io/bpmn-js/blob/main/LICENSE"/>
+	</library>
+</license-corrections>

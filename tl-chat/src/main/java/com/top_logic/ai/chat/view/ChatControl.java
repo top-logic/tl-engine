@@ -42,6 +42,7 @@ import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatState;
+import com.top_logic.ai.chat.layout.ChatTitles;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.PromptImprovementProcessor;
 import com.top_logic.ai.chat.layout.PromptImprovementProcessor.PromptImprovementException;
@@ -69,14 +70,11 @@ import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.citation.ArchivedPageView;
 import com.top_logic.ai.core.citation.PageArchive;
-import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.limits.RunLimits;
-import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.screenshots.ScreenshotService;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
-import com.top_logic.ai.core.session.ConversationLog;
-import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.util.Resources;
@@ -242,9 +240,10 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * <p>
 	 * Takes {@link #ARG_TEXT} and the turn settings {@link #ARG_AGENT}, {@link #ARG_MODEL},
 	 * {@link #ARG_MCP_OVERRIDE}, {@link #ARG_MCP_SERVERS}, {@link #ARG_EFFORT} and
-	 * {@link #ARG_APPROVAL_MODE}; a send that creates its chat titles it {@link #ARG_TITLE}. The
-	 * message carries the files attached in the chat it names, or in the chat not yet created when it
-	 * names none ({@link #handleUpload(DisplayContext, Collection)})
+	 * {@link #ARG_APPROVAL_MODE}; a send that creates its chat titles it after the
+	 * message ({@link ChatTitles#provisional(String)}). The message carries the files attached in the
+	 * chat it names, or in the chat not yet created when it names none
+	 * ({@link #handleUpload(DisplayContext, Collection)})
 	 * and is told what the page states about the situation ({@link ChatViewBinding#facts()}).
 	 * </p>
 	 *
@@ -289,9 +288,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** Argument of {@link #CMD_SEND}: the message. */
 	public static final String ARG_TEXT = "text";
-
-	/** Argument of {@link #CMD_SEND}: the title of a chat the send creates. */
-	public static final String ARG_TITLE = "title";
 
 	/** Argument of {@link #CMD_SEND}: the agent of the turn; empty runs the account's entry point. */
 	public static final String ARG_AGENT = "agent";
@@ -579,9 +575,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	private static final ExecutableState SIGN_IN_ONLY_IN_BROWSER =
 		ExecutableState.createDisabledState(I18NConstants.ERROR_SIGN_IN_ONLY_IN_BROWSER);
 
-	/** The title of a chat a send creates when the browser names none. */
-	private static final String DEFAULT_TITLE = "New Chat";
-
 	private static final String CONTENT_TYPE_JSON = "application/json; charset=UTF-8";
 
 	/** The name of an uploaded file the browser named none for. */
@@ -733,7 +726,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		@ReactParam(name = ARG_TEXT, type = "string", description = "The message."),
 		@ReactParam(name = ARG_SESSION_ID, type = "string",
 			description = "The chat to send into; empty creates a chat."),
-		@ReactParam(name = ARG_TITLE, type = "string", description = "The title of a chat the send creates."),
 		@ReactParam(name = ARG_AGENT, type = "string", description = "The agent of the turn."),
 		@ReactParam(name = ARG_MODEL, type = "string", description = "The model of the turn."),
 		@ReactParam(name = ARG_MCP_OVERRIDE, type = "boolean",
@@ -828,11 +820,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		// One reading of the account's spend for the pre-checks, the send and the run (#835).
 		RunLimits.SpendReading spendReading = RunLimits.spendReading(tracker.getSessionOwner());
 		TLObject created = null;
+		String title = null;
 		// Whether the send created the subject of the chat it created: such a chat is kept also when
 		// the send fails, so that no subject is left without its conversation.
 		boolean keep = false;
 		if (sessionId == null) {
-			TLObject subject = _binding.subject();
+			TLObject subject = newSubject();
 			ChatSubjectFactory factory = subject == null ? _binding.subjectFactory() : null;
 			// What refuses the first message without the chat is asked before the chat exists, so that
 			// a refused first message leaves nothing behind. A subject the factory would create does not
@@ -854,10 +847,11 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 					return status(STATUS_FORBIDDEN).setReason(Resources.getInstance().getString(ex.getErrorKey()));
 				}
 			}
-			// The first send is what brings a chat into being, titled after what was said, with the
-			// mode the user set on it before it existed, about what the page shows now.
-			created = ChatHistoryService.createSession(blankToDefault(stringArg(args, ARG_TITLE), DEFAULT_TITLE),
-				person, shown == null ? ApprovalMode.MANUAL : shown, subject);
+			// The first send is what stores a chat, titled after what was said if it has no title yet,
+			// with the mode the user set on it before it was stored, about its own subject or else
+			// about what the page shows now.
+			title = newTitle(message);
+			created = ChatHistoryService.createSession(title, person, shown == null ? ApprovalMode.MANUAL : shown, subject);
 			if (created == null) {
 				if (factory != null) {
 					factory.discard(subject);
@@ -888,6 +882,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			sent = STATUS_PROCESSING.equals(reply.getStatus());
 			if (sent) {
 				draft.removeAll(attached);
+				reply.setTitle(title);
 			} else if (keep) {
 				// The chat stays open with the message unsent: a send again goes into it, with the same
 				// files.
@@ -1015,7 +1010,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		tracker.setEffort(effort);
 		ChatProcessor.SendResult result = ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(),
 			userName(person), message, ChatAttachments.contentOf(attached), options, _binding.facts(),
-			spendReading);
+			spendReading, fromTurn != null);
 		ChatSendReply reply = sendResult(result);
 		if (fromTurn != null) {
 			reply.setRemovedTurns(Integer.valueOf(removedTurns));
@@ -1096,7 +1091,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 		tracker.setEffort(effort);
 		ChatProcessor.SendResult result = ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(),
-			userName(person), removed.text(), List.of(), options, _binding.facts(), spendReading);
+			userName(person), removed.text(), List.of(), options, _binding.facts(), spendReading,
+			removed.edited());
 		return sendResult(result)
 			.setRemovedTurns(Integer.valueOf(removed.turns()))
 			.setText(removed.text());
@@ -1527,8 +1523,17 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		return name == null ? ANONYMOUS_NAME : name;
 	}
 
-	/** What a truncation took away. */
-	private record Removed(int turns, String text) {
+	/**
+	 * What a truncation took away.
+	 *
+	 * @param turns
+	 *        How many turns went.
+	 * @param text
+	 *        The user text of the first of them.
+	 * @param edited
+	 *        Whether that text was an {@link Turn#edited() edited} message.
+	 */
+	private record Removed(int turns, String text, boolean edited) {
 		// Pure data.
 	}
 
@@ -1545,21 +1550,14 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 *
 	 * @param chat
 	 *        The chat to remove the turns from.
-	 * @return how many turns went, and the user text of the first of them
 	 */
 	private Removed removeTurnsFrom(ChatState chat, Person person, int fromTurn) {
-		ConversationLog log = chat.log();
-		List<Turn> turns = log.turns();
+		List<Turn> turns = chat.log().turns();
 		if (fromTurn < 0 || fromTurn >= turns.size()) {
-			return new Removed(0, "");
+			return new Removed(0, "", false);
 		}
-		String text = userTextOf(turns.get(fromTurn));
-		int removed = log.removeFrom(fromTurn);
-
-		ConversationMemory memory = chat.memory();
-		if (memory != null) {
-			ConversationLogReplay.rebuildMemory(log, memory.conversation());
-		}
+		Turn first = turns.get(fromTurn);
+		int removed = chat.removeTurnsFrom(fromTurn);
 		String sessionId = chat.sessionId();
 		if (sessionId != null) {
 			// Guarded again here, not only in the handler: this is the call that deletes, and it must
@@ -1573,7 +1571,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 				chat.setTokenUsage(ChatHistoryService.tokenUsage(session));
 			}
 		}
-		return new Removed(removed, text);
+		return new Removed(removed, userTextOf(first), first.edited());
 	}
 
 	/** The text the user contributed to a turn, joined over its parts. */
@@ -1718,7 +1716,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		try {
 			HistoryUtils.updateSessionRevision();
 		} catch (RuntimeException ex) {
-			Logger.info("Could not advance session revision: " + ex.getMessage(), ChatControl.class);
+			Logger.error("Could not advance session revision.", ex, ChatControl.class);
 		}
 	}
 
@@ -1744,7 +1742,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * </p>
 	 *
 	 * @param session
-	 *        The session; <code>null</code> for a new conversation.
+	 *        The session: a {@link TLObject#tTransient() transient} one for a new conversation,
+	 *        <code>null</code> for a new one in a control without a {@link #draft() draft}.
 	 * @param subject
 	 *        What the conversation is about: the subject of the session, for a new conversation the
 	 *        object it would be created about; <code>null</code> for none.
@@ -1764,8 +1763,45 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	/**
 	 * The object the given session is about, <code>null</code> for none.
 	 */
-	private static TLObject subjectOf(TLObject session) {
-		return session instanceof AgentSession agentSession ? agentSession.getSubject() : null;
+	protected static TLObject subjectOf(TLObject session) {
+		return session == null ? null
+			: (TLObject) session.tValue(TlAiExecutionFactory.getSubjectAgentSessionAttr());
+	}
+
+	/**
+	 * The new conversation the first message is sent into, a {@link TLObject#tTransient() transient}
+	 * {@code tl.ai.execution:AgentSession}; <code>null</code> when this control shows none.
+	 */
+	protected TLObject draft() {
+		return null;
+	}
+
+	/**
+	 * Whether this control is in a state to begin a new conversation, apart from what
+	 * {@link #isWritable(TLObject, TLObject)} says about it.
+	 */
+	protected boolean mayBegin() {
+		return true;
+	}
+
+	/**
+	 * What a conversation begun now is about: the subject of the {@link #draft() draft}, else what the
+	 * chat offers as its {@link ChatViewBinding#subject() subject}; <code>null</code> for nothing.
+	 */
+	private TLObject newSubject() {
+		TLObject ofDraft = subjectOf(draft());
+		return ofDraft == null ? _binding.subject() : ofDraft;
+	}
+
+	/**
+	 * The title of a conversation begun now: the one of the {@link #draft() draft}, else the one taken
+	 * from its first message.
+	 */
+	private String newTitle(String message) {
+		TLObject draft = draft();
+		Object ofDraft = draft == null ? null : draft.tValue(TlAiExecutionFactory.getTitleAgentSessionAttr());
+		String title = blankToNull((String) ofDraft);
+		return title == null ? ChatTitles.provisional(message) : title;
 	}
 
 	/**
@@ -1774,12 +1810,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 *
 	 * <p>
 	 * {@link #STATUS_FORBIDDEN} when the conversation may not be
-	 * {@link #isWritable(TLObject, TLObject) begun} here about the object the chat offers as its
-	 * subject ({@link ChatViewBinding#subject()}).
+	 * {@link #isWritable(TLObject, TLObject) begun} here about its {@link #newSubject() subject}, or
+	 * when this control shows no new conversation ({@link #mayBegin()}).
 	 * </p>
 	 */
 	private String newConversationRefusal() {
-		return isWritable(null, _binding.subject()) ? null : STATUS_FORBIDDEN;
+		return mayBegin() && isWritable(draft(), newSubject()) ? null : STATUS_FORBIDDEN;
 	}
 
 	/**

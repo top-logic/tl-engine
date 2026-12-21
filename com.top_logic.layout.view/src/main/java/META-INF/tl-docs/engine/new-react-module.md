@@ -20,7 +20,7 @@ All files from the [general module checklist](doc:engine/new-module-checklist) p
 ```json
 {
   "name": "tl-my-module",
-  "version": "7.11.0",
+  "version": "0.0.0",
   "private": true,
   "scripts": {
     "build": "vite build"

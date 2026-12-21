@@ -27,6 +27,7 @@ import { sameFields, sameItems, sameMembers, useStable } from './use-stable'
 import { AnswerSources, citedSources } from './sources'
 import { parseDraft, referenceSummary, withoutContextPrefix, type ReferenceToken } from './reference'
 import { TokenInput, type TokenInputHandle } from './token-input'
+import { groupTurns, type RunTurn } from './turns'
 import { bundle, formatTimestamp, providerErrorText, type Language } from './i18n'
 import { effortLabel } from './models'
 import { approvalOutcomeText, approvalReason, parseArguments, ToolArguments, valueText } from './prompts'
@@ -49,7 +50,6 @@ import type {
   ToolCall,
   ToolResult,
   TraceMode,
-  UserMessage,
   WokenSubagent,
 } from './types'
 
@@ -84,47 +84,6 @@ function skillIdFrom(call: ToolCall): string | null {
 }
 
 type Labels = ReturnType<typeof bundle>
-
-interface RunTurn {
-  id: string
-  user?: UserMessage
-  events: ChatMessage[]
-  /**
-   * Position of the turn in the conversation, which is how the server addresses it for editing,
-   * regenerating and rating. Counted over user messages, so it matches the persisted turn order.
-   */
-  index: number
-}
-
-function groupTurns(messages: ChatMessage[]): RunTurn[] {
-  const turns: RunTurn[] = []
-  let index = -1
-  let current: RunTurn = { id: 'run-0', events: [], index: -1 }
-
-  const flush = () => {
-    if (current.user || current.events.length) turns.push(current)
-  }
-
-  for (const message of messages) {
-    if (message.type === 'user') {
-      flush()
-      index += 1
-      current = { id: `run-${message.id}`, user: message, events: [], index }
-      continue
-    }
-    if (message.type === 'notice' && message.kind === 'lead_woken') {
-      // A turn no message of the user started: the line stands where the bubble would.
-      flush()
-      index += 1
-      current = { id: `run-${message.id}`, events: [message], index }
-      continue
-    }
-    if (message.type === 'tool_result') continue
-    current.events.push(message)
-  }
-  flush()
-  return turns
-}
 
 /**
  * The turns of `messages`, each the very object of the previous render while its messages are the

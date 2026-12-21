@@ -6,7 +6,6 @@
 package com.top_logic.layout.react.servlet;
 
 import java.io.IOException;
-import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.URI;
@@ -67,6 +66,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.protocol.RouteRefusal;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue.PendingDownload;
+import com.top_logic.layout.servlet.ContentDelivery;
 import com.top_logic.layout.servlet.ContentDisposition;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.scripting.ReactWindowReplay;
@@ -359,6 +359,8 @@ public class ReactServlet extends TopLogicServlet {
 	 * URL names a window and a control, not a content, and the same URL serves another content once
 	 * the control shows another file; the content may also be confidential to the user.
 	 * </p>
+	 *
+	 * @see ContentDelivery#sendContent(HttpServletResponse, com.top_logic.basic.io.binary.BinaryDataSource)
 	 */
 	static void sendData(HttpServletResponse response, BinaryData data) throws IOException {
 		response.setContentType(data.getContentType());
@@ -372,9 +374,7 @@ public class ReactServlet extends TopLogicServlet {
 		if (size >= 0) {
 			response.setContentLengthLong(size);
 		}
-		try (OutputStream out = response.getOutputStream()) {
-			data.deliverTo(out);
-		}
+		ContentDelivery.sendContent(response, data);
 	}
 
 	/**
@@ -698,8 +698,13 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 		if ("windowBlocked".equals(commandName)) {
-			// Popup was blocked by the browser. Could enqueue a snackbar event.
-			// For now, just acknowledge.
+			// The browser refused to open the window. Whoever opened it learns so, and the window,
+			// which never displayed anything, is torn down like a closed one.
+			String blockedWindowId = arguments != null ? (String) arguments.get("windowId") : null;
+			ReactWindowRegistry registry = ReactWindowRegistry.forSession(request.getSession());
+			try (Interaction interaction = registry.beginInteraction()) {
+				registry.windowBlocked(blockedWindowId);
+			}
 			sendSuccess(response);
 			return;
 		}

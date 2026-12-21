@@ -88,7 +88,7 @@ public class TestChatDockContent extends BasicTestCase {
 		_page = new ChatConversationControl(pageView, (ChatConversationElement.Config) parse(
 			"<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 				+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'"
-				+ " present='" + PANE + "'/>"));
+				+ " present='" + PANE + "' " + ChatCommandDriver.ownInput(pageView) + "/>"));
 
 		// The dock's channels are its own, as those of a view embedded with <view-ref>.
 		DefaultViewContext dockView = new DefaultViewContext(
@@ -99,7 +99,7 @@ public class TestChatDockContent extends BasicTestCase {
 			(ChatDockElement.Config) parse(
 				"<chat-dock xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 					+ " config:interface='" + ChatDockElement.Config.class.getName() + "'>"
-					+ "<chat-conversation present='" + PANE + "'/>"
+					+ "<chat-conversation present='" + PANE + "' " + ChatCommandDriver.ownInput(dockView) + "/>"
 					+ "</chat-dock>"));
 		_dock = (ChatDockControl) dockElement.createControl(dockView);
 	}

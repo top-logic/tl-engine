@@ -36,7 +36,7 @@ public class OpenApiServlet extends NoContextServlet {
 	protected void doService(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
 		if (req.getPathInfo() == null) {
 			// Redirect "/myApp/api" to "/myApp/api/"
-			resp.sendRedirect(req.getRequestURI() + "/");
+			resp.sendRedirect(applicationURL(req, req.getRequestURI() + "/"));
 			return;
 		}
 		if (!OpenApiServer.Module.INSTANCE.isActive()) {

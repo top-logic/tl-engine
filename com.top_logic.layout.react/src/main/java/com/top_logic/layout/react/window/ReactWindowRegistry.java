@@ -31,8 +31,10 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.protocol.PageNavigationEvent;
+import com.top_logic.layout.react.protocol.WindowCloseEvent;
 import com.top_logic.layout.react.protocol.WindowFocusEvent;
 import com.top_logic.layout.react.protocol.WindowOpenEvent;
+import com.top_logic.layout.react.protocol.WindowTitleEvent;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
@@ -771,6 +773,71 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	}
 
 	/**
+	 * Called when the browser refused to open a window, e.g. because of a pop-up blocker.
+	 *
+	 * <p>
+	 * Runs the {@link WindowEntry#getBlockedCallback() blocked callback} of the window in the
+	 * context of its opener, which is where the user is told, then {@link #windowClosed(String)
+	 * closes} the window, which never displayed anything.
+	 * </p>
+	 *
+	 * @param windowId
+	 *        The window the browser refused to open; an unknown window is ignored.
+	 */
+	public void windowBlocked(String windowId) {
+		if (windowId == null) {
+			return;
+		}
+		WindowEntry entry = _windows.get(windowId);
+		if (entry == null) {
+			return;
+		}
+		Runnable blockedCallback = entry.getBlockedCallback();
+		if (blockedCallback != null) {
+			inWindowContext(entry.getOpenerWindowId(), () -> {
+				try {
+					blockedCallback.run();
+				} catch (Exception ex) {
+					Logger.error("Error in window blocked callback for window '" + windowId + "'.",
+						ex, ReactWindowRegistry.class);
+				}
+			});
+		}
+		windowClosed(windowId);
+	}
+
+	/**
+	 * Closes the given window from the server: the browser window goes away and the window is
+	 * {@link #windowClosed(String) torn down}.
+	 *
+	 * <p>
+	 * The browser window is closed by its opener, which holds the handle to it, so the request is
+	 * sent to the opener's update queue. A window whose opener is gone, or was reloaded and lost the
+	 * handle, closes itself if it {@link WindowOptions#isCloseWithOpener() goes with its opener};
+	 * otherwise it stays open showing a page whose window is gone.
+	 * </p>
+	 *
+	 * @param windowId
+	 *        The window to close; an unknown window is ignored.
+	 */
+	public void closeWindow(String windowId) {
+		if (windowId == null) {
+			return;
+		}
+		WindowEntry entry = _windows.get(windowId);
+		if (entry == null) {
+			return;
+		}
+		SSEUpdateQueue openerQueue = getQueue(entry.getOpenerWindowId());
+		if (openerQueue != null) {
+			openerQueue.enqueue(WindowCloseEvent.create()
+				.setTargetWindowId(entry.getOpenerWindowId())
+				.setWindowId(windowId));
+		}
+		windowClosed(windowId);
+	}
+
+	/**
 	 * Runs the close callback of the given window that was just removed, then disposes its tree,
 	 * its queue, its model scope and its subsession.
 	 */
@@ -1316,6 +1383,33 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Shows a new title in the given window, e.g. because its content changed its title.
+	 *
+	 * <p>
+	 * The title is kept in the {@link WindowEntry#getOptions() options} of the window, so that the
+	 * window shows it also after a reload.
+	 * </p>
+	 *
+	 * @param windowId
+	 *        The window to show the title in.
+	 * @param title
+	 *        The new title.
+	 */
+	public void setWindowTitle(String windowId, String title) {
+		WindowEntry entry = _windows.get(windowId);
+		if (entry == null) {
+			return;
+		}
+		entry.getOptions().setTitle(title);
+		SSEUpdateQueue queue = getQueue(windowId);
+		if (queue != null) {
+			queue.enqueue(WindowTitleEvent.create()
+				.setTargetWindowId(windowId)
+				.setTitle(title));
+		}
 	}
 
 	/**

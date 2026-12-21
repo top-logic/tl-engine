@@ -216,7 +216,7 @@ public class InternationalizeHtmlAttributeProcessor extends InternationalizeAttr
 								fileName, contentType, hash, lang));
 							for (int n = 0; n < dataColumns.length; n++) {
 								int index = DATA_COLUMN_OFFSET + n;
-								values.add(dataColumns[n].getSQLType() == DBType.BLOB ? result.getBlob(index)
+								values.add(dataColumns[n].getSQLType() == DBType.BLOB ? sqlDialect.getBlobValue(result, index)
 									: result.getObject(index));
 							}
 

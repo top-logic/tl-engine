@@ -323,6 +323,22 @@ describe('the rail in a narrow area', () => {
     expect(style.width).toBe('280px');
   });
 
+  it.each([
+    { at: 'below', strip: { top: 660, bottom: 700 }, style: { top: '', bottom: '40px' } },
+    { at: 'above', strip: { top: 0, bottom: 40 }, style: { top: '40px', bottom: '' } },
+  ])('leaves a strip lying across the area $at the drawer free', async ({ strip, style }) => {
+    await mountRail({ side: 'right', drawerBelow: 80 }, 390);
+    const area = rail().offsetParent as HTMLElement ?? rail().parentElement!;
+    Object.defineProperty(area, 'clientHeight', { configurable: true, get: () => 700 });
+    rail().querySelector<HTMLElement>(':scope > .tl-side-rail__strip')!.getBoundingClientRect =
+      () => ({ left: 0, right: 390, ...strip }) as DOMRect;
+    act(() => observers.filter((observer) => observer.targets.includes(rail())).forEach((observer) => observer.fire()));
+    expect(drawer()!.style.insetInlineEnd).toBe('0px');
+    expect(drawer()!.style.width).toBe('390px');
+    expect(drawer()!.style.top).toBe(style.top);
+    expect(drawer()!.style.bottom).toBe(style.bottom);
+  });
+
   it('opens the drawer of a rail without strip at the edge, over the whole area', async () => {
     await mountRail({ strip: false, drawerBelow: 80 }, 500);
     // The rail spans the area, as where the panes of a split panel stand below each other.

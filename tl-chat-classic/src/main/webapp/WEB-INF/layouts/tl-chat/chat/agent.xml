@@ -4,4 +4,12 @@
 	name="AgentContent"
 	resPrefix="chat.layout.agent"
 	view="tl-chat-classic/chat.view.xml"
-/>
+>
+	<view-bindings>
+		<!-- Opens the chat a command of the classic UI starts with chatStart("classic", ...). -->
+		<follow-chat
+			channel="chatSession"
+			chat-id="classic"
+		/>
+	</view-bindings>
+</component>

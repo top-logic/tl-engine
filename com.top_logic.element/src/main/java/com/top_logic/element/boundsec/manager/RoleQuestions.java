@@ -91,6 +91,23 @@ public final class RoleQuestions {
 		}
 	}
 
+	/**
+	 * Whether the values computed so far for the question currently being answered in this thread rely
+	 * on an assumption about a question that is still being answered.
+	 *
+	 * <p>
+	 * Such a value may be incomplete and must not be kept in a cache.
+	 * </p>
+	 */
+	public static boolean isProvisional() {
+		RoleQuestions active = ACTIVE.get();
+		if (active == null || active._stack.isEmpty()) {
+			return false;
+		}
+		Frame current = active._stack.peek();
+		return current._used || !current._assumptions.isEmpty();
+	}
+
 	private <T> T answer(Object key, T nothing, Supplier<T> computation) {
 		@SuppressWarnings("unchecked")
 		T known = (T) _answers.get(key);

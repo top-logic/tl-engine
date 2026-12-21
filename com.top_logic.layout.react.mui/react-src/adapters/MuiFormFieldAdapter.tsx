@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, TLChild, ThemeIcon, FieldLabelContext, fieldLabel, focusFieldInput, rootClassName,
   useFormLayout, usePart, TOOLTIP_ATTR, FieldExplanation, explanationTooltip, useFocusAfterRemove,
-  firstFocusable, CompactFieldMessages,
+  firstFocusable, CompactFieldMessages, useDiscardInput,
 } from 'tl-react-bridge';
 import type { TLCellProps, FormFieldStateJson } from 'tl-react-bridge';
 import FormControl from '@mui/material/FormControl';
@@ -63,6 +63,116 @@ const COMPACT_INPUT_SX = {
   [`${COMPACT_INPUT} .MuiSwitch-switchBase`]: { height: '100%', ...NO_BLOCK_PADDING },
 } as const;
 
+/** A compact field in a table cell. */
+const CELL_FIELD = '.tl-table__cell &.tl-form-field--compact';
+
+/**
+ * A compact field in a table cell at rest: neither the pointer nor the focus is in the cell, and no
+ * list or calendar opened from it is shown. It is the state in which the design system hides the
+ * tools of its own inputs (table.css).
+ */
+const CELL_FIELD_AT_REST = '.tl-table__cell:not(:hover, :focus-within, :has('
+  + '.MuiInputBase-root [aria-expanded="true"], .MuiPickersInputBase-root [aria-expanded="true"])) &.tl-form-field--compact';
+
+/** The single line box in the field, a descendant of the field's root. */
+const LINE_BOX = ':is(.MuiInputBase-root, .MuiPickersInputBase-root):not(.MuiInputBase-multiline)';
+
+/** The place of the buttons at the end of a box. */
+const BOX_END = ':is(.MuiInputAdornment-positionEnd, .MuiAutocomplete-endAdornment)';
+
+/** The distance of a value from the border of its box, so that it stands as the values read beside it do. */
+const CELL_VALUE_INSET = 'calc(var(--tl-space-control-x) - var(--tl-space-2xs))';
+
+/** How far the box reaches into the padding of the cell, the one the design system leaves beside a field. */
+const CELL_BOX_OVERHANG = 'calc(var(--tl-space-2xs) - var(--tl-space-control-x))';
+
+/** The width of a button in the box: its icon and a little room around it. */
+const CELL_TOOL_WIDTH = 'var(--tl-size-icon-md)';
+
+/** How far the marker of a message reaches over the end of the box: half its width. */
+const CELL_MARKER_OVERLAP = 'calc(var(--tl-size-icon-sm) / 2)';
+
+/** The size of the icon MUI draws a box or a radio button with. */
+const CHOICE_ICON_SIZE = '1.5rem';
+
+/**
+ * The margin of a box or a radio button in a table cell that places its frame where a value starts:
+ * the touch area, as wide as the input is high ({@link CELL_INPUT_HEIGHT}), surrounds the icon
+ * evenly, and the frame stands inside the icon by the given part of its size.
+ */
+function choiceMargin(frameInset: number): string {
+  return `calc((${CHOICE_ICON_SIZE} - ${CELL_INPUT_HEIGHT}) / 2 - ${CHOICE_ICON_SIZE} / ${frameInset})`;
+}
+
+/** Takes the width from a tool, which Tab still reaches. */
+const NO_WIDTH = { width: 0, minWidth: 0, margin: 0, paddingInline: 0, borderWidth: 0, overflow: 'hidden' } as const;
+
+/**
+ * The inputs of a compact field in a table cell: the value has the width of the cell. A button that
+ * is only a tool of the input - clear, open the list, the calendar or the editor - takes room from
+ * it only while the pointer or the focus is in the cell; the value keeps its start.
+ *
+ * <p>The box stands in the cell as a field of the design system does, and its text has the size of
+ * the text in the table. A date leaves room for a single button, no wider than its icon: the clear
+ * button of the picker is left out, since the Delete key empties the sections of the field (all of
+ * them after Ctrl+A).</p>
+ */
+const CELL_INPUT_SX = {
+  [`${CELL_FIELD}:has(${LINE_BOX})`]: { marginInlineStart: CELL_BOX_OVERHANG, width: 'auto', flex: '1 1 auto', minWidth: 0 },
+  // The marker of a message needs the room beside the box.
+  [`${CELL_FIELD}:has(${LINE_BOX}):not(:has(> .tl-form-field__marker))`]: { marginInlineEnd: CELL_BOX_OVERHANG },
+  [`${CELL_FIELD} ${LINE_BOX}`]: {
+    fontSize: 'var(--tl-font-size-body)', paddingInline: CELL_VALUE_INSET,
+  },
+  // The buttons stand at the border of the box, off the frame of a focused one.
+  [`${CELL_FIELD} ${LINE_BOX}:has(.MuiInputAdornment-positionEnd .MuiIconButton-root)`]: {
+    paddingInlineEnd: 'var(--tl-border-width-md)',
+  },
+  [`${CELL_FIELD} ${LINE_BOX} :is(.MuiInputBase-input, .MuiPickersInputBase-sectionsContainer)`]: {
+    paddingInline: 0, textAlign: 'inherit',
+  },
+  [`${CELL_FIELD} ${BOX_END}`]: { marginInline: 0, right: 0 },
+  // A unit behind a number is part of the value and keeps its distance.
+  [`${CELL_FIELD} .MuiInputBase-root .MuiInputAdornment-positionEnd`]: { marginInlineStart: 'var(--tl-space-2xs)' },
+  [`${CELL_FIELD} ${BOX_END} .MuiIconButton-root`]: { width: CELL_TOOL_WIDTH, margin: 0, paddingInline: 0 },
+  [`${CELL_FIELD} ${BOX_END} .MuiSvgIcon-root`]: { fontSize: 'var(--tl-size-icon-sm)' },
+  [`${CELL_FIELD} :is(.MuiAutocomplete-inputRoot:has(.MuiAutocomplete-popupIndicator), .MuiInputBase-root:has(.MuiSelect-icon))`]: {
+    paddingInlineEnd: CELL_TOOL_WIDTH,
+  },
+  [`${CELL_FIELD} .MuiSelect-icon`]: { right: 0 },
+  [`${CELL_FIELD} .MuiAutocomplete-inputRoot:has(.MuiAutocomplete-clearIndicator)`]: {
+    paddingInlineEnd: `calc(2 * ${CELL_TOOL_WIDTH})`,
+  },
+  [`${CELL_FIELD} .MuiPickersInputBase-root .MuiIconButton-root`]: { width: 'var(--tl-size-icon-sm)' },
+  [`${CELL_FIELD} .MuiPickersInputBase-root .clearButton`]: { display: 'none' },
+  // The half of the marker reaching over the box covers no button opening or emptying a choice.
+  [`${CELL_FIELD}:has(> .tl-form-field__marker) .MuiAutocomplete-endAdornment`]: { right: CELL_MARKER_OVERLAP },
+  [`${CELL_FIELD}:has(> .tl-form-field__marker) .MuiAutocomplete-inputRoot:has(.MuiAutocomplete-popupIndicator)`]: {
+    paddingInlineEnd: `calc(${CELL_TOOL_WIDTH} + ${CELL_MARKER_OVERLAP})`,
+  },
+  [`${CELL_FIELD}:has(> .tl-form-field__marker) .MuiAutocomplete-inputRoot:has(.MuiAutocomplete-clearIndicator)`]: {
+    paddingInlineEnd: `calc(2 * ${CELL_TOOL_WIDTH} + ${CELL_MARKER_OVERLAP})`,
+  },
+
+  // The box and the radio button stand where the read-only one does, with and without a label. A
+  // switch keeps the width and the edge it has when read.
+  [`${CELL_FIELD} .MuiCheckbox-root`]: { marginInlineStart: choiceMargin(8) },
+  [`${CELL_FIELD} .MuiRadio-root`]: { marginInlineStart: choiceMargin(12) },
+  [`${CELL_FIELD} .MuiFormControlLabel-root`]: { marginInlineStart: 0 },
+
+  // Named like the rules giving the tools their room, which it takes precedence over.
+  [`${CELL_FIELD_AT_REST} ${LINE_BOX}:is(.MuiInputBase-root, .MuiPickersInputBase-root)`]: { paddingInlineEnd: CELL_VALUE_INSET },
+  [`${CELL_FIELD_AT_REST} :is(${BOX_END} .MuiIconButton-root, .MuiSelect-icon, .tl-compact-field__opener)`]: NO_WIDTH,
+  // The empty input behind several chosen values is where the next one is typed.
+  [`${CELL_FIELD_AT_REST} .tl-select__values ~ .MuiInputBase-input`]: { width: 0, minWidth: 0, flexGrow: 0 },
+  // Without hovering the focus brings the tools: the tap on a value does not hit a button appearing under it.
+  '@media (hover: none)': {
+    [`.tl-table__cell:not(:focus-within) &.tl-form-field--compact :is(${BOX_END} .MuiIconButton-root, .tl-compact-field__opener)`]: {
+      pointerEvents: 'none',
+    },
+  },
+} as const;
+
 /**
  * The root of a compact field, the frame of the marker standing for its messages. The marker is
  * drawn by the part `Button` and sits on the top end corner, half of it beyond the end of the field,
@@ -71,6 +181,7 @@ const COMPACT_INPUT_SX = {
 const COMPACT_ROOT_SX: SxProps<Theme> = {
   ...ROOT_SX,
   ...COMPACT_INPUT_SX,
+  ...CELL_INPUT_SX,
   position: 'relative',
   '& > .tl-form-field__marker': {
     position: 'absolute',
@@ -137,6 +248,8 @@ const WARNING_SX = { ...MESSAGE_SX, color: 'warning.main' } as const;
  *     a table cell. Its label is hidden, it shows neither marks nor help, and a marker stands for
  *     the error or the warnings ({@link CompactFieldMessages}), as TLFormField draws it. Its input
  *     has the height of a field in a table cell, whatever its kind;</li>
+ * <li>discardInput → Escape in the field discards the rejected input, as in TLFormField
+ *     ({@link useDiscardInput});</li>
  * <li>the configured CSS class → className of the root.</li>
  * </ul>
  *
@@ -199,6 +312,7 @@ const MuiFormFieldAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const focusTarget = () => (inputId === null ? null : document.getElementById(inputId))
     ?? (rootRef.current === null ? null : firstFocusable(rootRef.current));
+  useDiscardInput({ active: !readOnly && state.discardInput === true, fieldControlId, rootRef, focusTarget });
   const noteReset = useFocusAfterRemove(resetLabel === null, () => null, focusTarget);
   const reset = useCallback((event: React.MouseEvent) => {
     noteReset(0, event.currentTarget);

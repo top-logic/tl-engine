@@ -55,11 +55,11 @@ public abstract class AbstractConfiguredFunctionTest extends AbstractSearchExpre
 
 	/**
 	 * Asserts that the given XML contains the given script, as attribute value or as element
-	 * content, in the escaping of the {@link ConfigurationWriter}.
+	 * content, in the escaping of the {@link ConfigurationWriter} or literally in a CDATA section.
 	 */
 	protected static void assertContainsScript(String xml, String script) {
 		String text = xml.replace("&gt;", ">").replace("&lt;", "<").replace("&quot;", "\"").replace("&amp;", "&");
-		assertTrue(xml, text.contains(script));
+		assertTrue(xml, text.contains(script) || xml.contains(script));
 	}
 
 	/**

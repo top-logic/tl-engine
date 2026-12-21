@@ -21,6 +21,7 @@ import com.top_logic.basic.col.TupleFactory.Tuple;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.boundsec.manager.ElementAccessHelper;
 import com.top_logic.element.boundsec.manager.ElementAccessManager;
+import com.top_logic.element.boundsec.manager.RoleQuestions;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
@@ -245,7 +246,7 @@ public abstract class RoleRule implements RoleProvider {
             theResult = theFinalResult;
         }
 
-		if (useCache) {
+		if (useCache && !RoleQuestions.isProvisional()) {
 			theAM.putResult(resultCacheKey, ElementAccessHelper.shrink(theResult));
         }
         return theResult;

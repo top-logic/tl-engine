@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
+import com.top_logic.basic.ArrayUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.DBHelper;
@@ -81,8 +82,8 @@ public abstract class DBBinaryData extends BinaryDataProxy {
 	 * @param blobIndex
 	 *        The index of the BLOB column which holds the data. As in SQL standard, 1 based.
 	 * 
-	 * @return A {@link BinaryData} object containing the data from the {@link ResultSet}. May be
-	 *         <code>null</code>.
+	 * @return A {@link BinaryData} object containing the data from the {@link ResultSet}.
+	 *         <code>null</code>, if the row has no value, i.e. neither size nor data.
 	 * @throws SQLException
 	 *         When accessing the {@link ResultSet} fails.
 	 */
@@ -90,6 +91,7 @@ public abstract class DBBinaryData extends BinaryDataProxy {
 			int sizeIndex, int blobIndex) throws SQLException {
 		name = noEmptyName(name);
 		long size = res.getLong(sizeIndex);
+		boolean hasSize = !res.wasNull();
 		String contentType = res.getString(contentTypeIndex);
 
 		try {
@@ -97,6 +99,10 @@ public abstract class DBBinaryData extends BinaryDataProxy {
 			// closed when a different getter is called in the ResultSet.
 			try (InputStream data = sqlDialect.getBinaryStream(res, blobIndex)) {
 				if (data == null) {
+					if (hasSize && size == 0) {
+						// Empty content, e.g. Oracle stores an empty BLOB as NULL.
+						return BinaryDataFactory.createBinaryData(ArrayUtil.EMPTY_BYTE_ARRAY, contentType, name);
+					}
 					return null;
 				}
 				return BinaryDataFactory.createBinaryData(data, size, contentType, name);

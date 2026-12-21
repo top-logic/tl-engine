@@ -21,11 +21,24 @@
 						ends them when the application stops.
 					-->
 					<module key="com.top_logic.ai.chat.layout.ChatThreads$Module" value="true"/>
+					<!--
+						Gives a chat a fitting title after its first answer.
+					-->
+					<module key="com.top_logic.ai.chat.layout.ChatTitleService$Module" value="true"/>
 				</modules>
 			</instance>
 		</config>
 		<config service-class="com.top_logic.ai.chat.view.ChatWindowService">
 			<instance class="com.top_logic.ai.chat.view.ChatWindowService"/>
+		</config>
+		<!--
+			The agent comes from the variable tl_ai_chat_title_agent; set to an empty value, chats keep
+			the beginning of their first message as title.
+		-->
+		<config service-class="com.top_logic.ai.chat.layout.ChatTitleService">
+			<instance class="com.top_logic.ai.chat.layout.ChatTitleService"
+				agent="%AI_CHAT_TITLE_AGENT%"
+			/>
 		</config>
 		<!--
 			An application adds its resolver to the list, see ConversationBackendResolver.

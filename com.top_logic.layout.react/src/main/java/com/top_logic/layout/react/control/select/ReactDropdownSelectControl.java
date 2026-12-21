@@ -915,14 +915,14 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 		if (!acceptsClientValue()) {
 			return;
 		}
-		// Choosing an option or emptying the field replaces a text that was refused.
-		_selectModel.discardRejectedInput();
 		List<Object> newSelection = resolveOptions(arguments.getValue());
 		if (!_customOrder) {
 			newSelection = inHeldOrder(newSelection);
 		}
 		_updatingFromClient = true;
 		try {
+			// Choosing an option or emptying the field replaces a text that was refused.
+			_selectModel.discardRejectedInput();
 			_selectModel.setValue(newSelection);
 		} finally {
 			_updatingFromClient = false;
@@ -1005,9 +1005,9 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 				return;
 			}
 		}
-		_selectModel.discardRejectedInput();
 		if (entered) {
 			if (value == null) {
+				_selectModel.discardRejectedInput();
 				return;
 			}
 			_enteredValues.add(value);
@@ -1016,15 +1016,15 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 		List<Object> newSelection;
 		if (_selectModel.isMultiple()) {
 			newSelection = new ArrayList<>(selection());
-			if (newSelection.contains(value)) {
-				return;
+			if (!newSelection.contains(value)) {
+				newSelection.add(value);
 			}
-			newSelection.add(value);
 		} else {
 			newSelection = Collections.singletonList(value);
 		}
 		_updatingFromClient = true;
 		try {
+			_selectModel.discardRejectedInput();
 			_selectModel.setValue(newSelection);
 		} finally {
 			_updatingFromClient = false;

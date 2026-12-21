@@ -13,6 +13,7 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.base.security.util.Password;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -31,6 +32,7 @@ import com.top_logic.layout.view.form.I18NStringControlProvider;
 import com.top_logic.layout.view.form.IconSelectControlProvider;
 import com.top_logic.layout.view.form.NumberInputControlProvider;
 import com.top_logic.layout.view.form.PasswordInputControlProvider;
+import com.top_logic.layout.view.form.PasswordValueControlProvider;
 import com.top_logic.layout.view.form.SelectControlProvider;
 import com.top_logic.layout.view.form.TextInputControlProvider;
 
@@ -106,6 +108,17 @@ public class TestFieldControlProviderPreview extends TestCase {
 		assertFalse("The length of the password must not be revealed.",
 			preview.length() == secret.length());
 		assertFalse(preview.isEmpty());
+	}
+
+	/**
+	 * The preview of an encrypted password reveals neither its plain text nor its encrypted form.
+	 */
+	public void testPasswordValuePreviewIsMasked() {
+		PasswordValueControlProvider provider = new PasswordValueControlProvider();
+		FieldSpec field = FieldSpec.of(Password.class, "Password");
+
+		assertEquals("", provider.previewText(field, null));
+		assertEquals(PasswordInputControlProvider.MASK, provider.previewText(field, new Password("crypted-4711")));
 	}
 
 	/**

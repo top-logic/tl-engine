@@ -36,8 +36,9 @@ public interface TypingFieldState extends com.top_logic.layout.react.state.Field
 	com.top_logic.layout.react.state.TypingFieldState setDebounceMs(long value);
 
 	/**
-	 * Whether a typed value is held back until the field loses focus, instead of being sent while
-	 * the user is still typing. Takes precedence over {@link #getDebounceMs()}.
+	 * Whether a typed value is held back until the field loses focus or Enter is pressed in a
+	 * single-line input, instead of being sent while the user is still typing. Takes precedence over
+	 * {@link #getDebounceMs()}.
 	 */
 	boolean isSendValueOnBlur();
 

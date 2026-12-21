@@ -48,7 +48,7 @@ public class Pac4jLoginMethod implements LoginMethod {
 	 * Name of the request parameter selecting the client that the pac4j {@link SecurityFilter} sends
 	 * a request to, among the clients the application registers.
 	 */
-	private static final String CLIENT_PARAM = Pac4jConstants.DEFAULT_FORCE_CLIENT_PARAMETER;
+	public static final String CLIENT_PARAM = Pac4jConstants.DEFAULT_FORCE_CLIENT_PARAMETER;
 
 	private final String _clientName;
 

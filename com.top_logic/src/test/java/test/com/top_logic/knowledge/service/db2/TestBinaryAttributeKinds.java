@@ -548,7 +548,7 @@ public class TestBinaryAttributeKinds extends AbstractDBKnowledgeBaseClusterTest
 					assertTrue(result.next());
 					String key = result.getString(1);
 					String hash = result.getString(2);
-					boolean hasData = result.getBlob(3) != null;
+					boolean hasData = sql.getBlobValue(result, 3) != null;
 					return new Object[] { key, hash, Boolean.valueOf(hasData) };
 				}
 			}

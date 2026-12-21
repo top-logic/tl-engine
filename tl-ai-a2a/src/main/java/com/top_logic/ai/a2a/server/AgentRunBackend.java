@@ -49,6 +49,7 @@ import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.environment.RunFactsBinding;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
 import com.top_logic.ai.core.execution.AgentEnvironment;
@@ -155,6 +156,9 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 		/** The record of the context, <code>null</code> before its session exists. */
 		ServedContext _served;
 
+		/** How many turns of the conversation were recorded before this application started. */
+		int _restoredTurns;
+
 		boolean _restoreChecked;
 
 		Context(String contextId) {
@@ -207,11 +211,12 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 		task.setCancelHandler(() -> {
 			token.cancel();
 			AgentExecution execution = run[0] == null ? null : run[0].executionHandle().get();
-			if (execution != null) {
+			// While the application shuts down, the store may have stopped before the run ends.
+			if (execution != null && AgentExecutionStore.Module.INSTANCE.isActive()) {
 				try {
 					AgentExecutionStore.getInstance().requestCancel(execution);
 				} catch (RuntimeException ex) {
-					Logger.info("Could not mark the A2A run as cancelled: " + ex.getMessage(), AgentRunBackend.class);
+					Logger.error("Could not mark the A2A run as cancelled.", ex, AgentRunBackend.class);
 				}
 			}
 		});
@@ -281,10 +286,12 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 
 			AgentRunner.RecordedRun result;
 			try (AgentEnvironment env = AgentEnvironment.open(context._logListener, context._taskStore,
-					A2AInteractionListener.storeFor(task, () -> persist(task, context)), context._loadedSkills, token)) {
-				result = AgentRunner.run(agent.getAgent(), context._conversation, null, toolContext,
+					A2AInteractionListener.storeFor(task, () -> persist(task, context)), context._loadedSkills, token);
+					RunFactsBinding.Binding turn = RunFactsBinding.bind(List.of(),
+						context._restoredTurns + context._log.turns().size())) {
+				result = AgentRunner.runTurn(agent.getAgent(), context._conversation, null, toolContext,
 					new CompositeAgentEventListener(context._logListener, event -> report(task, event)),
-					context._toolRegistry, context._log, session, null, overrides);
+					context._toolRegistry, context._log, session, overrides);
 			} finally {
 				toolContext.transaction().close();
 				HistoryUtils.updateSessionRevision();
@@ -577,8 +584,9 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 					continue;
 				}
 				try {
-					ConversationLogReplay.rebuildMemory(
-						ConversationLogSerializer.fromDtos(store.readTurns(execution)), context._conversation);
+					ConversationLog turns = ConversationLogSerializer.fromDtos(store.readTurns(execution));
+					ConversationLogReplay.appendHistory(turns, context._conversation);
+					context._restoredTurns += turns.turns().size();
 				} catch (RuntimeException ex) {
 					Logger.warn("Skipped the unreadable turns of a run of A2A context " + context._contextId + ": "
 						+ ex.getMessage(), ex, AgentRunBackend.class);

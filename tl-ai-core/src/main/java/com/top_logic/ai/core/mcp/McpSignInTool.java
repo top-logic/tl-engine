@@ -8,7 +8,6 @@ package com.top_logic.ai.core.mcp;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
@@ -156,8 +155,9 @@ public final class McpSignInTool implements Tool {
 				+ ", but the service offers no tools to the user. Answer without this service.");
 		}
 		_addTools.accept(tools);
-		return ToolResult.of("The user is signed in at " + label + ". These tools are available now: "
-			+ tools.stream().map(Tool::name).collect(Collectors.joining(", ")) + ".");
+		List<String> names = tools.stream().map(Tool::name).toList();
+		return ToolResult.referencing("The user is signed in at " + label + ". These tools are available now: "
+			+ String.join(", ", names) + ".", names);
 	}
 
 }

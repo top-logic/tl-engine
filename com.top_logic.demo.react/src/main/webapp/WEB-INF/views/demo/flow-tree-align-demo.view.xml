@@ -16,6 +16,10 @@
 			row-span="3"
 			width="half"
 		>
+			<label>
+				<en>Column alignment start</en>
+				<de>Spaltenausrichtung start</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>Column alignment start</en>
@@ -69,6 +73,10 @@ reactFlowChart(
 			row-span="3"
 			width="half"
 		>
+			<label>
+				<en>Column alignment anchor</en>
+				<de>Spaltenausrichtung anchor</de>
+			</label>
 			<panel fill="true">
 				<title>
 					<en>Column alignment anchor</en>

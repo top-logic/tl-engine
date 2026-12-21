@@ -5,13 +5,13 @@
  */
 package com.top_logic.layout.view.admin.monitor;
 
-import java.text.ParseException;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.Map;
 import java.util.function.Function;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.react.control.form.ReactDatePickerControl;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
@@ -22,6 +22,7 @@ import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
 import com.top_logic.table.TableView;
+import com.top_logic.table.filter.BoundCodec;
 import com.top_logic.table.filter.ComparableColumnFilter;
 import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.impl.DefaultColumn;
@@ -47,11 +48,13 @@ public class MonitorTables {
 	 */
 	public static <R> Column<R, Date> dateColumn(String id, ResKey label, Function<? super R, Date> value,
 			int width) {
+		ReactDatePickerControl.Kind kind = ReactDatePickerControl.Kind.DATE_TIME;
 		return DefaultColumn.<R, Date> builder(id, value)
 			.label(label)
 			.renderer(time -> CellContent.text(time == null ? "" : HTMLFormatter.getInstance().formatDateTime(time)))
 			.sort(() -> Comparator.nullsFirst(Comparator.naturalOrder()))
-			.filter(new ComparableColumnFilter<>(Comparator.<Date> naturalOrder(), MonitorTables::parseDateTime))
+			.filter(new ComparableColumnFilter<>(Comparator.<Date> naturalOrder(),
+				BoundCodec.dates(kind.inputFormats(), kind.parsePatterns())))
 			.width(width)
 			.build();
 	}
@@ -112,18 +115,6 @@ public class MonitorTables {
 			return;
 		}
 		new TableExportCommand(export).contribute(context, control, () -> view, Map::of, () -> InputValues.NONE);
-	}
-
-	/**
-	 * Parses a point in time typed as date and time of the current user, <code>null</code> if
-	 * the text is none.
-	 */
-	private static Date parseDateTime(String text) {
-		try {
-			return HTMLFormatter.getInstance().getDateTimeFormat().parse(text.trim());
-		} catch (ParseException ex) {
-			return null;
-		}
 	}
 
 }

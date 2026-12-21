@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- A view with a conversation whose open chat another element of the view could choose. -->
+<view>
+	<channels>
+		<channel name="chatSession"/>
+	</channels>
+	<chat chat-id="follow">
+		<chat-conversation input="chatSession"/>
+	</chat>
+</view>

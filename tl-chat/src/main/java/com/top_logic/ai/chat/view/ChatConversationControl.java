@@ -46,7 +46,6 @@ import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
-import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
@@ -71,6 +70,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
+import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.security.ReadFilter;
@@ -80,12 +80,11 @@ import com.top_logic.util.TLContext;
  * React control for {@code <chat-conversation/>}.
  *
  * <p>
- * Binds the window once through {@link ChatViewBinding}. The {@code input} channel - a configured
- * one, or an internal one - selects the open session, mapped by {@link ChatSessionIds}; a chat the
- * window switches to on the server is written onto it, see {@link SessionSelection#adopt(String)}.
- * An optional {@code busy} channel is written
- * from the browser while the agent works. Prompt improvement is a composer concern: this control
- * names the agent on the shared tracker.
+ * Binds the window once through {@link ChatViewBinding}. The {@code input} channel selects the open
+ * session, mapped by {@link ChatSessionIds}, and nothing else does: the chat that is active in the
+ * window's {@link TaskProgressTracker} is what its runs and commands refer to, not what this control
+ * shows. An optional {@code busy} channel is written from the browser while the agent works. Prompt
+ * improvement is a composer concern: this control names the agent on the shared tracker.
  * </p>
  *
  * <p>
@@ -153,26 +152,8 @@ public class ChatConversationControl extends ChatControl {
 	/** Argument of {@link #CMD_PUBLISH_SESSION}: the id of the conversation, empty for a fresh one. */
 	public static final String ARG_PUBLISHED_ID = "id";
 
-	/**
-	 * Name of the channel that holds the open conversation of an element that wires no
-	 * {@code input}.
-	 */
-	static final String INTERNAL_INPUT = "input";
-
-	/**
-	 * The {@code input} channel - the configured one, or an internal one - and what the browser is
-	 * told of it.
-	 */
+	/** The {@link Config#getInput() input} channel, and what the browser is told of it. */
 	private final SessionSelection _selection;
-
-	/** The listening to the window's active chat while this control is displayed. */
-	private Registration _activeSessionWatch = Registration.NONE;
-
-	/**
-	 * The window's active chat when this control was last hidden, <code>null</code> before it was
-	 * displayed: what is no news when it is displayed again.
-	 */
-	private String _activeWhenHidden;
 
 	private final ViewChannel _busyChannel;
 
@@ -413,23 +394,16 @@ public class ChatConversationControl extends ChatControl {
 		putState("attachments", Boolean.valueOf(controls.getAttachments()));
 		putState("tracePicker", Boolean.valueOf(controls.getTracePicker()));
 
-		// The open conversation is what the channel holds. Without a configured one, the element keeps
-		// a channel of its own, which the server keeps over a reload of the page as well.
-		ChannelRef inputRef = config.getInput();
-		ViewChannel input =
-			inputRef == null ? new DefaultViewChannel(INTERNAL_INPUT) : context.resolveChannel(inputRef);
+		// The open conversation is what the channel holds.
+		ViewChannel input = context.resolveChannel(config.getInput());
 		_writable = functions.writable();
 		_readOnly = TracedComputationObserver.bind(this, context, () -> isReadOnly(null), this::writeReadOnly);
 		_selection = new SessionSelection(input, this::putState, ChatConversationControl::currentPerson,
-			this::observeReadOnly);
+			() -> ChatHistoryService.newDraft(currentPerson(), null), this::sessionSelected);
 		ViewChannel.ChannelListener listener = _selection.listener();
 		input.addListener(listener);
 		addCleanupAction(() -> input.removeListener(listener));
 		_selection.apply();
-		// A chat the window switches to on the server - one a command of the page started - is opened
-		// here, while this control is displayed, and when it is displayed again.
-		addDetachListener(this::stopWatchingActiveSession);
-		addCleanupAction(this::stopWatchingActiveSession);
 
 		// The chats of the account, which the conversation's header and the App rail read their titles
 		// from: written with every render, and again whenever they change (#596).
@@ -457,15 +431,13 @@ public class ChatConversationControl extends ChatControl {
 			offerToAgent(() -> binding().offerSubject(subject), () -> binding().withdrawSubject(subject));
 			// Whether a new conversation may be begun is decided about the subject as well.
 			ViewChannel.ChannelListener featuresListener = (sender, oldValue, newValue) -> {
-				writeSubjectFeatures(newValue);
+				writeSubjectFeatures();
 				observeReadOnly(_selection.selected());
 			};
 			subject.addListener(featuresListener);
 			addCleanupAction(() -> subject.removeListener(featuresListener));
-			writeSubjectFeatures(subject.get());
-		} else {
-			writeSubjectFeatures(null);
 		}
+		writeSubjectFeatures();
 
 		ChannelRef busyRef = config.getBusy();
 		_busyChannel = busyRef == null ? null : context.resolveChannel(busyRef);
@@ -609,15 +581,11 @@ public class ChatConversationControl extends ChatControl {
 	}
 
 	/**
-	 * Writes {@link #STATE_SUBJECT_FEATURES} for the given value of the subject channel.
-	 *
-	 * @param subjectValue
-	 *        The channel's value; no single object (see {@link ChatViewBinding#singleObject(Object)})
-	 *        is no subject.
+	 * Writes {@link #STATE_SUBJECT_FEATURES} for the {@link #currentSubject() subject} of a new
+	 * conversation.
 	 */
-	private void writeSubjectFeatures(Object subjectValue) {
-		TLObject subject = ChatViewBinding.singleObject(subjectValue);
-		putState(STATE_SUBJECT_FEATURES, ChatTranscripts.featuresDto(subjectFeatures(subject)));
+	private void writeSubjectFeatures() {
+		putState(STATE_SUBJECT_FEATURES, ChatTranscripts.featuresDto(subjectFeatures(currentSubject())));
 	}
 
 	private BackendFeatures subjectFeatures(TLObject subject) {
@@ -667,11 +635,19 @@ public class ChatConversationControl extends ChatControl {
 	}
 
 	/**
+	 * Follows the session the conversation shows from now on.
+	 */
+	private void sessionSelected(TLObject session) {
+		observeReadOnly(session);
+		writeSubjectFeatures();
+	}
+
+	/**
 	 * Decides {@link #STATE_READ_ONLY} for the given session, the one the conversation shows, and
 	 * follows the values the decision reads from now on.
 	 *
 	 * @param session
-	 *        The session shown, <code>null</code> for a new conversation.
+	 *        The session shown, see {@link SessionSelection#selected()}.
 	 */
 	private void observeReadOnly(TLObject session) {
 		_readOnly.setComputation(() -> isReadOnly(session));
@@ -681,22 +657,48 @@ public class ChatConversationControl extends ChatControl {
 	 * Whether the acting account may not change the given session in this conversation.
 	 *
 	 * @param session
-	 *        The session shown, <code>null</code> for a new conversation, which is read-only when it
-	 *        may not be {@link #isWritable(TLObject, TLObject) begun} about the object in the
-	 *        {@link #_subjectChannel subject channel}.
+	 *        The session shown. A new conversation is read-only when it may not be
+	 *        {@link #isWritable(TLObject, TLObject) begun} about its {@link #currentSubject()
+	 *        subject}; <code>null</code> for none, which leaves nothing to write.
 	 */
 	private Boolean isReadOnly(TLObject session) {
 		if (session == null) {
-			return Boolean.valueOf(!isWritable(null, currentSubject()));
+			return Boolean.TRUE;
+		}
+		if (session.tTransient()) {
+			return Boolean.valueOf(!isWritable(session, currentSubject()));
 		}
 		return Boolean.valueOf(!mayWrite(currentPerson(), session));
 	}
 
 	/**
-	 * The object in the {@link #_subjectChannel subject channel}, <code>null</code> for none.
+	 * What a new conversation begun now is about: the subject of the {@link #draft() draft}, else the
+	 * object in the {@link #_subjectChannel subject channel}; <code>null</code> for none.
 	 */
 	private TLObject currentSubject() {
+		TLObject ofDraft = subjectOf(draft());
+		if (ofDraft != null) {
+			return ofDraft;
+		}
 		return _subjectChannel == null ? null : ChatViewBinding.singleObject(_subjectChannel.get());
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The new conversation the {@code input} channel holds.
+	 * </p>
+	 */
+	@Override
+	protected TLObject draft() {
+		TLObject session = _selection == null ? null : _selection.selected();
+		return session != null && session.tTransient() ? session : null;
+	}
+
+	@Override
+	protected boolean mayBegin() {
+		return draft() != null;
 	}
 
 	/**
@@ -734,7 +736,6 @@ public class ChatConversationControl extends ChatControl {
 	protected void onAttach() {
 		super.onAttach();
 		_selection.apply();
-		watchActiveSession();
 		reapply(_agentChannel, this::applyAgentFromChannel);
 		reapply(_modelChannel, this::applyModelFromChannel);
 		reapply(_effortChannel, this::applyEffortFromChannel);
@@ -748,27 +749,6 @@ public class ChatConversationControl extends ChatControl {
 	private static void reapply(ViewChannel channel, Consumer<Object> apply) {
 		if (channel != null) {
 			apply.accept(channel.get());
-		}
-	}
-
-	/**
-	 * Follows the window's active chat from now on, and opens the one the window switched to while
-	 * this control was hidden.
-	 */
-	private void watchActiveSession() {
-		_activeSessionWatch.dispose();
-		TaskProgressTracker tracker = binding().tracker();
-		_activeSessionWatch = tracker.addActiveSessionListener((sessionId, owner) -> _selection.adopt(sessionId));
-		String active = tracker.getActiveSessionId();
-		if (active != null && !active.equals(_activeWhenHidden)) {
-			_selection.adopt(active);
-		}
-	}
-
-	private void stopWatchingActiveSession() {
-		if (_activeSessionWatch.isActive()) {
-			_activeSessionWatch.dispose();
-			_activeWhenHidden = binding().tracker().getActiveSessionId();
 		}
 	}
 

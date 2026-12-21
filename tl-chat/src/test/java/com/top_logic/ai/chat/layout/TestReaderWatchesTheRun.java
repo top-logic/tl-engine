@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -23,6 +24,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.api.RunStateFrame;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
@@ -41,8 +43,11 @@ import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
+import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.json.JSON;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -144,6 +149,12 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 				assertEquals(chat, state.getSessionId());
 				assertTrue("The reader's window knows the chat is working.", state.isProcessing());
 				assertTrue("Nothing waits for the reader.", state.getInteractions().isEmpty());
+
+				// Read while the run works: how a window that opens the chat recognizes the turn.
+				String transcript = ChatTranscripts.sessionDetail(bensWindow, ben, chat).getTurnsJson();
+				List<?> turns = (List<?>) JSON.fromString(transcript);
+				assertEquals("The run's start names its turn as the transcript does.",
+					((Map<?, ?>) turns.get(turns.size() - 1)).get("id"), bens._turnId);
 			} finally {
 				release.countDown();
 			}
@@ -160,6 +171,16 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		assertTrue("The reader is told that the run ended: " + bens.seen(),
 			bens.seen().contains(Recorder.MESSAGE_COMPLETE));
 		assertTrue(annas.seen().contains(Recorder.MESSAGE_COMPLETE));
+
+		List<Turn> turns = annasWindow.getSessionManager().getChatState(chat).log().turns();
+		assertEquals("The reader is told which turn the run answers.",
+			new ChatEventHandler.AnsweredTurn(turns.get(turns.size() - 1).id(), "Erkläre es.", turns.size(), false, true),
+			bens._answeredTurn);
+		Part.TextPart recorded = turns.get(turns.size() - 1).assistantParts().stream()
+			.filter(Part.TextPart.class::isInstance).map(Part.TextPart.class::cast).findFirst().orElseThrow();
+		assertEquals("Every window is told the time recorded with the answer.",
+			List.of(recorded.timestamp().toEpochMilli(), recorded.timestamp().toEpochMilli()),
+			List.of(annas._answeredAt, bens._answeredAt));
 	}
 
 	/**
@@ -195,6 +216,26 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		assertEquals(List.of("ApprovalRequired", "DelegatedEvent", "TurnStarted"), annas.seen());
 		assertEquals("The reader is not asked.", List.of("TurnStarted"), bens.seen());
+	}
+
+	/** A turn subagents' news started is named as the transcript names it, like one a message started. */
+	public void testAWokenTurnIsNamed() {
+		TaskProgressTracker window = new TaskProgressTracker();
+		window.claim(anna);
+		assertTrue(window.setActiveSessionId(chat, anna));
+		Recorder annas = new Recorder(window, anna);
+		ChatEventHandlerRegistry.register(annas);
+		ConversationLog log = new ConversationLog();
+		String turnId = log.startTurn().id();
+		try {
+			ChatProcessor.streamForwarder(window, window.getSessionManager().getChatState(chat), anna,
+				new ConversationLogListener(log))
+				.onEvent(new AgentEvent.LeadWoken("", 0, Instant.now(), 1, 0, List.of()));
+		} finally {
+			ChatEventHandlerRegistry.unregister(annas);
+		}
+
+		assertEquals(turnId, annas._turnId);
 	}
 
 	/**
@@ -237,7 +278,16 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		private final Person _account;
 
+		/** The turn named by the last start of a run or of a woken turn. */
+		volatile String _turnId;
+
 		private final List<String> _seen = Collections.synchronizedList(new ArrayList<>());
+
+		/** The turn the run was announced with. */
+		volatile AnsweredTurn _answeredTurn;
+
+		/** The time the answer was announced with. */
+		volatile long _answeredAt;
 
 		Recorder(TaskProgressTracker window, Person account) {
 			_window = window;
@@ -276,12 +326,21 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		}
 
 		@Override
-		public void onRunStarted(AgentEvent.RunStarted started, String userText) {
-			_seen.add(RUN_STARTED + userText);
+		public void onLeadWoken(AgentEvent.LeadWoken woken, String turnId) {
+			_turnId = turnId;
+			onEvent(woken);
+		}
+
+		@Override
+		public void onRunStarted(AgentEvent.RunStarted started, AnsweredTurn turn) {
+			_turnId = turn.turnId();
+			_answeredTurn = turn;
+			_seen.add(RUN_STARTED + turn.userText());
 		}
 
 		@Override
 		public void sendMessageComplete(MessageCompleteEvent event) {
+			_answeredAt = event.getTimestamp();
 			_seen.add(MESSAGE_COMPLETE);
 		}
 

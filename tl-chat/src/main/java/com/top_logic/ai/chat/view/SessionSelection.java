@@ -12,7 +12,6 @@ import java.util.function.Supplier;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLObject;
-import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
 /**
  * The {@code input} channel of a {@code <chat-conversation>}, in both directions: which
@@ -28,12 +27,6 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * </p>
  *
  * <p>
- * A session that becomes the window's active one on the server - a chat started by a command of the
- * page - is {@link #adopt(String) written onto the channel} the same way, as a proposal a host may
- * refuse.
- * </p>
- *
- * <p>
  * <b>A refusal is a write the browser must follow even when nothing changes.</b> A host that writes
  * back the empty channel it had leaves {@code selected} at {@code ""} - the value it had before the
  * browser reported its session. Unchanged state is no news to the browser, so every
@@ -43,8 +36,17 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  */
 final class SessionSelection {
 
-	/** State key: the id of the conversation the channel holds, empty for a fresh one. */
+	/**
+	 * State key: the id of the conversation the channel holds, empty for a new one that is not stored
+	 * yet, and for none.
+	 */
 	static final String SELECTED = "selected";
+
+	/**
+	 * State key: whether the channel holds no conversation at all, not even a new one, so that there
+	 * is nothing to write a message into.
+	 */
+	static final String NONE_CHOSEN = "noneChosen";
 
 	/** State key: how often the channel refused a session the browser reported. */
 	static final String CORRECTIONS = "selectedCorrections";
@@ -54,6 +56,8 @@ final class SessionSelection {
 	private final BiConsumer<String, Object> _state;
 
 	private final Supplier<Person> _user;
+
+	private final Supplier<TLObject> _newDraft;
 
 	private final Consumer<TLObject> _selected;
 
@@ -71,15 +75,19 @@ final class SessionSelection {
 	 *        Where the browser's state is written.
 	 * @param user
 	 *        The acting account; a session it may not read is never selected.
+	 * @param newDraft
+	 *        Creates the new conversation the channel gets when the browser left the one it holds.
 	 * @param selected
-	 *        Told the session the browser is told to show, <code>null</code> for a fresh
-	 *        conversation, whenever it is told.
+	 *        Told the session the browser is told to show whenever it is told: a
+	 *        {@link TLObject#tTransient() transient} one for a new conversation, <code>null</code>
+	 *        for none.
 	 */
 	SessionSelection(ViewChannel channel, BiConsumer<String, Object> state, Supplier<Person> user,
-			Consumer<TLObject> selected) {
+			Supplier<TLObject> newDraft, Consumer<TLObject> selected) {
 		_channel = channel;
 		_state = state;
 		_user = user;
+		_newDraft = newDraft;
 		_selected = selected;
 	}
 
@@ -105,23 +113,34 @@ final class SessionSelection {
 		select(selectedId());
 	}
 
-	/** The session the browser is told to show, <code>null</code> for a fresh conversation. */
+	/**
+	 * The session the browser is told to show: a {@link TLObject#tTransient() transient} one for a
+	 * new conversation, <code>null</code> when the channel holds none the account may read.
+	 */
 	TLObject selected() {
-		String id = selectedId();
-		return id.isEmpty() ? null : ChatSessionIds.sessionOf(_channel.get());
+		TLObject session = ChatSessionIds.sessionOf(_channel.get());
+		return session == null || (!session.tTransient() && selectedId().isEmpty()) ? null : session;
 	}
 
 	private void select(String id) {
+		TLObject session = selected();
 		_state.accept(SELECTED, id);
-		_selected.accept(id.isEmpty() ? null : ChatSessionIds.sessionOf(_channel.get()));
+		_state.accept(NONE_CHOSEN, Boolean.valueOf(session == null));
+		_selected.accept(session);
 	}
 
 	/**
 	 * Writes the session the browser reported onto the channel, and tells the browser what the
 	 * channel holds after every listener has answered.
 	 *
+	 * <p>
+	 * A browser that left the stored conversation of the channel shows a new one, which the channel
+	 * gets. It does not replace a new conversation the channel holds already, nor an empty channel:
+	 * the browser then only followed the channel.
+	 * </p>
+	 *
 	 * @param id
-	 *        The id the browser reported, empty for a fresh conversation.
+	 *        The id the browser reported, empty for a new conversation.
 	 * @param session
 	 *        The session that id names, if the acting account may read it, otherwise
 	 *        <code>null</code>.
@@ -129,7 +148,14 @@ final class SessionSelection {
 	void publish(String id, TLObject session) {
 		_publishing = true;
 		try {
-			_channel.set(session);
+			if (!id.isEmpty()) {
+				_channel.set(session);
+			} else {
+				TLObject left = ChatSessionIds.sessionOf(_channel.get());
+				if (left != null && !left.tTransient()) {
+					_channel.set(_newDraft.get());
+				}
+			}
 		} finally {
 			_publishing = false;
 		}
@@ -138,27 +164,6 @@ final class SessionSelection {
 		if (!held.equals(id)) {
 			_state.accept(CORRECTIONS, Integer.valueOf(++_corrections));
 		}
-	}
-
-	/**
-	 * Writes a session that became the window's active one on the server - a chat started by a
-	 * command of the page - onto the channel, as if the user had picked it.
-	 *
-	 * <p>
-	 * Nothing is written when the channel already holds that session, or when the acting account may
-	 * not read the session. A host that refuses the session answers as it answers a session the browser
-	 * reported, and its answer wins, see {@link #publish(String, TLObject)}.
-	 * </p>
-	 *
-	 * @param id
-	 *        The id of the session that became the active one.
-	 */
-	void adopt(String id) {
-		TLObject session = ChatSessionIds.accessibleSession(id, _user.get(), SimpleBoundCommandGroup.READ);
-		if (session == null || session.equals(ChatSessionIds.sessionOf(_channel.get()))) {
-			return;
-		}
-		publish(id, session);
 	}
 
 	private String selectedId() {

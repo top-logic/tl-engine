@@ -199,8 +199,9 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	 */
 	@Override
 	public void setEditable(boolean editable) {
+		boolean before = isEditable();
 		super.setEditable(editable);
-		followEditability();
+		followEditability(before);
 	}
 
 	/**
@@ -209,8 +210,9 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	 */
 	@Override
 	public void setDisabled(boolean disabled) {
+		boolean before = isEditable();
 		super.setDisabled(disabled);
-		followEditability();
+		followEditability(before);
 	}
 
 	/**
@@ -221,8 +223,19 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	 * The control has already been sent the displayed value on the editability change, so no value
 	 * change is fired.
 	 * </p>
+	 *
+	 * <p>
+	 * While the editability stays the same, value and default are left alone: the object may hold a
+	 * value just written that the field has not announced yet.
+	 * </p>
+	 *
+	 * @param before
+	 *        Whether the field was {@link #isEditable() editable} before the change.
 	 */
-	private void followEditability() {
+	private void followEditability(boolean before) {
+		if (isEditable() == before) {
+			return;
+		}
 		updateDependencyListener();
 		if (FallbackPlaceholder.storage(_part) == null || isObjectDeleted() || isDirty()) {
 			return;
@@ -309,7 +322,7 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 			return;
 		}
 		boolean ownPart = part.getDefinition() == _part.getDefinition();
-		boolean storagePart = !ownPart && isStorageAttribute(part);
+		boolean storagePart = !ownPart && FallbackPlaceholder.isStorageAttribute(part, _part);
 		if (!ownPart && !storagePart) {
 			return;
 		}
@@ -321,15 +334,6 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 			return;
 		}
 		refreshFromObject();
-	}
-
-	/**
-	 * Whether the given attribute holds the explicit value of the attribute of this model, see
-	 * {@link StorageWithFallback#getStorageAttr()}.
-	 */
-	private boolean isStorageAttribute(TLStructuredTypePart part) {
-		StorageWithFallback storage = FallbackPlaceholder.storage(_part);
-		return storage != null && part.getDefinition() == storage.getStorageAttr().getDefinition();
 	}
 
 	@Override

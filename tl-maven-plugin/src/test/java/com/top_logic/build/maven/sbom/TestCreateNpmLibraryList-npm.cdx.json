@@ -1,0 +1,73 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-17T10:00:00.000Z",
+    "lifecycles": [{ "phase": "build" }],
+    "tools": [{ "vendor": "npm", "name": "cli", "version": "11.19.0" }],
+    "component": {
+      "bom-ref": "my-module@1.0.0",
+      "type": "library",
+      "name": "my-module",
+      "version": "1.0.0",
+      "scope": "required",
+      "purl": "pkg:npm/my-module@1.0.0",
+      "properties": [{ "name": "cdx:npm:package:path", "value": "" }]
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "@my-scope/editor@2.0.0",
+      "type": "library",
+      "name": "@my-scope/editor",
+      "version": "2.0.0",
+      "scope": "required",
+      "author": "Jane Doe",
+      "description": "An editor.",
+      "purl": "pkg:npm/%40my-scope/editor@2.0.0",
+      "properties": [{ "name": "cdx:npm:package:path", "value": "node_modules/@my-scope/editor" }],
+      "externalReferences": [
+        { "type": "distribution", "url": "https://registry.npmjs.org/@my-scope/editor/-/editor-2.0.0.tgz" },
+        { "type": "vcs", "url": "git@example.com:my-scope/editor.git" },
+        { "type": "vcs", "url": "my-scope/editor" },
+        { "type": "website", "url": "https://example.com/editor" }
+      ],
+      "licenses": [{ "license": { "id": "MIT" } }]
+    },
+    {
+      "bom-ref": "shared@1.1.0",
+      "type": "library",
+      "name": "shared",
+      "version": "1.1.0",
+      "scope": "required",
+      "purl": "pkg:npm/shared@1.1.0",
+      "properties": [{ "name": "cdx:npm:package:path", "value": "node_modules/shared" }],
+      "externalReferences": [
+        { "type": "distribution", "url": "file:../shared-1.1.0.tgz" }
+      ],
+      "licenses": [{ "license": { "id": "ISC" } }]
+    },
+    {
+      "bom-ref": "bundler@3.0.0",
+      "type": "library",
+      "name": "bundler",
+      "version": "3.0.0",
+      "scope": "required",
+      "purl": "pkg:npm/bundler@3.0.0",
+      "properties": [
+        { "name": "cdx:npm:package:path", "value": "node_modules/bundler" },
+        { "name": "cdx:npm:package:development", "value": "true" }
+      ],
+      "licenses": [{ "license": { "id": "MIT" } }]
+    }
+  ],
+  "dependencies": [
+    { "ref": "my-module@1.0.0", "dependsOn": ["@my-scope/editor@2.0.0", "bundler@3.0.0"] },
+    { "ref": "@my-scope/editor@2.0.0", "dependsOn": ["shared@1.1.0"] },
+    { "ref": "shared@1.1.0", "dependsOn": [] },
+    { "ref": "bundler@3.0.0", "dependsOn": ["shared@1.1.0"] }
+  ]
+}

@@ -1,5 +1,5 @@
 ---
-description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and how the chat shows screenshots and archived web pages (data keys screenshot/<id> and archived-page/<handle>).
+description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, which conversation a <chat-conversation> shows (its input channel, chatStart, <follow-chat>), ChatSessionManager / ChatHistoryService, the title of a chat (ChatTitleService, TL_ChatTitler, tl_ai_chat_title_agent), approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and how the chat shows screenshots and archived web pages (data keys screenshot/<id> and archived-page/<handle>).
 order: 67
 ---
 
@@ -12,6 +12,26 @@ The chat's browser component talks to the server only through its chat controls 
 `ChatSessionManager` keeps the per-session state (chat, `ConversationMemory`, `ConversationLog`) in an LRU cache, and `ChatHistoryService` persists the chat sessions with their per-user history in the knowledge base. The chat conversation's control state lists the agents, models and MCP servers the account may use, and the `send` and `regenerate` commands of the chat controls (`ChatControl`) refuse with a sentence what [run access](doc:ai/security/run-access) refuses.
 
 **Approval.** A tool call that needs approval is decided by `SecurityContext.checkApproval` (`Allowed`, `Denied`, `NeedsApproval`); a `NeedsApproval` goes to the `ApprovalCallback`, which in the chat parks the call and asks the user, with session-level caching of an approval. The card says what the call changes: the tool's commit message (`Tool#commitMessage`, `ToolCatalog.approvalSummary`), resolved in the user's language with the context the call runs with, so it names objects by their labels; the reason and the raw arguments stay behind *Details*. Only a message that carries values of the call stands in for the arguments: a message the same for every call (the fixed text of `changeData`, the label of a script tool) leaves the reason and the arguments on the card, so that the person approving `changeData` reads the script that runs. The `respond` command answers a pending approval or `askUser` question, from any window of the account; it names no tool, and "approve for this chat" approves the tool of the request. An application answers the same requests by a way of its own through `AccountRuns.respond` ([the application's own way to the person](doc:ai/script-and-scheduled-runs#the-applications-own-way-to-the-person)); the first answer counts, whatever way it comes. Every chat window of the account closes the card of an approval or a question as soon as the request ends: after an answer in any window or through the application, after the timeout and after a stop of the run. The run's own window is told too (frame `interaction_resolved`, sent by `ChatWindowsInteractionListener` from the end in the `UserInteractionStore`). An approval that a stop ended shows in the transcript as stopped (`CANCELLED`), not as timed out. A card that no run waits for any more takes no answer, also when the window missed the end: the browser closes it when its run ends, when its deadline has passed and when the chat's `run_state` no longer lists it, and opens it again when a later `run_state` lists it as waiting and the user has not answered it; a transcript read while no run of the chat is running shows its waiting approvals as interrupted (`ChatTranscripts.sessionDetail`). A `STRUCTURAL` tool is refused in production mode (`ExecutionMode`, `ToolPermissionFilter`). An application can decide approval from the call rather than from the tool's mode, see [approval from the call](doc:ai/security/administration#approval-decided-from-the-call).
+
+### The title of a chat
+
+A chat starts with the beginning of its first message as its title (`ChatTitles.provisional`), given by the server to a chat of the browser and of `chatStart` alike. After the first answer, the service `ChatTitleService` (`tl-chat`) lets the agent `TL_ChatTitler` formulate a title from the message and the answer: a few words in the language of the message. This is one model call per chat, made on a chat worker once the run has ended, so the answer does not wait for it and the chat takes the next message meanwhile. Nothing of it shows in the conversation, and no `AgentExecution` is recorded for it. The chat lists follow the new title like a rename.
+
+- **A given title stays.** The title is written only while the chat carries the beginning of its first message (`AgentExecutionStore.replaceTitle` compares and writes in one transaction). A chat the user renamed in the meantime, a chat whose draft had a title, and the chat of a scheduled or headless run keep theirs.
+- **No answer, no title.** A run that was stopped, failed, was refused or reached the budget leaves the title as it is. So does a title call that fails, is refused by the [run access](doc:ai/security/run-access) or a limit, or answers something that is no title; the log says why.
+- **A conversation a backend answers** gets its title the same way. The message and the answer then go to the model of the titler.
+
+The agent comes from the variable `tl_ai_chat_title_agent` (alias `%AI_CHAT_TITLE_AGENT%`, property `agent` of `ChatTitleService`). Set to an empty value, it switches the titles off; another name uses an agent of the application. The task is small, so a cheaper model than the default one does:
+
+```xml
+<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
+	<instance class="com.top_logic.ai.core.agent.AgentRuntimeService">
+		<agent-overrides>
+			<agent name="TL_ChatTitler" model="openai/gpt-5.4-mini"/>
+		</agent-overrides>
+	</instance>
+</config>
+```
 
 ### Page commands an agent may run
 
@@ -199,19 +219,19 @@ Who may write a conversation is decided by the model-based security: Read on the
 ```xml
 <chat-conversation input="chatSession" subject="project"
     writable="session -> subject -> $subject.get(`my.module:Project#closed`) != true
-        and ($session != null or $subject.get(`my.module:Project#owner`) == currentUser())"/>
+        and (!$session.transient() or $subject.get(`my.module:Project#owner`) == currentUser())"/>
 ```
 
 - **An existing conversation** gets its session and the session's subject. The account writes it where it has Write and the function answers `true`; otherwise the conversation is shown read-only - the transcript without the input line and without the actions that change it - and the server refuses such commands. Here: a conversation about a closed project.
-- **A new conversation** gets no session and the object it would be created about - what stands in the `subject` channel, nothing while a `subject-factory` would create it. The account may begin it where the function answers `true`; otherwise the empty chat shows no input line, and the server refuses its first message with a reason and the upload of a file, before a session or a run comes into being. Here: a closed project, a project of another account, and no project at all. The decision follows the `subject` channel.
+- **A new conversation** gets a transient session and the object it would be created about - the subject of that session, else what stands in the `subject` channel, nothing while a `subject-factory` would create it. The account may begin it where the function answers `true`; otherwise the empty chat shows no input line, and the server refuses its first message with a reason and the upload of a file, before a session or a run comes into being. Here: a closed project, a project of another account, and no project at all. The decision follows the `subject` channel.
 
-Without `writable`, Write alone decides an existing conversation, and everybody the page shows the chat may begin a new one. A function of one argument (`s -> ...`) is called with both and ignores the subject; for a new conversation its argument is empty.
+Without `writable`, Write alone decides an existing conversation, and everybody the page shows the chat may begin a new one. A function of one argument (`s -> ...`) is called with both and ignores the subject; for a new conversation its argument is a transient session.
 
 ### Attachments
 
 A message may carry files - uploaded to the chat control, held on the server for the message being written, and sent with it. Which files, is decided by whoever answers the conversation, as an `AttachmentPolicy` (`com.top_logic.ai.chat.backend`):
 
-- `acceptedTypes` - the allowed types in the syntax of `accepted-types` everywhere in TopLogic: MIME types (`text/csv`), MIME patterns (`text/*`) and file patterns (`*.zip`), comma separated; `*/*`, `*.*` or an empty list allow every type. A file's type is checked by its name (`AcceptedTypesChecker`).
+- `acceptedTypes` - the allowed types in the syntax of `accepted-types` everywhere in TopLogic: MIME types (`text/csv`), MIME patterns (`text/*`) and file patterns (`*.zip`), comma separated; `*/*`, `*.*`, `*` or an empty list allow every type. A file's type is checked by its name (`AcceptedTypesChecker`).
 - `maxFiles` - how many files one message may carry; `0` for none.
 - `maxFileSize` - the largest file; `maxMessageSize` - the largest sum of the sizes of a message's files. `0` means no limit. The application-wide upload limit (`max-upload-size`) caps the file size as well.
 
@@ -237,11 +257,13 @@ new BackendFeatures(false, false, false, false, false, false,
 </config>
 ```
 
-A type the language model cannot read, allowed there, reaches the model as a placeholder naming the file, not as its content (`ChatProcessor.toContentPart`).
+The model receives a PDF or an image together with its file name ([file names of attachments](doc:ai/providers#file-names-of-attachments)). A type the language model cannot read, allowed there, reaches the model as a placeholder naming the file, not as its content (`ChatProcessor.toContentPart`).
 
 The limits are not configured on the element: they belong to whoever answers the chat. `ConversationBackendService.attachmentPolicy(...)` is the one place that answers which policy applies - the backend's for a conversation a backend answers, the configured one otherwise.
 
-**Browser and server check the same limits.** The policy reaches the browser only as `attachments` of a chat's features (`AttachmentPolicyDto`: the `accept` attribute of the file input, the allowed types, the three limits; `maxFiles` `0` for no files): for an existing chat those of its transcript and of the answer to `send`, for the chat not created yet the `subjectFeatures` of the `<chat-conversation>` - the policy of the backend answering a conversation about its subject or the type of its `subject-factory`, else the configured one. The file picker offers only the allowed types; dropping, pasting or picking a file the policy does not allow refuses it before the upload with a sentence - the type is not allowed (naming the allowed types), the file is too large, one file too many, the message too large. The upload names the chat its files belong to (form part `sessionId`, none for the chat not created yet), and the server checks each file against the policy of that chat's answerer - for the chat not created yet the backend its first send will ask, resolved from the element's subject the same way - and answers the same sentences. The size limit the server holds an upload to before reading it (`UploadHandler.maxUploadSize()`) is the application-wide one, since it is asked before the upload names its chat; the policy's own file size is checked file by file. When the message is sent, its files are checked again against the policy of the chat it goes to - the subject of a chat not created yet may have changed in the meantime -, and a send whose files that chat does not take is refused with the sentence naming the file; the files stay attached.
+**Browser and server check the same policy.** The policy reaches the browser only as `attachments` of a chat's features (`AttachmentPolicyDto`: the `accept` attribute of the file input, the allowed types, their names in the language of the user, the three limits; `maxFiles` `0` for no files): for an existing chat those of its transcript and of the answer to `send`, for the chat not created yet the `subjectFeatures` of the `<chat-conversation>` - the policy of the backend answering a conversation about its subject or the type of its `subject-factory`, else the configured one. The file picker offers only the allowed types, and the entry "Upload file" of the "+" menu names them with the number of files, e.g. "PNG, JPEG, GIF, WebP, PDF, up to 5 files" - only the number where every type is allowed, and no hint while the browser does not know the policy. Dropping, pasting or picking a file the policy does not allow refuses it before the upload with a sentence - the type is not allowed (naming the allowed types), the file is too large, one file too many, the message too large. For its type the browser refuses a file only where the type the operating system reports and the file name both speak against it, because the server decides by the name: where MIME types are allowed, a file without a reported type, or one whose extension is the subtype of an allowed type (`daten.csv` reported as `application/vnd.ms-excel`, with `text/csv` allowed), is uploaded, and the server's refusal is shown in the same place. Where only file patterns are allowed, the name decides in the browser as well. The upload names the chat its files belong to (form part `sessionId`, none for the chat not created yet), and the server checks each file against the policy of that chat's answerer - for the chat not created yet the backend its first send will ask, resolved from the element's subject the same way - and answers the same sentences. The size limit the server holds an upload to before reading it (`UploadHandler.maxUploadSize()`) is the application-wide one, since it is asked before the upload names its chat; the policy's own file size is checked file by file. When the message is sent, its files are checked again against the policy of the chat it goes to - the subject of a chat not created yet may have changed in the meantime -, and a send whose files that chat does not take is refused with the sentence naming the file; the files stay attached.
+
+**The names of the types** in the hint and in the refusal, in the browser as on the server, come from `AcceptedTypesChecker.typeNames(...)`: the application's translation of the MIME type or pattern, the resource `mimetype.<type>` (`mimetype.application/pdf`, `mimetype.image/*`), or the type itself where there is none. A file pattern such as `*.zip` is named like the MIME type of its extension, or by the extension (`ZIP`). An application that allows a type of its own names it with such a resource.
 
 ### The front end
 
@@ -249,6 +271,51 @@ One front end consumes that API: the React chat in `tl-chat/ui/` (TypeScript, Vi
 
 - **React pages** (`/view/`), where the view elements stand in a `.view.xml`.
 - **Classic LayoutServlet pages**, through `tl-chat-classic`: `ReactViewComponent` writes a React view into a classic tab, with the classic window as the React window. A host gets the chat tab by depending on `tl-chat-classic` and chooses the view it shows. The bridge works around gaps of the classic layout, each marked in the code; `tl-chat-classic/CLAUDE.md` lists them.
+
+#### Which conversation the element shows
+
+`<chat-conversation>` shows the conversation of its `input` channel and no other one. The attribute is mandatory, and the channel is the only selection:
+
+```xml
+<channels>
+    <channel name="chatSession" init="chatNew()"/>
+</channels>
+...
+<chat-conversation input="chatSession"/>
+```
+
+- **A transient session** is a new conversation. `chatNew()` creates it, optionally about an object: `chatNew($project)`. The first message stores the session, and the element writes the stored one to the channel; until then nothing is in the database or in a chat list. When the first message is refused, the channel keeps the transient session and the composer keeps the text. `$session.transient()` tells a new conversation from a stored one.
+- **An empty channel** means that no conversation is chosen. The element says so and shows no input line. Initialize the channel with `chatNew()` where the user is to write at once, and write `chatNew()` to it for a command "New chat".
+- **A chat list** of the view has the same channel as its `selection`. The shipped pages put both into an [`<adaptive-detail>`](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail): the list as `<selector>`, the conversation as `<detail>`. On a phone the link back from the conversation empties the channel and shows the list.
+- **An element that is built again** - the frame of a tile stack, a tab - shows what the channel holds at that time, not the conversation that the window showed last under the same `chat-id`.
+- **A command of a React view that calls `chatStart`** writes the result to the channel, with a `<write-channel>` in the `<with-result>` of its `<execute-script>` ([example](doc:ai/environment#turn-it-on)).
+- **A command of the classic user interface** has no channel of the view. There, the `ReactViewComponent` that embeds the view connects the two with the view binding `<follow-chat>`:
+
+```xml
+<component class="com.top_logic.ai.chat.classic.ReactViewComponent"
+    name="MyChat"
+    view="my-app/chat.view.xml"
+>
+    <view-bindings>
+        <follow-chat
+            channel="chatSession"
+            chat-id="classic"
+        />
+    </view-bindings>
+</component>
+```
+
+`chat-id` is the one of the `<chat>` in the view and the first argument of `chatStart`; `channel` is the `input` of the `<chat-conversation>`. The binding writes each conversation that the server starts to the channel at once, also while the tab is hidden, and the conversation that was started before the first display of the tab when it is displayed. The chat tab of `tl-chat-classic` is configured this way.
+
+#### What is presented, in a window of its own
+
+`<presentation-pane detachable="true" detached="paneDetached">` offers "Open in a window of its own" in the header of the pane, beside the export and the close button: a large table the agent presented can then stand on a second screen next to the chat. It is the mechanism of a detachable `<panel>` ([a panel in a browser window of its own](doc:view-layer/layout)), on both kinds of page; a classic tab has no app bar listing the window, so the window is the way back there.
+
+- Detached, the pane in the main window shows nothing and writes `true` to its `detached` channel. The sections of the `<side-rail>` read it: the section showing the pane is visible while `!isEmpty($paneObject) && $paneDetached != true`, the others while `isEmpty($paneObject) || $paneDetached == true`. The rail therefore shows its other sections meanwhile; a section an application adds to the rail with an overlay carries the same visibility.
+- The pane in the window reads and writes the channel of the main window: what the agent presents next shows in the window, a row opens its form there, and "Back" returns to the table. Its history starts with what the channel held when it moved.
+- The window brings the pane back with "Bring back to the main window"; closing the window does the same, and so do the close button and "Back" from the first step, which empty the channel as before. Back, the pane writes `false` and shows what stands on the channel.
+
+The shipped pages `tl-chat/albert.view.xml` and `tl-chat-classic/chat.view.xml` declare the channel `paneDetached` and set both attributes.
 
 The answer text is model output and is rendered through an allow-list on both sides - [rendering the answer](doc:ai/security/output-guard-and-audit#rendering-the-answer) is a security boundary.
 

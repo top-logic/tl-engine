@@ -1,0 +1,96 @@
+/* Zeitbänder: Stunde, Minute und Sekunde als senkrecht rollende Bänder nebeneinander, bei der 12-Stunden-Uhr dahinter die
+   Tageshälfte als eigenes Band. Ein Band ist ein Streifen mit Zahlen, der unter einer Maske durchläuft: Sie zeigt fünf
+   Einträge, nach oben und unten verblassend, und rahmt in der Mitte über alle Bänder hinweg die gewählte Uhrzeit. Die
+   Bänder der Zahlen sind endlos: auf den letzten Eintrag folgt wieder der erste. Die Schrift setzen die Typo-Klassen am
+   Element. */
+
+.tl-time-bands {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tl-space-2xs);
+  inline-size: fit-content;
+  margin-inline: auto;
+  padding-inline: var(--tl-space-xs);
+}
+.tl-time-bands[hidden] { display: none; }
+
+/* Das Fenster der Maske über der gewählten Uhrzeit: Es liegt über den Bändern und fängt keinen Zeiger; ohne Uhrzeit
+   (empty) ist sein Rahmen unbetont. */
+.tl-time-bands::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc((100% - var(--tl-size-control)) / 2);
+  box-sizing: border-box;
+  block-size: var(--tl-size-control);
+  border: var(--tl-border-width-md) solid var(--tl-border-selected);
+  border-radius: var(--tl-radius-sm);
+  pointer-events: none;
+}
+
+.tl-time-bands[data-tl-state~="empty"]::after {
+  border-color: var(--tl-border-emphasis);
+}
+
+/* Die Einträge liegen in der Reihenfolge untereinander, die TimeBandsPart ihnen gibt (order): So legt es die Einträge
+   eines endlosen Bandes von einem Ende an das andere. Der Innenabstand von zwei Einträgen bringt bei einem Band mit Enden
+   auch den ersten und den letzten Eintrag in die Mitte. Die Maske blendet das Band zu seinen Rändern hin aus; ihre Farbe
+   zählt nicht, nur ihre Deckung. Das Rollen am Ende läuft nicht in das Popover weiter. Das Band verankert seine
+   Rollposition nicht an einem Eintrag (overflow-anchor): Das Umlegen der Einträge gleicht TimeBandsPart selbst aus, der
+   Browser würde es ein zweites Mal ausgleichen. */
+.tl-time-bands__band {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: var(--tl-size-8);
+  block-size: calc(5 * var(--tl-size-control));
+  padding-block: calc(2 * var(--tl-size-control));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent, var(--tl-surface-base) calc(2 * var(--tl-size-control)),
+    var(--tl-surface-base) calc(3 * var(--tl-size-control)), transparent);
+  cursor: grab;
+  user-select: none;
+}
+.tl-time-bands__band[hidden] { display: none; }
+
+/* Unter dem Finger rastet der Browser ein; Mausrad, Ziehen und Tastatur bewegt TimeBandsPart selbst. */
+.tl-time-bands__band[data-tl-state~="touched"] {
+  scroll-snap-type: y mandatory;
+}
+
+/* Ein Eintrag ist ein Stück des Streifens: seine Fläche, die Ränder des Bandes und die Teilung zum nächsten Eintrag.
+   position: relative trägt den Fokusring des Bandes: base.css zeichnet ihn am Eintrag in der Mitte (cursor, ::after). */
+.tl-time-bands__entry {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  block-size: var(--tl-size-control);
+  border-inline: var(--tl-border-width-sm) solid var(--tl-border-separator);
+  border-block-end: var(--tl-border-width-sm) solid var(--tl-border-separator);
+  background: var(--tl-surface-layer-muted);
+  color: var(--tl-text-secondary);
+  font-variant-numeric: tabular-nums;
+  scroll-snap-align: center;
+}
+.tl-time-bands__entry[hidden] { display: none; }
+
+.tl-time-bands__entry:hover,
+.tl-time-bands__entry[data-tl-state~="current"] {
+  color: var(--tl-text-primary);
+}
+
+.tl-time-bands__separator {
+  position: relative;
+  color: var(--tl-text-secondary);
+}

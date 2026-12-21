@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Objects the presentation pane shows in a form, for TestPresentationPaneForm.
+
+	A computed list of classifiers is no list of objects a table could show: the form of an Item
+	shows its colors as a field.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="test.pane">
+		<enum name="Color">
+			<classifier name="Red"/>
+			<classifier name="Green"/>
+		</enum>
+		<class name="Item">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<reference name="colors"
+					multiple="true"
+					type="Color"
+				>
+					<annotations>
+						<storage-algorithm>
+							<query>
+								<expr><![CDATA[i -> list(`test.pane:Color#Red`, `test.pane:Color#Green`)]]></expr>
+							</query>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="parts"
+					composite="true"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					ordered="true"
+					type="Item"
+				/>
+			</attributes>
+		</class>
+	</module>
+</model>

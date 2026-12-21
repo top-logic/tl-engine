@@ -15,7 +15,7 @@
   
   <licenses>
   	<license>
-  		<name>Apache-2.0 (Apache License (v 2.0))</name>
+  		<name>Apache-2.0</name>
   		<url>https://github.com/mozilla/pdf.js/blob/v4.9.155/LICENSE</url>
   		<comments>https://github.com/mozilla/pdf.js/blob/v4.9.155/AUTHORS</comments>
   	</license>

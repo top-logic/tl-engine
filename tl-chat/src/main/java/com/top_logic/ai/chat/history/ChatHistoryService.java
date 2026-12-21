@@ -21,6 +21,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.impl.TransientModelFactory;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -32,6 +33,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.SessionSettings;
 import com.top_logic.ai.core.execution.AgentExecutionStore.TurnRating;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.Turn;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
@@ -87,6 +89,29 @@ public class ChatHistoryService {
 			Logger.error("Failed to get sessions: " + ex.getMessage(), ex, ChatHistoryService.class);
 			return Collections.emptyList();
 		}
+	}
+
+	/**
+	 * Creates the draft of a new chat: a {@link TLObject#tTransient() transient}
+	 * {@code tl.ai.execution:AgentSession}, which the first message sent into it stores.
+	 *
+	 * <p>
+	 * The draft is no {@link AgentSession} in Java, since only stored objects have a wrapper.
+	 * </p>
+	 *
+	 * @param owner
+	 *        The account the chat belongs to.
+	 * @param subject
+	 *        What the chat is about, <code>null</code> for nothing.
+	 */
+	public static TLObject newDraft(Person owner, TLObject subject) {
+		TLObject draft = TransientModelFactory.createTransientObject(TlAiExecutionFactory.getAgentSessionType());
+		draft.tUpdate(TlAiExecutionFactory.getKindAgentSessionAttr(),
+			TlAiExecutionFactory.getCHATSessionKindClassifier());
+		draft.tUpdate(TlAiExecutionFactory.getOwnerAgentSessionAttr(), owner);
+		draft.tUpdate(TlAiExecutionFactory.getSubjectAgentSessionAttr(), subject);
+		draft.tUpdate(TlAiExecutionFactory.getCreatedAtAgentSessionAttr(), new Date());
+		return draft;
 	}
 
 	/**
@@ -181,6 +206,22 @@ public class ChatHistoryService {
 		} catch (RuntimeException ex) {
 			Logger.error("Failed to update chat session title: " + ex.getMessage(), ex,
 				ChatHistoryService.class);
+		}
+	}
+
+	/**
+	 * Updates the title of a chat session, but only while it carries the expected one.
+	 *
+	 * @return Whether the title was written.
+	 * @see AgentExecutionStore#replaceTitle(AgentSession, String, String)
+	 */
+	public static boolean replaceTitle(TLObject session, String expectedTitle, String newTitle) {
+		try {
+			return store().replaceTitle((AgentSession) session, expectedTitle, newTitle);
+		} catch (RuntimeException ex) {
+			Logger.error("Failed to update chat session title: " + ex.getMessage(), ex,
+				ChatHistoryService.class);
+			return false;
 		}
 	}
 

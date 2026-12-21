@@ -10,6 +10,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.OptionalDouble;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -21,7 +22,10 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.base.services.CurrencySystem;
+import com.top_logic.basic.Logger.LogEntry;
+import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -199,17 +203,40 @@ public class TestCostConversion extends BasicTestCase {
 	}
 
 	/**
-	 * A rate that cannot be read is no rate: nothing that needs a cost fails over it. On a new
-	 * database the engine refused to read its rates while the initial data was written, and the
-	 * start of the policy service took the application down with it.
+	 * A rate that cannot be read is no rate: nothing that needs a cost fails over it, and the log
+	 * gets the failure as an error with its exception.
 	 */
 	public void testARateThatCannotBeReadIsNone() {
+		IllegalStateException failure = new IllegalStateException("The rates cannot be read now.");
 		try (var rates = CostConversion.override("EUR", day -> {
-			throw new IllegalStateException("The rates cannot be read now.");
+			throw failure;
 		})) {
-			assertTrue(CostConversion.usdRate(null).isEmpty());
+			List<LogEntry> errors = errorsOf(() -> assertTrue(CostConversion.usdRate(null).isEmpty()));
+			assertEquals(1, errors.size());
+			assertSame(failure, errors.get(0).getException().get());
+
 			assertEquals(new Money(10, Money.USD), CostConversion.shown(new Money(10, Money.USD), null));
 		}
+	}
+
+	/** A day without any rate is no failure: the log gets no error. */
+	public void testADayWithoutARateIsNoError() {
+		usd();
+		assertEquals(List.of(), errorsOf(() -> {
+			assertTrue(CostConversion.usdRate(null).isEmpty());
+			assertEquals(new Money(10, Money.USD), CostConversion.shown(new Money(10, Money.USD), null));
+		}));
+	}
+
+	/** The errors the log gets while the given job runs. */
+	private static List<LogEntry> errorsOf(Runnable job) {
+		CollectingLogListener log = new CollectingLogListener(Set.of(Level.ERROR, Level.FATAL), true);
+		try {
+			job.run();
+		} finally {
+			log.deactivate();
+		}
+		return log.getLogEntries();
 	}
 
 	/** A substituted rate wins over the engine's, for the tests of the budget. */

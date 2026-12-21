@@ -9,10 +9,12 @@ import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 
 import javax.sql.DataSource;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
@@ -207,9 +209,38 @@ public abstract class AbstractConfiguredConnectionPoolBase extends AbstractConne
 	private DataSource ds;
 
 	/**
+	 * The SQL dialect of the initialized pool, <code>null</code> before the initialization has
+	 * succeeded.
+	 * 
 	 * @see ConnectionPool#getSQLDialect()
 	 */
-	private DBHelper dbHelper;
+	private volatile DBHelper dbHelper;
+
+	/**
+	 * Lock held by the thread initializing the pool.
+	 * 
+	 * <p>
+	 * The initialization uses connections of its own. It therefore never waits for a connection that
+	 * is held by a thread waiting for this lock.
+	 * </p>
+	 */
+	private final ReentrantLock _initLock = new ReentrantLock();
+
+	/**
+	 * The dialect the {@link #initDBHelper() initialization} in progress has determined so far.
+	 */
+	private DBHelper _initializingDialect;
+
+	/**
+	 * The failure of the last {@link #initDBHelper() initialization}, <code>null</code> if there was
+	 * none.
+	 */
+	private volatile SQLException _initFailure;
+
+	/**
+	 * Number of completed {@link #initDBHelper() initializations}, including failed ones.
+	 */
+	private volatile int _initAttempts;
 
 	/**
 	 * Creates a {@link AbstractConfiguredConnectionPoolBase} from configuration.
@@ -245,16 +276,111 @@ public abstract class AbstractConfiguredConnectionPoolBase extends AbstractConne
 
 	@Override
 	public DBHelper getSQLDialect() throws SQLException {
-		if (dbHelper == null) {
-			initDBHelper();
+		DBHelper result = dbHelper;
+		if (result != null) {
+			return result;
 		}
-		return dbHelper;
+
+		int attemptsBefore = _initAttempts;
+		_initLock.lock();
+		try {
+			if (_initLock.getHoldCount() > 1) {
+				// Called by the initialization itself.
+				if (_initializingDialect == null) {
+					throw new IllegalStateException("The SQL dialect is not yet determined.");
+				}
+				return _initializingDialect;
+			}
+			if (dbHelper == null) {
+				if (_initAttempts != attemptsBefore) {
+					// Another thread failed, while this one was waiting. Do not let all waiting threads
+					// try one after the other.
+					checkInitialization();
+				}
+				initDBHelper();
+			}
+			return dbHelper;
+		} finally {
+			_initLock.unlock();
+		}
+	}
+
+	/**
+	 * Initializes this pool, if this has not yet happened.
+	 * 
+	 * <p>
+	 * Must be called before a connection is taken from this pool, so that the database is prepared
+	 * before the application uses it.
+	 * </p>
+	 * 
+	 * <p>
+	 * A failure is not reported here, but by {@link #checkInitialization()}, when the connection is
+	 * used.
+	 * </p>
+	 */
+	final void ensureInitialized() {
+		if (dbHelper != null || ds == null || _initLock.isHeldByCurrentThread()) {
+			return;
+		}
+		try {
+			getSQLDialect();
+		} catch (SQLException ex) {
+			Logger.debug("Initialization of connection pool '" + getName() + "' failed.", ex,
+				AbstractConfiguredConnectionPoolBase.class);
+		}
+	}
+
+	/**
+	 * Whether the dialect is known and the database is prepared.
+	 */
+	final boolean isInitialized() {
+		return dbHelper != null;
+	}
+
+	/**
+	 * Reports the failure of the last initialization, if this pool is still not initialized.
+	 * 
+	 * @throws SQLException
+	 *         If the initialization has failed.
+	 */
+	final void checkInitialization() throws SQLException {
+		if (dbHelper != null || _initLock.isHeldByCurrentThread() && _initializingDialect != null) {
+			return;
+		}
+		SQLException failure = _initFailure;
+		if (failure != null) {
+			throw new SQLException(
+				"Initialization of connection pool '" + getName() + "' failed: " + failure.getMessage(),
+				failure.getSQLState(), failure.getErrorCode(), failure);
+		}
 	}
 
 	@Override
 	protected void initDBHelper() throws SQLException {
-		dbHelper = null;
+		_initLock.lock();
+		try {
+			dbHelper = null;
+			dbHelper = determineAndPrepare();
+			_initFailure = null;
+		} catch (SQLException ex) {
+			_initFailure = ex;
+			throw ex;
+		} finally {
+			_initializingDialect = null;
+			_initAttempts++;
+			_initLock.unlock();
+		}
+	}
 
+	/**
+	 * Determines the dialect and prepares the database.
+	 * 
+	 * <p>
+	 * The connections used are not taken from the pool and are closed at the end: A dialect may need
+	 * to be the only user of the database for its preparation.
+	 * </p>
+	 */
+	private DBHelper determineAndPrepare() throws SQLException {
 		DBHelper result;
 		PolymorphicConfiguration<? extends DBHelper> sqlDialectConfig = config().getSQLDialect();
 		if (sqlDialectConfig != null) {
@@ -265,34 +391,54 @@ public abstract class AbstractConfiguredConnectionPoolBase extends AbstractConne
 		}
 
 		if (result == null || result.getConfig().getAdjustFromConnection()) {
-			PooledConnection pc = this.borrowReadConnection();
+			PooledConnectionImpl readConnection = createInitConnection(true);
 			try {
 				if (result == null) {
-					result = DBHelper.getDBHelper(pc);
+					result = DBHelper.getDBHelper(readConnection);
 				}
 				if (result.getConfig().getAdjustFromConnection()) {
-					result = result.init(pc);
+					result = result.init(readConnection);
 				}
-				result.check(pc);
+				result.check(readConnection);
 			} finally {
-				this.releaseReadConnection(pc);
+				closeInitConnection(readConnection);
 			}
 		}
 
-		dbHelper = result;
+		_initializingDialect = result;
 
 		// After the dialect is known and checked, prepare the database for the generated SQL, e.g.
 		// create the case-insensitive collation that non-binary string columns rely on
 		// (PostgreSQL). This runs once per connection pool on a write connection (DDL), so every
 		// table-creation path - including tests and low-level DDL that bypass the schema setup -
 		// finds the required database objects. It is a no-op for dialects that need no preparation.
-		PooledConnection writeConnection = this.borrowWriteConnection();
+		PooledConnectionImpl writeConnection = createInitConnection(false);
 		try {
 			result.prepareDatabase(writeConnection);
 			writeConnection.commit();
 		} finally {
-			this.releaseWriteConnection(writeConnection);
+			closeInitConnection(writeConnection);
 		}
+		return result;
+	}
+
+	/**
+	 * Creates a connection for the {@link #initDBHelper() initialization} that does not belong to the
+	 * connections handed out by this pool.
+	 * 
+	 * @param readOnly
+	 *        Whether the connection is only used for reading.
+	 */
+	PooledConnectionImpl createInitConnection(boolean readOnly) {
+		PooledConnectionImpl connection =
+			new PooledConnectionImpl(this, Connection.TRANSACTION_READ_COMMITTED, readOnly, readOnly);
+		connection.activate();
+		return connection;
+	}
+
+	private static void closeInitConnection(PooledConnectionImpl connection) {
+		connection.closeConnection(null);
+		connection.deactivate();
 	}
 
 	private Config config() {

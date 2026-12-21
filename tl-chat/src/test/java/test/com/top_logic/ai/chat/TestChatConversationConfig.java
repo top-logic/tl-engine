@@ -24,6 +24,7 @@ import com.top_logic.ai.chat.view.ChatQuotes;
 import com.top_logic.ai.chat.view.ChatSessionIds;
 import com.top_logic.ai.chat.view.ChatTurnChannels;
 import com.top_logic.ai.chat.view.ChatViewBinding;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResKey;
@@ -42,7 +43,6 @@ public class TestChatConversationConfig extends TestCase {
 		Config config = TypedConfiguration.newConfigItem(Config.class);
 		assertNull("No id of its own: the enclosing <chat> names it, else it is the default chat.",
 			config.getChatId());
-		assertNull(config.getInput());
 		assertNull("A conversation is about nothing until a page says what.", config.getSubject());
 		assertNull(config.getBusy());
 		assertNull(config.getAgent());
@@ -90,7 +90,7 @@ public class TestChatConversationConfig extends TestCase {
 	/** The nested {@code <actions/>} group parses, including every action switched off. */
 	public void testActionsGroupParses() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + Config.class.getName() + "'>"
+			+ " config:interface='" + Config.class.getName() + "' input='chatSession'>"
 			+ "<actions copy='false' rate='false' regenerate='false' timestamp='false' host='open-in-editor'/>"
 			+ "</chat-conversation>";
 		Config config = (Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
@@ -107,7 +107,7 @@ public class TestChatConversationConfig extends TestCase {
 	 */
 	public void testUnknownHostActionIsIgnored() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + Config.class.getName() + "'>"
+			+ " config:interface='" + Config.class.getName() + "' input='chatSession'>"
 			+ "<actions host='not-a-real-action'/>"
 			+ "</chat-conversation>";
 		Config config = (Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
@@ -120,7 +120,7 @@ public class TestChatConversationConfig extends TestCase {
 	/** The nested {@code <controls/>} group parses, including every picker switched off. */
 	public void testControlsGroupParses() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + Config.class.getName() + "'"
+			+ " config:interface='" + Config.class.getName() + "' input='chatSession'"
 			+ " chat-id='main' prompt-improver-agent='TL_PromptImprover'"
 			+ " reference-source='invoices' menu-items='export,print'>"
 			+ "<controls auto-approve='false' enter-hint='false' agent-picker='false'"
@@ -153,7 +153,7 @@ public class TestChatConversationConfig extends TestCase {
 	 */
 	public void testTurnSettingChannelsParse() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + Config.class.getName() + "'"
+			+ " config:interface='" + Config.class.getName() + "' input='chatSession'"
 			+ " agent='pickedAgent' model='pickedModel' effort='pickedEffort'"
 			+ " mcp-servers='attachedServers'/>";
 		Config config = (Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
@@ -175,7 +175,7 @@ public class TestChatConversationConfig extends TestCase {
 	 */
 	public void testDraftChannelsParse() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + Config.class.getName() + "'"
+			+ " config:interface='" + Config.class.getName() + "' input='chatSession'"
 			+ " draft='composerDraft' reference='quotedObject' quote='markedPassage'/>";
 		Config config = (Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 		assertEquals("composerDraft", config.getDraft().getChannelName());
@@ -189,7 +189,7 @@ public class TestChatConversationConfig extends TestCase {
 	 */
 	public void testQuoteChannelStandsAlone() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + Config.class.getName() + "' quote='markedPassage'/>";
+			+ " config:interface='" + Config.class.getName() + "' input='chatSession' quote='markedPassage'/>";
 		Config config = (Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 		assertEquals("markedPassage", config.getQuote().getChannelName());
 		assertNull(config.getDraft());
@@ -218,25 +218,24 @@ public class TestChatConversationConfig extends TestCase {
 	}
 
 	/**
-	 * A subject needs no session list: an element may stamp what it creates and show nothing else.
-	 *
-	 * <p>
-	 * The two are configured apart because they answer different questions, and a page that scopes
-	 * its list elsewhere - a rail section, another view - still wants its conversations stamped.
-	 * </p>
+	 * A conversation shows what its {@code input} channel holds, so a configuration without one is
+	 * refused when it is read, and the message names the missing property.
 	 */
-	public void testSubjectChannelIsIndependentOfTheInputChannel() throws Exception {
+	public void testInputIsRequired() {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + Config.class.getName() + "' subject='project'/>";
-		Config config = (Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
-		assertEquals("project", config.getSubject().getChannelName());
-		assertNull("No session list on this page.", config.getInput());
+		try {
+			TypedConfiguration.parse(CharacterContents.newContent(xml));
+			fail("A conversation without an input channel was accepted.");
+		} catch (ConfigurationException ex) {
+			assertTrue("Message: " + ex.getMessage(), ex.getMessage().contains("getInput()"));
+		}
 	}
 
 	/** Neither channel is required: an element that wires none is the ordinary case. */
 	public void testDraftChannelsAreOptional() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + Config.class.getName() + "' draft='composerDraft'/>";
+			+ " config:interface='" + Config.class.getName() + "' input='chatSession' draft='composerDraft'/>";
 		Config config = (Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 		assertEquals("composerDraft", config.getDraft().getChannelName());
 		assertNull("A draft channel alone is enough; the reference one stays unwired.",
@@ -377,7 +376,7 @@ public class TestChatConversationConfig extends TestCase {
 	 */
 	public void testPlaceholderParsesAndResolves() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + Config.class.getName() + "'>"
+			+ " config:interface='" + Config.class.getName() + "' input='chatSession'>"
 			+ "<placeholder><en>Ask about this project.</en><de>Fragen Sie zu diesem Projekt.</de></placeholder>"
 			+ "</chat-conversation>";
 		Config config = (Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
@@ -397,7 +396,7 @@ public class TestChatConversationConfig extends TestCase {
 	/** A model-bound {@code <mention>} parses: rows plus the optional label/text and the default limit. */
 	public void testMentionGroupParses() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + Config.class.getName() + "'>"
+			+ " config:interface='" + Config.class.getName() + "' input='chatSession'>"
 			+ "<mention observed-types='tl.ai.execution:AgentSession'>"
 			+ "<rows>all(`tl.ai.execution:AgentSession`)</rows>"
 			+ "<label>x -> $x.get(`tl.ai.execution:AgentSession#title`)</label>"

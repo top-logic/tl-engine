@@ -185,7 +185,7 @@ public class TestSubagentNews extends TestCase {
 		assertEquals(SubagentNews.toJson(news), part.details());
 
 		Conversation replayed = new Conversation();
-		ConversationLogReplay.rebuildMemory(log, replayed);
+		ConversationLogReplay.appendHistory(log, replayed);
 		assertTrue("Not conversation content.", replayed.messages().isEmpty());
 	}
 

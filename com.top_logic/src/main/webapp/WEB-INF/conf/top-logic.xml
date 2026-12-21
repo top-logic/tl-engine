@@ -51,6 +51,9 @@
         <!-- Folder for various temporary data. -->
         <entry name="%TMP_PATH%" value="%VAR_PATH%/tmp" />
 
+		<!-- Whether a link opened without a login leads directly to the external login instead of the login dialog. -->
+		<entry name="%EXTERNAL_LOGIN_FOR_LINKS%" value="${env:tl_external_login_for_links:false}" />
+
         <entry name="%tl_version_allow_downgrade%" value="${env:tl_version_allow_downgrade:false}" />
         
         <entry name="%tl_enable_debug%" value="${env:tl_enable_debug:false}" />

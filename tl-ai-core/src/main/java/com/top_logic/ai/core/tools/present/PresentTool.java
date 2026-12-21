@@ -145,9 +145,19 @@ public abstract class PresentTool {
 			+ "for objects you already hold. Omitted, 'as' is TREE_TABLE with 'children', otherwise FORM "
 			+ "for one object, TABLE for several and CHART for data. To show rows that are not stored - an evaluation, a comparison - the query may "
 			+ "create transient objects of a model type and set their attributes, e.g. list(1, 2, 3).map(n -> "
-			+ "{o = new(`module:Type`, transient: true); $o.set(`module:Type#name`, ...); $o;}); creating or "
-			+ "changing stored objects is refused. Transient objects have no id: they are shown, but cannot "
-			+ "be passed as 'ids' later. This changes no stored data. After it, answer in one or two "
+			+ "{o = new(`module:Type`, transient: true); $o.set(`module:Type#name`, ...); $o;}). Where no "
+			+ "model type fits the rows, define one with modelInstantiateModule(definition), which takes a "
+			+ "<module> element written as in a *.model.xml (with a name no module of the model has) and "
+			+ "returns a transient module: {m = modelInstantiateModule('<module name=\"tmp.figures\"><class "
+			+ "name=\"Figure\"><attributes><property name=\"name\" type=\"tl.core:String\"/><property "
+			+ "name=\"amount\" type=\"tl.core:Double\"/></attributes></class></module>'); t = "
+			+ "$m.moduleType('Figure'); "
+			+ "list(1, 2, 3).map(n -> {o = new($t); $o.set($t.attribute('name'), ...); "
+			+ "$o;})} - the table shows its attributes as columns, in this order; a reference between "
+			+ "classes of the module gives the children of a TREE_TABLE, and 'types' may name its "
+			+ "classes, e.g. tmp.figures:Figure. Creating or changing "
+			+ "stored objects is refused. Transient objects have no id: they are shown, but cannot be "
+			+ "passed as 'ids' later. This changes no stored data. After it, answer in one or two "
 			+ "sentences what the user now sees, and call no further tool.",
 		mode = ToolMode.READ, group = ToolGroups.INTERACTION,
 		marking = AnswerMarking.TOOL, unavailable = "noPlaceToShow")

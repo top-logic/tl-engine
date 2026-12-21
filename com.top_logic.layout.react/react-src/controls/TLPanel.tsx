@@ -1,8 +1,9 @@
 import {
   React, useTLState, useTLCommand, TLChild, useI18N, useFillHost, FillProvider, FillBarrier, FlowRegion, useFlowRegion,
   rootClassName, stateAttr,
-  ThemeIcon, ButtonDefaults, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, cardSurfaceClass, panelSurface, isInteractiveWithin,
-  useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps, useDisplayClass,
+  ThemeIcon, ButtonDefaults, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, panelSurface,
+  isInteractiveWithin, useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps,
+  useDisplayClass,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
 
@@ -12,7 +13,8 @@ const I18N_KEYS = {
   'js.panel.minimize': 'Minimize',
   'js.panel.maximize': 'Maximize',
   'js.panel.restore': 'Restore',
-  'js.panel.popOut': 'Pop out',
+  'js.panel.popOut': 'Open in a window of its own',
+  'js.panel.dock': 'Bring back to the main window',
 };
 
 /** Icon of the button minimizing the panel. */
@@ -27,16 +29,19 @@ const RESTORE_ICON = 'css:fa-solid fa-window-restore';
 /** Icon of the button opening the panel in a window of its own. */
 const POP_OUT_ICON = 'css:fa-solid fa-arrow-up-right-from-square';
 
+/** Icon of the button bringing the panel back from its window to the main window. */
+const DOCK_ICON = 'css:fa-solid fa-arrow-right-to-bracket';
+
 /**
  * Whether a pointer gesture on the head of a panel is the head's: not on a button or another interactive element of
- * the head, and not anywhere in the toolbar's slot - its empty space included (spec §3: clicks on the toolbar stay
- * its own). React events bubble through portals: a gesture whose target lies outside the head's DOM - a menu of the
- * toolbar, opened on the page - is never the head's.
+ * the head, and not anywhere in the slot of the header content or of the toolbar - its empty space included (spec §3:
+ * clicks on the toolbar stay its own). React events bubble through portals: a gesture whose target lies outside the
+ * head's DOM - a menu of the toolbar, opened on the page - is never the head's.
  */
 function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
   return event.target instanceof Node && event.currentTarget.contains(event.target)
     && !isInteractiveWithin(event.target, event.currentTarget)
-    && !(event.target instanceof Element && event.target.closest('.tl-titlebar__actions'));
+    && !(event.target instanceof Element && event.target.closest('.tl-titlebar__trailing, .tl-titlebar__actions'));
 }
 
 /**
@@ -49,10 +54,14 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  * - explanationHelp: boolean (the explanation is offered as help text as well, e.g. in edit mode: an icon beside the
  *     title - or the info icon - shows and hides it below the head)
  * - titleContent: ChildDescriptor (rendered in the title area, may be absent)
+ * - headerContent: ChildDescriptor (rendered at the end of the head before the toolbar, may be absent; a click on it is
+ *     its own, and hoverActions leaves it visible)
  * - expansionState: "NORMALIZED" | "MINIMIZED" | "MAXIMIZED" | "HIDDEN"
  * - showMinimize: boolean
  * - showMaximize: boolean (not offered in the compact display class, where the panel fills the screen anyway)
- * - showPopOut: boolean
+ * - showPopOut: boolean (opens the panel in a browser window of its own; not offered in the compact display class, nor
+ *     while the panel is minimized)
+ * - showDock: boolean (brings the panel back from the browser window of its own it is shown in)
  * - fill: boolean (absent: the panel fills while its content fills, e.g. a table; true: fills even
  *     around content of its own size; false: does not pass the fill request of its content on to
  *     its container)
@@ -60,10 +69,11 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  *     container offers; capped at the available width, so the panel stays visible on a narrow
  *     screen)
  * - hoverActions: boolean (hide toolbar buttons until the panel is hovered or a button is focused)
- * - appearance: "default" | "card" (card draws the panel as a card (tl-card), insets inside compact)
+ * - appearance: "default" | "card" | "elevated-card" (card draws the panel with the part Card,
+ *     elevated-card as an elevated one, which only a design with a shadow for cards draws differently)
  * - toolbar: ChildDescriptor (a TLToolbar control, may be absent)
  * - buttonBar: ChildDescriptor (a TLToolbar control, may be absent)
- * - child: ChildDescriptor
+ * - child: ChildDescriptor (absent while the panel is shown in a browser window of its own)
  * - errorMessage: string (validation error displayed below the content, may be absent)
  * - errorIcon: string (encoded theme icon displayed in front of the error message)
  *
@@ -88,12 +98,13 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   // while it is maximized.
   const compact = useDisplayClass() === 'compact';
   const showMaximize = state.showMaximize === true && (!compact || isMaximized);
-  const showPopOut = state.showPopOut === true;
+  const showDock = state.showDock === true;
   const fullLine = state.fullLine === true;
   const alwaysFill = state.fill === true;
   const neverFill = state.fill === false;
   const hoverActions = state.hoverActions === true;
-  const card = state.appearance === 'card';
+  const appearance = state.appearance as string | undefined;
+  const card = appearance === 'card' || appearance === 'elevated-card';
   const width = (state.width as string | undefined) ?? undefined;
   const errorMessage = state.errorMessage as string | undefined;
   const explanation = (state.explanation as string | undefined) ?? null;
@@ -103,6 +114,8 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
 
   const isMinimized = expansionState === 'MINIMIZED';
   const isHidden = expansionState === 'HIDDEN';
+  // A window of its own on a small screen would cover the application: the panel offers it only on a regular one.
+  const showPopOut = state.showPopOut === true && !compact && !isMinimized;
   // Hidden by the server (ControlState.hidden): the panel is styled away and keeps its content mounted with its local
   // state, so that showing it again restores it as it was.
   const styledAway = state.hidden === true;
@@ -110,7 +123,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const helpId = `${controlId}-help`;
 
   // What the panel is for the components inside: drawn as a card it is a surface and raises the level, plain it
-  // paints none and passes on the level it lies on; its insets are those of a card or a panel.
+  // paints none and passes on the level it lies on.
   const inner = useMemo<Surface>(() => panelSurface(surface, card), [surface, card]);
 
   const handleMinimize = useCallback(() => {
@@ -121,8 +134,14 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
     sendCommand('toggleMaximize');
   }, [sendCommand]);
 
+  // The window opens as large as the panel is displayed.
   const handlePopOut = useCallback(() => {
-    sendCommand('popOut');
+    const rect = document.getElementById(controlId)?.getBoundingClientRect();
+    sendCommand('popOut', rect ? { width: Math.round(rect.width), height: Math.round(rect.height) } : {});
+  }, [sendCommand, controlId]);
+
+  const handleDock = useCallback(() => {
+    sendCommand('dock');
   }, [sendCommand]);
 
   // The head as a window's: a double click maximizes or restores, a click opens a minimized panel (ownedByHead).
@@ -157,6 +176,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const bodyFlowing = useFlowRegion() && !isMaximized;
   const floating = useFloatingFrame();
   const Button = usePart('Button');
+  const Card = usePart('Card');
 
   if (isHidden) {
     return null;
@@ -171,17 +191,19 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
       ? undefined
       : { width: width ?? '100%', ...(width ? { maxWidth: '100%' } : {}) };
 
-  // Render the head only when it carries something: a title, a toolbar, or a button. A chrome-less panel (a fill
+  // Render the head only when it carries something: a title, free content, a toolbar, or a button. A chrome-less panel (a fill
   // panel whose tab already labels it) then shows just its content.
   const hasTitle = !!title && title.trim() !== '';
-  const hasButtons = (showMinimize && !isMaximized) || (showMaximize && !isMinimized) || showPopOut;
-  const hasHeader = hasTitle || !!state.titleContent || !!state.toolbar || hasButtons;
+  const hasButtons = (showMinimize && !isMaximized) || (showMaximize && !isMinimized) || showPopOut || showDock;
+  const hasHeader = hasTitle || !!state.titleContent || !!state.headerContent || !!state.toolbar || hasButtons;
 
   // The explanation stands at the title. Without title, an info icon carries it: in the head beside the toolbar and
-  // the buttons, where the panel has a head, otherwise beside the content.
+  // the buttons, where the panel has a head, otherwise beside the content. The row around the content and the icon
+  // (explained) is there in both cases: a head appearing or going - with the first command of an edited content - moves
+  // the icon only, and the content stays mounted.
   const explanationDeclaration = explanationTooltip(false, explanation);
   const headInfo = !hasTitle && hasHeader && explanationDeclaration !== null;
-  const showInfo = !hasHeader && explanationDeclaration !== null;
+  const explained = !hasTitle && explanationDeclaration !== null;
   const explanationIcon = (className: string) => explanationDeclaration !== null && (
     <FieldExplanation tooltip={explanationDeclaration} className={className}
       helpId={explanationHelp ? helpId : undefined} helpVisible={helpVisible} onToggleHelp={toggleHelp} />
@@ -194,13 +216,13 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
           {neverFill ? (
             <FillBarrier>
               <FlowRegion flowing={bodyFlowing}>
-                <TLChild control={state.child} />
+                {state.child != null && <TLChild control={state.child} />}
               </FlowRegion>
             </FillBarrier>
           ) : (
             <FillProvider host={fillHost}>
               <FlowRegion flowing={bodyFlowing}>
-                <TLChild control={state.child} />
+                {state.child != null && <TLChild control={state.child} />}
               </FlowRegion>
             </FillProvider>
           )}
@@ -212,14 +234,12 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const minimizeLabel = isMinimized ? i18n['js.panel.restore'] : i18n['js.panel.minimize'];
   const maximizeLabel = isMaximized ? i18n['js.panel.restore'] : i18n['js.panel.maximize'];
 
-  return (
-    <div
-      id={controlId}
-      className={rootClassName(state, 'tl-panel', card && 'tl-card', card && cardSurfaceClass(surface.level),
-        fullLine && 'tl-panel--full-line', hoverActions && 'tl-panel--hover-actions', fillClass)}
-      data-tl-state={stateAttr(isMinimized && 'minimized', isMaximized && 'maximized')}
-      style={panelStyle}
-    >
+  const className = rootClassName(state, 'tl-panel', fullLine && 'tl-panel--full-line',
+    hoverActions && 'tl-panel--hover-actions', fillClass);
+  const stateWords = stateAttr(isMinimized && 'minimized', isMaximized && 'maximized');
+
+  const content = (
+    <>
       {hasHeader && (
         <div className="tl-titlebar" onDoubleClick={handleHeadDoubleClick} onClick={handleHeadClick}>
           {hasTitle && <h2 className="tl-titlebar__title tl-type-heading-sm" {...tooltipProps(explanation)}>{title}</h2>}
@@ -229,6 +249,13 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
           {!!state.titleContent && (
             <div className="tl-titlebar__content">
               <TLChild control={state.titleContent} />
+            </div>
+          )}
+          {!!state.headerContent && (
+            <div className="tl-titlebar__trailing">
+              <ButtonDefaults appearance="ghost" small>
+                <TLChild control={state.headerContent} />
+              </ButtonDefaults>
             </div>
           )}
           {!!state.toolbar && (
@@ -270,6 +297,16 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
                   onClick={handlePopOut}
                 />
               )}
+              {showDock && (
+                <Button
+                  label={i18n['js.panel.dock']}
+                  image={DOCK_ICON}
+                  display="icon-only"
+                  appearance="ghost"
+                  small
+                  onClick={handleDock}
+                />
+              )}
             </div>
           )}
         </div>
@@ -278,10 +315,10 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
         <div id={helpId} className="tl-panel__help-text tl-type-label" hidden={!helpVisible}>{explanation}</div>
       )}
       {!isMinimized && <FloatingRail host={floating} edge="top" />}
-      {!isMinimized && (showInfo ? (
+      {!isMinimized && (explained ? (
         <div className="tl-panel__explained">
           {body}
-          <span className="tl-panel__info">{explanationIcon('tl-panel__help')}</span>
+          {!headInfo && <span className="tl-panel__info">{explanationIcon('tl-panel__help')}</span>}
         </div>
       ) : body)}
       {!isMinimized && <FloatingRail host={floating} edge="bottom" />}
@@ -298,6 +335,19 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
           </div>
         </ButtonDefaults>
       )}
+    </>
+  );
+
+  // Drawn as a card, the root of the panel is the part Card. The root stays the same component in every state of the
+  // panel, so its content stays mounted.
+  return card ? (
+    <Card id={controlId} level={surface.level} elevated={appearance === 'elevated-card'} className={className}
+      data-tl-state={stateWords} style={panelStyle}>
+      {content}
+    </Card>
+  ) : (
+    <div id={controlId} className={className} data-tl-state={stateWords} style={panelStyle}>
+      {content}
     </div>
   );
 };

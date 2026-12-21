@@ -86,6 +86,11 @@ public class DelegatingColumn<R, V> implements Column<R, V> {
 	}
 
 	@Override
+	public boolean updateCell(R row, Object display) {
+		return _inner.updateCell(row, display);
+	}
+
+	@Override
 	public String searchText(R row) {
 		return _inner.searchText(row);
 	}

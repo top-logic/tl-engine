@@ -227,7 +227,8 @@ public class TestChatReadAccess extends BasicTestCase {
 				Map.of(ChatConversationControl.ARG_PUBLISHED_ID, id()));
 			assertEquals("A chat the account may not read is not selected.", "",
 				conversation.state(SessionSelection.SELECTED));
-			assertEquals(Boolean.FALSE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+			assertEquals(Boolean.TRUE, conversation.state(SessionSelection.NONE_CHOSEN));
+			assertEquals(Boolean.TRUE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
 		} finally {
 			conversation.cleanupTree();
 			driver.close();
@@ -294,12 +295,12 @@ public class TestChatReadAccess extends BasicTestCase {
 	public void testWritableNarrowsTheOwnersWrite() throws Exception {
 		ChatCommandDriver driver = driver();
 		ChatCommandDriver.Conversation conversation = driver.conversation(anna,
-			ChatConversationElement.Config.WRITABLE + "='session -> subject -> $session == null'", "");
+			ChatConversationElement.Config.WRITABLE + "='session -> subject -> $session.transient()'", "");
 		try {
 			assertEquals("The function admits a new conversation.", Boolean.FALSE,
 				conversation.state(ChatConversationControl.STATE_READ_ONLY));
 			Map<String, Object> first = driver.command(conversation, ChatControl.CMD_SEND,
-				Map.of(ChatControl.ARG_TEXT, "Ein neuer Anfang", ChatControl.ARG_TITLE, "Neu " + getName()));
+				Map.of(ChatControl.ARG_TEXT, "Ein neuer Anfang"));
 			assertEquals(first.toString(), ChatControl.STATUS_PROCESSING, status(first));
 
 			open(driver, conversation);
@@ -407,7 +408,7 @@ public class TestChatReadAccess extends BasicTestCase {
 			assertEquals(Boolean.TRUE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
 
 			Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND,
-				Map.of(ChatControl.ARG_TEXT, "Darf ich anfangen?", ChatControl.ARG_TITLE, "Neu " + getName()));
+				Map.of(ChatControl.ARG_TEXT, "Darf ich anfangen?"));
 			assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, status(reply));
 			assertEquals(Resources.getInstance().getString(I18NConstants.ERROR_NEW_CONVERSATION_NOT_WRITABLE),
 				reply.get(ChatSendReply.REASON__PROP));
@@ -496,19 +497,19 @@ public class TestChatReadAccess extends BasicTestCase {
 	}
 
 	/**
-	 * A new conversation without subject: the function gets two empty arguments.
+	 * A new conversation without subject: the function gets the transient session and no subject.
 	 */
 	public void testWithoutSubjectTheFunctionGetsNothing() throws Exception {
 		ChatCommandDriver driver = driver();
 		subjectChannel(driver);
 		ChatCommandDriver.Conversation conversation = driver.conversation(anna,
 			ChatConversationElement.Config.SUBJECT + "='" + SUBJECT + "' " + ChatConversationElement.Config.WRITABLE
-				+ "='session -> subject -> $session != null or $subject != null'",
+				+ "='session -> subject -> !$session.transient() or $subject != null'",
 			"");
 		try {
 			assertEquals(Boolean.TRUE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
 			Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND,
-				Map.of(ChatControl.ARG_TEXT, "Über nichts", ChatControl.ARG_TITLE, "Neu " + getName()));
+				Map.of(ChatControl.ARG_TEXT, "Über nichts"));
 			assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, status(reply));
 			assertNull(ChatCommandDriver.tracker(conversation).getActiveSessionId());
 		} finally {
@@ -547,7 +548,7 @@ public class TestChatReadAccess extends BasicTestCase {
 	private void assertFirstMessageCreatesTheChatAbout(ChatCommandDriver driver,
 			ChatCommandDriver.Conversation conversation, TLObject subject) {
 		Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND,
-			Map.of(ChatControl.ARG_TEXT, "Ich fange an", ChatControl.ARG_TITLE, "Neu " + getName()));
+			Map.of(ChatControl.ARG_TEXT, "Ich fange an"));
 		assertEquals(reply.toString(), ChatControl.STATUS_PROCESSING, status(reply));
 		HistoryUtils.updateSessionRevision();
 		Set<? extends TLObject> chats = chatsAbout(subject);

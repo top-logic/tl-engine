@@ -256,7 +256,8 @@ public final class FieldSpec {
 	 * <p>
 	 * Ignored by a field that
 	 * {@link com.top_logic.layout.react.control.form.ReactFormFieldControl#setSendValueOnBlur(boolean)
-	 * sends its value on blur}, which holds a typed value back entirely until the field is left.
+	 * sends its value on blur}, which holds a typed value back entirely until the field is left or
+	 * Enter is pressed.
 	 * The text, number and password inputs honour it.
 	 * </p>
 	 */
@@ -275,12 +276,12 @@ public final class FieldSpec {
 	}
 
 	/**
-	 * Whether a typed value is held back until the field is left.
+	 * Whether a typed value is held back until the field is left or Enter is pressed.
 	 *
 	 * <p>
 	 * For a field whose model rewrites what it is given - a text it trims, a rule it prints in its
 	 * canonical notation. Sending the value while the user types would bring back the rewritten
-	 * value and replace what is being typed, so the input sends its value when the field is left,
+	 * value and replace what is being typed, so the input sends its value when the edit is finished,
 	 * see {@link com.top_logic.layout.react.control.form.ReactFormFieldControl#setSendValueOnBlur(boolean)}.
 	 * The text, number and password inputs honour it.
 	 * </p>

@@ -6,7 +6,6 @@
 package com.top_logic.ai.core.agent;
 
 import com.top_logic.ai.tool.api.AICategory;
-import com.top_logic.base.services.CurrencySystem;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
@@ -20,10 +19,8 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.ai.core.agent.environment.EnvironmentSettings;
 import com.top_logic.ai.core.agent.environment.UserMemoryConfig;
-import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.limits.BudgetConfig;
 import com.top_logic.ai.core.limits.BudgetConfig.RoleBudget;
-import com.top_logic.ai.core.limits.RunLimitSettings;
 
 /**
  * What an agent run may cost and what an agent may keep about a person: the token and money budget
@@ -151,7 +148,6 @@ public class AgentPolicyService extends ConfiguredManagedClass<AgentPolicyServic
 	@Override
 	protected void startUp() {
 		super.startUp();
-		warnWithoutRate(getConfig().getBudget());
 		refuseEmptyRoleBudgets(getConfig().getBudget());
 		_instance = this;
 	}
@@ -177,26 +173,6 @@ public class AgentPolicyService extends ConfiguredManagedClass<AgentPolicyServic
 					+ " the role. Write tokens=\"0\" (and money=\"0\") to exempt the role from the budget,"
 					+ " give it the figures it may spend, or delete the entry.");
 			}
-		}
-	}
-
-	/**
-	 * Tells the log at the start when a money budget is configured that cannot be checked today.
-	 *
-	 * <p>
-	 * The money budget is stated in the system currency and runs record US dollars; without a rate of
-	 * the currency "USD" valid today the budget is not checked (see {@link CostConversion}). The
-	 * start does not fail over it - nobody is to be blocked for a rate nobody entered - but the
-	 * administrator learns it here and not only from the first run. The currency system is asked
-	 * only when it is already running; otherwise the first budget check tells the log.
-	 * </p>
-	 */
-	private static void warnWithoutRate(BudgetConfig budget) {
-		if (budget == null || !RunLimitSettings.namesMoney(budget) || !CurrencySystem.Module.INSTANCE.isActive()) {
-			return;
-		}
-		if (CostConversion.usdRate(null).isEmpty()) {
-			CostConversion.warnNoRate("the money budget of AgentPolicyService is not checked");
 		}
 	}
 

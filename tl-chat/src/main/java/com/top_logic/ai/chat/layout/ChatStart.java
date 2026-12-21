@@ -28,9 +28,18 @@ import com.top_logic.util.error.TopLogicException;
  * button of the page. The conversation is created with its subject, so that a
  * {@link com.top_logic.ai.chat.backend.ConversationBackendResolver} deciding from the subject
  * answers the first message, and it is sent through the chat of the window the command runs in:
- * the window's chat element that shows the conversation afterwards receives the run as it is
- * written, offers the stop and shows it busy, as after a message typed into it. A chat element of
- * that name that the window has not displayed yet finds the run when it is displayed.
+ * a chat element of that name that shows the conversation receives the run as it is written, offers
+ * the stop and shows it busy, as after a message typed into it, also one that the window displays
+ * only later.
+ * </p>
+ *
+ * <p>
+ * Which conversation a {@code <chat-conversation>} shows is up to its {@code input} channel: a
+ * command of a React view writes the started conversation there. A command of the classic UI has no
+ * channel of the view; there, the component embedding the view writes it ({@code <follow-chat>} of
+ * the module {@code tl-chat-classic}), told by the
+ * {@link TaskProgressTracker#getActiveSessionId() active session} of the
+ * window's chat.
  * </p>
  */
 public final class ChatStart {
@@ -70,7 +79,7 @@ public final class ChatStart {
 		if (message.isEmpty()) {
 			throw new TopLogicException(I18NConstants.ERROR_EMPTY_MESSAGE);
 		}
-		AgentSession session = (AgentSession) ChatHistoryService.createSession(title(message), owner,
+		AgentSession session = (AgentSession) ChatHistoryService.createSession(ChatTitles.provisional(message), owner,
 			ApprovalChoice.load(), subject);
 		if (session == null) {
 			throw new TopLogicException(I18NConstants.ERROR_CHAT_NOT_CREATED);
@@ -110,14 +119,5 @@ public final class ChatStart {
 			}
 		}
 	}
-
-	/** The title of a chat named after its first message, as the browser names a chat it creates. */
-	static String title(String message) {
-		String plain = message.trim().replaceAll("\\s+", " ");
-		return plain.length() > MAX_TITLE ? plain.substring(0, MAX_TITLE) + "…" : plain;
-	}
-
-	/** Length of a title taken from a message, before it is cut. */
-	private static final int MAX_TITLE = 72;
 
 }

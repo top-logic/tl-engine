@@ -41,7 +41,7 @@ public abstract class ContainerElement implements UIElement {
 		 *
 		 * <p>
 		 * Children are normally written directly using their own element tags (e.g.
-		 * {@code <card>}, {@code <table>}). The explicit {@code <child class="..."/>} entry tag
+		 * {@code <panel>}, {@code <table>}). The explicit {@code <child class="..."/>} entry tag
 		 * additionally allows referencing an element implementation that has no own tag name.
 		 * </p>
 		 *

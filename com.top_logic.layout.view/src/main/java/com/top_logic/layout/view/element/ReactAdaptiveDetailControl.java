@@ -61,9 +61,9 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  * both are bound to the selection channel and follow it themselves. The compact presentation, which
  * exchanges one for the other, keeps its selector as well: while the detail is displayed, the
  * selector stays a (hidden) child of this control, and dropping the selection displays the very same
- * selector again, with its expanded nodes, filters, sorting, search and scroll position. Only the
- * detail is built anew for each selection. A change of the display class builds the other
- * presentation and retires the controls of the former one.
+ * selector again, with its expanded nodes, filters, sorting, search and scroll position. The detail
+ * is built when the first object is selected and kept until the selection is dropped. A change of the
+ * display class builds the other presentation and retires the controls of the former one.
  * </p>
  *
  * <p>
@@ -269,11 +269,16 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	}
 
 	private void onSelectionChanged() {
-		// In REGULAR the detail reacts to the channel itself; only COMPACT toggles selector vs.
-		// detail and therefore needs a rebuild. A drawer presentation keeps its detail as well and
-		// only follows the selection with the panel it is shown in.
+		// A displayed detail reacts to the channel itself. Only COMPACT toggles selector vs. detail,
+		// which needs a rebuild. A drawer presentation keeps its detail as well and only follows the
+		// selection with the panel it is shown in.
 		if (_displayModel.getDisplayClass() == DisplayClass.COMPACT) {
-			renderPresentation();
+			boolean detailShown = _parked != null;
+			if (detailShown && _selectionChannel.get() != null) {
+				updateBreadcrumb();
+			} else {
+				renderPresentation();
+			}
 		} else if (_drawer != null) {
 			updateDrawer(_drawer);
 		}

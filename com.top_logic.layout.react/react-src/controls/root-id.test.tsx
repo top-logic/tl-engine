@@ -53,7 +53,6 @@ const CHILD = { controlId: 'root-id-child', module: 'TLText', state: { text: 'ch
  */
 const DRAWING_STATES: Record<string, Record<string, unknown>> = {
   TLAppShell: { content: CHILD, snackbar: { controlId: 'root-id-snackbar', module: 'TLSnackbar', state: {} } },
-  TLCard: { child: CHILD },
   TLDialog: { open: true, child: CHILD },
   TLFormField: { field: CHILD },
   TLJobStatus: { status: 'running' },

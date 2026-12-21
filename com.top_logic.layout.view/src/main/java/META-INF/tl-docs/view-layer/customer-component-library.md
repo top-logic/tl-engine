@@ -1,5 +1,5 @@
 ---
-description: Read when the React UI must appear in a customer's own React component library - a theme from its design tokens, root wrappers, adapters for parts (replacePart) and for whole controls (replace) registered through tl-react-bridge, when to replace which, the state.proto state contract, and the Material UI module com.top_logic.layout.react.mui as the worked example.
+description: Read when the React UI must appear in a customer's own React component library - a theme from its design tokens, root wrappers, adapters for parts (replacePart) and for whole controls (replace) registered through tl-react-bridge, when to replace which, the state.proto state contract, the value of a choice adapter (useChoiceValue) and the marking of several options in its list (useListMarking), and the Material UI module com.top_logic.layout.react.mui as the worked example.
 order: 37
 ---
 
@@ -91,8 +91,8 @@ There are two levels of replacement:
   draws them; it holds no server state and sends no command. The part appears as a control of its
   own and inline in toolbars, menus, tables, trees, form groups and the sidebar, so one replacement
   reaches all of them. The parts are `Button`, `MenuTrigger`, `DisclosureToggle`, `Checkbox`,
-  `TextInput`, `FieldValue`, `Chip`, `Badge`, `Divider`, `Skeleton`, `ProgressBar`, `Spinner` and `Listbox`; the list
-  with the places each is drawn, the registry and a part adapter are in
+  `TextInput`, `FieldValue`, `Chip`, `Badge`, `Avatar`, `Divider`, `Skeleton`, `ProgressBar`, `Spinner`,
+  `Listbox`, `CopyButton` and `Card`, the frame of a panel drawn as a card; the list with the places each is drawn, the registry and a part adapter are in
   [Parts: the atoms of the React UI](doc:view-layer/parts).
 - **A control, with `replace`.** The adapter renders the complete state of a control under its
   component name and sends its commands — a window, a dialog, a menu, a select, a tab bar, the
@@ -327,9 +327,15 @@ return <Slider id={controlId} value={typeof value === 'number' ? value : min} mi
 ```
 
 A field choosing from options (`DropdownSelectState`) takes its value and the ways to change it from
-`useChoiceValue()`: `value`, `press(option)`, `choose(options)`, `move(from, to)` and `enterText(text)`. An
-edit is shown at once, and the next one starts from it until the server has answered, so that edits in
-quick succession do not undo each other; a refused edit returns to the value of the server. Any other
+`useChoiceValue()`: `value`, `press(option)`, `choose(options)`, `add(options)`, `move(from, to)` and
+`enterText(text)`. An edit is shown at once, and the next one starts from it until the server has
+answered, so that edits in quick succession do not undo each other; a refused edit returns to the value
+of the server. The list of a multi-valued dropdown lets the user mark several options and take them
+together ([taking several options at once](doc:view-layer/forms#display-variants-of-input-fields));
+an adapter reproduces it with the hook `useListMarking` (the marks, the gestures `click` and `move`)
+and takes the marked options with one `add(options)`, as `MuiDropdownSelectAdapter` does. A list of
+its own moves its cursor by the rules of `moveListCursor` (no wrapping around, pages, Home and End) and
+lets the pointer take the cursor only when `usePointerMoved` says the pointer itself was moved. Any other
 control sending the whole value an edit leads to (the order of tiles, the columns of a grouping) gets
 the same from `usePendingValue(read)`.
 
@@ -364,7 +370,6 @@ the commands the component sends. The controls a library replaces as a whole:
 | `TLAlert` | `AlertState` |
 | `TLFormField` | `FormFieldState` |
 | `TLText` | `TextState` |
-| `TLCard` | `CardState` |
 | `TLAppBar` | `AppBarState` |
 | `TLBreadcrumb` | `BreadcrumbState` |
 | `TLSlider` | `SliderState` |
@@ -614,9 +619,9 @@ installMui({ theme: customerTheme, replace: 'all' });
   functions included (e.g. a `typography` computed from the palette);
 - `replace?: 'all' | readonly ComponentName[]` — the parts and controls rendered with Material UI,
   `'all'` (the default, `ALL_COMPONENTS`) or a selection of `COMPONENT_NAMES`, typed as the union
-  `ComponentName`: the 11 part names ([The parts](doc:view-layer/parts#the-parts)) and the 18
-  control names of [The replaceable components](#the-replaceable-components) that have an adapter
-  (all but `TLAccordion`), e.g. `replace: ['Button', 'Checkbox', 'TLWindow']`. A part is drawn
+  `ComponentName`: the 16 part names ([The parts](doc:view-layer/parts#the-parts)) and the 17
+  names of those of [the replaceable components](#the-replaceable-components) that have an adapter
+  (`CONTROL_ADAPTERS` of `react-src/install.ts`), e.g. `replace: ['Button', 'Checkbox', 'TLWindow']`. A part is drawn
   with Material UI wherever a control draws it, a control is replaced as a whole. What is not
   selected keeps its TopLogic rendering and follows the theme through the derived properties.
 

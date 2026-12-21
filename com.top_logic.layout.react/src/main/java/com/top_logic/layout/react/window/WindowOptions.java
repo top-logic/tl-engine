@@ -20,6 +20,8 @@ public class WindowOptions {
 
 	private String _singletonKey;
 
+	private boolean _closeWithOpener;
+
 	/** Window width in pixels. */
 	public int getWidth() {
 		return _width;
@@ -81,6 +83,24 @@ public class WindowOptions {
 	/** @see #getSingletonKey() */
 	public WindowOptions setSingletonKey(String singletonKey) {
 		_singletonKey = singletonKey;
+		return this;
+	}
+
+	/**
+	 * Whether the window belongs to its opener and goes away with it.
+	 *
+	 * <p>
+	 * Such a window closes itself when its opener is closed, and when the session ends instead of
+	 * showing the login: it shows a part of its opener and has nothing to show without it.
+	 * </p>
+	 */
+	public boolean isCloseWithOpener() {
+		return _closeWithOpener;
+	}
+
+	/** @see #isCloseWithOpener() */
+	public WindowOptions setCloseWithOpener(boolean closeWithOpener) {
+		_closeWithOpener = closeWithOpener;
 		return this;
 	}
 }

@@ -315,8 +315,8 @@
 					<de>Veranstaltungen</de>
 				</label>
 				<visibility
-					expr="isEmpty($paneObject)"
-					inputs="paneObject"
+					expr="isEmpty($paneObject) || $paneDetached == true"
+					inputs="paneObject, paneDetached"
 				/>
 				<data-list
 					observed-types="demo.events:Event"

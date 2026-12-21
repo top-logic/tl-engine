@@ -18,6 +18,7 @@ import com.top_logic.ai.core.message.SystemMessage;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
@@ -101,10 +102,13 @@ public class ByteBasedTokenEstimator implements TokenEstimator {
 		for (ContentPart part : parts) {
 			int partTokens;
 			if (part instanceof TextContent t) partTokens = estimateText(t.text());
-			else if (part instanceof ThinkingContent t) partTokens = estimateText(t.text());
+			else if (part instanceof ThinkingContent t) partTokens =
+				estimateText(t.redacted() ? t.continuityToken() : t.text());
 			else if (part instanceof ImageContent) partTokens = IMAGE_TOKENS;
 			else if (part instanceof ToolCall tc) partTokens = estimateText(tc.name()) + estimateJson(tc.arguments());
 			else if (part instanceof PdfContent) partTokens = PDF_TOKENS;
+			// The definition of the tool counts among the tools, not among the messages.
+			else if (part instanceof ToolReferenceContent r) partTokens = estimateText(r.toolName());
 			else throw new IllegalArgumentException("Unknown content part type: " + part.getClass());
 			total += partTokens;
 		}

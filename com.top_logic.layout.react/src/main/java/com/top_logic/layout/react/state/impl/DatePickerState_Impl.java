@@ -11,6 +11,12 @@ public class DatePickerState_Impl extends com.top_logic.layout.react.state.impl.
 
 	private String _displayValue = "";
 
+	private String _locale = "";
+
+	private int _firstDayOfWeek = 0;
+
+	private com.top_logic.layout.react.state.DatePickerState.HourCycle _hourCycle = com.top_logic.layout.react.state.DatePickerState.HourCycle.H_23;
+
 	/**
 	 * Creates a {@link DatePickerState_Impl} instance.
 	 *
@@ -68,6 +74,55 @@ public class DatePickerState_Impl extends com.top_logic.layout.react.state.impl.
 	/** Internal setter for {@link #getDisplayValue()} without chain call utility. */
 	protected final void internalSetDisplayValue(String value) {
 		_displayValue = value;
+	}
+
+	@Override
+	public final String getLocale() {
+		return _locale;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DatePickerState setLocale(String value) {
+		internalSetLocale(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getLocale()} without chain call utility. */
+	protected final void internalSetLocale(String value) {
+		_locale = value;
+	}
+
+	@Override
+	public final int getFirstDayOfWeek() {
+		return _firstDayOfWeek;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DatePickerState setFirstDayOfWeek(int value) {
+		internalSetFirstDayOfWeek(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getFirstDayOfWeek()} without chain call utility. */
+	protected final void internalSetFirstDayOfWeek(int value) {
+		_firstDayOfWeek = value;
+	}
+
+	@Override
+	public final com.top_logic.layout.react.state.DatePickerState.HourCycle getHourCycle() {
+		return _hourCycle;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DatePickerState setHourCycle(com.top_logic.layout.react.state.DatePickerState.HourCycle value) {
+		internalSetHourCycle(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getHourCycle()} without chain call utility. */
+	protected final void internalSetHourCycle(com.top_logic.layout.react.state.DatePickerState.HourCycle value) {
+		if (value == null) throw new IllegalArgumentException("Property 'hourCycle' cannot be null.");
+		_hourCycle = value;
 	}
 
 	@Override
@@ -198,6 +253,12 @@ public class DatePickerState_Impl extends com.top_logic.layout.react.state.impl.
 		getPrecision().writeTo(out);
 		out.name(DISPLAY_VALUE__PROP);
 		out.value(getDisplayValue());
+		out.name(LOCALE__PROP);
+		out.value(getLocale());
+		out.name(FIRST_DAY_OF_WEEK__PROP);
+		out.value(getFirstDayOfWeek());
+		out.name(HOUR_CYCLE__PROP);
+		getHourCycle().writeTo(out);
 	}
 
 	@Override
@@ -206,6 +267,9 @@ public class DatePickerState_Impl extends com.top_logic.layout.react.state.impl.
 			case INPUT_TYPE__PROP: setInputType(com.top_logic.layout.react.state.DatePickerState.InputType.readInputType(in)); break;
 			case PRECISION__PROP: setPrecision(com.top_logic.layout.react.state.DatePickerState.Precision.readPrecision(in)); break;
 			case DISPLAY_VALUE__PROP: setDisplayValue(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case LOCALE__PROP: setLocale(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case FIRST_DAY_OF_WEEK__PROP: setFirstDayOfWeek(in.nextInt()); break;
+			case HOUR_CYCLE__PROP: setHourCycle(com.top_logic.layout.react.state.DatePickerState.HourCycle.readHourCycle(in)); break;
 			default: super.readField(in, field);
 		}
 	}

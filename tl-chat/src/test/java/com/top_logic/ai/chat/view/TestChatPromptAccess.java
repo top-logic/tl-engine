@@ -192,7 +192,7 @@ public class TestChatPromptAccess extends BasicTestCase {
 	private static ChatConversationElement.Config parse(String content) throws Exception {
 		return (ChatConversationElement.Config) TypedConfiguration.parse(
 			CharacterContents.newContent("<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-				+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'>" + content
+				+ " config:interface='" + ChatConversationElement.Config.class.getName() + "' input='chatSession'>" + content
 				+ "</chat-conversation>"));
 	}
 

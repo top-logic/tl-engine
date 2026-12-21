@@ -335,7 +335,7 @@ public class TestChatSessionCommands extends SecurityCheckedTestCase {
 		Probe probe = new Probe(_view, (ChatConversationElement.Config) TypedConfiguration.parse(
 			CharacterContents.newContent("<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 				+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'"
-				+ " chat-id='" + _chatId + "-" + person.getName() + "'/>")));
+				+ " chat-id='" + _chatId + "-" + person.getName() + "' " + ChatCommandDriver.ownInput(_view) + "/>")));
 		probe.attach();
 		return probe;
 	}

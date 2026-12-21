@@ -11,17 +11,18 @@ import { readComposerControls } from './chat-conversation'
 import { gateComposerControls, STATE_SUBJECT_FEATURES, type ConversationFeatures } from './features'
 import { bundle, PROVIDER_ERROR_NO_CREDENTIALS } from './i18n'
 import { cardsForTurn } from './subagent-card'
+import { groupTurns } from './turns'
 import type { ChatMessage, SubagentRef } from './types'
 import {
   ARG_DRAFT,
   ARG_FROM_TURN,
+  turnsJsonToMessages,
   ARG_MODE,
   ARG_REQUEST_ID,
   ARG_ATTACHMENT_ID,
   ARG_SESSION_ID,
   ARG_SUBAGENT_ID,
   ARG_TEXT,
-  ARG_TITLE,
   CMD_CANCEL,
   CMD_CANCEL_PROMPT_IMPROVEMENT,
   CMD_DELETE_SESSION,
@@ -43,6 +44,7 @@ import {
   FIELD_SESSION_ID,
   FIELD_STATUS,
   FIELD_TEXT,
+  FIELD_TITLE,
   FRAME_PROMPT_IMPROVED,
   FRAME_RUN_WAITING,
   RefusedError,
@@ -195,6 +197,8 @@ function control(conversation = 'chat'): ChatCommand {
         success: true,
         [FIELD_STATUS]: STATUS_PROCESSING,
         [FIELD_SESSION_ID]: (body[ARG_SESSION_ID] as string) || 's1',
+        // Only a chat the send created has its title in the answer.
+        ...(body[ARG_SESSION_ID] ? {} : { [FIELD_TITLE]: `Titel: ${String(body[ARG_TEXT])}` }),
       }
     }
     return { success: true }
@@ -587,6 +591,7 @@ describe('sending', () => {
   const IMAGES_AND_PDF = {
     accept: 'image/png,image/jpeg,application/pdf',
     types: ['image/png', 'image/jpeg', 'application/pdf'],
+    typeNames: ['PNG', 'JPEG', 'PDF'],
     maxFiles: 5,
     maxFileSize: 10 * 1024 * 1024,
     maxMessageSize: 50 * 1024 * 1024,
@@ -605,14 +610,13 @@ describe('sending', () => {
 
     expect(turnCommands).toEqual([CMD_SEND])
     expect(sentBodies[0][ARG_SESSION_ID]).toBe('')
-    expect(sentBodies[0][ARG_TITLE]).toBe('Wie viele Rechnungen sind offen?')
     expect(commands.map((command) => command.name)).not.toContain(CMD_SELECT_SESSION)
     expect(store.getState().sessionId).toBe('s1')
-    expect(store.getState().sessions.map((session) => session.title)).toEqual(['Wie viele Rechnungen sind offen?'])
+    expect(store.getState().sessions.map((session) => session.title)).toEqual(['Titel: Wie viele Rechnungen sind offen?'])
 
     await store.actions.send('Und davon überfällig?')
     expect(sentBodies[1][ARG_SESSION_ID]).toBe('s1')
-    expect(sentBodies[1][ARG_TITLE]).toBeUndefined()
+    expect(store.getState().sessions.map((session) => session.title)).toEqual(['Titel: Wie viele Rechnungen sind offen?'])
 
     await settle()
     release()
@@ -699,6 +703,16 @@ describe('sending', () => {
     const texts = store.getState().messages.filter((m) => m.type === 'user').map((m) => (m as { text: string }).text)
     expect(texts).toEqual(['andere Frage'])
 
+    // The message answered again is the edited one, so it keeps its mark.
+    turnAnswer = async () => ({
+      success: true,
+      [FIELD_STATUS]: STATUS_PROCESSING,
+      [FIELD_REMOVED_TURNS]: 1,
+      [FIELD_TEXT]: 'andere Frage',
+    })
+    await store.actions.regenerate(store.getState().messages[0].id, 0)
+    expect(store.getState().messages).toMatchObject([{ type: 'user', text: 'andere Frage', edited: true }])
+
     await settle()
     release()
   })
@@ -720,6 +734,7 @@ describe('sending', () => {
 
     expect(turnCommands).toEqual([CMD_SEND, CMD_REGENERATE])
     expect(store.getState().messages.map((m) => m.type)).toEqual(['user'])
+    expect(store.getState().messages[0]).toMatchObject({ edited: undefined })
     expect(store.getState().busy).toBe(true)
 
     turnAnswer = async () => ({ success: true, [FIELD_STATUS]: STATUS_FORBIDDEN, [FIELD_REASON]: 'Nein.' })
@@ -745,7 +760,7 @@ describe('sending', () => {
 
     expect(uploads.map((files) => files.map((f) => f.name))).toEqual([['eins.png', 'zwei.png']])
     expect(refused).toBe(
-      `notiz.txt: ${bundle('de').typeNotAllowed('image/png, image/jpeg, application/pdf')} · zwei.png: zu viele`,
+      `notiz.txt: ${bundle('de').typeNotAllowed('PNG, JPEG, PDF')} · zwei.png: zu viele`,
     )
 
     await settle()
@@ -806,6 +821,21 @@ describe('sending', () => {
     expect(refused).toBe(
       `gross.png: ${labels.largerThan('100 B')} · zuviel.png: ${labels.messageLargerThan('150 B')}`,
     )
+    release()
+  })
+
+  it('uploads a file whose type only the server can tell, and shows its refusal', async () => {
+    const sentence = 'bericht: Dieser Dateityp kann nicht angehängt werden. Erlaubte Typen: PNG, JPEG, PDF.'
+    answerUploads(async () => ({ success: true, [FIELD_REASON]: [sentence] }))
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
+    store.takeSubjectFeatures({ attachments: IMAGES_AND_PDF })
+
+    // The chat is not created yet.
+    expect(store.getState().sessionId).toBeNull()
+    expect(await store.actions.attach([file('bericht', '')])).toBe(sentence)
+    expect(uploads.map((files) => files.map((f) => f.name))).toEqual([['bericht']])
+
     release()
   })
 
@@ -1286,6 +1316,128 @@ describe('the stream', () => {
     release()
   })
 
+  describe('a run another window sent for', () => {
+    const USER = (id: string, text: string, edited?: boolean): ChatMessage =>
+      ({ type: 'user', id, text, timestamp: 1, ...(edited ? { edited } : {}) })
+    const ANSWER = (id: string, text: string): ChatMessage =>
+      ({ type: 'assistant_text', id, text, isStreaming: false, timestamp: 2 })
+    const TWO_TURNS = [USER('u1', 'Erste'), ANSWER('a1', 'Antwort 1'), USER('u2', 'Zweite'), ANSWER('a2', 'Antwort 2')]
+
+    /** What the window shows, as one line a message; the line of a run is left out. */
+    const shown = (store: ReturnType<typeof chatStore>) =>
+      store.getState().messages.filter((m) => m.type !== 'run_meta').map((m) => {
+        if (m.type === 'user') return `user: ${m.text}${m.edited ? ' (edited)' : ''}`
+        if (m.type === 'assistant_text') return `answer: ${m.text}`
+        return m.type === 'notice' ? m.kind : m.type
+      })
+
+    /** Has a window that shows `before` see the frames of a run, and checks it with `verify`. */
+    async function watch(
+      before: ChatMessage[],
+      frames: [string, unknown][],
+      verify: (store: ReturnType<typeof chatStore>) => void,
+    ) {
+      const store = chatStore('alpha', BOOT)
+      const release = store.subscribe(() => undefined, control(), DATA_URL)
+      store.attach(BOOT)
+      await settle()
+      store.actions.dispatch({ type: 'REPLACE', messages: before })
+      // The ratings come with a chat that is opened; here they are put in place directly.
+      const ratings = { feedback: [{ turnIndex: 0, rating: 'up' }, { turnIndex: 1, rating: 'down' }] }
+      ;(store as unknown as { patch(next: object): void }).patch(ratings)
+      for (const [name, data] of frames) streams[0].emit(name, data)
+      try {
+        verify(store)
+      } finally {
+        await settle()
+        release()
+      }
+    }
+
+    const run = (start: object, answer: string): [string, unknown][] => [
+      ['run_started', { runId: 'r1', ...start }],
+      ['turn_started', {}],
+      ['text_delta', { text: answer }],
+      ['message_complete', { contentText: answer }],
+    ]
+
+    it('takes the place of the turns an edited message removed', () =>
+      watch(TWO_TURNS, run({ turnId: 't3', userText: 'Anders', turnNumber: 1, edited: true }, 'Neu'), (store) => {
+        expect(shown(store)).toEqual(['user: Anders (edited)', 'answer: Neu'])
+        expect(store.getState().feedback).toEqual([])
+      }))
+
+    it('takes the place of the answer that is given again', () =>
+      watch(TWO_TURNS, run({ turnId: 't3', userText: 'Zweite', turnNumber: 2, edited: false }, 'Neu'), (store) => {
+        expect(shown(store)).toEqual(['user: Erste', 'answer: Antwort 1', 'user: Zweite', 'answer: Neu'])
+        expect(store.getState().feedback).toEqual([{ turnIndex: 0, rating: 'up' }])
+        // Answered again, the message opens another turn, and is named by it.
+        expect(store.getState().messages[2].id).toBe('t3-u')
+      }))
+
+    it('follows the turns before it when nothing was removed', () =>
+      watch(TWO_TURNS, run({ turnId: 't3', userText: 'Dritte', turnNumber: 3, edited: false }, 'Neu'), (store) => {
+        expect(shown(store)).toEqual([
+          'user: Erste', 'answer: Antwort 1', 'user: Zweite', 'answer: Antwort 2', 'user: Dritte', 'answer: Neu',
+        ])
+        expect(store.getState().feedback).toHaveLength(2)
+      }))
+
+    it('removes nothing when the number of its turn is not known', () =>
+      watch(TWO_TURNS, run({ userText: 'Zweite', turnNumber: 0 }, 'Neu'), (store) => {
+        expect(shown(store)).toEqual([
+          'user: Erste', 'answer: Antwort 1', 'user: Zweite', 'answer: Antwort 2', 'user: Zweite', 'answer: Neu',
+        ])
+        expect(store.getState().feedback).toHaveLength(2)
+      }))
+
+    it('shows its turn once when the transcript held it already', () =>
+      watch(
+        [...TWO_TURNS.slice(0, 2), USER('t2-u', 'Zweite', true), ANSWER('a2', 'Ne')],
+        run({ turnId: 't2', userText: 'Zweite', turnNumber: 2, edited: true }, 'Neu'),
+        (store) => {
+          expect(shown(store)).toEqual(['user: Erste', 'answer: Antwort 1', 'user: Zweite (edited)', 'answer: Neu'])
+          expect(store.getState().messages[2].id).toBe('t2-u')
+        },
+      ))
+
+    it('shows a message with attachments only, once', () => {
+      const start = { turnId: 't3', userText: '', turnNumber: 3, edited: false, fromUser: true }
+      const label = bundle(BOOT.language).attachmentOnly
+      return watch(TWO_TURNS, [...run(start, 'Neu'), ...run(start, 'Noch einmal')], (store) => {
+        expect(shown(store).slice(4)).toEqual([`user: ${label}`, 'answer: Noch einmal'])
+      })
+    })
+
+    it('keeps the line of a woken lead', () =>
+      watch(
+        TWO_TURNS,
+        [
+          ['lead_woken', { turnId: 't3', subagents: [{ subagentId: 'sa-1', reason: 'FINISHED' }] }],
+          ...run({ turnId: 't3', userText: '', turnNumber: 3 }, 'Neu'),
+        ],
+        (store) => {
+          expect(shown(store)).toEqual([
+            'user: Erste', 'answer: Antwort 1', 'user: Zweite', 'answer: Antwort 2', 'lead_woken', 'answer: Neu',
+          ])
+          expect(store.getState().feedback).toHaveLength(2)
+        },
+      ))
+
+    it('keeps the line of a woken lead in place of a turn that was removed', () =>
+      watch(
+        TWO_TURNS,
+        [
+          ['lead_woken', { turnId: 't3', subagents: [{ subagentId: 'sa-1', reason: 'FINISHED' }] }],
+          ...run({ turnId: 't3', userText: '', turnNumber: 2 }, 'Neu'),
+        ],
+        (store) => {
+          expect(shown(store)).toEqual(['user: Erste', 'answer: Antwort 1', 'lead_woken', 'answer: Neu'])
+          expect(store.getState().feedback).toEqual([{ turnIndex: 0, rating: 'up' }])
+        },
+      ))
+  })
+
   it('shows the message of a run this window sent once', async () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
@@ -1329,6 +1481,37 @@ describe('the stream', () => {
 
     const answer = store.getState().messages.find((m) => m.type === 'assistant_text')
     expect(answer).toMatchObject({ text: 'Die Hauptstadt von Portugal ist Lissabon.' })
+
+    await settle()
+    release()
+  })
+
+  /** The time under an answer is the recorded one, so that it stays when the chat is opened again. */
+  it('shows the time the server recorded for the answer', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    const stream = streams[0]
+
+    stream.emit('run_started', { runId: 'r1' })
+    stream.emit('turn_started', {})
+    stream.emit('run_completed', {})
+    stream.emit('message_complete', { contentText: 'Fertig.', timestamp: 5000 })
+
+    const live = store.getState().messages.find((m) => m.type === 'assistant_text')
+    const restored = turnsJsonToMessages(
+      JSON.stringify([
+        {
+          id: 't1',
+          timestamp: 1000,
+          userParts: [],
+          assistantParts: [{ id: 'a1', type: 'text', timestamp: 5000, textData: { text: 'Fertig.' } }],
+        },
+      ]),
+    ).find((m) => m.type === 'assistant_text')
+    expect(live?.timestamp).toBe(5000)
+    expect(live?.timestamp).toBe(restored?.timestamp)
 
     await settle()
     release()
@@ -2634,7 +2817,6 @@ describe('a draft per chat', () => {
       expect(shown.text).toBe('Neue Frage')
       expect(await store.actions.send('Neue Frage')).toBe(true)
       expect(sentBodies[1][ARG_SESSION_ID]).toBe('kept')
-      expect(sentBodies[1][ARG_TITLE]).toBeUndefined()
 
       await settle()
       release()
@@ -2859,6 +3041,31 @@ describe('a window opened while the run is in flight', () => {
     })
   })
 
+  /** The position on screen is what an edit names the turn by, so no recorded turn may be missing. */
+  it('edits the turn that was recorded, behind one with attachments only', async () => {
+    const recorded = (id: string, turnNumber: number, text: string) => ({
+      id, turnNumber, timestamp: 1000,
+      userParts: [{ id: `${id}-u`, type: 'text', timestamp: 1000, textData: { text } }],
+      assistantParts: [{ id: `${id}-a`, type: 'text', timestamp: 1100, textData: { text: 'Antwort' } }],
+    })
+    turnsJson = JSON.stringify([recorded('t1', 1, 'Erste'), recorded('t2', 2, ''), recorded('t3', 3, 'Dritte')])
+    runState = { processing: false, tasksJson: '' }
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+
+    const turns = groupTurns(store.getState().messages)
+    expect(turns.map((turn) => turn.user?.text)).toEqual(['Erste', bundle(BOOT.language).attachmentOnly, 'Dritte'])
+    const third = turns.find((turn) => turn.user?.text === 'Dritte')!
+    await store.actions.editSend(third.user!.id, third.index, 'Anders')
+    expect(sentBodies[sentBodies.length - 1][ARG_FROM_TURN]).toBe(2)
+
+    await settle()
+    release()
+  })
+
   /**
    * The whole of the defect in one assertion: the question the approval is about stands above it.
    * Before the fix the transcript stopped at the previous turn and the card floated at the end of
@@ -3031,6 +3238,170 @@ describe('a window opened while the run is in flight', () => {
     const meta = store.getState().messages.find((m) => m.type === 'run_meta')
     expect(meta).toMatchObject({ type: 'run_meta' })
     expect(meta?.type === 'run_meta' && meta.durationMs).toBeUndefined()
+
+    unsubscribe()
+  })
+
+  /** A turn as it is recorded when the message is sent, before its run has started. */
+  const sent = (turnId: string, text: string) => ({
+    id: turnId,
+    turnNumber: 1,
+    timestamp: 1000,
+    userParts: [{ id: `${turnId}-part`, type: 'text', timestamp: 1000, textData: { text } }],
+    assistantParts: [],
+  })
+
+  /** The same turn, answered. */
+  const answered = (turnId: string, text: string, answer: string) => ({
+    ...sent(turnId, text),
+    assistantParts: [{ id: `${turnId}-answer`, type: 'text', timestamp: 1100, textData: { text: answer } }],
+  })
+
+  /** What the user sees of the conversation: who says what, in order. */
+  const said = (store: ReturnType<typeof chatStore>) =>
+    store
+      .getState()
+      .messages.flatMap((m) => (m.type === 'user' || m.type === 'assistant_text' ? [`${m.type}: ${m.text}`] : []))
+
+  /** The frames of a run that answers the given turn, as far as the first words. */
+  const startRun = (turnId: string, userText: string) => {
+    const turnNumber = Number(turnId.slice(1))
+    streams[0].emit('run_started', { runId: `run-${turnId}`, turnId, turnNumber, userText, fromUser: userText !== '' })
+    streams[0].emit('turn_started', {})
+  }
+
+  /** The turn is in the transcript before its run starts: the start must not bring it a second time. */
+  it('shows the message once when the run starts after the chat was opened with its turn', async () => {
+    turnsJson = JSON.stringify([sent('t1', 'Ein Überblick, bitte')])
+    inFlight = { streamedChars: 0 }
+    const store = chatStore('alpha', BOOT)
+    const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+    expect(said(store)).toEqual(['user: Ein Überblick, bitte'])
+
+    startRun('t1', 'Ein Überblick, bitte')
+    streams[0].emit('text_delta', { text: 'Gern.', end: 5 })
+
+    expect(said(store)).toEqual(['user: Ein Überblick, bitte', 'assistant_text: Gern.'])
+    expect(store.getState().messages.filter((m) => m.type === 'run_meta')).toHaveLength(1)
+
+    // The joined run ends: the turn is read back, and is still there once.
+    turnsJson = JSON.stringify([answered('t1', 'Ein Überblick, bitte', 'Gern.')])
+    streams[0].emit('run_completed', { reason: 'COMPLETE' })
+    streams[0].emit('message_complete', { contentText: 'Gern.' })
+    await settle()
+    expect(said(store)).toEqual(['user: Ein Überblick, bitte', 'assistant_text: Gern.'])
+
+    unsubscribe()
+  })
+
+  /** The start and the first words come while the transcript is on its way. */
+  it('shows the message once when the run starts while the chat is being opened', async () => {
+    turnsJson = JSON.stringify([sent('t1', 'Ein Überblick, bitte')])
+    inFlight = { streamedChars: 0 }
+    let release = () => undefined as void
+    gate = new Promise((resolve) => (release = resolve))
+    const store = chatStore('alpha', BOOT)
+    const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    const opened = store.actions.selectSession('s1')
+    await settle()
+    startRun('t1', 'Ein Überblick, bitte')
+    streams[0].emit('text_delta', { text: 'Ge', end: 2 })
+    release()
+    await opened
+    streams[0].emit('text_delta', { text: 'rn.', end: 5 })
+
+    expect(said(store)).toEqual(['user: Ein Überblick, bitte', 'assistant_text: Gern.'])
+
+    unsubscribe()
+  })
+
+  /** The start is late: the transcript has the first words already, and the stream brings them again. */
+  it('repeats neither the message nor the text when the start arrives after the snapshot', async () => {
+    turnsJson = WRITING
+    inFlight = { streamedChars: 15 }
+    const store = chatStore('alpha', BOOT)
+    const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+
+    streams[0].emit('run_started', { runId: 'run-t1', turnId: 't1', turnNumber: 1, userText: 'Bitte pruefen', fromUser: true })
+    streams[0].emit('text_delta', { text: 'Ich pruefe das ', end: 15 })
+    streams[0].emit('text_delta', { text: 'gerade.', end: 22 })
+
+    expect(said(store)).toEqual(['user: Bitte pruefen', 'assistant_text: Ich pruefe das gerade.'])
+    expect(store.getState().messages.filter((m) => m.type === 'run_meta')).toHaveLength(1)
+
+    unsubscribe()
+  })
+
+  /** Turns are told apart by their id: the same words said again are another message. */
+  it('keeps two equal messages of two turns', async () => {
+    turnsJson = JSON.stringify([answered('t1', 'Weiter', 'Eins.')])
+    const store = chatStore('alpha', BOOT)
+    const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+
+    // Another window sends the same words again, after the transcript was read.
+    startRun('t2', 'Weiter')
+    streams[0].emit('text_delta', { text: 'Zwei.', end: 5 })
+
+    expect(said(store)).toEqual(['user: Weiter', 'assistant_text: Eins.', 'user: Weiter', 'assistant_text: Zwei.'])
+
+    unsubscribe()
+  })
+
+  it('keeps two equal messages when the second was recorded before its run started', async () => {
+    turnsJson = JSON.stringify([answered('t1', 'Weiter', 'Eins.'), sent('t2', 'Weiter')])
+    inFlight = { streamedChars: 0 }
+    const store = chatStore('alpha', BOOT)
+    const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+
+    startRun('t2', 'Weiter')
+    streams[0].emit('text_delta', { text: 'Zwei.', end: 5 })
+
+    expect(said(store)).toEqual(['user: Weiter', 'assistant_text: Eins.', 'user: Weiter', 'assistant_text: Zwei.'])
+
+    unsubscribe()
+  })
+
+  /** A turn subagents' news started opens with a line instead of a message: it comes once, too. */
+  it('shows the line of a woken turn once when its frames arrive after the snapshot', async () => {
+    turnsJson = JSON.stringify([
+      answered('t1', 'Frag die anderen', 'Läuft.'),
+      {
+        ...sent('t2', ''),
+        userParts: [],
+        assistantParts: [{ id: 'n1', type: 'system', timestamp: 1100, systemData: { eventType: 'SUBAGENT_RESULT' } }],
+      },
+    ])
+    inFlight = { streamedChars: 0 }
+    const store = chatStore('alpha', BOOT)
+    const unsubscribe = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+
+    const wakes = () => store.getState().messages.filter((m) => m.type === 'notice' && m.kind === 'lead_woken')
+    streams[0].emit('lead_woken', { subagents: [], turnId: 't2' })
+    startRun('t2', '')
+    expect(wakes()).toHaveLength(1)
+
+    // The next turn the subagents start has a line of its own.
+    streams[0].emit('lead_woken', { subagents: [], turnId: 't3' })
+    startRun('t3', '')
+    expect(wakes()).toHaveLength(2)
 
     unsubscribe()
   })
@@ -3797,7 +4168,7 @@ describe('the features of a new conversation', () => {
     modelPicker: false,
     effortPicker: false,
     mcpPicker: false,
-    attachments: { accept: 'text/csv', types: ['text/csv'], maxFiles: 2, maxFileSize: 1024, maxMessageSize: 2048 },
+    attachments: { accept: 'text/csv', types: ['text/csv'], typeNames: ['CSV'], maxFiles: 2, maxFileSize: 1024, maxMessageSize: 2048 },
     approvals: false,
   }
 

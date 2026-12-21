@@ -12,7 +12,6 @@ import org.pac4j.core.context.WebContext;
 import org.pac4j.core.credentials.Credentials;
 import org.pac4j.core.exception.http.HttpAction;
 import org.pac4j.core.exception.http.RedirectionAction;
-import org.pac4j.core.util.HttpActionHelper;
 import org.pac4j.core.util.InitializableObject;
 import org.pac4j.jee.context.JEEContext;
 import org.pac4j.oidc.client.OidcClient;
@@ -157,7 +156,8 @@ public class OidcClientSecret {
 		} catch (I18NRuntimeException ex) {
 			Logger.warn("Login with client '" + _client.getName() + "' refused: " + ex.getMessage(),
 				OidcClientSecret.class);
-			throw HttpActionHelper.buildRedirectUrlAction(context, loginRetryUrl(context));
+			throw LoginFailureLogic.failureAction(context, loginRetryUrl(context),
+				com.top_logic.base.accesscontrol.I18NConstants.ERROR_EXTERNAL_LOGIN_FAILED);
 		}
 	}
 

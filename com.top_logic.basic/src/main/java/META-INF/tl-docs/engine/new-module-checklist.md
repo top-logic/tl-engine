@@ -62,6 +62,10 @@ Registers CSS files with the TopLogic theme system. Without this, CSS files in `
 
 Add `<module>../my.new.module</module>` in the `<modules>` section.
 
+A module that is not delivered (demo application, test, build tool), and one that no other module requires, must also be
+registered for the [dependency report](doc:engine/dependency-report#adding-a-module). A module shipping NPM packages or
+copied third-party code [lists them](doc:third-party-libraries#listing-the-libraries-of-a-module).
+
 ### 5. React/JS module: Shims for third-party React libraries
 
 If your module bundles third-party npm libraries that `import from 'react'` (like `react-chartjs-2`, `react-select`, etc.), you must redirect these imports to `tl-react-bridge` via Vite `resolve.alias`. Otherwise, the library bundles its own React copy, causing "useState is null" / "useRef is null" errors.

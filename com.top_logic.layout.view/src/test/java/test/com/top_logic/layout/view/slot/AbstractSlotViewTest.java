@@ -222,7 +222,18 @@ public abstract class AbstractSlotViewTest extends TestCase {
 		List<SSEEvent> result = new ArrayList<>();
 		for (String line : _eventSink.toString().split("\n")) {
 			if (line.startsWith(DATA_FIELD)) {
-				result.add(SSEEvent.readSSEEvent(new JsonReader(new StringR(line.substring(DATA_FIELD.length())))));
+				String data = line.substring(DATA_FIELD.length());
+				JsonReader reader = new JsonReader(new StringR(data));
+				if (data.startsWith("[[")) {
+					// The events of one message, see SSEUpdateQueue.flush().
+					reader.beginArray();
+					while (reader.hasNext()) {
+						result.add(SSEEvent.readSSEEvent(reader));
+					}
+					reader.endArray();
+				} else {
+					result.add(SSEEvent.readSSEEvent(reader));
+				}
 			}
 		}
 		return result;

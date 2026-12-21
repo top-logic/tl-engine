@@ -46,6 +46,16 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 */
 	public static final String RESET_COMMAND = "resetValue";
 
+	/**
+	 * Command discarding the rejected input, so that the field shows its value again.
+	 *
+	 * @see #setInputDiscardable(boolean)
+	 */
+	public static final String DISCARD_INPUT_COMMAND = "discardInput";
+
+	/** See {@link #setInputDiscardable(boolean)}. */
+	private boolean _inputDiscardable;
+
 	/** What {@link #RESET_COMMAND} does, {@code null} while the field offers no reset. */
 	private Runnable _resetAction;
 
@@ -184,6 +194,42 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	}
 
 	/**
+	 * Sets whether Escape in the field discards an input that was {@link FieldModel#getInputError()
+	 * rejected}, so that the field shows its value again, without an error.
+	 *
+	 * <p>
+	 * Escape has no effect in a field without a rejected input, where it stays available to what is
+	 * around the field, e.g. a dialog.
+	 * </p>
+	 *
+	 * @param discardable
+	 *        Whether a rejected input can be discarded, <code>false</code> by default.
+	 */
+	public void setInputDiscardable(boolean discardable) {
+		_inputDiscardable = discardable;
+		updateDiscardInput();
+	}
+
+	private void updateDiscardInput() {
+		putState(FormFieldState.DISCARD_INPUT__PROP, canDiscardInput());
+	}
+
+	private boolean canDiscardInput() {
+		FieldModel model = getFieldModel();
+		return _inputDiscardable && model != null && model.getInputError() != null;
+	}
+
+	/**
+	 * Handles {@link #DISCARD_INPUT_COMMAND}: discards the rejected input, if there is one.
+	 */
+	@ReactCommandHandler(DISCARD_INPUT_COMMAND)
+	void handleDiscardInput() {
+		if (canDiscardInput()) {
+			getFieldModel().discardRejectedInput();
+		}
+	}
+
+	/**
 	 * Sets the CSS class configured for this field.
 	 *
 	 * <p>
@@ -266,7 +312,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 			_fieldBinding.run();
 			_fieldBinding = null;
 		}
-		FieldModel model = followedModel();
+		FieldModel model = getFieldModel();
 		if (model == null) {
 			return;
 		}
@@ -298,7 +344,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 * The model whose error and warnings are drawn: the one {@link #setFieldModel(FieldModel)
 	 * given}, else the one of a {@link ReactFormFieldControl} in the field, else none.
 	 */
-	private FieldModel followedModel() {
+	public FieldModel getFieldModel() {
 		if (_fieldModel != null) {
 			return _fieldModel;
 		}
@@ -333,6 +379,9 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 		setWarnings(model.hasWarnings()
 			? model.getWarnings().stream().map(resources::getString).collect(Collectors.toList())
 			: null);
+		if (_inputDiscardable) {
+			updateDiscardInput();
+		}
 	}
 
 	@Override
@@ -351,7 +400,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The new label text.
 	 */
 	public void setLabel(String label) {
-		putState(FormFieldState.LABEL__PROP, label);
+		putStateIfChanged(FormFieldState.LABEL__PROP, label);
 	}
 
 	/**
@@ -361,14 +410,14 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The new {@link LabelPosition}, or {@code null} to inherit from the enclosing layout.
 	 */
 	public void setLabelPosition(LabelPosition labelPosition) {
-		putState(FormFieldState.LABEL_POSITION__PROP, labelPosition == null ? null : labelPosition.getExternalName());
+		putStateIfChanged(FormFieldState.LABEL_POSITION__PROP, labelPosition == null ? null : labelPosition.getExternalName());
 	}
 
 	/**
 	 * Updates whether this field spans the full grid row.
 	 */
 	public void setFullLine(boolean fullLine) {
-		putState(FormFieldState.FULL_LINE__PROP, fullLine);
+		putStateIfChanged(FormFieldState.FULL_LINE__PROP, fullLine);
 	}
 
 	/**
@@ -378,7 +427,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The new help text, or {@code null} to clear.
 	 */
 	public void setHelpText(String helpText) {
-		putState(FormFieldState.HELP_TEXT__PROP, helpText);
+		putStateIfChanged(FormFieldState.HELP_TEXT__PROP, helpText);
 	}
 
 	/**
@@ -388,7 +437,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The error message, or {@code null} to clear.
 	 */
 	public void setError(String error) {
-		putState(FormFieldState.ERROR__PROP, error);
+		putStateIfChanged(FormFieldState.ERROR__PROP, error);
 	}
 
 	/**
@@ -398,7 +447,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The warning messages, or {@code null} to clear.
 	 */
 	public void setWarnings(java.util.List<String> warnings) {
-		putState(FormFieldState.WARNINGS__PROP, warnings);
+		putStateIfChanged(FormFieldState.WARNINGS__PROP, warnings);
 	}
 
 	/**
@@ -416,7 +465,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        Whether the field is displayed compact.
 	 */
 	public void setCompact(boolean compact) {
-		putState(FormFieldState.COMPACT__PROP, compact);
+		putStateIfChanged(FormFieldState.COMPACT__PROP, compact);
 	}
 
 	/**
@@ -426,7 +475,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        Whether the field has been modified.
 	 */
 	public void setDirty(boolean dirty) {
-		putState(FormFieldState.DIRTY__PROP, dirty);
+		putStateIfChanged(FormFieldState.DIRTY__PROP, dirty);
 	}
 
 	/**
@@ -436,7 +485,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        Whether the field is visible.
 	 */
 	public void setVisible(boolean visible) {
-		putState(FormFieldState.VISIBLE__PROP, visible);
+		putStateIfChanged(FormFieldState.VISIBLE__PROP, visible);
 	}
 
 	/**
@@ -458,7 +507,9 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 
 	/**
 	 * The {@link #RESET_COMMAND} is offered while a {@link #setResetAction(Runnable) reset action}
-	 * is set and the field takes input: a read-only field shows no reset button.
+	 * is set and the field takes input: a read-only field shows no reset button. The
+	 * {@link #DISCARD_INPUT_COMMAND} is offered while there is a rejected input to
+	 * {@link #setInputDiscardable(boolean) discard}.
 	 */
 	@Override
 	public ExecutableState scriptingCommandState(String command) {
@@ -473,6 +524,9 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 				}
 			}
 		}
+		if (DISCARD_INPUT_COMMAND.equals(command) && !canDiscardInput()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
+		}
 		return super.scriptingCommandState(command);
 	}
 
@@ -483,7 +537,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        Whether the field is required.
 	 */
 	public void setRequired(boolean required) {
-		putState(FormFieldState.REQUIRED__PROP, required);
+		putStateIfChanged(FormFieldState.REQUIRED__PROP, required);
 	}
 
 	/**
@@ -555,7 +609,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The description of the field, or {@code null} to clear.
 	 */
 	public void setTooltipText(String text) {
-		putState(FormFieldState.TOOLTIP_TEXT__PROP, (text == null || text.isEmpty()) ? null : text);
+		putStateIfChanged(FormFieldState.TOOLTIP_TEXT__PROP, (text == null || text.isEmpty()) ? null : text);
 	}
 
 	@Override

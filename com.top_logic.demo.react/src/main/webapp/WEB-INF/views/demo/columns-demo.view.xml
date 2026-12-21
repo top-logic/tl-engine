@@ -33,7 +33,10 @@
 			gap="default"
 		>
 			<column weight="2">
-				<card variant="outlined">
+				<panel
+					appearance="card"
+					with-inset="true"
+				>
 					<title>
 						<en>The wide column</en>
 						<de>Die breite Spalte</de>
@@ -56,8 +59,11 @@
 							<de>Wird das Fenster schmaler als 48rem, rückt diese Karte über die drei Karten rechts statt neben sie. Verglichen wird die Breite, die diesem Element zugestanden wird; dieselbe Seite bricht deshalb auch in einem schmalen Bereich eines breiten Fensters um.</de>
 						</label>
 					</text>
-				</card>
-				<card variant="outlined">
+				</panel>
+				<panel
+					appearance="card"
+					with-inset="true"
+				>
 					<title>
 						<en>Below it in the same column</en>
 						<de>Darunter in derselben Spalte</de>
@@ -74,10 +80,13 @@
 							<de>Eine Spalte nimmt jedes Element auf: Karten wie hier, ebenso aber eine Tabelle, ein Formular oder ein Diagramm.</de>
 						</label>
 					</text>
-				</card>
+				</panel>
 			</column>
 			<column>
-				<card variant="outlined">
+				<panel
+					appearance="card"
+					with-inset="true"
+				>
 					<title>
 						<en>Status</en>
 						<de>Status</de>
@@ -94,8 +103,11 @@
 							<de>Halb so breit wie die Hauptspalte.</de>
 						</label>
 					</text>
-				</card>
-				<card variant="outlined">
+				</panel>
+				<panel
+					appearance="card"
+					with-inset="true"
+				>
 					<title>
 						<en>Links</en>
 						<de>Verweise</de>
@@ -106,8 +118,11 @@
 							<de>Eine Seitenspalte trägt, was die Seite begleitet.</de>
 						</label>
 					</text>
-				</card>
-				<card variant="outlined">
+				</panel>
+				<panel
+					appearance="card"
+					with-inset="true"
+				>
 					<title>
 						<en>Note</en>
 						<de>Hinweis</de>
@@ -118,7 +133,7 @@
 							<de>Diese Spalte endet hier, die Hauptspalte reicht weiter nach unten.</de>
 						</label>
 					</text>
-				</card>
+				</panel>
 			</column>
 		</columns>
 	</panel>

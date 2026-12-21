@@ -159,6 +159,24 @@ public class TestDynamicBinaryAttributes extends AbstractDBKnowledgeBaseClusterT
 		assertContent(content, "image/png", "small.png", (BinaryData) node2Item(item).getAttributeValue(ATTR));
 	}
 
+	/**
+	 * Empty content is read back as empty content, not as missing value, although some databases
+	 * (Oracle) store an empty BLOB as <code>NULL</code>.
+	 */
+	public void testEmptyContent() throws Exception {
+		Transaction tx = begin();
+		KnowledgeObject item = newE("e1");
+		item.setAttributeValue(ATTR, BinaryDataFactory.createBinaryData(new byte[0], "text/plain", "empty.txt"));
+		commit(tx);
+
+		List<BinaryRow> rows = binaryRows(item);
+		assertEquals(1, rows.size());
+		assertEquals(0L, rows.get(0)._size);
+
+		refetchNode2();
+		assertContent(new byte[0], "text/plain", "empty.txt", (BinaryData) node2Item(item).getAttributeValue(ATTR));
+	}
+
 	/** A binary value given as initial value is stored. */
 	public void testInitialValue() throws Exception {
 		byte[] small = randomContent(SMALL);
@@ -674,7 +692,7 @@ public class TestDynamicBinaryAttributes extends AbstractDBKnowledgeBaseClusterT
 						row._name = resultSet.getString(6);
 						row._revMin = resultSet.getLong(7);
 						row._revMax = resultSet.getLong(8);
-						row._inline = resultSet.getBlob(9) != null;
+						row._inline = sql.getBlobValue(resultSet, 9) != null;
 						result.add(row);
 					}
 				}

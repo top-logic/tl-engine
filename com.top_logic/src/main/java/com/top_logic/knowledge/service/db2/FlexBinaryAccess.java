@@ -18,6 +18,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
+import com.top_logic.basic.ArrayUtil;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.annotation.FrameworkInternal;
@@ -233,7 +234,6 @@ public class FlexBinaryAccess {
 			keyCondition(
 				eq(column(TABLE_ALIAS, IDENTIFIER_DBNAME, NOT_NULL), parameter(DBType.ID, IDENTIFIER_DBNAME)),
 				false));
-		select.setNoBlockHint(true);
 		return query(keyParameters(parameterDef(DBType.ID, IDENTIFIER_DBNAME), false), select).toSql(_sqlDialect);
 	}
 
@@ -250,7 +250,6 @@ public class FlexBinaryAccess {
 			keyCondition(
 				inSet(column(TABLE_ALIAS, IDENTIFIER_DBNAME, NOT_NULL), setParameter(IDENTIFIER_DBNAME, DBType.ID)),
 				false));
-		select.setNoBlockHint(true);
 		CompiledStatement statement =
 			query(keyParameters(setParameterDef(IDENTIFIER_DBNAME, DBType.ID), false), select).toSql(_sqlDialect);
 		statement.setResultSetConfiguration(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
@@ -272,7 +271,6 @@ public class FlexBinaryAccess {
 			keyCondition(
 				eq(column(TABLE_ALIAS, IDENTIFIER_DBNAME, NOT_NULL), parameter(DBType.ID, IDENTIFIER_DBNAME)),
 				true));
-		select.setNoBlockHint(true);
 		return query(keyParameters(parameterDef(DBType.ID, IDENTIFIER_DBNAME), true), select).toSql(_sqlDialect);
 	}
 
@@ -409,6 +407,10 @@ public class FlexBinaryAccess {
 			try (InputStream content =
 				_sqlDialect.getBinaryStream(result, firstContentColumn + contentColumnIndex(_content.getDataColumn()))) {
 				if (content == null) {
+					if (size == 0) {
+						// Empty content, e.g. Oracle stores an empty BLOB as NULL.
+						return BinaryDataFactory.createBinaryData(ArrayUtil.EMPTY_BYTE_ARRAY, contentType, name);
+					}
 					throw new SQLException("No content of attribute '" + attribute + "' of '" + id + "'.");
 				}
 				return BinaryDataFactory.createMemoryBinaryData(content, size, contentType, name);

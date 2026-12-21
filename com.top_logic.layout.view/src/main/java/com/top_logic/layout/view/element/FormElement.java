@@ -34,6 +34,8 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.ReactContext;
@@ -85,7 +87,8 @@ public class FormElement extends ContainerElement {
 	 */
 	@TagName("form")
 	@TypeIcon("css:bi bi-ui-checks")
-	public interface Config extends ContainerElement.Config, FormLayoutOptions, LockHandlerOptions, ActionScopeDefinition {
+	public interface Config extends ContainerElement.Config, FormLayoutOptions, LockHandlerOptions, ActionScopeDefinition,
+			WithCommitMessage {
 
 	/** Access to the default methods of this interface for the configuration proxy. */
 	Lookup LOOKUP = MethodHandles.lookup();
@@ -337,6 +340,26 @@ public class FormElement extends ContainerElement {
 		List<PolymorphicConfiguration<? extends ViewAction>> getCancelActions();
 
 		/**
+		 * The message to annotate to the change when the input of the form is stored.
+		 *
+		 * <p>
+		 * If not set, the message names the stored object.
+		 * </p>
+		 *
+		 * <p>
+		 * A message may contain the placeholder '{0}' that is replaced with the label of the stored
+		 * object.
+		 * </p>
+		 *
+		 * <p>
+		 * When the form is stored within the transaction of an action chain, the message of that
+		 * transaction is used instead.
+		 * </p>
+		 */
+		@Override
+		ResKey1 getCommitMessage();
+
+		/**
 		 * The {@link #getEditActions() edit}, {@link #getSaveActions() save} and
 		 * {@link #getCancelActions() cancel} actions run without arguments, the
 		 * {@link #getEditExecutability() edit rules} decide over the
@@ -453,6 +476,7 @@ public class FormElement extends ContainerElement {
 		formControl.setEditRule(
 			ViewExecutabilityRules.build(_config.getEditExecutability(), context, editScope(_config)));
 		formControl.setEditOperation(editOperation());
+		formControl.setCommitMessage(_config);
 
 		ChannelRef editModeRef = _config.getEditMode();
 		if (editModeRef != null) {

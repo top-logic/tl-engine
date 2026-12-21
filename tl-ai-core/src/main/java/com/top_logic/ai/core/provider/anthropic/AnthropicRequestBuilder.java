@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.core.message.AssistantMessage;
@@ -26,6 +27,7 @@ import com.top_logic.ai.core.message.SystemMessage;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
@@ -43,6 +45,21 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * Maps a {@link ProviderRequest} to an {@link AnthropicRequest} proto DTO and serializes it.
  */
 public final class AnthropicRequestBuilder {
+
+	/** Type of a content block with {@link ThinkingContent#redacted() redacted} thinking. */
+	static final String REDACTED_THINKING = "redacted_thinking";
+
+	/** Field of a {@link #REDACTED_THINKING} block with its opaque content. */
+	private static final String REDACTED_DATA = "data";
+
+	/** Type of a block in a tool result that stands for the definition of a deferred tool. */
+	static final String TOOL_REFERENCE = "tool_reference";
+
+	/** Field of a {@link #TOOL_REFERENCE} block with the name of the tool. */
+	static final String TOOL_NAME = "tool_name";
+
+	/** Field of a tool definition that is held back until a {@link #TOOL_REFERENCE} names it. */
+	static final String DEFER_LOADING = "defer_loading";
 
 	private AnthropicRequestBuilder() {
 		// Static utility class.
@@ -132,6 +149,11 @@ public final class AnthropicRequestBuilder {
 	 * skill the system breakpoint already covers the array, and the four we may place are better
 	 * spent on the conversation.
 	 * </p>
+	 *
+	 * <p>
+	 * A {@link ProviderRequest#deferredTools() deferred} tool is marked with {@link #DEFER_LOADING}. It
+	 * must not carry a breakpoint, which holds because deferred tools are not among the stable ones.
+	 * </p>
 	 */
 	private static List<Object> buildTools(ProviderRequest request, String cacheTtl) {
 		List<ToolSchema> schemas = request.tools();
@@ -145,6 +167,9 @@ public final class AnthropicRequestBuilder {
 			entry.put("name", tool.name());
 			entry.put("description", tool.description());
 			entry.put("input_schema", parseJson(tool.inputSchemaJson()));
+			if (request.deferredTools().contains(tool.name())) {
+				entry.put(DEFER_LOADING, Boolean.TRUE);
+			}
 			if (breakAfterStable && i == stable - 1) {
 				entry.put("cache_control", buildCacheControl(cacheTtl));
 			}
@@ -195,12 +220,16 @@ public final class AnthropicRequestBuilder {
 			} else if (msg instanceof ToolResultMessage) {
 				boolean cache = userRoleOrdinal >= cacheFrom;
 				userRoleOrdinal++;
-				List<Object> content = new ArrayList<>();
+				List<Map<String, Object>> content = new ArrayList<>();
+				// All results come before anything else the message contains.
+				List<Map<String, Object>> afterResults = new ArrayList<>();
 				while (i < messages.size() && messages.get(i) instanceof ToolResultMessage tr) {
-					boolean lastInGroup = (i + 1 >= messages.size()
-						|| !(messages.get(i + 1) instanceof ToolResultMessage));
-					content.add(buildToolResult(tr, cache && lastInGroup, cacheTtl));
+					content.add(buildToolResult(tr, afterResults, cacheTtl));
 					i++;
+				}
+				content.addAll(afterResults);
+				if (cache) {
+					content.get(content.size() - 1).put("cache_control", buildCacheControl(cacheTtl));
 				}
 				Map<String, Object> entry = new LinkedHashMap<>();
 				entry.put("role", "user");
@@ -236,10 +265,15 @@ public final class AnthropicRequestBuilder {
 				content.add(block);
 			} else if (part instanceof ThinkingContent thinking) {
 				Map<String, Object> block = new LinkedHashMap<>();
-				block.put("type", "thinking");
-				block.put("thinking", thinking.text());
-				if (thinking.continuityToken() != null) {
-					block.put("signature", thinking.continuityToken());
+				if (thinking.redacted()) {
+					block.put("type", REDACTED_THINKING);
+					block.put(REDACTED_DATA, thinking.continuityToken());
+				} else {
+					block.put("type", "thinking");
+					block.put("thinking", thinking.text());
+					if (thinking.continuityToken() != null) {
+						block.put("signature", thinking.continuityToken());
+					}
 				}
 				content.add(block);
 			}
@@ -254,16 +288,30 @@ public final class AnthropicRequestBuilder {
 	 * {@code text}/{@code image}/{@code document} blocks for a result the tool filled with content
 	 * parts — the Messages API permits exactly those types inside a tool result, so an image needs no
 	 * detour through a user message.</p>
+	 *
+	 * <p>The content of a result with {@link ToolReferenceContent references} to deferred tools is the
+	 * references only, the API does not take them together with other blocks.</p>
+	 *
+	 * @param afterResults
+	 *        Receives the blocks that follow the results in the same message: the other content of a
+	 *        result with references.
 	 */
-	private static Map<String, Object> buildToolResult(ToolResultMessage result, boolean cache,
-			String cacheTtl) {
+	private static Map<String, Object> buildToolResult(ToolResultMessage result,
+			List<Map<String, Object>> afterResults, String cacheTtl) {
 		ToolState state = result.state();
 		Object content;
 		boolean isError = false;
 		if (state instanceof ToolState.Completed c) {
-			content = c.content().isEmpty()
-				? c.result()
-				: buildToolResultContent(c.content(), cacheTtl);
+			if (c.content().isEmpty()) {
+				content = c.result();
+			} else if (ToolReferenceContent.names(c.content()).isEmpty()) {
+				content = buildToolResultContent(c.content(), cacheTtl);
+			} else {
+				Map<Boolean, List<ContentPart>> parts = c.content().stream()
+					.collect(Collectors.partitioningBy(ToolReferenceContent.class::isInstance));
+				content = buildToolResultContent(parts.get(Boolean.TRUE), cacheTtl);
+				afterResults.addAll(buildToolResultContent(parts.get(Boolean.FALSE), cacheTtl));
+			}
 		} else if (state instanceof ToolState.Failed f) {
 			content = f.error();
 			isError = true;
@@ -278,20 +326,15 @@ public final class AnthropicRequestBuilder {
 		if (isError) {
 			block.put("is_error", true);
 		}
-		if (cache) {
-			block.put("cache_control", buildCacheControl(cacheTtl));
-		}
 		return block;
 	}
 
 	/**
-	 * The nested content blocks of a multimodal {@code tool_result}.
-	 *
-	 * <p>The cache breakpoint stays on the enclosing {@code tool_result} block, so none of the nested
-	 * blocks carries one.</p>
+	 * The content blocks for the given parts of a tool result, without a cache breakpoint: that is
+	 * placed on the last block of the message.
 	 */
-	private static List<Object> buildToolResultContent(List<ContentPart> parts, String cacheTtl) {
-		List<Object> content = new ArrayList<>(parts.size());
+	private static List<Map<String, Object>> buildToolResultContent(List<ContentPart> parts, String cacheTtl) {
+		List<Map<String, Object>> content = new ArrayList<>(parts.size());
 		for (ContentPart part : parts) {
 			content.add(buildContentBlock(part, false, cacheTtl));
 		}
@@ -314,6 +357,9 @@ public final class AnthropicRequestBuilder {
 			source.put("media_type", pdf.mediaType());
 			source.put("data", pdf.data());
 			block.put("source", source);
+		} else if (part instanceof ToolReferenceContent reference) {
+			block.put("type", TOOL_REFERENCE);
+			block.put(TOOL_NAME, reference.toolName());
 		}
 		if (cacheOnThis) {
 			block.put("cache_control", buildCacheControl(cacheTtl));
@@ -518,16 +564,16 @@ public final class AnthropicRequestBuilder {
 	 * Whether the model thinks adaptively when the request says nothing about thinking.
 	 *
 	 * <p>
-	 * True for the Opus and Sonnet models of {@link #modelGeneration(String) generation} 5 and later
-	 * and for Fable and Mythos; on Opus 5.5 and Fable thinking cannot even be switched off. The 4.x
-	 * models and all Haiku models do not think unless asked.
+	 * True for the Opus, Sonnet and Haiku models of {@link #modelGeneration(String) generation} 5 and
+	 * later and for Fable and Mythos; on Opus 5.5 and Fable thinking cannot even be switched off.
+	 * Earlier models do not think unless asked.
 	 * </p>
 	 */
 	static boolean thinksUnasked(String model) {
 		if (model.contains("fable") || model.contains("mythos")) {
 			return true;
 		}
-		return !model.contains(HAIKU) && modelGeneration(model) >= 5;
+		return modelGeneration(model) >= 5;
 	}
 
 	/**
@@ -562,10 +608,40 @@ public final class AnthropicRequestBuilder {
 		return generation.find() ? Integer.parseInt(generation.group(1)) : 0;
 	}
 
+	/**
+	 * Whether the model supports tools whose definitions are held back until they are referenced.
+	 *
+	 * <p>
+	 * True for Fable and Mythos and for the Opus, Sonnet and Haiku models since version 4.5. False for
+	 * a name that does not state a Claude version.
+	 * </p>
+	 */
+	static boolean supportsDeferredTools(String model) {
+		if (model.contains("fable") || model.contains("mythos")) {
+			return true;
+		}
+		int generation = modelGeneration(model);
+		return generation > 4 || (generation == 4 && modelMinorVersion(model) >= 5);
+	}
+
+	/**
+	 * The number after the {@link #modelGeneration(String) generation}, e.g. {@code 5} for
+	 * {@code claude-opus-4-5-20251101}; {@code 0} if there is none, as in
+	 * {@code claude-opus-4-20250514}.
+	 */
+	private static int modelMinorVersion(String model) {
+		Matcher version = MODEL_GENERATION.matcher(model);
+		return version.find() && version.group(2) != null ? Integer.parseInt(version.group(2)) : 0;
+	}
+
 	private static final String HAIKU = "haiku";
 
-	/** The major version of an Opus, Sonnet or Haiku model name, see {@link #modelGeneration(String)}. */
-	private static final Pattern MODEL_GENERATION = Pattern.compile("(?:opus|sonnet|haiku)-(\\d{1,2})(?:\\D|$)");
+	/**
+	 * The major and, if present, the minor version of an Opus, Sonnet or Haiku model name, see
+	 * {@link #modelGeneration(String)} and {@link #modelMinorVersion(String)}.
+	 */
+	private static final Pattern MODEL_GENERATION =
+		Pattern.compile("(?:opus|sonnet|haiku)-(\\d{1,2})(?!\\d)(?:[-.](\\d{1,2})(?!\\d))?");
 
 	private static int effortToBudgetTokens(String effort, int maxOutputTokens) {
 		double fraction = switch (effort) {

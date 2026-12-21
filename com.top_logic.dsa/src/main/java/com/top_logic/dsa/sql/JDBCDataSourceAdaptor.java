@@ -28,6 +28,7 @@ import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.sql.CommonConfiguredConnectionPool;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
+import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.sql.PreparedQuery;
@@ -904,8 +905,13 @@ public class JDBCDataSourceAdaptor extends AbstractDataSourceAdaptor {
 			try (ResultSet allTables = meta.getTables(null, null, null, null)) {
 				// This will include VIEWS, ALIASES and whatever else ...
 				ArrayList result = new ArrayList();
+				DBHelper sqlDialect = readConnection.getSQLDialect();
 				while (allTables.next()) {
-					result.add(allTables.getString(3));
+					String tableName = allTables.getString(3);
+					if (sqlDialect.isSystemTable(tableName)) {
+						continue;
+					}
+					result.add(tableName);
 				}
 
 				String sResult[] = new String[result.size()];

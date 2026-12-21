@@ -7,16 +7,21 @@ package com.top_logic.layout.view.table;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
 import com.top_logic.base.locking.handler.LockHandler;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.field.FieldSpec;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.EditLevel;
@@ -24,10 +29,13 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.RowSetOwner;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.layout.view.command.ViewCommitMessage;
 import com.top_logic.layout.view.form.FunctionFieldModel;
+import com.top_logic.layout.view.form.FunctionFieldModel.Rejection;
 import com.top_logic.layout.view.form.FunctionSelectFieldModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
+import com.top_logic.util.error.ErrorHandlingHelper;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -186,7 +194,7 @@ public class ValueCellEditing implements CellEditing {
 	 * <p>
 	 * The result is a {@link ValueCellEditing} as well, so that its cells are still edited in place
 	 * where the table edits in place, see
-	 * {@link ColumnSetup#buildInPlaceColumn(java.util.function.Consumer, LockHandler)}.
+	 * {@link ColumnSetup#buildInPlaceColumn(java.util.function.Consumer, LockHandler, WithCommitMessage, CellRejections)}.
 	 * </p>
 	 */
 	@Override
@@ -208,12 +216,17 @@ public class ValueCellEditing implements CellEditing {
 	}
 
 	/**
-	 * Creates the field model of a cell edited in place, outside a form: an entered value is
-	 * written at once, in a transaction of its own.
+	 * Creates the field model of a cell edited in place, outside a form: each value the
+	 * control sends is written at once, in a transaction of its own.
 	 *
 	 * <p>
 	 * There is no buffer to apply on save, so the update function writes where the value lives
-	 * when the user enters it. A failing write is rolled back and leaves the field as it was.
+	 * when the user enters it. A failing write is rolled back. If it fails with a message for the
+	 * user - a constraint of the model rejects the value, for instance -, the cell goes on showing
+	 * the rejected value and has all messages of the failure as its error, see
+	 * {@link FunctionFieldModel#setRejectionReason(Function)}. An
+	 * {@link ErrorHandlingHelper#isInternalError(Throwable) internal error} is thrown, and the field
+	 * holds the stored value.
 	 * </p>
 	 *
 	 * <p>
@@ -230,18 +243,68 @@ public class ValueCellEditing implements CellEditing {
 	 * @param lockHandler
 	 *        Locks the row object while a value is written. It holds no lock between two writes,
 	 *        so the cells of one table share it.
+	 * @param commitMessage
+	 *        The configuration of the message annotated to the change, filled with the label the row
+	 *        has before the change. {@code null} for the default message naming the row.
 	 * @param written
-	 *        Called after a value was written, when the field shows it, e.g. to build the other
-	 *        cells of the row again.
+	 *        Called after a value was written, when the field shows it, e.g. to update the other
+	 *        cells of the table; {@code null} for nothing.
 	 */
-	public BoundFieldModel createInPlaceModel(ReactContext context, Object row, LockHandler lockHandler,
-			Runnable written) {
+	public FunctionFieldModel createInPlaceModel(ReactContext context, Object row, LockHandler lockHandler,
+			WithCommitMessage commitMessage, Runnable written) {
 		BiConsumer<Object, Object> update = _update;
 		FunctionFieldModel result =
-			newModel(row, (object, value) -> inTransaction(() -> update.accept(object, value)), options(row));
+			newModel(row, (object, value) -> inTransaction(ViewCommitMessage.forEdit(commitMessage, object),
+				() -> update.accept(object, value)), options(row));
 		result.setWriteGuard((object, write) -> lockedWrite(context, object, lockHandler, write));
+		result.setRejectionReason(ValueCellEditing::rejectionReason);
 		result.setAfterSetValue(written);
 		return result;
+	}
+
+	/**
+	 * Brings the field model of a cell edited in place up to date with its row, so that the input
+	 * displaying it stays: it shows the value stored now, unless it shows a rejected input, and a
+	 * value is chosen from the options computed for the row now. Nothing is written.
+	 *
+	 * @param model
+	 *        The model created by
+	 *        {@link #createInPlaceModel(ReactContext, Object, LockHandler, WithCommitMessage, Runnable)} for the row, or
+	 *        for another object that was the same row.
+	 * @param row
+	 *        The row as it is now.
+	 * @return Whether the model shows the cell as it is now; <code>false</code> if the cell must be
+	 *         built again, because its row does not offer the edit any more or because it shows a
+	 *         rejected choice of an object deleted meanwhile.
+	 */
+	public boolean updateInPlaceModel(FunctionFieldModel model, Object row) {
+		if (DeletedObjects.isDeleted(row) || !canEdit(row)) {
+			return false;
+		}
+		Rejection rejection = model.getRejection();
+		if (rejection != null && DeletedObjects.withoutDeleted(rejection.value()) != rejection.value()) {
+			return false;
+		}
+		if (model instanceof FunctionSelectFieldModel select) {
+			List<?> options = options(row);
+			if (!Objects.equals(options, select.getOptions())) {
+				select.setOptions(options);
+			}
+		}
+		model.rebind(row);
+		return true;
+	}
+
+	/**
+	 * All messages of a failed write that tells the user why the value is rejected, {@code null} for
+	 * an internal error.
+	 */
+	private static ResKey rejectionReason(RuntimeException failure) {
+		if (ErrorHandlingHelper.isInternalError(failure)) {
+			return null;
+		}
+		CommandErrors.log(failure, "Writing a table cell", ValueCellEditing.class);
+		return CommandErrors.reason(failure);
 	}
 
 	/**
@@ -324,8 +387,8 @@ public class ValueCellEditing implements CellEditing {
 		return _value.apply(row);
 	}
 
-	private static void inTransaction(Runnable write) {
-		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+	private static void inTransaction(ResKey commitMessage, Runnable write) {
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(commitMessage)) {
 			write.run();
 			tx.commit();
 		}

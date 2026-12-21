@@ -62,6 +62,22 @@ public class TestChatAttachmentContent extends TestCase {
 		assertEquals(BASE64, pdf.data());
 	}
 
+	/** The payload carries the file name of the attachment. */
+	public void testFileNameIsKept() {
+		assertEquals("invoice.pdf",
+			((PdfContent) ChatProcessor.toContentPart(attachment("invoice.pdf", "application/pdf"))).name());
+		assertEquals("shot.png",
+			((ImageContent) ChatProcessor.toContentPart(attachment("shot.png", "image/png"))).name());
+	}
+
+	/** An attachment without a file name becomes a payload without one. */
+	public void testMissingFileName() {
+		assertNull(((PdfContent) ChatProcessor.toContentPart(
+			AttachmentDto.create().setMimeType("application/pdf").setBase64Data(BASE64))).name());
+		assertNull(((ImageContent) ChatProcessor.toContentPart(
+			AttachmentDto.create().setMimeType("image/png").setBase64Data(BASE64))).name());
+	}
+
 	/** An attachment with no declared type is not guessed at. */
 	public void testMissingMimeTypeBecomesTheUnsupportedMarker() {
 		ContentPart part = ChatProcessor.toContentPart(attachment("mystery", null));

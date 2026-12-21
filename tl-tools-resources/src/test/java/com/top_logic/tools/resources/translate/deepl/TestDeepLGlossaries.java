@@ -26,10 +26,13 @@ import com.sun.net.httpserver.HttpServer;
 import com.top_logic.tools.resources.translate.deepl.DeepLTranslator.GlossaryContent;
 import com.top_logic.tools.resources.translate.deepl.protocol.Glossaries;
 import com.top_logic.tools.resources.translate.deepl.protocol.Glossary;
+import com.top_logic.tools.resources.translate.deepl.protocol.TranslateRequest;
 import com.top_logic.tools.resources.translate.deepl.protocol.Translation;
 import com.top_logic.tools.resources.translate.deepl.protocol.TranslationResult;
 
+import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.io.StringW;
+import de.haumacher.msgbuf.json.JsonReader;
 import de.haumacher.msgbuf.json.JsonWriter;
 
 /**
@@ -64,10 +67,15 @@ public class TestDeepLGlossaries extends TestCase {
 	 *        The HTTP method.
 	 * @param path
 	 *        The request path.
+	 * @param query
+	 *        The raw query string, <code>null</code> for none.
+	 * @param body
+	 *        The request body.
 	 * @param parameters
-	 *        The parameters of the query string and the form encoded body.
+	 *        The parameters of the query string and the form encoded body, or the fields of a
+	 *        {@link TranslateRequest} in JSON format.
 	 */
-	record Request(String method, String path, Map<String, String> parameters) {
+	record Request(String method, String path, String query, String body, Map<String, String> parameters) {
 
 		boolean is(String expectedMethod, String expectedPath) {
 			return method.equals(expectedMethod) && path.equals(expectedPath);
@@ -116,7 +124,12 @@ public class TestDeepLGlossaries extends TestCase {
 		}
 
 		private void handleTranslate(HttpExchange exchange) throws IOException {
-			record(exchange);
+			Request request = record(exchange);
+			if (request.query() != null) {
+				// DeepL rejects query parameters in translation requests.
+				respond(exchange, 400, "{\"message\":\"query parameters\"}");
+				return;
+			}
 			TranslationResult result = TranslationResult.create()
 				.addTranslation(Translation.create().setText(TRANSLATION));
 			StringW out = new StringW();
@@ -167,11 +180,34 @@ public class TestDeepLGlossaries extends TestCase {
 		private Request record(HttpExchange exchange) throws IOException {
 			Map<String, String> parameters = new HashMap<>();
 			parse(parameters, exchange.getRequestURI().getRawQuery());
-			parse(parameters, new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-			Request request =
-				new Request(exchange.getRequestMethod(), exchange.getRequestURI().getPath(), parameters);
+			String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+			String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+			if (contentType != null && contentType.startsWith("application/json")) {
+				parseJson(parameters, body);
+			} else {
+				parse(parameters, body);
+			}
+			Request request = new Request(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
+				exchange.getRequestURI().getRawQuery(), body, parameters);
 			_requests.add(request);
 			return request;
+		}
+
+		/**
+		 * Enters the fields of a {@link TranslateRequest} in JSON format into the given parameters.
+		 */
+		private static void parseJson(Map<String, String> parameters, String json) throws IOException {
+			TranslateRequest request = TranslateRequest.readTranslateRequest(new JsonReader(new StringR(json)));
+			parameters.put(DeepLTranslator.TEXT, String.join("", request.getText()));
+			putOptional(parameters, DeepLTranslator.SOURCE_LANG, request.getSourceLang());
+			putOptional(parameters, DeepLTranslator.TARGET_LANG, request.getTargetLang());
+			putOptional(parameters, DeepLTranslator.GLOSSARY_ID, request.getGlossaryId());
+		}
+
+		private static void putOptional(Map<String, String> parameters, String name, String value) {
+			if (value != null) {
+				parameters.put(name, value);
+			}
 		}
 
 		private static void parse(Map<String, String> parameters, String encoded) {
@@ -225,6 +261,60 @@ public class TestDeepLGlossaries extends TestCase {
 
 	private static Instant daysAgo(int days) {
 		return Instant.now().minus(Duration.ofDays(days));
+	}
+
+	/**
+	 * All parameters of a translation are sent as JSON in the request body, none as query
+	 * parameter.
+	 */
+	public void testParametersInBody() throws IOException {
+		try (MockApi api = new MockApi()) {
+			api.addGlossary("existing-1", DeepLTranslator.glossaryName(BASE_NAME, CONTENTS), daysAgo(1));
+
+			DeepLTranslator.Builder builder = builder(api);
+			builder.setGlossaryContents(Map.of(SOURCE, Map.of(TARGET, new GlossaryContent(BASE_NAME, CONTENTS))));
+			builder.setTagHandling(true);
+			builder.setSplitSentences("1");
+			builder.setIgnoreTags(List.of("code", "pre"));
+			builder.setNonSplittingTags(List.of("b"));
+			builder.setSplittingTags(List.of("p"));
+			builder.setOutlineDetection(false);
+			DeepLTranslator translator = builder.build();
+			assertEquals(TRANSLATION, translator.translate("Hello & <b>world</b>", SOURCE, TARGET));
+
+			List<Request> translations = api.requests(POST, DeepLTranslator.TRANSLATE);
+			assertEquals(1, translations.size());
+			Request translation = translations.get(0);
+			assertNull(translation.query());
+
+			TranslateRequest request =
+				TranslateRequest.readTranslateRequest(new JsonReader(new StringR(translation.body())));
+			assertEquals(List.of("Hello & <b>world</b>"), request.getText());
+			assertEquals(SOURCE, request.getSourceLang());
+			assertEquals(TARGET, request.getTargetLang());
+			assertEquals("existing-1", request.getGlossaryId());
+			assertEquals("xml", request.getTagHandling());
+			assertEquals("1", request.getSplitSentences());
+			assertEquals(List.of("code", "pre"), request.getIgnoreTags());
+			assertEquals(List.of("b"), request.getNonSplittingTags());
+			assertEquals(List.of("p"), request.getSplittingTags());
+			assertFalse(request.isOutlineDetection());
+		}
+	}
+
+	/**
+	 * Without source language, DeepL detects it; the request has no source language.
+	 */
+	public void testDetectingWithoutSourceLanguage() throws IOException {
+		try (MockApi api = new MockApi()) {
+			DeepLTranslator translator = builder(api).build();
+			assertEquals(TRANSLATION, translator.translateDetecting("Hello", TARGET).text());
+
+			Request translation = api.requests(POST, DeepLTranslator.TRANSLATE).get(0);
+			assertNull(translation.query());
+			assertFalse(translation.body().contains(DeepLTranslator.SOURCE_LANG));
+			assertFalse(translation.body().contains(DeepLTranslator.GLOSSARY_ID));
+		}
 	}
 
 	/**

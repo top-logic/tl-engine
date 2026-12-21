@@ -455,6 +455,17 @@
 							time-style="short"
 						/>
 					</format>
+					<format id="short-date-medium-time">
+						<label key="dynamic.7c8c7f00-11cf-4c12-9807-f83105f009f6">
+							<en>Date with time (short/medium)</en>
+							<de>Datum mit Uhrzeit (kurz/mittel)</de>
+						</label>
+						<date-time
+							date-style="short"
+							lenient="default"
+							time-style="medium"
+						/>
+					</format>
 					<format id="decimal">
 						<label key="dynamic.d0cc57a7-84cc-4542-a9cf-2f2846614135">
 							<en>Two decimal places</en>

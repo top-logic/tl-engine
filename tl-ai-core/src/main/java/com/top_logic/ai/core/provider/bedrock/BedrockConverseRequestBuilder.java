@@ -49,13 +49,14 @@ import de.haumacher.msgbuf.json.JsonWriter;
 public final class BedrockConverseRequestBuilder {
 
 	/**
-	 * The {@code name} of every {@code document} block.
+	 * Start of the {@code name} of a {@code document} block, followed by the number of the document,
+	 * see {@link DocumentNames}.
 	 *
-	 * <p>Required by the API, restricted to alphanumerics, whitespace, hyphens, parentheses and
-	 * square brackets, and — per the AWS documentation — read by the model, hence a neutral
-	 * constant rather than a caller-supplied file name.</p>
+	 * <p>The API requires a name, allows only alphanumerics, whitespace, hyphens, parentheses and
+	 * square brackets in it, and rejects a request with duplicate names. A file name guarantees
+	 * neither the characters nor the uniqueness, a neutral numbered name does both.</p>
 	 */
-	private static final String DOCUMENT_NAME = "attachment";
+	private static final String DOCUMENT_NAME_PREFIX = "attachment ";
 
 	/**
 	 * Request field carrying the model-specific fields the Converse API passes on to the model
@@ -86,6 +87,9 @@ public final class BedrockConverseRequestBuilder {
 
 	/** Field of a {@link #REASONING_TEXT} with the signature. */
 	static final String REASONING_TEXT_SIGNATURE = "signature";
+
+	/** Field of a {@link #REASONING_CONTENT} with the opaque, base64 encoded content of redacted reasoning. */
+	static final String REDACTED_CONTENT = "redactedContent";
 
 	private BedrockConverseRequestBuilder() {
 		// Static utility class.
@@ -250,12 +254,13 @@ public final class BedrockConverseRequestBuilder {
 
 	private static List<Object> buildMessages(List<Message> messages) {
 		List<Object> result = new ArrayList<>();
+		DocumentNames documentNames = new DocumentNames();
 		int i = 0;
 		while (i < messages.size()) {
 			Message msg = messages.get(i);
 
 			if (msg instanceof UserMessage user) {
-				result.add(buildUserMessage(user));
+				result.add(buildUserMessage(user, documentNames));
 				i++;
 			} else if (msg instanceof AssistantMessage assistant) {
 				result.add(buildAssistantMessage(assistant));
@@ -267,7 +272,7 @@ public final class BedrockConverseRequestBuilder {
 				// so batching is both correct and keeps the conversation structure compact.
 				List<Object> content = new ArrayList<>();
 				while (i < messages.size() && messages.get(i) instanceof ToolResultMessage tr) {
-					content.add(buildToolResultBlock(tr));
+					content.add(buildToolResultBlock(tr, documentNames));
 					i++;
 				}
 				Map<String, Object> entry = new LinkedHashMap<>();
@@ -282,10 +287,10 @@ public final class BedrockConverseRequestBuilder {
 		return result;
 	}
 
-	private static Map<String, Object> buildUserMessage(UserMessage user) {
+	private static Map<String, Object> buildUserMessage(UserMessage user, DocumentNames documentNames) {
 		Map<String, Object> entry = new LinkedHashMap<>();
 		entry.put("role", "user");
-		entry.put("content", buildContentBlocks(user.content()));
+		entry.put("content", buildContentBlocks(user.content(), documentNames));
 		return entry;
 	}
 
@@ -295,7 +300,7 @@ public final class BedrockConverseRequestBuilder {
 	 * <p>Text, images and PDFs all have a first-class block; {@code ThinkingContent} and
 	 * {@code ToolCall} have no equivalent in a user turn and are skipped.</p>
 	 */
-	private static List<Object> buildContentBlocks(List<ContentPart> parts) {
+	private static List<Object> buildContentBlocks(List<ContentPart> parts, DocumentNames documentNames) {
 		List<Object> content = new ArrayList<>(parts.size());
 		for (ContentPart part : parts) {
 			if (part instanceof TextContent text) {
@@ -305,7 +310,7 @@ public final class BedrockConverseRequestBuilder {
 			} else if (part instanceof ImageContent image) {
 				content.add(buildImageBlock(image));
 			} else if (part instanceof PdfContent pdf) {
-				content.add(buildDocumentBlock(pdf));
+				content.add(buildDocumentBlock(pdf, documentNames.next()));
 			}
 		}
 		return content;
@@ -346,16 +351,17 @@ public final class BedrockConverseRequestBuilder {
 	 * Builds a Bedrock Converse {@code document} content block from a {@link PdfContent}.
 	 *
 	 * <p>Bedrock expects:
-	 * {@code {"document": {"name": "attachment", "format": "pdf", "source": {"bytes": "<base64>"}}}}.
-	 * The name is required; it is deliberately a neutral constant, because AWS documents document
-	 * names as a prompt-injection vector.</p>
+	 * {@code {"document": {"name": "attachment 1", "format": "pdf", "source": {"bytes": "<base64>"}}}}.</p>
+	 *
+	 * @param name
+	 *        The name of the document, unique in the request, see {@link DocumentNames}.
 	 */
-	private static Map<String, Object> buildDocumentBlock(PdfContent pdf) {
+	private static Map<String, Object> buildDocumentBlock(PdfContent pdf, String name) {
 		Map<String, Object> source = new LinkedHashMap<>();
 		source.put("bytes", pdf.data());
 
 		Map<String, Object> document = new LinkedHashMap<>();
-		document.put("name", DOCUMENT_NAME);
+		document.put("name", name);
 		document.put("format", "pdf");
 		document.put("source", source);
 
@@ -415,13 +421,17 @@ public final class BedrockConverseRequestBuilder {
 	 * Builds a {@code reasoningContent} block from a thinking block of an earlier response.
 	 *
 	 * <p>
-	 * {@code {"reasoningContent": {"reasoningText": {"text": "...", "signature": "..."}}}}. Only
-	 * thinking this provider produced reaches here, see
-	 * {@link com.top_logic.ai.core.provider.MessageHistorySanitizer}; its signature lets the model
-	 * continue its reasoning across a tool call.
+	 * {@code {"reasoningContent": {"reasoningText": {"text": "...", "signature": "..."}}}}, and
+	 * {@code {"reasoningContent": {"redactedContent": "..."}}} for
+	 * {@link ThinkingContent#redacted() redacted} thinking. Only thinking this provider produced
+	 * reaches here, see {@link com.top_logic.ai.core.provider.MessageHistorySanitizer}; its
+	 * signature lets the model continue its reasoning across a tool call.
 	 * </p>
 	 */
 	private static Map<String, Object> buildReasoningBlock(ThinkingContent thinking) {
+		if (thinking.redacted()) {
+			return Map.of(REASONING_CONTENT, Map.of(REDACTED_CONTENT, thinking.continuityToken()));
+		}
 		Map<String, Object> reasoningText = new LinkedHashMap<>();
 		reasoningText.put(REASONING_TEXT_TEXT, thinking.text());
 		if (thinking.continuityToken() != null) {
@@ -440,7 +450,7 @@ public final class BedrockConverseRequestBuilder {
 	 * user message, which Converse would reject anyway because it enforces strict user/assistant
 	 * alternation and tool results already travel in a user turn.</p>
 	 */
-	private static Map<String, Object> buildToolResultBlock(ToolResultMessage result) {
+	private static Map<String, Object> buildToolResultBlock(ToolResultMessage result, DocumentNames documentNames) {
 		ToolState state = result.state();
 		String text;
 		String status;
@@ -464,7 +474,7 @@ public final class BedrockConverseRequestBuilder {
 			textBlock.put("text", text);
 			resultContent.add(textBlock);
 		} else {
-			resultContent = buildContentBlocks(content);
+			resultContent = buildContentBlocks(content, documentNames);
 		}
 
 		Map<String, Object> toolResult = new LinkedHashMap<>();
@@ -546,5 +556,23 @@ public final class BedrockConverseRequestBuilder {
 		// NONE and null: toolChoice omitted
 
 		return toolConfig;
+	}
+
+	/**
+	 * Names the documents of one request in the order of the conversation.
+	 *
+	 * <p>The number of a document depends only on the documents before it, those of user messages and
+	 * of tool results alike. A document therefore keeps its name when messages are appended to the
+	 * conversation, and the cached prefix of the prompt stays valid.</p>
+	 */
+	private static final class DocumentNames {
+
+		private int _count;
+
+		/** The name of the next document of the conversation. */
+		String next() {
+			_count++;
+			return DOCUMENT_NAME_PREFIX + _count;
+		}
 	}
 }

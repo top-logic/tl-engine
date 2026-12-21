@@ -76,6 +76,9 @@
 							</input-control>
 						</annotations>
 					</property>
+					<property name="encryptedPassword"
+						type="tl.core:Password"
+					/>
 
 					<property name="aliases"
 						bag="true"

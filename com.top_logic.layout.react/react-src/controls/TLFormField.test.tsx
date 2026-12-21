@@ -32,6 +32,7 @@ import { React, register, registerPart, useFieldLabelProps, useTLState, TLChild,
   EXPLANATION_ICON } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLFormField from './TLFormField';
+import TLValueList from './TLValueList';
 import ButtonPart from './button/ButtonPart';
 
 declare global {
@@ -91,6 +92,7 @@ beforeAll(() => {
   }
   register('TLFormField', TLFormField);
   register('TestInput', TestInput);
+  register('TLValueList', TLValueList);
   register(READ_ONLY_FORM, TestReadOnlyForm);
   registerPart('Button', ButtonPart);
   // The field fetches the labels of its buttons; the server answers with none.
@@ -433,5 +435,40 @@ describe('the explanation of a form field', () => {
     await mountField({ compact: true, helpText: EXPLANATION, tooltipText: EXPLANATION });
 
     expect(root().querySelector('.tl-form-field__info')).toBeNull();
+  });
+});
+
+describe('a field holding a list of values', () => {
+  const LIST_ID = 'list';
+  const ERROR_STATE = { error: ERROR };
+
+  /** The list of values as the input of the field, every value edited in an input of its own. */
+  const list = (state: Record<string, unknown>) => ({
+    field: {
+      controlId: LIST_ID, module: 'TLValueList', state: {
+        elements: ['a', 'b'].map(key => ({ controlId: key, module: 'TestInput', state: {} })),
+        ...state,
+      },
+    },
+  });
+
+  it('names the input of every value by the label of the field, and the label the list', async () => {
+    for (const state of [{ editable: true }, { editable: false, disabled: true }]) {
+      await mountField({ ...list(state), ...ERROR_STATE });
+      const inputs = Array.from(root().querySelectorAll('input'));
+      expect(inputs).toHaveLength(2);
+      for (const input of inputs) {
+        expect(document.getElementById(input.getAttribute('aria-labelledby')!)!.textContent).toContain('E-Mail');
+        // What describes the field is told once, for the list.
+        expect(input.hasAttribute('aria-describedby')).toBe(false);
+      }
+      const group = document.getElementById(LIST_ID)!;
+      expect(group.getAttribute('aria-labelledby')).toBe(inputs[0].getAttribute('aria-labelledby'));
+      expect(group.hasAttribute('aria-describedby')).toBe(true);
+      expect(root().querySelector('label')!.getAttribute('for')).toBe(LIST_ID);
+      act(() => unmount(FIELD_ID));
+      findMountPoint(FIELD_ID)?.remove();
+      await settle();
+    }
   });
 });

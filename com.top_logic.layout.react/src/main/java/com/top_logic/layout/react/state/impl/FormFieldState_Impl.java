@@ -37,6 +37,8 @@ public class FormFieldState_Impl extends com.top_logic.layout.react.state.impl.C
 
 	private boolean _compact = false;
 
+	private boolean _discardInput = false;
+
 	/**
 	 * Creates a {@link FormFieldState_Impl} instance.
 	 *
@@ -326,6 +328,22 @@ public class FormFieldState_Impl extends com.top_logic.layout.react.state.impl.C
 	}
 
 	@Override
+	public final boolean isDiscardInput() {
+		return _discardInput;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.FormFieldState setDiscardInput(boolean value) {
+		internalSetDiscardInput(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isDiscardInput()} without chain call utility. */
+	protected final void internalSetDiscardInput(boolean value) {
+		_discardInput = value;
+	}
+
+	@Override
 	public com.top_logic.layout.react.state.FormFieldState setHidden(boolean value) {
 		internalSetHidden(value);
 		return this;
@@ -389,6 +407,8 @@ public class FormFieldState_Impl extends com.top_logic.layout.react.state.impl.C
 		out.value(getResetLabel());
 		out.name(COMPACT__PROP);
 		out.value(isCompact());
+		out.name(DISCARD_INPUT__PROP);
+		out.value(isDiscardInput());
 	}
 
 	@Override
@@ -419,6 +439,7 @@ public class FormFieldState_Impl extends com.top_logic.layout.react.state.impl.C
 			case FIELD__PROP: setField(com.top_logic.layout.react.state.ChildControl.readChildControl(in)); break;
 			case RESET_LABEL__PROP: setResetLabel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case COMPACT__PROP: setCompact(in.nextBoolean()); break;
+			case DISCARD_INPUT__PROP: setDiscardInput(in.nextBoolean()); break;
 			default: super.readField(in, field);
 		}
 	}

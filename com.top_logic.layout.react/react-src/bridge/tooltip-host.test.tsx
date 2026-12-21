@@ -24,7 +24,7 @@ vi.mock('./page-context', async (importOriginal) => ({
   getApiBase: () => '/app/',
 }));
 
-import { HOVER_DELAY_MS, TAP_SHOW_MS, TOOLTIP_ATTR, initTooltipHost } from './tooltip-host';
+import { HOVER_DELAY_MS, TAP_SHOW_MS, TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, initTooltipHost } from './tooltip-host';
 import type { TooltipResolveDetail } from './tooltip-host';
 import type { TooltipData } from './TooltipPopover';
 
@@ -190,6 +190,31 @@ describe('a tooltip fetched for a key', () => {
     hover(element);
     await rest();
     expect(body()).toBe('Somebody works on it.');
+  });
+});
+
+describe('tooltip of a cell repeating its content where it is cut off', () => {
+  /** A cell whose content, the given markup, is wider than its box. */
+  function cutOffCell(html: string): HTMLElement {
+    const cell = label('', 'content', true);
+    cell.setAttribute(TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED);
+    cell.innerHTML = html;
+    return cell;
+  }
+
+  it('shows the text standing in an input, not the empty text around it', async () => {
+    hover(cutOffCell('<input type="text" value="Freigegeben"><fieldset><legend>\u200B</legend></fieldset>'));
+    await rest();
+    expect(body()).toBe('Freigegeben');
+  });
+
+  it('shows none for an input without text, and never a password', async () => {
+    hover(cutOffCell('<input type="text" value=""><legend>\u200B</legend>'));
+    await rest();
+    expect(shownTooltip()).toBeNull();
+    hover(cutOffCell('<input type="password" value="geheim">'));
+    await rest();
+    expect(shownTooltip()).toBeNull();
   });
 });
 

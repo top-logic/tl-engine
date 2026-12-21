@@ -89,7 +89,7 @@ import com.top_logic.layout.view.navigation.RevealRegistry;
  *
  * <p>
  * <b>Displaying something the dock holds opens the dock.</b> The content is a place of the window
- * like a tab or a sidebar item, but one shown on top of the page ({@link ChildGroup#overlay()}): a
+ * like a tab or a sidebar item, but one shown on top of the page (an overlay {@link ChildGroup}): a
  * command that displays an object whose view lives in the dock - with {@code <show-object>} or
  * {@code <show-view>} - opens the panel and leaves the page the user is on as it is. A view mounted
  * both in the dock and as a page of its own opens in the dock, unless the command is on that page.
@@ -100,6 +100,8 @@ import com.top_logic.layout.view.navigation.RevealRegistry;
  * <b>Upstream target:</b> a generic {@code <dock>} shell in {@code tl-layout-view} that hosts any
  * element, leaving {@code tl-chat} the busy dot only.
  * </p>
+ *
+ * @see ChildGroup#overlay()
  */
 public class ChatDockElement implements UIElement {
 

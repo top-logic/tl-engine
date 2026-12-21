@@ -410,7 +410,7 @@ describe('A compact TLFormField as MUI FormControl', () => {
 
 describe('The input of a compact TLFormField', () => {
   /** The height of a field in a table cell, as the design system states it (table.css). */
-  const CELL_HEIGHT = 'calc(var(--tl-size-row) - 2 * var(--tl-space-2xs))';
+  const CELL_HEIGHT = 'calc(var(--tl-size-row) - 2 * var(--tl-space-cell-inset))';
 
   const NO_PADDING = { 'padding-top': expect.stringMatching(/^0(px)?$/), 'padding-bottom': expect.stringMatching(/^0(px)?$/) };
 

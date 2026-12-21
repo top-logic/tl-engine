@@ -642,7 +642,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   /** The first row of the window the body showed last, unlike the start of the rows sent. */
   const scrollStart = (state.scrollStart as number) ?? 0;
   // The client measures what the design system says (3b §3): a row is size-row high, so the table
-  // follows the density (36 px normal, 32 px compact). The server knows no height. The grid is
+  // follows the density (36 px normal, 24 px compact). The server knows no height. The grid is
   // rendered from the first layout on, so the token is read where the rows inherit it.
   // The look of the table - stripes, column lines - is the person's, the same for every table of the page. The
   // density is the page's, set in the user menu, and reaches the table through the tokens.
@@ -1272,10 +1272,15 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   }, []);
 
   // -- Scroll handler --
+  /** The scroll position of the body at the row height in force, for a switch of the density. */
+  const scrollTopRef = React.useRef(0);
   const handleScroll = React.useCallback(() => {
     // Sync header horizontal scroll immediately.
     if (headerRef.current && scrollContainerRef.current) {
       headerRef.current.scrollLeft = scrollContainerRef.current.scrollLeft;
+    }
+    if (scrollContainerRef.current) {
+      scrollTopRef.current = scrollContainerRef.current.scrollTop;
     }
     measureWindow();
     measureCoveredRef.current();
@@ -1298,11 +1303,16 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
 
   // A density switch changes the row height: the rows the server sends for the viewport change with
   // it. Not for the first measurement - useTokenPx starts from its fallback (36) and reaches the
-  // token's value (32 in compact density) one render later; a scroll command then would only repeat
+  // token's value (24 in compact density) one render later; a scroll command then would only repeat
   // the window the server already sent. A height the hook has not caught up with yet is skipped, the
   // first one that matches the token is recorded without a command.
+  //
+  // A body scrolling itself keeps its first visible row: its scroll position is scaled by the new row
+  // height over the old one. It is done before the browser paints the rows at the new height, from the
+  // position the body had at the old height (the browser may already have cut it down to the lower
+  // height of all rows).
   const reportedRowHeightRef = React.useRef<number | null>(null);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (rowHeight !== tokenPx(gridRef.current, '--tl-size-row', 36)) {
       return;
     }
@@ -1311,7 +1321,11 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     if (previous === null || previous === rowHeight) {
       return;
     }
-    if (scrollContainerRef.current) {
+    const body = scrollContainerRef.current;
+    if (body) {
+      if (isBoundedBody(body)) {
+        body.scrollTop = Math.round(scrollTopRef.current * rowHeight / previous);
+      }
       handleScroll();
     }
   }, [rowHeight]);
@@ -2343,6 +2357,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
               onDelete={handleDeleteNamedFilter}
             />
           )}
+          {/* The search and its buttons after it wrap only as a whole. */}
+          <div className="tl-table__search-group">
           <SearchField
             className="tl-table__search"
             tooltip={i18n['js.table.searchHint']}
@@ -2394,6 +2410,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
               />
             </span>
           ))}
+          </div>
         </div>
       )}
 

@@ -99,6 +99,17 @@
   margin-inline-start: auto;
 }
 
+/* Die Suche mit den Knöpfen danach (Speichern) ist eine Gruppe am rechten Ende, die nur als Ganzes umbricht: der Knopf
+   gehört zur Suche und rutscht nie allein in die nächste Zeile (#30935). */
+.tl-table__search-group {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--tl-space-xs);
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
 .tl-table__save {
   display: flex;
   align-items: center;

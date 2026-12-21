@@ -48,7 +48,7 @@
 						resource="/mcp"
 						scope-prefix="agent-endpoints:"
 					/>
-					<personal-access-token-authentication domain="tokens"/>
+					<personal-access-token-authentication domain="tokens" scope-prefix="agent-endpoints:"/>
 				</authentications>
 				<instructions><![CDATA[This server is the TopLogic AI demo application, an event management system: events with their sessions, rooms and venues, registrations of participants, speaker assignments, sponsorships, contacts and invoices (module demo.events). Every call acts as the signed-in user and sees only what that user may read.
 

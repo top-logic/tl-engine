@@ -80,7 +80,7 @@ Four schemes are available, and a caller may present any one of the configured o
 
 The secret elements have the same names and attributes as on the OpenAPI server, so a secret can be copied from there unchanged; they are the MCP service's own types, because the engine accepts its OpenAPI secret types only in the OpenAPI server's configuration. There is no `<basic-auth-server-secret>`, because HTTP basic is not accepted.
 
-**HTTP basic is refused.** A `<basic-authentication>` among the `<authentications>` stops the service at start-up with a message naming the schemes to use instead (`EndpointAuthentication.checkNoBasicAuthentication`, the same for `/a2a/*`). A password names no tool groups that would limit the client, and it puts a person's login into a client configuration file.
+**HTTP basic is refused.** A `<basic-authentication>` among the `<authentications>` stops the service at start-up with a message naming the schemes to use instead (`AgentEndpointAuthentication.checkNoBasicAuthentication`, the same for `/a2a/*`). A password names no tool groups that would limit the client, and it puts a person's login into a client configuration file.
 
 **Two rules about the secret:**
 
@@ -205,7 +205,7 @@ In every case the roles of the account apply as well: a token naming a group the
 
 The `<background-allowlist>` of the policy does not apply. It bounds the unattended runs the application starts itself - a scheduled `AgentTask`, `aiAgentChatAsync`, a detached subagent - and not a client a person connected and limited.
 
-The groups reach the endpoint as follows: the authenticator that accepted the credential reports the names the credential grants through `GrantedScopes` (`tl-service-openapi-server`, a request attribute) - the permissions of a token, the scope of an OAuth grant - and `EndpointAuthentication.toolGroups` keeps the names starting with `agent-endpoints:`. An authenticator that reports nothing - API key, external bearer - leaves the roles as the limit; a credential that reports names but no group reaches only `interaction` and `introspection`.
+The groups reach the endpoint as follows: the authenticator that accepted the credential reports the names the credential grants through `GrantedScopes` (`tl-service-openapi-server`, a request attribute) - the permissions of a token, the scope of an OAuth grant - and `AgentEndpointAuthentication.toolGroups` keeps the names starting with `agent-endpoints:`. An authenticator that reports nothing - API key, external bearer - leaves the roles as the limit; a credential that reports names but no group reaches only `interaction` and `introspection`.
 
 ### Connections in the settings
 

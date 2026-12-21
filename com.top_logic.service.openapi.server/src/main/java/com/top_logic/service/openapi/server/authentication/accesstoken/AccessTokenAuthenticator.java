@@ -3,10 +3,9 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.core.access;
+package com.top_logic.service.openapi.server.authentication.accesstoken;
 
 import java.time.Instant;
-import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,6 +14,7 @@ import com.top_logic.base.accesscontrol.AuthorizationUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.accesstoken.AccessToken;
+import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.element.accesstoken.AccessTokens;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
@@ -38,16 +38,29 @@ import com.top_logic.service.openapi.server.authentication.GrantedScopes;
  * </p>
  *
  * <p>
- * Only a token with at least one permission for a tool group, see {@link AgentEndpointPermissions},
- * is accepted, and its permissions are reported as the scopes of the client, see
- * {@link GrantedScopes} and {@link EndpointAuthentication#toolGroups(Set)}. A token created for
- * other endpoints only - to drive the user interface, say - is refused exactly like an unknown one,
- * so a client learns nothing about tokens it may not use here.
+ * Only a token with at least one permission starting with the
+ * {@link AccessTokenAuthentication.Config#getScopePrefix() scope prefix} of the endpoint, directly
+ * or {@link AccessTokenPermissions#withImplied(java.util.Collection) implied}, is accepted, and its
+ * permissions are reported as the scopes of the client, see {@link GrantedScopes}. A token created
+ * for other endpoints only is refused exactly like an unknown one, so a client learns nothing about
+ * tokens it may not use here.
  * </p>
  */
 public class AccessTokenAuthenticator implements Authenticator {
 
 	private static final String BEARER = AccessTokenAuthentication.BEARER_SCHEME + ' ';
+
+	private final String _scopePrefix;
+
+	/**
+	 * Creates a {@link AccessTokenAuthenticator}.
+	 *
+	 * @param scopePrefix
+	 *        See {@link AccessTokenAuthentication.Config#getScopePrefix()}.
+	 */
+	public AccessTokenAuthenticator(String scopePrefix) {
+		_scopePrefix = scopePrefix;
+	}
 
 	@Override
 	public Person authenticate(HttpServletRequest req, HttpServletResponse resp) throws AuthenticationFailure {
@@ -61,8 +74,7 @@ public class AccessTokenAuthenticator implements Authenticator {
 		}
 
 		AccessToken token = AccessTokens.find(presented);
-		Set<String> groups = token == null ? Set.of() : AgentEndpointPermissions.groups(token);
-		if (groups.isEmpty()) {
+		if (token == null || !admits(token)) {
 			throw failure(I18NConstants.ERROR_ACCESS_TOKEN_UNKNOWN, "invalid_token");
 		}
 		Instant now = Instant.now();
@@ -80,6 +92,18 @@ public class AccessTokenAuthenticator implements Authenticator {
 		}
 		GrantedScopes.report(req, AccessTokens.permissions(token));
 		return token.getOwner();
+	}
+
+	/**
+	 * Whether the given token has a permission for this endpoint, directly or implied.
+	 */
+	private boolean admits(AccessToken token) {
+		for (String permission : AccessTokenPermissions.getInstance().withImplied(AccessTokens.permissions(token))) {
+			if (permission.startsWith(_scopePrefix)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

@@ -26,11 +26,11 @@ import com.top_logic.service.openapi.server.authentication.Authenticator;
 import com.top_logic.service.openapi.server.authentication.apikey.APIKeyAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
 import com.top_logic.service.openapi.server.authentication.http.basic.BasicAuthentication;
-import com.top_logic.ai.core.access.EndpointAuthentication;
+import com.top_logic.ai.core.access.AgentEndpointAuthentication;
 import com.top_logic.ai.core.access.I18NConstants;
 
 /**
- * Tests what {@link EndpointAuthentication} builds from a configuration, and what it refuses.
+ * Tests what {@link AgentEndpointAuthentication} builds from a configuration, and what it refuses.
  *
  * <p>
  * The decision under test is the one the design turns on: <b>an application that configured no
@@ -66,7 +66,7 @@ public class TestMcpAuthentication extends TestCase {
 	 * </p>
 	 */
 	public void testNothingConfiguredServesNobody() throws IOException {
-		Authenticator authenticator = EndpointAuthentication.build("/mcp/*", Map.of(), List.of());
+		Authenticator authenticator = AgentEndpointAuthentication.build("/mcp/*", Map.of(), List.of());
 
 		Recorded recorded = refusalOf(authenticator);
 
@@ -86,7 +86,7 @@ public class TestMcpAuthentication extends TestCase {
 	 * </p>
 	 */
 	public void testNothingConfiguredNeverReturnsAnAccount() {
-		Authenticator authenticator = EndpointAuthentication.build("/mcp/*", Map.of(), List.of());
+		Authenticator authenticator = AgentEndpointAuthentication.build("/mcp/*", Map.of(), List.of());
 		Recorded recorded = new Recorded();
 
 		try {
@@ -109,7 +109,7 @@ public class TestMcpAuthentication extends TestCase {
 
 	private static void assertBasicRefused(Map<String, ServerAuthentication.Config<?>> authentications) {
 		try {
-			EndpointAuthentication.build("/mcp/*", authentications, List.of());
+			AgentEndpointAuthentication.build("/mcp/*", authentications, List.of());
 			fail("HTTP basic must not be accepted for an agent endpoint.");
 		} catch (ConfigurationError ex) {
 			assertEquals(I18NConstants.ERROR_BASIC_AUTHENTICATION_REFUSED__ENDPOINT_NAME.fill("/mcp/*", "basic"),
@@ -122,7 +122,7 @@ public class TestMcpAuthentication extends TestCase {
 	 */
 	public void testUnknownApiKeyIsRefused() throws IOException {
 		Authenticator authenticator =
-			EndpointAuthentication.build("/mcp/*", Map.of("keys", apiKeyAuthentication()), List.of());
+			AgentEndpointAuthentication.build("/mcp/*", Map.of("keys", apiKeyAuthentication()), List.of());
 
 		Recorded recorded = new Recorded();
 		recorded.requestHeaders.put("X-Api-Key", "not-a-configured-key");
@@ -137,7 +137,7 @@ public class TestMcpAuthentication extends TestCase {
 	 */
 	public void testMissingApiKeyHeaderIsRefused() throws IOException {
 		Authenticator authenticator =
-			EndpointAuthentication.build("/mcp/*", Map.of("keys", apiKeyAuthentication()), List.of());
+			AgentEndpointAuthentication.build("/mcp/*", Map.of("keys", apiKeyAuthentication()), List.of());
 
 		Recorded recorded = refusalOf(authenticator);
 
@@ -154,7 +154,7 @@ public class TestMcpAuthentication extends TestCase {
 	 * </p>
 	 */
 	public void testSchemesAreAlternatives() throws IOException {
-		Authenticator authenticator = EndpointAuthentication.build("/mcp/*", 
+		Authenticator authenticator = AgentEndpointAuthentication.build("/mcp/*", 
 			Map.of("keys", apiKeyAuthentication(), "other-keys", apiKeyAuthentication("other-keys", "X-Other-Key")),
 			List.of());
 

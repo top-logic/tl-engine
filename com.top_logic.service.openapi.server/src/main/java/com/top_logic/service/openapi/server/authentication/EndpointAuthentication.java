@@ -3,10 +3,9 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.core.access;
+package com.top_logic.service.openapi.server.authentication;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,7 +15,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.Login.AccountLockedException;
-import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
@@ -25,40 +23,35 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.service.openapi.common.authentication.SecretConfiguration;
 import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
 import com.top_logic.service.openapi.common.authentication.oauth.CredentialSecret;
-import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
-import com.top_logic.service.openapi.server.authentication.Authenticator;
-import com.top_logic.service.openapi.server.authentication.GrantedScopes;
 import com.top_logic.service.openapi.server.authentication.apikey.ServerAPIKeySecret;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
+import com.top_logic.service.openapi.server.authentication.conf.EndpointSecret;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
-import com.top_logic.service.openapi.server.authentication.http.basic.BasicAuthentication;
 import com.top_logic.service.openapi.server.authentication.impl.NeverAuthenticated;
 import com.top_logic.service.openapi.server.authentication.oauth.ServerCredentialSecret;
 
 /**
- * Builds the {@link Authenticator} that guards an agent endpoint ({@code /mcp/*}, {@code /a2a/*})
- * from its service's configuration.
+ * Builds the {@link Authenticator} that guards an endpoint outside the <i>OpenAPI</i> server from
+ * the {@code <authentications>} and {@code <secrets>} of its service, and resolves the caller of a
+ * request with it.
  *
  * <p>
- * The mechanism is not decided here. TopLogic already ships a pluggable, {@code Person}-resolving
- * HTTP authentication framework - an API key mapped to an account and an OAuth bearer token validated
- * by RFC 7662 introspection - and this module adds personal access tokens
- * ({@link AccessTokenAuthentication}). So an application configures {@code <authentications>} and
- * {@code <secrets>} on the endpoint's service exactly the way it already configures them on its
- * <i>OpenAPI</i> server, and the choice becomes a per-deployment one. HTTP basic, which the framework
- * offers as well, is refused, see {@link #checkNoBasicAuthentication(String, Map)}.
+ * The mechanism is not decided here. A service configures {@code <authentications>} and
+ * {@code <secrets>} exactly the way an application configures them on its <i>OpenAPI</i> server -
+ * an API key mapped to an account, an OAuth bearer token, a personal access token
+ * ({@link com.top_logic.service.openapi.server.authentication.accesstoken.AccessTokenAuthentication}),
+ * HTTP basic - and the choice becomes a per-deployment one.
  * </p>
  *
  * <h2>Nothing configured means nothing served</h2>
  *
  * <p>
  * <b>An empty {@code <authentications>} yields {@link NeverAuthenticated}.</b> The <i>OpenAPI</i>
- * server defaults an operation that declares no authentication to
- * {@code AlwaysAuthenticated} - a REST path an administrator wrote out by hand is one they meant to
- * publish. An agent endpoint is the opposite case: the path exists because the module is on the
- * classpath, nobody wrote it out, and what answers there reads the {@code KnowledgeBase}. So the
- * default here is the other one, and it is the single decision this class exists to hold. Getting it
- * backwards reopens issue #261.
+ * server defaults an operation that declares no authentication to {@code AlwaysAuthenticated} - a
+ * REST path an administrator wrote out by hand is one they meant to publish. An endpoint of a
+ * module is the opposite case: the path exists because the module is on the classpath, nobody
+ * wrote it out, and what answers there reads the {@code KnowledgeBase}. So the default here is the
+ * other one.
  * </p>
  *
  * <p>
@@ -79,7 +72,7 @@ public final class EndpointAuthentication {
 	 * The {@link Authenticator} for an endpoint.
 	 *
 	 * @param endpoint
-	 *        The path the authenticator guards, e.g. {@code /mcp/*}, for the messages.
+	 *        The path the authenticator guards, e.g. {@code /my-endpoint/*}, for the messages.
 	 * @param authentications
 	 *        The configured authentication schemes by name. May be empty.
 	 * @param secrets
@@ -87,13 +80,9 @@ public final class EndpointAuthentication {
 	 *        {@link EndpointSecret}.
 	 * @return An {@link Authenticator} that refuses everything when {@code authentications} is
 	 *         empty. Never <code>null</code>.
-	 * @throws ConfigurationError
-	 *         If an authentication is HTTP basic: an agent endpoint does not accept the password of
-	 *         an account, see {@link #checkNoBasicAuthentication(String, Map)}.
 	 */
 	public static Authenticator build(String endpoint, Map<String, ServerAuthentication.Config<?>> authentications,
 			List<? extends EndpointSecret> secrets) {
-		checkNoBasicAuthentication(endpoint, authentications);
 		if (authentications.isEmpty()) {
 			// 503 rather than 401: there is no scheme to challenge the caller with, and no credential
 			// the caller could send would change the answer.
@@ -108,33 +97,6 @@ public final class EndpointAuthentication {
 			result = result == null ? next : result.or(next);
 		}
 		return result;
-	}
-
-	/**
-	 * Refuses HTTP basic among the authentications of an agent endpoint.
-	 *
-	 * <p>
-	 * A client of an agent endpoint acts within the tool groups its credential names: a personal
-	 * access token and an OAuth grant carry the groups their owner chose, an API key acts as the
-	 * account it is bound to. The password of an account carries no such choice and would put a
-	 * person's login into a client configuration, so it is not accepted at all.
-	 * </p>
-	 *
-	 * @param endpoint
-	 *        The path the authentications guard, for the message.
-	 * @param authentications
-	 *        The configured authentication schemes by name.
-	 * @throws ConfigurationError
-	 *         If one of them is HTTP basic. The message names the alternatives.
-	 */
-	public static void checkNoBasicAuthentication(String endpoint,
-			Map<String, ServerAuthentication.Config<?>> authentications) {
-		for (Map.Entry<String, ServerAuthentication.Config<?>> entry : authentications.entrySet()) {
-			if (entry.getValue() instanceof BasicAuthentication.Config<?>) {
-				throw new ConfigurationError(
-					I18NConstants.ERROR_BASIC_AUTHENTICATION_REFUSED__ENDPOINT_NAME.fill(endpoint, entry.getKey()));
-			}
-		}
 	}
 
 	/**
@@ -239,38 +201,8 @@ public final class EndpointAuthentication {
 				} catch (AccountLockedException ex) {
 					throw new AuthenticationFailure(ex.getReason(), ex);
 				}
-				return new Caller(account, account.getName(), toolGroups(GrantedScopes.reported(req)));
+				return new Caller(account, account.getName(), GrantedScopes.reported(req));
 			});
-	}
-
-	/**
-	 * The tool groups that the scopes a credential grants name.
-	 *
-	 * <p>
-	 * A credential that names what its client may do - the permissions of a personal access token,
-	 * the scope of an OAuth grant - reports these names through {@link GrantedScopes}. Those of
-	 * them that are {@link AgentEndpointPermissions permissions of the agent endpoints} name the
-	 * tool groups of the client. A credential that reports scopes but none of these admits to no
-	 * tool group beyond those every run holds. A credential that reports nothing - an API key, an
-	 * external bearer token - acts with what the roles of its account grant.
-	 * </p>
-	 *
-	 * @param scopes
-	 *        The reported scopes, or <code>null</code> if nothing was reported.
-	 * @return The tool groups, or <code>null</code> for a credential that names none.
-	 */
-	public static Set<String> toolGroups(Set<String> scopes) {
-		if (scopes == null) {
-			return null;
-		}
-		Set<String> result = new LinkedHashSet<>();
-		for (String scope : scopes) {
-			String group = AgentEndpointPermissions.groupOf(scope);
-			if (group != null) {
-				result.add(group);
-			}
-		}
-		return result;
 	}
 
 	/**
@@ -281,12 +213,12 @@ public final class EndpointAuthentication {
 	 *        The authenticated account.
 	 * @param name
 	 *        The login name of {@code account}.
-	 * @param toolGroups
-	 *        The tool groups the credential grants, see {@link EndpointAuthentication#toolGroups(Set)},
-	 *        or <code>null</code> for a credential that names none and acts with what the roles of
-	 *        its account grant.
+	 * @param scopes
+	 *        The scopes the credential grants, as the accepting authenticator reported them, see
+	 *        {@link GrantedScopes}, or <code>null</code> for a credential that names none and acts
+	 *        with what the roles of its account grant.
 	 */
-	public record Caller(Person account, String name, Set<String> toolGroups) {
+	public record Caller(Person account, String name, Set<String> scopes) {
 		// Pure value.
 	}
 

@@ -28,6 +28,11 @@ import com.top_logic.basic.thread.ThreadContext;
  * </p>
  * 
  * <p>
+ * {@link Named} objects that are not {@link Comparable} are ordered by their {@link Named#getName()
+ * name}. Objects without a name are sorted before all others.
+ * </p>
+ * 
+ * <p>
  * <b>Note:</b> This {@link Comparator} cannot deal with {@link List}s of
  * {@link List}s.
  * </p>
@@ -215,13 +220,25 @@ public class ComparableComparator implements Comparator<Object> {
 		}
 		// Check for Named at last to ensure that a more special Comparable-implementation wins.
 		if (aComparedValue1 instanceof Named && aComparedValue2 instanceof Named) {
-			// Compare strings user friendly in a localized way by Collator
-			Collator collator = Collator.getInstance(ThreadContext.getLocale());
-			return collator.compare(((Named) aComparedValue1).getName(), ((Named) aComparedValue2).getName());
+			return compareNames(((Named) aComparedValue1).getName(), ((Named) aComparedValue2).getName());
 		}
 
 		return compareClassName(aComparedValue1, aComparedValue2);
     }
+
+	/**
+	 * Compares the given {@link Named#getName() names} in the order of the current locale. A missing
+	 * name is sorted before all other names.
+	 */
+	private int compareNames(String name1, String name2) {
+		if (name1 == null) {
+			return name2 == null ? 0 : -1;
+		}
+		if (name2 == null) {
+			return 1;
+		}
+		return Collator.getInstance(ThreadContext.getLocale()).compare(name1, name2);
+	}
 
 	private int compareClassName(Object value1, Object value2) {
 		// This results in fact that different object types will be combined into groups

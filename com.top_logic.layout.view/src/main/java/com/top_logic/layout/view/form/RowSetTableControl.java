@@ -134,8 +134,8 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * Data columns come from the declarations the table is built with, and from the
- * {@link ColumnDeclarations#mainColumns(TLStructuredType) main columns} of the row type for a table
- * declaring none (sortable, filterable, cells displayed through the view-mode field display of the
+ * {@link ColumnDeclarations#mainColumns(TLStructuredTypePart, TLStructuredType) main columns} of the
+ * reference holding the rows, or else of the row type, for a table declaring none (sortable, filterable, cells displayed through the view-mode field display of the
  * column's values). While the form is in edit
  * mode, the cells of rows covered by the {@link RowEditPolicy} render the input the column's
  * {@link CellEditing} builds, where it offers one.
@@ -211,6 +211,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	private final RowEditPolicy _policy;
 
 	private String _fallbackTitle;
+
+	private String _title;
 
 	private boolean _framed = true;
 
@@ -632,6 +634,14 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
+	 * Sets the panel title of a {@link #setTitled titled} table in place of the label of the bound
+	 * attribute, {@code null} for that label.
+	 */
+	public void setTitle(String title) {
+		_title = title;
+	}
+
+	/**
 	 * Sets whether the table renders framed: with the bound attribute's label as panel title and
 	 * row creation as an Add button in its own toolbar. A frameless table shows neither; its
 	 * creator offers row creation through the enclosing command scope.
@@ -646,6 +656,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	public void setFramed(boolean framed) {
 		_framed = framed;
 		updateFill();
+		if (_tableControl != null) {
+			_tableControl.setNaturalHeight(framed);
+		}
 	}
 
 	/**
@@ -1616,8 +1629,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			putState("title", null);
 			return;
 		}
-		String title = _fallbackTitle;
-		if (boundPart != null) {
+		String title = _title != null ? _title : _fallbackTitle;
+		if (_title == null && boundPart != null) {
 			String label = MetaLabelProvider.INSTANCE.getLabel(boundPart);
 			if (label != null) {
 				title = label;
@@ -1760,6 +1773,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			});
 		}
 		_tableControl.setRowCount(_rowCount);
+		// A framed table is a field among others, as high as its rows in every mode.
+		_tableControl.setNaturalHeight(_framed);
 		_tableControl.setActivationHandler(_activationHandler);
 		if (_subtreeSelection != null) {
 			_tableControl.setSubtreeSelection(_subtreeSelection);
@@ -1920,7 +1935,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		}
 		List<Column<TLObject, ?>> columns = new ArrayList<>(_columns.size());
 		List<ColumnDeclaration> declarations =
-			_columns.isEmpty() ? ColumnDeclarations.mainColumns(scope.rowType()) : _columns;
+			_columns.isEmpty() ? ColumnDeclarations.mainColumns(binding().getBoundPart(), scope.rowType()) : _columns;
 		for (ColumnSetup resolved : ColumnDeclarations.resolve(declarations, scope)) {
 			ColumnSetup setup = _rowEditable == null ? resolved : resolved.restrictedTo(_rowEditable);
 			setups.add(setup);

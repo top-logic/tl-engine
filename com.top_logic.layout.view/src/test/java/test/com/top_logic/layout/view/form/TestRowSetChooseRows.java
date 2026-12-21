@@ -538,7 +538,7 @@ public class TestRowSetChooseRows extends AbstractModelAccessTest {
 		context.setFormModel(_form);
 		AttributeViewControl result = new AttributeViewControl(context, _form, composition, x -> {
 			throw new AssertionError("The composition is shown by a table.");
-		}, false, null, true, null, false, true);
+		}, false, null, true, null, false, null);
 		result.attach();
 		_controls.add(result);
 		RowSetTableControl table = find(result, RowSetTableControl.class);

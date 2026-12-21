@@ -593,7 +593,8 @@ const FILTER_CHIP_ATTR = 'data-tl-filter-chip';
  * than one following its rows. Its containers fill in turn, up to the next bounded region. In a flow
  * region (the column of a stacked split panel, see FlowRegion) the table does not fill: it is as high
  * as all its rows, and the body renders the rows the scrolling column around it shows (see
- * visiblePart).
+ * visiblePart). A table the server marks with `naturalHeight` - one among the fields of a form - behaves so wherever
+ * it stands.
  *
  * The headings arrange the columns: dragging a heading or Alt + Left / Right sends `columnMove`, which sets the
  * place and the freezing in one step. A drop behind the last frozen column freezes the dragged one, a drop in front
@@ -603,9 +604,12 @@ const FILTER_CHIP_ATTR = 'data-tl-filter-chip';
  */
 const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
-  const fillClass = useFill(true, true);
+  // A table among the fields of a form (naturalHeight) is as high as all its rows, as in a flow region, whatever
+  // region it stands in: the form scrolls, and a short table leaves no blank space below its rows.
+  const naturalHeight = state.naturalHeight === true;
+  const fillClass = useFill(!naturalHeight, true);
   // In a flow region the table spans its container as it does filling it: the design system draws it flush.
-  const flowing = useFlowRegion();
+  const flowing = useFlowRegion() || naturalHeight;
   const sendCommand = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
   const Button = usePart('Button');

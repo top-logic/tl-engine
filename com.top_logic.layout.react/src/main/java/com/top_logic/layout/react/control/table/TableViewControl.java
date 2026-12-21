@@ -642,6 +642,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	private static final String FILTER_BAR = "filterBar";
 
 	/**
+	 * State key telling the client that the table is as high as all its rows instead of filling
+	 * its container, see {@link #setNaturalHeight(boolean)}.
+	 */
+	private static final String NATURAL_HEIGHT = "naturalHeight";
+
+	/**
 	 * State key telling the client whether the focus of a control in a cell selects the row the
 	 * control stands in.
 	 *
@@ -961,6 +967,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/** Whether the table tells below its rows how many it has. */
 	private boolean _rowCount = true;
 
+	/** @see #setNaturalHeight(boolean) */
+	private boolean _naturalHeight;
+
 	/** Whether rows may be dragged at all. */
 	private boolean _dragEnabled;
 
@@ -1182,6 +1191,29 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void setSelectOnEditorFocus(boolean selectOnEditorFocus) {
 		putState(SELECT_ON_EDITOR_FOCUS, Boolean.valueOf(selectOnEditorFocus));
+	}
+
+	/**
+	 * Whether the table is as high as all its rows instead of filling the height its container
+	 * offers.
+	 *
+	 * <p>
+	 * For a table standing among the fields of a form: it shows all its rows - an empty table its
+	 * empty-state text - and the form around it scrolls, as a table does in a flow region of the
+	 * client. A filling table keeps a minimum height of a few rows, which leaves a short table with
+	 * blank space below its rows.
+	 * </p>
+	 */
+	public void setNaturalHeight(boolean naturalHeight) {
+		_naturalHeight = naturalHeight;
+		putState(NATURAL_HEIGHT, Boolean.valueOf(naturalHeight));
+	}
+
+	/**
+	 * @see #setNaturalHeight(boolean)
+	 */
+	public boolean isNaturalHeight() {
+		return _naturalHeight;
 	}
 
 	/**
@@ -4182,7 +4214,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, CURSOR_INDEX, CURSOR_ID);
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, CURSOR_INDEX, CURSOR_ID,
+			NATURAL_HEIGHT);
 	}
 
 }

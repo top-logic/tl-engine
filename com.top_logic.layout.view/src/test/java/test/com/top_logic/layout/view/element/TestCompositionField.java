@@ -37,6 +37,8 @@ import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
+import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -54,6 +56,7 @@ import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowSetTableControl;
+import com.top_logic.layout.view.form.SelectControlProvider;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -62,15 +65,17 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.util.Resources;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.ColumnView;
 import com.top_logic.table.Row;
 import com.top_logic.table.TableView;
 
 /**
- * Tests the field of a composition without view of its own: the table of its parts, the same
- * table an {@link AttributeTableElement <code>&lt;attribute-table&gt;</code>} without column
- * declaration shows.
+ * Tests the field of a composition without view of its own, and the field of a reference asking
+ * for a table: the table of its values, the same table an {@link AttributeTableElement
+ * <code>&lt;attribute-table&gt;</code>} without column declaration shows.
  *
  * <p>
  * The types of the test model {@value #MODULE_NAME}:
@@ -86,6 +91,14 @@ import com.top_logic.table.TableView;
  * composition <code>viewEntries</code> naming the view
  * <code>test/attribute-view/entries.view.xml</code> (a field for <code>viewEntries</code> and one for
  * <code>name</code>).</li>
+ * <li><code>Contact</code> with <code>name</code>, <code>email</code> and <code>city</code>;
+ * <code>Listed</code> with <code>name</code>, annotated <code>&lt;reference-display value="table"/&gt;</code>
+ * at the type.</li>
+ * <li><code>Club</code> with the references <code>members</code> (annotated
+ * <code>&lt;reference-display value="table"/&gt;</code> and <code>&lt;main-properties
+ * properties="email,name"/&gt;</code>), <code>listed</code>, <code>guests</code> (without
+ * annotation) and <code>favorites</code> (annotated <code>&lt;reference-display
+ * value="radio"/&gt;</code>), all multi-valued and no compositions.</li>
  * </ul>
  */
 public class TestCompositionField extends AbstractModelAccessTest {
@@ -117,6 +130,22 @@ public class TestCompositionField extends AbstractModelAccessTest {
 	private static final String VIEW_ENTRIES = "viewEntries";
 
 	private static final String TITLE = "title";
+
+	private static final String CONTACT = "Contact";
+
+	private static final String CLUB = "Club";
+
+	private static final String MEMBERS = "members";
+
+	private static final String LISTED = "listed";
+
+	private static final String GUESTS = "guests";
+
+	private static final String FAVORITES = "favorites";
+
+	private static final String EMAIL = "email";
+
+	private static final String CITY = "city";
 
 	private static final String FORM = "form";
 
@@ -164,8 +193,8 @@ public class TestCompositionField extends AbstractModelAccessTest {
 
 	/**
 	 * <code>&lt;type-fields/&gt;</code> shows a multi-valued composition as the table of its parts
-	 * in the main columns of the type of the parts, in a group titled with the label of the
-	 * composition; the table has no title of its own.
+	 * in the main columns of the type of the parts, titled with the label of the composition in its
+	 * own title bar, as an <code>&lt;attribute-table&gt;</code> is, not in a group.
 	 */
 	public void testTypeFieldsShowTableOfParts() throws Exception {
 		TLObject cart = newCart("cart", "first", "second");
@@ -177,12 +206,21 @@ public class TestCompositionField extends AbstractModelAccessTest {
 		assertEquals("The table is the field of the composition only.", 1, count(form, RowSetTableControl.class));
 		assertEquals("The main columns of the type of the parts.", Set.of(NAME, AMOUNT), Set.copyOf(dataColumns(table)));
 		assertEquals(2, table.getTableControl().getView().rowCount());
-		assertNull("The table has no title of its own.", table.scriptingScalarState().get(TITLE));
+		assertEquals("The table is titled with the label of the composition.",
+			MetaLabelProvider.INSTANCE.getLabel(typePart(CART, ENTRIES)), table.scriptingScalarState().get(TITLE));
+		assertNull("No group of its own around the table.", groupOf(form, table));
+	}
 
-		ReactFormGroupControl group = groupOf(form, table);
-		assertNotNull("The table stands in a group.", group);
-		assertEquals("The group is titled with the label of the composition.",
-			MetaLabelProvider.INSTANCE.getLabel(typePart(CART, ENTRIES)), title(group));
+	/**
+	 * The <code>label</code> of the field titles the table.
+	 */
+	public void testLabelOfFieldTitlesTable() throws Exception {
+		_input.set(newCart("cart", "first"));
+		ResKey label = com.top_logic.layout.view.I18NConstants.FORM_EDIT;
+		FormControl form = display(field(ENTRIES, " " + FieldElement.Config.LABEL + "='" + label.getKey() + "'"));
+
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		assertEquals(Resources.getInstance().getString(label), table.scriptingScalarState().get(TITLE));
 	}
 
 	/**
@@ -388,6 +426,160 @@ public class TestCompositionField extends AbstractModelAccessTest {
 		} catch (IllegalArgumentException ex) {
 			// Expected.
 		}
+	}
+
+	// -- The field of a reference asking for a table --
+
+	/**
+	 * A <code>&lt;reference-display value="table"/&gt;</code> at the reference makes its field the
+	 * table of the referenced objects, in the main properties the reference names, titled with the
+	 * label of the reference. Objects chosen in the table and removed from it are stored
+	 * with the form; cancelling keeps the stored value.
+	 */
+	public void testTableByAnnotationAtAttribute() throws Exception {
+		TLObject first = newContact("first");
+		TLObject second = newContact("second");
+		TLObject club = newClub(MEMBERS, first);
+		_input.set(club);
+		FormControl form = display(field(MEMBERS, ""));
+
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		assertNotNull("The reference is shown by a table.", table);
+		assertEquals("The main properties of the reference.", List.of(EMAIL, NAME), dataColumns(table));
+		assertEquals(1, table.getTableControl().getView().rowCount());
+		assertFalse("Nothing to choose in view mode.", table.offersRowChoice());
+		assertEquals(MetaLabelProvider.INSTANCE.getLabel(typePart(CLUB, MEMBERS)), table.scriptingScalarState().get(TITLE));
+		assertNull(groupOf(form, table));
+
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		table = find(form, RowSetTableControl.class);
+		assertTrue(table.offersRowChoice());
+		table.session().chooseRows(List.of(second));
+		table.removeRow(table.session().findRow(first));
+		form.executeCommand(FormControl.CMD_SAVE, Map.of());
+		assertEquals(List.of(second), SearchExpression.asList(club.tValueByName(MEMBERS)));
+		assertTrue("Unlinked, not deleted.", first.tValid());
+
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		table = find(form, RowSetTableControl.class);
+		table.session().chooseRows(List.of(first));
+		form.executeCommand(FormControl.CMD_CANCEL, Map.of());
+		assertEquals(List.of(second), SearchExpression.asList(club.tValueByName(MEMBERS)));
+	}
+
+	/**
+	 * The table of a field is as high as its rows in view mode, freshly displayed as after saving
+	 * and after cancelling - not kept at the height of its edit mode -, as the table of an
+	 * <code>&lt;attribute-table&gt;</code> is.
+	 */
+	public void testNaturalHeightAfterSaveAndCancel() throws Exception {
+		TLObject club = newClub(MEMBERS, newContact("first"));
+		_input.set(club);
+		FormControl form = display(field(MEMBERS, ""));
+		assertNaturalHeight("Freshly displayed.", form);
+
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		assertNaturalHeight("Edited.", form);
+		form.executeCommand(FormControl.CMD_SAVE, Map.of());
+		assertFalse(form.isEditMode());
+		assertNaturalHeight("Saved.", form);
+		assertEquals(1, find(form, RowSetTableControl.class).getTableControl().getView().rowCount());
+
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		form.executeCommand(FormControl.CMD_CANCEL, Map.of());
+		assertNaturalHeight("Cancelled.", form);
+
+		_input.set(newCart("cart", "first"));
+		FormControl element = display(form("<" + AttributeTableElement.Config.TAG_NAME + " "
+			+ AttributeTableElement.Config.ATTRIBUTE + "='" + ENTRIES + "'/>"));
+		assertNaturalHeight("The table of an attribute-table element.", element);
+	}
+
+	private static void assertNaturalHeight(String message, FormControl form) {
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		assertNotNull(message, table);
+		assertTrue(message, table.getTableControl().isNaturalHeight());
+	}
+
+	/**
+	 * A <code>&lt;reference-display value="table"/&gt;</code> at the type of the referenced objects
+	 * makes the field of a reference to them the table, in the main columns of that type.
+	 */
+	public void testTableByAnnotationAtType() throws Exception {
+		_input.set(newClub(LISTED));
+		FormControl form = display(field(LISTED, ""));
+
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		assertNotNull("The reference is shown by a table.", table);
+		assertEquals(List.of(NAME), dataColumns(table));
+	}
+
+	/**
+	 * <code>display="table"</code> at the selection chosen as input control makes the field of a
+	 * reference without annotation the table, in the main columns of the referenced type.
+	 */
+	public void testTableByDisplay() throws Exception {
+		_input.set(newClub(GUESTS, newContact("guest")));
+		FormControl form = display(form("<" + FieldElement.Config.TAG_NAME + " " + FieldElement.Config.ATTRIBUTE
+			+ "='" + GUESTS + "'><" + FieldElement.Config.INPUT_CONTROL + " class='"
+			+ SelectControlProvider.class.getName() + "' " + SelectControlProvider.Config.DISPLAY + "='"
+			+ SelectDisplay.TABLE.getExternalName() + "'/></" + FieldElement.Config.TAG_NAME + ">"));
+
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		assertNotNull("The reference is shown by a table.", table);
+		assertEquals(List.of(NAME, EMAIL, CITY), dataColumns(table));
+		assertEquals(1, table.getTableControl().getView().rowCount());
+	}
+
+	/**
+	 * A reference without annotation is chosen in a list that opens on demand, one asking for radio
+	 * buttons in radio buttons, and a selection chosen as input control with a display of its own
+	 * wins over the annotation of the reference.
+	 */
+	public void testSelectWithoutTable() throws Exception {
+		_input.set(newClub(GUESTS));
+		checkSelect(field(GUESTS, ""), SelectDisplay.DROPDOWN);
+		checkSelect(field(FAVORITES, ""), SelectDisplay.RADIO);
+		checkSelect(form("<" + FieldElement.Config.TAG_NAME + " " + FieldElement.Config.ATTRIBUTE + "='" + MEMBERS
+			+ "'><" + FieldElement.Config.INPUT_CONTROL + " class='" + SelectControlProvider.class.getName() + "' "
+			+ SelectControlProvider.Config.DISPLAY + "='" + SelectDisplay.CHIPS.getExternalName() + "'/></"
+			+ FieldElement.Config.TAG_NAME + ">"), SelectDisplay.CHIPS);
+	}
+
+	/**
+	 * A value of a reference asking for a table edited outside a form field - in a value input of
+	 * its own, in the cell of a table - is chosen in a list that opens on demand.
+	 */
+	public void testTableShapeOfSelectControl() {
+		assertEquals(SelectDisplay.DROPDOWN, SelectDisplay.TABLE.controlShape());
+		assertFalse(SelectDisplay.TABLE.showsAllOptions());
+		assertEquals(SelectDisplay.TABLE, FieldControlService.selectDisplay(typePart(CLUB, MEMBERS)));
+		assertEquals(SelectDisplay.TABLE, FieldControlService.selectDisplay(typePart(CLUB, LISTED)));
+		assertEquals(SelectDisplay.DROPDOWN, FieldControlService.selectDisplay(typePart(CLUB, GUESTS)));
+		assertEquals(SelectDisplay.RADIO, FieldControlService.selectDisplay(typePart(CLUB, FAVORITES)));
+	}
+
+	private void checkSelect(String xml, SelectDisplay expected) throws ConfigurationException {
+		FormControl form = display(xml);
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		assertNull("No table.", find(form, RowSetTableControl.class));
+		ReactDropdownSelectControl select = find(form, ReactDropdownSelectControl.class);
+		assertNotNull("A selection.", select);
+		assertEquals(expected, select.getDisplay());
+		form.executeCommand(FormControl.CMD_CANCEL, Map.of());
+	}
+
+	private TLObject newContact(String name) {
+		return newObject(qualifiedType(CONTACT), name);
+	}
+
+	private TLObject newClub(String reference, TLObject... values) {
+		TLObject club = newObject(qualifiedType(CLUB), "club");
+		try (Transaction tx = kb().beginTransaction()) {
+			club.tUpdateByName(reference, List.of(values));
+			tx.commit();
+		}
+		return club;
 	}
 
 	private TLObject newCart(String name, String... entryNames) {

@@ -325,14 +325,14 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	public ReactDropdownSelectControl(ReactContext context, SelectFieldModel model,
 			LabelProvider labelProvider, Comparator<?> optionComparator, Comparator<?> valueComparator,
 			boolean customOrder, SelectDisplay display, Orientation orientation) {
-		super(context, model, module(display));
+		super(context, model, module(display.controlShape()));
 		_optionIds = new ObjectIdIndex(context::allocateId);
 		_selectModel = model;
 		_labelProvider = labelProvider;
 		_optionComparator = optionComparator;
 		_valueComparator = valueComparator;
 		_customOrder = customOrder;
-		_display = display;
+		_display = display.controlShape();
 		_orientation = orientation;
 		_optionsRequested = display.showsAllOptions();
 		bindDisplay(ModelDisplay.ofField(model));
@@ -387,7 +387,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	}
 
 	/**
-	 * The shape the options are offered in.
+	 * The shape the options are offered in, the {@link SelectDisplay#controlShape() shape of a
+	 * select control} for the one given.
 	 */
 	public SelectDisplay getDisplay() {
 		return _display;

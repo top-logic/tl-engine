@@ -21,6 +21,7 @@ import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
+import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.table.Column;
 import com.top_logic.table.GroupSpec;
@@ -297,6 +298,42 @@ public class ColumnDeclarations {
 			result.add(AttributeColumn.derived(part));
 		}
 		return result;
+	}
+
+	/**
+	 * The columns to show for the values of the given reference where nothing else says which:
+	 * those the reference names as its main properties, else the {@link #mainColumns(TLStructuredType)
+	 * main columns of the type} of the values.
+	 *
+	 * <p>
+	 * The main properties of a reference tell its values apart where it holds them - the members
+	 * of a mailing list by name, department and e-mail address, say -, while other places keep
+	 * showing the values with the main properties of their type.
+	 * </p>
+	 *
+	 * @param reference
+	 *        The reference holding the values, {@code null} for values no reference holds.
+	 * @param type
+	 *        The type of the values, or {@code null} when it is unknown - there is then nothing to
+	 *        derive columns from.
+	 */
+	public static List<ColumnDeclaration> mainColumns(TLStructuredTypePart reference, TLStructuredType type) {
+		if (reference == null || type == null) {
+			return mainColumns(type);
+		}
+		MainProperties annotation = reference.getAnnotation(MainProperties.class);
+		List<String> properties = annotation == null ? null : annotation.getProperties();
+		if (properties == null) {
+			return mainColumns(type);
+		}
+		List<ColumnDeclaration> result = new ArrayList<>();
+		for (String name : properties) {
+			TLStructuredTypePart part = type.getPart(name);
+			if (part != null) {
+				result.add(AttributeColumn.derived(part));
+			}
+		}
+		return result.isEmpty() ? mainColumns(type) : result;
 	}
 
 	/**

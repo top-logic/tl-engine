@@ -783,7 +783,11 @@
 											<de>Verweise</de>
 										</label>
 										<field attribute="owner"/>
-										<field attribute="watchers"/>
+										<field attribute="watchers">
+											<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+												display="table"
+											/>
+										</field>
 										<field attribute="related"/>
 										<!-- The prerequisites are displayed by name, the work sequence in the order given by the user. -->
 										<field attribute="prerequisites"/>

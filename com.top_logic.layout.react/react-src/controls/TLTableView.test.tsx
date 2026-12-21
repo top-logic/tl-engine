@@ -961,3 +961,21 @@ describe('an input kept in its cell while the table is updated', () => {
     expect(input.value).toBe('typed');
   });
 });
+
+describe('a table as high as its rows', () => {
+  function table(): HTMLElement {
+    return document.querySelector<HTMLElement>('.tl-table')!;
+  }
+
+  it('fills its container where the server asks for nothing', () => {
+    mountTable({});
+    expect(table().classList.contains('tl-fill')).toBe(true);
+    expect(table().getAttribute('data-tl-state') ?? '').not.toContain('flowing');
+  });
+
+  it('takes the height of its rows instead of filling, as in a flow region', () => {
+    mountTable({ naturalHeight: true });
+    expect(table().classList.contains('tl-fill')).toBe(false);
+    expect(table().getAttribute('data-tl-state')).toContain('flowing');
+  });
+});

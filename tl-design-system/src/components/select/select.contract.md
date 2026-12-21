@@ -57,8 +57,12 @@ Beschriftung, wie ein Kommandoknopf ohne eigenen Anzeigemodus), dargestellt wie 
 Mehrfachauswahl nur die ungewählten Optionen und trägt `triggerLabel` als `aria-label`. Das Popup
 nimmt die Breite seines Inhalts (`tl-popover`), nicht die des Knopfs. Klick, `Enter`, Leertaste,
 `ArrowDown` und `ArrowUp` öffnen; beim Schließen kehrt der Fokus zum Knopf zurück; `Backspace` im leeren
-Suchfeld entfernt nichts. Klick, Markieren und `Enter` in der Liste folgen den Regeln der
-Mehrfachauswahl, ohne eigene Regel. Bei `editable: false` rendert das Feld nichts.
+Suchfeld entfernt nichts. Der Knopf ist ein Kommando „eins hinzufügen“: ein schlichter Klick auf eine
+Option (ebenso `Enter` auf der hervorgehobenen) übernimmt sie zusammen mit den markierten in einem
+`valueChanged` und schließt das Popup, der Fokus kehrt zum Knopf zurück; `Enter` mit Markierungen
+übernimmt sie und schließt ebenso. Markieren (`Ctrl` / `Cmd` + Klick, `Shift` + Klick, die
+Tastenregeln) folgt der Mehrfachauswahl, so dass mehrere Objekte in einem Zug hinzukommen. Bei
+`editable: false` rendert das Feld nichts.
 
 **Suchfeld:** ein `TextInput` mit Platzhalter `js.dropdownSelect.filterPlaceholder` und dem
 zugänglichen Namen `js.dropdownSelect.filterLabel` („Optionen filtern“) als `aria-label` — der
@@ -87,16 +91,16 @@ Chip an die Wurzel (WCAG 2.4.3; derselbe Helfer wie bei der Filterkapsel der Tab
 
 | Taste | geschlossen | offen |
 |---|---|---|
-| `ArrowDown` / `ArrowUp` | öffnet | bewegt die Hervorhebung, am Ende weiter am Anfang; Markierungen bleiben |
+| `ArrowDown` / `ArrowUp` | öffnet; ohne gewählte Option steht die Hervorhebung auf der ersten bzw. der letzten Option, mit gewählter auf ihr | bewegt die Hervorhebung, am Ende weiter am Anfang; Markierungen bleiben |
 | `Shift` + `ArrowDown` / `ArrowUp` | öffnet | bei `multiSelect`: bewegt die Hervorhebung und markiert den Bereich von der Option, auf der sie zu Beginn der Shift-Folge stand, bis zur neuen; geht die Folge zurück, verliert, was sie selbst markiert hat, die Markierung wieder |
-| `Enter` / Leertaste | öffnet (auf einem Knopf in der Wurzel: löst den Knopf aus) | `Enter` wählt die hervorgehobene Option; bei `multiSelect` mit Markierungen übernimmt es stattdessen alle markierten in einem `valueChanged`, leert Markierungen und Suche, das Popup bleibt offen |
+| `Enter` / Leertaste | öffnet (auf einem Knopf in der Wurzel: löst den Knopf aus) | `Enter` wählt die hervorgehobene Option; bei `multiSelect` mit Markierungen übernimmt es stattdessen alle markierten in einem `valueChanged`, leert Markierungen und Suche, das Popup bleibt offen (beim Knopf statt Feld schließt es) |
 | `Ctrl` + Leertaste | — | bei `multiSelect`: schaltet die Markierung der hervorgehobenen Option um; ohne Suchfeld (`noFilter`) auch die Leertaste allein, solange keine Typeahead-Folge läuft |
 | `Escape` | — | mit Markierungen: hebt sie auf, das Popup bleibt offen; sonst schließt es, der Fokus kehrt zur Wurzel zurück |
 | `Tab` | verlässt das Feld | übernimmt die markierten Optionen, schließt und verlässt das Feld |
 | `Backspace` | — | im leeren Suchfeld bei `multiSelect`: entfernt den letzten Wert-Chip |
 | `Alt` + Pfeiltaste | auf dem Ziehgriff eines Wert-Chips (`customOrder`): verschiebt den Chip um eine Stelle, `ArrowLeft` / `ArrowUp` nach vorn, `ArrowRight` / `ArrowDown` nach hinten, weil die Chips umbrechen, und sendet dasselbe `valueChanged` wie das Ziehen; an den Enden nichts | — |
 | `Shift` + `Tab` | verlässt das Feld | im kompakten Feld mit Wert-Chips im Popup: zum letzten Wert-Chip; `Tab` führt durch die Chips zurück zum Suchfeld, wer sie anders verlässt, schließt das Popup. Sonst wie `Tab` |
-| Klick auf eine Option | — | wählt genau sie (Markierungen bleiben). Bei `multiSelect` schaltet `Ctrl` / `Cmd` + Klick ihre Markierung um und behält die Suche; `Shift` + Klick markiert den Bereich der gelisteten Optionen vom Anker (der zuletzt umgeschalteten Option bzw. dem Anfang des letzten Bereichs) bis zu ihr. In der Einfachauswahl wirkt ein Klick mit `Ctrl` oder `Shift` wie ein Klick |
+| Klick auf eine Option | — | wählt genau sie (Markierungen bleiben); beim Knopf statt Feld übernimmt er sie mit den markierten und schließt das Popup. Bei `multiSelect` schaltet `Ctrl` / `Cmd` + Klick ihre Markierung um und behält die Suche; `Shift` + Klick markiert den Bereich der gelisteten Optionen vom Anker (der zuletzt umgeschalteten Option bzw. dem Anfang des letzten Bereichs) bis zu ihr. In der Einfachauswahl wirkt ein Klick mit `Ctrl` oder `Shift` wie ein Klick |
 | Tippen | — | filtert die Optionen im Suchfeld (Filter: `filterOptions` — trim, Kleinschreibung, enthält); der Treffer im Label nimmt die kräftige Variante der Typo-Klasse seines Trägers: `tl-type-body-strong` in einem schlichten Label, `tl-type-label-strong` in einer Pill |
 
 ## Tokens

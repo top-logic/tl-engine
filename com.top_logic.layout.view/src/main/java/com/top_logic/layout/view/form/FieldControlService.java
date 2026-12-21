@@ -856,7 +856,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			.setPreformatted(isPreformatted(annotations))
 			.setBooleanPresentation(booleanPresentation(annotations, type))
 			.setTriState(isTriState(type))
-			.setSelectDisplay(radio == null ? SelectDisplay.DROPDOWN : SelectDisplay.RADIO)
+			.setSelectDisplay(selectDisplay(annotations, type))
 			.setSelectOrientation(radio == null ? Orientation.VERTICAL : radio)
 			.setOptionOrder(AttributeOptions.orderFor(type))
 			.setValueOrder(AttributeOptions.valueOrderFor(type))
@@ -1189,6 +1189,44 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			return BooleanPresentation.CHECKBOX;
 		}
 		return annotation.getPresentation();
+	}
+
+	/**
+	 * The shape the values of the given attribute are chosen in, as its annotations ask for: see
+	 * {@link #selectDisplay(AnnotationLookup, TLType)}.
+	 */
+	public static SelectDisplay selectDisplay(TLStructuredTypePart part) {
+		return selectDisplay(part, part.getType());
+	}
+
+	/**
+	 * The shape a value chosen from options is chosen in.
+	 *
+	 * <p>
+	 * Radio buttons where the annotations ask for them, see
+	 * {@link #radioOrientation(AnnotationLookup, TLType)}. A table where the
+	 * {@link ReferenceDisplay} of an object reference asks for
+	 * {@link ReferencePresentation#TABLE}: the field of the attribute is then the table of its
+	 * values, see {@link SelectDisplay#TABLE}. A list that opens on demand otherwise.
+	 * </p>
+	 *
+	 * @param annotations
+	 *        Where the annotations are read from first: the attribute holding the value, or the
+	 *        type itself where no attribute holds it. May be {@code null}.
+	 * @param type
+	 *        The model type of the value, consulted when the attribute says nothing.
+	 */
+	static SelectDisplay selectDisplay(AnnotationLookup annotations, TLType type) {
+		if (radioOrientation(annotations, type) != null) {
+			return SelectDisplay.RADIO;
+		}
+		if (!(type instanceof TLEnumeration)) {
+			ReferenceDisplay annotation = annotation(annotations, type, ReferenceDisplay.class);
+			if (annotation != null && annotation.getValue() == ReferencePresentation.TABLE) {
+				return SelectDisplay.TABLE;
+			}
+		}
+		return SelectDisplay.DROPDOWN;
 	}
 
 	/**

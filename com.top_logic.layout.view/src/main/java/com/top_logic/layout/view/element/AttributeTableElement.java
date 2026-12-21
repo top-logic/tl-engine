@@ -46,8 +46,9 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * Must be nested inside a {@link FormElement}. Parses an {@code <attribute-table>} configuration
  * element with an {@code attribute} reference and an optional {@code <columns>} child containing
  * {@code <column>} elements. Without columns, the table shows the
- * {@link ColumnDeclarations#mainColumns(com.top_logic.model.TLStructuredType) main columns} of the
- * type of the parts.
+ * {@link ColumnDeclarations#mainColumns(com.top_logic.model.TLStructuredTypePart, com.top_logic.model.TLStructuredType)
+ * main columns} the reference names in its <code>&lt;main-properties&gt;</code> annotation, else
+ * those of the type of its values.
  * </p>
  *
  * <p>
@@ -61,7 +62,9 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * </p>
  *
  * <p>
- * The same table is the field of a composition that has no view of its own.
+ * The same table is the field of a composition that has no view of its own, and the field of a
+ * reference whose values are chosen in a table, see
+ * {@link AttributeViewControl#showsTable(com.top_logic.model.TLStructuredTypePart, com.top_logic.basic.config.PolymorphicConfiguration)}.
  * </p>
  *
  * <p>
@@ -201,6 +204,16 @@ public class AttributeTableElement implements UIElement {
 	private final RowFunction<ValueColor> _rowRole;
 
 	/**
+	 * Whether the table is the field of its attribute, see {@link #forField(String, String)}.
+	 */
+	private boolean _field;
+
+	/**
+	 * The title of the table {@link #_field as field}, {@code null} for the label of the attribute.
+	 */
+	private String _fieldTitle;
+
+	/**
 	 * Creates a new {@link AttributeTableElement} from configuration.
 	 */
 	@CalledByReflection
@@ -212,16 +225,34 @@ public class AttributeTableElement implements UIElement {
 	}
 
 	/**
-	 * The table of the parts of the given composition, as an <code>&lt;attribute-table&gt;</code>
-	 * declaring nothing but the attribute shows it: in the main columns of the type of the parts.
+	 * The table of the values of the given reference, as an <code>&lt;attribute-table&gt;</code>
+	 * declaring nothing but the attribute shows it: in the main columns of the reference.
 	 *
 	 * @param attribute
-	 *        The name of the composition on the object of the enclosing form model.
+	 *        The name of the reference on the object of the enclosing form model.
 	 */
 	public static AttributeTableElement forAttribute(String attribute) {
 		Config config = TypedConfiguration.newConfigItem(Config.class);
 		config.setAttribute(attribute);
 		return new AttributeTableElement(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+	}
+
+	/**
+	 * The table of the values of the given reference as the field of the reference shows it: as
+	 * {@link #forAttribute(String)}, titled in its own title bar - with the toolbar and the
+	 * explanation of the attribute in it - also inside the view of the attribute, where the field
+	 * stands.
+	 *
+	 * @param attribute
+	 *        The name of the reference on the object of the enclosing form model.
+	 * @param title
+	 *        The title of the table, {@code null} for the label of the attribute.
+	 */
+	public static AttributeTableElement forField(String attribute, String title) {
+		AttributeTableElement result = forAttribute(attribute);
+		result._field = true;
+		result._fieldTitle = title;
+		return result;
 	}
 
 	@Override
@@ -236,8 +267,13 @@ public class AttributeTableElement implements UIElement {
 		RowSetTableControl control = new RowSetTableControl(
 			context, formModel, new AttributeRowSetBinding(attribute), _columns, RowEditPolicy.ALL);
 		control.setFallbackTitle(attribute);
-		// Where the place of use names the attribute, the table does not name it again.
-		control.setTitled(!AttributeViewControl.isInsideAttributeView(context, formModel, attribute));
+		if (_field) {
+			control.setTitle(_fieldTitle);
+			control.setTitled(true);
+		} else {
+			// Where the place of use names the attribute, the table does not name it again.
+			control.setTitled(!AttributeViewControl.isInsideAttributeView(context, formModel, attribute));
+		}
 		control.setDetailDialog(_config.getDetailDialog());
 		control.setCssClass(_config.getCssClass());
 		control.setRowCssClass(_rowClass.bind(List.of()));

@@ -213,7 +213,9 @@ function EntryRow({
  * The list of a single select holds all options, the chosen one checked; opening it puts the
  * keyboard highlight on the chosen option and scrolls it into view, like a native select, and
  * choosing the chosen option again just closes the list. The list of a multi select holds only the
- * options not chosen, the chosen ones being chips in the field.
+ * options not chosen, the chosen ones being chips in the field. Opened with ArrowDown or ArrowUp, a
+ * list without a chosen option starts the highlight on its first or its last option, so that the
+ * key that opened the list already reaches an option.
  *
  * In the list of a multi select, options are marked and then taken together (see useListMarking).
  * Marking leaves the field's value as it is: a marked option stays in the list, `aria-selected` and
@@ -229,10 +231,12 @@ function EntryRow({
  * alone in a list without a search field while no type-ahead is going on. The marks survive a change
  * of the search, so that the options of several searches are collected; a status line below the
  * list counts them, the ones filtered out included. Enter takes all marked options in the order of
- * the options with one change of the value, clears marks and search, and keeps the list open; Escape
+ * the options with one change of the value, clears marks and search, and keeps the list open (a field
+ * drawn as a button closes it); Escape
  * drops the marks, and only once there are none closes the list; leaving the list - a press
  * outside, Tab, a click on the field - takes them. A marked option the server no longer offers is
- * dropped. A plain click still takes just the clicked option, the marks staying. A single select
+ * dropped. A plain click still takes just the clicked option, the marks staying; a field drawn as a
+ * button closes its list instead (see below). A single select
  * marks nothing: a click with a modifier chooses like a plain one.
  *
  * A multi select in little room (`compact`), in a table cell for instance, is a single line high:
@@ -268,7 +272,11 @@ function EntryRow({
  * the list it opens (`aria-haspopup`, `aria-expanded`, `aria-controls`) and names the list by its
  * label. A press or the arrow keys open the list, which takes the width of its content; closing it
  * returns the focus to the button. The list offers the options not chosen as in every multi select,
- * Backspace in the empty search removes nothing. A field that only displays its value renders
+ * Backspace in the empty search removes nothing. The button is a command adding objects: a plain
+ * click on an option - or Enter on the highlighted one - takes it together with the marked options
+ * and closes the list; Enter with marked options takes them and closes the list as well. Ctrl or Cmd
+ * + click and Shift + click mark as in every multi select, so that several objects are added in one
+ * go. A field that only displays its value renders
  * nothing.
  */
 const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
@@ -342,6 +350,11 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const listChipsRef = useRef<HTMLDivElement>(null);
   /** Whether the user has typed into the search field since it was filled or cleared by the field. */
   const typedRef = useRef(false);
+  /**
+   * The arrow key that opened the list, until the list has its options: the highlight then starts
+   * on the first option (ArrowDown) or on the last one (ArrowUp), see the highlight a list starts with.
+   */
+  const openedByArrowRef = useRef<'ArrowDown' | 'ArrowUp' | null>(null);
 
   // Type-ahead in a list without a search field. A prefix typed before the options have arrived
   // waits for them in pendingPrefixRef.
@@ -408,7 +421,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   // The highlight a list starts with: while searching, the single result if there is exactly one -
   // with free entry only the option the text names exactly, so that Enter takes a text that merely
   // occurs in a label as the text; otherwise the chosen option of a single select (none in a multi
-  // select). Set on opening, once the options are there, and whenever the search changes.
+  // select). Opened by an arrow key, the list starts on the chosen option, else on its first option
+  // (ArrowDown) or its last one (ArrowUp), like a native select. Set on opening, once the options are
+  // there, and whenever the search changes.
   const exactIndex = useMemo(
     () => (freeEntry ? filteredOptions.findIndex((o) => labelMatches(o, searchTerm)) : -1),
     [freeEntry, filteredOptions, searchTerm]
@@ -421,7 +436,13 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
         setHighlightedIndex(filteredOptions.length === 1 ? 0 : -1);
       }
     } else {
-      setHighlightedIndex(chosenIndex);
+      const arrow = openedByArrowRef.current;
+      if (arrow && isOpen && filteredOptions.length > 0) {
+        openedByArrowRef.current = null;
+        setHighlightedIndex(chosenIndex >= 0 ? chosenIndex : arrow === 'ArrowDown' ? 0 : filteredOptions.length - 1);
+      } else {
+        setHighlightedIndex(chosenIndex);
+      }
     }
   }, [isOpen, filteredOptions.length, searchTerm, chosenIndex, freeEntry, exactIndex]);
 
@@ -485,6 +506,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   const openDropdown = useCallback(() => {
     if (disabled || !editable) return;
+    openedByArrowRef.current = null;
     setIsOpen(true);
     presetSearch('');
     setHighlightedIndex(-1);
@@ -501,6 +523,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   }, [isOpen, optionsLoaded, sendCommand]);
 
   const closeDropdown = useCallback(() => {
+    openedByArrowRef.current = null;
     setIsOpen(false);
     presetSearch('');
     setHighlightedIndex(-1);
@@ -512,6 +535,12 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     (optionValue: string) => {
       const opt = allOptions.find((o) => o.value === optionValue);
       if (!opt) return;
+      if (trigger) {
+        // A button adding objects is a command: the click takes the option, with the marked ones, and is done.
+        add(allOptions.filter((o) => o.value === optionValue || marking.isMarked(o.value)));
+        closeDropdown();
+        return;
+      }
       if (multiSelect) {
         choose([...current(), opt]);
         // The option is chosen now; the other marks stay.
@@ -526,7 +555,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       }
       closeDropdown();
     },
-    [multiSelect, allOptions, choose, current, marking, closeDropdown, presetSearch, rejectedText]
+    [trigger, multiSelect, allOptions, add, choose, current, marking, closeDropdown, presetSearch, rejectedText]
   );
 
   /**
@@ -545,26 +574,33 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     [markable, marking, filteredOptions, highlightedIndex, selectOption]
   );
 
-  /** Takes the marked options with Enter; the list stays open for the next search, as after choosing one option. */
+  /**
+   * Takes the marked options with Enter; the list stays open for the next search, as after choosing one option. The
+   * list of a field drawn as a button closes, as after choosing one option there.
+   */
   const takeMarkedAndContinue = useCallback(() => {
     takeMarked();
+    if (trigger) {
+      closeDropdown();
+      return;
+    }
     presetSearch('');
     setHighlightedIndex(-1);
-  }, [takeMarked, presetSearch]);
+  }, [takeMarked, trigger, closeDropdown, presetSearch]);
 
   /**
-   * Takes the typed text as a free entry: a single-valued field closes its list, a multi-valued one
-   * keeps it open for the next entry, with the search cleared.
+   * Takes the typed text as a free entry: a single-valued field and a field drawn as a button close
+   * their list, a multi-valued one keeps it open for the next entry, with the search cleared.
    */
   const takeText = useCallback(() => {
     enterText(searchTerm);
-    if (!multiSelect) {
+    if (!multiSelect || trigger) {
       closeDropdown();
     } else {
       presetSearch('');
       setHighlightedIndex(-1);
     }
-  }, [enterText, searchTerm, multiSelect, closeDropdown, presetSearch]);
+  }, [enterText, searchTerm, multiSelect, trigger, closeDropdown, presetSearch]);
 
   const removeOption = useCallback(
     (optionValue: string, removed: Element | null = null) => {
@@ -644,6 +680,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
           e.preventDefault();
           e.stopPropagation();
           openDropdown();
+          openedByArrowRef.current = e.key === 'ArrowDown' || e.key === 'ArrowUp' ? e.key : null;
         }
         return;
       }

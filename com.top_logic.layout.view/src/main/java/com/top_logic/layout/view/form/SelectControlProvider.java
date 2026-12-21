@@ -540,7 +540,7 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		if (!_filter) {
 			control.setFilter(false);
 		}
-		if (display == SelectDisplay.DROPDOWN) {
+		if (display.controlShape() == SelectDisplay.DROPDOWN) {
 			Function<String, Object> textToValue = textToValue(context, field, model);
 			if (textToValue != null) {
 				control.setFreeEntry(textToValue);

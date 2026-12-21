@@ -433,7 +433,7 @@ public class TestAttributeTableVisibility extends AbstractModelAccessTest {
 		context.setFormModel(form);
 		AttributeViewControl field = new AttributeViewControl(context, form, MILESTONES, x -> {
 			throw new AssertionError("The composition is shown by a table.");
-		}, false, null, true, null, false, true);
+		}, false, null, true, null, false, null);
 		form.attach();
 		field.attach();
 		assertTrue(form.enterEditMode());

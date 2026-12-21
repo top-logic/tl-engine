@@ -68,7 +68,26 @@ public enum SelectDisplay implements ExternallyNamed {
 	 * for each option instead.
 	 * </p>
 	 */
-	RADIO("radio");
+	RADIO("radio"),
+
+	/**
+	 * Show the chosen values as the rows of a table, a column for each of their main properties,
+	 * and offer further values in a list that opens on demand.
+	 *
+	 * <p>
+	 * The shape for references whose values are not told apart by their labels alone - the
+	 * members of a mailing list with name, department and e-mail address, objects sharing a label
+	 * that differ in further attributes: each value is a row showing what distinguishes it, and a
+	 * long list of values stays one table instead of breaking into many lines of chips.
+	 * </p>
+	 *
+	 * <p>
+	 * The table is the field of an attribute of an object in a form, which builds it instead of a
+	 * select control. A select control offers the options of this shape in a list that opens on
+	 * demand, see {@link #controlShape()}: in the cell of a table, say, where no table fits.
+	 * </p>
+	 */
+	TABLE("table");
 
 	private final String _externalName;
 
@@ -92,7 +111,19 @@ public enum SelectDisplay implements ExternallyNamed {
 	 * </p>
 	 */
 	public boolean showsAllOptions() {
-		return this != DROPDOWN;
+		return controlShape() != DROPDOWN;
+	}
+
+	/**
+	 * The shape a select control offers the options of this shape in.
+	 *
+	 * <p>
+	 * A {@link #TABLE} is built by the field of an attribute, not by the select control: a select
+	 * control offers its options in a {@link #DROPDOWN}. Every other shape is its own.
+	 * </p>
+	 */
+	public SelectDisplay controlShape() {
+		return this == TABLE ? DROPDOWN : this;
 	}
 
 }

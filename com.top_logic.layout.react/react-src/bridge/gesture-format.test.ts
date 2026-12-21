@@ -1,15 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ariaKeyShortcuts, formatGesture } from './gesture-format';
-
-/** Lets the browser report the given platform (see isApplePlatform); `null` restores the platform of the test environment. */
-function setPlatform(platform: string | null): void {
-  if (platform == null) {
-    delete (navigator as unknown as Record<string, unknown>).platform;
-  } else {
-    Object.defineProperty(navigator, 'platform', { value: platform, configurable: true });
-  }
-}
+import { APPLE_PLATFORM_NAME, WINDOWS_PLATFORM_NAME, setPlatform } from './platform-testing';
 
 /**
  * The German names of the keys, as the server answers the i18n request of useFormatGesture (see
@@ -37,7 +29,7 @@ describe('formatGesture', () => {
     ['Delete', 'Entf', 'Del'],
     ['shift+delete', 'Umschalt+Entf', 'Shift+Del'],
   ])('shows %s as "%s" in German and "%s" in English', (gesture, german, english) => {
-    setPlatform('Win32');
+    setPlatform(WINDOWS_PLATFORM_NAME);
 
     expect(formatGesture(gesture, GERMAN)).toBe(german);
     expect(formatGesture(gesture, ENGLISH)).toBe(english);
@@ -53,7 +45,7 @@ describe('formatGesture', () => {
     ['ENTER', '\u21A9'],
     ['Delete', '\u2326'],
   ])('shows %s as "%s" on an Apple platform, in every language', (gesture, apple) => {
-    setPlatform('MacIntel');
+    setPlatform(APPLE_PLATFORM_NAME);
 
     expect(formatGesture(gesture, GERMAN)).toBe(apple);
     expect(formatGesture(gesture, ENGLISH)).toBe(apple);
@@ -70,10 +62,10 @@ describe('ariaKeyShortcuts', () => {
     ['Space', 'Space', 'Space'],
     ['Meta+S', 'Meta+S', 'Meta+S'],
   ])('writes %s as "%s", on an Apple platform as "%s"', (gesture, other, apple) => {
-    setPlatform('Win32');
+    setPlatform(WINDOWS_PLATFORM_NAME);
     expect(ariaKeyShortcuts(gesture)).toBe(other);
 
-    setPlatform('MacIntel');
+    setPlatform(APPLE_PLATFORM_NAME);
     expect(ariaKeyShortcuts(gesture)).toBe(apple);
   });
 });

@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
 import { ButtonDefaults } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowCells } from './tableRowFocus';
 import type { TLCellProps, TLDropZone, TLDropMarker, TLRunningDrag } from 'tl-react-bridge';
@@ -1492,7 +1492,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       gridRef.current?.focus({ preventScroll: true });
       // A plain selecting click enters the clicked cell for editing: once the row re-renders
       // editable, the focus effect moves the caret into that column's input.
-      if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      if (!isCommandKeyHeld(event) && !event.shiftKey) {
         const col = (event.target as Element)?.closest?.('[data-col]')?.getAttribute('data-col');
         pendingFocusRef.current = { index: row.index, col: col ?? undefined };
       }
@@ -1505,12 +1505,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     // nothing with the click, which then selects the row as a click on its text would.
     // Where the focus of a control selects its row (see handleRowFocus), that focus has already
     // decided what a click on the control selects, also with a modifier key held.
-    if (isOperableTarget(event.target) && (selectOnEditorFocus || (!event.ctrlKey && !event.metaKey && !event.shiftKey))) {
+    if (isOperableTarget(event.target) && (selectOnEditorFocus || (!isCommandKeyHeld(event) && !event.shiftKey))) {
       return;
     }
     sendCommand('select', {
       [ARG_ROW_ID]: row.id,
-      ctrlKey: event.ctrlKey || event.metaKey,
+      ctrlKey: isCommandKeyHeld(event),
       shiftKey: event.shiftKey,
     });
   }, [sendCommand, selectOnEditorFocus]);
@@ -2650,7 +2650,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                 // double-click); plain click-and-drag still selects cell text, and
                 // interactive cell elements keep their own mouse handling (e.g.
                 // double-click word selection in a text input).
-                if ((e.shiftKey || e.ctrlKey || e.metaKey || e.detail > 1) && !isInteractiveTarget(e.target)) {
+                if ((e.shiftKey || isCommandKeyHeld(e) || e.detail > 1) && !isInteractiveTarget(e.target)) {
                   e.preventDefault();
                 }
               }}

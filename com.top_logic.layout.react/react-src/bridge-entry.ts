@@ -33,7 +33,8 @@ export type { TLTypingField, TLTypingFieldOptions } from './bridge/tl-react-brid
 export { isCompositionKey } from './bridge/keyboard-dispatcher';
 // The display of a key gesture (tooltip, menu entry, aria-keyshortcuts), `Ctrl` being the command key of the platform.
 export { formatGesture, ariaKeyShortcuts, useFormatGesture, KEY_NAME_TEXTS } from './bridge/gesture-format';
-export { isApplePlatform } from './bridge/platform';
+export { isApplePlatform, isCommandKeyHeld } from './bridge/platform';
+export type { CommandModifiers } from './bridge/platform';
 export { useUncontrolledFieldSync } from './bridge/uncontrolled-field';
 export type { UncontrolledFieldSync, UncontrolledFieldSyncOptions } from './bridge/uncontrolled-field';
 export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable, nextFocusable } from './bridge/focus-trap';

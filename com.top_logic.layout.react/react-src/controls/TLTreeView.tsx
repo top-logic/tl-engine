@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropZoneAt } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, React, isCommandKeyHeld, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropZoneAt } from 'tl-react-bridge';
 import type { TLCellProps, TLDropZone, TLDropMarker } from 'tl-react-bridge';
 import { DropHint, NO_DRAG_IMAGE } from 'tl-react-bridge';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
@@ -159,7 +159,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     setCursorNodeId(nodeId);
     sendCommand(SELECT_COMMAND, {
       nodeId,
-      ctrlKey: e.ctrlKey || e.metaKey,
+      ctrlKey: isCommandKeyHeld(e),
       shiftKey: e.shiftKey,
     });
   }, [sendCommand]);
@@ -522,7 +522,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
               // Suppress the text selection the browser would start as a side
               // effect of node-selection gestures (shift/ctrl range or toggle,
               // double-click); plain click-and-drag still selects label text.
-              if (e.shiftKey || e.ctrlKey || e.metaKey || e.detail > 1) {
+              if (e.shiftKey || isCommandKeyHeld(e) || e.detail > 1) {
                 e.preventDefault();
               }
             }}

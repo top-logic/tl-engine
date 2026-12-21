@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { addBinding, type GestureHandler, initKeyboardDispatcher, isCompositionKey, pageScope } from './keyboard-dispatcher';
+import { APPLE_PLATFORM_NAME, WINDOWS_PLATFORM_NAME, setPlatform } from './platform-testing';
 
 /** Presses the given key on the focused element, as the browser does, bubbling to the document. */
 function press(key: string): KeyboardEvent {
@@ -283,15 +284,6 @@ describe('Enter after a composition of an input method', () => {
   });
 });
 
-/** Lets the browser report the given platform (see isApplePlatform); `null` restores the platform of the test environment. */
-function setPlatform(platform: string | null): void {
-  if (platform == null) {
-    delete (navigator as unknown as Record<string, unknown>).platform;
-  } else {
-    Object.defineProperty(navigator, 'platform', { value: platform, configurable: true });
-  }
-}
-
 /** Presses a key with modifiers on the focused element, bubbling to the document. */
 function pressWith(key: string, modifiers: KeyboardEventInit): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers });
@@ -300,8 +292,8 @@ function pressWith(key: string, modifiers: KeyboardEventInit): KeyboardEvent {
 }
 
 describe.each([
-  ['an Apple platform', 'MacIntel', { metaKey: true }, { ctrlKey: true }],
-  ['another platform', 'Win32', { ctrlKey: true }, { metaKey: true }],
+  ['an Apple platform', APPLE_PLATFORM_NAME, { metaKey: true }, { ctrlKey: true }],
+  ['another platform', WINDOWS_PLATFORM_NAME, { ctrlKey: true }, { metaKey: true }],
 ])('Ctrl on %s', (_, platform, commandKey, otherKey) => {
   let save: ReturnType<typeof vi.fn<GestureHandler>>;
   let selectAll: ReturnType<typeof vi.fn<GestureHandler>>;
@@ -360,7 +352,7 @@ describe('Meta on an Apple platform', () => {
   let remove: () => void;
 
   beforeEach(() => {
-    setPlatform('MacIntel');
+    setPlatform(APPLE_PLATFORM_NAME);
     initKeyboardDispatcher();
     document.body.innerHTML = '';
     handler = vi.fn<GestureHandler>(() => true);
@@ -382,5 +374,38 @@ describe('Meta on an Apple platform', () => {
     pressWith('s', { ctrlKey: true });
 
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ['an Apple platform', APPLE_PLATFORM_NAME, true],
+  ['another platform', WINDOWS_PLATFORM_NAME, false],
+])('Alt with a letter on %s', (_, platform, apple) => {
+  let handler: ReturnType<typeof vi.fn<GestureHandler>>;
+  let remove: () => void;
+
+  beforeEach(() => {
+    setPlatform(platform);
+    initKeyboardDispatcher();
+    document.body.innerHTML = '';
+    handler = vi.fn<GestureHandler>(() => true);
+    remove = addBinding(pageScope(), 'Alt+S', handler);
+  });
+
+  afterEach(() => {
+    remove();
+    setPlatform(null);
+  });
+
+  it('takes the key of the letter from the key code where Option changes the character', () => {
+    pressWith('\u00DF', { altKey: true, code: 'KeyS' });
+
+    expect(handler).toHaveBeenCalledTimes(apple ? 1 : 0);
+  });
+
+  it('runs the binding when the character is the letter', () => {
+    pressWith('s', { altKey: true, code: 'KeyS' });
+
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 });

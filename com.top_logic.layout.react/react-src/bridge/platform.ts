@@ -24,3 +24,21 @@ export function isApplePlatform(): boolean {
   const clientHints = (navigator as Navigator & { userAgentData?: NavigatorUAData }).userAgentData;
   return APPLE_PLATFORM.test(clientHints?.platform || navigator.platform || '');
 }
+
+/** The modifier state of a keyboard or mouse event, as far as {@link isCommandKeyHeld} reads it. */
+export interface CommandModifiers {
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+}
+
+/**
+ * Whether the command key of the platform is held during the given keyboard or mouse event: the
+ * command key (⌘) on an Apple platform (see {@link isApplePlatform}), the control key elsewhere.
+ *
+ * <p>It is the modifier of the gestures the user interface writes as `Ctrl`: Ctrl+click toggles a
+ * selection, Ctrl+Enter, Ctrl+A. On an Apple platform, a click with the control key opens the
+ * context menu, and the control key in a text field moves the caret.</p>
+ */
+export function isCommandKeyHeld(event: CommandModifiers): boolean {
+  return isApplePlatform() ? event.metaKey : event.ctrlKey;
+}

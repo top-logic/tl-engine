@@ -162,15 +162,31 @@ export function parseGesture(spec: string): ParsedGesture {
  *
  * <p>On an Apple platform (see {@link isApplePlatform}), the command key gives `Ctrl`, the
  * command key of that platform, so that a binding `Ctrl+S` is pressed as ⌘S there. A key pressed
- * with the control key gives a gesture no binding matches.</p>
+ * with the control key gives a gesture no binding matches. With the Option key, a letter or digit
+ * key gives its own name (see {@link appleOptionKey}).</p>
  */
 export function eventToGesture(e: KeyboardEvent): string {
-  const key = canonicalKeyName(e.key);
   if (isApplePlatform()) {
+    const key = canonicalKeyName(e.altKey ? appleOptionKey(e) : e.key);
     const gesture = withModifiers(key, e.metaKey, e.altKey, e.shiftKey, false);
     return e.ctrlKey ? APPLE_CONTROL_PREFIX + gesture : gesture;
   }
-  return withModifiers(key, e.ctrlKey, e.altKey, e.shiftKey, e.metaKey);
+  return withModifiers(canonicalKeyName(e.key), e.ctrlKey, e.altKey, e.shiftKey, e.metaKey);
+}
+
+/** The physical key code of a letter key (`KeyS`) or a digit key (`Digit1`) and its character. */
+const LETTER_OR_DIGIT_CODE = /^(?:Key([A-Z])|Digit([0-9]))$/;
+
+/**
+ * The key of a keydown with the Option key on an Apple platform.
+ *
+ * <p>There, Option changes the character of a letter or digit key (⌥S types `ß`), so the character
+ * does not name the key of a binding `Alt+S`. For a letter or digit key, the key is taken from the
+ * physical key code; every other key keeps its character.</p>
+ */
+function appleOptionKey(e: KeyboardEvent): string {
+  const match = LETTER_OR_DIGIT_CODE.exec(e.code ?? '');
+  return match ? (match[1] ?? match[2]) : e.key;
 }
 
 /**

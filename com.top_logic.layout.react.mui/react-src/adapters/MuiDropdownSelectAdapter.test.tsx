@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, cleanup, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ANCHORED_OVERLAY_ATTR, CMD_VALUE_CHANGED, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR, fieldLabel, replacePart } from 'tl-react-bridge';
+import { ANCHORED_OVERLAY_ATTR, CMD_VALUE_CHANGED, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR, fieldLabel, register, replacePart } from 'tl-react-bridge';
 import { deDE } from '@mui/material/locale';
 import MuiDropdownSelectAdapter from './MuiDropdownSelectAdapter';
 import { CONTROL_ID, mountAdapter, patchState, settle } from './wire-test-support';
@@ -832,5 +832,20 @@ describe('TLDropdownSelect in the shape of a button, as MUI', () => {
     mountDropdown({ ...BUTTON, editable: false, value: [ALPHA] });
 
     expect((screen.getByRole('button', { name: 'Add entry' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows its label beside the icon where the server asks for it', () => {
+    mountDropdown({ ...BUTTON, buttonLabelShown: true });
+
+    const button = screen.getByRole('button', { name: 'Add entry' });
+    expect(button.textContent).toContain('Add entry');
+    expect(button.querySelector('.fa-plus')).not.toBeNull();
+  });
+
+  it('is rendered by the TopLogic component registered for the module where it chooses several options', () => {
+    register('TLDropdownSelect', ({ controlId }) => <span data-testid="registered">{controlId}</span>);
+    mountDropdown({ ...BUTTON, value: [], options: OPTIONS, optionsLoaded: true, multiSelect: true });
+    expect(screen.getByTestId('registered').textContent).toBe(CONTROL_ID);
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

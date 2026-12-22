@@ -32,6 +32,7 @@ import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatState;
 import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
@@ -126,6 +127,13 @@ public final class ChatTranscripts {
 	 * shows.
 	 * </p>
 	 *
+	 * <p>
+	 * The agent, the model and the effort the chat last ran with are given as they were chosen, not
+	 * checked against what the account may choose now: the composer shows them, and the next send is
+	 * where they are judged ({@link SendRefusal}). A chat a {@link ConversationBackend} answers runs
+	 * none of them, so its answer names none.
+	 * </p>
+	 *
 	 * @param shown
 	 *        The conversation the caller shows, <code>null</code> for none.
 	 * @param person
@@ -167,6 +175,8 @@ public final class ChatTranscripts {
 		if (messagesJson == null) {
 			messagesJson = ChatHistoryService.loadConversationJson(session);
 		}
+		List<PersistedTurn> turns = List.of();
+		Map<String, ChatHistoryService.RecordedRun> runs = ChatHistoryService.recordedRuns(session);
 		if (messagesJson != null && !messagesJson.isEmpty()) {
 			PersistedConversationV2 conv = PersistedConversationV2.readPersistedConversationV2(
 				new JsonReader(new StringR(messagesJson)));
@@ -177,11 +187,16 @@ public final class ChatTranscripts {
 			for (PersistedTurn turn : conv.getTurns()) {
 				computeContentHtml(turn);
 			}
-			response.setTurnsJson(serializeTurns(conv.getTurns()));
-			describeLastPrompt(response, conv.getTurns());
-			describeRuns(response, session, conv.getTurns());
+			turns = conv.getTurns();
+			response.setTurnsJson(serializeTurns(turns));
+			describeLastPrompt(response, turns);
+			describeRuns(response, runs, turns);
 		}
-		if (backend != null) {
+		if (backend == null) {
+			// A run waiting for a free worker is known to its conversation alone.
+			ChatProcessor.AIProcessingState sent = running != null || !ownRun ? running : shown.run();
+			describeLastRun(response, sent, runs, turns);
+		} else {
 			// The model of a backend is not one of this application's: the window is the one the
 			// backend reports, none while it reports none.
 			response.setContextWindow(backend.contextWindow());
@@ -193,7 +208,7 @@ public final class ChatTranscripts {
 		if (open) {
 			ChatState chat = shown.chatState(person);
 			String effort = chat.effort();
-			if (effort != null) {
+			if (effort != null && backend == null) {
 				response.setLastEffort(effort);
 			}
 			response.setApprovalMode(chat.approvalMode().name());
@@ -340,10 +355,61 @@ public final class ChatTranscripts {
 			}
 			String model = turn.getModel();
 			if (model != null && !model.isEmpty()) {
-				response.setLastModel(model);
+				response.setPromptModel(model);
 				response.setContextWindow(contextWindowOf(model));
 			}
 			return;
+		}
+	}
+
+	/**
+	 * Names the agent and the model chosen for the last run of the conversation, which are what the
+	 * composer selects when the conversation is opened.
+	 *
+	 * <p>
+	 * A run in flight is asked first: it knows what its sender chose before anything of it is
+	 * recorded. A model it was sent without is read from its own turn only - the last one, unless that
+	 * belongs to a recorded run - so that the choices of two runs are never mixed. Without a run in
+	 * flight, the agent is the one of the last recorded run and the model the one of the last turn that
+	 * has one: {@link PersistedTurn#getModel()} is the model the run was started with, which a failover
+	 * does not change.
+	 * </p>
+	 *
+	 * @param running
+	 *        The run in flight or waiting for a free worker, or <code>null</code> when the
+	 *        conversation has none.
+	 * @param runs
+	 *        The recorded runs, see {@link ChatHistoryService#recordedRuns(TLObject)}.
+	 */
+	private static void describeLastRun(ChatSessionDetailResponse response, ChatProcessor.AIProcessingState running,
+			Map<String, ChatHistoryService.RecordedRun> runs, List<PersistedTurn> turns) {
+		String agent = null;
+		String model = null;
+		if (running != null) {
+			ChatProcessor.ChatRunOptions chosen = running.getRunOptions();
+			agent = StringServices.nonEmpty(chosen.agent());
+			model = StringServices.nonEmpty(chosen.model());
+			PersistedTurn last = turns.isEmpty() ? null : turns.get(turns.size() - 1);
+			if (model == null && last != null && !runs.containsKey(last.getId())) {
+				model = StringServices.nonEmpty(last.getModel());
+			}
+		} else {
+			for (int i = turns.size() - 1; i >= 0 && (agent == null || model == null); i--) {
+				PersistedTurn turn = turns.get(i);
+				if (agent == null) {
+					ChatHistoryService.RecordedRun run = runs.get(turn.getId());
+					agent = run == null ? null : StringServices.nonEmpty(run.agentName());
+				}
+				if (model == null) {
+					model = StringServices.nonEmpty(turn.getModel());
+				}
+			}
+		}
+		if (agent != null) {
+			response.setLastAgent(agent);
+		}
+		if (model != null) {
+			response.setLastModel(model);
 		}
 	}
 
@@ -352,9 +418,8 @@ public final class ChatTranscripts {
 	 * started and ended, what they cost in the currency the chat shows costs in
 	 * ({@link CostConversion}), and the tokens they consumed.
 	 */
-	private static void describeRuns(ChatSessionDetailResponse response, TLObject session,
-			List<PersistedTurn> turns) {
-		Map<String, ChatHistoryService.RecordedRun> runs = ChatHistoryService.recordedRuns(session);
+	private static void describeRuns(ChatSessionDetailResponse response,
+			Map<String, ChatHistoryService.RecordedRun> runs, List<PersistedTurn> turns) {
 		if (runs.isEmpty()) {
 			return;
 		}

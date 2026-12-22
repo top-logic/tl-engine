@@ -128,6 +128,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	/** The level holding {@link #_overlay}, {@code null} for a form stored on its own. */
 	private EditLevel _level;
 
+	/** See {@link #rowLevel()}, {@code null} until asked for in the current edit session. */
+	private EditLevel _rowLevel;
+
 	private boolean _editMode;
 
 	private boolean _autoEditMode;
@@ -330,6 +333,34 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 */
 	public EditLevel editLevel() {
 		return _level;
+	}
+
+	/**
+	 * The level the editors in this form buffer the objects they edit along with the object of the
+	 * form: the rows of its tables, for instance.
+	 *
+	 * <p>
+	 * All editors of the current edit session share it, so that they edit each object through one
+	 * buffer: a table and the field of the same composition show the same rows, and a row added in
+	 * one is a row of the other. For a form editing on top of the level of its object, this is the
+	 * {@link #editLevel()}. For a form that stores its object itself, it is a root level created
+	 * for the edit session when first asked for, whose buffers the participants store through the
+	 * {@link #bufferSave() save of the form}; the next edit session gets a new one.
+	 * </p>
+	 *
+	 * @return {@code null} outside edit mode.
+	 */
+	public EditLevel rowLevel() {
+		if (_level != null) {
+			return _level;
+		}
+		if (_overlay == null) {
+			return null;
+		}
+		if (_rowLevel == null) {
+			_rowLevel = new EditLevel();
+		}
+		return _rowLevel;
 	}
 
 	/**
@@ -1828,6 +1859,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 		stopObservingOverlay();
 		_uncommittedStore = null;
+		_rowLevel = null;
 		if (_parentLevel != null) {
 			_level = _parentLevel.nested();
 			_overlay = (TLObjectOverlay) _level.buffer(_currentObject);
@@ -2019,6 +2051,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		stopObservingOverlay();
 		_overlay = null;
 		_level = null;
+		_rowLevel = null;
 		_editMode = false;
 		// What the session stored in an open transaction is no unsaved input of the form anymore.
 		_uncommittedStore = null;

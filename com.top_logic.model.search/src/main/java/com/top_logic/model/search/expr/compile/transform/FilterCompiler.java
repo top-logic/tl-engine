@@ -27,7 +27,6 @@ import com.top_logic.knowledge.service.db2.expr.visit.DefaultDescendingQueryVisi
 import com.top_logic.model.search.expr.Access;
 import com.top_logic.model.search.expr.All;
 import com.top_logic.model.search.expr.And;
-import com.top_logic.model.search.expr.Call;
 import com.top_logic.model.search.expr.CompareOp;
 import com.top_logic.model.search.expr.Definition;
 import com.top_logic.model.search.expr.EvalContext;
@@ -90,6 +89,12 @@ import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
  * </p>
  *
  * <p>
+ * Only a {@link Lambda} written in place can be compiled. Any other expression, e.g. a {@link Var}
+ * holding a function, delivers the function at evaluation time. Such a {@link Filter} is applied in
+ * memory to the result of the query.
+ * </p>
+ *
+ * <p>
  * As pre-requisite, the {@link CreateTableAccess} transformation must be executed.
  * </p>
  * 
@@ -120,6 +125,10 @@ public class FilterCompiler extends Rewriter<Void> {
 		expr.setBase(base);
 		expr.setFunction(testFunction);
 
+		if (!(testFunction instanceof Lambda function)) {
+			// Which function is applied, is not known before the evaluation.
+			return compose(expr, arg);
+		}
 		KBQuery query = baseQuery(base);
 		if (query == null) {
 			return compose(expr, arg);
@@ -128,18 +137,11 @@ public class FilterCompiler extends Rewriter<Void> {
 		if (tableType == null) {
 			return compose(expr, arg);
 		}
-		Object varName = testFunction.visit(FirstArg.INSTANCE, 0);
-		if (varName == null) {
-			throw new IllegalArgumentException("Invalid filter function, no free variable found: " + testFunction);
-		}
+		Object varName = function.getName();
 
-		Compilation compilation = compileFunction(testFunction, varName, tableType, ReadChecks::withReadChecks);
+		Compilation compilation = compileFunction(function, varName, tableType, ReadChecks::withReadChecks);
 		if (compilation.readChecks().prevented() || query.getUnrestricted() != null) {
-			if (!(testFunction instanceof Lambda)) {
-				// The filter is applied to the result of the query, whichever variant is executed.
-				return compose(expr, arg);
-			}
-			return compileVariants(base, varName, tableType, compilation, testFunction);
+			return compileVariants(base, varName, tableType, compilation, function);
 		}
 
 		Value evaluator = compilation.evaluator();
@@ -150,7 +152,7 @@ public class FilterCompiler extends Rewriter<Void> {
 			if (compilation.recheck()) {
 				// The database condition only pre-selects, see Compilation.recheck(). The whole
 				// filter function decides on each database hit.
-				return SearchExpressionFactory.filter(enhancedBase, testFunction);
+				return SearchExpressionFactory.filter(enhancedBase, function);
 			}
 			if (evaluator.hasInterpretedPart()) {
 				SearchExpression subExpression = evaluator.interpreted();
@@ -176,12 +178,12 @@ public class FilterCompiler extends Rewriter<Void> {
 	 * </p>
 	 */
 	private KBQuery compileVariants(SearchExpression base, Object varName, MetaObject tableType,
-			Compilation compilation, SearchExpression testFunction) {
+			Compilation compilation, Lambda function) {
 		KBQuery query = foldFilters(base);
 
 		// The compilation reuses parts of the filter function in its result, the variant without
 		// read checks must therefore be compiled from a copy.
-		SearchExpression functionCopy = testFunction.visit(Copy.INSTANCE, null);
+		Lambda functionCopy = (Lambda) function.visit(Copy.INSTANCE, null);
 		Compilation unrestrictedCompilation =
 			compileFunction(functionCopy, varName, tableType, ReadChecks::withoutReadChecks);
 
@@ -189,7 +191,7 @@ public class FilterCompiler extends Rewriter<Void> {
 		if (unrestricted == null) {
 			unrestricted = (KBQuery) query.visit(Copy.INSTANCE, null);
 		}
-		KBQuery result = extend(query, varName, compilation, testFunction);
+		KBQuery result = extend(query, varName, compilation, function);
 		result.setUnrestricted(extend(unrestricted, varName, unrestrictedCompilation, functionCopy));
 		return result;
 	}
@@ -215,7 +217,7 @@ public class FilterCompiler extends Rewriter<Void> {
 	 * @param readChecks
 	 *        Creates the {@link ReadChecks} for a compilation.
 	 */
-	private static Compilation compileFunction(SearchExpression function, Object varName, MetaObject tableType,
+	private static Compilation compileFunction(Lambda function, Object varName, MetaObject tableType,
 			Supplier<ReadChecks> readChecks) {
 		ReadChecks originalChecks = readChecks.get();
 		Value original = function.visit(ExpressionCompiler.INSTANCE, new VarBinding(varName, tableType, originalChecks));
@@ -247,10 +249,7 @@ public class FilterCompiler extends Rewriter<Void> {
 	 * its parts more than once.
 	 * </p>
 	 */
-	private static SearchExpression distribute(SearchExpression function) {
-		if (!(function instanceof Lambda)) {
-			return null;
-		}
+	private static SearchExpression distribute(Lambda function) {
 		if (function.visit(HasSideEffects.INSTANCE, null).booleanValue()) {
 			return null;
 		}
@@ -574,36 +573,6 @@ public class FilterCompiler extends Rewriter<Void> {
 			return new InterpretedExpression(expr);
 		}
 
-	}
-
-	/**
-	 * Finds the {@link Var#getName() name} of the variable, the first argument of the visited
-	 * {@link SearchExpression} is bound to, or <code>null</code> if the visited expression does no
-	 * variable binding.
-	 */
-	private static class FirstArg extends DefaultDescendingVisitor<Object, Integer> {
-		/**
-		 * Singleton {@link FilterCompiler.FirstArg} instance.
-		 */
-		public static final FilterCompiler.FirstArg INSTANCE = new FilterCompiler.FirstArg();
-
-		private FirstArg() {
-			// Singleton constructor.
-		}
-
-		@Override
-		public Object visitLambda(Lambda expr, Integer bindings) {
-			if (bindings > 0) {
-				return expr.getBody().visit(this, bindings - 1);
-			} else {
-				return expr.getName();
-			}
-		}
-
-		@Override
-		public Object visitCall(Call expr, Integer bindings) {
-			return expr.getFunction().visit(this, bindings + 1);
-		}
 	}
 
 	static class GetTableType extends DefaultDescendingVisitor<String, Void> {

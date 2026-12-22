@@ -63,22 +63,45 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * @en Detail
 	 */
-	public static ResKey COMPOSITION_TABLE_DETAIL;
+	public static ResKey ATTRIBUTE_TABLE_DETAIL;
 
 	/**
 	 * @en Delete
 	 */
-	public static ResKey COMPOSITION_TABLE_DELETE;
+	public static ResKey ATTRIBUTE_TABLE_DELETE;
+
+	/**
+	 * @en Remove
+	 * @tooltip Removes the object from the table. The object itself is kept.
+	 */
+	public static ResKey ATTRIBUTE_TABLE_UNLINK;
+
+	/**
+	 * @en The rows are sorted or grouped by a column. Remove the sort and the grouping to change their order.
+	 */
+	public static ResKey ERROR_ROW_ORDER_HIDDEN_BY_SORT;
 
 	/**
 	 * @en Add
 	 */
-	public static ResKey COMPOSITION_TABLE_ADD;
+	public static ResKey ATTRIBUTE_TABLE_ADD;
+
+	/**
+	 * @en The attribute "{0}" of the type "{1}" is no reference: its values cannot be the rows of a
+	 *     table.
+	 */
+	public static ResKey2 ERROR_ROW_ATTRIBUTE_NO_REFERENCE__ATTRIBUTE_TYPE;
 
 	/**
 	 * @en Delete selected
 	 */
 	public static ResKey TABLE_REMOVE_SELECTED_ROWS;
+
+	/**
+	 * @en Remove selected
+	 * @tooltip Removes the selected objects from the table. The objects themselves are kept.
+	 */
+	public static ResKey TABLE_UNLINK_SELECTED_ROWS;
 
 	/**
 	 * @en Transfer values

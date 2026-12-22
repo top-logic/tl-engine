@@ -94,19 +94,10 @@ public class Copy extends GenericMethodWithSecurity implements WithFlatMapSemant
 			}
 
 			if (filterArgument != null) {
-				if (filterArgument instanceof Boolean) {
-					// Interpret as constant function.
-					if (!((Boolean) filterArgument).booleanValue()) {
-						operation.setFilter((part, value, context) -> false);
-					} else {
-						// The true filter is default.
-					}
-				} else {
-					SearchExpression filterExpr = asSearchExpression(filterArgument);
-					operation.setFilter((part, value, context) -> {
-						return asBoolean(filterExpr.eval(definitions, part, value, context));
-					});
-				}
+				SearchExpression filterExpr = asSearchExpression(filterArgument);
+				operation.setFilter((part, value, context) -> {
+					return asBoolean(filterExpr.eval(definitions, part, value, context));
+				});
 			}
 
 			if (constructor != null) {

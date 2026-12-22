@@ -3,7 +3,7 @@
 <!--
 	Tab "In composition tables" of the demo "Views on the model": the attribute annotation
 	<attribute-view> in the cells of a composition table inside a form. A travel plan holds its trips in
-	a composition; the form of the selected plan edits them in a <composition-table> with chosen
+	a composition; the form of the selected plan edits them in an <attribute-table> with chosen
 	columns. The cells of the stops and the travelers open the views these attributes name in a dialog:
 	OK writes into the row, the form saves the plan with its trips, their stops and their travelers.
 	The view of the travelers gets the trip of the row through its self-channel and shows a line about
@@ -106,7 +106,7 @@
 					with-inset="true"
 				>
 					<field attribute="name"/>
-					<composition-table attribute="trips">
+					<attribute-table attribute="trips">
 						<columns>
 							<column attribute="name"/>
 							<column
@@ -118,7 +118,7 @@
 								width="220"
 							/>
 						</columns>
-					</composition-table>
+					</attribute-table>
 				</form>
 			</panel>
 		</detail>

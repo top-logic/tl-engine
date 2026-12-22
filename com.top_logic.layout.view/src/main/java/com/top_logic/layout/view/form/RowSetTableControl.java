@@ -8,6 +8,7 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -33,8 +34,11 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.SelectFieldModel;
+import com.top_logic.layout.provider.CombinedResourceProvider;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.layout.react.LabelDescription;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
@@ -47,14 +51,24 @@ import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.control.button.CommandTrigger;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.button.SimpleCommandModel;
+import com.top_logic.layout.react.control.dnd.AcceptedKinds;
+import com.top_logic.layout.react.control.dnd.DropEvent;
+import com.top_logic.layout.react.control.dnd.DropLocation;
+import com.top_logic.layout.react.control.dnd.DropMode;
+import com.top_logic.layout.react.control.dnd.DropRequest;
+import com.top_logic.layout.react.control.dnd.DropTarget;
+import com.top_logic.layout.react.control.dnd.DropVerdict;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
 import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
+import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.control.table.CellContentReactAdapter;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.DeliveryScope;
+import com.top_logic.layout.table.SortConfig;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewContext;
@@ -66,10 +80,11 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.TypeChoice;
-import com.top_logic.layout.view.element.CompositionTableElement;
+import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.model.TableFilterBinding;
+import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.CellEditing;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
@@ -83,6 +98,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.TLSortColumns;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
@@ -104,6 +120,7 @@ import com.top_logic.table.Sort;
 import com.top_logic.table.NamedFilter;
 import com.top_logic.table.NamedFilterStore;
 import com.top_logic.table.RowSource;
+import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.SubtreeSelection;
 import com.top_logic.table.TableId;
@@ -111,6 +128,7 @@ import com.top_logic.table.TableViewState;
 import com.top_logic.table.ViewStateStore;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
+import com.top_logic.table.impl.TransientViewStateStore;
 import com.top_logic.tool.export.ExcelCellRenderer;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -128,9 +146,11 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * Data columns come from the declarations the table is built with, and from the
- * {@link ColumnDeclarations#mainColumns(TLStructuredType) main columns} of the row type for a table
- * declaring none (sortable, filterable, cells displayed through the view-mode field display of the
- * column's values). While the form is in edit
+ * {@link ColumnDeclarations#defaultColumns(TLStructuredTypePart, TLStructuredType) default columns}
+ * of the reference holding the rows, or else of the row type, for a table declaring none; the table
+ * offers the remaining columns of the row type where its creator
+ * {@link #setOffersFurtherColumns(boolean) asks for it} (sortable, filterable, cells displayed
+ * through the view-mode field display of the column's values). While the form is in edit
  * mode, the cells of rows covered by the {@link RowEditPolicy} render the input the column's
  * {@link CellEditing} builds, where it offers one.
  * An action column for row removal is appended in edit mode when the binding supports removal; a
@@ -201,17 +221,32 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	private final RowEditPolicy _policy;
 
+	/** @see #setOffersFurtherColumns(boolean) */
+	private boolean _offersFurtherColumns;
+
 	private String _fallbackTitle;
+
+	private String _fieldTitle;
 
 	private boolean _framed = true;
 
 	private boolean _titled = true;
 
-	private CompositionTableElement.DetailDialogConfig _detailDialogConfig;
+	private AttributeTableElement.DetailDialogConfig _detailDialogConfig;
+
+	/** The {@link TableId} the choices of the user are kept under in the {@link #_choices}. */
+	private static final TableId CHOICES_ID = new TableId("choices");
 
 	private ViewStateStore _store;
 
 	private TableId _tableId;
+
+	/**
+	 * Hands the choices of the user - the arrangement of the columns, the order, the grouping and
+	 * the filters - from a table to the one replacing it when the content is built again, where no
+	 * {@link #setPersonalization(ViewStateStore, TableId) personalization} does.
+	 */
+	private final ViewStateStore _choices = new TransientViewStateStore();
 
 	/** @see #setNamedFilters(BiFunction, NamedFilterStore, String) */
 	private BiFunction<List<? extends Column<?, ?>>, Set<String>, List<NamedFilter>> _declaredFilters;
@@ -229,6 +264,12 @@ public class RowSetTableControl extends ReactPanelControl {
 	private boolean _rowCount = true;
 
 	private SortSpec _defaultSort = SortSpec.NONE;
+
+	/**
+	 * The beginning of the drag kind of the rows of a table whose rows are put into their order by
+	 * dragging them, followed by the ID of the table: the rows are dropped within the table only.
+	 */
+	private static final String ROW_ORDER_KIND_PREFIX = "row-order:";
 
 	/** The columns displayed only once the user selects them, taken from the resolved columns. */
 	private Set<String> _hiddenByDefault = Set.of();
@@ -405,6 +446,12 @@ public class RowSetTableControl extends ReactPanelControl {
 	private final Set<Object> _selectionBeforeTransfer = new LinkedHashSet<>();
 
 	/**
+	 * The model of the choice of existing objects as new rows the toolbar of the panel shows, or
+	 * {@code null} if it shows none, see {@link #offersRowChoice()}.
+	 */
+	private RowChoiceFieldModel _rowChoice;
+
+	/**
 	 * The edit of the rows one by one of a table editing its rows without a form, {@code null} for
 	 * a table edited in a form.
 	 */
@@ -536,6 +583,20 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
+	 * Sets whether the table offers, in addition to its columns, the further columns of its row
+	 * types in the column selection, see
+	 * {@link ColumnDeclarations#offeredColumns(Collection, List)}.
+	 *
+	 * <p>
+	 * By default, the table has the columns it is built with only: a creator deciding itself what
+	 * the table offers passes the offered columns among them.
+	 * </p>
+	 */
+	public void setOffersFurtherColumns(boolean value) {
+		_offersFurtherColumns = value;
+	}
+
+	/**
 	 * Builds the initial table.
 	 *
 	 * <p>
@@ -627,18 +688,19 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	private void initState() {
 		_addRowCommand = SimpleCommandModel.create(COMMAND_ADD_ROW,
-			Resources.getInstance().getString(I18NConstants.COMPOSITION_TABLE_ADD), this::addRowOfChosenType)
-			.setImage(Icons.COMPOSITION_TABLE_ADD)
+			Resources.getInstance().getString(I18NConstants.ATTRIBUTE_TABLE_ADD), this::addRowOfChosenType)
+			.setImage(Icons.ATTRIBUTE_TABLE_ADD)
 			.setPlacement(CommandPlacement.TOOLBAR)
 			.setVisible(this::offersRowCreation)
 			.setExecutable(() -> !createTypes().isEmpty());
 		_removeSelectedRowsCommand = SimpleCommandModel.create(COMMAND_REMOVE_SELECTED_ROWS,
 			Resources.getInstance().getString(I18NConstants.TABLE_REMOVE_SELECTED_ROWS),
 			context -> removeSelectedRows())
-			.setImage(Icons.COMPOSITION_TABLE_DELETE)
+			.setImage(Icons.ATTRIBUTE_TABLE_DELETE)
 			.setPlacement(CommandPlacement.TOOLBAR)
 			.setVisible(this::offersSelectedRowsRemoval)
 			.setExecutable(() -> offersSelectedRowsRemoval() && !_selectedKeys.isEmpty() && selectionRemovable());
+		updateRemoveCommand();
 		_transferValuesCommand = SimpleCommandModel.create(COMMAND_TRANSFER_VALUES,
 			Resources.getInstance().getString(I18NConstants.TABLE_TRANSFER_VALUES),
 			context -> setValueTransfer(!_valueTransfer))
@@ -703,6 +765,14 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
+	 * Sets the panel title of a {@link #setTitled titled} table in place of the label of the bound
+	 * attribute, {@code null} for that label.
+	 */
+	public void setFieldTitle(String fieldTitle) {
+		_fieldTitle = fieldTitle;
+	}
+
+	/**
 	 * Sets whether the table renders framed: with the bound attribute's label as panel title and
 	 * row creation as an Add button in its own toolbar. A frameless table shows neither; its
 	 * creator offers row creation through the enclosing command scope.
@@ -717,6 +787,9 @@ public class RowSetTableControl extends ReactPanelControl {
 	public void setFramed(boolean framed) {
 		_framed = framed;
 		updateFill();
+		if (_tableControl != null) {
+			_tableControl.setNaturalHeight(framed);
+		}
 	}
 
 	/**
@@ -745,12 +818,17 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * Configures the detail dialog opened from each row's detail button. Without it, no detail
 	 * column is shown.
 	 */
-	public void setDetailDialog(CompositionTableElement.DetailDialogConfig detailDialogConfig) {
+	public void setDetailDialog(AttributeTableElement.DetailDialogConfig detailDialogConfig) {
 		_detailDialogConfig = detailDialogConfig;
 	}
 
 	/**
 	 * Enables column personalization (order, widths) under the given key.
+	 *
+	 * <p>
+	 * Without a personalization, the choices of the user last as long as this control: they survive
+	 * the switch between view and edit mode, but are not stored.
+	 * </p>
 	 */
 	public void setPersonalization(ViewStateStore store, TableId tableId) {
 		_store = store;
@@ -1404,7 +1482,16 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * of the table are edited at the same time.
 	 */
 	public boolean offersValueTransfer() {
-		return _rowEdit == null && _policy == RowEditPolicy.ALL && isEditable();
+		return _rowEdit == null && _policy == RowEditPolicy.ALL && isEditable() && ownsRows();
+	}
+
+	/**
+	 * Whether the rows are edited with the table: the rows of a binding that
+	 * {@link RowSetBinding.AddMode#CHOOSE chooses} them are only referred to, their cells are
+	 * displayed read-only whatever the {@link RowEditPolicy} says.
+	 */
+	private boolean ownsRows() {
+		return binding().getAddMode() == RowSetBinding.AddMode.CREATE;
 	}
 
 	/**
@@ -1673,8 +1760,8 @@ public class RowSetTableControl extends ReactPanelControl {
 			setTitle(null);
 			return;
 		}
-		String title = _fallbackTitle;
-		if (boundPart != null) {
+		String title = _fieldTitle != null ? _fieldTitle : _fallbackTitle;
+		if (_fieldTitle == null && boundPart != null) {
 			String label = MetaLabelProvider.INSTANCE.getLabel(boundPart);
 			if (label != null) {
 				title = label;
@@ -1742,7 +1829,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		RowSource<TLObject> source =
 			_arrangement.createSource(rowObjects, isEditing() ? session() : null, columns);
 		TableViewState initialState =
-			DefaultTableView.initialState(columns, _defaultSort, _hiddenByDefault);
+			DefaultTableView.initialState(columns, defaultSort(columns), _hiddenByDefault);
 		initialState.setGrouping(_grouping.apply(columns));
 		initialState.setSelection(Selection.none(_valueTransfer ? SelectionMode.MULTI : _selectionMode));
 		if (_fixedColumns > 0) {
@@ -1763,8 +1850,11 @@ public class RowSetTableControl extends ReactPanelControl {
 		ColumnExistence existence = ColumnExistence.of(setups);
 		List<NamedFilter> declaredFilters =
 			_declaredFilters == null ? List.of() : _declaredFilters.apply(columns, existence.withheldColumns());
-		DefaultTableView<TLObject> view = new DefaultTableView<>(columns, source, initialState, _store,
-			_tableId, _hiddenByDefault, declaredFilters, _filterStore, _initialFilter);
+		boolean personalized = _store != null && _tableId != null;
+		DefaultTableView<TLObject> view = new DefaultTableView<>(columns, source, initialState,
+			personalized ? _store : _choices, personalized ? _tableId : CHOICES_ID, _hiddenByDefault,
+			// The filters the user saves are stored under the identity of the personalized table.
+			declaredFilters, personalized ? _filterStore : null, _initialFilter);
 		view.setRowCssClass(rowStyle(_rowCssClass, record -> record._cssClasses));
 		view.setRowColor(rowStyle(_rowColor, record -> record._colors));
 		view.setAbsentColumns(existence.absentColumns());
@@ -1816,6 +1906,14 @@ public class RowSetTableControl extends ReactPanelControl {
 			});
 		}
 		_tableControl.setRowCount(_rowCount);
+		if (isEditing() && session().offersReorder()) {
+			// The rows of an ordered reference are put into their order by dragging them.
+			String kind = ROW_ORDER_KIND_PREFIX + getID();
+			_tableControl.setDragSource(kind);
+			_tableControl.setDropTarget(new RowOrderDrop(_tableControl, kind));
+		}
+		// A framed table is a field among others, as high as its rows in every mode.
+		_tableControl.setNaturalHeight(_framed);
 		_tableControl.setActivationHandler(_activationHandler);
 		if (_subtreeSelection != null) {
 			_tableControl.setSubtreeSelection(_subtreeSelection);
@@ -1974,14 +2072,151 @@ public class RowSetTableControl extends ReactPanelControl {
 			return List.of();
 		}
 		List<Column<TLObject, ?>> columns = new ArrayList<>(_columns.size());
-		List<ColumnDeclaration> declarations =
-			_columns.isEmpty() ? ColumnDeclarations.mainColumns(scope.rowType()) : _columns;
+		List<ColumnDeclaration> declarations = new ArrayList<>(withSortColumns(
+			_columns.isEmpty() ? ColumnDeclarations.defaultColumns(binding().getBoundPart(), scope.rowType()) : _columns,
+			scope.rowType()));
+		if (_offersFurtherColumns) {
+			declarations.addAll(ColumnDeclarations.offeredColumns(
+				ColumnDeclarations.declaredNames(declarations), scope.rowTypes()));
+		}
 		for (ColumnSetup resolved : ColumnDeclarations.resolve(declarations, scope)) {
 			ColumnSetup setup = _rowEditable == null ? resolved : resolved.restrictedTo(_rowEditable);
 			setups.add(setup);
 			columns.add(adapt(setup.buildColumn(), setup, editMode, edited));
 		}
 		return columns;
+	}
+
+	/**
+	 * The given declarations, with a column {@link AttributeColumn#offered(TLStructuredTypePart)
+	 * offered} for each of the {@link #sortColumns() sort columns} none of them shows, so that the
+	 * rows can be sorted by it.
+	 */
+	private List<ColumnDeclaration> withSortColumns(List<ColumnDeclaration> declarations, TLStructuredType rowType) {
+		List<SortColumn> sortColumns = sortColumns();
+		if (sortColumns.isEmpty() || rowType == null) {
+			return declarations;
+		}
+		Set<String> declared = new HashSet<>();
+		for (ColumnDeclaration declaration : declarations) {
+			declared.addAll(declaration.declaredNames());
+		}
+		List<ColumnDeclaration> result = new ArrayList<>(declarations);
+		for (SortColumn sortColumn : sortColumns) {
+			TLStructuredTypePart part = rowType.getPart(sortColumn.column());
+			if (part != null && declared.add(sortColumn.column())) {
+				result.add(AttributeColumn.offered(part));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The order of the rows until the user sorts the table: the {@link #setDefaultSort(SortSpec)
+	 * default sort} of the table, else the {@link #sortColumns() sort columns} of the reference
+	 * holding the rows, as far as the table has these columns.
+	 */
+	private SortSpec defaultSort(List<Column<TLObject, ?>> columns) {
+		if (!_defaultSort.columns().isEmpty()) {
+			return _defaultSort;
+		}
+		Set<String> names = new HashSet<>();
+		for (Column<TLObject, ?> column : columns) {
+			names.add(column.name());
+		}
+		List<SortColumn> result = new ArrayList<>();
+		for (SortColumn sortColumn : sortColumns()) {
+			if (names.contains(sortColumn.column())) {
+				result.add(sortColumn);
+			}
+		}
+		return result.isEmpty() ? SortSpec.NONE : new SortSpec(result);
+	}
+
+	/**
+	 * The columns the rows are sorted by as the {@link TLSortColumns} annotation of the reference
+	 * holding them - at the reference, else at the type of its values - says.
+	 *
+	 * <p>
+	 * The rows of an {@link TLStructuredTypePart#isOrdered() ordered} reference keep the order the
+	 * user gave them: they are not sorted, but can be put into another order by dragging them.
+	 * </p>
+	 */
+	private List<SortColumn> sortColumns() {
+		TLStructuredTypePart part = binding().getBoundPart();
+		if (part == null || part.isOrdered()) {
+			return List.of();
+		}
+		TLSortColumns annotation = FieldControlService.annotation(part, part.getType(), TLSortColumns.class);
+		if (annotation == null) {
+			return List.of();
+		}
+		List<SortColumn> result = new ArrayList<>();
+		for (SortConfig sort : annotation.getOrder()) {
+			result.add(new SortColumn(sort.getColumnName(), sort.getAscending()));
+		}
+		return result;
+	}
+
+	/**
+	 * The drop putting the rows of an {@link RowSetEditSession#offersReorder() ordered reference}
+	 * into another order: the rows dragged within the table are moved before the row they are
+	 * dropped before, see {@link RowSetEditSession#moveRows(Collection, TLObject)}.
+	 *
+	 * <p>
+	 * The drag kind is the table's own, so no other table drops rows into it. A table sorted or
+	 * grouped by a column does not show the order of the rows, and refuses the drop. The move of
+	 * the cursor row by the keyboard ({@link TableViewControl#CMD_MOVE_ROW}) is such a drop as well.
+	 * </p>
+	 */
+	private final class RowOrderDrop implements DropTarget {
+
+		private final TableViewControl<TLObject> _table;
+
+		private final String _kind;
+
+		RowOrderDrop(TableViewControl<TLObject> table, String kind) {
+			_table = table;
+			_kind = kind;
+		}
+
+		@Override
+		public AcceptedKinds acceptedKinds() {
+			return AcceptedKinds.of(List.of(_kind));
+		}
+
+		@Override
+		public Set<DropMode> dropModes() {
+			return Set.of(DropMode.ORDERED);
+		}
+
+		@Override
+		public DropVerdict check(DropRequest request) {
+			RowSetEditSession session = session();
+			if (request.source() != _table || session == null || !session.offersReorder()) {
+				return DropVerdict.refused(com.top_logic.layout.react.I18NConstants.ERROR_DROP_NOT_ACCEPTED);
+			}
+			TableViewState state = _table.getView().state();
+			if (!state.getSort().isEmpty() || !state.getGrouping().columns().isEmpty()) {
+				return DropVerdict.refused(I18NConstants.ERROR_ROW_ORDER_HIDDEN_BY_SORT);
+			}
+			return DropTarget.super.check(request);
+		}
+
+		@Override
+		public void onDrop(DropEvent event) {
+			RowSetEditSession session = session();
+			if (session == null || !(event.location() instanceof DropLocation.Insert insert)) {
+				return;
+			}
+			List<TLObject> rows = new ArrayList<>();
+			for (Object object : event.objects()) {
+				if (object instanceof TLObject row) {
+					rows.add(row);
+				}
+			}
+			session.moveRows(rows, insert.before() instanceof TLObject before ? before : null);
+		}
 	}
 
 	private <V> Column<TLObject, V> adapt(Column<Object, V> inner, ColumnSetup setup, boolean editable,
@@ -2010,13 +2245,18 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 		// A row set taking a limited number of rows offers a new row depending on the rows it holds.
 		_addRowCommand.fireStateChanged();
+		updateRowChoice();
 	}
 
 	/**
 	 * Whether the given row is currently editable: in edit mode, all rows under
-	 * {@link RowEditPolicy#ALL}, exactly the selected row under {@link RowEditPolicy#SELECTED}.
+	 * {@link RowEditPolicy#ALL}, exactly the selected row under {@link RowEditPolicy#SELECTED}; no
+	 * row of a binding that {@link RowSetBinding.AddMode#CHOOSE chooses} its rows.
 	 */
 	private boolean isRowEditable(TLObject row) {
+		if (!ownsRows()) {
+			return false;
+		}
 		if (_rowEdit != null && _rowEdit.isReadOnly(row)) {
 			return false;
 		}
@@ -2156,10 +2396,17 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * {@link #getTransferValuesCommand() transfer of values}, as far as the table offers them.
 	 */
 	private void updateToolbar(boolean showRowCommands) {
+		disposeRowChoice();
+		// The binding is resolved against the form object by now.
+		updateRemoveCommand();
+
 		List<ReactControl> buttons = new ArrayList<>();
 		if (showRowCommands) {
 			if (offersRowCreation()) {
 				buttons.add(_addRowCommand.createButton(_context));
+			}
+			if (offersRowChoice()) {
+				buttons.add(createRowChoice());
 			}
 			if (offersSelectedRowsRemoval()) {
 				buttons.add(_removeSelectedRowsCommand.createButton(_context));
@@ -2180,12 +2427,63 @@ public class RowSetTableControl extends ReactPanelControl {
 		getToolbar().replaceGroups(rowCommands);
 	}
 
+	/**
+	 * Whether the table offers to choose existing objects as new rows: while it is edited, for a
+	 * binding that {@link RowSetBinding.AddMode#CHOOSE chooses} its rows, as long as the row set
+	 * takes a further row, see {@link RowSetEditSession#offersChoice()}.
+	 *
+	 * <p>
+	 * A {@link #setFramed framed} table offers the choice in its toolbar, as a button that opens
+	 * the options of the bound attribute, see {@link SelectDisplay#BUTTON}: the user picks one or
+	 * more of the objects that are no rows yet, and they become rows of the running edit, saved
+	 * with the form.
+	 * </p>
+	 */
+	public boolean offersRowChoice() {
+		return isEditing() && session().offersChoice();
+	}
+
+	/**
+	 * Whether the toolbar must be built again because the {@link #offersRowChoice() choice of new
+	 * rows} is offered now and was not, or the other way round.
+	 */
+	private void updateRowChoice() {
+		if (_framed && isEditing() && offersRowChoice() != (_rowChoice != null)) {
+			updateToolbar(true);
+		}
+	}
+
+	private ReactControl createRowChoice() {
+		TLStructuredTypePart part = binding().getBoundPart();
+		_rowChoice = new RowChoiceFieldModel(session(), part == null || part.isMultiple());
+		LabelProvider optionLabels = AttributeOptions.labelsFor(part);
+		LabelProvider labels = optionLabels == null ? MetaResourceProvider.INSTANCE
+			: new CombinedResourceProvider(MetaResourceProvider.INSTANCE, optionLabels);
+		Comparator<?> order = part == null ? AttributeOptions.byLabel() : AttributeOptions.orderFor(part);
+		if (optionLabels != null) {
+			order = SelectControlProvider.withLabels(order, optionLabels);
+		}
+		ReactDropdownSelectControl choice =
+			new ReactDropdownSelectControl(_context, _rowChoice, labels, order, false, SelectDisplay.BUTTON);
+		choice.setLabel(Resources.getInstance().getString(I18NConstants.ATTRIBUTE_TABLE_ADD));
+		choice.setButtonImage(Icons.ATTRIBUTE_TABLE_ADD);
+		choice.setButtonLabelShown(true);
+		return choice;
+	}
+
+	private void disposeRowChoice() {
+		if (_rowChoice != null) {
+			_rowChoice.dispose();
+			_rowChoice = null;
+		}
+	}
+
 	private ReactButtonControl createDetailButton(ReactContext ctx, Object rowObject) {
-		String label = Resources.getInstance().getString(I18NConstants.COMPOSITION_TABLE_DETAIL);
+		String label = Resources.getInstance().getString(I18NConstants.ATTRIBUTE_TABLE_DETAIL);
 		ReactButtonControl button = new ReactButtonControl(ctx, label, context -> {
 			openDetailDialog(rowObject);
 		});
-		button.setImage(Icons.COMPOSITION_TABLE_DETAIL);
+		button.setImage(Icons.ATTRIBUTE_TABLE_DETAIL);
 		button.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
 		button.setAppearance(ButtonAppearance.GHOST);
 		button.setSize(ButtonSize.SMALL);
@@ -2242,8 +2540,9 @@ public class RowSetTableControl extends ReactPanelControl {
 		String editModeChannelName = _detailDialogConfig.getEditModeChannel();
 		if (editModeChannelName != null && !editModeChannelName.isEmpty()) {
 			DefaultViewChannel editModeChannel = new DefaultViewChannel(editModeChannelName);
-			// A table that is displayed view only while the form is edited opens its rows view only.
-			editModeChannel.set(Boolean.valueOf(isEditable()));
+			// A table that is displayed view only while the form is edited opens its rows view only, so
+			// does a table whose rows are objects it only refers to.
+			editModeChannel.set(Boolean.valueOf(isEditable() && ownsRows()));
 			dialogContext.registerChannel(editModeChannelName, editModeChannel);
 			dialogChannels.add(editModeChannel);
 		}
@@ -2911,14 +3210,41 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 	}
 
+	/**
+	 * Names the {@link #getRemoveSelectedRowsCommand() removal of the selected rows} after what the
+	 * save does with the removed rows: "Delete selected" where it deletes their objects, "Remove
+	 * selected" where it only unlinks them, see {@link RowSetBinding#getRemoveMode()}.
+	 */
+	private void updateRemoveCommand() {
+		Resources resources = Resources.getInstance();
+		if (binding().getRemoveMode() == RowSetBinding.RemoveMode.DELETE) {
+			_removeSelectedRowsCommand.setLabel(resources.getString(I18NConstants.TABLE_REMOVE_SELECTED_ROWS))
+				.setTooltip(null)
+				.setImage(Icons.ATTRIBUTE_TABLE_DELETE);
+		} else {
+			_removeSelectedRowsCommand.setLabel(resources.getString(I18NConstants.TABLE_UNLINK_SELECTED_ROWS))
+				.setTooltip(resources.getString(I18NConstants.TABLE_UNLINK_SELECTED_ROWS.tooltip()))
+				.setImage(Icons.ATTRIBUTE_TABLE_UNLINK);
+		}
+	}
+
+	/**
+	 * The button removing the given row: "Delete" where the save deletes the object of a removed
+	 * row, "Remove" where it only unlinks it, see {@link RowSetBinding#getRemoveMode()}.
+	 */
 	private ReactButtonControl createDeleteButton(ReactContext ctx, Object rowObject) {
-		String label = Resources.getInstance().getString(I18NConstants.COMPOSITION_TABLE_DELETE);
+		boolean deletes = binding().getRemoveMode() == RowSetBinding.RemoveMode.DELETE;
+		Resources resources = Resources.getInstance();
+		String label = resources.getString(deletes ? I18NConstants.ATTRIBUTE_TABLE_DELETE : I18NConstants.ATTRIBUTE_TABLE_UNLINK);
 		ReactButtonControl button = new ReactButtonControl(ctx, label, context -> {
 			if (rowObject instanceof TLObject row) {
 				removeRow(row);
 			}
 		});
-		button.setImage(Icons.COMPOSITION_TABLE_DELETE);
+		if (!deletes) {
+			button.setTooltip(resources.getString(I18NConstants.ATTRIBUTE_TABLE_UNLINK.tooltip()));
+		}
+		button.setImage(deletes ? Icons.ATTRIBUTE_TABLE_DELETE : Icons.ATTRIBUTE_TABLE_UNLINK);
 		button.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
 		button.setAppearance(ButtonAppearance.GHOST);
 		button.setSize(ButtonSize.SMALL);
@@ -2932,6 +3258,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		disposeHeaders();
 		disposeFilterBinding();
 		disposeDisplayedRowsBinding();
+		disposeRowChoice();
 		// The table is part of the state and is disposed with it; only the reference is dropped
 		// here, so a trailing event cannot reach a torn-down control.
 		_tableControl = null;
@@ -2997,7 +3324,9 @@ public class RowSetTableControl extends ReactPanelControl {
 
 		@Override
 		public boolean required() {
-			return _editable && _setup != null && _setup.editing() != null && _setup.editing().required();
+			// No row of a table choosing its rows is edited, so none asks for a value.
+			return _editable && ownsRows() && _setup != null && _setup.editing() != null
+				&& _setup.editing().required();
 		}
 
 		@Override

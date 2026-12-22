@@ -33,4 +33,16 @@ public interface ViewStateStore {
 	 */
 	void save(TableId id, TableViewState state, FilterCodec filters);
 
+	/**
+	 * Whether the stored states survive the session.
+	 *
+	 * <p>
+	 * A table with a store that is not persistent restores its state from it, but does not count as
+	 * {@link TableView#isPersonalized() personalized}.
+	 * </p>
+	 */
+	default boolean isPersistent() {
+		return true;
+	}
+
 }

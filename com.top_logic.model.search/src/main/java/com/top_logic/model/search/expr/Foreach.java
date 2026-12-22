@@ -100,11 +100,12 @@ public class Foreach extends SearchExpression {
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
 		Collection<?> base = asCollection(getBase().evalWith(definitions, args));
+		SearchExpression function = getFunction().evalFunction(definitions);
 		List<Object> result = new ArrayList<>(base.size());
 		for (Object element : base) {
 			Object elementResult;
 			try {
-				elementResult = getFunction().evalWith(definitions, Args.some(element));
+				elementResult = function.eval(definitions, element);
 			} catch (ReadDenied ex) {
 				if (_skipReadDenied) {
 					// The element depends on a value the user must not read.

@@ -344,19 +344,21 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   }, [chat.busy, command])
 
   // Follow the turn-setting channels. A *write* is what the composer follows, not the value standing
-  // on the channel: the composer changes these itself - restoring a session brings back its effort,
-  // an agent brings its own model - and the channel only learns of that one round trip later. Acting
-  // on the value would undo every such change with the one the channel still holds. The transition
-  // guard is the same one the selection channel above uses, and for the same reason.
+  // on the channel: the composer changes these itself - opening a chat brings back what it last ran
+  // with, an agent brings its own model - and the channel only learns of that one round trip later.
+  // Acting on the value would undo every such change with the one the channel still holds.
   const channelAgent = channelName(state.agentSelected)
   const channelModel = channelName(state.modelSelected)
   const channelEffort = channelName(state.effortSelected)
   const channelServers = useMemo(() => channelNames(state.mcpSelected), [state.mcpSelected])
-  // Undefined, so a channel that already holds a value when the element mounts counts as written.
-  const wroteAgent = useRef<string | undefined>(undefined)
-  const wroteModel = useRef<string | undefined>(undefined)
-  const wroteEffort = useRef<string | undefined>(undefined)
-  const wroteServers = useRef<string[] | undefined>(undefined)
+  // A channel that already holds a value when the element mounts counts as written, unless the
+  // element mounts on a chat that brought the settings it last ran with: those win over a value that
+  // merely stands there. A reference takes its initial value on the first render only.
+  const standing = chat.settingsOfChat
+  const wroteAgent = useRef<string | undefined>(standing ? channelAgent : undefined)
+  const wroteModel = useRef<string | undefined>(standing ? channelModel : undefined)
+  const wroteEffort = useRef<string | undefined>(standing ? channelEffort : undefined)
+  const wroteServers = useRef<string[] | undefined>(standing ? channelServers : undefined)
   // The agent goes first, because picking one resets the model and the servers to that agent's own:
   // a host that writes the agent and the model means the model it named, not the one it displaced.
   useEffect(() => {

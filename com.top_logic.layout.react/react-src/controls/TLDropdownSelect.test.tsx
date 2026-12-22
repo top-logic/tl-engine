@@ -1043,6 +1043,29 @@ describe('the highlight of the open list', () => {
     expect(highlighted()).toBe('Option B');
   });
 
+  it.each([
+    ['ArrowDown', 'Option A'],
+    ['ArrowUp', 'Option Z'],
+  ])('starts on the first or the last option when %s opens the list', (arrow, expected) => {
+    mountSelect(MANY);
+    act(() => field().dispatchEvent(new KeyboardEvent('keydown', { key: arrow, bubbles: true, cancelable: true })));
+    expect(highlighted()).toBe(expected);
+    key('ArrowDown');
+    expect(highlighted()).toBe(arrow === 'ArrowDown' ? 'Option B' : 'Option Z');
+  });
+
+  it('starts on the chosen option of a single select when an arrow key opens the list', () => {
+    mountSelect({ options: LETTERS, value: [{ value: 'C', label: 'Option C' }] });
+    act(() => field().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })));
+    expect(highlighted()).toBe('Option C');
+  });
+
+  it('starts on no option when a click opens the list of a multi select', () => {
+    mountSelect(MANY);
+    open();
+    expect(highlighted()).toBeNull();
+  });
+
   it('follows the pointer when it is moved, not when the list is moved under it', () => {
     mountSelect(MANY);
     open();
@@ -1392,5 +1415,116 @@ describe('a select in the shape of a button', () => {
     expect(trigger().disabled).toBe(true);
     act(() => trigger().click());
     expect(search()).toBeNull();
+  });
+});
+
+describe('a multi select in the shape of a button showing its label', () => {
+  const TRIGGER = { display: 'button', label: 'Add', buttonLabelShown: true, multiSelect: true };
+
+  function button(): HTMLElement {
+    return document.getElementById(SELECT_ID)!;
+  }
+
+  it('shows the label instead of its value and announces the list it opens', () => {
+    mountSelect({ ...TRIGGER, value: [ALPHA] });
+    expect(button().tagName).toBe('BUTTON');
+    expect(button().textContent).toContain('Add');
+    expect(button().textContent).not.toContain('Alpha');
+    expect(button().getAttribute('aria-haspopup')).toBe('listbox');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens the list of the options not chosen, named by its label', () => {
+    mountSelect({ ...TRIGGER, value: [ALPHA] });
+    act(() => button().click());
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    const list = document.getElementById(button().getAttribute('aria-controls')!)!;
+    expect(list.getAttribute('role')).toBe('listbox');
+    expect(list.getAttribute('aria-label')).toBe('Add');
+    expect(rows()).toEqual(['Alpine', 'Beta']);
+  });
+
+  function option(label: string): HTMLElement {
+    return [...document.querySelectorAll<HTMLElement>('.tl-select__list [role="option"]')]
+      .find(row => row.textContent === label)!;
+  }
+
+  it('takes the option chosen with Enter, closes the list and returns the focus to the button', async () => {
+    mountSelect(TRIGGER);
+    act(() => button().click());
+    type('Bet');
+    key('Enter');
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b'] } }]);
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('returns the focus to the button when Escape closes the list', () => {
+    mountSelect(TRIGGER);
+    act(() => button().click());
+    key('Escape');
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it.each(['ArrowDown', 'ArrowUp'])('opens the list with the key %o on the button', (name) => {
+    mountSelect(TRIGGER);
+    act(() => button().focus());
+    act(() => {
+      button().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+    });
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('.tl-select__list')).not.toBeNull();
+  });
+
+  it('shows its icon beside the label', () => {
+    mountSelect({ ...TRIGGER, buttonImage: 'css:fa-solid fa-file-circle-plus' });
+    expect(button().querySelector('.fa-file-circle-plus')).not.toBeNull();
+    expect(button().textContent).toContain('Add');
+  });
+
+  it('takes the option of a plain click and closes the list, as a command adding one object', async () => {
+    mountSelect({ ...TRIGGER, value: [ALPHA] });
+    act(() => button().click());
+    act(() => option('Beta').click());
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['a', 'b'] } }]);
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('takes the marked options together with the one of a plain click and closes the list', async () => {
+    mountSelect(TRIGGER);
+    act(() => button().click());
+    act(() => option('Alpha').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })));
+    await settle();
+    expect(sent).toEqual([]);
+    expect(document.querySelector('.tl-select__list')).not.toBeNull();
+
+    act(() => option('Beta').click());
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['a', 'b'] } }]);
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+  });
+
+  it('takes the marked options with Enter and closes the list', async () => {
+    mountSelect(TRIGGER);
+    act(() => button().click());
+    act(() => option('Alpha').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })));
+    act(() => option('Beta').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+    key('Enter');
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['a', 'p', 'b'] } }]);
+    expect(document.querySelector('.tl-select__list')).toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('removes nothing with Backspace in the empty search', async () => {
+    mountSelect({ ...TRIGGER, value: [ALPHA] });
+    act(() => button().click());
+    key('Backspace');
+    await settle();
+    expect(sent).toEqual([]);
   });
 });

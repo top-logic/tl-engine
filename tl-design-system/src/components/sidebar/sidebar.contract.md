@@ -48,6 +48,7 @@ Das Control ist `TLSidebar` (`ReactSidebarControl`).
 | Kopf einer zugeklappten Gruppe, die die Seite enthält (`contains-current`) | nur die Fläche `--tl-surface-selected` (gezeigt `--tl-surface-selected-hover`), keine Kante |
 | Bewegung | Breite `--tl-duration-base` `--tl-easing-standard`; Chevron `--tl-duration-fast` |
 | Fuß | `--tl-size-bar` |
+| Eintrag, Höhe auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) | mindestens `--tl-size-touch-target` |
 | Kopf, Fuß: Abstand | `--tl-space-xs` oben und unten, `--tl-space-sm` seitlich |
 | Eintrag, Abschnittskopf: Einzug des Texts | `--tl-space-sm` seitlich, in jeder Dichte (die Einträge sind Zeilen; `--tl-space-control-x` schrumpft kompakt auf 4 px) |
 | Gruppe | Lücke im Kopf `--tl-space-xs`, Einzug der Kinder `--tl-space-md` |

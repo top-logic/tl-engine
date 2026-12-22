@@ -81,15 +81,12 @@
 						>
 							<columns>
 								<column attribute="name"/>
-								<computed-column name="kind"
-									type="tl.core:String"
-								>
+								<column attribute="tType">
 									<label>
 										<en>Kind</en>
 										<de>Art</de>
 									</label>
-									<value>$row.type().label()</value>
-								</computed-column>
+								</column>
 							</columns>
 							<inputs>
 								<input channel="baseline"/>

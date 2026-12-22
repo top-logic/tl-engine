@@ -248,6 +248,19 @@ public class TestChatInFlightWindow extends BasicTestCase {
 			body.contains("Bitte aendere die Beschreibung"));
 	}
 
+	/**
+	 * The run in flight says what its sender chose before anything of it is recorded, also an agent
+	 * and a model this application does not have.
+	 */
+	public void testTheSettingsOfTheRunningTurnAreRestored() throws Exception {
+		_run.setRunOptions(new ChatProcessor.ChatRunOptions("ChosenAgent", "chosen-model", false, List.of()));
+
+		ChatSessionDetailResponse detail = ChatTranscripts.sessionDetail(_runtime, nina, chatId());
+
+		assertEquals("ChosenAgent", detail.getLastAgent());
+		assertEquals("chosen-model", detail.getLastModel());
+	}
+
 	/** Another account's window reaches none of this. */
 	public void testAnotherAccountSeesNothingOfTheRun() throws Exception {
 		assertNull("A chat that is not yours is not yours to read.",

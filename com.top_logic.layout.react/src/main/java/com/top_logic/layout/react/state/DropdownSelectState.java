@@ -42,8 +42,9 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 		RADIO("radio"),
 
 		/**
-		 * A button showing only an icon, opening a list that filters as the user types. Picking an
-		 * option is the action the button stands for; the button never shows the value.
+		 * A button opening a list that filters as the user types, showing an icon, and the label of
+		 * the field where the state asks for it. Picking an option is the action the button stands
+		 * for: it closes the list, and the button never shows the value.
 		 */
 		BUTTON("button"),
 
@@ -309,6 +310,9 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	/** @see #getButtonImage() */
 	String BUTTON_IMAGE__PROP = "buttonImage";
 
+	/** @see #isButtonLabelShown() */
+	String BUTTON_LABEL_SHOWN__PROP = "buttonLabelShown";
+
 	/** @see #getOptions() */
 	String OPTIONS__PROP = "options";
 
@@ -371,6 +375,17 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	 * @see #getButtonImage()
 	 */
 	com.top_logic.layout.react.state.DropdownSelectState setButtonImage(String value);
+
+	/**
+	 * Whether the button the shape {@link Display#BUTTON} shows carries the label of the field beside
+	 * its icon, like a command button of a toolbar. Absent means the button shows its icon only.
+	 */
+	boolean isButtonLabelShown();
+
+	/**
+	 * @see #isButtonLabelShown()
+	 */
+	com.top_logic.layout.react.state.DropdownSelectState setButtonLabelShown(boolean value);
 
 	/**
 	 * The objects that can be chosen, valid while {@link #isOptionsLoaded()} is set. A list that opens

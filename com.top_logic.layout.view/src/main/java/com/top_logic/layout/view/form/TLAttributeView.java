@@ -24,7 +24,7 @@ import com.top_logic.model.annotate.TLAttributeAnnotation;
  * </p>
  *
  * <p>
- * The view is an ordinary view, e.g. with a <code>&lt;composition-table&gt;</code> showing chosen
+ * The view is an ordinary view, e.g. with an <code>&lt;attribute-table&gt;</code> showing chosen
  * columns of the parts of a composition, or with fields and application elements. Its content
  * edits the object that owns the attribute: in a form, the object of the form, in the edit session
  * of that form - the view has no form and no save of its own. Inside the view, a
@@ -37,7 +37,7 @@ import com.top_logic.model.annotate.TLAttributeAnnotation;
  * The label of the attribute is shown by the place of use, not by the view. Inside the view, an
  * element showing the annotated attribute itself does not repeat it: the
  * <code>&lt;field&gt;</code> of the attribute shows its input without label, unless it configures
- * a label or a label position of its own, and a <code>&lt;composition-table&gt;</code> of the
+ * a label or a label position of its own, and an <code>&lt;attribute-table&gt;</code> of the
  * attribute shows no title.
  * </p>
  *

@@ -447,7 +447,12 @@
 				<reference name="watchers"
 					multiple="true"
 					type="tl.accounts:Person"
-				/>
+				>
+					<annotations>
+						<reference-display value="table"/>
+						<main-properties properties="firstName,lastName,name"/>
+					</annotations>
+				</reference>
 				<reference name="tasks"
 					composite="true"
 					kind="forwards"

@@ -203,6 +203,10 @@
 							ordered="true"
 							type="Deliverable"
 						/>
+						<reference name="reviewedDeliverables"
+							multiple="true"
+							type="Deliverable"
+						/>
 						<reference name="archive"
 							composite="true"
 							multiple="true"

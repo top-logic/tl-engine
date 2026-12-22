@@ -1,5 +1,5 @@
 ---
-description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, grouped options of a select (group-by), the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, marking several options of a multi-valued dropdown and taking them together (Ctrl/Shift click, Shift arrow, Enter), suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), an input a field rejects and goes on showing (FieldModel.rejectInput, getRejectedInput, ReactFormFieldControl.showRejectedInput), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields showing HTML a value computes for the object of the form (macro and report attributes, an input control following the object with OwnerDependentDisplay), fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, the view file an attribute names for displaying and editing its value with the model annotation <attribute-view view="..."/> (TLAttributeView, in a form framed by a group or bare with frame="false" on the <field>, in a table cell opened in a dialog, also named by a table column among its own <annotations>), an own presentation of the parts of a composition built on RowSetEditor (its Presentation, adding and removing parts, the validated field model of an attribute of a part with RowSetEditor/RowSetEditSession.attributeModel, the errors of the composition), the object of the form in a channel of such a view with self-channel="..." on <attribute-view> or <form-view>, the table of the parts as the field of a composition without attribute view (the default columns of a <composition-table>, also single-valued with at most one row, also inside <object-fields>), resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>, also writing a composition whose removed parts are deleted on save), the fields of the object a reference of the form's object points to, edited and saved with it, also its compositions (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), the message the history shows for a saved form (<commitMessage> of a <form>), and for the controls of a <config-form>.
+description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, grouped options of a select (group-by), the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, marking several options of a multi-valued dropdown and taking them together (Ctrl/Shift click, Shift arrow, Enter), suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), an input a field rejects and goes on showing (FieldModel.rejectInput, getRejectedInput, ReactFormFieldControl.showRejectedInput), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields showing HTML a value computes for the object of the form (macro and report attributes, an input control following the object with OwnerDependentDisplay), fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, the view file an attribute names for displaying and editing its value with the model annotation <attribute-view view="..."/> (TLAttributeView, in a form framed by a group or bare with frame="false" on the <field>, in a table cell opened in a dialog, also named by a table column among its own <annotations>), an own presentation of the parts of a composition built on RowSetEditor (its Presentation, adding and removing parts, the validated field model of an attribute of a part with RowSetEditor/RowSetEditSession.attributeModel, the errors of the composition), the object of the form in a channel of such a view with self-channel="..." on <attribute-view> or <form-view>, the table of the parts as the field of a composition without attribute view (the default columns of an <attribute-table>, also single-valued with at most one row, also inside <object-fields>), resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of an <attribute-table>, also writing a composition whose removed parts are deleted on save), the fields of the object a reference of the form's object points to, edited and saved with it, also its compositions (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), the message the history shows for a saved form (<commitMessage> of a <form>), and for the controls of a <config-form>.
 order: 40
 ---
 
@@ -51,9 +51,25 @@ the media query then matches.
 Where `display` and `orientation` say nothing, the field decides: `FieldSpec.getSelectDisplay()` and
 `FieldSpec.getSelectOrientation()`, which `FieldControlService` takes from the model annotations
 `<classification-display value="radio|radio-inline|checklist"/>` (an enumeration) and
-`<reference-display value="radio|radio-inline"/>` (a reference) - at the attribute, else at its
+`<reference-display value="radio|radio-inline|table"/>` (a reference) - at the attribute, else at its
 type. `radio` and `checklist` give vertical radio buttons, `radio-inline` horizontal ones, every other
 presentation the dropdown.
+
+**A reference as table.** `<reference-display value="table"/>` - at the attribute or at the type of
+its values - or `display="table"` at a `SelectControlProvider` chosen as `<input-control>` of a
+`<field>` makes the field of the reference the table of its values (`SelectDisplay.TABLE`), framed
+and labelled like the field of a composition: the same table an `<attribute-table>` without
+`<columns>` shows. Its columns are the properties the reference names in its `<main-properties>`
+annotation, else the main columns of the type of its values. In view mode it shows the values without
+commands; while the form is edited, "Add" chooses further values among the options of the reference
+- a plain click adds one and closes the list, marking adds several, see "Taking several options at
+once" below - and removing a row unlinks the object, both saved and cancelled with the form. The table is as
+high as its rows; the rows of an `ordered` reference are moved by dragging them or with Alt + Up /
+Down, the rows of any other one start sorted by its `<sort-columns>`, see
+[the table of an attribute](doc:view-layer/tables#the-table-of-an-attribute-attribute-table). A
+`display` of its own at the `SelectControlProvider` (`chips`, `radio`, ...) wins over the annotation. Where no table fits -
+in the cell of a table, in a `<value-input>` - such a reference is chosen in the dropdown
+(`SelectDisplay#controlShape()`).
 
 Where `order` says nothing, the source of the options decides through `FieldSpec.getOptionOrder()`
 (`null` for the order as given): the classifiers of an enumeration and the constants of an enum
@@ -236,7 +252,7 @@ stays in the list with a check mark, and a line at the end of the list counts th
 | Gesture | Effect |
 |---|---|
 | click | takes the clicked option alone, as without marks; the marks stay |
-| Ctrl / Cmd + click, Ctrl + Space | toggles the mark of the option (Space alone in a dropdown without filter input) |
+| Ctrl + click (⌘ + click on an Apple platform), Ctrl + Space | toggles the mark of the option (Space alone in a dropdown without filter input) |
 | Shift + click | marks the range of the listed options from the anchor to the clicked one; the anchor is the option whose mark was toggled last (also when that removed the mark) or the start of the last range, without one the clicked option |
 | arrow key, PageUp, PageDown, Home, End | moves the highlight by one option, by a page, to the first or the last option; the marks stay |
 | Shift + one of these keys | moves the highlight and marks the range from where it stood when Shift was pressed; going back unmarks what the range marked |
@@ -253,7 +269,14 @@ The marks survive a change of the filter text, so options of several searches ar
 count includes the marked options the filter hides. Marking needs no configuration: every
 multi-valued dropdown offers it, also when it is drawn with Material UI (`MuiDropdownSelectAdapter`);
 a single-valued one takes the option of any click. The client side is the hook `useListMarking` of
-`tl-react-bridge`. The demo is the field "Many options" in the section "Display variants of an
+`tl-react-bridge`.
+
+A dropdown drawn as a button - the "Add" button of a table of references, whose chosen objects are
+the rows of the table (`SelectDisplay.BUTTON`, its label shown with `setButtonLabelShown(true)`) - is a command adding objects: a
+plain click on an option, and Enter, take the option together with the marked ones and close the
+list, the focus back on the button, so that the rows and their remove buttons are in reach again.
+Marking with Ctrl (⌘ on an Apple platform), Shift and the keys works as in the table above, so several objects are
+still added in one go. The demo is the field "Many options" in the section "Display variants of an
 input" of the view Demos › Styling of `tl-demo-react` (`demo/styling-demo.view.xml`).
 
 **A number** — `NumberInputControlProvider`, option `display` (`NumberDisplay`): `input` (the
@@ -847,7 +870,7 @@ A `<form>` in edit mode checks the constraints of the model on the server: it cr
 
 A check reads the values entered in the form, not the stored ones: it receives the form's overlay of the object, and an expression navigating to another object that the form also edits reads that object's entered values as well (`OverlayLookup`). Which attributes a check reads is recorded each time it runs, so a check depending on another field - a total compared with a limit, a code unique within a category - runs again when that field changes, including dependencies that only arise from the values currently entered.
 
-**Errors and warnings.** A check is of type `error` (the default) or `warning`. All checks of an attribute run and their results are collected, except that a failed mandatory check skips the others (a length or a range of an empty value says nothing useful). The field displays its first error and all of its warnings. Model checks report at a field only once it is revealed - after its value was changed within the edit (by the user, or by a value listener reacting to an input), or after an attempt to save; the checks of a composition edited in rows (a `<composition-table>`, an own presentation on `RowSetEditor`) report once a row was added or removed (`RowSetEditSession#addRow`, `#removeRows`) - so a create form does not open covered with "mandatory" errors, and a field that takes over a value stored by someone else does not report it; an input the field cannot parse (a number field holding text) is reported at once.
+**Errors and warnings.** A check is of type `error` (the default) or `warning`. All checks of an attribute run and their results are collected, except that a failed mandatory check skips the others (a length or a range of an empty value says nothing useful). The field displays its first error and all of its warnings. Model checks report at a field only once it is revealed - after its value was changed within the edit (by the user, or by a value listener reacting to an input), or after an attempt to save; the checks of a composition edited in rows (an `<attribute-table>`, an own presentation on `RowSetEditor`) report once a row was added or removed (`RowSetEditSession#addRow`, `#removeRows`) - so a create form does not open covered with "mandatory" errors, and a field that takes over a value stored by someone else does not report it; an input the field cannot parse (a number field holding text) is reported at once.
 
 **Only errors block saving.** `<store-form-state/>` (and the form's own save) runs every check once more - a check consulting stored data, such as `<unique/>`, may have a different outcome since the value was entered - reveals all fields and stores nothing while an error remains; warnings never prevent saving. Save and every other command storing the form state stay enabled in edit mode while the form displays errors: a click on them is what names the errors. After the refusal, the focus is in the first field of the form that shows an error and is visible, scrolled into view - also when the button sits in a toolbar or a dialog footer outside the form, since the refusal names the form (`ValidationErrors.refusal(title, errors, scope)`); a form behind a modal dialog gets the focus once the dialog has closed. A field on a tab that is not shown, or in a table row that is not being edited, is named in the list only. A command that must not be offered while the form displays an error states the executability rule `<form-valid/>` (`FormValid`), which disables it.
 
@@ -1094,7 +1117,7 @@ The referenced object is part of the form's edit session (`ObjectFieldsControl`,
 
 The element follows the display mode of the reference on the form's object: a reference that is hidden (by its visibility, on creation, by a `dynamic-visibility`, or because the user may not read it) displays nothing, one that is read-only by its visibility - or an element with `readonly="true"` - displays the referenced object without editing it. That the reference itself cannot be changed - a backward reference, or one the user may not write - does not make the referenced object read-only: the element edits the referenced object, it does not replace it; the rights on its attributes apply to its fields as usual.
 
-Without a referenced object, the element displays nothing. It follows the reference: when the form displays another object, or when a command outside the edit mode creates or deletes the referenced object (it observes the objects of the reference's target type), the fields are bound to the new object. A `<composition-table>` inside `<object-fields>` - and the `<field>` of a composition, which is the table of its parts - lists the parts of the referenced object; the parts added, changed and removed there are saved with the form.
+Without a referenced object, the element displays nothing. It follows the reference: when the form displays another object, or when a command outside the edit mode creates or deletes the referenced object (it observes the objects of the reference's target type), the fields are bound to the new object. An `<attribute-table>` inside `<object-fields>` - and the `<field>` of a composition, which is the table of its parts - lists the parts of the referenced object; the parts added, changed and removed there are saved with the form.
 
 ## Derived fields
 
@@ -1302,19 +1325,19 @@ value or many. The path is relative to `/WEB-INF/views/`, as for `<view-ref>`.
 
 ```xml
 <view>
-	<composition-table attribute="stops">
+	<attribute-table attribute="stops">
 		<columns>
 			<column attribute="place"/>
 			<column attribute="arrival"/>
 			<column attribute="nights"/>
 		</columns>
-	</composition-table>
+	</attribute-table>
 </view>
 ```
 
 Unlike the `<form-view>` of a type, which is the form of one object of that type, the attribute view
 belongs to the attribute: it shows the value of the attribute on the object holding it. It is an
-ordinary view whose content - `<field>`, `<composition-table>`, `<object-fields>`, elements of the
+ordinary view whose content - `<field>`, `<attribute-table>`, `<object-fields>`, elements of the
 application - edits that object, and it is used wherever the attribute is shown as a field:
 
 - **In a form**, a `<field attribute="..."/>` of the attribute - written out, or generated by
@@ -1328,16 +1351,22 @@ application - edits that object, and it is used wherever the attribute is shown 
 
 **A composition without attribute view is the table of its parts.** Its `<field>` - written out, or
 generated by `<type-fields/>` and `viewFields(type)` - shows the table a
-`<composition-table attribute="..."/>` without `<columns>` shows: the main columns of the type of
-the parts, with the commands adding and removing parts (`CompositionTableElement#forAttribute`).
-The table stands in place of the field as a view does: in a group titled with the label of the
-composition (`frame="false"` drops the group), the table without a title of its own (its toolbar
-stays). It follows the display mode of the composition like every field: editable while the form
+`<attribute-table attribute="..."/>` without `<columns>` shows: the default columns of the
+composition, with the commands adding and removing parts (`AttributeTableElement#forAttribute`), and
+the remaining attributes in its column selection, see
+[default and offered columns](doc:view-layer/tables#column-declarations).
+The table stands in place of the field, titled with the label of the composition (or the `label`
+of the `<field>`) in its own title bar, which holds the commands of its toolbar and the explanation
+of the composition as an info icon - the look of an `<attribute-table>`. `frame="false"` drops the
+title; the toolbar stays. It follows the display mode of the composition like every field: editable while the form
 is edited, read-only by the visibility of the composition, the rights of the user, a
 `<field readonly="true">` or the view mode of the form, nothing for a hidden composition. The rows
-of an `ordered` composition stand in their stored order, those of any other one are sorted by their
-labels, in view and in edit mode alike; while the form is edited, every row keeps its place and an
-added row follows at the end. A sort of the table by its columns goes before this order. A
+of an `ordered` composition stand in their stored order and are moved by dragging them or with
+Alt + Up / Down while the form is edited; those of any other one are sorted by the `<sort-columns>`
+of the composition or of the type of its parts, else by their labels, in view and in edit mode
+alike; while the form is edited, every row keeps its place and an added row follows at the end. A
+sort of the table by its columns goes before this order, see
+[the table of an attribute](doc:view-layer/tables#the-table-of-an-attribute-attribute-table). A
 single-valued composition is the same table with at most one row: once it holds a part, it offers
 no further one. Inside `<object-fields>`, the table edits the parts of the referenced object. Where
 the `<field>` names an `input-control` or the composition has an `<input-control>` annotation, that
@@ -1376,7 +1405,7 @@ switches the group off with `frame="false"` and wraps the field, e.g. in a panel
 
 Because the place of use names the attribute, an element inside the view that shows the attribute
 itself does not name it again: a `<field>` of the attribute is shown without its label, a
-`<composition-table>` of the attribute without its title (its toolbar stays). A `label` configured
+`<attribute-table>` of the attribute without its title (its toolbar stays). A `label` configured
 on the inner element is shown. Inside the view, the `<field>` of the attribute is its input, not
 the view again.
 
@@ -1392,7 +1421,7 @@ trips whose stops (a composition) and travelers (a plain reference) name a view,
 `<type-fields/>` in framed groups and with `frame="false"` in a panel of the page. *In table cells*
 (`demo/model-views/table-cells.view.xml`) - the same attributes in the cells of a table edited row by
 row, the travelers column naming a view of its own. *In composition tables*
-(`demo/model-views/composition-table-cells.view.xml`) - the same attributes in the cells of a
+(`demo/model-views/attribute-table-cells.view.xml`) - the same attributes in the cells of a
 composition table of a form. *Without view: default field*
 (`demo/model-views/default-composition-field.view.xml`) - travel plans shown through
 `<type-fields/>`, whose trips, a composition without attribute view, are the table of their parts.
@@ -1435,7 +1464,7 @@ fields.
 ### The object in a channel of the view: `self-channel`
 
 A view named by `<attribute-view>` or `<form-view>` is embedded by the model, not by a `<view-ref>`
-with `<bind>`. Its `<field>`, `<composition-table attribute="...">` and `<object-fields>` need no
+with `<bind>`. Its `<field>`, `<attribute-table attribute="...">` and `<object-fields>` need no
 declaration: they bind to the surrounding form and edit its object. An element reading a channel -
 a `<derived-channel>`, a `<switch>`, a table with `rows`, anything with `inputs` - gets the object
 through `self-channel="..."` on the annotation: the object holding the attribute (for a
@@ -1463,7 +1492,7 @@ placeholder of a view that cannot be loaded.
 			inputs="trip"
 		/>
 	</channels>
-	<composition-table attribute="stops"/>
+	<attribute-table attribute="stops"/>
 	<text input="stopCount"/>
 </view>
 ```
@@ -1507,11 +1536,11 @@ The object a listener receives is the form's overlay of the edited object, so a 
 
 The listeners run when the user changes the value, and when another listener writes it. They do not run when the form starts editing, when the form saves (with `<store-form-state/>` as well), when a field the user left alone takes over a value another command stored meanwhile, or for the values a dialog stores into the buffer it edits on top of (the listeners already ran in the dialog). Within the chain of listeners one change starts, the listeners of an attribute of an object run once: a listener writing the attribute it listens to, directly or through a cycle of listeners, sets the value without running them again.
 
-In a `<composition-table>` (see [tables](doc:view-layer/tables)), an attribute of the row type runs its listeners with the row as object - the buffer the row is edited in, for an existing row as for a new one - so a cell edit writes the other cells of the same row, which show the written values. A new row runs no listener for the values it is created with.
+In an `<attribute-table>` (see [tables](doc:view-layer/tables)), an attribute of the row type runs its listeners with the row as object - the buffer the row is edited in, for an existing row as for a new one - so a cell edit writes the other cells of the same row, which show the written values. A new row runs no listener for the values it is created with.
 
 A listener may write a composition, e.g. take out the parts that no longer fit the new value. The parts it takes out are deleted when the edit is saved, as parts the user removes; cancelling the edit keeps them. This holds wherever the attribute is edited:
 
-- In a form presenting the composition - a `<composition-table>` or an own presentation built on `RowSetEditor` (see [an own presentation of a composition](#an-own-presentation-of-a-composition-rowseteditor)) - the presentation follows the written parts at once: a part taken out leaves its rows (and, for a constraint of the composition, its error goes with it), a stored part written back comes back as it was edited, a new object written into the composition becomes a new row created on save.
+- In a form presenting the composition - an `<attribute-table>` or an own presentation built on `RowSetEditor` (see [an own presentation of a composition](#an-own-presentation-of-a-composition-rowseteditor)) - the presentation follows the written parts at once: a part taken out leaves its rows (and, for a constraint of the composition, its error goes with it), a stored part written back comes back as it was edited, a new object written into the composition becomes a new row created on save.
 - In a form without a presentation of the composition, the save writes the parts the listener left and deletes the others.
 - In a table editing its rows one by one (`row-edit` on a `<table>`), the listener runs with the buffer of the row: "Save row" stores the written parts and deletes the ones taken out, discarding the row keeps them. A dialog of a cell of that row shows the composition as the listener wrote it.
 

@@ -789,7 +789,11 @@
 											<de>Verweise</de>
 										</label>
 										<field attribute="owner"/>
-										<field attribute="watchers"/>
+										<field attribute="watchers">
+											<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+												display="table"
+											/>
+										</field>
 										<field attribute="related"/>
 										<!-- The prerequisites are displayed by name, the work sequence in the order given by the user. -->
 										<field attribute="prerequisites"/>
@@ -807,6 +811,27 @@
 												orientation="horizontal"
 											/>
 										</field>
+										<!--
+											The prerequisites once more as table, as in the edit dialog (attributes-detail.view.xml):
+											in view mode without commands, in edit mode "Add" chooses further demo objects. The
+											rows are sorted by the sort columns of the reference.
+										-->
+										<attribute-table attribute="prerequisites">
+											<columns>
+												<column attribute="name"/>
+												<column attribute="priority"/>
+											</columns>
+										</attribute-table>
+										<!--
+											The work sequence once more as table: in edit mode its rows are dragged into another
+											order, which the field above follows.
+										-->
+										<attribute-table attribute="workSequence">
+											<columns>
+												<column attribute="name"/>
+												<column attribute="priority"/>
+											</columns>
+										</attribute-table>
 									</group>
 									<group
 										border="subtle"
@@ -816,12 +841,12 @@
 											<en>Checks</en>
 											<de>Prüfungen</de>
 										</label>
-										<composition-table attribute="checks">
+										<attribute-table attribute="checks">
 											<columns>
 												<column attribute="name"/>
 												<column attribute="done"/>
 											</columns>
-										</composition-table>
+										</attribute-table>
 										<field attribute="openChecks"/>
 									</group>
 									<group
@@ -834,7 +859,7 @@
 										</label>
 										<field attribute="partsHidden"/>
 										<!-- Marks the parts with an amount above 100. -->
-										<composition-table
+										<attribute-table
 											attribute="parts"
 											row-role="$row.get(`demo.react:DemoPart#amount`) > 100 ? 'warning' : null"
 										>
@@ -843,7 +868,7 @@
 												<column attribute="amount"/>
 												<column attribute="parts"/>
 											</columns>
-										</composition-table>
+										</attribute-table>
 									</group>
 								</form>
 							</panel>

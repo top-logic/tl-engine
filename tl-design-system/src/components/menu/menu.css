@@ -188,3 +188,11 @@
   display: contents;
 }
 .tl-menu-region[hidden] { display: none; }
+
+/* Reine Finger-Geräte (#30940): ein Eintrag ist mindestens size-touch-target hoch. Die Einträge liegen ohne Lücke
+   untereinander, eine unsichtbare Fläche reichte in den Nachbarn; darum wächst die Zeile selbst. */
+@media (hover: none) and (pointer: coarse) {
+  .tl-menu__item {
+    min-height: var(--tl-size-touch-target);
+  }
+}

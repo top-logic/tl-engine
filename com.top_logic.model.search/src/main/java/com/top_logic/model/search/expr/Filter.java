@@ -81,9 +81,10 @@ public class Filter extends SearchExpression {
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
 		Collection<?> base = asCollection(_base.evalWith(definitions, args));
+		SearchExpression function = _function.evalFunction(definitions);
 		List<Object> result = new ArrayList<>();
 		for (Object value : base) {
-			if (matches(_function, definitions, value)) {
+			if (matches(function, definitions, value)) {
 				result.add(value);
 			}
 		}
@@ -106,7 +107,8 @@ public class Filter extends SearchExpression {
 	 * </p>
 	 *
 	 * @param function
-	 *        The filter function, see {@link #getFunction()}.
+	 *        The filter function resolved with {@link SearchExpression#evalFunction(EvalContext)},
+	 *        see {@link #getFunction()}.
 	 * @param definitions
 	 *        The context to evaluate the function in.
 	 * @param value

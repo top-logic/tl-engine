@@ -101,7 +101,10 @@ import com.top_logic.model.TLObject;
  * memory of it alone (see {@link DeletedObjects#dropsDeletedOnly(Collection, Object)}), and answers
  * with its next selection once its own structure change removes the nodes - the survivors, or the
  * node the deleted one hung in. A deleted object the channel still holds - one nobody attached -
- * has no node, like any foreign value, and is replaced the same way.
+ * has no node, like any foreign value, and is replaced the same way. The same value written by
+ * another writer - a command deleting the selected object and clearing the channel - asks for it
+ * (see {@link ViewChannel#isRequested()}): the tree selects nothing, and the change removing the
+ * nodes selects nothing in their place.
  * </p>
  *
  * <p>
@@ -239,7 +242,7 @@ public class TreeSelectionBinding {
 	public void structureChanged() {
 		// A value that only announced the deletion of displayed objects is answered here, not
 		// applied: applying it would clear the selection this change chooses in their place.
-		boolean deletionAnnounced = _channelObjects.dropsDeletedOnly(_displayed.keySet(), _channel.get());
+		boolean deletionAnnounced = announcesDeletion(_channel.get());
 
 		Set<DefaultTreeUINode> survivors = new LinkedHashSet<>();
 		Set<DefaultTreeUINode> displacedOrHidden = new LinkedHashSet<>();
@@ -428,12 +431,20 @@ public class TreeSelectionBinding {
 	}
 
 	/**
+	 * Whether the given channel value announces the deletion of displayed objects, rather than
+	 * asking for a selection: the channel dropped them itself, see {@link ViewChannel#isRequested()}.
+	 */
+	private boolean announcesDeletion(Object value) {
+		return !_channel.isRequested() && _channelObjects.dropsDeletedOnly(_displayed.keySet(), value);
+	}
+
+	/**
 	 * Displays the channel's current value as the tree's selection, leaving the selection where it
 	 * is where the tree has no node for the value.
 	 */
 	private void applyChannelValue() {
 		Object value = _channel.get();
-		if (_channelObjects.dropsDeletedOnly(_displayed.keySet(), value)) {
+		if (announcesDeletion(value)) {
 			// The channel announces the deletion of displayed objects. The tree answers with its
 			// next selection when its structure change removes their nodes; until then, it keeps
 			// the selection and the memory of what it displayed, which that answer is computed from.

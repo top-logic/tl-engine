@@ -87,13 +87,7 @@
 				>
 					<columns>
 						<column attribute="name"/>
-						<computed-column name="type">
-							<label>
-								<en>Type</en>
-								<de>Typ</de>
-							</label>
-							<value>$row.type()</value>
-						</computed-column>
+						<column attribute="tType"/>
 					</columns>
 					<rows>all(`demo.react:CatalogItem`)</rows>
 				</table>

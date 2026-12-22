@@ -213,6 +213,26 @@ public class TestCommandErrors extends TestCase {
 	}
 
 	/**
+	 * Tests that a reason the title names itself is not listed below it, while a further cause is.
+	 */
+	public void testReasonInTitleIsNotRepeated() throws IOException {
+		TopLogicException further = new TopLogicException(ResKey.text("Second problem."));
+		TopLogicException reason = new TopLogicException(ResKey.text("First problem."), further);
+		TopLogicException error = new TopLogicException(
+			com.top_logic.basic.I18NConstants.JOIN__A_B.fill(ResKey.text("Import failed."), reason.getErrorKey()),
+			reason);
+
+		RecordingSink sink = new RecordingSink();
+		CommandErrors.show(sink, error);
+
+		String html = render(sink.single().content());
+		assertContainsOnce(html, "Import failed. First problem.");
+		assertContainsOnce(html, "First problem.");
+		assertContainsOnce(html, "Second problem.");
+		assertContainsOnce(html, "<li");
+	}
+
+	/**
 	 * Tests that an exception without a message for the user is shown as error under the generic
 	 * title, with its technical message as detail.
 	 */

@@ -43,3 +43,11 @@
   border-top: var(--tl-border-width-sm) solid var(--tl-border-separator);
 }
 .tl-filter-list__footer[hidden] { display: none; }
+
+/* Reine Finger-Geräte: die Aktionen des Fußes sind selbst size-touch-target hoch wie die Zeilen darüber (menu.css). Der
+   Fuß folgt ihnen dicht; eine unsichtbare Fläche um einen niedrigeren Knopf reichte in die letzte Zeile (#30940). */
+@media (hover: none) and (pointer: coarse) {
+  .tl-filter-list__footer > .tl-button {
+    min-height: var(--tl-size-touch-target);
+  }
+}

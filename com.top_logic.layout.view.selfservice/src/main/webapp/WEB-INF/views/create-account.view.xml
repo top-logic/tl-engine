@@ -25,6 +25,7 @@
 		<form
 			initial-edit-mode="true"
 			input="model"
+			label-position="top"
 			mode-switch="false"
 			with-inset="true"
 		>

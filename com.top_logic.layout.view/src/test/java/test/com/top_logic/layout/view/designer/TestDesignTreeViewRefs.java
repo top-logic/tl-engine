@@ -38,7 +38,7 @@ import com.top_logic.layout.view.designer.FileDesignSource;
 import com.top_logic.layout.view.designer.ViewLinkDesignTreeNode;
 import com.top_logic.layout.view.designer.VirtualDesignTreeNode;
 import com.top_logic.layout.view.element.ButtonElement;
-import com.top_logic.layout.view.element.CompositionTableElement;
+import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.ColumnsConfig;
@@ -188,9 +188,9 @@ public class TestDesignTreeViewRefs extends TestCase {
 	 */
 	public void testAttributeViewOfColumnIsLink() throws Exception {
 		view("f-root.view.xml",
-			"<composition-table attribute='parts'><columns>"
+			"<attribute-table attribute='parts'><columns>"
 				+ "<column attribute='name'><annotations><attribute-view view='f-cell.view.xml'/></annotations></column>"
-				+ "</columns></composition-table>");
+				+ "</columns></attribute-table>");
 		view("f-cell.view.xml", "<panel title='Cell'/>");
 
 		DesignTreeNode root = build("f-root.view.xml");
@@ -224,7 +224,7 @@ public class TestDesignTreeViewRefs extends TestCase {
 		assertTrue(holder.getChildContainer().getOwner() instanceof ColumnsConfig);
 		DesignTreeNode table = holder instanceof VirtualDesignTreeNode ? holder.getParent() : holder;
 		assertTrue("The columns belong to the table: " + table,
-			configOf(table) instanceof CompositionTableElement.Config);
+			configOf(table) instanceof AttributeTableElement.Config);
 		assertTrue("A column can be added.", AddChildCommand.canExecute(holder));
 	}
 
@@ -234,15 +234,15 @@ public class TestDesignTreeViewRefs extends TestCase {
 	 * choice of that configuration is offered.
 	 */
 	public void testColumnCanBeAddedToTableWithoutColumns() throws Exception {
-		view("k-root.view.xml", "<composition-table attribute='parts'/>");
+		view("k-root.view.xml", "<attribute-table attribute='parts'/>");
 
 		DesignTreeNode root = build("k-root.view.xml");
 
-		DesignTreeNode table = single(root, node -> configOf(node) instanceof CompositionTableElement.Config);
-		CompositionTableElement.Config tableConfig = (CompositionTableElement.Config) configOf(table);
+		DesignTreeNode table = single(root, node -> configOf(node) instanceof AttributeTableElement.Config);
+		AttributeTableElement.Config tableConfig = (AttributeTableElement.Config) configOf(table);
 		assertNull("No columns are declared.", tableConfig.getColumns());
 		DesignTreeNode holder = table.getChildContainer() != null ? table
-			: group(table, CompositionTableElement.Config.COLUMNS);
+			: group(table, AttributeTableElement.Config.COLUMNS);
 		assertEquals("The columns are edited in the list of the columns.", ColumnsConfig.COLUMNS,
 			holder.getChildContainer().getProperty().getPropertyName());
 		assertFalse("The configuration holding the columns is not offered as an element.",

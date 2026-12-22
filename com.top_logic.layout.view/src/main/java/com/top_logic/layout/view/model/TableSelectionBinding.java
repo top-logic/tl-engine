@@ -42,7 +42,22 @@ public class TableSelectionBinding extends SelectionChannelBinding {
 	 *        The channel holding the selection.
 	 */
 	public TableSelectionBinding(TableViewControl<?> table, ViewChannel channel) {
-		super(channel);
+		this(table, channel, ChannelObjects.IDENTITY);
+	}
+
+	/**
+	 * Creates a {@link TableSelectionBinding} representing the row keys on the channel by other
+	 * objects, and applies the channel's current value to the table.
+	 *
+	 * @param table
+	 *        The table whose selection is bound.
+	 * @param channel
+	 *        The channel holding the selection.
+	 * @param channelObjects
+	 *        How the row keys are represented on the channel.
+	 */
+	public TableSelectionBinding(TableViewControl<?> table, ViewChannel channel, ChannelObjects channelObjects) {
+		super(channel, channelObjects);
 		_table = table;
 
 		table.addSelectionListener(_selectionListener);

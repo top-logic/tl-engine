@@ -542,7 +542,7 @@ public class TestComputedFieldFollowsCommits extends AbstractModelAccessTest {
 	public void testAttributeViewVisibility() {
 		update(_order, MAIN_PART, _first);
 		checkVisibility(new AttributeViewControl(new DefaultViewContext(_context), _form, EXTRAS,
-			context -> field(NAME).getChromeControl(), false, null, false, null, false, true));
+			context -> field(NAME).getChromeControl(), false, null, false, null, false, null));
 	}
 
 	/** The fields of a referenced object follow the visibility computed from another object. */

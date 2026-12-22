@@ -5,7 +5,7 @@
 	
 	The address is a composition of exactly one object. A <field> on it would show the object
 	rather than its street and city, so it gets a <form> of its own over a derived channel; the
-	rooms are a <composition-table> edited in place with the venue.
+	rooms are an <attribute-table> edited in place with the venue.
 -->
 <view>
 	<channels>
@@ -41,13 +41,13 @@
 				<field attribute="email"/>
 				<field attribute="phone"/>
 				<field attribute="description"/>
-				<composition-table attribute="rooms">
+				<attribute-table attribute="rooms">
 					<columns>
 						<column attribute="name"/>
 						<column attribute="capacity"/>
 						<column attribute="hasProjector"/>
 					</columns>
-				</composition-table>
+				</attribute-table>
 			</form>
 		</panel>
 		<panel>

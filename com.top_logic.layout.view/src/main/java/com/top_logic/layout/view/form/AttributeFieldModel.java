@@ -5,12 +5,10 @@
  */
 package com.top_logic.layout.view.form;
 
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 
 import com.top_logic.layout.react.control.form.ModelDisplay;
+import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -80,7 +78,7 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	/** See {@link #getModelDisplay()}. */
 	private ModelDisplay _modelDisplay;
 
-	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
+	private ReadAttributes _dependencies = new ReadAttributes();
 
 	private final FormControl.FieldChangeListener _dependencyListener = this::onFieldChanged;
 
@@ -172,10 +170,10 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	protected Object readValue() {
 		OverlayLookup overlays = _form == null ? null : _form.getValidationModel();
 		if (!isTraced() || overlays == null) {
-			_dependencies = Collections.emptySet();
+			_dependencies = new ReadAttributes();
 			return readAttribute();
 		}
-		Set<TLStructuredTypePart> dependencies = new HashSet<>();
+		ReadAttributes dependencies = new ReadAttributes();
 		Object value;
 		try (TracingScope scope = TracingScope.open(ObservedComputation.recordAttributes(dependencies), overlays)) {
 			value = readAttribute();
@@ -360,12 +358,12 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	/**
 	 * Computes the value again when an attribute the last computation read has changed.
 	 */
-	private void onFieldChanged(TLStructuredTypePart changedPart) {
+	private void onFieldChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
 		if (!_listening) {
 			// Disposed, notified from a snapshot of the listeners.
 			return;
 		}
-		if (changedPart == _part) {
+		if (ReadValues.sameValue(changedObject, changedPart, _object, _part)) {
 			// The own change of a derived field is no reason to compute it again.
 			return;
 		}
@@ -543,6 +541,16 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	final boolean keepsInput(TLObject object) {
 		return object == _object && object instanceof TLObjectOverlay overlay
 			&& (getInputError() != null || (isDirty() && AttributeModeTracker.holdsInput(overlay, _part)));
+	}
+
+	/**
+	 * Makes the field unchanged after the input in the bound object was dropped, because the user may
+	 * not write the attribute: the field drops a rejected input as well, and is dirty against the
+	 * value it shows now, which the same commit may have stored.
+	 */
+	final void discardInput() {
+		discardRejectedInput();
+		setDefaultValue(unchangedValue(getValue()));
 	}
 
 	/**

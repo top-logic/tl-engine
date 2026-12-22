@@ -10,26 +10,44 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.TLRowObject;
+import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.security.HiddenElements;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * {@link RowSetBinding} anchored at a reference attribute of the form object.
  *
  * <p>
- * The row set is the reference value; adding a row creates a new object of a concrete type of the
- * reference's target type; committing writes the persisted row list back to the reference on the
- * editing buffer of the owner. The remove semantics follow the model: rows removed from a
- * {@link TLReference#isComposite() composition} reference are deleted (they cannot exist outside
- * their container), rows removed from a plain reference are only unlinked and keep existing. The
- * rows of a single-valued reference are its value, if any: such a row set takes a new row only
+ * The row set is the reference value; committing writes the persisted row list back to the
+ * reference on the editing buffer of the owner. How rows are added and removed follows the model:
+ * </p>
+ *
+ * <ul>
+ * <li>A {@link TLReference#isComposite() composition} owns its parts: adding a row creates a new
+ * object of a concrete type of the reference's target type, the rows are edited with the form, and a
+ * removed row is deleted (it cannot exist outside its container).</li>
+ * <li>A plain reference refers to objects that exist on their own: adding a row chooses an object
+ * among the options of the attribute, the rows are not edited with the form, and a removed row is
+ * only unlinked and keeps existing.</li>
+ * </ul>
+ *
+ * <p>
+ * The rows of a single-valued reference are its value, if any: such a row set takes a new row only
  * while it holds none.
+ * </p>
+ *
+ * <p>
+ * The {@link TLRowObject} annotation of the reference switches off the commands of a table of the
+ * rows: adding, removing, reordering and copying a row.
  * </p>
  */
 public class AttributeRowSetBinding implements RowSetBinding {
@@ -55,6 +73,13 @@ public class AttributeRowSetBinding implements RowSetBinding {
 		return _attributeName;
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @throws TopLogicException
+	 *         If the attribute of the given object is no reference: its values are no objects that
+	 *         could be rows.
+	 */
 	@Override
 	public boolean resolve(TLObject formObject) {
 		if (formObject == null) {
@@ -63,7 +88,13 @@ public class AttributeRowSetBinding implements RowSetBinding {
 		}
 		TLObject base = baseObject(formObject);
 		TLStructuredType type = base.tType();
-		_part = type.getPart(_attributeName);
+		TLStructuredTypePart part = type.getPart(_attributeName);
+		if (part != null && !(part instanceof TLReference)) {
+			_part = null;
+			throw new TopLogicException(I18NConstants.ERROR_ROW_ATTRIBUTE_NO_REFERENCE__ATTRIBUTE_TYPE
+				.fill(_attributeName, type));
+		}
+		_part = part;
 		return _part != null;
 	}
 
@@ -118,20 +149,116 @@ public class AttributeRowSetBinding implements RowSetBinding {
 	 * {@inheritDoc}
 	 *
 	 * <p>
-	 * The {@link ModelAccessPolicy#concreteTypes(TLClass) concrete types} of the reference's target
-	 * type: the target type itself when it is concrete, its concrete specializations when it is
-	 * abstract.
+	 * A composition creates its rows, a plain reference chooses them.
+	 * </p>
+	 */
+	@Override
+	public AddMode getAddMode() {
+		return isComposite() ? AddMode.CREATE : AddMode.CHOOSE;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The options of the bound reference, as the select field of the attribute offers them, see
+	 * {@link AttributeOptions#optionsFor(TLObject, TLStructuredTypePart, OverlayLookup, com.top_logic.basic.col.Sink)}.
+	 * </p>
+	 */
+	@Override
+	public List<?> getChoiceOptions(TLObject owner, OverlayLookup overlays) {
+		if (_part == null || owner == null || getAddMode() != AddMode.CHOOSE) {
+			return List.of();
+		}
+		return AttributeOptions.optionsFor(owner, _part, overlays, dependency -> {
+			// The options are computed anew each time they are asked for.
+		});
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * For a composition, the {@link ModelAccessPolicy#concreteTypes(TLClass) concrete types} of the
+	 * reference's target type: the target type itself when it is concrete, its concrete
+	 * specializations when it is abstract. A plain reference creates no rows.
 	 * </p>
 	 */
 	@Override
 	public List<TLClass> getCreateTypes() {
 		TLClass rowType = getRowType();
-		return rowType == null ? List.of() : List.copyOf(ModelAccessPolicy.concreteTypes(rowType));
+		if (rowType == null || getAddMode() != AddMode.CREATE) {
+			return List.of();
+		}
+		return List.copyOf(ModelAccessPolicy.concreteTypes(rowType));
 	}
 
 	@Override
 	public RemoveMode getRemoveMode() {
 		return isComposite() ? RemoveMode.DELETE : RemoveMode.UNLINK;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Unless the {@link TLRowObject} annotation of the bound reference switches it off with
+	 * {@link TLRowObject#isCreatable()}.
+	 * </p>
+	 */
+	@Override
+	public boolean offersCreation() {
+		TLRowObject annotation = rowObjectAnnotation();
+		return annotation == null || annotation.isCreatable();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Unless the {@link TLRowObject} annotation of the bound reference switches it off with
+	 * {@link TLRowObject#isDeletable()}.
+	 * </p>
+	 */
+	@Override
+	public boolean offersRemoval() {
+		TLRowObject annotation = rowObjectAnnotation();
+		return (annotation == null || annotation.isDeletable()) && RowSetBinding.super.offersRemoval();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Unless the {@link TLRowObject} annotation of the bound reference switches it off with
+	 * {@link TLRowObject#isSortable()}.
+	 * </p>
+	 */
+	@Override
+	public boolean offersReorder() {
+		TLRowObject annotation = rowObjectAnnotation();
+		return annotation == null || annotation.isSortable();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Unless the {@link TLRowObject} annotation of the bound reference switches it off with
+	 * {@link TLRowObject#isCopyable()}.
+	 * </p>
+	 */
+	@Override
+	public boolean offersCopy() {
+		TLRowObject annotation = rowObjectAnnotation();
+		return annotation == null || annotation.isCopyable();
+	}
+
+	/**
+	 * The {@link TLRowObject} annotation of the bound reference, {@code null} for none.
+	 */
+	private TLRowObject rowObjectAnnotation() {
+		return _part == null ? null : _part.getAnnotation(TLRowObject.class);
 	}
 
 	/**

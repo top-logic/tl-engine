@@ -8,7 +8,6 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.function.BooleanSupplier;
 
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.StringServices;
@@ -75,7 +74,7 @@ import com.top_logic.util.Resources;
  * {@link AttributeValueListener} - is followed by the form: the field of the written attribute
  * shows the value (see {@link AttributeFieldModel}), and for an attribute without a field the form
  * itself announces the change (dirty state, constraint validation,
- * {@link #notifyFieldChanged(TLStructuredTypePart)}).
+ * {@link #notifyFieldChanged(TLObject, TLStructuredTypePart)}).
  * </p>
  *
  * <p>
@@ -126,6 +125,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 	/** The level holding {@link #_overlay}, {@code null} for a form stored on its own. */
 	private EditLevel _level;
+
+	/** See {@link #rowLevel()}, {@code null} until asked for in the current edit session. */
+	private EditLevel _rowLevel;
 
 	private boolean _editMode;
 
@@ -182,8 +184,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 */
 	private Registration _modelRegistration = Registration.NONE;
 
-	/** The checks run after each commit, see {@link #followRights(BooleanSupplier)}. */
-	private final List<BooleanSupplier> _rightsFollowers = new ArrayList<>();
+	/** See {@link #rights()}. */
+	private final RightsRecheck _rights = new RightsRecheck(getReactContext());
 
 	/** Calls {@link #recheckRights()} after each commit, while this form is displayed. */
 	private final AnyChangeObserver _rightsObserver = new AnyChangeObserver(this::recheckRights);
@@ -321,6 +323,34 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 */
 	public EditLevel editLevel() {
 		return _level;
+	}
+
+	/**
+	 * The level the editors in this form buffer the objects they edit along with the object of the
+	 * form: the rows of its tables, for instance.
+	 *
+	 * <p>
+	 * All editors of the current edit session share it, so that they edit each object through one
+	 * buffer: a table and the field of the same composition show the same rows, and a row added in
+	 * one is a row of the other. For a form editing on top of the level of its object, this is the
+	 * {@link #editLevel()}. For a form that stores its object itself, it is a root level created
+	 * for the edit session when first asked for, whose buffers the participants store through the
+	 * {@link #bufferSave() save of the form}; the next edit session gets a new one.
+	 * </p>
+	 *
+	 * @return {@code null} outside edit mode.
+	 */
+	public EditLevel rowLevel() {
+		if (_level != null) {
+			return _level;
+		}
+		if (_overlay == null) {
+			return null;
+		}
+		if (_rowLevel == null) {
+			_rowLevel = new EditLevel();
+		}
+		return _rowLevel;
 	}
 
 	/**
@@ -494,10 +524,13 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		/**
 		 * Called after a field value changed.
 		 *
+		 * @param object
+		 *        The object whose value changed, as it is edited in the form: its overlay or
+		 *        buffer. The object itself while the form is not edited.
 		 * @param part
 		 *        The attribute whose field changed.
 		 */
-		void onFieldChanged(TLStructuredTypePart part);
+		void onFieldChanged(TLObject object, TLStructuredTypePart part);
 	}
 
 	/**
@@ -518,15 +551,18 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * Notifies all {@link FieldChangeListener}s that a value of the given attribute changed in the
 	 * form: that of a field, or that of a row or another object edited with the object of the form.
 	 *
+	 * @param object
+	 *        The object whose value changed, as it is edited in the form, see
+	 *        {@link FieldChangeListener#onFieldChanged(TLObject, TLStructuredTypePart)}.
 	 * @param part
 	 *        The attribute whose value changed.
 	 */
-	public void notifyFieldChanged(TLStructuredTypePart part) {
+	public void notifyFieldChanged(TLObject object, TLStructuredTypePart part) {
 		if (_fieldChangeListeners.isEmpty()) {
 			return;
 		}
 		for (FieldChangeListener listener : new ArrayList<>(_fieldChangeListeners)) {
-			listener.onFieldChanged(part);
+			listener.onFieldChanged(object, part);
 		}
 	}
 
@@ -548,7 +584,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			if (_validationModel != null) {
 				_validationModel.onValueChanged(overlay, part);
 			}
-			notifyFieldChanged(part);
+			notifyFieldChanged(overlay, part);
 		}
 		_valueListenerDispatch.valueChanged(overlay, part, oldValue, newValue);
 	}
@@ -772,26 +808,16 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	}
 
 	/**
-	 * Makes this form check the rights a part of it depends on after each commit: those of the
-	 * display of an attribute, see {@link AttributeModeTracker#recheckRights()}, and those of the
-	 * edit of a set of rows, see {@link RowSetEditSession#recheckRights()}.
+	 * The checks of the rights the parts of this form depend on, run after each commit while the form
+	 * is displayed.
 	 *
 	 * <p>
-	 * The roles a right is granted by are no attribute values of the displayed object: a change of
-	 * any object may give or take them. The form therefore has one observation of all changes for all
-	 * its displays, instead of one for each of them. It notices a change of the rights before the
-	 * displays follow the changed values, so that no value reaches the client that the same commit
-	 * has withdrawn from the user.
+	 * The form notices a change of the rights before the displays follow the changed values, so that
+	 * no value reaches the client that the same commit has withdrawn from the user.
 	 * </p>
-	 *
-	 * @param recheck
-	 *        Compares the rights with those known before and reacts to a difference. Tells whether
-	 *        the rights, or an input depending on them, changed.
-	 * @return Ends the checks.
 	 */
-	Runnable followRights(BooleanSupplier recheck) {
-		_rightsFollowers.add(recheck);
-		return () -> _rightsFollowers.remove(recheck);
+	RightsRecheck rights() {
+		return _rights;
 	}
 
 	/**
@@ -799,14 +825,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * attributes, and the {@link #editPermission() permission to edit} the object.
 	 */
 	private void recheckRights() {
-		boolean changed = false;
-		for (BooleanSupplier recheck : new ArrayList<>(_rightsFollowers)) {
-			// A display may be disposed by the reaction of the one enclosing it.
-			if (_rightsFollowers.contains(recheck)) {
-				changed |= recheck.getAsBoolean();
-			}
-		}
-		if (changed && _editMode) {
+		if (_rights.recheck() && _editMode) {
 			// An input may have been dropped.
 			fireValidityChanged();
 		}
@@ -1665,6 +1684,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 		stopObservingOverlay();
 		_uncommittedStore = null;
+		_rowLevel = null;
 		if (_parentLevel != null) {
 			_level = _parentLevel.nested();
 			_overlay = (TLObjectOverlay) _level.buffer(_currentObject);
@@ -1802,7 +1822,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	/**
 	 * Ensures that the current user may write all changes of this form: those of every
 	 * {@link FormParticipant} and those of the form's own overlay, including the delete of each part
-	 * that the save takes out of a composition, see {@link BufferSave#checkApply(List)}.
+	 * that the save takes out of a composition, see {@link BufferSave#checkApply(List)}. No approval
+	 * rule may refuse to modify one of the changed objects as it is stored now.
 	 *
 	 * <p>
 	 * Runs before anything is persisted or applied, so a refused save leaves all buffered changes in
@@ -1856,6 +1877,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		stopObservingOverlay();
 		_overlay = null;
 		_level = null;
+		_rowLevel = null;
 		_editMode = false;
 		// What the session stored in an open transaction is no unsaved input of the form anymore.
 		_uncommittedStore = null;

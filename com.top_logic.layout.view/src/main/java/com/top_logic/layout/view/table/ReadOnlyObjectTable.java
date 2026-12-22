@@ -13,6 +13,7 @@ import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.table.Column;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.impl.DefaultTableView;
@@ -20,9 +21,10 @@ import com.top_logic.table.impl.ListRowSource;
 
 /**
  * A read-only table of given objects, showing the
- * {@link ColumnDeclarations#defaultColumns(TLStructuredType) default columns} of their type and
- * offering the {@link ColumnDeclarations#offeredColumns(java.util.Collection, List) further ones} in
- * the column selection.
+ * {@link ColumnDeclarations#defaultColumns(TLStructuredTypePart, TLStructuredType) default columns} of
+ * the reference holding them, or else of their type, and offering the
+ * {@link ColumnDeclarations#offeredColumns(java.util.Collection, List) further ones} in the column
+ * selection.
  *
  * <p>
  * The cells display the values the way a table in view mode displays them, so a value that needs
@@ -37,7 +39,7 @@ public final class ReadOnlyObjectTable {
 	}
 
 	/**
-	 * Creates a read-only table of the given objects.
+	 * Creates a read-only table of the given objects no reference holds.
 	 *
 	 * @param context
 	 *        The context to create the table in.
@@ -49,9 +51,28 @@ public final class ReadOnlyObjectTable {
 	 */
 	public static TableViewControl<Object> create(ReactContext context, TLStructuredType rowType,
 			List<?> rows) {
+		return create(context, null, rowType, rows);
+	}
+
+	/**
+	 * Creates a read-only table of the given values of a reference.
+	 *
+	 * @param context
+	 *        The context to create the table in.
+	 * @param reference
+	 *        The reference holding the objects, whose main properties are the columns,
+	 *        {@code null} for objects no reference holds.
+	 * @param rowType
+	 *        The type of the objects, deciding the columns where the reference does not.
+	 * @param rows
+	 *        The objects to show, in display order.
+	 * @return The table control.
+	 */
+	public static TableViewControl<Object> create(ReactContext context, TLStructuredTypePart reference,
+			TLStructuredType rowType, List<?> rows) {
 		ViewContext viewContext = context instanceof ViewContext view ? view : new DefaultViewContext(context);
 		ColumnResolution scope = new ColumnResolution(rowType, viewContext);
-		List<ColumnDeclaration> declarations = new ArrayList<>(ColumnDeclarations.defaultColumns(rowType));
+		List<ColumnDeclaration> declarations = new ArrayList<>(ColumnDeclarations.defaultColumns(reference, rowType));
 		declarations.addAll(
 			ColumnDeclarations.offeredColumns(ColumnDeclarations.declaredNames(declarations), scope.rowTypes()));
 		List<ColumnSetup> setups = ColumnDeclarations.resolve(declarations, scope);

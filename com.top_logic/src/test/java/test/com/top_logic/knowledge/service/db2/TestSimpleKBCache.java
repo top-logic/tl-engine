@@ -5,7 +5,7 @@
  */
 package test.com.top_logic.knowledge.service.db2;
 
-
+import java.lang.ref.SoftReference;
 import java.util.Map;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CountDownLatch;
@@ -16,6 +16,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
+
+import test.com.top_logic.basic.ReflectionUtils;
 
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -279,6 +281,65 @@ public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 		}
 
 		updateSessionRevision();
+		assertEquals(_e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME),
+			_allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+	}
+
+	/**
+	 * Tests that a cache that fails to process a commit does not keep its outdated value, and that
+	 * the other caches process the commit nevertheless.
+	 */
+	public void testFailingCacheUpdate() throws Exception {
+		AtomicBoolean failOnce = new AtomicBoolean(true);
+
+		// Registered first, therefore updated before the other cache.
+		AllReferencedObjects failing = new AllReferencedObjects(_e1) {
+			@Override
+			protected Map<String, KnowledgeItem> handleEvent(Map<String, KnowledgeItem> cacheValue,
+					UpdateEvent event, boolean copyOnChange) throws InvalidCacheException {
+				if (copyOnChange && failOnce.getAndSet(false)) {
+					throw new IllegalStateException("Expected failure.");
+				}
+				return super.handleEvent(cacheValue, event, copyOnChange);
+			}
+		};
+		assertTrue(failing.getValue().isEmpty());
+		assertTrue(_allReferencedObjects.getValue().isEmpty());
+
+		inParallel(() -> setReference("d1")).check();
+		assertFalse("The update did not fail.", failOnce.get());
+
+		assertTrue("Old session must see the old value.", failing.getValue().isEmpty());
+		assertTrue("Old session must see the old value.", _allReferencedObjects.getValue().isEmpty());
+
+		updateSessionRevision();
+		Object target = _e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME);
+		assertNotNull(target);
+		assertEquals(target, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+		assertEquals(target, failing.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+
+		setReference("d2");
+		target = _e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME);
+		assertEquals(target, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+		assertEquals(target, failing.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+	}
+
+	/**
+	 * Tests that the value a transaction has computed for its own changes is not used for a later
+	 * commit, when the cache had no global value during the first commit.
+	 */
+	public void testLocalValueOfFormerCommit() throws Exception {
+		assertTrue(_allReferencedObjects.getValue().isEmpty());
+
+		Transaction tx = begin();
+		KnowledgeObject d1 = newD("d1");
+		_e1.setAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME, d1);
+		assertEquals(d1, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+		ReflectionUtils.getValue(_allReferencedObjects, "_cacheReference", SoftReference.class).clear();
+		commit(tx);
+		assertEquals(d1, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+
+		setReference("d2");
 		assertEquals(_e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME),
 			_allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
 	}

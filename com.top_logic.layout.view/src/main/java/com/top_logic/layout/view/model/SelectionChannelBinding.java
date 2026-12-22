@@ -34,6 +34,14 @@ import com.top_logic.layout.view.channel.ViewChannel;
  * </ul>
  *
  * <p>
+ * The keys of the elements and the objects on the channel are related by {@link ChannelObjects};
+ * unless the subclass says otherwise, a key stands for itself. All that this class says about the
+ * keys of a channel value means the keys of the elements its objects stand for. An element without
+ * representation on the channel is left out of what is written, and a channel value not naming it
+ * does not take it out of the selection.
+ * </p>
+ *
+ * <p>
  * The elements of a selector are its data, not the part of it the selector currently shows: an
  * element a filter hides, or one inside a collapsed group, is still an element of the selector. It
  * takes a channel value naming it as its selection, and keeps that selection as long as it is part
@@ -73,7 +81,9 @@ import com.top_logic.layout.view.channel.ViewChannel;
  * selection without the deleted keys - <code>null</code> where nothing else was selected. That value
  * announces the deletion, it asks for no selection: the selector keeps its selection and the
  * memory of the keys it displayed (see {@link DeletedObjects#dropsDeletedOnly(Collection, Object)}),
- * and the {@link #refreshed() refresh} removing the deleted elements writes what survives.
+ * and the {@link #refreshed() refresh} removing the deleted elements writes what survives. The same
+ * value written by another writer asks for it (see {@link ViewChannel#isRequested()}) and is
+ * displayed.
  * </p>
  *
  * <p>
@@ -100,6 +110,8 @@ public abstract class SelectionChannelBinding {
 
 	private final ViewChannel _channel;
 
+	private final ChannelObjects _channelObjects;
+
 	/** The registration on the {@link #_channel}, while {@link #attach() attached}. */
 	private Registration _channelRegistration = Registration.NONE;
 
@@ -113,13 +125,26 @@ public abstract class SelectionChannelBinding {
 	private Set<Object> _displayedKeys = Set.of();
 
 	/**
-	 * Creates a {@link SelectionChannelBinding}.
+	 * Creates a {@link SelectionChannelBinding} whose keys stand for themselves on the channel.
 	 *
 	 * @param channel
 	 *        The channel holding the selection.
 	 */
 	protected SelectionChannelBinding(ViewChannel channel) {
+		this(channel, ChannelObjects.IDENTITY);
+	}
+
+	/**
+	 * Creates a {@link SelectionChannelBinding}.
+	 *
+	 * @param channel
+	 *        The channel holding the selection.
+	 * @param channelObjects
+	 *        How the keys of the elements are represented on the channel.
+	 */
+	protected SelectionChannelBinding(ViewChannel channel, ChannelObjects channelObjects) {
 		_channel = channel;
+		_channelObjects = channelObjects;
 	}
 
 	/**
@@ -175,15 +200,16 @@ public abstract class SelectionChannelBinding {
 			}
 		}
 
-		applyChannelValue();
-
 		if (displayedElementGone || deletedKept) {
 			// The value names elements nobody can see any more, so it is replaced by what is left
 			// of the selection - which is no selection at all when every displayed element
-			// vanished.
+			// vanished. It is replaced before it is applied: applying it would drop the surviving
+			// elements it cannot name.
 			undisplayed.addAll(survivors);
 			writeSelection(undisplayed);
 		}
+
+		applyChannelValue();
 	}
 
 	/**
@@ -263,8 +289,10 @@ public abstract class SelectionChannelBinding {
 	 * Used by {@link #selectionChanged(Set, boolean)} (and {@link #selectionChanged(Set)}) for a
 	 * selection the user made in the selector, after the keys of the channel value the selector
 	 * has no element for are kept or dropped: when no key is left, this value is written instead of
-	 * <code>null</code>. It is not used for the echo of an applied channel value, and not by
-	 * {@link #refreshed()}: a refresh dropping every displayed element writes <code>null</code>.
+	 * <code>null</code>. It is not used for a selection of elements that have no representation on
+	 * the channel, which is written as <code>null</code>, not for the echo of an applied channel
+	 * value, and not by {@link #refreshed()}: a refresh dropping every displayed element writes
+	 * <code>null</code>.
 	 * </p>
 	 *
 	 * <p>
@@ -299,25 +327,14 @@ public abstract class SelectionChannelBinding {
 	 * The keys of the current channel value.
 	 */
 	private Set<Object> channelKeys() {
-		Object value = _channel.get();
-		if (value instanceof Collection<?> keys) {
-			return new LinkedHashSet<>(keys);
-		}
-		return value == null ? Set.of() : Set.of(value);
+		return _channelObjects.toKeys(_channel.get());
 	}
 
 	/**
-	 * Writes the given keys to the channel: one as that object, several as their {@link Set}, none
-	 * as <code>null</code>.
+	 * Writes the given keys to the channel, see {@link ChannelObjects#toValue(Collection)}.
 	 */
 	private void writeSelection(Set<Object> selectedKeys) {
-		if (selectedKeys.size() == 1) {
-			_channel.set(selectedKeys.iterator().next());
-		} else if (selectedKeys.isEmpty()) {
-			_channel.set(null);
-		} else {
-			_channel.set(new LinkedHashSet<>(selectedKeys));
-		}
+		_channel.set(_channelObjects.toValue(selectedKeys));
 	}
 
 	/**
@@ -326,12 +343,12 @@ public abstract class SelectionChannelBinding {
 	 */
 	private void applyChannelValue() {
 		Object value = _channel.get();
-		if (DeletedObjects.dropsDeletedOnly(_displayedKeys, value)) {
+		if (!_channel.isRequested() && _channelObjects.dropsDeletedOnly(_displayedKeys, value)) {
 			// The channel announces the deletion of displayed elements. The refresh removing them
 			// writes what is left of the selection; until then, the selector keeps showing it.
 			return;
 		}
-		if (isDisplayed(value)) {
+		if (_channelObjects.isDisplayed(getSelectedKeys(), value)) {
 			// The selector already shows this selection: it is the selector's own, echoed back
 			// through the channel. Re-applying it would reduce a multiple selection to nothing and
 			// scroll to the element the user just picked.
@@ -349,26 +366,12 @@ public abstract class SelectionChannelBinding {
 	 * The keys the given channel value asks the selector to display as selected.
 	 */
 	private Set<?> requestedKeys(Object value) {
-		if (value instanceof Collection<?> keys) {
+		if (value instanceof Collection<?> && !canDisplaySeveral()) {
 			// A selector showing one selected element at a time has no way of displaying a
 			// selection of several.
-			return canDisplaySeveral() ? new LinkedHashSet<Object>(keys) : Set.of();
+			return Set.of();
 		}
-		return value == null ? Set.of() : Set.of(value);
-	}
-
-	/**
-	 * Whether the selector's current selection is exactly the given channel value.
-	 */
-	private boolean isDisplayed(Object value) {
-		Set<Object> selectedKeys = getSelectedKeys();
-		if (value == null) {
-			return selectedKeys.isEmpty();
-		}
-		if (value instanceof Collection<?> keys) {
-			return selectedKeys.equals(new LinkedHashSet<>(keys));
-		}
-		return selectedKeys.size() == 1 && selectedKeys.contains(value);
+		return _channelObjects.toKeys(value);
 	}
 
 	/**

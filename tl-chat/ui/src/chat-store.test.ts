@@ -48,6 +48,7 @@ import {
   RefusedError,
   STATUS_BUSY,
   STATUS_FORBIDDEN,
+  STATUS_NOT_FOUND,
   STATUS_OK,
   STATUS_PROCESSING,
   STATUS_REJECTED,
@@ -2573,6 +2574,315 @@ describe('the turn settings', () => {
     expect(store.getState().model).toBe('m1')
     expect(store.getState().mcp).toEqual(['files'])
     expect(store.getState().mcpDirty).toBe(false)
+
+    release()
+  })
+})
+
+/**
+ * The agent, the model and the effort belong to the chat: opening one selects what it last ran with,
+ * as the server names it, whether or not the catalogue offers it.
+ */
+describe('the turn settings of an opened chat', () => {
+  const LEVELS = ['low', 'medium', 'high']
+
+  const CAPABILITIES = {
+    entryPointAgent: 'Albert',
+    agents: [
+      { name: 'Albert', model: 'm1', mcpServers: ['files'] },
+      { name: 'Berta', model: 'm2', mcpServers: ['issues'] },
+    ],
+    models: [
+      { id: 'm1', contextWindow: 1000, effortLevels: LEVELS },
+      { id: 'm2', contextWindow: 2000, effortLevels: LEVELS },
+      { id: 'm3', contextWindow: 3000, effortLevels: LEVELS },
+    ],
+    mcpServers: [{ name: 'files' }, { name: 'issues' }],
+  }
+
+  /** The transcript of a chat that last ran with the given settings, as the server answers it. */
+  function ranWith(lastAgent: string, lastModel: string, lastEffort = '', extra: Record<string, unknown> = {}) {
+    return { transcript: { id: 'x', turnsJson: '', lastAgent, lastModel, lastEffort, ...extra } }
+  }
+
+  /** What the composer shows for the next turn. */
+  function settings(store: ReturnType<typeof chatStore>): string[] {
+    const { agent, model, effort } = store.getState()
+    return [agent, model, effort]
+  }
+
+  async function mounted(boot: ChatBootstrap = { ...BOOT, capabilities: CAPABILITIES }) {
+    const store = chatStore('alpha', boot)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(boot)
+    await settle()
+    return { store, release }
+  }
+
+  it('selects all three, with the servers of the agent, and follows a switch between chats', async () => {
+    const { store, release } = await mounted()
+    store.actions.selectMcpServers([])
+
+    await show(store, 'a', ranWith('Berta', 'm3', 'high'))
+    expect(settings(store)).toEqual(['Berta', 'm3', 'high'])
+    expect(store.getState().mcp).toEqual(['issues'])
+    expect(store.getState().mcpDirty).toBe(false)
+
+    await show(store, 'b', ranWith('Albert', 'm1', 'low'))
+    expect(settings(store)).toEqual(['Albert', 'm1', 'low'])
+    expect(store.getState().mcp).toEqual(['files'])
+
+    await show(store, 'a', ranWith('Berta', 'm3', 'high'))
+    expect(settings(store)).toEqual(['Berta', 'm3', 'high'])
+
+    release()
+  })
+
+  it('selects the default effort for a chat without one', async () => {
+    const { store, release } = await mounted()
+
+    await show(store, 'a', ranWith('Berta', 'm2', 'high'))
+    await show(store, 'b', ranWith('Albert', 'm1'))
+    expect(settings(store)).toEqual(['Albert', 'm1', ''])
+
+    release()
+  })
+
+  it('keeps an agent and a model that are not offered, sends them, and lets the user pick another', async () => {
+    const { store, release } = await mounted()
+
+    await show(store, 'a', ranWith('Gone', 'gone-model', 'high'))
+    expect(settings(store)).toEqual(['Gone', 'gone-model', 'high'])
+
+    turnAnswer = async () => ({
+      success: true,
+      [FIELD_STATUS]: STATUS_NOT_FOUND,
+      [FIELD_REASON]: 'Es gibt keinen Agenten namens Gone.',
+    })
+    expect(await store.actions.send('weiter')).toBe(false)
+    expect(sentBodies[0]).toMatchObject({ agent: 'Gone', model: 'gone-model', effort: 'high' })
+    expect(store.getState().notice).toBe('Es gibt keinen Agenten namens Gone.')
+    expect(store.getState().noticeTone).toBe('info')
+    expect(settings(store)).toEqual(['Gone', 'gone-model', 'high'])
+
+    store.actions.selectAgent('Berta')
+    expect(settings(store).slice(0, 2)).toEqual(['Berta', 'm2'])
+
+    release()
+  })
+
+  it('says why an answer is not given again by an agent that does not exist', async () => {
+    const { store, release } = await mounted()
+    await show(store, 'a', ranWith('Gone', 'm1'))
+
+    turnAnswer = async () => ({ success: true, [FIELD_STATUS]: STATUS_NOT_FOUND, [FIELD_REASON]: 'Kein Agent.' })
+    await store.actions.regenerate('u1', 0)
+    expect(turnCommands).toEqual([CMD_REGENERATE])
+    expect(sentBodies[0]).toMatchObject({ agent: 'Gone', model: 'm1' })
+    expect(store.getState().notice).toBe('Kein Agent.')
+
+    release()
+  })
+
+  it('starts a new chat with what the window has selected', async () => {
+    const { store, release } = await mounted()
+
+    await show(store, 'a', ranWith('Berta', 'm3', 'high'))
+    await showNew(store)
+    expect(settings(store)).toEqual(['Berta', 'm3', 'high'])
+
+    release()
+  })
+
+  it('starts a new chat with the default agent when the selected one is not offered', async () => {
+    const { store, release } = await mounted()
+
+    await show(store, 'a', ranWith('Gone', 'gone-model', 'high'))
+    await showNew(store)
+    expect(settings(store).slice(0, 2)).toEqual(['Albert', 'm1'])
+    expect(store.getState().mcp).toEqual(['files'])
+
+    // The chat itself still shows what it ran with.
+    await show(store, 'a', ranWith('Gone', 'gone-model', 'high'))
+    expect(settings(store)).toEqual(['Gone', 'gone-model', 'high'])
+
+    release()
+  })
+
+  it("starts a new chat with the agent's own model when the selected one is not offered", async () => {
+    const { store, release } = await mounted()
+
+    await show(store, 'a', ranWith('Berta', 'gone-model'))
+    await showNew(store)
+    expect(settings(store).slice(0, 2)).toEqual(['Berta', 'm2'])
+
+    release()
+  })
+
+  it('starts a new chat with what is offered when the catalogue arrives after it', async () => {
+    const { store, release } = await mounted(BOOT)
+    await show(store, 'a', ranWith('Gone', 'gone-model'))
+    await showNew(store)
+    store.takeLists(CAPABILITIES, undefined)
+    await settle()
+    expect(settings(store).slice(0, 2)).toEqual(['Albert', 'm1'])
+
+    release()
+  })
+
+  it('keeps an offered selection in a new chat when the catalogue arrives after it', async () => {
+    const { store, release } = await mounted(BOOT)
+    await show(store, 'a', ranWith('Berta', 'm3'))
+    await showNew(store)
+    store.takeLists(CAPABILITIES, undefined)
+    await settle()
+    expect(settings(store).slice(0, 2)).toEqual(['Berta', 'm3'])
+
+    release()
+  })
+
+  it('keeps a choice not sent yet when the open chat is read again', async () => {
+    const { store, release } = await mounted()
+    const transcript = ranWith('Berta', 'm3', 'high')
+    await show(store, 's1', transcript)
+    store.actions.selectAgent('Albert')
+    store.actions.selectModel('m2')
+    store.actions.selectEffort('low')
+
+    // A newer snapshot of the same chat, as after a reconnect.
+    const stream = streamOf(store)
+    stream.skip()
+    stream.snapshot({ key: 's1', sessionId: 's1', seq: stream.lastSeq, ...transcript })
+    await settle()
+    expect(settings(store)).toEqual(['Albert', 'm2', 'low'])
+
+    // A gap in the frames: the store reads the chat itself.
+    const answer = globalThis.fetch
+    globalThis.fetch = vi.fn(async (url: string) =>
+      url.includes(SESSION_DATA)
+        ? { ok: true, status: 200, json: async () => transcript.transcript }
+        : (answer as unknown as (url: string) => Promise<unknown>)(url),
+    ) as unknown as typeof fetch
+    stream.skip()
+    stream.emit('heartbeat')
+    await settle()
+    expect(vi.mocked(globalThis.fetch).mock.calls.some(([url]) => String(url).includes(SESSION_DATA))).toBe(true)
+    expect(settings(store)).toEqual(['Albert', 'm2', 'low'])
+
+    release()
+  })
+
+  it('leaves the selection alone when the first send turns the conversation into a chat', async () => {
+    const { store, release } = await mounted()
+    await showNew(store)
+    store.actions.selectAgent('Berta')
+    store.actions.selectModel('m3')
+
+    const stream = streamOf(store)
+    turnAnswer = async () => {
+      // The snapshot of the created chat overtakes the reply; its run knows other settings.
+      stream.snapshot({ key: 's1', sessionId: 's1', seq: stream.lastSeq, ...ranWith('Albert', 'm1', 'low') })
+      return { success: true, [FIELD_STATUS]: STATUS_PROCESSING, [FIELD_SESSION_ID]: 's1' }
+    }
+    expect(await store.actions.send('hallo')).toBe(true)
+    await settle()
+    expect(store.getState().sessionId).toBe('s1')
+    expect(settings(store)).toEqual(['Berta', 'm3', ''])
+
+    release()
+  })
+
+  it('keeps the settings of the chat when the catalogue arrives after it was opened', async () => {
+    const { store, release } = await mounted(BOOT)
+    await show(store, 'a', ranWith('Berta', 'm3', 'high'))
+    await settle()
+    expect(settings(store)).toEqual(['Berta', 'm3', 'high'])
+
+    store.takeLists(CAPABILITIES, undefined)
+    await settle()
+    expect(settings(store)).toEqual(['Berta', 'm3', 'high'])
+    expect(store.getState().mcp).toEqual(['issues'])
+
+    release()
+  })
+
+  it('keeps an agent and a model the late catalogue does not offer', async () => {
+    const { store, release } = await mounted(BOOT)
+    await show(store, 'a', ranWith('Gone', 'gone-model', 'high'))
+    store.takeLists(CAPABILITIES, undefined)
+    await settle()
+    expect(settings(store)).toEqual(['Gone', 'gone-model', 'high'])
+    expect(store.getState().mcp).toEqual([])
+
+    release()
+  })
+
+  it('keeps what the user picked in the opened chat before the catalogue arrived', async () => {
+    const { store, release } = await mounted(BOOT)
+    await show(store, 'a', ranWith('Berta', 'm3'))
+    store.actions.selectModel('m1')
+    store.takeLists(CAPABILITIES, undefined)
+    await settle()
+    expect(settings(store)).toEqual(['Berta', 'm1', ''])
+
+    release()
+  })
+
+  it('opens the chat of the first snapshot with its settings', async () => {
+    const boot = { ...BOOT, capabilities: CAPABILITIES }
+    const store = chatStore('alpha', boot, { key: 'a', sessionId: 'a', seq: 0, ...ranWith('Berta', 'm3', 'high') })
+    expect(settings(store)).toEqual(['Berta', 'm3', 'high'])
+    expect(store.getState().settingsOfChat).toBe(true)
+  })
+
+  it('leaves the selection alone in a chat that names no settings, as one of a backend', async () => {
+    const { store, release } = await mounted()
+    store.actions.selectAgent('Berta')
+    store.actions.selectEffort('low')
+
+    await show(store, 'a', { transcript: { id: 'a', turnsJson: '', promptModel: 'backend-model', contextWindow: 500 } })
+    expect(settings(store)).toEqual(['Berta', 'm2', 'low'])
+    expect(store.runs.get().contextWindow).toBe(500)
+
+    release()
+  })
+
+  it('shows the measured figures with the window they belong to until another model is picked', async () => {
+    const { store, release } = await mounted()
+    const measured = { promptModel: 'm1', contextWindow: 1000, lastPromptUsage: { inputTokens: 400 } }
+
+    // The last run chose m3 and failed before it was measured.
+    await show(store, 'a', ranWith('Berta', 'm3', '', measured))
+    expect(settings(store)).toEqual(['Berta', 'm3', ''])
+    expect(store.runs.get()).toMatchObject({ model: 'm1', contextWindow: 1000, measuredTokens: 400 })
+
+    store.actions.selectModel('m2')
+    await settle()
+    expect(store.runs.get()).toMatchObject({ model: 'm2', contextWindow: 2000, measuredTokens: 400 })
+
+    // A chat that was never measured shows the window of its own model.
+    await show(store, 'b', ranWith('Berta', 'm3'))
+    expect(store.runs.get()).toMatchObject({ model: 'm3', contextWindow: 3000, measuredTokens: 0 })
+
+    // Leaving a measured chat for a new one shows the window of the selected model.
+    await show(store, 'a', ranWith('Berta', 'm3', '', measured))
+    await showNew(store)
+    expect(store.runs.get()).toMatchObject({ model: 'm3', contextWindow: 3000, measuredTokens: 0 })
+
+    release()
+  })
+
+  it('drops an effort the selected model does not offer', async () => {
+    const { store, release } = await mounted({
+      ...BOOT,
+      capabilities: { ...CAPABILITIES, models: [{ id: 'm1', effortLevels: LEVELS }, { id: 'm2' }] },
+    })
+    store.actions.selectEffort('high')
+    await settle()
+    expect(settings(store)).toEqual(['Albert', 'm1', 'high'])
+    store.actions.selectModel('m2')
+    await settle()
+    expect(settings(store)).toEqual(['Albert', 'm2', ''])
 
     release()
   })

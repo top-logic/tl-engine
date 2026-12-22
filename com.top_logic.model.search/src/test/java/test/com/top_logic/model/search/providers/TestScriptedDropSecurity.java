@@ -19,6 +19,9 @@ import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.element.model.DynamicModelService;
+import com.top_logic.knowledge.service.I18NConstants;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.table.dnd.BusinessObjectTableDrop;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -28,7 +31,9 @@ import com.top_logic.model.search.providers.DropSecurity;
 import com.top_logic.model.search.providers.TreeDropTargetByExpression;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundComponent;
+import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.execution.service.CommandApprovalService;
 
 /**
@@ -40,7 +45,8 @@ import com.top_logic.tool.execution.service.CommandApprovalService;
  * {@link #ROLE} grants the {@link SimpleBoundCommandGroup#WRITE write} group in that component. The
  * user {@link #_user} has this role on {@link #_allowed} and {@link #_vetoed}, but not on
  * {@link #_denied}. The {@link CommandApprovalService} (see
- * {@code TestScriptedDropSecurity.config.xml}) refuses writing {@link #_vetoed}.
+ * {@code TestScriptedDropSecurity.config.xml}) refuses writing {@link #_vetoed}, and it refuses
+ * writing {@link #_vetoedExceptCommand} in all contexts but a single command.
  * </p>
  * 
  * <p>
@@ -64,6 +70,34 @@ public class TestScriptedDropSecurity extends AbstractDropSecurityTest<TestScrip
 	private static final String TARGET_TYPE = "UnsecuredData";
 
 	private static final String TARGET_MODULE = "TestTLScriptSecurity";
+
+	/** Name of {@link #_vetoedExceptCommand}. */
+	private static final String VETOED_EXCEPT_COMMAND_NAME = "vetoedExceptCommand";
+
+	/**
+	 * Object on which {@link #_user} has the role {@link #ROLE}. The approval rule refusing to write
+	 * it excludes a command by its ID.
+	 */
+	private TLObject _vetoedExceptCommand;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+
+		try (Transaction tx =
+			PersistencyLayer.getKnowledgeBase().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_vetoedExceptCommand = newTarget(VETOED_EXCEPT_COMMAND_NAME);
+			BoundedRole.assignRole(_vetoedExceptCommand, _user, BoundedRole.getRoleByName(ROLE));
+			tx.commit();
+		}
+		AccessManager.getInstance().reload();
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		_vetoedExceptCommand = null;
+		super.tearDown();
+	}
 
 	@Override
 	protected TLObject newTarget(String name) {
@@ -95,6 +129,22 @@ public class TestScriptedDropSecurity extends AbstractDropSecurityTest<TestScrip
 
 		assertFalse(drop.canDrop(dragged, _vetoed));
 		assertRefused(() -> drop.handleDrop(dragged, _vetoed));
+	}
+
+	/**
+	 * A drop is no command with an ID. Therefore, a rule that excludes a command by its ID applies
+	 * to the drop.
+	 */
+	public void testDropVetoedByApprovalWithExcludedCommand() {
+		List<TLObject> dragged = List.of(_allowed);
+
+		BusinessObjectTableDrop tableDrop = _component.tableDrop("default");
+		assertFalse(tableDrop.canDrop(dragged, _vetoedExceptCommand));
+		assertRefused(() -> tableDrop.handleDrop(dragged, _vetoedExceptCommand));
+
+		TreeDropTargetByExpression treeDrop = _component.treeDrop("onto");
+		assertFalse(treeDrop.canDrop(dragged, Args.some(_vetoedExceptCommand)));
+		assertRefused(() -> treeDrop.handleDrop(dragged, Args.some(_vetoedExceptCommand)));
 	}
 
 	/**

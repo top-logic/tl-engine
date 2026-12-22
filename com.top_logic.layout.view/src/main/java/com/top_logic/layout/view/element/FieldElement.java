@@ -23,6 +23,7 @@ import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.view.UIElement;
@@ -30,6 +31,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
+import com.top_logic.layout.view.form.SelectControlProvider;
 import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.layout.view.form.ViewOnlyFormModel;
@@ -39,6 +41,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.model.annotate.LabelPositionAnnotation;
+import com.top_logic.model.annotate.ui.ReferenceDisplay;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
@@ -59,12 +62,18 @@ import com.top_logic.model.util.TLModelUtil;
  *
  * <p>
  * The field of a composition is the table of its parts, the same table a
- * {@link CompositionTableElement <code>&lt;composition-table&gt;</code>} without column declaration
- * shows, in a group titled with the label of the composition; inside the view of the composition,
- * the table alone. The field follows the display mode of the composition as any field does. An
- * input control chosen for the composition - by the field or by a {@link TLInputControl}
- * annotation - edits it instead.
+ * {@link AttributeTableElement <code>&lt;attribute-table&gt;</code>} without column declaration
+ * shows, titled with the label of the composition in its own title bar, which holds its toolbar
+ * and the explanation of the composition as well; inside the view of the composition, the table
+ * without title. So is the field of a reference whose values are chosen in a
+ * {@link SelectDisplay#TABLE table} - by its {@link ReferenceDisplay} annotation (at the attribute
+ * or at its type) or by the <code>display</code> of the {@link SelectControlProvider} chosen as
+ * {@link Config#getInputControl() input control}. The field follows the display mode of the
+ * attribute as any field does. Any other input control chosen for the attribute - by the field or
+ * by a {@link TLInputControl} annotation - edits it instead.
  * </p>
+ *
+ * @see AttributeViewControl#showsTable(TLStructuredTypePart, PolymorphicConfiguration)
  */
 @InApp
 public class FieldElement implements UIElement {
@@ -202,13 +211,14 @@ public class FieldElement implements UIElement {
 		 *
 		 * <p>
 		 * The view brings no frame of its own. Without a frame, it is embedded bare, so that the
-		 * view containing this field decorates it, e.g. with a panel of its own. The same holds for
-		 * the table of the parts of a composition without {@link TLAttributeView}. For any other
+		 * view containing this field decorates it, e.g. with a panel of its own. The table of the
+		 * values of a composition without {@link TLAttributeView}, or of a reference shown as table,
+		 * is framed by its own title bar, without frame it shows no title. For any other
 		 * attribute without {@link TLAttributeView}, the setting has no effect.
 		 * </p>
 		 *
 		 * <p>
-		 * The title of the frame is the {@link #getLabel() label} of this field, if set. Whether
+		 * The title of the frame or of the table is the {@link #getLabel() label} of this field, if set. Whether
 		 * the frame takes a row of the form grid to itself follows {@link #getFullLine()}, a frame
 		 * takes a row by default.
 		 * </p>
@@ -260,12 +270,12 @@ public class FieldElement implements UIElement {
 		return new AttributeViewControl(context, formModel, attribute,
 			inputContext -> createInput(inputContext, formModel, _config.getLabelPosition()), _config.getFrame(),
 			_config.getLabel(), fullLine == null || fullLine.booleanValue(), _config.getCssClass(),
-			_config.getReadonly(), _config.getInputControl() == null);
+			_config.getReadonly(), _config.getInputControl());
 	}
 
 	/**
-	 * Creates the table of the parts of the composition inside the view of the composition, where
-	 * the place of use names the composition: the table shows no title.
+	 * Creates the table of the values of the attribute inside the view of the attribute, where the
+	 * place of use names the attribute: the table shows no title.
 	 */
 	private IReactControl createPartsTable(ViewContext context, FormModel formModel) {
 		String attribute = _config.getAttribute();
@@ -276,13 +286,13 @@ public class FieldElement implements UIElement {
 				attribute);
 			tableContext.setFormModel(viewOnly);
 		}
-		ReactControl table = (ReactControl) tableContext.createControl(CompositionTableElement.forAttribute(attribute));
+		ReactControl table = (ReactControl) tableContext.createControl(AttributeTableElement.forAttribute(attribute));
 		table.setCssClass(_config.getCssClass());
 		return table;
 	}
 
 	/**
-	 * Whether the attribute of the object of the given form is shown by the table of its parts
+	 * Whether the attribute of the object of the given form is shown by the table of its values
 	 * inside its own view.
 	 *
 	 * <p>
@@ -291,14 +301,12 @@ public class FieldElement implements UIElement {
 	 * </p>
 	 */
 	private boolean showsPartsTable(FormModel formModel) {
-		if (_config.getInputControl() != null) {
-			return false;
-		}
 		TLObject object = formModel.getCurrentObject();
 		if (object == null || !object.tValid()) {
 			return false;
 		}
-		return AttributeViewControl.showsPartsTable(object.tType().getPart(_config.getAttribute()));
+		return AttributeViewControl.showsTable(object.tType().getPart(_config.getAttribute()),
+			_config.getInputControl());
 	}
 
 	/**

@@ -83,6 +83,9 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	/** Name of the channel holding the project. */
 	private static final String PROJECT_CHANNEL = "project";
 
+	/** The reason the approval rule gives for a {@link #LOCKED_TASK}. */
+	private static final String LOCKED_REASON = "The task is locked.";
+
 	private static final String REMOVE = "p -> a -> r -> $p.remove($a, $r)";
 
 	private DefaultViewContext _context;
@@ -156,7 +159,7 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	 * The save of a composition table without a row the user may not delete is refused, and the
 	 * form stays in edit mode.
 	 */
-	public void testCompositionTableRefused() {
+	public void testAttributeTableRefused() {
 		becomeUser(_responsible);
 		FormControl form = newForm();
 		CompositionControl reports = new CompositionControl(form, REPORTS);
@@ -323,6 +326,62 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 		assertTrue(tasks.isRemovable(tasks.session().findRow(_task)));
 		assertRemoveRefused(_report, () -> reports.removeRow(reportRow));
 		assertEquals(List.of(_report), _project.tValueByName(REPORTS));
+	}
+
+	/**
+	 * A stored row whose deletion an approval rule refuses offers no remove, and its delete is refused
+	 * with the reason of the rule: at once by a table without a form, by the save in a form. A row no
+	 * rule refuses is deleted.
+	 */
+	public void testDeleteVetoed() throws Exception {
+		TLObject other = newNamedTask("other");
+		rename(_task, LOCKED_TASK);
+		becomeUser(_responsible);
+
+		RowSetTableControl rowByRow = deletingTable(TASKS);
+		TLObject lockedRow = rowByRow.session().findRow(_task);
+		assertFalse(rowByRow.isRemovable(lockedRow));
+		assertTrue(rowByRow.isRemovable(rowByRow.session().findRow(other)));
+		assertVetoed(LOCKED_REASON, () -> rowByRow.removeRow(lockedRow));
+
+		FormControl tableForm = newForm();
+		RowSetTableControl table = deletingTable(TASKS);
+		assertTrue(tableForm.enterEditMode());
+		assertFalse(table.isRemovable(table.session().findRow(_task)));
+		table.removeRow(table.session().findRow(_task));
+		assertVetoed(LOCKED_REASON, tableForm::executeSave);
+		tableForm.executeCancel();
+
+		FormControl form = newForm();
+		CompositionControl composition = new CompositionControl(form, TASKS);
+		composition.init();
+		assertTrue(form.enterEditMode());
+		assertFalse(composition.session().mayRemove(composition.session().findRow(_task)));
+		composition.removeRow(composition.session().findRow(_task));
+		assertVetoed(LOCKED_REASON, form::executeSave);
+		form.executeCancel();
+
+		assertTrue(form.enterEditMode());
+		form.getOverlay().tUpdateByName(TASKS, List.of(other));
+		assertVetoed(LOCKED_REASON, form::executeSave);
+		form.executeCancel();
+		assertEquals(List.of(_task, other), _project.tValueByName(TASKS));
+
+		assertTrue(form.enterEditMode());
+		composition.removeRow(composition.session().findRow(other));
+		form.executeSave();
+		assertFalse(other.tValid());
+		assertEquals(List.of(_task), _project.tValueByName(TASKS));
+	}
+
+	/** Adds a task with the given name to the project. */
+	private TLObject newNamedTask(String name) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			TLObject result = newNamed(TASK, name);
+			_project.tUpdateByName(TASKS, List.of(_task, result));
+			tx.commit();
+			return result;
+		}
 	}
 
 	/**

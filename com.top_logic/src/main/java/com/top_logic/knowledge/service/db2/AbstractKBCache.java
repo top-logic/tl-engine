@@ -351,6 +351,7 @@ public abstract class AbstractKBCache<E> {
 		if (currentCache == null) {
 			/* Cache was removed due to memory problems, or not yet requested. No update of cache
 			 * necessary, because it will be reinstalled during next access. */
+			updateSkipped();
 			return;
 		}
 		if (currentCache.minValidity() >= event.getCommitNumber()) {
@@ -359,13 +360,32 @@ public abstract class AbstractKBCache<E> {
 			 * this cache is requested. In this case the cache is created for r15. The cache
 			 * installs itself as listener such that it is informed about the change r15. In this
 			 * case the cache is already up to date and must not be updated. */
+			updateSkipped();
 			return;
 		}
-		KBCacheValue<E> newCache = newCache(event, currentCache);
+		KBCacheValue<E> newCache;
+		try {
+			newCache = newCache(event, currentCache);
+		} catch (Throwable ex) {
+			/* The current value lacks the changes of the event. The next access computes a new
+			 * value. */
+			_cacheReference = uninitialized();
+			throw ex;
+		}
 		if (newCache == null) {
 			return;
 		}
 		_cacheReference = new SoftReference<>(newCache);
+	}
+
+	/**
+	 * Called in the thread that sends an {@link UpdateEvent}, if there is no value that must be
+	 * adapted to that event.
+	 * 
+	 * @see #newGlobalCacheValue(Object, UpdateEvent)
+	 */
+	void updateSkipped() {
+		// Nothing to do by default.
 	}
 
 	/**

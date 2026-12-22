@@ -135,10 +135,10 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 
 	private static final String INPUT = "item";
 
-	private static final String OWNERS_TABLE = "<form input='" + INPUT + "'><composition-table attribute='" + OWNERS
+	private static final String OWNERS_TABLE = "<form input='" + INPUT + "'><attribute-table attribute='" + OWNERS
 		+ "'><columns><column attribute='" + NAME + "'/><column attribute='" + NOTE + "'/><column attribute='"
 		+ FIXED + "'/><column attribute='" + PARTS + "'/><column attribute='" + PLAIN_PARTS
-		+ "'/><column attribute='" + CONTACT + "'/></columns></composition-table></form>";
+		+ "'/><column attribute='" + CONTACT + "'/></columns></attribute-table></form>";
 
 	/** The view the columns of {@link #COLUMN_VIEW_TABLE} name among their own annotations. */
 	private static final String COLUMN_VIEW = "test/attribute-view/column.view.xml";
@@ -148,9 +148,9 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 	 * <code>note</code> (an attribute with an attribute view of its own) name the {@link #COLUMN_VIEW}
 	 * among their annotations, and whose column <code>remark</code> declares no annotations.
 	 */
-	private static final String COLUMN_VIEW_TABLE = "<form input='" + INPUT + "'><composition-table attribute='"
+	private static final String COLUMN_VIEW_TABLE = "<form input='" + INPUT + "'><attribute-table attribute='"
 		+ OWNERS + "'><columns>" + columnWithView(PLAIN) + columnWithView(NOTE) + "<column attribute='" + REMARK
-		+ "'/></columns></composition-table></form>";
+		+ "'/></columns></attribute-table></form>";
 
 	private static final String TRACKED = "tracked";
 
@@ -165,10 +165,10 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 	 * owner to the channel {@link #SELF}, and the column <code>plain</code> naming a view with a self
 	 * channel of its own among its annotations.
 	 */
-	private static final String SELF_TABLE = "<form input='" + INPUT + "'><composition-table attribute='" + OWNERS
+	private static final String SELF_TABLE = "<form input='" + INPUT + "'><attribute-table attribute='" + OWNERS
 		+ "'><columns><column attribute='" + NAME + "'/><column attribute='" + TRACKED + "'/><column attribute='"
 		+ PLAIN + "'><annotations><attribute-view view='" + SELF_VIEW + "' self-channel='" + SELF
-		+ "'/></annotations></column></columns></composition-table></form>";
+		+ "'/></annotations></column></columns></attribute-table></form>";
 
 	private RecordingDialogManager _dialogs;
 
@@ -387,6 +387,66 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 		TLObject part = (TLObject) single((List<?>) created.tValueByName(PARTS));
 		assertFalse(part.tTransient());
 		assertEquals("new part", part.tValueByName(NAME));
+	}
+
+	/**
+	 * A part of a copied row changed in the view keeps the change: the view shows it when opened
+	 * again, and the form stores it with the copy, while the part of the source keeps its value.
+	 */
+	public void testPartOfCopiedRow() throws Exception {
+		RowSetTableControl table = editOwners();
+		FormControl form = (FormControl) _controls.get(0);
+		TLObject copy = table.copyRow(single(table.session().currentRows()));
+		assertNotNull(copy);
+
+		renameFirstPart(table, copy, "changed");
+
+		assertEquals("Opened again, the view shows the change.", List.of("changed"), partNames(table, copy));
+		form.executeSave();
+		List<?> owners = (List<?>) _holder.tValueByName(OWNERS);
+		assertEquals(2, owners.size());
+		assertEquals("part", ((TLObject) single((List<?>) _owner.tValueByName(PARTS))).tValueByName(NAME));
+		TLObject copiedPart = (TLObject) single((List<?>) ((TLObject) owners.get(1)).tValueByName(PARTS));
+		assertEquals("changed", copiedPart.tValueByName(NAME));
+	}
+
+	/**
+	 * A part added to a new row and changed when the view is opened again keeps the change.
+	 */
+	public void testPartOfNewRowChangedAgain() throws Exception {
+		RowSetTableControl table = editOwners();
+		FormControl form = (FormControl) _controls.get(0);
+		TLObject row = table.addRow();
+		row.tUpdateByName(NAME, "new owner");
+		open(cell(table, row, PARTS));
+		find(dialogForm(), RowSetTableControl.class).addRow().tUpdateByName(NAME, "new part");
+		press(dialogActions().get(1));
+
+		renameFirstPart(table, row, "changed");
+
+		assertEquals(List.of("changed"), partNames(table, row));
+		form.executeSave();
+		TLObject created = (TLObject) ((List<?>) _holder.tValueByName(OWNERS)).get(1);
+		assertEquals("changed", ((TLObject) single((List<?>) created.tValueByName(PARTS))).tValueByName(NAME));
+	}
+
+	/** Renames the first part of the given row in the view of its parts, confirmed with OK. */
+	private void renameFirstPart(RowSetTableControl table, TLObject row, String name) {
+		open(cell(table, row, PARTS));
+		find(dialogForm(), RowSetTableControl.class).session().currentRows().get(0).tUpdateByName(NAME, name);
+		press(dialogActions().get(1));
+		assertTrue(_dialogs._open.isEmpty());
+	}
+
+	/** The names of the parts of the given row as the view of its parts shows them, closed with Cancel. */
+	private List<Object> partNames(RowSetTableControl table, TLObject row) {
+		open(cell(table, row, PARTS));
+		List<Object> result = new ArrayList<>();
+		for (TLObject part : find(dialogForm(), RowSetTableControl.class).session().currentRows()) {
+			result.add(part.tValueByName(NAME));
+		}
+		press(dialogActions().get(0));
+		return result;
 	}
 
 	/**
@@ -656,6 +716,34 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 		assertFalse("Not the buffer of the row.", draft instanceof TLObjectOverlay);
 		assertTrue("The new object is not stored yet.", ((TLObject) draft).tTransient());
 		assertSame(TLFormObjectBase.editedObject(row), draft);
+		press(dialogActions().get(0));
+	}
+
+	/**
+	 * The view of a cell of a copied row edits the copy as it is typed, and its self channel holds
+	 * the new object of the copy, as for an added row: a name typed after copying is seen by the
+	 * form of the view, not by the channel, which holds the object of the row, not its buffer.
+	 */
+	public void testSelfChannelOfCopiedRow() throws Exception {
+		RowSetTableControl table = editTable(SELF_TABLE);
+		TLObject copy = table.copyRow(single(table.session().currentRows()));
+		copy.tUpdateByName(NAME, "typed");
+
+		open(cell(table, copy, TRACKED));
+		assertEquals("The form of the view edits the copy as typed.", "typed",
+			dialogForm().getOverlay().tValueByName(NAME));
+		Object draft = TestAttributeView.embeddedChannel(dialogForm(), SELF).get();
+		assertFalse("Not the buffer of the row.", draft instanceof TLObjectOverlay);
+		assertTrue("The new object is not stored yet.", ((TLObject) draft).tTransient());
+		assertSame(TLFormObjectBase.editedObject(copy), draft);
+		press(dialogActions().get(0));
+
+		TLObject added = table.addRow();
+		added.tUpdateByName(NAME, "typed");
+		open(cell(table, added, TRACKED));
+		assertEquals("typed", dialogForm().getOverlay().tValueByName(NAME));
+		assertNull("The new object of an added row does not see the typed name either.",
+			((TLObject) TestAttributeView.embeddedChannel(dialogForm(), SELF).get()).tValueByName(NAME));
 		press(dialogActions().get(0));
 	}
 

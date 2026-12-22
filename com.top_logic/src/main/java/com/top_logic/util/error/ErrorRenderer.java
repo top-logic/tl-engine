@@ -7,8 +7,6 @@ package com.top_logic.util.error;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Optional;
@@ -20,7 +18,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.exception.I18NRuntimeException;
-import com.top_logic.basic.thread.StackTrace;
+import com.top_logic.basic.util.DistinctMessages;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
@@ -73,7 +71,7 @@ public class ErrorRenderer implements Renderer<HandlerResult> {
 		List<HTMLFragment> description = new LinkedList<>();
 
 		getErrorSummary(result, resources, exception).ifPresent(summary -> description.add(summary));
-		getExceptionCauses(resources, exception).ifPresent(cause -> description.add(cause));
+		getExceptionCauses(result, resources, exception).ifPresent(cause -> description.add(cause));
 		getEncodedErrors(result, resources).ifPresent(encodedErrors -> description.add(encodedErrors));
 
 		return Fragments.concat(description.toArray(new HTMLFragment[description.size()]));
@@ -115,31 +113,17 @@ public class ErrorRenderer implements Renderer<HandlerResult> {
 		return Optional.of(Fragments.ul(encodedErrors.toArray(new HTMLFragment[encodedErrors.size()])));
 	}
 
-	private Collection<HTMLFragment> getExceptionCausesInternal(Resources resources, Throwable exception) {
+	/**
+	 * The messages of the causes of the given exception, without those that the title, the summary,
+	 * or a cause before them contains, see {@link DistinctMessages}.
+	 */
+	private Optional<HTMLFragment> getExceptionCauses(HandlerResult result, Resources resources,
+			I18NRuntimeException exception) {
 		if (exception != null) {
-			Throwable cause = exception.getCause();
+			DistinctMessages distinct = new DistinctMessages(resources::getString);
+			distinct.add(result.getErrorTitle());
+			getErrorSummaryInternal(result, exception).ifPresent(distinct::add);
 
-			if (cause != null && cause != exception && !(cause instanceof StackTrace)) {
-				return createExceptionCauseMessages(resources, cause);
-			}
-		}
-
-		return Collections.emptySet();
-	}
-
-	private Collection<HTMLFragment> createExceptionCauseMessages(Resources resources, Throwable cause) {
-		List<HTMLFragment> exceptionCauses = new LinkedList<>();
-
-		Optional<HTMLFragment> lineFragment = createLinesFragment(getCauseMessage(resources, cause));
-
-		lineFragment.ifPresent(fragment -> exceptionCauses.add(fragment));
-		exceptionCauses.addAll(getExceptionCausesInternal(resources, cause));
-
-		return exceptionCauses;
-	}
-
-	private Optional<HTMLFragment> getExceptionCauses(Resources resources, Throwable exception) {
-		if (exception != null) {
 			List<HTMLFragment> causes = new ArrayList<>();
 
 			Throwable baseException = exception;
@@ -147,7 +131,9 @@ public class ErrorRenderer implements Renderer<HandlerResult> {
 				Throwable cause = baseException.getCause();
 
 				if (cause != null && cause != baseException) {
-					createLinesFragment(getCauseMessage(resources, cause)).ifPresent(causes::add);
+					if (distinct.add(getCauseKey(cause))) {
+						createLinesFragment(getCauseMessage(resources, cause)).ifPresent(causes::add);
+					}
 					baseException = cause;
 				} else {
 					break;
@@ -167,6 +153,11 @@ public class ErrorRenderer implements Renderer<HandlerResult> {
 		}
 
 		return Optional.empty();
+	}
+
+	private ResKey getCauseKey(Throwable cause) {
+		return cause instanceof I18NFailure failure ? failure.getErrorKey()
+			: ResKey.text(getDefaultCauseMessage(cause));
 	}
 
 	private String getCauseMessage(Resources resources, Throwable cause) {

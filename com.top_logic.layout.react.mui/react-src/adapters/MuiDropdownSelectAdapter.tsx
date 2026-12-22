@@ -1,5 +1,5 @@
 import {
-  BACKGROUND_COMMAND, React, useTLCommand, useFieldLabelProps, fieldInputId, rootClassName, anchoredOverlayOf, useI18N, usePart,
+  BACKGROUND_COMMAND, React, useTLCommand, getRegisteredComponent, useFieldLabelProps, fieldInputId, rootClassName, anchoredOverlayOf, useI18N, usePart,
   OptionValues, labelMatches, optionTooltipProps, useListMarking, markGestureOf, usePointerMoved, isCompositionKey, ThemeIcon, ICON_CONFIRM,
   ICON_ADD, useButtonDefaults, useTLState, usePopover, useMergeRefs, useCloseOnOutsidePress, createPortal,
 } from 'tl-react-bridge';
@@ -20,6 +20,9 @@ import { FIELD_ROOT_STYLE, fieldAriaProps, fieldColor, showsValueOnly } from './
 
 const { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } = React;
 
+/** The module name of the TopLogic component this adapter replaces. */
+const MODULE_DROPDOWN_SELECT = 'TLDropdownSelect';
+
 /** Command asking the server for the options, answered by a state with optionsLoaded set. */
 const CMD_LOAD_OPTIONS = 'loadOptions';
 
@@ -32,12 +35,16 @@ const KEY_USE_TEXT = 'js.dropdownSelect.useText';
 /** The key of the line counting the marked options, `{0}` standing for their number. */
 const KEY_MARKED = 'js.dropdownSelect.marked';
 
-/** The key of the placeholder and name of the input filtering the options. */
+/** The key of the name of the input filtering the options. */
+const KEY_FILTER_LABEL = 'js.dropdownSelect.filterLabel';
+
+/** The key of the placeholder of the input filtering the options. */
 const KEY_FILTER = 'js.dropdownSelect.filterPlaceholder';
 
 /** The texts of the field, by key, with their English defaults. */
 const I18N_KEYS = {
   [KEY_REMOVE_CHIP]: 'Remove {0}', [KEY_USE_TEXT]: 'Use "{0}"', [KEY_MARKED]: '{0} marked', [KEY_FILTER]: 'Filter\u2026',
+  [KEY_FILTER_LABEL]: 'Filter options',
 };
 
 /** The value of `display` asking for a button that opens the list instead of a field showing the value. */
@@ -117,24 +124,22 @@ function InlineList({ className, role, children }: PopperProps) {
 }
 
 /**
- * The shape `button` of a choice field (`display`): a button showing only an icon (`buttonImage`,
- * else the icon for adding an entry), drawn by the part `Button` with the field's label as its tooltip
- * and accessible name. It never shows the value; picking an option is the action the button stands
- * for, which the server carries out on the value.
+ * The shape `button` of a field choosing one option (`display`): a button showing an icon
+ * (`buttonImage`, else the icon for adding an entry), drawn by the part `Button` with the field's label
+ * as its accessible name - as its tooltip beside the icon alone, or as its text where
+ * `buttonLabelShown` asks for it and the container has room for it. It never shows the value; picking
+ * an option is the action the button stands for, which the server carries out on the value.
  *
  * <p>The button opens a surface below it (the bridge's popover placement, MUI's paper) holding an
  * `Autocomplete` whose list stands open in the surface, its input focused: typing filters the options,
  * the arrow keys move MUI's highlight, Enter or a click picks. While the options are not loaded,
- * opening sends `loadOptions` and the list shows MUI's loading state. A field choosing one option
- * sends the picked option as its value and closes the surface; a field choosing several adds it and
- * keeps the surface open. A field accepting free entry takes a typed text as the field does (Enter,
- * the entry taking the text). Escape closes the surface and returns the focus to the button; a press
+ * opening sends `loadOptions` and the list shows MUI's loading state. The picked option is sent as
+ * the value of the field and closes the surface. A field accepting free entry takes a typed text as
+ * the field does (Enter, the entry taking the text). Escape closes the surface and returns the focus to the button; a press
  * outside closes it. A field that is not editable or disabled disables the button.</p>
- *
- * <p>Not reproduced: marking several options and taking them together.</p>
  */
 function MuiSelectButton({ controlId }: TLCellProps) {
-  const { state, value, options, choose, add, enterText } = useChoice();
+  const { state, value, options, choose, enterText } = useChoice();
   const sendCommand = useTLCommand();
   const labelProps = useFieldLabelProps(controlId, controlId);
   const defaults = useButtonDefaults();
@@ -146,7 +151,8 @@ function MuiSelectButton({ controlId }: TLCellProps) {
   const { setFloating, style } = usePopover({ open, anchor: buttonRef.current });
   const setSurface = useMergeRefs<HTMLDivElement>([surfaceRef, setFloating]);
 
-  const multiSelect = state.multiSelect === true;
+  // A compact toolbar shows the icon only, a menu shows every entry with its label.
+  const labelShown = defaults.appearance === 'menu-item' || (state.buttonLabelShown === true && !defaults.iconOnly);
   const freeEntry = state.freeEntry === true;
   const optionsLoaded = state.optionsLoaded === true;
   const disabled = state.disabled === true || state.editable === false;
@@ -172,11 +178,6 @@ function MuiSelectButton({ controlId }: TLCellProps) {
     return null;
   }
 
-  // A field choosing several lists only the options not chosen yet.
-  const listed: ListOption[] = multiSelect
-    ? options.filter(option => !value.some(chosen => chosen.value === option.value))
-    : options;
-
   /** The options the typed text leaves, followed by the entry taking the text, where offered. */
   const filterOptions = (candidates: ListOption[], filterState: FilterOptionsState<ListOption>) => {
     const filtered = defaultFilter(candidates, filterState);
@@ -192,12 +193,10 @@ function MuiSelectButton({ controlId }: TLCellProps) {
     if (picked === null) return;
     if (typeof picked === 'string' || picked.entryText !== undefined) {
       enterText(typeof picked === 'string' ? picked : picked.entryText!);
-    } else if (multiSelect) {
-      add([picked]);
     } else {
       choose([picked]);
     }
-    if (!multiSelect) close();
+    close();
   };
 
   const handleClose = (_event: React.SyntheticEvent, reason: AutocompleteCloseReason) => {
@@ -210,7 +209,7 @@ function MuiSelectButton({ controlId }: TLCellProps) {
         id={inputId}
         open
         value={null}
-        options={optionsLoaded ? listed : []}
+        options={optionsLoaded ? options : []}
         loading={!optionsLoaded}
         onChange={handleChange}
         onClose={handleClose}
@@ -235,7 +234,7 @@ function MuiSelectButton({ controlId }: TLCellProps) {
             placeholder={i18n[KEY_FILTER]}
             slotProps={{
               ...params.slotProps,
-              htmlInput: { ...params.slotProps.htmlInput, ...labelProps, 'aria-label': i18n[KEY_FILTER] },
+              htmlInput: { ...params.slotProps.htmlInput, ...labelProps, 'aria-label': i18n[KEY_FILTER_LABEL] },
             }}
           />
         )}
@@ -250,7 +249,7 @@ function MuiSelectButton({ controlId }: TLCellProps) {
         id={controlId}
         label={state.label || undefined}
         image={state.buttonImage || ICON_ADD}
-        display="icon-only"
+        display={labelShown ? 'icon-label' : 'icon-only'}
         appearance={defaults.appearance ?? 'secondary'}
         small={state.compact === true}
         disabled={disabled}
@@ -329,11 +328,21 @@ function MuiSelectButton({ controlId }: TLCellProps) {
  * Not used: label, errorMessage, tooltip, placeholder, nullable, submitOnEnter, orientation.</p>
  *
  * <p>The shape `button` (display) is drawn by {@link MuiSelectButton}: a button opening the same
- * searchable list.</p>
+ * searchable list. A button of a field choosing several options marks options and takes them
+ * together, which {@link MuiSelectButton} does not reproduce: it is rendered by the TopLogic
+ * component registered for the module, whose parts - the button, the search field - are drawn with
+ * Material UI where this module replaces them.</p>
  */
 const MuiDropdownSelectAdapter: React.FC<TLCellProps> = (props) => {
   const state = useTLState<Partial<DropdownSelectStateJson>>();
-  return state.display === DISPLAY_BUTTON ? <MuiSelectButton {...props} /> : <MuiDropdownSelectField {...props} />;
+  if (state.display !== DISPLAY_BUTTON) {
+    return <MuiDropdownSelectField {...props} />;
+  }
+  if (state.multiSelect === true) {
+    const Registered = getRegisteredComponent(MODULE_DROPDOWN_SELECT);
+    return Registered === undefined ? null : <Registered {...props} />;
+  }
+  return <MuiSelectButton {...props} />;
 };
 
 /** The shape of a choice field that shows the value in a field, its options in a list opening below it. */

@@ -2735,10 +2735,18 @@ public class RowSetEditSession implements FormParticipant {
 	 * session and of its owner, so that a removed new row is not created on save because another row,
 	 * or another reference of the owner, still refers to it.
 	 *
+	 * <p>
+	 * A session that does not {@link #ownsRows() own its rows} only unlinks a new object: the object
+	 * stays where it is held or referred to otherwise.
+	 * </p>
+	 *
 	 * @param removed
 	 *        The new objects of removed rows and their buffers.
 	 */
 	private void dropFromBuffers(Set<TLObject> removed) {
+		if (!ownsRows()) {
+			return;
+		}
 		List<TLObject> buffers = new ArrayList<>(_fieldModel.getCurrentList());
 		buffers.addAll(_editedObjects);
 		TLObject owner = _owner.object();

@@ -560,6 +560,25 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Unlinking a new part from an ordinary reference leaves it in its composition, and the save
+	 * creates it.
+	 */
+	public void testUnlinkNewPart() {
+		editProject();
+		RowSetTableControl mainTask = table(MAIN_TASK);
+		RowSetTableControl tasks = table(OPEN_TASKS);
+		TLObject added = tasks.addRow(row -> row.tUpdateByName(NAME, ENTERED));
+		mainTask.session().chooseRows(List.of(added));
+		mainTask.removeRow(added);
+		assertEquals(List.of(), mainTask.session().currentRows());
+		assertEquals(List.of(added), tasks.session().currentRows());
+
+		_form.executeSave();
+		assertEquals(1, ((List<?>) _project.tValueByName(OPEN_TASKS)).size());
+		assertNull(_project.tValueByName(MAIN_TASK));
+	}
+
+	/**
 	 * A new part that is taken out of its composition, by the user or because a rule begins to refuse
 	 * its creation, also leaves the other reference of the object, and is not created by the save.
 	 */

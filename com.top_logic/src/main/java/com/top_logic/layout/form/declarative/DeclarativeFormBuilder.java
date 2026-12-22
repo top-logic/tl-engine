@@ -52,35 +52,11 @@ public abstract class DeclarativeFormBuilder<T, C extends ConfigurationItem> imp
 		ConfiguredInstance<DeclarativeFormBuilder.Config> {
 
 	/**
-	 * Property set on the {@link DeclarativeFormOptions} context that allows access to the edited
-	 * form model as a whole.
-	 * 
-	 * @see #getFormType(Object)
-	 */
-	public static final Property<ConfigurationItem> FORM_MODEL =
-		TypedAnnotatable.property(ConfigurationItem.class, "formModel");
-
-	/**
 	 * Property set on the {@link DeclarativeFormOptions} context that allows access to the context
 	 * component.
 	 */
 	public static final Property<LayoutComponent> COMPONENT =
 		TypedAnnotatable.property(LayoutComponent.class, "component");
-
-	/**
-	 * {@link Property} providing access to a custom context object that can be configured using the
-	 * configuration option {@link Config#getContext()}.
-	 * 
-	 * <p>
-	 * The resolved concrete value can be accessed from the {@link DeclarativeFormOptions} context
-	 * of all providers.
-	 * </p>
-	 * 
-	 * <p>
-	 * The value is provided through the configured {@link Config#getContext()} reference.
-	 * </p>
-	 */
-	public static final Property<Object> CONTEXT = TypedAnnotatable.property(Object.class, "context");
 
 	private final Config _config;
 
@@ -180,12 +156,12 @@ public abstract class DeclarativeFormBuilder<T, C extends ConfigurationItem> imp
 		 * </p>
 		 * 
 		 * @implNote The resolved value can be accessed through the
-		 *           {@link DeclarativeFormBuilder#CONTEXT} property from the
+		 *           {@link DeclarativeFormOptions#CONTEXT} property from the
 		 *           {@link DeclarativeFormOptions} passed to the constructors of active elements of
 		 *           the form (e.g. option providers).
 		 * 
 		 * @implNote Predefined context information is available through the properties
-		 *           {@link DeclarativeFormBuilder#FORM_MODEL} and
+		 *           {@link DeclarativeFormOptions#FORM_MODEL} and
 		 *           {@link DeclarativeFormBuilder#COMPONENT} without explicitly configuring a
 		 *           context value.
 		 */
@@ -361,11 +337,11 @@ public abstract class DeclarativeFormBuilder<T, C extends ConfigurationItem> imp
 	 * @see #createInitializerProvider(LayoutComponent, ConfigurationItem)
 	 */
 	protected void buildInitializerIndex(InitializerProvider index, LayoutComponent component, C formModel) {
-		index.set(FORM_MODEL, formModel);
+		index.set(DeclarativeFormOptions.FORM_MODEL, formModel);
 		index.set(COMPONENT, component);
 
 		if (_context != null) {
-			index.set(CONTEXT, (SchemaConfiguration) ChannelLinking.eval(component, _context));
+			index.set(DeclarativeFormOptions.CONTEXT, (SchemaConfiguration) ChannelLinking.eval(component, _context));
 		}
 
 		if (index instanceof InitializerIndex) {

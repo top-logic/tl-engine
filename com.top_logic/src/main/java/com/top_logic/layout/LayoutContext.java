@@ -55,6 +55,20 @@ public interface LayoutContext extends WindowContext, ValidationQueue, ActionQue
 	void updatePersonalConfiguration(PersonalConfiguration config);
 
 	/**
+	 * The script of a link that shows the given object in this window.
+	 * 
+	 * @param context
+	 *        The current interaction.
+	 * @param object
+	 *        The object to show, may be <code>null</code>.
+	 * @return The JavaScript to execute when the link is activated, <code>null</code> if this window
+	 *         offers no link for the given object to the current user.
+	 */
+	default String getObjectLink(DisplayContext context, Object object) {
+		return null;
+	}
+
+	/**
 	 * Creates an identifier that is unique in the top-level page of this window.
 	 */
 	@Override

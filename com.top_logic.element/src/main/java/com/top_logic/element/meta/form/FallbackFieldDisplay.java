@@ -15,10 +15,10 @@ import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.listener.EventType.Bubble;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.element.config.annotation.TLStorage;
-import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.AttributeUpdateContainer;
 import com.top_logic.element.meta.AttributeUpdateContainer.Handle;
 import com.top_logic.element.meta.AttributeWithFallbackStorage;
+import com.top_logic.element.meta.form.overlay.FormObjectOverlay;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
 import com.top_logic.layout.form.ActivePropertyListener;
 import com.top_logic.layout.form.FormField;
@@ -208,7 +208,7 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 		}
 		_originalExplicit = _explicit = toFieldValue(explicit);
 
-		_overlay.getScope().addValueListener(_overlay, _storageAttr, _storageListener);
+		FormObjectOverlay.of(_overlay).getScope().addValueListener(_overlay, _storageAttr, _storageListener);
 
 		updateFallback();
 	}
@@ -221,7 +221,7 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 	 * value transferred to the model is the explicit value nevertheless.
 	 * </p>
 	 *
-	 * @see AttributeUpdate#fieldToAttributeValue(FormField)
+	 * @see FieldAttributeUpdate#fieldToAttributeValue(FormField)
 	 */
 	public Object getExplicitValue() {
 		return _explicit;
@@ -296,7 +296,7 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 			return;
 		}
 
-		AttributeUpdateContainer scope = _overlay.getScope();
+		AttributeUpdateContainer scope = FormObjectOverlay.of(_overlay).getScope();
 
 		Set<Pointer> dependencies = new LinkedHashSet<>();
 		Object fallback;

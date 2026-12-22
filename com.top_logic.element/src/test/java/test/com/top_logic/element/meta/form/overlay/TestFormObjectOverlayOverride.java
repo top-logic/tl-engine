@@ -23,7 +23,6 @@ import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.form.AttributeFormContext;
 import com.top_logic.element.meta.form.AttributeFormFactory;
 import com.top_logic.element.meta.form.overlay.FormObjectOverlay;
-import com.top_logic.element.meta.form.overlay.TLFormObject;
 import com.top_logic.element.model.DefaultModelFactory;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.I18NConstants;
@@ -72,7 +71,7 @@ public class TestFormObjectOverlayOverride extends TLModelTest {
 
 	private AttributeFormContext _form;
 
-	private TLFormObject _overlay;
+	private FormObjectOverlay _overlay;
 
 	private Revision _preSetUpRevision;
 
@@ -197,6 +196,50 @@ public class TestFormObjectOverlayOverride extends TLModelTest {
 
 		assertSame(field, _overlay.getField(_baseValue));
 		assertEquals("entered", _overlay.tValue(_baseValue));
+	}
+
+	/**
+	 * An input observer is informed about changes of the field until it is removed.
+	 */
+	public void testInputObserver() {
+		AttributeUpdate update = _overlay.newEditUpdateDefault(_derivedValue, false);
+		List<Object> observed = new ArrayList<>();
+		Runnable observer = () -> observed.add(_overlay.tValue(_baseValue));
+
+		assertFalse("There is no input before the field is created.", update.addInputObserver(observer));
+
+		FormField field =
+			(FormField) AttributeFormFactory.getInstance().toFormMember(update, _form.getAttributeUpdateContainer());
+		assertTrue(update.addInputObserver(observer));
+		assertFalse("An observer is registered only once.", update.addInputObserver(observer));
+
+		field.setValue("first");
+		assertEquals(List.of("first"), observed);
+
+		assertTrue(update.removeInputObserver(observer));
+		assertFalse(update.removeInputObserver(observer));
+
+		field.setValue("second");
+		assertEquals(List.of("first"), observed);
+	}
+
+	/**
+	 * Input reaches the update only when the form is checked, and only if it was changed.
+	 */
+	public void testInputTransferredOnCheck() {
+		AttributeUpdate update = _overlay.newEditUpdateDefault(_derivedValue, false);
+		FormField field =
+			(FormField) AttributeFormFactory.getInstance().toFormMember(update, _form.getAttributeUpdateContainer());
+
+		assertTrue(_form.checkAll());
+		assertFalse(update.isChanged());
+
+		field.setValue("entered");
+		assertNull(update.getEditedValue());
+
+		assertTrue(_form.checkAll());
+		assertTrue(update.isChanged());
+		assertEquals("entered", update.getEditedValue());
 	}
 
 	/**

@@ -20,7 +20,6 @@ import com.top_logic.basic.func.Function0;
 import com.top_logic.layout.editor.config.ColumnsTemplateParameters;
 import com.top_logic.layout.editor.config.TypeTemplateParameters;
 import com.top_logic.layout.editor.config.TypesTemplateParameters;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.table.provider.AllColumnOptions;
 import com.top_logic.layout.table.provider.ColumnOption;
@@ -30,7 +29,7 @@ import com.top_logic.model.util.TLModelPartRef;
 /**
  * Provides all {@link ColumnOption columns} for the configured
  * {@link TypesTemplateParameters#getTypes() types} given by its
- * {@link DeclarativeFormBuilder#FORM_MODEL form model}.
+ * {@link DeclarativeFormOptions#FORM_MODEL form model}.
  * 
  * <p>
  * Used as option provider for inapp dialogs to determine the basic set of columns for table like
@@ -51,7 +50,7 @@ public class AllColumnsForConfiguredTypes extends Function0<Collection<ColumnOpt
 	 */
 	@CalledByReflection
 	public AllColumnsForConfiguredTypes(DeclarativeFormOptions options) {
-		_formModel = options.get(DeclarativeFormBuilder.FORM_MODEL);
+		_formModel = options.get(DeclarativeFormOptions.FORM_MODEL);
 	}
 
 	@Override

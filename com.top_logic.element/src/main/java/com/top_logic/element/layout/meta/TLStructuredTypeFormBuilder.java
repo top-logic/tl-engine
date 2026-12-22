@@ -344,7 +344,7 @@ public class TLStructuredTypeFormBuilder
 
 			@Override
 			protected Filter<? super TLModelPart> modelFilter() {
-				EditModel editModel = (EditModel) _options.get(DeclarativeFormBuilder.FORM_MODEL);
+				EditModel editModel = (EditModel) _options.get(DeclarativeFormOptions.FORM_MODEL);
 				TLStructuredType editedType = editModel.getEditedType();
 				if (editedType instanceof TLClass) {
 					return new IsExtendableType((TLClass) editedType);

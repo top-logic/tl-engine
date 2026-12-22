@@ -33,8 +33,8 @@ import com.top_logic.kafka.services.consumer.ConsumerProcessor;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.query.ModelReferences;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ModelReferenceChecker;
 import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
@@ -119,7 +119,7 @@ public class ConsumerProcessorByExpression extends AbstractConfiguredInstance<Co
 				}
 
 				try {
-					ModelReferenceChecker.checkModelElements(expr, VARIABLES);
+					ModelReferences.checkModelElements(expr, VARIABLES);
 				} catch (I18NRuntimeException ex) {
 					propertyModel.setProblemDescription(ex.getErrorKey());
 				}

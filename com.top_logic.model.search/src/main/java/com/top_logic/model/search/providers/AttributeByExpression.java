@@ -24,7 +24,7 @@ import com.top_logic.element.meta.AttributeException;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.AttributeUpdateContainer;
 import com.top_logic.element.meta.AttributeUpdateContainer.Handle;
-import com.top_logic.element.meta.form.overlay.TLFormObject;
+import com.top_logic.element.meta.form.overlay.FormObjectOverlay;
 import com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocator;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.ValueListener;
@@ -100,7 +100,7 @@ public class AttributeByExpression<C extends AttributeByExpression.Config<?>> ex
 	public void initUpdate(TLObject object, TLStructuredTypePart attribute, AttributeUpdate update) {
 		super.initUpdate(object, attribute, update);
 		
-		TLFormObject overlay = update.getOverlay();
+		FormObjectOverlay overlay = FormObjectOverlay.of(update.getOverlay());
 		AttributeUpdateContainer updateContainer = overlay.getScope();
 		
 		class Observer implements ValueListener, Sink<Pointer> {

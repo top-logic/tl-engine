@@ -345,14 +345,14 @@ public class TestEditorFactoryControls extends TestCase {
 		FormGroup group = build(shippedConfig(), TextProperties.class);
 
 		assertMultiLine(MultiLineText.class, 8, group, "eight-lines");
-		assertMultiLine(MultiLineText.class, MultiLineText.DEFAULT_ROWS, group, "default-lines");
+		assertMultiLine(MultiLineText.class, MultiLine.DEFAULT_ROWS, group, "default-lines");
 		assertNull(group.getField("plain").getControlProvider());
 	}
 
 	public void testCommonMark() {
 		FormGroup group = build(shippedConfig(), TextProperties.class);
 
-		assertMultiLine(CommonMarkText.class, MultiLineText.DEFAULT_ROWS, group, "markup");
+		assertMultiLine(CommonMarkText.class, MultiLine.DEFAULT_ROWS, group, "markup");
 		assertMultiLine(CommonMarkText.class, 3, group, "three-line-markup");
 	}
 
@@ -369,7 +369,7 @@ public class TestEditorFactoryControls extends TestCase {
 	public void testCodeFallsBackToMultiLineText() {
 		FormGroup group = build(shippedConfig(), TextProperties.class);
 
-		assertMultiLine(MultiLineText.class, MultiLineText.DEFAULT_ROWS, group, "json");
+		assertMultiLine(MultiLineText.class, MultiLine.DEFAULT_ROWS, group, "json");
 		assertMultiLine(MultiLineText.class, 12, group, "twelve-line-xml");
 	}
 
@@ -377,7 +377,7 @@ public class TestEditorFactoryControls extends TestCase {
 	public void testHtmlTemplateIsCode() {
 		FormGroup group = build(shippedConfig(), TextProperties.class);
 
-		assertMultiLine(MultiLineText.class, MultiLineText.DEFAULT_ROWS, group, "html");
+		assertMultiLine(MultiLineText.class, MultiLine.DEFAULT_ROWS, group, "html");
 	}
 
 	/**
@@ -388,7 +388,7 @@ public class TestEditorFactoryControls extends TestCase {
 	public void testHtmlFallsBackToHtmlText() {
 		FormGroup group = build(shippedConfig(), TextProperties.class);
 
-		assertMultiLine(HtmlText.class, MultiLineText.DEFAULT_ROWS, group, "formatted");
+		assertMultiLine(HtmlText.class, MultiLine.DEFAULT_ROWS, group, "formatted");
 		assertMultiLine(HtmlText.class, 7, group, "seven-line-formatted");
 	}
 

@@ -18,7 +18,7 @@ import com.top_logic.layout.form.values.edit.annotation.MultiLine;
  *
  * <p>
  * The number of rows is taken from a {@link MultiLine} annotation of the same property, or is
- * {@link MultiLineText#DEFAULT_ROWS} without one.
+ * {@link MultiLine#DEFAULT_ROWS} without one.
  * </p>
  */
 public class CommonMarkTextProvider implements AnnotationControlProvider<CommonMark> {
@@ -27,7 +27,7 @@ public class CommonMarkTextProvider implements AnnotationControlProvider<CommonM
 	public ControlProvider getControlProvider(EditorFactory editorFactory, PropertyDescriptor property,
 			CommonMark annotation) {
 		MultiLine multiLine = editorFactory.getAnnotation(property, MultiLine.class);
-		return new CommonMarkText(multiLine != null ? multiLine.rows() : MultiLineText.DEFAULT_ROWS);
+		return new CommonMarkText(multiLine != null ? multiLine.rows() : MultiLine.DEFAULT_ROWS);
 	}
 
 }

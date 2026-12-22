@@ -6,8 +6,6 @@
 package com.top_logic.element.meta.form.fieldprovider;
 
 import com.top_logic.basic.StringServices;
-import com.top_logic.basic.col.TypedAnnotatable;
-import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -42,21 +40,6 @@ import com.top_logic.model.internal.ConfigurationStorageMapping;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class ConfigurationFieldProvider extends AbstractFieldProvider {
-
-	private static final Property<EditContext> EDIT_CONTEXT =
-		TypedAnnotatable.property(EditContext.class, "editContext");
-
-	/**
-	 * Retrieves the {@link EditContext}.
-	 * 
-	 * <p>
-	 * May be <code>null</code> when this method is not called in context of a field created by a
-	 * {@link ConfigurationFieldProvider}.
-	 * </p>
-	 */
-	public static EditContext editContext(TypedAnnotatable options) {
-		return options.get(EDIT_CONTEXT);
-	}
 
 	/**
 	 * {@link CompositeField} building an editor for a {@link ConfigurationItem} value set.
@@ -123,7 +106,7 @@ public class ConfigurationFieldProvider extends AbstractFieldProvider {
 				}
 
 				InitializerProvider initializers = new InitializerIndex();
-				initializers.set(EDIT_CONTEXT, _editContext);
+				initializers.set(EditContext.EDIT_CONTEXT, _editContext);
 				new EditorFactory(initializers).initEditorGroup(_configGroup, model);
 
 				propagateValueOnChange(model);

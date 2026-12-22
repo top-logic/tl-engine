@@ -258,7 +258,7 @@ public class AnnotationsFieldControlProvider implements ReactFieldControlProvide
 	 * </p>
 	 *
 	 * @param formModel
-	 *        Handed to the editor as {@code DeclarativeFormBuilder.FORM_MODEL}.
+	 *        Handed to the editor as {@code DeclarativeFormOptions.FORM_MODEL}.
 	 * @param annotations
 	 *        The configuration whose {@code annotations} property is edited.
 	 */

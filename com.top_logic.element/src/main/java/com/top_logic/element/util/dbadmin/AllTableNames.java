@@ -9,14 +9,13 @@ import java.util.stream.Stream;
 
 import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.dob.schema.config.MetaObjectName;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 
 /**
  * Resolves all table and table template names as option list from the context schema.
  * 
  * @see AllReferenceTypeNames
- * @see DeclarativeFormBuilder#CONTEXT
+ * @see DeclarativeFormOptions#CONTEXT
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

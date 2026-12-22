@@ -13,8 +13,8 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.form.FormContainer;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.model.FormContext;
+import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.initializer.InitializerIndex;
 import com.top_logic.layout.form.values.edit.initializer.InitializerProvider;
@@ -106,7 +106,7 @@ public class CreateConfigurationDialog<C extends ConfigurationItem> extends Abst
 	 */
 	protected void initContainer(FormContainer container, C model) {
 		InitializerProvider initializers = createInitializers();
-		initializers.set(DeclarativeFormBuilder.FORM_MODEL, model);
+		initializers.set(DeclarativeFormOptions.FORM_MODEL, model);
 
 		EditorFactory.initEditorGroup(container, model, initializers);
 	}

@@ -15,15 +15,26 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.meta.AttributeUpdate;
+import com.top_logic.element.meta.AttributeUpdate.StoreAlgorithm;
+import com.top_logic.element.meta.AttributeUpdate.UpdateCheck;
 import com.top_logic.element.meta.AttributeUpdateContainer;
+import com.top_logic.element.meta.StorageImplementation;
+import com.top_logic.element.meta.form.overlay.FormObjectOverlay;
 import com.top_logic.element.meta.form.overlay.ObjectConstructor;
+import com.top_logic.element.meta.form.overlay.ObjectCreation;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
+import com.top_logic.element.meta.form.tag.DisplayProvider;
+import com.top_logic.element.meta.form.tag.TagProviderAnnotation;
 import com.top_logic.element.meta.gui.MetaAttributeGUIHelper;
+import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.knowledge.service.event.Modification;
+import com.top_logic.layout.Control;
 import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.model.FormContext;
+import com.top_logic.layout.form.model.FormContextStoreAlgorithm;
 import com.top_logic.layout.form.model.FormGroup;
 import com.top_logic.mig.html.Media;
 import com.top_logic.model.TLClass;
@@ -34,11 +45,87 @@ import com.top_logic.model.TLStructuredTypePart;
 /**
  * {@link FormContext} for attributes and their values.
  *
+ * <p>
+ * The process of editing a persistent object through a form allowing user input is as follows:
+ * </p>
+ * 
+ * <ul>
+ * <li>An {@link AttributeFormContext} is created.</li>
+ * 
+ * <li>For each attribute of the edited object:
+ * <ul>
+ * <li>A {@link FieldProvider} is determined from the attribute's configuration, see
+ * {@link FieldProviderAnnotation}.</li>
+ * <li>The {@link FieldProvider} creates a form field through
+ * {@link FieldProvider#getFormField(EditContext, String)}. This process includes the initialization
+ * of the created field with the base value of the attribute, see
+ * {@link AbstractFieldProvider#initValue(EditContext, FormMember)}. By
+ * default, this process takes the value to edit from {@link EditContext#getCorrectValues()},
+ * potentially converts it to a value that can be displayed in a form field by
+ * {@link AttributeFormFactory#toFieldValue(EditContext, FormField, Object)},
+ * and initializes the field value through {@link FormField#initializeField(Object)}.</li>
+ * <li>A {@link DisplayProvider} is determined from the attribute's configuration, see
+ * {@link TagProviderAnnotation}</li>
+ * <li>The {@link DisplayProvider} creates a {@link Control} through
+ * {@link DisplayProvider#createDisplay(EditContext, FormMember)} for the
+ * attribute's {@link FormMember} created in the previous step.</li>
+ * <li>The attribute's control is rendered to the UI, interacts with the browser and updates the
+ * form field's value based on user input.</li>
+ * </ul>
+ * </li>
+ * 
+ * <li>The user requests to save the form values.</li>
+ * 
+ * <li>The input is checked for consistency by calling {@link FormContext#checkAll()}. This in turn
+ * performs the following steps for all edited fields:
+ * <ul>
+ * <li>The {@link FormField}'s input is checked for syntactical errors.</li>
+ * <li>Potential dependencies that are attached to {@link FormField}s are checked.</li>
+ * <li>The {@link FormField}s new value is converted through
+ * {@link FieldAttributeUpdate#fieldToAttributeValue(FormField)} to a value suitable for storage.</li>
+ * <li>The converted value is set to the {@link EditContext#getCorrectValues()} and the
+ * {@link EditContext} is marked as {@link AttributeUpdate#isChanged() changed}, if the new value
+ * differs from the value the edit operation started with.</li>
+ * <li>The {@link UpdateCheck} {@link AttributeUpdate#setUpdateCheck(UpdateCheck) registered} for
+ * the {@link EditContext} is {@link UpdateCheck#checkUpdate(AttributeUpdate) tested}.</li>
+ * </ul>
+ * </li>
+ * 
+ * <li>A transaction is started in the persistency layer.</li>
+ * <li>The new values from {@link AttributeUpdate#isChanged() changed} {@link EditContext}s are
+ * stored back to the persistency layer by a call to {@link FormContext#store()}. This in turn
+ * performs the following steps on each field:
+ * <ul>
+ * <li>All {@link FormContextStoreAlgorithm}s
+ * {@link FormContext#addStoreAlgorithm(FormContextStoreAlgorithm) registered} in the context are
+ * called.</li>
+ * <li>All object creations (objects transiently allocated during the edit operation, e.g. new
+ * composite values) are performed: {@link ObjectCreation#create()}.</li>
+ * <li>All updates are performed:
+ * {@link FormObjectOverlay#store(AttributeUpdateContainer)}. This calls
+ * the {@link StoreAlgorithm} for all {@link EditContext}s, see
+ * {@link EditContext#setStoreAlgorithm(StoreAlgorithm)}. The storage algorithm by default calls
+ * {@link StorageImplementation#update(AttributeUpdate)} on the storage implementation of the
+ * attribute, which in turn calls
+ * {@link StorageImplementation#setAttributeValue(TLObject, TLStructuredTypePart, Object)}
+ * with the {@link EditContext#getCorrectValues() updated value} from the {@link EditContext}. This
+ * method is finally responsible to perform an operation on the persistent object, e.g. setting a
+ * value on the underlying {@link KnowledgeObject}, see
+ * {@link KnowledgeObject#setAttributeValue(String, Object)}.</li>
+ * <li>All deletions (objects marked for deletion during the edit operation, e.g. removed composite
+ * values) are performed: {@link Modification#execute()}.</li>
+ * </ul>
+ * </li>
+ * 
+ * <li>The transaction in the persistency layer is committed.</li>
+ * <li>The UI is updated.</li>
+ * </ul>
+ *
  * @author    <a href="mailto:kbu@top-logic.com">Karsten Buch</a>
  */
 public class AttributeFormContext extends FormContext {
 
-	private static final Property<TLFormObject> OVERLAY = TypedAnnotatable.property(TLFormObject.class, "overlay");
+	private static final Property<FormObjectOverlay> OVERLAY = TypedAnnotatable.property(FormObjectOverlay.class, "overlay");
 
 	/** Glue Object that ties {@link FormContext} back to the underlying object. */
 	private final AttributeUpdateContainer _updateContainer;
@@ -110,21 +197,21 @@ public class AttributeFormContext extends FormContext {
 	/**
 	 * @see AttributeUpdateContainer#editObject(TLObject)
 	 */
-	public TLFormObject editObject(TLObject object) {
+	public FormObjectOverlay editObject(TLObject object) {
 		return _updateContainer.editObject(object);
 	}
 
 	/**
 	 * @see AttributeUpdateContainer#createObject(TLStructuredType, String)
 	 */
-	public TLFormObject createObject(TLStructuredType type, String domain) {
+	public FormObjectOverlay createObject(TLStructuredType type, String domain) {
 		return _updateContainer.createObject(type, domain);
 	}
 
 	/**
 	 * @see AttributeUpdateContainer#createObject(TLStructuredType, String, TLObject)
 	 */
-	public TLFormObject createObject(TLStructuredType type, String domain, TLObject container) {
+	public FormObjectOverlay createObject(TLStructuredType type, String domain, TLObject container) {
 		return _updateContainer.createObject(type, domain, container);
 	}
 
@@ -132,7 +219,7 @@ public class AttributeFormContext extends FormContext {
 	 * @see AttributeUpdateContainer#createObject(TLStructuredType, String, TLObject,
 	 *      ObjectConstructor)
 	 */
-	public TLFormObject createObject(TLStructuredType type, String domain, TLObject container,
+	public FormObjectOverlay createObject(TLStructuredType type, String domain, TLObject container,
 			ObjectConstructor constructor) {
 		return _updateContainer.createObject(type, domain, container, constructor);
 	}
@@ -258,7 +345,7 @@ public class AttributeFormContext extends FormContext {
 	 * Looks up the {@link FormMember} that holds input for the given {@link AttributeUpdate}.
 	 */
 	public FormMember getMember(AttributeUpdate update) {
-		return update.getField();
+		return FieldAttributeUpdate.fieldOf(update);
 	}
 
     /**
@@ -429,8 +516,9 @@ public class AttributeFormContext extends FormContext {
 	 */
 	public FormContainer createFormContainerForOverlay(TLFormObject overlay) {
 		FormGroup result = new FormGroup(overlay.getFormId(), getResources());
-		overlay.initContainer(result);
-		result.set(OVERLAY, overlay);
+		FormObjectOverlay formOverlay = FormObjectOverlay.of(overlay);
+		formOverlay.initContainer(result);
+		result.set(OVERLAY, formOverlay);
 		return result;
 	}
 
@@ -443,10 +531,10 @@ public class AttributeFormContext extends FormContext {
 	 *         {@link #createFormContainerForOverlay(TLFormObject)}.
 	 * 
 	 * @see #createFormContainerForOverlay(TLFormObject)
-	 * @see TLFormObject#getFormContainer()
+	 * @see FormObjectOverlay#getFormContainer()
 	 */
 	public boolean hasOwnFormContainer(TLFormObject overlay) {
-		return overlay.internalContainer() != null;
+		return FormObjectOverlay.of(overlay).internalContainer() != null;
 	}
 
 	/**
@@ -455,7 +543,7 @@ public class AttributeFormContext extends FormContext {
 	 * @see #createFormContainerForOverlay(TLFormObject)
 	 */
 	public FormContainer getFormContainerForOverlay(TLFormObject overlay) {
-		return overlay.getFormContainer();
+		return FormObjectOverlay.of(overlay).getFormContainer();
 	}
 
 	/**
@@ -464,7 +552,7 @@ public class AttributeFormContext extends FormContext {
 	 * 
 	 * @see #createFormContainerForOverlay(TLFormObject)
 	 */
-	public TLFormObject getOverlay(FormContainer container) {
+	public FormObjectOverlay getOverlay(FormContainer container) {
 		return container.get(OVERLAY);
 	}
 

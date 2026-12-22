@@ -9,7 +9,6 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.AttributeUpdate.StoreAlgorithm;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
-import com.top_logic.layout.form.FormMember;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
@@ -122,8 +121,8 @@ public class EditContextProxy implements EditContext {
 	}
 
 	@Override
-	public String getConfigKey(FormMember field) {
-		return _base.getConfigKey(field);
+	public String getConfigKey() {
+		return _base.getConfigKey();
 	}
 
 	@Override

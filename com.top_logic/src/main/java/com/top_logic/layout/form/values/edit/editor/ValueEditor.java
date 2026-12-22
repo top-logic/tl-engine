@@ -38,7 +38,6 @@ import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.ConfigLabelProvider;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.IdentityOptionMapping;
-import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.ValueModel;
 import com.top_logic.util.error.TopLogicException;
@@ -122,7 +121,7 @@ public class ValueEditor extends AbstractEditor {
 				} else {
 					select = selectField(container, fieldName);
 				}
-				Labels.emptyLabel(select, model);
+				emptyLabel(select, model);
 				LabelProvider optionLabels = PropertyOptions.optionLabelsOrNull(formOptions);
 				if (optionLabels == null && (isCollection || kind == PropertyKind.ITEM)) {
 					optionLabels = new ConfigLabelProvider();

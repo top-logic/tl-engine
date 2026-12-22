@@ -5,9 +5,14 @@
  */
 package com.top_logic.knowledge.gui.layout.upload;
 
+import java.util.Set;
+
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.CheckException;
 import com.top_logic.layout.form.constraints.StringLengthConstraint;
+import com.top_logic.layout.form.model.DataField;
+import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
 import com.top_logic.util.Resources;
 
 /**
@@ -42,6 +47,23 @@ public class FileNameConstraint extends StringLengthConstraint {
 	 */
 	public FileNameConstraint(FileNameStrategy aFileNameStrategy) {
 		this(aFileNameStrategy, 1, 150); 
+	}
+
+	/**
+	 * Restricts the given field to the {@link AcceptedFileTypesConfig#getAcceptedTypes() accepted
+	 * types} of the given configuration.
+	 * 
+	 * <p>
+	 * The field is not changed, if the configuration restricts nothing.
+	 * </p>
+	 */
+	public static void applyAcceptedTypes(DataField field, AcceptedFileTypesConfig config) {
+		Set<String> acceptedTypes = StringServices.toSet(config.getAcceptedTypes(), ',');
+		if (!acceptedTypes.isEmpty()) {
+			AcceptedTypesChecker checker = new AcceptedTypesChecker(acceptedTypes);
+			field.setFileNameConstraint(new FileNameConstraint(checker));
+			field.setAcceptedTypes(checker.getAcceptedTypesAsString(true));
+		}
 	}
 
 	/**

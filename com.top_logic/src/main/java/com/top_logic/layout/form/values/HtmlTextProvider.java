@@ -19,7 +19,7 @@ import com.top_logic.layout.form.values.edit.annotation.MultiLine;
  * <p>
  * The HTML source is edited as plain text, regardless of the feature set of the annotation. The
  * number of rows is taken from a {@link MultiLine} annotation of the property, or is
- * {@link MultiLineText#DEFAULT_ROWS} without one.
+ * {@link MultiLine#DEFAULT_ROWS} without one.
  * </p>
  */
 public class HtmlTextProvider implements AnnotationControlProvider<Html> {
@@ -28,7 +28,7 @@ public class HtmlTextProvider implements AnnotationControlProvider<Html> {
 	public ControlProvider getControlProvider(EditorFactory editorFactory, PropertyDescriptor property,
 			Html annotation) {
 		MultiLine multiLine = editorFactory.getAnnotation(property, MultiLine.class);
-		return new HtmlText(multiLine != null ? multiLine.rows() : MultiLineText.DEFAULT_ROWS);
+		return new HtmlText(multiLine != null ? multiLine.rows() : MultiLine.DEFAULT_ROWS);
 	}
 
 }

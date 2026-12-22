@@ -16,7 +16,7 @@ import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.control.PopupEditControl;
 import com.top_logic.layout.form.template.ControlProvider;
-import com.top_logic.layout.form.values.MultiLineText;
+import com.top_logic.layout.form.values.edit.annotation.MultiLine;
 import com.top_logic.layout.structure.DefaultLayoutData;
 import com.top_logic.layout.structure.LayoutData;
 import com.top_logic.layout.structure.Scrolling;
@@ -64,7 +64,7 @@ public class I18NStringTextPopupControl extends PopupEditControl {
 		boolean multiline;
 		if (editField instanceof I18NStringField && ((I18NStringField) editField).isMultiline()) {
 			columns = 50;
-			rows = MultiLineText.DEFAULT_ROWS;
+			rows = MultiLine.DEFAULT_ROWS;
 			multiline = true;
 		} else {
 			columns = 30;

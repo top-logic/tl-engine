@@ -26,7 +26,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.json.JsonUtilities;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.admin.component.TLServiceConfigEditorFormBuilder;
+import com.top_logic.layout.admin.component.ServiceEditModel;
 import com.top_logic.layout.form.component.EditComponent;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.values.edit.EditorFactory;
@@ -111,8 +111,8 @@ public class ImportOpenAPIServer extends ImportOpenAPIConfiguration {
 		EditComponent editor = (EditComponent) component;
 
 		FormContext formContext = editor.getFormContext();
-		TLServiceConfigEditorFormBuilder.EditModel m =
-			(TLServiceConfigEditorFormBuilder.EditModel) EditorFactory.getModel(formContext);
+		ServiceEditModel m =
+			(ServiceEditModel) EditorFactory.getModel(formContext);
 		OpenApiServer.Config<?> serviceConfiguration =
 			(OpenApiServer.Config<?>) m.getServiceConfiguration();
 

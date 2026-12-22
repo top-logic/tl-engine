@@ -11,8 +11,8 @@ import junit.framework.Test;
 
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.dom.Expr.Define;
+import com.top_logic.model.search.expr.query.ModelReferences;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ModelReferenceChecker;
 
 /**
  * Test for scripts with implicitly defined variables compiled by
@@ -84,9 +84,9 @@ public class TestImplicitVariables extends AbstractSearchExpressionTest {
 	public void testCheck() throws Exception {
 		Expr expr = parse("[$a, $c]");
 
-		ModelReferenceChecker.checkModelElements(expr, ABC);
+		ModelReferences.checkModelElements(expr, ABC);
 		try {
-			ModelReferenceChecker.checkModelElements(expr, List.of("a"));
+			ModelReferences.checkModelElements(expr, List.of("a"));
 			fail("Undefined variable 'c' not reported.");
 		} catch (RuntimeException ex) {
 			// Expected.

@@ -60,7 +60,9 @@ import com.top_logic.layout.form.model.TreeTableField;
 import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.form.template.SelectionControlProvider;
 import com.top_logic.layout.form.values.edit.EditorFactory;
+import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.OptionMapping;
+import com.top_logic.layout.form.values.edit.ValueModel;
 import com.top_logic.layout.form.values.edit.annotation.CollapseEntries;
 import com.top_logic.layout.form.values.edit.annotation.CustomOptionOrder;
 import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
@@ -76,6 +78,7 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.VisibilityListener;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.Resources;
 import com.top_logic.util.css.CssUtil;
 
 /**
@@ -1083,6 +1086,26 @@ public class Fields {
 		field.setControlProvider(MultiLineText.INSTANCE);
 		parent.addMember(field);
 		return field;
+	}
+
+	/**
+	 * Installs the {@link SelectField#setEmptyLabel(String) empty label} for the given field based
+	 * on the given property.
+	 * 
+	 * @param field
+	 *        The field to set the empty label.
+	 * @param valueModel
+	 *        The property whose choices are displayed by the given field.
+	 */
+	public static void emptyLabel(SelectField field, ValueModel valueModel) {
+		PropertyDescriptor property = valueModel.getProperty();
+		String label = Labels.propertyLabel(property, "@add", true);
+		if (label == null) {
+			String propertyName = Labels.propertyLabel(property, false);
+			label = Resources.getInstance().getString(
+				com.top_logic.layout.form.values.edit.I18NConstants.EMPTY_LABEL__PROPERTY.fill(propertyName));
+		}
+		field.setEmptyLabel(label);
 	}
 
 	/** Adds a new single selection field without options to the given container. */

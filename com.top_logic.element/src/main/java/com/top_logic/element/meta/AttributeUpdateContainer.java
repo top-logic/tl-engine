@@ -14,6 +14,7 @@ import com.google.common.collect.UnmodifiableIterator;
 
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.element.meta.form.AttributeFormContext;
+import com.top_logic.element.meta.form.FieldAttributeUpdate;
 import com.top_logic.element.meta.form.I18NConstants;
 import com.top_logic.element.meta.form.overlay.DefaultObjectConstructor;
 import com.top_logic.element.meta.form.overlay.FormObjectOverlay;
@@ -145,7 +146,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	 * 
 	 * @see #newObject(TLStructuredType)
 	 */
-	public TLFormObject createObject(TLStructuredType type, String domain) {
+	public FormObjectOverlay createObject(TLStructuredType type, String domain) {
 		return createObject(type, domain, null);
 	}
 
@@ -169,7 +170,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	 * 
 	 * @see #newObject(TLStructuredType, TLObject)
 	 */
-	public TLFormObject createObject(TLStructuredType type, String domain, TLObject container) {
+	public FormObjectOverlay createObject(TLStructuredType type, String domain, TLObject container) {
 		return createObject(type, domain, container, DefaultObjectConstructor.getPersistentInstance());
 	}
 
@@ -195,7 +196,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	 * 
 	 * @see #newObject(TLStructuredType, TLObject, ObjectConstructor)
 	 */
-	public TLFormObject createObject(TLStructuredType type, String domain, TLObject container,
+	public FormObjectOverlay createObject(TLStructuredType type, String domain, TLObject container,
 			ObjectConstructor constructor) {
 		ObjectCreation existingOverlay = _creates.get(domain);
 		if (existingOverlay != null) {
@@ -221,7 +222,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	 * 
 	 * @see #createObject(TLStructuredType, String)
 	 */
-	public TLFormObject newObject(TLStructuredType type) {
+	public FormObjectOverlay newObject(TLStructuredType type) {
 		return newObject(type, null);
 	}
 
@@ -243,7 +244,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	 * 
 	 * @see #createObject(TLStructuredType, String, TLObject)
 	 */
-	public TLFormObject newObject(TLStructuredType type, TLObject container) {
+	public FormObjectOverlay newObject(TLStructuredType type, TLObject container) {
 		return newObject(type, container, DefaultObjectConstructor.getPersistentInstance());
 	}
 
@@ -267,7 +268,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	 * 
 	 * @see #createObject(TLStructuredType, String, TLObject, ObjectConstructor)
 	 */
-	public TLFormObject newObject(TLStructuredType type, TLObject container, ObjectConstructor constructor) {
+	public FormObjectOverlay newObject(TLStructuredType type, TLObject container, ObjectConstructor constructor) {
 		while (true) {
 			String domain = newCreateID();
 			if (_creates.get(domain) != null) {
@@ -296,7 +297,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 		return "create_" + Integer.toString(_nextCreateId++);
 	}
 
-	private TLFormObject allocateCreateOverlay(TLStructuredType type, String domain, TLObject container,
+	private FormObjectOverlay allocateCreateOverlay(TLStructuredType type, String domain, TLObject container,
 			ObjectConstructor constructor) {
 		ObjectCreation newOverlay = TypedObjectClasses.newInstance(ObjectCreation.class, type,
 			CREATION_SIGNATURE, this, type, domain, constructor);
@@ -318,9 +319,9 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	 *         edits, or {@code null} if no overlay exists.
 	 */
 	@Override
-	public TLFormObject getExistingOverlay(TLObject object) {
-		if (object instanceof TLFormObject) {
-			return (TLFormObject) object;
+	public FormObjectOverlay getExistingOverlay(TLObject object) {
+		if (object instanceof FormObjectOverlay) {
+			return (FormObjectOverlay) object;
 		}
 
 		return _edits.get(object);
@@ -335,8 +336,8 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	 *         edited in the form. Through the {@link UpdateFactory} aspect, it allows to create
 	 *         {@link AttributeUpdate}s for its attributes to display.
 	 */
-	public TLFormObject editObject(TLObject object) {
-		TLFormObject existingOverlay = getExistingOverlay(object);
+	public FormObjectOverlay editObject(TLObject object) {
+		FormObjectOverlay existingOverlay = getExistingOverlay(object);
 		if (existingOverlay != null) {
 			return existingOverlay;
 		}
@@ -351,7 +352,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	 * The transient form overlay object that contains the value represented by the given
 	 * {@link AttributeUpdate}.
 	 */
-	public TLFormObject getOverlay(AttributeUpdate update) {
+	public FormObjectOverlay getOverlay(AttributeUpdate update) {
 		return overlay(update.getObject(), update.getDomain());
 	}
 
@@ -371,7 +372,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	public void removeOverlay(TLFormObject overlay) {
 		checkScope(overlay);
 
-		dropFields(overlay);
+		dropFields(FormObjectOverlay.of(overlay));
 
 		if (overlay.getEditedObject() != null) {
 			_edits.remove(overlay.getEditedObject());
@@ -396,9 +397,9 @@ public class AttributeUpdateContainer implements OverlayLookup {
 		_nextCreateId = FIRST_ID;
 	}
 
-	private void dropFields(TLFormObject overlay) {
+	private void dropFields(FormObjectOverlay overlay) {
 		for (AttributeUpdate update : overlay.getUpdates()) {
-			FormMember field = update.getField();
+			FormMember field = FieldAttributeUpdate.fieldOf(update);
 			if (field != null) {
 				field.getParent().removeMember(field);
 			}
@@ -417,7 +418,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	 * The transient form overlay object that contains the value represented by the given
 	 * {@link AttributeUpdate}.
 	 */
-	public TLFormObject getOverlay(TLObject object, String domain) {
+	public FormObjectOverlay getOverlay(TLObject object, String domain) {
 		return overlay(object, domain);
 	}
 
@@ -571,7 +572,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	/**
 	 * All {@link TLFormObject}s in this {@link AttributeUpdateContainer}.
 	 */
-	public final Iterable<? extends TLFormObject> getAllOverlays() {
+	public final Iterable<? extends FormObjectOverlay> getAllOverlays() {
 		return allOverlays();
 	}
 
@@ -676,7 +677,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 	 */
 	public void update() {
 		for (AttributeUpdate update : getAllUpdates()) {
-			update.update();
+			FieldAttributeUpdate.of(update).update();
 		}
 	}
 
@@ -692,7 +693,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 			try {
 				update.checkUpdate();
 			} catch (I18NRuntimeException ex) {
-				FormMember field = update.getField();
+				FormMember field = FieldAttributeUpdate.fieldOf(update);
 				if (field instanceof FormField) {
 					((FormField) field).setError(
 						Resources.getInstance().getString(
@@ -748,7 +749,7 @@ public class AttributeUpdateContainer implements OverlayLookup {
 					if (_released) {
 						return;
 					}
-					u.withField(f -> {
+					FieldAttributeUpdate.of(u).withField(f -> {
 						if (_released) {
 							return;
 						}

@@ -48,7 +48,7 @@ public class FieldModeObserver extends ModeObserver {
 
 	@Override
 	public void valueChanged(FormVisibility mode) {
-		mode.applyTo(_member);
+		applyMode(_member, mode);
 		if (_member instanceof FormField field) {
 			switch (mode) {
 				case READ_ONLY:
@@ -64,6 +64,50 @@ public class FieldModeObserver extends ModeObserver {
 				default:
 					break;
 			}
+		}
+	}
+
+	/**
+	 * Displays the given {@link FormMember} in the given mode.
+	 * 
+	 * @param member
+	 *        The {@link FormMember} to adjust.
+	 * @param mode
+	 *        The mode to apply. In mode {@link FormVisibility#DEFAULT}, the member keeps its
+	 *        settings.
+	 */
+	public static void applyMode(FormMember member, FormVisibility mode) {
+		switch (mode) {
+			case DEFAULT:
+				// keep settings of the member
+				break;
+			case EDITABLE:
+				member.setVisible(true);
+				member.setDisabled(false);
+				member.setImmutable(false);
+				member.setMandatory(false);
+				break;
+			case MANDATORY:
+				member.setVisible(true);
+				member.setDisabled(false);
+				member.setImmutable(false);
+				member.setMandatory(true);
+				break;
+			case DISABLED:
+				member.setVisible(true);
+				member.setMandatory(false);
+				member.setImmutable(false);
+				member.setDisabled(true);
+				break;
+			case READ_ONLY:
+				member.setVisible(true);
+				member.setImmutable(true);
+				member.setMandatory(false);
+				break;
+			case HIDDEN:
+				member.setMandatory(false);
+				member.setVisible(false);
+				break;
 		}
 	}
 }

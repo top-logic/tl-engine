@@ -113,7 +113,7 @@ public abstract class AttributeFormFactory {
 	 */
 	public FormMember toFormMember(AttributeUpdate update, AttributeUpdateContainer aContainer) {
 		// Get FormConstraint(s)
-		String fieldName = update.createFieldName();
+		String fieldName = FieldAttributeUpdate.of(update).createFieldName();
 
 		return toFormMember(update, aContainer, fieldName);
 	}
@@ -186,7 +186,7 @@ public abstract class AttributeFormFactory {
 			result = field;
 		}
 
-		update.initField(result);
+		FieldAttributeUpdate.of(update).initField(result);
 
 		return result;
 	}
@@ -204,7 +204,7 @@ public abstract class AttributeFormFactory {
 	/**
 	 * Converts the given model value to a value suitable for editing in the given field.
 	 * 
-	 * @see AttributeUpdate#fieldToAttributeValue(FormField)
+	 * @see FieldAttributeUpdate#fieldToAttributeValue(FormField)
 	 */
 	public static Object toFieldValue(EditContext context, FormField field, Object modelValue) {
 		if (context.isMultiple()) {

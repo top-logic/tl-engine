@@ -5,13 +5,9 @@
  */
 package com.top_logic.layout.admin.component;
 
-import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.module.BasicRuntimeModule;
-import com.top_logic.basic.module.ManagedClass.ServiceConfiguration;
 import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
-import com.top_logic.layout.form.values.edit.annotation.Inline;
 
 /**
  * Builds a form for the configuration of the given TL service.
@@ -20,7 +16,7 @@ import com.top_logic.layout.form.values.edit.annotation.Inline;
  */
 public class TLServiceConfigEditorFormBuilder
 		extends
-		DeclarativeFormBuilder<BasicRuntimeModule<?>, TLServiceConfigEditorFormBuilder.EditModel> {
+		DeclarativeFormBuilder<BasicRuntimeModule<?>, ServiceEditModel> {
 
 	/**
 	 * Creates a {@link TLServiceConfigEditorFormBuilder} from configuration.
@@ -34,35 +30,13 @@ public class TLServiceConfigEditorFormBuilder
 		super(context, config);
 	}
 
-	/**
-	 * Model of the displayed service configuration.
-	 */
-	public interface EditModel extends ConfigurationItem {
-
-		/**
-		 * Configuration of a {@link BasicRuntimeModule}.
-		 * 
-		 * @see ApplicationConfig#getServiceConfiguration(Class)
-		 * 
-		 * @return Configuration of the given service class.
-		 */
-		@Inline
-		ServiceConfiguration<?> getServiceConfiguration();
-
-		/**
-		 * @see #getServiceConfiguration()
-		 */
-		void setServiceConfiguration(ServiceConfiguration<?> serviceConfiguration);
-
+	@Override
+	protected Class<? extends ServiceEditModel> getFormType(Object contextModel) {
+		return ServiceEditModel.class;
 	}
 
 	@Override
-	protected Class<? extends EditModel> getFormType(Object contextModel) {
-		return EditModel.class;
-	}
-
-	@Override
-	protected void fillFormModel(EditModel formModel, BasicRuntimeModule<?> serviceModule) {
+	protected void fillFormModel(ServiceEditModel formModel, BasicRuntimeModule<?> serviceModule) {
 		formModel.setServiceConfiguration(TLServiceUtils.getServiceConfiguration(serviceModule));
 	}
 

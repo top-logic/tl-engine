@@ -8,6 +8,7 @@ package com.top_logic.layout.form.values;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.control.CommonMarkControl;
 import com.top_logic.layout.form.control.TextInputControl;
+import com.top_logic.layout.form.values.edit.annotation.MultiLine;
 
 /**
  * {@link MultiLineText} rendering multi line values in <i>CommonMark</i> syntax.
@@ -18,7 +19,7 @@ public class CommonMarkText extends MultiLineText {
 
 	/** {@link CommonMarkText} instance. */
 	@SuppressWarnings("hiding")
-	public static final CommonMarkText INSTANCE = new CommonMarkText(DEFAULT_ROWS);
+	public static final CommonMarkText INSTANCE = new CommonMarkText(MultiLine.DEFAULT_ROWS);
 
 	/**
 	 * Creates a new {@link CommonMarkText}.

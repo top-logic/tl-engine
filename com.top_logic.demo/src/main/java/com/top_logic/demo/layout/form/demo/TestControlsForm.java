@@ -222,7 +222,7 @@ import com.top_logic.layout.form.template.model.MemberStyle;
 import com.top_logic.layout.form.template.model.Templates;
 import com.top_logic.layout.form.template.model.internal.TemplateControlProvider;
 import com.top_logic.layout.form.util.FormFieldValueMapping;
-import com.top_logic.layout.form.values.MultiLineText;
+import com.top_logic.layout.form.values.edit.annotation.MultiLine;
 import com.top_logic.layout.image.gallery.GalleryImage;
 import com.top_logic.layout.image.gallery.ImageDataUtil;
 import com.top_logic.layout.image.gallery.TransientGalleryImage;
@@ -1927,7 +1927,7 @@ public class TestControlsForm extends FormComponent {
 		FormField stringFieldMulti = I18NStringField.newI18NStringField("i18nStringMultiLine", !FormFactory.MANDATORY,
 			!FormFactory.IMMUTABLE, true, noConstraint);
 		stringFieldMulti.setControlProvider(
-			new I18NStringControlProvider(true, MultiLineText.DEFAULT_ROWS, TextInputControl.NO_COLUMNS));
+			new I18NStringControlProvider(true, MultiLine.DEFAULT_ROWS, TextInputControl.NO_COLUMNS));
 		group.addMember(stringFieldMulti);
 
 		List<String> defaultFeatureSet = null;

@@ -72,7 +72,7 @@ public class TLFormObjectNaming extends AbstractModelNamingScheme<TLFormObject, 
 
 	@Override
 	protected void initName(Object valueContext, Name name, TLFormObject model) {
-		name.setFormContext(ModelResolver.buildModelName(valueContext, model.getScope().getFormContext()));
+		name.setFormContext(ModelResolver.buildModelName(valueContext, FormObjectOverlay.of(model).getScope().getFormContext()));
 		name.setEditedObject(ModelResolver.buildModelName(valueContext, model.getEditedObject()));
 		name.setDomain(model.getDomain());
 	}

@@ -27,7 +27,7 @@ public class CodeTextProvider implements AnnotationControlProvider<Code> {
 	public ControlProvider getControlProvider(EditorFactory editorFactory, PropertyDescriptor property,
 			Code annotation) {
 		MultiLine multiLine = editorFactory.getAnnotation(property, MultiLine.class);
-		return new MultiLineText(multiLine != null ? multiLine.rows() : MultiLineText.DEFAULT_ROWS);
+		return new MultiLineText(multiLine != null ? multiLine.rows() : MultiLine.DEFAULT_ROWS);
 	}
 
 }

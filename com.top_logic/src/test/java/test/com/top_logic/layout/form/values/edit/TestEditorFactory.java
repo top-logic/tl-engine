@@ -189,6 +189,32 @@ public class TestEditorFactory extends TestCase {
 		assertEquals(methods + "#echo", reference.getMethod());
 	}
 
+	/**
+	 * An option function finds the configurations enclosing the edited property from the inside out.
+	 */
+	public void testEnclosingModels() {
+		A outer = TypedConfiguration.newConfigItem(A.class);
+		A inner = TypedConfiguration.newConfigItem(A.class);
+		FormGroup outerGroup = new FormGroup("outer", null);
+		EditorFactory.initEditorGroup(outerGroup, outer, new InitializerIndex());
+		FormGroup decoration = new FormGroup("decoration", null);
+		outerGroup.addMember(decoration);
+		FormGroup innerGroup = new FormGroup("inner", null);
+		EditorFactory.initEditorGroup(innerGroup, inner, new InitializerIndex());
+		decoration.addMember(innerGroup);
+
+		EditorFactory editorFactory =
+			new EditorFactory(ApplicationConfig.getInstance().getConfig(EditorFactory.Config.class), new InitializerIndex());
+		PropertyDescriptor property = inner.descriptor().getProperty("value");
+
+		List<ConfigurationItem> enclosing = editorFactory.formOptions(property, innerGroup).getEnclosingModels();
+		assertEquals(2, enclosing.size());
+		assertSame(inner, enclosing.get(0));
+		assertSame(outer, enclosing.get(1));
+
+		assertEquals(List.of(), editorFactory.formOptions(property).getEnclosingModels());
+	}
+
 	public static Test suite() {
 		return ModuleLicenceTestSetup.setupModule(TestEditorFactory.class);
 	}

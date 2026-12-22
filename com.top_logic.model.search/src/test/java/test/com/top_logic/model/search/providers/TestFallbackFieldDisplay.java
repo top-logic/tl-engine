@@ -22,7 +22,7 @@ import com.top_logic.element.meta.form.AttributeFormFactory;
 import com.top_logic.element.meta.form.FallbackFieldDisplay;
 import com.top_logic.element.meta.form.FieldModeObserver;
 import com.top_logic.element.meta.form.fieldprovider.CompositionFieldProvider;
-import com.top_logic.element.meta.form.overlay.TLFormObject;
+import com.top_logic.element.meta.form.overlay.FormObjectOverlay;
 import com.top_logic.element.meta.form.tag.BooleanTagProvider;
 import com.top_logic.element.model.copy.CopyOperation;
 import com.top_logic.knowledge.service.I18NConstants;
@@ -105,7 +105,7 @@ public class TestFallbackFieldDisplay extends AbstractSearchExpressionTest {
 
 	private AttributeFormContext _form;
 
-	private TLFormObject _item;
+	private FormObjectOverlay _item;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -533,17 +533,17 @@ public class TestFallbackFieldDisplay extends AbstractSearchExpressionTest {
 		return (TableField) field.getMember(CompositionFieldProvider.TABLE_FIELD_NAME);
 	}
 
-	private static TLFormObject overlay(TableField table, TLObject item) {
+	private static FormObjectOverlay overlay(TableField table, TLObject item) {
 		for (Object row : table.getTableModel().getAllRows()) {
-			if (((TLFormObject) row).getEditedObject() == item) {
-				return (TLFormObject) row;
+			if (((FormObjectOverlay) row).getEditedObject() == item) {
+				return (FormObjectOverlay) row;
 			}
 		}
 		throw new IllegalArgumentException("No row for " + item);
 	}
 
 	private static List<TLObject> edited(List<?> rows) {
-		return rows.stream().map(row -> ((TLFormObject) row).getEditedObject()).toList();
+		return rows.stream().map(row -> ((FormObjectOverlay) row).getEditedObject()).toList();
 	}
 
 	/**

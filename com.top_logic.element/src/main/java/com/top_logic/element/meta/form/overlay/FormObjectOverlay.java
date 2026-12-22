@@ -22,8 +22,11 @@ import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.AttributeUpdateContainer;
 import com.top_logic.element.meta.ChangeAware;
+import com.top_logic.element.meta.FormChangeAware;
+import com.top_logic.element.meta.form.AttributeFormContext;
 import com.top_logic.element.meta.form.AttributeFormFactory;
 import com.top_logic.element.meta.form.FallbackFieldDisplay;
+import com.top_logic.element.meta.form.FieldAttributeUpdate;
 import com.top_logic.knowledge.service.event.Modification;
 import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.FormField;
@@ -90,9 +93,19 @@ public abstract class FormObjectOverlay extends TransientObject implements TLFor
 		_id = id;
 	}
 
+	/**
+	 * The {@link AttributeUpdateContainer} with all current edit operations.
+	 */
 	@Override
 	public AttributeUpdateContainer getScope() {
 		return _scope;
+	}
+
+	/**
+	 * The given object of an {@link AttributeFormContext} with access to its form representation.
+	 */
+	public static FormObjectOverlay of(TLFormObject overlay) {
+		return (FormObjectOverlay) overlay;
 	}
 
 	@Override
@@ -100,12 +113,21 @@ public abstract class FormObjectOverlay extends TransientObject implements TLFor
 		return _scope.getOutputMedia();
 	}
 
-	@Override
+	/**
+	 * The {@link FormContainer} that was
+	 * {@link AttributeFormContext#createFormContainerForOverlay(TLFormObject) created} for this
+	 * overlay object.
+	 *
+	 * @see AttributeFormContext#createFormContainerForOverlay(TLFormObject)
+	 */
 	public FormContainer getFormContainer() {
 		return _formContainer == null ? _scope.getFormContext() : _formContainer;
 	}
 
-	@Override
+	/**
+	 * @see #getFormContainer()
+	 */
+	@FrameworkInternal
 	public void initContainer(FormContainer formContainer) {
 		if (_formContainer != null) {
 			throw new IllegalStateException("Overlay has already a form container.");
@@ -113,7 +135,15 @@ public abstract class FormObjectOverlay extends TransientObject implements TLFor
 		_formContainer = formContainer;
 	}
 
-	@Override
+	/**
+	 * Access to the {@link FormContainer} set in {@link #initContainer(FormContainer)}.
+	 * 
+	 * <p>
+	 * May be <code>null</code> when {@link #initContainer(FormContainer)} was not called yet.
+	 * Otherwise the same value as in {@link #getFormContainer()}.
+	 * </p>
+	 */
+	@FrameworkInternal
 	public FormContainer internalContainer() {
 		return _formContainer;
 	}
@@ -123,10 +153,15 @@ public abstract class FormObjectOverlay extends TransientObject implements TLFor
 		return _updates.values();
 	}
 
-	@Override
+	/**
+	 * The field representing the given attribute in the form.
+	 * 
+	 * @return The form representation of the given attribute or <code>null</code>, if the given
+	 *         attribute is not part of the current form.
+	 */
 	public final FormMember getField(TLStructuredTypePart attribute) {
 		AttributeUpdate update = getUpdate(attribute);
-		return (update == null) ? null : update.getField();
+		return (update == null) ? null : FieldAttributeUpdate.fieldOf(update);
 	}
 
 	@Override
@@ -240,16 +275,16 @@ public abstract class FormObjectOverlay extends TransientObject implements TLFor
 			// may be empty even if the attribute itself cannot.
 			FallbackFieldDisplay display = FallbackFieldDisplay.get(field);
 			TLStructuredTypePart edited = display == null ? part : display.getStorageAttribute();
-			return toModelValue(edited, update, update.fieldToAttributeValue(field));
+			return toModelValue(edited, update, FieldAttributeUpdate.of(update).fieldToAttributeValue(field));
 		} else if (member == null) {
 			AttributeUpdate fallbackUpdate = fallbackUpdateStoringIn(part);
 			if (fallbackUpdate != null) {
 				// The explicit value of an attribute with fallback is edited in the field of that
 				// attribute, the storage attribute has no field of its own.
-				FormField fallbackField = (FormField) fallbackUpdate.getField();
+				FormField fallbackField = (FormField) FieldAttributeUpdate.fieldOf(fallbackUpdate);
 				Object explicitValue = FallbackFieldDisplay.get(fallbackField).getExplicitValue();
 				return toModelValue(part, fallbackUpdate,
-					fallbackUpdate.fieldToAttributeValue(fallbackField, explicitValue));
+					FieldAttributeUpdate.of(fallbackUpdate).fieldToAttributeValue(fallbackField, explicitValue));
 			}
 		}
 		return getBaseValue(part);
@@ -262,7 +297,7 @@ public abstract class FormObjectOverlay extends TransientObject implements TLFor
 	private AttributeUpdate fallbackUpdateStoringIn(TLStructuredTypePart storageAttribute) {
 		TLStructuredTypePart storageDefinition = storageAttribute.getDefinition();
 		for (AttributeUpdate update : getUpdates()) {
-			if (update.getField() instanceof FormField field) {
+			if (FieldAttributeUpdate.fieldOf(update) instanceof FormField field) {
 				FallbackFieldDisplay display = FallbackFieldDisplay.get(field);
 				if (display != null && display.getStorageAttribute().getDefinition() == storageDefinition) {
 					return update;
@@ -367,7 +402,7 @@ public abstract class FormObjectOverlay extends TransientObject implements TLFor
 
 		update.setValue(value);
 
-		FormMember member = update.getField();
+		FormMember member = FieldAttributeUpdate.fieldOf(update);
 		if (member instanceof FormField) {
 			FormField field = (FormField) member;
 			AttributeFormFactory.initFieldValue(update, field);
@@ -397,8 +432,8 @@ public abstract class FormObjectOverlay extends TransientObject implements TLFor
 		
 			result = result.andThen(update.store());
 		}
-		if (this instanceof ChangeAware) {
-			((ChangeAware) this).updateValues(updateContainer);
+		if (this instanceof FormChangeAware) {
+			((FormChangeAware) this).updateValues(updateContainer);
 		}
 		return result;
 	}
@@ -463,7 +498,7 @@ public abstract class FormObjectOverlay extends TransientObject implements TLFor
 			return existing;
 		}
 
-		AttributeUpdate result = new AttributeUpdate(this, specializedAttribute);
+		AttributeUpdate result = new FieldAttributeUpdate(this, specializedAttribute);
 		addUpdate(result);
 		return result;
 	}

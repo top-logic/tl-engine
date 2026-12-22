@@ -225,7 +225,7 @@ public class ListEditor implements Editor {
 			DerivedProperty<? extends Iterable<?>> optionProvider) {
 		PropertyDescriptor property = valueModel.getProperty();
 		SelectField template = selectField(list, EditorUtils.LIST_ADD);
-		Labels.emptyLabel(template, valueModel);
+		emptyLabel(template, valueModel);
 
 		LabelProvider optionLabels = editorFactory.getOptionLabels(property);
 		template.setOptionLabelProvider(optionLabels);

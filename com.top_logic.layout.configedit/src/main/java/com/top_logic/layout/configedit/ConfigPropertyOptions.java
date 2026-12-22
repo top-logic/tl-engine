@@ -16,7 +16,6 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.customization.AnnotationCustomizations;
 import com.top_logic.gui.config.ApplicationCustomizations;
 import com.top_logic.layout.LabelProvider;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.DerivedProperty;
@@ -69,7 +68,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 *
 	 * @param formModel
 	 *        What is being edited as a whole, or {@code null} if the caller does not know. Becomes
-	 *        {@link DeclarativeFormBuilder#FORM_MODEL}, which is what an option function or mapping
+	 *        {@link DeclarativeFormOptions#FORM_MODEL}, which is what an option function or mapping
 	 *        reaches for when it needs to know the surroundings of the property -
 	 *        {@code SingletonConfig.LocalTypeMapping}, for one, reads the module's name off it and
 	 *        fails outright without it.
@@ -84,7 +83,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	public ConfigPropertyOptions(ConfigurationItem formModel, PropertyDescriptor property) {
 		this(property);
 		if (formModel != null) {
-			set(DeclarativeFormBuilder.FORM_MODEL, formModel);
+			set(DeclarativeFormOptions.FORM_MODEL, formModel);
 		}
 	}
 

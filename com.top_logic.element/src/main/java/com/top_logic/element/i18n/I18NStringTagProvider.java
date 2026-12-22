@@ -24,7 +24,6 @@ import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.control.TextInputControl;
 import com.top_logic.layout.form.template.FormTemplateConstants;
-import com.top_logic.layout.form.values.MultiLineText;
 import com.top_logic.layout.form.values.edit.editor.I18NTranslationUtil;
 import com.top_logic.layout.form.values.edit.editor.InternationalizationEditor;
 import com.top_logic.model.annotate.DisplayAnnotations;
@@ -48,7 +47,7 @@ public class I18NStringTagProvider implements DisplayProvider {
 			if (annotation != null) {
 				rows = annotation.getRows();
 			} else {
-				rows = MultiLineText.DEFAULT_ROWS;
+				rows = com.top_logic.layout.form.values.edit.annotation.MultiLine.DEFAULT_ROWS;
 			}
 
 			multiline = true;

@@ -7,32 +7,25 @@ package com.top_logic.element.meta.form.overlay;
 
 import java.util.function.Consumer;
 
-import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.element.meta.AttributeUpdate;
-import com.top_logic.element.meta.AttributeUpdateContainer;
 import com.top_logic.element.meta.UpdateFactory;
-import com.top_logic.element.meta.form.AttributeFormContext;
-import com.top_logic.layout.form.FormContainer;
-import com.top_logic.layout.form.FormMember;
 import com.top_logic.mig.html.Media;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.form.OverlayLookup;
 
 /**
  * Transient {@link TLObject} being edited or created in a form.
- * 
- * @see AttributeUpdateContainer#createObject(com.top_logic.model.TLStructuredType, String)
- * @see AttributeUpdateContainer#editObject(TLObject)
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public interface TLFormObject extends TLFormObjectBase, UpdateFactory {
 
 	/**
-	 * The {@link AttributeUpdateContainer} with all current edit operations.
+	 * All objects that are edited or created together with this one.
 	 */
-	AttributeUpdateContainer getScope();
+	OverlayLookup getScope();
 
 	/**
 	 * The {@link AttributeUpdate} that represents the value of the given
@@ -51,41 +44,7 @@ public interface TLFormObject extends TLFormObjectBase, UpdateFactory {
 	AttributeUpdate removeUpdate(TLStructuredTypePart attribute);
 
 	/**
-	 * The field representing the given attribute in the form.
-	 * 
-	 * @return The form representation of the given attribute or <code>null</code>, if the given
-	 *         attribute is not part of the current form.
-	 */
-	FormMember getField(TLStructuredTypePart attribute);
-
-	/**
-	 * The {@link FormContainer} that was
-	 * {@link AttributeFormContext#createFormContainerForOverlay(TLFormObject) created} for this
-	 * overlay object.
-	 *
-	 * @see AttributeFormContext#createFormContainerForOverlay(TLFormObject)
-	 */
-	FormContainer getFormContainer();
-
-	/**
-	 * @see #getFormContainer()
-	 */
-	@FrameworkInternal
-	void initContainer(FormContainer formContainer);
-
-	/**
-	 * Access to the {@link FormContainer} set in {@link #initContainer(FormContainer)}.
-	 * 
-	 * <p>
-	 * May be <code>null</code> when {@link #initContainer(FormContainer)} was not called yet.
-	 * Otherwise the same value as in {@link #getFormContainer()}.
-	 * </p>
-	 */
-	@FrameworkInternal
-	FormContainer internalContainer();
-
-	/**
-	 * Where the for is written to.
+	 * Where the form is written to.
 	 */
 	default Media getOutputMedia() {
 		return Media.BROWSER;

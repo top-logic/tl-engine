@@ -490,7 +490,7 @@ public class EditorFactory implements AnnotationCustomizations {
 	 * Creates {@link DeclarativeFormOptions} for the given {@link PropertyDescriptor} whose UI is
 	 * created in the given {@link FormContainer}.
 	 * 
-	 * @see DeclarativeFormOptions#getContainer()
+	 * @see DeclarativeFormOptions#getEnclosingModels()
 	 */
 	public DeclarativeFormOptions formOptions(PropertyDescriptor contextProperty, FormContainer container) {
 		return new DeclarativeFormOptions() {
@@ -500,8 +500,14 @@ public class EditorFactory implements AnnotationCustomizations {
 			}
 
 			@Override
-			public FormContainer getContainer() {
-				return container;
+			public List<ConfigurationItem> getEnclosingModels() {
+				List<ConfigurationItem> result = new ArrayList<>();
+				for (FormContainer ancestor = container; ancestor != null; ancestor = ancestor.getParent()) {
+					if (getModel(ancestor) instanceof ConfigurationItem model) {
+						result.add(model);
+					}
+				}
+				return result;
 			}
 
 			@Override

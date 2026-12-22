@@ -9,28 +9,16 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Objects;
-import java.util.function.Consumer;
 
 import com.top_logic.basic.ArrayUtil;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.StringServices;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.exception.I18NRuntimeException;
-import com.top_logic.element.meta.form.AttributeFormContext;
-import com.top_logic.element.meta.form.AttributeFormFactory;
-import com.top_logic.element.meta.form.FallbackFieldDisplay;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
-import com.top_logic.element.meta.gui.MetaAttributeGUIHelper;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.event.Modification;
 import com.top_logic.knowledge.wrap.Wrapper;
-import com.top_logic.layout.form.FormContainer;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.FormMember;
-import com.top_logic.layout.form.model.DataField;
-import com.top_logic.layout.form.model.SelectField;
-import com.top_logic.layout.form.model.StringField;
 import com.top_logic.mig.html.Media;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -170,10 +158,6 @@ public class AttributeUpdate extends SimpleEditContext implements Comparable<Att
 
 	private UpdateCheck _updateCheck = DEFAULT_UPDATE_CHECK;
 
-	private FormMember _field;
-
-	private Consumer<FormMember> _fieldInitializer;
-
 	/**
 	 * Creates a {@link AttributeUpdate}.
 	 *
@@ -181,8 +165,6 @@ public class AttributeUpdate extends SimpleEditContext implements Comparable<Att
 	 *        The transient respresentative of the edited or created object, this update belongs to.
 	 * @param attribute
 	 *        the attribute. Must not be <code>null</code>.
-	 * 
-	 * @see AttributeFormContext#editObject(TLObject)
 	 */
 	@FrameworkInternal
 	public AttributeUpdate(TLFormObject overlay, TLStructuredTypePart attribute) {
@@ -203,63 +185,32 @@ public class AttributeUpdate extends SimpleEditContext implements Comparable<Att
 	}
 
 	/**
-	 * The {@link FormMember} that was built for this {@link AttributeUpdate}, or <code>null</code>
-	 * if no field was not built yet.
+	 * Registers a callback that is invoked whenever the value of the input element for this update
+	 * changes.
+	 * 
+	 * @param observer
+	 *        The callback to register.
+	 * @return Whether the callback was added. <code>false</code>, if this update has currently no
+	 *         input element, or the callback is already registered.
+	 * 
+	 * @see #removeInputObserver(Runnable)
 	 */
-	public FormMember getField() {
-		return _field;
+	public boolean addInputObserver(Runnable observer) {
+		return false;
 	}
 
 	/**
-	 * Adds an initializer for this update's field.
+	 * Removes a callback registered with {@link #addInputObserver(Runnable)}.
 	 * 
-	 * <p>
-	 * The initializer is called, when the field for this update becomes available.
-	 * </p>
+	 * @return Whether the callback was registered before.
 	 */
-	public void withField(Consumer<FormMember> fieldInitializer) {
-		if (_field != null) {
-			fieldInitializer.accept(_field);
-		} else {
-			_fieldInitializer =
-				_fieldInitializer == null ? fieldInitializer : _fieldInitializer.andThen(fieldInitializer);
-		}
+	public boolean removeInputObserver(Runnable observer) {
+		return false;
 	}
 
 	@Override
 	public Media getOutputMedia() {
 		return _overlay.getOutputMedia();
-	}
-
-	/**
-	 * Creates an identifier for a form field to be displayed in the user interface.
-	 */
-	public String createFieldName() {
-		if (isUpdateForCreate()) {
-			return MetaAttributeGUIHelper.getAttributeIDCreate(getAttribute(), getDomain());
-		} else {
-			return MetaAttributeGUIHelper.getAttributeID(getAttribute(), getObject());
-		}
-	}
-
-	/**
-	 * Remembers the {@link FormMember} that was built to display this {@link AttributeUpdate}.
-	 */
-	@FrameworkInternal
-	public void initField(FormMember member) {
-		assert _field == null : "Must not create multiple fields for the same update: " + _field + " vs. " + member;
-		_field = member;
-
-		if (member instanceof FormField field) {
-			// Bring field in sync with current state of update. The value of the update may have
-			// been set by a default provider before the field was initialized.
-			AttributeFormFactory.initFieldValue(this, field);
-		}
-
-		if (_fieldInitializer != null) {
-			_fieldInitializer.accept(_field);
-			_fieldInitializer = null;
-		}
 	}
 
     @Override
@@ -844,145 +795,6 @@ public class AttributeUpdate extends SimpleEditContext implements Comparable<Att
 		TLStructuredTypePart attribute = getAttribute();
 		StorageImplementation storage = AttributeOperations.getStorageImplementation(object, attribute);
 		storage.initUpdate(object, attribute, this);
-	}
-
-	/**
-	 * Load values from associated form field.
-	 */
-	void update() {
-		if (isDisabled()) {
-			return;
-		}
-	
-		FormMember member = getField();
-		if (member == null) {
-			// No field was created for this update, but the update was added
-			// programmatically.
-			return;
-		}
-	
-		final TLStructuredTypePart attribute = getAttribute();
-		if (isSearchUpdate() && AttributeOperations.allowsSearchRange(attribute)) {
-			FormContainer group = (FormContainer) member;
-			FormField from = group.getField(AttributeFormFactory.SEARCH_FROM_FIELDNAME);
-			FormField to = group.getField(AttributeFormFactory.SEARCH_TO_FIELDNAME);
-	
-			if (!(from.isValid() && to.isValid())) {
-				return;
-			}
-	
-			updateValues(from.getValue(), to.getValue());
-		} else if (member instanceof FormField) {
-			FormField field = (FormField) member;
-	
-			if (!field.isValid()) {
-				return;
-			}
-	
-			FallbackFieldDisplay fallbackDisplay = FallbackFieldDisplay.get(field);
-			if (fallbackDisplay != null) {
-				// The field may display the fallback value, but only its explicit value is
-				// transferred to the model.
-				if (!isUpdateForCreate() && !isChanged() && !fallbackDisplay.isChanged()) {
-					return;
-				}
-				updateValue(fieldToAttributeValue(field, fallbackDisplay.getExplicitValue()));
-				return;
-			}
-
-			if (!isUpdateRequired()) {
-				return;
-			}
-	
-			updateValue(fieldToAttributeValue(field));
-		}
-	}
-
-	/**
-	 * Service method to convert the value of the field to be a potential attribute value.
-	 * 
-	 * @param field
-	 *        The {@link FormField} to get value form. It is expected that the field has a value
-	 *        ({@link FormField#hasValue()}).
-	 * @return The value that can be used as value for this {@link AttributeUpdate}.
-	 * 
-	 * @see AttributeFormFactory#toFieldValue(com.top_logic.element.meta.form.EditContext,
-	 *      FormField, Object)
-	 */
-	@FrameworkInternal
-	public final Object fieldToAttributeValue(FormField field) {
-		return fieldToAttributeValue(field, field.getValue());
-	}
-
-	/**
-	 * Converts the given value in the representation of the given field to a potential attribute
-	 * value.
-	 *
-	 * @param field
-	 *        The {@link FormField} the value is meant for.
-	 * @param fieldValue
-	 *        A value in the representation of the given field, e.g. the explicit value of a field
-	 *        displaying an attribute with fallback.
-	 * @return The value that can be used as value for this {@link AttributeUpdate}.
-	 *
-	 * @see #fieldToAttributeValue(FormField)
-	 */
-	@FrameworkInternal
-	public final Object fieldToAttributeValue(FormField field, Object fieldValue) {
-		if (field instanceof StringField) {
-			if (StringServices.isEmpty(fieldValue)) {
-				// The field value represents "null".
-				if (getObject() != null && getAttribute() != null) {
-					String storedValue = (String) getObject().tValue(getAttribute());
-					if (StringServices.isEmpty(storedValue)) {
-						// The current value represents "null".
-						// Use the stored value instead of the empty string. This
-						// prevents changing from null to "" by typing a value and
-						// deleting it afterwards.
-						fieldValue = storedValue;
-					}
-				}
-			}
-		} else if (field instanceof SelectField) {
-			if (!((SelectField)field).isMultiple()) {
-				fieldValue = singleValue(fieldValue);
-			}
-		} else if (field instanceof DataField) {
-			if (!((DataField) field).isMultiple()) {
-				fieldValue = singleValue(fieldValue);
-			}
-		}
-		return fieldValue;
-	}
-
-	/**
-	 * The single value of a single-valued field whose value may be a collection.
-	 */
-	private static Object singleValue(Object fieldValue) {
-		if (fieldValue instanceof Collection<?> collection) {
-			return collection.isEmpty() ? null : collection.iterator().next();
-		}
-		return fieldValue;
-	}
-
-	/**
-	 * Whether field values must be transfered.
-	 */
-	private boolean isUpdateRequired() {
-		/* Update is to create a new object. Therefore the AttributeUpdate must be updated with the
-		 * value of the form field. */
-		if (isUpdateForCreate()) {
-			return true;
-		}
-		/* Update was changed before, therefore the update must changed again. This is necessary as
-		 * the field may be re-changed to its old value, therefore the update must also be
-		 * re-changed. (See #10966) */
-		if (isChanged()) {
-			return true;
-		}
-
-		/* AttributeUpdate must only be changed when field is changed. (See #9118) */
-		return getField().isChanged();
 	}
 
 	/**

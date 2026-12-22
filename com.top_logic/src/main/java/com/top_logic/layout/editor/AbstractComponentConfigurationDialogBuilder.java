@@ -22,7 +22,7 @@ import com.top_logic.basic.config.customization.ConfiguredAnnotationCustomizatio
 import com.top_logic.basic.config.customization.CustomizationContainer;
 import com.top_logic.basic.config.customization.CustomizationContainer.TypeCustomizationConfig;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
+import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.initializer.InitializerIndex;
 import com.top_logic.layout.form.values.edit.initializer.InitializerProvider;
@@ -124,7 +124,7 @@ public abstract class AbstractComponentConfigurationDialogBuilder extends Create
 	protected InitializerProvider buildInitializers(ConfigurationItem model) {
 		InitializerProvider initializers = new InitializerIndex();
 		initializers.set(COMPONENT, contextComponent());
-		initializers.set(DeclarativeFormBuilder.FORM_MODEL, model);
+		initializers.set(DeclarativeFormOptions.FORM_MODEL, model);
 		return initializers;
 	}
 

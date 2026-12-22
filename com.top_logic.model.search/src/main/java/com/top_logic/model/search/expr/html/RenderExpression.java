@@ -13,7 +13,6 @@ import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.basic.xml.TagWriter.State;
 import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.Renderer;
 import com.top_logic.layout.basic.RenderErrorUtil;
 import com.top_logic.layout.form.component.I18NConstants;
 import com.top_logic.layout.form.model.utility.MaskedValues;
@@ -129,7 +128,7 @@ public abstract class RenderExpression extends SearchExpression {
 	/**
 	 * Utility to write the given value to the page.
 	 */
-	protected static void writeValue(DisplayContext context, TagWriter out, Renderer<Object> renderer, Object value)
+	protected static void writeValue(DisplayContext context, TagWriter out, Object value)
 			throws IOException {
 		if (value == null) {
 			// Skip.
@@ -138,7 +137,7 @@ public abstract class RenderExpression extends SearchExpression {
 
 		if (value instanceof Collection<?>) {
 			for (Object entry : (Collection<?>) value) {
-				writeValue(context, out, renderer, entry);
+				writeValue(context, out, entry);
 			}
 		} else if (value instanceof HTMLFragment) {
 			((HTMLFragment) value).write(context, out);
@@ -172,12 +171,7 @@ public abstract class RenderExpression extends SearchExpression {
 					return;
 				}
 			}
-			Renderer<? super Object> valueRenderer = LabelProviderService.getInstance().getRenderer(value);
-			if (valueRenderer == null) {
-				valueRenderer = renderer;
-			}
-
-			valueRenderer.write(context, out, value);
+			LabelProviderService.getInstance().getRenderer(value).write(context, out, value);
 		}
 	}
 

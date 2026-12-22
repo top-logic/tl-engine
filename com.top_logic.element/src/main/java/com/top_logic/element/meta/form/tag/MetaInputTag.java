@@ -21,7 +21,6 @@ import com.top_logic.layout.form.tag.util.IntAttribute;
 import com.top_logic.layout.form.tag.util.StringAttribute;
 import com.top_logic.layout.form.template.AbstractFormFieldControlProvider;
 import com.top_logic.layout.form.template.ControlProvider;
-import com.top_logic.layout.form.values.MultiLineText;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.AnnotationContainer;
 import com.top_logic.model.annotate.AnnotationLookup;
@@ -172,7 +171,7 @@ public class MetaInputTag extends AbstractMetaTag implements AnnotationLookup {
 	public void setPreferTextArea(boolean aPreferTextArea) {
 		MultiLine annotation = _localAnnotations.getAnnotation(MultiLine.class);
 		if (annotation == null) {
-			setTextareaRows(MultiLineText.DEFAULT_ROWS);
+			setTextareaRows(com.top_logic.layout.form.values.edit.annotation.MultiLine.DEFAULT_ROWS);
 		}
 	}
 

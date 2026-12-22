@@ -15,7 +15,6 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
-import com.top_logic.layout.form.model.FormFieldAdapter;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.I18NConstants;
@@ -164,13 +163,6 @@ public class ReactFormFieldControl extends ReactControl {
 		setHasWarnings(_fieldModel.hasWarnings());
 		if (_fieldModel.hasError()) {
 			setErrorMessage(Resources.getInstance().getString(_fieldModel.getError()));
-		}
-		// Display properties from FormFieldAdapter.
-		if (_fieldModel instanceof FormFieldAdapter) {
-			FormFieldAdapter adapter = (FormFieldAdapter) _fieldModel;
-			putState(FieldState.LABEL__PROP, adapter.getLabel());
-			putState(FieldState.TOOLTIP__PROP, adapter.getTooltip());
-			putState(FieldState.HIDDEN__PROP, Boolean.valueOf(!adapter.isVisible()));
 		}
 	}
 
@@ -420,9 +412,8 @@ public class ReactFormFieldControl extends ReactControl {
 	 * Sets the label of the field.
 	 *
 	 * <p>
-	 * A field whose model is a {@link FormFieldAdapter} takes the label of the form field when it is
-	 * created; this sets it for a field without one, or replaces it. A field drawn without a label of
-	 * its own beside it is named by it: a field showing only a button, such as a select in the shape
+	 * A field drawn without a label of its own beside it is named by it: a field showing only a
+	 * button, such as a select in the shape
 	 * {@link com.top_logic.layout.react.control.select.SelectDisplay#BUTTON}, uses it as the tooltip
 	 * and accessible name of the button.
 	 * </p>

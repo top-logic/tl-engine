@@ -33,7 +33,7 @@ import com.top_logic.basic.config.json.JsonUtilities;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.TypeSpec;
-import com.top_logic.layout.admin.component.TLServiceConfigEditorFormBuilder;
+import com.top_logic.layout.admin.component.ServiceEditModel;
 import com.top_logic.layout.form.component.EditComponent;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.values.edit.EditorFactory;
@@ -124,8 +124,8 @@ public class ImportOpenAPIClient extends ImportOpenAPIConfiguration {
 		EditComponent editor = (EditComponent) component;
 
 		FormContext formContext = editor.getFormContext();
-		TLServiceConfigEditorFormBuilder.EditModel m =
-			(TLServiceConfigEditorFormBuilder.EditModel) EditorFactory.getModel(formContext);
+		ServiceEditModel m =
+			(ServiceEditModel) EditorFactory.getModel(formContext);
 		ServiceMethodRegistry.Config<?> serviceConfiguration =
 			(ServiceMethodRegistry.Config<?>) m.getServiceConfiguration();
 

@@ -17,7 +17,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.AttributeWithFallbackStorage;
 import com.top_logic.element.meta.form.AttributeFormContext;
-import com.top_logic.element.meta.form.overlay.TLFormObject;
+import com.top_logic.element.meta.form.overlay.FormObjectOverlay;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.ResPrefix;
@@ -134,7 +134,7 @@ public class TestFormTableInheritedValue extends AbstractConfiguredFunctionTest 
 		TableModel model = table.getTableModel();
 		for (Object row : model.getAllRows()) {
 			assertNotNull("The cell creates its field.", model.getValueAt(row, VALUE));
-			assertNotNull(((TLFormObject) row).getField(_type.getPart(VALUE)));
+			assertNotNull(((FormObjectOverlay) row).getField(_type.getPart(VALUE)));
 		}
 		return table;
 	}
@@ -163,7 +163,7 @@ public class TestFormTableInheritedValue extends AbstractConfiguredFunctionTest 
 	}
 
 	private static List<TLObject> edited(List<?> rows) {
-		return rows.stream().map(row -> ((TLFormObject) row).getEditedObject()).toList();
+		return rows.stream().map(row -> ((FormObjectOverlay) row).getEditedObject()).toList();
 	}
 
 	/**

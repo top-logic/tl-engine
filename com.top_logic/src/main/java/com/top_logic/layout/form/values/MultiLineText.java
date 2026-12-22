@@ -9,6 +9,7 @@ import com.top_logic.layout.Control;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.control.TextInputControl;
 import com.top_logic.layout.form.template.ControlProvider;
+import com.top_logic.layout.form.values.edit.annotation.MultiLine;
 
 /**
  * {@link ControlProvider} generating a multi-line {@link TextInputControl}.
@@ -17,11 +18,8 @@ import com.top_logic.layout.form.template.ControlProvider;
  */
 public class MultiLineText implements ControlProvider {
 
-	/** Number of rows to display in the text area. */
-	public static final int DEFAULT_ROWS = 5;
-
 	/** Singleton {@link MultiLineText} instance. */
-	public static final MultiLineText INSTANCE = new MultiLineText(DEFAULT_ROWS);
+	public static final MultiLineText INSTANCE = new MultiLineText(MultiLine.DEFAULT_ROWS);
 
 	private final int _rows;
 

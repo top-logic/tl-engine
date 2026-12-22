@@ -12,6 +12,7 @@ import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.layout.form.CheckException;
+import com.top_logic.model.search.expr.query.ModelReferences;
 import com.top_logic.model.search.ui.ModelReferenceChecker;
 
 /**
@@ -22,7 +23,7 @@ import com.top_logic.model.search.ui.ModelReferenceChecker;
 public class TestModelReferenceChecker extends AbstractSearchExpressionTest {
 
 	public void testWellFormedScriptPasses() throws Exception {
-		ModelReferenceChecker.checkModelElements(parse("p -> null"));
+		ModelReferences.checkModelElements(parse("p -> null"));
 	}
 
 	public void testUnboundVariableIsReported() throws Exception {
@@ -60,7 +61,7 @@ public class TestModelReferenceChecker extends AbstractSearchExpressionTest {
 
 	private static void assertRejected(String script) throws Exception {
 		try {
-			ModelReferenceChecker.checkModelElements(parse(script));
+			ModelReferences.checkModelElements(parse(script));
 			fail("The script must be rejected: " + script);
 		} catch (I18NRuntimeException ex) {
 			assertNotNull(ex.getErrorKey());

@@ -17,7 +17,6 @@ import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.control.TextInputControl;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.tag.TextInputTag;
-import com.top_logic.layout.form.values.MultiLineText;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.ui.MultiLine;
 
@@ -80,7 +79,7 @@ public class StringTagProvider extends AbstractConfiguredInstance<StringTagProvi
 				rows = annotation.getRows();
 				result.setPreformatted(annotation.isPreformatted());
 			} else {
-				rows = MultiLineText.DEFAULT_ROWS;
+				rows = com.top_logic.layout.form.values.edit.annotation.MultiLine.DEFAULT_ROWS;
 			}
 
 			result.setRows(rows);

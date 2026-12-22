@@ -20,6 +20,7 @@ import com.top_logic.element.meta.SimpleEditContext;
 import com.top_logic.element.meta.form.AttributeFormContext;
 import com.top_logic.element.meta.form.AttributeFormFactory;
 import com.top_logic.element.meta.form.EditContext;
+import com.top_logic.element.meta.form.FieldModeObserver;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
 import com.top_logic.html.template.HTMLTemplateFragment;
 import com.top_logic.knowledge.service.Revision;
@@ -210,7 +211,7 @@ public class FieldDefinitionTemplateProvider extends AbstractFormElementProvider
 		if (member != null && visibility != null
 			&& (model == null || model.tHistoryContext() == Revision.CURRENT_REV)) {
 
-			visibility.applyTo(member);
+			FieldModeObserver.applyMode(member, visibility);
 
 			switch (visibility) {
 				case EDITABLE:

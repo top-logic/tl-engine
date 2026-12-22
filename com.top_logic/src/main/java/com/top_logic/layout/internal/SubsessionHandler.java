@@ -431,6 +431,11 @@ public class SubsessionHandler extends WindowHandler implements SubsessionWindow
 	}
 
 	@Override
+	public String getObjectLink(DisplayContext context, Object object) {
+		return GotoHandler.getJSCallStatement(context, (LayoutComponent) null, object);
+	}
+
+	@Override
 	public void updatePersonalConfiguration(PersonalConfiguration config) {
 		PersonalConfigurationUtil.storeStartPage(config, _mainLayout);
 	}

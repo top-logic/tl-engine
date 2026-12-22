@@ -38,10 +38,12 @@ import com.top_logic.element.meta.AttributeUpdate.StoreAlgorithm;
 import com.top_logic.element.meta.AttributeUpdateContainer;
 import com.top_logic.element.meta.form.AttributeFormContext;
 import com.top_logic.element.meta.form.EditContext;
+import com.top_logic.element.meta.form.FieldAttributeUpdate;
 import com.top_logic.element.meta.form.FieldProvider;
 import com.top_logic.element.meta.form.MetaControlProvider;
 import com.top_logic.element.meta.form.controlprovider.CompositionControlProvider;
 import com.top_logic.element.meta.form.overlay.DefaultObjectConstructor;
+import com.top_logic.element.meta.form.overlay.FormObjectOverlay;
 import com.top_logic.element.meta.form.overlay.FormValueAccessor;
 import com.top_logic.element.meta.form.overlay.ObjectConstructor;
 import com.top_logic.element.meta.form.overlay.ObjectCreation;
@@ -155,7 +157,7 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 	private static final StoreAlgorithm DELETE_AND_STORE = new AttributeUpdate.DefaultStorageAlgorithm() {
 		@Override
 		public Modification store(AttributeUpdate update) {
-			Set<TLObject> deleted = ((Composite) update.getField()).getProxy().get(DELETED);
+			Set<TLObject> deleted = ((Composite) FieldAttributeUpdate.fieldOf(update)).getProxy().get(DELETED);
 			Modification result = super.store(update);
 
 			// Note: Deletion must be delayed until all other updates have been processed.
@@ -164,6 +166,14 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 			return result.andThen(() -> KBUtils.deleteAll(deleted));
 		}
 	};
+
+	/**
+	 * The key for storing personal settings of the table displaying the given edit location.
+	 */
+	private static String configKey(EditContext update, FormMember field) {
+		String key = update.getConfigKey();
+		return key == null ? field.getQualifiedName() : key;
+	}
 
 	@Override
 	public FormMember createFormField(EditContext update, String fieldName) {
@@ -177,10 +187,10 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 		}
 
 		TableField tableField =
-			FormFactory.newTableField(TABLE_FIELD_NAME, update::getConfigKey);
+			FormFactory.newTableField(TABLE_FIELD_NAME, field -> configKey(update, field));
 		boolean isOrdered = update.isOrdered();
 
-		AttributeUpdateContainer updateContainer = update.getOverlay().getScope();
+		AttributeUpdateContainer updateContainer = FormObjectOverlay.of(update.getOverlay()).getScope();
 
 		List<TableConfigurationProvider> tableConfigProviders = new ArrayList<>();
 		tableConfigProviders.add(AbstractWrapperFieldProvider.getTableConfigurationProvider(update));
@@ -246,7 +256,7 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 				if (table.isImmutable()) {
 					for (Object row : table.getTableModel().getAllRows()) {
 						for (AttributeUpdate rowUpdate : updateContainer.getAllUpdates((TLObject) row)) {
-							rowUpdate.getField().setImmutable(true);
+							FieldAttributeUpdate.fieldOf(rowUpdate).setImmutable(true);
 						}
 					}
 					return TableTag.createTableControl(table);
@@ -308,7 +318,7 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 	 */
 	public static TLObject mkCreateContext(EditContext editContext, FormContainer contentGroup,
 			TLObject owner, TLStructuredType type, ObjectConstructor constructor) {
-		AttributeUpdateContainer updateContainer = editContext.getOverlay().getScope();
+		AttributeUpdateContainer updateContainer = FormObjectOverlay.of(editContext.getOverlay()).getScope();
 		AttributeFormContext formContext = updateContainer.getFormContext();
 
 		TLFormObject newObject = updateContainer.newObject(type, owner, constructor);
@@ -484,7 +494,7 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 						TLObject copiedContainer = origByCopy.get(copyContext);
 
 						TLObject result =
-							mkCreateContext(_update, _formObj.getFormContainer(), copiedContainer,
+							mkCreateContext(_update, FormObjectOverlay.of(_formObj).getFormContainer(), copiedContainer,
 								orig.tType(), lookupConstructor(_formObj));
 
 						// Keep new object, in case an inner allocation
@@ -674,7 +684,7 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 		}
 
 		FormMember getField(TLObject row, TLStructuredTypePart part) {
-			TLFormObject overlay = _updateContainer.getOverlay(row, null);
+			FormObjectOverlay overlay = _updateContainer.getOverlay(row, null);
 			if (overlay == null) {
 				return null;
 			}
@@ -783,7 +793,7 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 			Collection<String> readOnlyColumns = getReadOnlyColumns(_context);
 			for (Object element : collection(defaultValue)) {
 				TLObject overlay =
-					mkEditContext(_context.getOverlay().getScope(), _contentGroup, (TLObject) element, readOnlyColumns);
+					mkEditContext(FormObjectOverlay.of(_context.getOverlay()).getScope(), _contentGroup, (TLObject) element, readOnlyColumns);
 				overlays.add(overlay);
 			}
 			_tableModel.setRowObjects(overlays);

@@ -17,7 +17,6 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.element.layout.formeditor.builder.FormDefinitionUtil;
 import com.top_logic.element.meta.form.EditContext;
-import com.top_logic.element.meta.form.fieldprovider.ConfigurationFieldProvider;
 import com.top_logic.element.meta.form.fieldprovider.form.TLFormTemplates;
 import com.top_logic.element.meta.form.fieldprovider.form.TLFormType;
 import com.top_logic.layout.Control;
@@ -223,7 +222,7 @@ public class FormDefinitionEditor implements Editor {
 		}
 
 		private EditContext editContext() {
-			return ConfigurationFieldProvider.editContext(_editorFactory.getInitializerProvider());
+			return EditContext.editContext(_editorFactory.getInitializerProvider());
 		}
 
 		private void initTemplates(GUIEditorDialog guiEditorDialog) {

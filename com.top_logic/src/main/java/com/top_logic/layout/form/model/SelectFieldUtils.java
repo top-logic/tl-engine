@@ -38,6 +38,7 @@ import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.Renderer;
 import com.top_logic.layout.basic.ResourceRenderer;
 import com.top_logic.layout.basic.contextmenu.ContextMenuProvider;
+import com.top_logic.layout.basic.contextmenu.MaskingContextMenuProvider;
 import com.top_logic.layout.basic.contextmenu.NoContextMenuProvider;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.I18NConstants;
@@ -225,7 +226,7 @@ public class SelectFieldUtils {
 		if (result == null) {
 			return NoContextMenuProvider.INSTANCE;
 		}
-		return isMaskUndiscoverable(field) ? MaskedValues.contextMenu(result) : result;
+		return isMaskUndiscoverable(field) ? MaskingContextMenuProvider.masked(result) : result;
 	}
 
 	/**

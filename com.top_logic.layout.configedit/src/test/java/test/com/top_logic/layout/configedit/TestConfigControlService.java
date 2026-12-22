@@ -78,7 +78,6 @@ import com.top_logic.layout.configedit.I18NStringFormatProvider;
 import com.top_logic.layout.form.format.ColorConfigFormat;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.SelectFieldModel;
-import com.top_logic.layout.form.values.MultiLineText;
 import com.top_logic.layout.form.values.edit.IdentityOptionMapping;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.Code;
@@ -1509,7 +1508,7 @@ public class TestConfigControlService extends TestCase {
 		assertTrue(control instanceof ReactTextInputControl);
 		Map<String, Object> state = control.scriptingScalarState();
 		assertEquals(Boolean.TRUE, state.get(TextInputState.MULTILINE__PROP));
-		assertEquals(Integer.valueOf(MultiLineText.DEFAULT_ROWS), state.get(TextInputState.ROWS__PROP));
+		assertEquals(Integer.valueOf(MultiLine.DEFAULT_ROWS), state.get(TextInputState.ROWS__PROP));
 		assertNotSame("A plain text is sent while it is typed.", Boolean.TRUE,
 			state.get(TypingFieldState.SEND_VALUE_ON_BLUR__PROP));
 	}
@@ -1521,7 +1520,7 @@ public class TestConfigControlService extends TestCase {
 	public void testCodeFallsBackToATextArea() {
 		Map<String, Object> state = control(TestConfig.JSON_CODE).scriptingScalarState();
 		assertEquals(Boolean.TRUE, state.get(TextInputState.MULTILINE__PROP));
-		assertEquals(Integer.valueOf(MultiLineText.DEFAULT_ROWS), state.get(TextInputState.ROWS__PROP));
+		assertEquals(Integer.valueOf(MultiLine.DEFAULT_ROWS), state.get(TextInputState.ROWS__PROP));
 
 		ConfigFieldModel model = model(TestConfig.JSON_CODE);
 		model.setEditable(false);
@@ -1631,7 +1630,7 @@ public class TestConfigControlService extends TestCase {
 		assertTrue(input instanceof ReactTextInputControl);
 		Map<String, Object> state = input.scriptingScalarState();
 		assertEquals(Boolean.TRUE, state.get(TextInputState.MULTILINE__PROP));
-		assertEquals(Integer.valueOf(MultiLineText.DEFAULT_ROWS), state.get(TextInputState.ROWS__PROP));
+		assertEquals(Integer.valueOf(MultiLine.DEFAULT_ROWS), state.get(TextInputState.ROWS__PROP));
 	}
 
 	/** A read-only {@link CommonMark} text is displayed as the HTML rendered from it. */
@@ -1670,7 +1669,7 @@ public class TestConfigControlService extends TestCase {
 		assertNotNull("The per-language editor must be used.", input);
 		Map<String, Object> state = input.scriptingScalarState();
 		assertEquals(Boolean.TRUE, state.get(TextInputState.MULTILINE__PROP));
-		assertEquals(Integer.valueOf(MultiLineText.DEFAULT_ROWS), state.get(TextInputState.ROWS__PROP));
+		assertEquals(Integer.valueOf(MultiLine.DEFAULT_ROWS), state.get(TextInputState.ROWS__PROP));
 	}
 
 	/**
@@ -1709,7 +1708,7 @@ public class TestConfigControlService extends TestCase {
 		assertTrue(input instanceof ReactTextInputControl);
 		Map<String, Object> state = input.scriptingScalarState();
 		assertEquals(Boolean.TRUE, state.get(TextInputState.MULTILINE__PROP));
-		assertEquals(Integer.valueOf(MultiLineText.DEFAULT_ROWS), state.get(TextInputState.ROWS__PROP));
+		assertEquals(Integer.valueOf(MultiLine.DEFAULT_ROWS), state.get(TextInputState.ROWS__PROP));
 	}
 
 	/** A read-only {@link Html} text is displayed formatted. */
@@ -1773,7 +1772,7 @@ public class TestConfigControlService extends TestCase {
 		assertNotNull("The per-language editor must be used.", input);
 		Map<String, Object> state = input.scriptingScalarState();
 		assertEquals(Boolean.TRUE, state.get(TextInputState.MULTILINE__PROP));
-		assertEquals(Integer.valueOf(MultiLineText.DEFAULT_ROWS), state.get(TextInputState.ROWS__PROP));
+		assertEquals(Integer.valueOf(MultiLine.DEFAULT_ROWS), state.get(TextInputState.ROWS__PROP));
 
 		assertTrue(ConfigControlService.getInstance().rendersWholeLine(model));
 	}

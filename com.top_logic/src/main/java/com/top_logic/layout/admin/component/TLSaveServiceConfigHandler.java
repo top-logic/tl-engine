@@ -56,15 +56,15 @@ public class TLSaveServiceConfigHandler extends AbstractApplyCommandHandler {
 	}
 
 	private ServiceConfiguration<?> getServiceConfiguration(LayoutComponent component) {
-		TLServiceConfigEditorFormBuilder.EditModel editModel = getEditModel(component);
+		ServiceEditModel editModel = getEditModel(component);
 
 		return editModel.getServiceConfiguration();
 	}
 
-	private TLServiceConfigEditorFormBuilder.EditModel getEditModel(LayoutComponent component) {
+	private ServiceEditModel getEditModel(LayoutComponent component) {
 		FormContext formContext = getFormContext(component);
 
-		return (TLServiceConfigEditorFormBuilder.EditModel) EditorFactory.getModel(formContext);
+		return (ServiceEditModel) EditorFactory.getModel(formContext);
 	}
 
 	private FormContext getFormContext(LayoutComponent component) {

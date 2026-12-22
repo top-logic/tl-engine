@@ -7,6 +7,7 @@ package com.top_logic.layout.view.command;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
@@ -28,7 +29,6 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
-import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -211,12 +211,13 @@ public class CreateTransientAction implements ViewAction {
 	private List<TLClass> offeredTypes(TLClass type, TLObject container) {
 		TLStructuredTypePart reference = container == null || _config.getReference() == null ? null
 			: container.tType().getPart(_config.getReference());
+		Set<TLClass> candidates = ModelAccessPolicy.concreteSpecializations(type, container);
+		if (container != null) {
+			return ModelAccessPolicy.creatableTypes(container, reference, candidates, _config.getCommandId());
+		}
 		List<TLClass> result = new ArrayList<>();
-		for (TLClass candidate : ModelAccessPolicy.concreteSpecializations(type, container)) {
-			ExecutableState state = container == null
-				? ModelAccessPolicy.onType(SimpleBoundCommandGroup.CREATE, candidate)
-				: ModelAccessPolicy.createIn(container, reference, candidate, _config.getCommandId());
-			if (state.isExecutable()) {
+		for (TLClass candidate : candidates) {
+			if (ModelAccessPolicy.onType(SimpleBoundCommandGroup.CREATE, candidate).isExecutable()) {
 				result.add(candidate);
 			}
 		}

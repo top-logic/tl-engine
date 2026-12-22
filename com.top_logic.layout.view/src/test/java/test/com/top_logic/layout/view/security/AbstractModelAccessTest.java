@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.security;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import junit.framework.Test;
 
@@ -35,6 +36,7 @@ import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.execution.service.CommandApprovalService;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -276,6 +278,12 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 	 */
 	protected static final String ARCHIVED = "archived";
 
+	/**
+	 * Name of a {@link #TASK} the {@link CommandApprovalService} refuses to delete and to create objects
+	 * in.
+	 */
+	protected static final String LOCKED_TASK = "locked";
+
 	/** Command ID excluded from approval rules of the {@link CommandApprovalService}. */
 	protected static final String END_REVIEW = "endReview";
 
@@ -431,6 +439,31 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 			tx.commit();
 			return result;
 		}
+	}
+
+	/**
+	 * Gives the given object another name in a transaction of its own, e.g. one the
+	 * {@link CommandApprovalService} knows a rule for.
+	 */
+	protected static void rename(TLObject object, String name) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			object.tUpdateByName(NAME, name);
+			tx.commit();
+		}
+	}
+
+	/**
+	 * Asserts that the given action fails with a {@link TopLogicException} reporting the given reason
+	 * of a rule of the {@link CommandApprovalService}.
+	 */
+	protected static void assertVetoed(String expectedReason, Runnable action) {
+		try {
+			action.run();
+		} catch (TopLogicException ex) {
+			assertEquals(expectedReason, Resources.getInstance(Locale.ENGLISH).getString(ex.getErrorKey()));
+			return;
+		}
+		fail("Expected the operation to be refused: " + expectedReason);
 	}
 
 	/**

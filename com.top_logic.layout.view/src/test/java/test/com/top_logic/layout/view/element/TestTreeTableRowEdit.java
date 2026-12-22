@@ -727,6 +727,30 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A parent whose approval rule refuses to create in it gets no child: the add command is not
+	 * executable for it, as the save would refuse the child. Another parent of the tree still gets one.
+	 */
+	public void testAddChildVetoed() throws Exception {
+		rename(_project, COMPLETED);
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+
+		assertEquals(List.of(), table.createTypes());
+		assertFalse(table.getAddRowCommand().isExecutable());
+		assertNull(table.addRowOfType(type(STEP)));
+
+		table.getTableControl().selectRow(_stepA);
+		assertEquals(List.of(type(ITEM)), table.createTypes());
+		TLObject row = table.addRowOfType(type(ITEM));
+		assertNotNull(row);
+		row.tUpdateByName(NAME, "new item");
+		form.executeSave();
+		assertEquals(2, ((List<?>) _stepA.tValueByName(ITEMS)).size());
+	}
+
+	/**
 	 * For an abstract type, its concrete specializations are offered; without a selected row, the
 	 * new row is a top-level row inserted into the object the tree is built from - here the object
 	 * of the form, which the form stores.

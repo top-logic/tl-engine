@@ -22,7 +22,6 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.model.FieldModel;
@@ -41,11 +40,8 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.ValidationResult;
-import com.top_logic.model.security.DeleteRight;
-import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
-import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -1401,14 +1397,15 @@ public class RowSetEditSession implements FormParticipant {
 	 * <p>
 	 * A row added to the rows of a persistent owner is created when the form is saved: the user
 	 * needs the right to create an object of its type in the context of the owner and, for rows of
-	 * an attribute of the owner, the right to write that attribute. Rows of a transient owner
-	 * become persistent together with it, where that creation is checked.
+	 * an attribute of the owner, the right to write that attribute, and no approval rule may refuse
+	 * it on the owner, see {@link StoreRights}. Rows of a transient owner become persistent together
+	 * with it, where that creation is checked.
 	 * </p>
 	 *
 	 * <p>
 	 * A row removed from the rows of a persistent owner is deleted when the form is saved, if the
 	 * binding {@link RowSetBinding.RemoveMode#DELETE deletes} removed rows: the user needs the right
-	 * to delete it, see {@link DeleteRight#checkDeletePermission(TLObject)}.
+	 * to delete it, and no approval rule may refuse it, see {@link StoreRights}.
 	 * </p>
 	 */
 	@Override
@@ -1452,22 +1449,31 @@ public class RowSetEditSession implements FormParticipant {
 		for (TLObject removed : _removedObjects) {
 			// A row deleted by someone else in the meantime is not deleted by the save.
 			if (removed.tValid() && !isPartOf(removed, _removedObjects, _removedNewObjects)) {
-				DeleteRight.checkDeletePermission(removed);
+				StoreRights.checkDelete(removed);
 			}
 		}
 	}
 
 	private void checkCreateRights() {
+		Set<TLClass> checked = new HashSet<>();
 		for (TLObject row : _fieldModel.getCurrentList()) {
 			if (!EditLevel.isNew(row)) {
 				continue;
 			}
 			TLClass type = (TLClass) row.tType();
-			if (!isCreateAllowed(type)) {
-				throw new TopLogicException(
-					com.top_logic.element.model.copy.I18NConstants.ERROR_PERSIST_PERMISSION_DENIED__TYPE.fill(type));
+			if (checked.add(type)) {
+				checkCreate(type);
 			}
 		}
+	}
+
+	/**
+	 * Checks that the current user {@link #isCreateAllowed(TLClass) may create} a row of the given
+	 * type.
+	 */
+	private void checkCreate(TLClass type) {
+		TLObject container = rowContainer();
+		StoreRights.checkCreate(type, container, container == null ? null : _binding.getBoundPart());
 	}
 
 	/**
@@ -1479,17 +1485,20 @@ public class RowSetEditSession implements FormParticipant {
 	 * </p>
 	 */
 	private boolean isCreateAllowed(TLClass type) {
-		TLObject parent = _owner.base();
-		TLStructuredTypePart part = parent != null ? _binding.getBoundPart() : null;
-		ModelAccessRights rights = ModelAccessRights.getInstance();
-		Person user = TLContext.currentUser();
-		return part == null
-			? rights.isAllowedCreate(user, type, (TLObject) null)
-			: rights.isAllowedCreate(user, parent, part, type);
+		TLObject container = rowContainer();
+		return StoreRights.mayCreate(type, container, container == null ? null : _binding.getBoundPart());
 	}
 
 	/**
-	 * Whether the current user may choose the given type for a new row.
+	 * The object a new row is created in when it is stored, {@code null} for a row of a binding
+	 * without bound attribute.
+	 */
+	private TLObject rowContainer() {
+		return _binding.getBoundPart() == null ? null : _owner.base();
+	}
+
+	/**
+	 * The ones of the given types the current user may choose for a new row.
 	 *
 	 * <p>
 	 * In a persistent owner, the user must be allowed to create the type there, as the save checks
@@ -1498,11 +1507,16 @@ public class RowSetEditSession implements FormParticipant {
 	 * at all.
 	 * </p>
 	 */
-	private boolean isCreateOffered(TLClass type) {
+	private List<TLClass> offeredTypes(Collection<TLClass> candidates) {
 		if (_owner.isTransient()) {
-			return ModelAccessPolicy.isOffered(SimpleBoundCommandGroup.CREATE, type);
+			return candidates.stream()
+				.filter(type -> ModelAccessPolicy.isOffered(SimpleBoundCommandGroup.CREATE, type)).toList();
 		}
-		return isCreateAllowed(type);
+		TLObject container = rowContainer();
+		if (container == null) {
+			return candidates.stream().filter(this::isCreateAllowed).toList();
+		}
+		return ModelAccessPolicy.creatableTypes(container, _binding.getBoundPart(), candidates, null);
 	}
 
 	/**
@@ -1825,11 +1839,7 @@ public class RowSetEditSession implements FormParticipant {
 		}
 		TLObjectOverlay overlay = rowModel.getRowOverlay();
 		if (rowModel.isNew()) {
-			TLClass type = (TLClass) overlay.tType();
-			if (!isCreateAllowed(type)) {
-				throw new TopLogicException(
-					com.top_logic.element.model.copy.I18NConstants.ERROR_PERSIST_PERMISSION_DENIED__TYPE.fill(type));
-			}
+			checkCreate((TLClass) overlay.tType());
 		} else {
 			overlay.checkApply();
 		}
@@ -1890,12 +1900,7 @@ public class RowSetEditSession implements FormParticipant {
 		if (!_editable || !_binding.acceptsNewRow(_owner.object(), currentRows())) {
 			return List.of();
 		}
-		List<TLClass> result = new ArrayList<>();
-		for (TLClass type : candidates) {
-			if (isCreateOffered(type)) {
-				result.add(type);
-			}
-		}
+		List<TLClass> result = new ArrayList<>(offeredTypes(candidates));
 		result.sort(LabelComparator.newCachingInstance(MetaLabelProvider.INSTANCE));
 		return result;
 	}
@@ -2021,20 +2026,21 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * When the binding {@link RowSetBinding.RemoveMode#DELETE deletes} removed rows, the save
-	 * deletes the stored object of a removed row, which needs the right to delete it, see
-	 * {@link #checkApplyState()}. A new row stores nothing, a row that is only unlinked keeps its
-	 * object, and the save does not delete a row someone else deleted in the meantime.
+	 * deletes the stored object of a removed row, which needs the right to delete it and which no
+	 * approval rule may refuse, see {@link #checkApplyState()}. A new row stores nothing, a row that
+	 * is only unlinked keeps its object, and the save does not delete a row someone else deleted in
+	 * the meantime. The rows of a transient owner are only taken out of it.
 	 * </p>
 	 *
 	 * @param rowObject
 	 *        The row object (the overlay it is edited in).
 	 */
 	public boolean mayRemove(TLObject rowObject) {
-		if (_binding.getRemoveMode() != RowSetBinding.RemoveMode.DELETE) {
+		if (_binding.getRemoveMode() != RowSetBinding.RemoveMode.DELETE || _owner.isTransient()) {
 			return true;
 		}
 		TLObject stored = storedObject(rowObject);
-		return stored == null || !stored.tValid() || DeleteRight.mayDelete(stored);
+		return stored == null || !stored.tValid() || StoreRights.mayDelete(stored);
 	}
 
 	/**

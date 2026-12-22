@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.security;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
@@ -623,6 +624,42 @@ public final class ModelAccessPolicy {
 		TLClass createdType = type != null ? type : targetClass(reference);
 		ExecutableState right = createRight(context, reference, createdType);
 		return right.isExecutable() ? createApproval(context, reference, createdType, commandId) : right;
+	}
+
+	/**
+	 * The ones of the given types the current user may create in the given container.
+	 *
+	 * <p>
+	 * A type is decided like {@link #createIn(TLObject, TLStructuredTypePart, TLClass, String)} does.
+	 * As the approval depends on the container only, the {@link CommandApprovalService} is asked once
+	 * for all types.
+	 * </p>
+	 *
+	 * @param container
+	 *        The object the created object belongs to.
+	 * @param reference
+	 *        The reference of the container the created object is added to, {@code null} for a
+	 *        creation in the context of the container only.
+	 * @param candidates
+	 *        The concrete types to choose from.
+	 * @param commandId
+	 *        The ID the {@link CommandApprovalService} knows the command by (see
+	 *        {@link WithCommandId#getCommandId()}), {@code null} for a command without ID.
+	 * @return The types that may be created, in the order of the candidates.
+	 */
+	public static List<TLClass> creatableTypes(TLObject container, TLStructuredTypePart reference,
+			Collection<TLClass> candidates, String commandId) {
+		TLObject context = TLFormObjectBase.editedObject(container);
+		List<TLClass> result = new ArrayList<>();
+		for (TLClass candidate : candidates) {
+			if (createRight(context, reference, candidate).isExecutable()) {
+				result.add(candidate);
+			}
+		}
+		if (result.isEmpty() || !createApproval(context, reference, result.get(0), commandId).isExecutable()) {
+			return List.of();
+		}
+		return result;
 	}
 
 	/**

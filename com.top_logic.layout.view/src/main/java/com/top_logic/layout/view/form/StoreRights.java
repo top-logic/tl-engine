@@ -1,0 +1,168 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.layout.view.form;
+
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.model.copy.I18NConstants;
+import com.top_logic.layout.view.security.ModelAccessPolicy;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.security.DeleteRight;
+import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.tool.execution.service.CommandApprovalService;
+import com.top_logic.util.TLContext;
+import com.top_logic.util.error.TopLogicException;
+
+/**
+ * Decides whether the current user may create and delete the objects a save of editing buffers
+ * creates and deletes: the rows of a table, and the parts of a composition.
+ *
+ * <p>
+ * The decision is the one a command creating or deleting the object gets from the
+ * {@link ModelAccessPolicy}: the {@link ModelAccessRights} must allow the operation, and then the
+ * {@link CommandApprovalService} must approve it, asked without a command ID. A creation is approved
+ * on the container of the new object, a deletion on the deleted object.
+ * </p>
+ *
+ * <p>
+ * The <code>may</code> methods tell what to offer, the <code>check</code> methods refuse the save
+ * with the same decision: a refusal of the access rights with the message naming the missing right,
+ * a refusal of the {@link CommandApprovalService} with the reason of its rule.
+ * </p>
+ */
+final class StoreRights {
+
+	private StoreRights() {
+		// Static utility.
+	}
+
+	/**
+	 * Whether the current user may create an object of the given type.
+	 *
+	 * @param type
+	 *        The type of the created object.
+	 * @param container
+	 *        The object the new object is created in, {@code null} for none.
+	 * @param reference
+	 *        The attribute of the container the new object is added to, {@code null} for none.
+	 */
+	static boolean mayCreate(TLClass type, TLObject container, TLStructuredTypePart reference) {
+		return container == null
+			? isCreateGranted(type, null, null)
+			: ModelAccessPolicy.createIn(container, reference, type, null).isExecutable();
+	}
+
+	/**
+	 * Checks that the current user {@link #mayCreate(TLClass, TLObject, TLStructuredTypePart) may
+	 * create} an object of the given type.
+	 *
+	 * @throws TopLogicException
+	 *         If the user may not create the object.
+	 */
+	static void checkCreate(TLClass type, TLObject container, TLStructuredTypePart reference) {
+		checkCreateGranted(type, container, reference);
+		if (container != null) {
+			ExecutableState state = ModelAccessPolicy.createIn(container, reference, type, null);
+			if (!state.isExecutable()) {
+				throw new TopLogicException(reason(state, createDenied(type)));
+			}
+		}
+	}
+
+	/**
+	 * Checks that the access rights allow the current user to create an object of the given type,
+	 * without asking the {@link CommandApprovalService}.
+	 *
+	 * <p>
+	 * This is the check for a container that is itself created by the running save: the state of an
+	 * object that is not stored yet refuses nothing.
+	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         If the user has no right to create the object.
+	 */
+	static void checkCreateGranted(TLClass type, TLObject container, TLStructuredTypePart reference) {
+		if (!isCreateGranted(type, container, reference)) {
+			throw new TopLogicException(createDenied(type));
+		}
+	}
+
+	private static boolean isCreateGranted(TLClass type, TLObject container, TLStructuredTypePart reference) {
+		ModelAccessRights rights = ModelAccessRights.getInstance();
+		return reference == null
+			? rights.isAllowedCreate(TLContext.currentUser(), type, container)
+			: rights.isAllowedCreate(TLContext.currentUser(), container, reference, type);
+	}
+
+	private static ResKey createDenied(TLClass type) {
+		return I18NConstants.ERROR_PERSIST_PERMISSION_DENIED__TYPE.fill(type);
+	}
+
+	/**
+	 * Whether the current user may delete the given stored object.
+	 */
+	static boolean mayDelete(TLObject object) {
+		return deletion(object).isExecutable();
+	}
+
+	/**
+	 * Checks that the current user {@link #mayDelete(TLObject) may delete} the given stored object.
+	 *
+	 * @throws TopLogicException
+	 *         If the user may not delete the object, without the right to delete it the refusal of
+	 *         {@link DeleteRight#checkDeletePermission(TLObject)}.
+	 */
+	static void checkDelete(TLObject object) {
+		DeleteRight.checkDeletePermission(object);
+		ExecutableState state = deletion(object);
+		if (!state.isExecutable()) {
+			throw new TopLogicException(reason(state,
+				com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT.fill(object)));
+		}
+	}
+
+	/**
+	 * Checks that the current user {@link #mayDelete(TLObject) may delete} each part that the given
+	 * new value takes out of the given composition.
+	 *
+	 * @param container
+	 *        The stored object whose attribute changes.
+	 * @param attribute
+	 *        The changed attribute. One that is no composition takes out no part.
+	 * @param newValue
+	 *        The new value, see
+	 *        {@link DeleteRight#removedParts(TLObject, TLStructuredTypePart, Object)}.
+	 * @throws TopLogicException
+	 *         If the user may not delete one of the parts, without the right to delete it the refusal
+	 *         of {@link DeleteRight#checkRemovedParts(TLObject, TLStructuredTypePart, Object)}.
+	 */
+	static void checkRemovedParts(TLObject container, TLStructuredTypePart attribute, Object newValue) {
+		if (!(attribute instanceof TLReference)) {
+			return;
+		}
+		DeleteRight.checkRemovedParts(container, attribute, newValue);
+		for (TLObject removed : DeleteRight.removedParts(container, attribute, newValue)) {
+			checkDelete(removed);
+		}
+	}
+
+	private static ExecutableState deletion(TLObject object) {
+		return ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, object, null, null);
+	}
+
+	/**
+	 * The reason of the given refusal, the given generic one for a refusal that gives none because it
+	 * hides the command.
+	 */
+	private static ResKey reason(ExecutableState refusal, ResKey genericReason) {
+		return refusal.isHidden() ? genericReason : refusal.getI18NReasonKey();
+	}
+
+}

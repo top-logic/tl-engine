@@ -498,6 +498,21 @@
 						</executability>
 					</rule>
 				</check>
+				<check type="TestViewModelAccess:Task">
+					<!-- A locked task is not deleted, and nothing is created in it. -->
+					<rule>
+						<contexts>
+							<command-with-group command-group="Create"/>
+							<command-with-group command-group="Delete"/>
+						</contexts>
+						<executability>
+							<rule-by-expression
+								decision="t -> if($t.get(`TestViewModelAccess:Task#name`) == 'locked', 'The task is locked.', true)"
+								show-disabled="true"
+							/>
+						</executability>
+					</rule>
+				</check>
 			</instance>
 		</config>
 

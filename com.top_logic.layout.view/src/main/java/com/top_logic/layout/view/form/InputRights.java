@@ -23,9 +23,6 @@ import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.security.DeleteRight;
-import com.top_logic.model.security.ModelAccessRights;
-import com.top_logic.util.TLContext;
 
 /**
  * The rights of the user on the inputs the buffers of a {@link RowSetEditSession} hold: the changed
@@ -42,6 +39,11 @@ import com.top_logic.util.TLContext;
  * <p>
  * The values of a new object are no inputs with a right of their own: the user needs the right to
  * create the object, see {@link BufferSave}.
+ * </p>
+ *
+ * <p>
+ * An approval rule refusing to write, to create or to delete the object takes the right as well, see
+ * {@link AttributeModeTracker#isWritable(TLObject, TLStructuredTypePart)} and {@link StoreRights}.
  * </p>
  */
 final class InputRights {
@@ -122,7 +124,7 @@ final class InputRights {
 		List<TLObject> parts = objects(value);
 		List<TLObject> permitted =
 			checkMembers(overlay, composition, objects(overlay.getBaseValue(composition)), parts,
-				type -> ModelAccessRights.getInstance().isAllowedCreate(TLContext.currentUser(), stored, composition, type),
+				type -> StoreRights.mayCreate(type, stored, composition),
 				true);
 		if (permitted == null) {
 			return false;
@@ -199,7 +201,7 @@ final class InputRights {
 				// A part removed together with its container is deleted with it without being checked
 				// itself.
 				if (isKnown(holder, object) || !isPartOf(object, removed)) {
-					if (isLost(holder, object, () -> DeleteRight.mayDelete(object))) {
+					if (isLost(holder, object, () -> StoreRights.mayDelete(object))) {
 						notDeletable.add(object);
 					} else {
 						deletable.add(object);

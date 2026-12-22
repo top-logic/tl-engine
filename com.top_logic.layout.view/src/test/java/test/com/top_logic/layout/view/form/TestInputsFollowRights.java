@@ -87,6 +87,7 @@ import com.top_logic.layout.view.table.RowFunction;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.GroupSpec;
@@ -406,6 +407,55 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		List<?> stored = (List<?>) _project.tValueByName(composition);
 		assertEquals(2, stored.size());
 		assertEquals(ENTERED, ((TLObject) stored.get(1)).tValueByName(NAME));
+	}
+
+	/**
+	 * An approval rule that begins to refuse the creation in the owner takes back the added rows,
+	 * and one that begins to refuse the deletion of a removed row brings it back, as losing the right
+	 * does.
+	 */
+	public void testCreateAndDeleteVetoed() {
+		TLObject removed = newPart(_project, OPEN_TASKS, TASK);
+		editProject();
+		RowSetTableControl table = table(OPEN_TASKS);
+		assertNotNull(table.addRow(row -> row.tUpdateByName(NAME, ENTERED)));
+		assertEquals(2, table.session().currentRows().size());
+
+		renameAndNotify(_project, COMPLETED);
+		assertEquals(List.of(removed), table.session().currentRows());
+		assertFalse(_form.isDirty());
+		assertFalse(table.getAddRowCommand().isExecutable());
+
+		assertTrue(table.isRemovable(table.session().findRow(removed)));
+		table.removeRow(table.session().findRow(removed));
+		assertEquals(List.of(), table.session().currentRows());
+
+		renameAndNotify(removed, LOCKED_TASK);
+		assertEquals(List.of(removed), table.session().currentRows());
+		assertFalse(_form.isDirty());
+		assertFalse(table.isRemovable(table.session().findRow(removed)));
+	}
+
+	/**
+	 * A part added to a composition of a row is taken back when an approval rule begins to refuse the
+	 * creation in the row.
+	 */
+	public void testCreateInRowVetoed() {
+		TLObject task = newPart(_project, OPEN_TASKS, TASK);
+		editProject();
+		RowSetTableControl table = table(OPEN_TASKS);
+		TLObject row = table.session().findRow(task);
+		row.tUpdateByName("reports", List.of(TransientObjectFactory.INSTANCE.createObject(type("Report"), task)));
+		assertTrue(_form.isDirty());
+
+		renameAndNotify(task, LOCKED_TASK);
+		assertEquals(List.of(), row.tValueByName("reports"));
+		assertFalse(_form.isDirty());
+	}
+
+	private void renameAndNotify(TLObject object, String name) {
+		rename(object, name);
+		_scope.synthesizeModelEvents();
 	}
 
 	/**

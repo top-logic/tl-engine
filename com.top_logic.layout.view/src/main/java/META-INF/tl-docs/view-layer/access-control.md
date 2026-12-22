@@ -364,8 +364,9 @@ in the views as in the classic UI:
 					<command-of-component command-id="unlockPlan"/>
 				</excluded-contexts>
 				<executability>
-					<rule-by-expression show-disabled="true"
-						decision="plan -> if($plan.get(`my.app:Plan#locked`), 'The plan is locked.', true)"/>
+					<rule>
+						<is-executable><![CDATA[plan -> if($plan.get(`my.app:Plan#locked`), #('The plan is locked.'@en, 'Der Plan ist gesperrt.'@de), true)]]></is-executable>
+					</rule>
 				</executability>
 			</rule>
 		</check>
@@ -381,6 +382,8 @@ operation as command group:
 |---|---|
 | `<operation>`, `<delete-object>`, the `edit-operation` of a `<form>` | the operation, on every checked object |
 | `<create>`, `<create-transient>`, `<persist-transient>` | `Create` on the container; with a `reference` also `Write` on the container, as adding the object modifies it |
+| adding a row in a table, or a part to a composition in a form | the same as a `<create>` in the object holding the row or part; nothing for a row of a `<table>` whose `rows` are computed, which has no container |
+| removing a stored row or part that is deleted by the removal | `Delete` on the row or part, as for `<delete-object>` |
 
 It is not asked for an operation on the security root, for a creation without a container, and for an
 object or container that is a draft not saved yet. A creation asks about the container, never about the
@@ -405,7 +408,8 @@ refused by the rule above. It declares a `command-id`, and the rule lists this I
 - Only the rules listing the ID are skipped. All other rules for the type still apply, and so do the
   access rights.
 - A check without `command-id` matches no exclusion (and no context) naming a command ID, so the rule
-  applies to it. This includes editing in a `<form>` or in the cells of a table, which has no ID.
+  applies to it. This includes editing in a `<form>` or in the cells of a table and adding and removing
+  rows, which have no ID.
 - The ID is independent of the `name` of the command. It need not be unique: the ID of a classic command
   shares the exclusion configured for that command.
 - An action bringing [a check of its own](#checks-the-actions-bring) takes its own `command-id`. The one
@@ -485,9 +489,15 @@ object by themselves; a view configures nothing for it (`ModelAccessPolicy.onAtt
   the object (the user holds `Write` elsewhere, not here), the field is disabled and names the
   refusal in its tooltip. A table edits only the cells the user may write.
 - **Saving.** Saving a form checks `Write` for every changed attribute of an existing object before
-  anything is written, and the right to create every new object in its context; a refusal rolls the
-  save back (`BufferSave`). A row-editing table checks the same for its changed and added rows
-  (`RowSetEditSession`).
+  anything is written, the right to delete every part taken out of a composition, and the right to
+  create every new object in its context; a refusal rolls the save back (`BufferSave`). A row-editing
+  table checks the same for its changed, added and removed rows (`RowSetEditSession`). For creating
+  and deleting, the [approval rules](#approval-rules-commandapprovalservice) are asked as well, and
+  their refusal reports the reason of the rule. The parts of an object that is created by the same
+  save are not subject to approval rules on that object.
+- **Adding and removing rows.** A table offers what the save accepts: the types the user may create in
+  the object holding the rows, and the removal of the rows the user may delete. A row added or removed
+  before a commit took the right, or made an approval rule refuse it, is taken back.
 - **New objects.** The attributes of a draft - the transient object of a create dialog - are decided
   by `ModelAccessRights.isAllowedInitial` (see [checking access](doc:access-checks#the-api-modelaccessrights)): for a
   type with an access parent on the roles at the end of the draft's access-parent chain, while

@@ -184,10 +184,11 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 
 	@Override
 	public void setValue(Object selection) {
+		Object value = toAttributeValue(selection);
 		if (isObjectDeleted()) {
+			dropEdit(value);
 			return;
 		}
-		Object value = toAttributeValue(selection);
 		Object newValue = normalize(value);
 		Object oldValue = super.getValue();
 		if (Objects.equals(oldValue, newValue)) {

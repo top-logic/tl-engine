@@ -433,6 +433,37 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	// -- FormParticipant --
 
+	/**
+	 * Gives up the edit of a referenced object that was deleted, so that the save does not pass over
+	 * the input in its fields silently.
+	 */
+	@Override
+	public void commitPendingInput() {
+		if (_overlay == null || _overlay.tValid()) {
+			return;
+		}
+		if (holdsInput()) {
+			_form.inputLost();
+		}
+		update();
+	}
+
+	@Override
+	public boolean holdsInput() {
+		if (_overlay == null) {
+			return false;
+		}
+		if (_overlay.holdsInput()) {
+			return true;
+		}
+		for (FormModelListener listener : _listeners) {
+			if (listener instanceof FormParticipant field && field.holdsInput()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	@Override
 	public boolean validate() {
 		// The fields of the referenced object validate themselves as participants of the form.

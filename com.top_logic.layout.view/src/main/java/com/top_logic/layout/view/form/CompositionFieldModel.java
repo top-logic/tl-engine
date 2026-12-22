@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.layout.form.model.AbstractFieldModel;
@@ -113,6 +114,31 @@ public class CompositionFieldModel extends AbstractFieldModel {
 		List<TLObject> current = new ArrayList<>(getCurrentList());
 		current.addAll(rows);
 		setValueInternal(current);
+	}
+
+	/**
+	 * Takes rows whose objects do not exist any more out of the original list and of the current
+	 * list, the counterpart of {@link #addOriginalRows(List)}.
+	 *
+	 * <p>
+	 * The user did not remove the rows, so this is no change of the membership of the list and is
+	 * not announced.
+	 * </p>
+	 *
+	 * @param rows
+	 *        The buffers of the rows.
+	 */
+	void dropRows(Collection<? extends TLObject> rows) {
+		_originalList.removeIf(row -> containsRow(rows, row));
+		// A new list instance: a list handed out by getCurrentList() keeps its content.
+		List<TLObject> current = new ArrayList<>(getCurrentList());
+		current.removeIf(row -> containsRow(rows, row));
+		setValueInternal(current);
+	}
+
+	/** Whether the given buffer is one of the given rows, which are equal to the objects they edit. */
+	private static boolean containsRow(Collection<? extends TLObject> rows, TLObject buffer) {
+		return rows.stream().anyMatch(row -> row == buffer);
 	}
 
 	/**

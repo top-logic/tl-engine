@@ -19,6 +19,7 @@ import com.top_logic.knowledge.service.AfterCommitAction;
 import com.top_logic.knowledge.service.CommitHandler;
 import com.top_logic.knowledge.service.Committable;
 import com.top_logic.knowledge.service.CommittableAdapter;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.layout.react.ReactContext;
@@ -142,6 +143,14 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	private FormValidationModel _validationModel;
 
 	private ConstraintValidationListener _validityListener;
+
+	/** The overlay of a deleted object whose edit session is being ended, see {@link #endDeleted()}. */
+	private TLObjectOverlay _ending;
+
+	/** Whether {@link #inputLost()} only records the loss in {@link #_inputLost}. */
+	private boolean _collectingLosses;
+
+	private boolean _inputLost;
 
 	private final List<FormModelListener> _formModelListeners = new ArrayList<>();
 
@@ -1079,6 +1088,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		if (!_editMode || _overlay == null) {
 			return;
 		}
+		if (endDeleted()) {
+			return;
+		}
 		commitPendingInput();
 		if (!_overlay.isDirty() && !hasParticipantChanges()) {
 			return;
@@ -1144,7 +1156,14 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * as for a persistent base object.
 	 * </p>
 	 *
-	 * @return The base object with overlay changes applied, or {@code null} if no overlay exists.
+	 * <p>
+	 * When the edited object was deleted, nothing is stored: the edit session ends - within an open
+	 * transaction at its commit -, the form displays no object any more, and the user is told if
+	 * input is lost.
+	 * </p>
+	 *
+	 * @return The base object with overlay changes applied, or {@code null} if no overlay exists or
+	 *         the edited object was deleted.
 	 * @throws TopLogicException
 	 *         If a participant could not commit its pending input, if any participant reports a
 	 *         validation error, or if the current user is not allowed to write one of the changes,
@@ -1271,7 +1290,79 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		}
 	}
 
+	/**
+	 * Ends the edit session when the edited object was deleted: there is nothing left to store, so
+	 * storing neither fails nor looks like a success. The user is told when input is lost.
+	 *
+	 * <p>
+	 * A transaction still open may be the one deleting the object: the session ends when the
+	 * outermost transaction is committed, and keeps its input when that is rolled back.
+	 * </p>
+	 *
+	 * @return Whether the edited object was deleted, so that there is nothing to store.
+	 */
+	private boolean endDeleted() {
+		TLObjectOverlay overlay = _overlay;
+		if (overlay == null || overlay.tValid()) {
+			_ending = null;
+			return false;
+		}
+		if (_ending == overlay) {
+			return true;
+		}
+		_ending = overlay;
+		// An input not committed yet is lost as well, also one that cannot be committed.
+		boolean refused = tryCommitPendingInput() != null;
+		boolean inputLost = fetchInputLost() | refused | holdsInput();
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			tx.afterCommit(changes -> {
+				if (_overlay == overlay) {
+					onCurrentObjectDeleted();
+				}
+				if (inputLost) {
+					inputLost();
+				}
+			});
+			tx.commit();
+		}
+		return true;
+	}
+
+	/**
+	 * Whether the user has entered something in this form, no matter whether it can still be saved.
+	 */
+	private boolean holdsInput() {
+		if (_uncommittedStore != null || _overlay.holdsInput()) {
+			return true;
+		}
+		for (FormParticipant participant : new ArrayList<>(_participants)) {
+			if (participant.holdsInput()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Tells the user that input is lost, because an object it was entered for was deleted.
+	 *
+	 * <p>
+	 * Participants reporting it while the form lets them {@link #commitPendingInput() commit their
+	 * input} cause a single message.
+	 * </p>
+	 */
+	public void inputLost() {
+		if (_collectingLosses) {
+			_inputLost = true;
+		} else {
+			ViewMessages.info(getReactContext(), com.top_logic.layout.view.I18NConstants.INPUT_LOST_OBJECT_DELETED);
+		}
+	}
+
 	private TLObject storeState(AfterStore afterStore) {
+		if (endDeleted()) {
+			return null;
+		}
 		commitPendingInput();
 		validateOrThrow();
 
@@ -1488,10 +1579,18 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * and when that transaction is rolled back or its commit fails, the form stays in edit mode with
 	 * all input as unsaved changes. A form without unsaved changes leaves the edit mode at once.
 	 * </p>
+	 *
+	 * <p>
+	 * When the edited object was deleted, nothing can be saved: the edit session ends, the form
+	 * displays no object any more, and the user is told if input is lost.
+	 * </p>
 	 */
 	@Override
 	public void executeSave() {
 		if (!_editMode || _overlay == null) {
+			return;
+		}
+		if (endDeleted()) {
 			return;
 		}
 
@@ -1518,20 +1617,45 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 *         and the form in edit mode.
 	 */
 	private void commitPendingInput() {
-		TopLogicException refusal = null;
-		for (FormParticipant participant : new ArrayList<>(_participants)) {
-			try {
-				participant.commitPendingInput();
-			} catch (TopLogicException ex) {
-				if (refusal == null) {
-					refusal = ex;
-				}
-			}
+		TopLogicException refusal = tryCommitPendingInput();
+		if (fetchInputLost()) {
+			inputLost();
 		}
 		if (refusal != null) {
 			fireValidityChanged();
 			throw refusal;
 		}
+	}
+
+	/**
+	 * Lets all participants commit their pending input. What they report by {@link #inputLost()}
+	 * meanwhile is to be {@link #fetchInputLost() fetched} by the caller.
+	 *
+	 * @return The first refusal, {@code null} when all input is committed.
+	 */
+	private TopLogicException tryCommitPendingInput() {
+		TopLogicException refusal = null;
+		_collectingLosses = true;
+		try {
+			for (FormParticipant participant : new ArrayList<>(_participants)) {
+				try {
+					participant.commitPendingInput();
+				} catch (TopLogicException ex) {
+					if (refusal == null) {
+						refusal = ex;
+					}
+				}
+			}
+		} finally {
+			_collectingLosses = false;
+		}
+		return refusal;
+	}
+
+	private boolean fetchInputLost() {
+		boolean result = _inputLost;
+		_inputLost = false;
+		return result;
 	}
 
 	private boolean hasParticipantChanges() {

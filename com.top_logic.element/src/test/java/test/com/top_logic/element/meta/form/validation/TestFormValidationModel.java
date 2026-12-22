@@ -16,6 +16,7 @@ import com.top_logic.knowledge.service.Revision;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TransientObject;
 
@@ -80,6 +81,42 @@ public class TestFormValidationModel extends TestCase {
 
 		model.removeOverlay(overlay);
 		assertNull(model.getExistingOverlay(base));
+	}
+
+	/**
+	 * Tests that the overlay of a deleted object is not checked and does not make the model
+	 * invalid.
+	 */
+	public void testDeletedObject() {
+		FormValidationModel model = new FormValidationModel();
+		boolean[] deleted = { false };
+		MockObject base = new MockObject(objectKey("o1"));
+		MockOverlay overlay = new MockOverlay(base) {
+			@Override
+			public boolean tValid() {
+				return !deleted[0];
+			}
+
+			@Override
+			public TLStructuredType tType() {
+				if (deleted[0]) {
+					throw new IllegalStateException("Target object is deleted.");
+				}
+				return super.tType();
+			}
+		};
+		model.addOverlay(overlay, base);
+
+		deleted[0] = true;
+		assertTrue(model.isValid());
+		assertTrue(model.getValidation(overlay, null).isValid());
+		model.revalidateAll();
+		assertTrue(model.isValid());
+		model.removeOverlay(overlay);
+		assertNull(model.getExistingOverlay(base));
+
+		model.addOverlay(overlay, base);
+		assertTrue(model.isValid());
 	}
 
 	/**

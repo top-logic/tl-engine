@@ -455,7 +455,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	public static RowSetTableControl forTable(ViewContext context, LockHandler lockHandler, RowSetBinding binding,
 			List<ColumnDeclaration> columns, RowEditPolicy policy) {
 		RowByRowEdit rowEdit = new RowByRowEdit(context, lockHandler);
-		RowSetOwner owner = RowSetOwner.ofTable(rowEdit::rowStateChanged, rowEdit::rowStateChanged);
+		RowSetOwner owner = RowSetOwner.ofTable(rowEdit::rowStateChanged, rowEdit::rowStateChanged,
+			rowEdit::inputLost);
 		return new RowSetTableControl(context, owner, rowEdit, binding, columns, policy);
 	}
 
@@ -2301,7 +2302,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	/**
 	 * Computes the CSS class or the color role of a row of the edited table, or of one of its cells, as the
 	 * objects are currently edited, so that it follows the values it is computed from and the rights
-	 * of the user to read them, see {@link #updateCells()}.
+	 * of the user to read them, see {@link #updateCells()}. The row of a deleted object has no style.
 	 *
 	 * @param styles
 	 *        Where the style is recorded.
@@ -2310,6 +2311,9 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	private <T> T styleAsEdited(TLObject row, Function<RowRecord, Map<String, Decision>> styles, String column,
 			Supplier<T> style) {
+		if (isDeleted(row)) {
+			return null;
+		}
 		RowRecord record = record(row);
 		return record == null ? style.get() : record.style(styles.apply(record), column).take(style);
 	}
@@ -2743,7 +2747,8 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	/**
 	 * An input rejected in a row of a table editing its rows itself is an input in that row like a
-	 * value written: the row is locked and has to be corrected or discarded.
+	 * value written: the row is locked and has to be corrected or discarded. So is one dropped with
+	 * the deleted object of the row, which {@link RowByRowEdit} reports as lost.
 	 */
 	private void inputRejected(TLObject row) {
 		if (_rowEdit != null) {
@@ -3014,6 +3019,10 @@ public class RowSetTableControl extends ReactPanelControl {
 
 		@Override
 		public CellContent renderCell(TLObject row) {
+			if (isDeleted(row)) {
+				// Deleted elsewhere, displayed only until the rows are replaced.
+				return CellContent.empty();
+			}
 			if (_editable && row != null && decide(row, name(), () -> isRowEditable(row) && offersEdit(row))) {
 				return new CellContent.Raw((CellControlFactory) context -> {
 					ReactControl editControl = buildEditCellControl(context, row, _setup);

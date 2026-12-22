@@ -77,6 +77,13 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
+ * A row whose object is deleted elsewhere while the session runs has nothing left to save. It leaves
+ * the row set before the rows are checked and saved, see {@link #commitPendingInput()}. This is no
+ * change of the user and needs no right. Input in the row is lost, which the {@link RowSetOwner
+ * owner} tells the user.
+ * </p>
+ *
+ * <p>
  * A display that computes its rows when it shows them - the rows of a tree - lets the running
  * session {@link #adoptRows(Collection) adopt} the rows it shows instead of having the session read
  * all of them at start.
@@ -128,7 +135,8 @@ public class RowSetEditSession implements FormParticipant {
 
 		/**
 		 * Called after an input in a cell of a row was rejected: the row holds an unsaved change,
-		 * although no value has changed.
+		 * although no value has changed. Also called after an input was
+		 * {@link BoundFieldModel#isEditDropped() dropped}, because the object of the row is deleted.
 		 *
 		 * @param session
 		 *        The session the row belongs to.
@@ -1248,6 +1256,12 @@ public class RowSetEditSession implements FormParticipant {
 		if (_fieldModel == null) {
 			return;
 		}
+		dropDeletedRows();
+		if (isOwnerDeleted()) {
+			// Nothing is left to take the rows.
+			end();
+			return;
+		}
 		List<TLObject> rows = new ArrayList<>();
 		for (TLObject row : _fieldModel.getCurrentList()) {
 			rows.add(isUnchanged(row) ? ((TLObjectOverlay) row).getBase() : row);
@@ -1272,6 +1286,97 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	// -- FormParticipant --
+
+	/**
+	 * Takes the rows whose objects were deleted elsewhere out of the row set, so that they are
+	 * neither checked nor saved, and reports the input lost with them to the owner, once for all
+	 * rows.
+	 */
+	@Override
+	public void commitPendingInput() {
+		dropDeletedRows();
+	}
+
+	/**
+	 * Whether the object holding the rows was deleted, and the rows with it.
+	 */
+	private boolean isOwnerDeleted() {
+		TLObject owner = _owner.object();
+		return owner != null && !owner.tValid();
+	}
+
+	@Override
+	public boolean holdsInput() {
+		if (isDirty()) {
+			return true;
+		}
+		for (CompositionRowModel row : _rowModels) {
+			if (row.holdsInput()) {
+				return true;
+			}
+		}
+		for (TLObjectOverlay edited : _editedObjects) {
+			if (isOwnEditedObject(edited) && edited.holdsInput()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private void dropDeletedRows() {
+		if (_fieldModel == null) {
+			return;
+		}
+		if (isOwnerDeleted()) {
+			// The session ends without saving anything, there are no rows to go on with.
+			if (holdsInput()) {
+				_owner.inputLost();
+			}
+			return;
+		}
+		boolean inputLost = dropDeletedEditedObjects(_editedObjects);
+		List<CompositionRowModel> deleted = new ArrayList<>();
+		for (CompositionRowModel rowModel : _rowModels) {
+			if (!rowModel.getRowObject().tValid()) {
+				deleted.add(rowModel);
+			}
+		}
+		if (!deleted.isEmpty()) {
+			for (CompositionRowModel rowModel : deleted) {
+				inputLost |= rowModel.holdsInput();
+			}
+			dropRows(deleted);
+		}
+		if (inputLost) {
+			_owner.inputLost();
+		}
+	}
+
+	/**
+	 * Drops the input in those of the given objects edited with the rows that were deleted.
+	 *
+	 * @return Whether there was input.
+	 */
+	private boolean dropDeletedEditedObjects(Collection<? extends TLObject> objects) {
+		boolean result = false;
+		for (TLObject object : objects) {
+			if (object instanceof TLObjectOverlay edited && _editedObjects.contains(edited)
+				&& isOwnEditedObject(edited) && !edited.tValid() && edited.holdsInput()) {
+				edited.reset();
+				result = true;
+			}
+		}
+		return result;
+	}
+
+	private void dropRows(List<CompositionRowModel> deleted) {
+		_rowModels.removeAll(deleted);
+		_fieldModel.dropRows(deleted.stream().map(CompositionRowModel::getRowObject).toList());
+		for (CompositionRowModel rowModel : deleted) {
+			dropRowModel(rowModel);
+		}
+		membershipChanged(_fieldModel.getCurrentList());
+	}
 
 	@Override
 	public boolean validate() {
@@ -1723,6 +1828,11 @@ public class RowSetEditSession implements FormParticipant {
 		if (_fieldModel == null) {
 			return List.of();
 		}
+		if (isOwnerDeleted()) {
+			// The rows can neither be corrected nor saved.
+			return List.of();
+		}
+		dropDeletedRows();
 		if (_validationModel != null) {
 			for (TLObject row : _fieldModel.getCurrentList()) {
 				revalidate(row);
@@ -1744,15 +1854,15 @@ public class RowSetEditSession implements FormParticipant {
 	 * @param row
 	 *        The row object (the overlay it is edited in).
 	 * @return The errors the cells of the row show, each named by its column; empty if the row is
-	 *         valid, is no row of the session (any more), or the session is not
-	 *         {@link #isRunning() running}.
+	 *         valid, is no row of the session (any more), its object was deleted, or the session is
+	 *         not {@link #isRunning() running}.
 	 */
 	public List<ResKey> checkRowErrors(TLObject row) {
 		if (_fieldModel == null) {
 			return List.of();
 		}
 		CompositionRowModel rowModel = findRowModel(row);
-		if (rowModel == null) {
+		if (rowModel == null || !row.tValid()) {
 			return List.of();
 		}
 		if (_validationModel != null) {
@@ -1793,7 +1903,7 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * This is for a session whose rows are saved one by one - those of a table editing its rows
-	 * without a form, see {@link RowSetOwner#ofTable(Runnable, Runnable)} -, so the row set itself
+	 * without a form, see {@link RowSetOwner#ofTable(Runnable, Runnable, Runnable)} -, so the row set itself
 	 * is not written: a binding over a computed row set has no attribute to write it to.
 	 * </p>
 	 *
@@ -1834,6 +1944,9 @@ public class RowSetEditSession implements FormParticipant {
 			overlay.checkApply();
 		}
 		List<TLObject> buffers = withEditedObjects(row);
+		if (dropDeletedEditedObjects(buffers)) {
+			_owner.inputLost();
+		}
 		BufferSave.checkApply(buffers.subList(1, buffers.size()));
 
 		// Storing transfers the values, which is no change the listeners react to.
@@ -2387,7 +2500,8 @@ public class RowSetEditSession implements FormParticipant {
 	 * </p>
 	 */
 	private boolean isPartOf(TLObject object, Set<TLObject> storedContainers, Set<TLObject> newContainers) {
-		if (storedContainers.isEmpty() && newContainers.isEmpty()) {
+		if ((storedContainers.isEmpty() && newContainers.isEmpty()) || !object.tValid()) {
+			// A deleted object has no container any more.
 			return false;
 		}
 		for (TLObject container = object.tContainer(); container != null; container = container.tContainer()) {
@@ -2589,6 +2703,7 @@ public class RowSetEditSession implements FormParticipant {
 	 *        attribute holds - there is then no constraint to re-evaluate.
 	 */
 	private void addCellListener(BoundFieldModel cellFieldModel, TLObject rowObject, TLStructuredTypePart part) {
+		cellFieldModel.addDroppedEditListener(() -> fireInputRejected(rowObject));
 		cellFieldModel.addListener(new FieldModelListener() {
 			@Override
 			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
@@ -2622,12 +2737,16 @@ public class RowSetEditSession implements FormParticipant {
 				// must re-evaluate - after the new result was applied, not while it is computed.
 				_owner.fireValidityChanged();
 				if (cellFieldModel.getInputError() != null) {
-					for (Listener listener : new ArrayList<>(_listeners)) {
-						listener.onInputRejected(RowSetEditSession.this, rowObject);
-					}
+					fireInputRejected(rowObject);
 				}
 			}
 		});
+	}
+
+	private void fireInputRejected(TLObject rowObject) {
+		for (Listener listener : new ArrayList<>(_listeners)) {
+			listener.onInputRejected(this, rowObject);
+		}
 	}
 
 	/**

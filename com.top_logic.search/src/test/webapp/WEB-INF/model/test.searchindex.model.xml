@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A small project-knowledge model for the index tests: statements and materials belong to a
+	project, a statement has a kind, a secret attribute, attributes excluded from the full text and
+	attributes of every kind of value that is not text,
+	a material has an extracted text with page markers, and a dossier holds a folder of documents.
+	The further classes and the second module test which objects the model takes into the index, and
+	that a class inheriting abstract attributes without overriding them is indexed by its other ones.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="test.searchindex">
+			<types>
+				<enum name="Kind">
+					<classifier name="REQUIREMENT"/>
+					<classifier name="RISK"/>
+				</enum>
+				<class name="Project">
+					<attributes>
+						<property name="name"
+							mandatory="true"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+				<class name="Statement">
+					<attributes>
+						<property name="title"
+							type="tl.core:String"
+						/>
+						<property name="text"
+							type="tl.core:Text"
+						/>
+						<property name="secret"
+							type="tl.core:Text"
+						/>
+						<property name="note"
+							type="tl.core:Text"
+						>
+							<annotations>
+								<fulltext-relevant value="false"/>
+							</annotations>
+						</property>
+						<reference name="kind"
+							type="Kind"
+						/>
+						<reference name="hiddenKind"
+							type="Kind"
+						>
+							<annotations>
+								<fulltext-relevant value="false"/>
+							</annotations>
+						</reference>
+						<property name="urgent"
+							type="tl.core:Boolean"
+						/>
+						<property name="budget"
+							type="tl.core:Integer"
+						/>
+						<property name="due"
+							type="tl.core:Date"
+						/>
+						<reference name="project"
+							type="Project"
+						/>
+						<reference name="related"
+							multiple="true"
+							type="Project"
+						/>
+						<property name="digest"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[s -> if($s.get(`test.searchindex:Statement#text`).stringContains("Poison"),
+	throw("Poisoned"),
+	$s.get(`test.searchindex:Statement#title`))]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				<class name="Material">
+					<attributes>
+						<property name="name"
+							mandatory="true"
+							type="tl.core:String"
+						/>
+						<property name="extractedText"
+							type="tl.core:Text"
+						/>
+						<reference name="project"
+							type="Project"
+						/>
+					</attributes>
+				</class>
+				<class name="Dossier">
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="files"
+							composite="true"
+							kind="forwards"
+							type="tl.folder:WebFolder"
+						/>
+					</attributes>
+				</class>
+				<class name="Credential">
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="password"
+							type="tl.core:Password"
+						/>
+					</attributes>
+				</class>
+				<class name="Unindexed">
+					<annotations>
+						<fulltext-relevant value="false"/>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+				<class name="UnindexedChild">
+					<generalizations>
+						<generalization type="Unindexed"/>
+					</generalizations>
+				</class>
+				<class name="IndexedChild">
+					<generalizations>
+						<generalization type="Unindexed"/>
+					</generalizations>
+					<annotations>
+						<fulltext-relevant value="true"/>
+					</annotations>
+				</class>
+				<class name="Inheriting"
+					abstract="true"
+				>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="code"
+							abstract="true"
+							type="tl.core:String"
+						/>
+						<reference name="owner"
+							abstract="true"
+							type="Project"
+						/>
+					</attributes>
+				</class>
+				<class name="InheritingChild">
+					<generalizations>
+						<generalization type="Inheriting"/>
+					</generalizations>
+				</class>
+				<class name="Page">
+					<annotations>
+						<label>
+							<label-provider get-label="page -&gt; $page.get(`test.searchindex:Page#title`)"/>
+						</label>
+					</annotations>
+					<attributes>
+						<property name="title"
+							type="tl.model.i18n:I18NString"
+						/>
+						<property name="content"
+							type="tl.core:Text"
+						/>
+					</attributes>
+				</class>
+				<class name="Internal">
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+		<module name="test.searchindex.off">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+			<types>
+				<class name="Off">
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+				<class name="On">
+					<annotations>
+						<fulltext-relevant value="true"/>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

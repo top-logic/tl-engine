@@ -45,15 +45,17 @@
       <artifactId>tl-starter-react</artifactId>
       <type>pom</type>
     </dependency>
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-ai-vector-index</artifactId>
-    </dependency>
     <!-- Hybrid search over the demo's events and sessions; see ai-index.config.xml. -->
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-starter-ai-search</artifactId>
       <type>pom</type>
+    </dependency>
+    <!-- The status of the search index, its rebuild and the download of the model of its embedder on
+         the page of its service (Administration > System > Services > Search index). -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-search-view</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -98,9 +100,9 @@
 
     <!-- Tests -->
     <!--
-      The junit gates of tl-ai-core - the switches such as VectorIndexE2e - so that a test here which needs something the build may not have (an embedding key) reports as
-      skipped rather than failing in its setup. Test scope, and surefire's dependenciesToScan
-      names tl-basic only, so nothing of tl-ai-core's own test suite runs here.
+      The test support of tl-ai-core, such as the scripted model that stands in for a real LLM. Test
+      scope, and surefire's dependenciesToScan names tl-basic only, so nothing of tl-ai-core's own
+      test suite runs here.
     -->
     <dependency>
       <groupId>com.top-logic</groupId>

@@ -141,8 +141,6 @@ public class TestDocument extends AbstractDocumentTest {
 		assertEquals(_testDocument, Document.getInstance(kb, docId));
 
 		assertNotNull(_testDocument.getSimilar());
-		assertNotNull(_testDocument.getKeywords());
-		assertNotNull(_testDocument.getKeywordsAsString());
 	}
 
 	/**

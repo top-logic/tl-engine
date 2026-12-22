@@ -1,7 +1,7 @@
 # tl-ai-demo
 
 The demonstration application for this repository: one TopLogic app that bundles `tl-ai-core`,
-`tl-chat`, `tl-chat-classic`, `tl-ai-mcp-server` and `tl-ai-vector-index`, with one business domain
+`tl-chat`, `tl-chat-classic`, `tl-ai-mcp-server` and the hybrid search of `tl-ai-index`, with one business domain
 for the agent to work on: event management (module `demo.events` - events, venues and their rooms,
 sessions and speakers, registrations, sponsorships, invoices with their lines). The model was designed
 together with Albert in a running demo and exported from it; a fresh start loads demo data from
@@ -24,8 +24,7 @@ The demo configures no LLM providers of its own: it runs on the providers `tl-ai
 environment variable holding the plain key - at each request, so the configuration never holds a key. A
 provider whose key is not set is inactive; the chat runs on the first model of the first provider with a
 key, or on the model in `tl_ai_default_model`. Without any key, a chat message is answered with the
-names of the secrets that are missing. The vector index reads `tl_mistral_api_key` when it starts;
-without it, the vector index is disabled and the application starts anyway. The chapter
+names of the secrets that are missing. The chapter
 [AI](../tl-ai-core/src/main/java/META-INF/tl-docs/ai/index.md) describes the variables of the models
 and how an application changes the providers.
 
@@ -242,9 +241,12 @@ whose text shares no word with the question: the index compares meanings, not on
 
 `WEB-INF/conf/ai-index.config.xml`, on in `metaConf.txt`, indexes the names and descriptions of
 events and sessions and gives Albert the tools. The meaning side runs `snowflake-arctic-embed-m-v2.0`
-in the JVM; put `model_int8.onnx` and `tokenizer.json` into `tmp/app-data/var/models/snowflake-arctic-embed-m-v2.0`
-or into the directory named by the environment variable `tl_ai_index_model_dir`. Without them the demo
-starts all the same and the index searches words only.
+in the JVM, the embedder `onnx` that `tl-ai-index-onnx` ships and makes the default (environment variable
+`tl_search_embedder`); put `model_int8.onnx` and `tokenizer.json` into `tmp/app-data/var/models/snowflake-arctic-embed-m-v2.0`
+or into the directory named by the environment variable `tl_search_model_dir`. Without them the demo
+starts all the same and the index searches words only; *Download embedding model* on the page
+*Administration* > *System* > *Services* > *Search index* (`tl-search-view`) downloads them and restarts
+the index.
 
 ## The MCP endpoint
 

@@ -63,7 +63,7 @@ A consumer with neither `credentials` nor an `api-key` uses `NoCredentials`.
 
 ## The api-key shorthand
 
-Consumers whose service expects a static key in a known header accept an `api-key` next to `credentials`: the search engines, the embedder of `tl-ai-index` and DeepL. The key is sent in the header the service expects (`X-Subscription-Token` for Brave, `DeepL-Auth-Key` for DeepL, `Authorization: Bearer` otherwise):
+Consumers whose service expects a static key in a known header accept an `api-key` next to `credentials`: the search engines, the embedder of `tl-search` and DeepL. The key is sent in the header the service expects (`X-Subscription-Token` for Brave, `DeepL-Auth-Key` for DeepL, `Authorization: Bearer` otherwise):
 
 ```xml
 <search-engine class="com.top_logic.ai.core.tools.web.BraveSearchEngine">

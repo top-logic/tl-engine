@@ -46,15 +46,6 @@
 				</meta-elements>
 			</instance>
 		</config>
-
-		<config service-class="com.top_logic.knowledge.indexing.DefaultIndexingService" >
-			<instance>
-				<meta-objects>
-					<meta-object value="DemoTypes" />
-					<meta-object value="DemoTypesC" />
-				</meta-objects>
-			</instance>
-		</config>
 		
         <config service-class="com.top_logic.layout.provider.LabelProviderService">
             <instance>

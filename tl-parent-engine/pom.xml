@@ -127,8 +127,8 @@
 		<module>../com.top_logic.reporting.common</module>
 		<module>../com.top_logic.reporting.flex</module>
 		<module>../com.top_logic.reporting.office</module>
-		<module>../com.top_logic.search.base</module>
-		<module>../com.top_logic.search.lucene</module>
+		<module>../com.top_logic.search</module>
+		<module>../com.top_logic.search.view</module>
 		<module>../com.top_logic.security.auth.pac4j</module>
 		<module>../com.top_logic.storage.azure</module>
 		<module>../com.top_logic.storage.s3</module>
@@ -162,7 +162,6 @@
 		<module>../tl-chat</module>
 		<module>../tl-chat-classic</module>
 		<module>../tl-ai-views</module>
-		<module>../tl-ai-vector-index</module>
 		<module>../tl-ai-index</module>
 		<module>../tl-ai-index-onnx</module>
 		<module>../tl-ai-eval</module>

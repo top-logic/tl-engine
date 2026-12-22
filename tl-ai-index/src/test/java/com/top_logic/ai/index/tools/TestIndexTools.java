@@ -166,6 +166,45 @@ public class TestIndexTools extends BasicTestCase {
 	}
 
 	/**
+	 * The tools answer {@link IndexTools#DEFAULT_LIMIT} objects without a limit and at most
+	 * {@link IndexTools#MAX_LIMIT} for a larger one, and tell that more objects match.
+	 */
+	public void testResultIsCapped() throws Exception {
+		Person user = TestPerson.createPerson("tools-cap");
+		List<TLObject> made = committed(() -> {
+			List<TLObject> result = new ArrayList<>();
+			TLObject project = create(PROJECT, Map.of("name", "Tools cap"));
+			result.add(project);
+			for (int i = 0; i < IndexTools.MAX_LIMIT + 5; i++) {
+				result.add(create(STATEMENT, Map.of("text", "The phiquartz gauge number " + i + ".", "project", project)));
+			}
+			return result;
+		});
+		Path dir = IndexFixture.tempDir("tl-ai-index-tools");
+		SearchIndex index = SearchFixture.start(CONFIG, dir);
+		try {
+			ModelSecurity rights = new RunRights(new SearchFixture.Rights().read(made));
+			SearchFixture.asUser(user, () -> {
+				run(index, rights,
+					new ToolCall("c-default", "search", "{\"query\": \"phiquartz\", \"mode\": \"words\"}"),
+					new ToolCall("c-large", "search",
+						"{\"query\": \"phiquartz\", \"mode\": \"words\", \"limit\": 1000}"));
+				return null;
+			});
+		} finally {
+			index.stop();
+			IndexFixture.deleteRecursively(dir);
+		}
+
+		String byDefault = _answers.get("c-default");
+		assertTrue(byDefault, byDefault.contains(IndexTools.DEFAULT_LIMIT + " objects, best first"));
+		assertTrue(byDefault, byDefault.contains("More objects match"));
+		String large = _answers.get("c-large");
+		assertTrue(large, large.contains(IndexTools.MAX_LIMIT + " objects, best first"));
+		assertTrue(large, large.contains("More objects match"));
+	}
+
+	/**
 	 * An enumeration attribute filters the search without any configuration, by the name of the
 	 * enumeration value; a reader who may not read the attribute gets no hit through the filter.
 	 */

@@ -49,6 +49,19 @@ import com.top_logic.search.query.SearchRequest;
  */
 public class IndexTools {
 
+	/**
+	 * How many objects a tool answers when the model gives no limit; each hit costs the run the
+	 * context of its passage.
+	 */
+	public static final int DEFAULT_LIMIT = 10;
+
+	/** How many objects a tool answers at most, whatever limit the model gives. */
+	public static final int MAX_LIMIT = 50;
+
+	/** How the tools describe their limit parameter to the model. */
+	private static final String LIMIT_DESCRIPTION =
+		"How many objects to answer, default " + DEFAULT_LIMIT + ", at most " + MAX_LIMIT;
+
 	private final Supplier<SearchIndex> _index;
 
 	private final boolean _ofService;
@@ -92,7 +105,7 @@ public class IndexTools {
 			@P(value = FILTERS_DESCRIPTION, required = false) List<String> filters,
 			@P(value = "\"hybrid\" (default) for words and meaning, \"words\" for exact terms and codes, \"meaning\""
 				+ " for paraphrases", required = false) String mode,
-			@P(value = "How many objects to answer, default 10, at most 50", required = false) Integer limit,
+			@P(value = LIMIT_DESCRIPTION, required = false) Integer limit,
 			ToolExecutionContext context) {
 		if (query == null || query.isBlank()) {
 			return "error: Give the words to search for in 'query'.";
@@ -127,7 +140,7 @@ public class IndexTools {
 			@P(value = "Qualified type names to search, e.g. [\"my:Statement\"]; omit for every indexed type",
 				required = false) List<String> types,
 			@P(value = FILTERS_DESCRIPTION, required = false) List<String> filters,
-			@P(value = "How many objects to answer, default 10, at most 50", required = false) Integer limit,
+			@P(value = LIMIT_DESCRIPTION, required = false) Integer limit,
 			ToolExecutionContext context) {
 		ReadFilter reader = ReadFilter.of(context);
 		ModelSecurity security = reader.security();
@@ -185,7 +198,17 @@ public class IndexTools {
 			}
 		}
 		return new SearchRequest(query, types == null ? Set.of() : Set.copyOf(types), keywords, mode,
-			limit == null ? SearchRequest.DEFAULT_LIMIT : limit, 0, 0);
+			limit(limit), 0, 0);
+	}
+
+	/**
+	 * The number of objects a tool answers for the limit the model gave.
+	 */
+	static int limit(Integer limit) {
+		if (limit == null || limit.intValue() <= 0) {
+			return DEFAULT_LIMIT;
+		}
+		return Math.min(limit.intValue(), MAX_LIMIT);
 	}
 
 	/**

@@ -32,7 +32,7 @@ import java.util.Set;
  * @param mode
  *        Whether words, meaning or both are searched.
  * @param limit
- *        How many objects the page holds at most.
+ *        How many objects the page holds at most; {@link #NO_LIMIT} for every object found.
  * @param minRevision
  *        A revision the index must have reached before it is searched, e.g. the caller's own last
  *        commit; 0 for none.
@@ -43,14 +43,13 @@ public record SearchRequest(String query, Set<String> types, Map<String, Set<Str
 		Map<String, Set<String>> attributes, Set<String> excluded, WordMatch match, SearchMode mode, int limit,
 		long minRevision, long waitMillis) {
 
-	/** The page size when none is given. */
-	public static final int DEFAULT_LIMIT = 10;
-
-	/** The largest page. */
-	public static final int MAX_LIMIT = 50;
+	/**
+	 * The {@link #limit()} of a request that answers every object found, best first.
+	 */
+	public static final int NO_LIMIT = 0;
 
 	/**
-	 * Creates a {@link SearchRequest}, with the limit kept between 1 and {@link #MAX_LIMIT}.
+	 * Creates a {@link SearchRequest}; a limit of 0 or less is {@link #NO_LIMIT}.
 	 */
 	public SearchRequest {
 		types = types == null ? Set.of() : Set.copyOf(types);
@@ -59,7 +58,7 @@ public record SearchRequest(String query, Set<String> types, Map<String, Set<Str
 		excluded = excluded == null ? Set.of() : Set.copyOf(excluded);
 		match = match == null ? WordMatch.DEFAULT : match;
 		mode = match.allWords() ? SearchMode.WORDS : mode == null ? SearchMode.HYBRID : mode;
-		limit = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
+		limit = Math.max(limit, NO_LIMIT);
 	}
 
 	/**
@@ -72,10 +71,10 @@ public record SearchRequest(String query, Set<String> types, Map<String, Set<Str
 	}
 
 	/**
-	 * A hybrid search for the given words over every indexed type.
+	 * A hybrid search for the given words over every indexed type, without a limit.
 	 */
 	public static SearchRequest of(String query) {
-		return new SearchRequest(query, Set.of(), Map.of(), SearchMode.HYBRID, DEFAULT_LIMIT, 0, 0);
+		return new SearchRequest(query, Set.of(), Map.of(), SearchMode.HYBRID, NO_LIMIT, 0, 0);
 	}
 
 	/**
@@ -128,7 +127,7 @@ public record SearchRequest(String query, Set<String> types, Map<String, Set<Str
 	}
 
 	/**
-	 * This request, with the given page size.
+	 * This request, with the given page size; {@link #NO_LIMIT} for every object found.
 	 */
 	public SearchRequest withLimit(int newLimit) {
 		return new SearchRequest(query, types, filters, attributes, excluded, match, mode, newLimit,

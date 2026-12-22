@@ -34,12 +34,15 @@ import com.top_logic.util.TLContext;
  * <p>
  * The objects similar to an object are objects of its type or of one of its specializations, close
  * to it in meaning and in their characteristic words, that the current user may read; at most
- * {@link SearchRequest#DEFAULT_LIMIT} of them, best first.
+ * {@link #SIMILAR_LIMIT} of them, best first.
  * </p>
  *
  * @see com.top_logic.search.SearchIndex#similar(TLObject, SearchRequest, SearchSecurity)
  */
 public class IndexAnalyzeService extends DefaultAnalyzeService<DefaultAnalyzeService.Config<?>> {
+
+	/** How many similar objects are answered at most. */
+	public static final int SIMILAR_LIMIT = 10;
 
 	/**
 	 * Creates an {@link IndexAnalyzeService} from configuration.
@@ -83,7 +86,8 @@ public class IndexAnalyzeService extends DefaultAnalyzeService<DefaultAnalyzeSer
 
 	private Hits similar(KnowledgeItem item) {
 		TLObject object = item.getWrapper();
-		SearchRequest request = SearchRequest.of(null).withTypes(Set.of(TLModelUtil.qualifiedName(object.tType())));
+		SearchRequest request = SearchRequest.of(null).withTypes(Set.of(TLModelUtil.qualifiedName(object.tType())))
+			.withLimit(SIMILAR_LIMIT);
 		return SearchIndexService.getInstance().index().similar(object, request,
 			SearchSecurity.forAccount(TLContext.currentUser()));
 	}

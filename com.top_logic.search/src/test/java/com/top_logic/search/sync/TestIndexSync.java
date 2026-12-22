@@ -433,7 +433,7 @@ public class TestIndexSync extends BasicTestCase {
 		float[] query = embedder.embedQuery("Lambda turbines hum quietly.");
 		List<HybridSearch.ObjectHit> hits = back.sync().withServing(serving -> serving.index().search(searcher -> {
 			HybridSearch.Result result = HybridSearch.search(searcher,
-				new HybridSearch.Request(null, query, IndexFilter.NONE, 50, 4, Rrf.DEFAULT, 0f));
+				new HybridSearch.Request(null, query, IndexFilter.NONE, 50, 2_000, 4, Rrf.DEFAULT, 0f));
 			return result.hits();
 		}));
 		assertTrue("A search by meaning finds the object: " + hits, hits.stream()
@@ -711,7 +711,7 @@ public class TestIndexSync extends BasicTestCase {
 	private static List<String> search(SearchIndex index, String words, IndexFilter filter) throws IOException {
 		return index.sync().withServing(serving -> serving.index().search(searcher -> {
 			HybridSearch.Result result = HybridSearch.search(searcher, new HybridSearch.Request(
-				HybridSearch.words(serving.index().analyzer(), words), null, filter, 50, 4, Rrf.DEFAULT, 0f));
+				HybridSearch.words(serving.index().analyzer(), words), null, filter, 50, 2_000, 4, Rrf.DEFAULT, 0f));
 			return result.hits().stream().map(HybridSearch.ObjectHit::object).toList();
 		}));
 	}

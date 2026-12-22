@@ -68,7 +68,7 @@
 					<value>$row.type().label()</value>
 				</computed-column>
 			</columns>
-			<rows>if($query == null || $query.trim() == '', [], searchIndex($query, {"limit": 50}))</rows>
+			<rows>if($query == null || $query.trim() == '', [], searchIndex($query, limit: 50))</rows>
 		</table>
 	</panel>
 </view>

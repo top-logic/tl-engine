@@ -184,7 +184,7 @@ public class TestSharedVectors extends TestCase {
 	private List<String> nearest(float[] query) throws IOException {
 		return _index.search(searcher -> {
 			HybridSearch.Result result = HybridSearch.search(searcher,
-				new HybridSearch.Request(null, query, IndexFilter.NONE, 10, 4, Rrf.DEFAULT, 0.5f));
+				new HybridSearch.Request(null, query, IndexFilter.NONE, 10, 2_000, 4, Rrf.DEFAULT, 0.5f));
 			List<String> objects = new ArrayList<>();
 			for (HybridSearch.ObjectHit hit : result.hits()) {
 				objects.add(hit.object());

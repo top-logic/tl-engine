@@ -1,5 +1,5 @@
 ---
-description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their options, the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, min-similarity, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
+description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their arguments (types, filters, mode, limit; no limit answers every object found), the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, min-similarity, fusion-depth, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
 ---
 
 # The search index
@@ -101,31 +101,35 @@ found by their words only. The object's label goes in front of each chunk when i
   text comes from and every attribute the search filters by. A page that is not full searches on until
   it is full or the index has nothing more for the query. A search in a system context, where every read
   is allowed, is refused.
+- **Order.** Each side ranks objects, an object by the best of its chunks, so an object with one short
+  text is ranked as well as one with hundreds of chunks. The first round fuses `fusion-depth` objects
+  per side, every further round twice as many behind them. The rounds do not depend on the limit: the
+  first n hits are the same objects in the same order for every limit of at least n and without a
+  limit.
 - **Freshness.** A search does not see the commits of the last seconds, nor the running transaction.
 
 ### TL-Script
 
 | Function | Answer |
 |---|---|
-| `searchIndex(query, options)` | The objects found for the query, best first. |
-| `searchSimilar(object, options)` | The objects whose content is close to the given object's, best first, without it. |
+| `searchIndex(query, types, filters, mode, limit)` | The objects found for the query, best first. |
+| `searchSimilar(object, types, filters, mode, limit)` | The objects whose content is close to the given object's, best first, without it. |
 | `searchStatus()` | Where the index stands: a dictionary with `ready`, `indexedRevision`, `headRevision`, `pendingRevisions`, `rebuilding`, `buildTotal`, `buildDone`, `meaning`, `lastError` (the technical message of the last failure) and `embedderProblem` (why the selected embedder is not used, a message in the language of the reader). |
 
-The options are a dictionary, every entry optional:
+Every argument after the first is optional and can be given by position or by name:
 
-| Option | Meaning |
+| Argument | Meaning |
 |---|---|
-| `types` | Qualified type names or types; a hit has one of them or a specialization. |
-| `filters` | Per filter attribute name an enumeration value, an object, a truth value, or a list of them. |
+| `types` | A type, a qualified type name or a list of them; a hit has one of them or a specialization. |
+| `filters` | A dictionary from a filter attribute name to an enumeration value, an object, a truth value, or a list of them. |
 | `mode` | `"hybrid"` (default), `"words"` or `"meaning"`. |
-| `limit` | How many objects at most: 10 by default, at most 50. |
+| `limit` | How many objects at most. Without it, every object found: by words every object whose texts hold a word of the query, by meaning every object with a chunk at least `min-similarity` near to the query, in hybrid mode both. |
 
 ```
-searchIndex("pump", {
-	"types": ["my.module:MyType"],
-	"filters": {"state": `my.module:State#OPEN`},
-	"limit": 20
-})
+searchIndex("pump",
+	types: `my.module:MyType`,
+	filters: {"state": `my.module:State#OPEN`},
+	limit: 20)
 ```
 
 The answer holds only objects the current user may read. Without an active `SearchIndexService` the
@@ -208,7 +212,8 @@ adds its own.
 | `embedder` | The name of the entry of `embedders` that turns texts into vectors. Empty: the index searches words only. A name that is not in `embedders` is an error in the log and in the status (`embedderProblem` of `searchStatus()`); the index then searches words only, and the application starts. |
 | `download-model` | Whether the service downloads the missing model files of the selected embedder in the background when it starts, see [The model files](#the-model-files). Default `false`. |
 | `chunking` | `max-chars` (default 1200), `overlap-sentences` (1), `page-marker` (a regular expression for a line that starts a page, the page number as group 1), `max-text-chars` (2,000,000 per text). |
-| `min-similarity` | The lowest cosine to the query that finds a chunk by meaning (default 0: off). Without it, a query that nothing means still gets the nearest, unrelated chunks. It depends on the model: measure related and unrelated texts of the application and set it between. |
+| `min-similarity` | The lowest cosine to the query that finds a chunk by meaning (default 0: off). Without it, a query that nothing means still gets the nearest, unrelated chunks, and a search without a limit answers by meaning every object that has a vector. It depends on the model: measure related and unrelated texts of the application and set it between. |
+| `fusion-depth` | How many objects each side ranks before the first fusion (50); later rounds fuse twice as many. A larger value lets an object ranked low on one side but high on the other rise further. |
 | `max-candidates` | How many chunks each side reads in one round of a search (2000). It bounds the work of a round, not the depth of a search. |
 | `batch-size`, `revision-slice`, `build-step-millis` | Worker tuning: objects per batch (64), revisions per commit (1000), length of a build step (10 s). |
 

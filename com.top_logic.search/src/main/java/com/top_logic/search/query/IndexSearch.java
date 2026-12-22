@@ -64,13 +64,21 @@ import com.top_logic.util.TLContext;
  * the query, the search goes on with the next round behind the objects already checked, each round
  * reading up to {@code max-candidates} chunks per side, until the page is full or the index has
  * nothing more for the query. A page is never short while readable hits remain. The answer says
- * whether more is available, never how many hits were dropped.</li>
+ * whether more is available, never how many hits were dropped. A request without a limit reads
+ * round after round until the index has nothing more for the query.</li>
  * </ol>
+ *
+ * <h2>The order</h2>
+ *
+ * <p>
+ * The first round ranks {@code fusion-depth} objects per side and fuses them; each further round
+ * ranks twice as many objects per side as the one before, behind the objects of the rounds before.
+ * The rounds and their depths do not depend on the limit of the request: a limit only decides where
+ * the reading stops. So the first n hits are the same objects in the same order for every limit of
+ * at least n, and without a limit.
+ * </p>
  */
 public final class IndexSearch {
-
-	/** The fewest chunks a side reads in the first round. */
-	private static final int MIN_DEPTH = 30;
 
 	/** How many times a page the vector graph is asked for, before the exact re-score. */
 	private static final int OVERFETCH = 4;
@@ -96,6 +104,8 @@ public final class IndexSearch {
 
 	private final KnowledgeBase _kb;
 
+	private final int _fusionDepth;
+
 	private final int _maxCandidates;
 
 	private final float _minSimilarity;
@@ -108,13 +118,24 @@ public final class IndexSearch {
 
 	/**
 	 * Creates an {@link IndexSearch}.
+	 *
+	 * @param fusionDepth
+	 *        How many objects each side ranks in the first round, see
+	 *        {@link com.top_logic.search.SearchIndexConfig#getFusionDepth()}.
+	 * @param maxCandidates
+	 *        How many chunks each side reads at most in one round, see
+	 *        {@link com.top_logic.search.SearchIndexConfig#getMaxCandidates()}.
+	 * @param minSimilarity
+	 *        The lowest cosine that finds a chunk by meaning, see
+	 *        {@link com.top_logic.search.SearchIndexConfig#getMinSimilarity()}.
 	 */
-	public IndexSearch(IndexSync sync, Embedder embedder, KnowledgeBase kb, int maxCandidates,
+	public IndexSearch(IndexSync sync, Embedder embedder, KnowledgeBase kb, int fusionDepth, int maxCandidates,
 			float minSimilarity) {
 		_sync = sync;
 		_embedder = embedder;
 		_kb = kb;
-		_maxCandidates = maxCandidates;
+		_fusionDepth = Math.max(1, fusionDepth);
+		_maxCandidates = Math.max(1, maxCandidates);
 		_minSimilarity = minSimilarity;
 		_fusion = Rrf.DEFAULT;
 	}
@@ -148,7 +169,7 @@ public final class IndexSearch {
 	 *        What to search.
 	 * @param security
 	 *        The reader's rights.
-	 * @return The page.
+	 * @return The page, every object found when the request has no limit.
 	 * @throws SearchRefusedException
 	 *         When the call runs in a system context or without a user.
 	 */
@@ -433,26 +454,31 @@ public final class IndexSearch {
 	 * each side. A round's ranks continue the ranks of the rounds before: the objects found before
 	 * on a side are exactly the best ones of this side.
 	 * </p>
+	 *
+	 * @param limit
+	 *        How many hits the page holds at most; {@link SearchRequest#NO_LIMIT} for every hit.
 	 */
 	private Hits page(IndexGeneration index, Query words, float[] vector, IndexFilter filter, int limit,
 			SearchSecurity security, SearchMode mode, String notice) throws IOException {
-		List<Hit> page = new ArrayList<>(limit);
+		int size = limit == SearchRequest.NO_LIMIT ? Integer.MAX_VALUE : limit;
+		List<Hit> page = new ArrayList<>();
 		Set<String> checked = new HashSet<>();
 		int wordsBefore = 0;
 		int meaningsBefore = 0;
 		int chunksRead = 0;
-		int depth = Math.min(_maxCandidates, Math.max(MIN_DEPTH, limit * 3));
+		int depth = Math.min(_maxCandidates, _fusionDepth);
 		while (true) {
 			IndexFilter round = filter.excluding(checked);
 			int roundDepth = depth;
 			HybridSearch.Result result = index.search(searcher -> HybridSearch.search(searcher,
-				new HybridSearch.Request(words, vector, round, roundDepth, OVERFETCH, _fusion, _minSimilarity)));
+				new HybridSearch.Request(words, vector, round, roundDepth, _maxCandidates, OVERFETCH, _fusion,
+					_minSimilarity)));
 			chunksRead += result.chunksRead();
 			int wordsFound = 0;
 			int meaningsFound = 0;
 			boolean unchecked = false;
 			for (HybridSearch.ObjectHit candidate : result.hits()) {
-				if (page.size() >= limit) {
+				if (page.size() >= size) {
 					unchecked = true;
 					break;
 				}
@@ -466,16 +492,16 @@ public final class IndexSearch {
 					page.add(hit);
 				}
 			}
-			if (page.size() >= limit || result.exhausted() || result.hits().isEmpty()) {
+			if (page.size() >= size || result.exhausted() || result.hits().isEmpty()) {
 				_lastChunksRead = chunksRead;
 				IndexStatus status = _sync.status();
-				boolean more = page.size() >= limit && (unchecked || !result.exhausted());
+				boolean more = page.size() >= size && (unchecked || !result.exhausted());
 				return new Hits(List.copyOf(page), more, mode, status.indexedRevision(), status.pendingRevisions(),
 					notice);
 			}
 			wordsBefore += wordsFound;
 			meaningsBefore += meaningsFound;
-			depth = Math.min(_maxCandidates, depth * 2);
+			depth = (int) Math.min(_maxCandidates, 2L * depth);
 		}
 	}
 

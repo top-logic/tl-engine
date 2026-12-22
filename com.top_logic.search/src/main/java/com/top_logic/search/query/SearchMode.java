@@ -5,18 +5,31 @@
  */
 package com.top_logic.search.query;
 
+import com.top_logic.basic.config.ExternallyNamed;
+
 /**
  * Which side of the index a search asks.
  */
-public enum SearchMode {
+public enum SearchMode implements ExternallyNamed {
 
 	/** Words and meaning, fused. */
-	HYBRID,
+	HYBRID("hybrid"),
 
 	/** Words only: exact terms, codes, names. */
-	WORDS,
+	WORDS("words"),
 
 	/** Meaning only: paraphrases, other languages. */
-	MEANING;
+	MEANING("meaning");
+
+	private final String _externalName;
+
+	private SearchMode(String externalName) {
+		_externalName = externalName;
+	}
+
+	@Override
+	public String getExternalName() {
+		return _externalName;
+	}
 
 }

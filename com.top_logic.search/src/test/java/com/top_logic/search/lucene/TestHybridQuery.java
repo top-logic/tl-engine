@@ -267,7 +267,7 @@ public class TestHybridQuery extends TestCase {
 			Query like = HybridSearch.like(searcher, _index.analyzer(),
 				List.of("Hydraulic pump with pressure relief valve."));
 			return HybridSearch.search(searcher, new HybridSearch.Request(like, null,
-				IndexFilter.NONE.excluding(Set.of("Seed:1")), 10, 4, Rrf.DEFAULT, 0f)).hits();
+				IndexFilter.NONE.excluding(Set.of("Seed:1")), 10, 2_000, 4, Rrf.DEFAULT, 0f)).hits();
 		});
 		assertEquals("Twin:1", hits.get(0).object());
 		assertNull(find(hits, "Seed:1"));
@@ -289,12 +289,12 @@ public class TestHybridQuery extends TestCase {
 
 	private List<HybridSearch.ObjectHit> search(String words, IndexFilter filter, float[] vector) throws IOException {
 		return _index.search(searcher -> new ArrayList<>(HybridSearch.search(searcher, new HybridSearch.Request(
-			HybridSearch.words(_index.analyzer(), words), vector, filter, 50, 4, Rrf.DEFAULT, 0f)).hits()));
+			HybridSearch.words(_index.analyzer(), words), vector, filter, 50, 2_000, 4, Rrf.DEFAULT, 0f)).hits()));
 	}
 
 	private List<HybridSearch.ObjectHit> words(String words, boolean exact) throws IOException {
 		return _index.search(searcher -> new ArrayList<>(HybridSearch.search(searcher, new HybridSearch.Request(
-			HybridSearch.words(_index.analyzer(), words, exact), null, IndexFilter.NONE, 50, 4,
+			HybridSearch.words(_index.analyzer(), words, exact), null, IndexFilter.NONE, 50, 2_000, 4,
 			Rrf.DEFAULT, 0f)).hits()));
 	}
 
@@ -310,7 +310,7 @@ public class TestHybridQuery extends TestCase {
 
 	private HybridSearch.Result meaningOnly(float minSimilarity) throws IOException {
 		return _index.search(searcher -> HybridSearch.search(searcher,
-			new HybridSearch.Request(null, _query, IndexFilter.NONE, 50, 4, Rrf.DEFAULT, minSimilarity)));
+			new HybridSearch.Request(null, _query, IndexFilter.NONE, 50, 2_000, 4, Rrf.DEFAULT, minSimilarity)));
 	}
 
 	/** A vector close to the query: the smaller the noise, the closer. */

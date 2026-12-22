@@ -28,6 +28,9 @@ by hand.
    attribute the matched text comes from and every attribute filtered by must be readable, and a page
    is never short while readable hits remain. Filters are given as `name=value`: an enumeration value by
    its name (`status=PLANNED`), a referenced object by its id, a truth value by `true` or `false`.
+   Unlike the script functions, the tools answer 10 objects without `limit` and at most 50
+   (`IndexTools.DEFAULT_LIMIT`, `IndexTools.MAX_LIMIT`): every hit costs the run the context of its
+   passage.
 3. Each hit names the object (its id for other tools), a brief description where its type has an
    `<agent-representation>` with one, the matched passage and where it is (the page of a document).
 4. Each hit is registered on the run's reading list with the text shown, so the answer can cite and

@@ -30,6 +30,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.search.SearchIndexService;
 import com.top_logic.search.query.SearchFixture;
 import com.top_logic.search.query.SearchMode;
+import com.top_logic.search.query.SearchRequest;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -67,26 +68,37 @@ public class TestSearchScriptFunctions extends BasicTestCase {
 
 	/**
 	 * The objects come best first: three times the word in a short text, once in a short name, once
-	 * in a long text.
+	 * in a long text. Without a limit, every object found.
 	 */
 	public void testHitsByRelevance() throws ConfigurationException {
-		assertEquals(List.of(strong, child, weak), search(Map.of(OPTION_MODE, MODE_WORDS)));
+		assertEquals(List.of(strong, child, weak), search("mode: \"words\""));
 	}
 
 	/** {@code types} restricts the hits to the type and its specializations. */
 	public void testTypesWithSpecializations() throws ConfigurationException {
-		assertEquals(List.of(strong, weak), search(Map.of(OPTION_MODE, MODE_WORDS, OPTION_TYPES, List.of(STATEMENT))));
-		assertEquals(List.of(child), search(Map.of(OPTION_MODE, MODE_WORDS, OPTION_TYPES, List.of(UNINDEXED))));
+		assertEquals(List.of(strong, weak), search("types: [`" + STATEMENT + "`], mode: \"words\""));
+		assertEquals(List.of(child), search("types: \"" + UNINDEXED + "\", mode: \"words\""));
 	}
 
 	/** {@code limit} bounds the number of objects. */
 	public void testLimit() throws ConfigurationException {
-		assertEquals(List.of(strong), search(Map.of(OPTION_MODE, MODE_WORDS, OPTION_LIMIT, 1)));
+		assertEquals(List.of(strong), search("mode: \"words\", limit: 1"));
+	}
+
+	/** Named arguments in any order, also with the Java name of the mode. */
+	public void testNamedArguments() throws ConfigurationException {
+		assertEquals(List.of(strong, child),
+			search("limit: 2, mode: \"WORDS\", types: [`" + STATEMENT + "`, `" + INDEXED_CHILD + "`]"));
+	}
+
+	/** The arguments can be given by position. */
+	public void testPositionalArguments() throws ConfigurationException {
+		assertEquals(List.of(strong, weak), search("[`" + STATEMENT + "`], null, \"words\", 3"));
 	}
 
 	/** {@code searchSimilar} starts from an object and does not answer it. */
 	public void testSimilar() throws ConfigurationException {
-		Object found = run("x -> searchSimilar($x, {\"" + OPTION_MODE + "\": \"" + MODE_WORDS + "\"})", strong);
+		Object found = run("x -> searchSimilar($x, mode: \"words\")", strong);
 		assertTrue(String.valueOf(found), ((List<?>) found).contains(weak));
 		assertFalse(String.valueOf(found), ((List<?>) found).contains(strong));
 	}
@@ -98,28 +110,39 @@ public class TestSearchScriptFunctions extends BasicTestCase {
 	}
 
 	/** An enumeration value filters by its name, a type by its qualified name. */
-	public void testOptionsBecomeTheRequest() {
+	public void testArgumentsBecomeTheRequest() {
 		Map<String, Object> filters = Map.of("kind", List.of(kind("RISK"), "REQUIREMENT"));
-		assertEquals(Map.of("kind", Set.of("RISK", "REQUIREMENT")),
-			SearchScriptFunctions.request("pump", Map.of(OPTION_FILTERS, filters)).filters());
-		assertEquals(Set.of(STATEMENT), SearchScriptFunctions
-			.request("pump", Map.of(OPTION_TYPES, TLModelUtil.findType(STATEMENT))).types());
-		assertEquals(SearchMode.MEANING,
-			SearchScriptFunctions.request("pump", Map.of(OPTION_MODE, MODE_MEANING)).mode());
+		SearchRequest request = SearchScriptFunctions.request("pump", TLModelUtil.findType(STATEMENT), filters,
+			SearchMode.MEANING, null);
+		assertEquals(Map.of("kind", Set.of("RISK", "REQUIREMENT")), request.filters());
+		assertEquals(Set.of(STATEMENT), request.types());
+		assertEquals(SearchMode.MEANING, request.mode());
+		assertEquals(SearchRequest.NO_LIMIT, request.limit());
 	}
 
-	/** An unknown mode is an error with a message for the user. */
+	/** An unknown mode is the error of a wrong argument, with a message for the user. */
 	public void testUnknownMode() {
+		assertWrongArgument("mode: \"fuzzy\"");
+	}
+
+	/** A limit that is no number is the error of a wrong argument. */
+	public void testLimitNoNumber() {
+		assertWrongArgument("limit: \"many\"");
+	}
+
+	private static void assertWrongArgument(String arguments) {
 		try {
-			SearchScriptFunctions.request("pump", Map.of(OPTION_MODE, "fuzzy"));
-			fail("An unknown mode must be refused.");
+			search(arguments);
+			fail("The argument must be refused: " + arguments);
 		} catch (TopLogicException ex) {
-			assertEquals(I18NConstants.ERROR_UNKNOWN_SEARCH_MODE__MODE.fill("fuzzy"), ex.getErrorKey());
+			// The error of the script conversion.
+		} catch (ConfigurationException ex) {
+			throw new AssertionError(ex);
 		}
 	}
 
-	private static List<?> search(Map<String, Object> options) throws ConfigurationException {
-		return (List<?>) run("x -> searchIndex(\"" + WORD + "\", $x)", options);
+	private static List<?> search(String arguments) throws ConfigurationException {
+		return (List<?>) run("x -> searchIndex(\"" + WORD + "\", " + arguments + ")", null);
 	}
 
 	/** Runs the script, a function of one argument, as the root account. */

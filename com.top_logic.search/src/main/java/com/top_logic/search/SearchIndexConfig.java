@@ -48,6 +48,9 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	/** Configuration name of {@link #getMinSimilarity()}. */
 	String MIN_SIMILARITY = "min-similarity";
 
+	/** Configuration name of {@link #getFusionDepth()}. */
+	String FUSION_DEPTH = "fusion-depth";
+
 	/** Configuration name of {@link #getMaxCandidates()}. */
 	String MAX_CANDIDATES = "max-candidates";
 
@@ -135,15 +138,34 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	 *
 	 * <p>
 	 * Without it, a search answers the nearest chunks also when none of them is near: a query that
-	 * nothing in the index means gets unrelated objects. The value depends on the model: measure the
-	 * cosine of related and of unrelated texts of the application and put it between. 0 switches it
-	 * off.
+	 * nothing in the index means gets unrelated objects. It also bounds a search without a limit: by
+	 * meaning, such a search answers exactly the objects with a chunk at least this near; with 0, it
+	 * answers every object that has a vector. The value depends on the model: measure the cosine of
+	 * related and of unrelated texts of the application and put it between. 0 switches it off.
 	 * </p>
 	 *
 	 * @see #MIN_SIMILARITY
 	 */
 	@Name(MIN_SIMILARITY)
 	float getMinSimilarity();
+
+	/**
+	 * How many objects each side of a search ranks before the two rankings are fused.
+	 *
+	 * <p>
+	 * The word side and the meaning side each rank this many objects, an object by the best of its
+	 * chunks, and the fused ranking of these objects is the order of the first hits. Behind them, the
+	 * search fuses the next objects of each side, twice as many per round. The depth does not depend on
+	 * how many hits a caller asks for, so the first hits are the same for every limit. A larger value
+	 * lets an object ranked low on one side but high on the other rise further, at the cost of more
+	 * work for a small page.
+	 * </p>
+	 *
+	 * @see #FUSION_DEPTH
+	 */
+	@Name(FUSION_DEPTH)
+	@IntDefault(50)
+	int getFusionDepth();
 
 	/**
 	 * How many chunks each side of a search reads at most in one round.

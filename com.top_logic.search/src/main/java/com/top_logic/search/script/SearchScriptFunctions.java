@@ -15,6 +15,7 @@ import java.util.Set;
 
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
@@ -29,7 +30,6 @@ import com.top_logic.search.query.SearchMode;
 import com.top_logic.search.query.SearchRequest;
 import com.top_logic.search.query.SearchSecurity;
 import com.top_logic.util.TLContext;
-import com.top_logic.util.error.TopLogicException;
 
 /**
  * TL-Script functions of the search index of the application.
@@ -41,30 +41,6 @@ import com.top_logic.util.error.TopLogicException;
  */
 @ScriptPrefix("search")
 public class SearchScriptFunctions extends TLScriptFunctions {
-
-	/** Option: qualified type names or types; a hit has one of them or a specialization of one. */
-	public static final String OPTION_TYPES = "types";
-
-	/**
-	 * Option: values per filter attribute name; an enumeration value, an object or a truth value,
-	 * or a list of them.
-	 */
-	public static final String OPTION_FILTERS = "filters";
-
-	/** Option: how a search compares, one of {@link #MODE_HYBRID}, {@link #MODE_WORDS}, {@link #MODE_MEANING}. */
-	public static final String OPTION_MODE = "mode";
-
-	/** Option: how many objects are answered at most. */
-	public static final String OPTION_LIMIT = "limit";
-
-	/** Mode: words and meaning. */
-	public static final String MODE_HYBRID = "hybrid";
-
-	/** Mode: words only, e.g. for codes and names. */
-	public static final String MODE_WORDS = "words";
-
-	/** Mode: meaning only, e.g. for paraphrases and other languages. */
-	public static final String MODE_MEANING = "meaning";
 
 	/** Status: whether the index can be searched. */
 	public static final String STATUS_READY = "ready";
@@ -106,41 +82,64 @@ public class SearchScriptFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Answers the objects the current user may read, best first. A German query finds an English
-	 * text. The last word of the query also finds words it begins. Example:
-	 * <code>searchIndex("Grundplatte", {"types": ["my:Statement"], "limit": 5})</code>.
+	 * text. The last word of the query also finds words it begins. Without a limit, it answers every
+	 * object found: by words every object whose texts hold a word of the query, by meaning every
+	 * object with a text close enough to the query (the minimum similarity of the index). The first
+	 * objects are the same whatever the limit. Examples: <code>searchIndex("Grundplatte")</code>,
+	 * <code>searchIndex("Grundplatte", types: `my:Statement`, limit: 5)</code>,
+	 * <code>searchIndex("A-4711", mode: "words")</code>.
 	 * </p>
 	 *
 	 * @param query
 	 *        What to look for.
-	 * @param options
-	 *        Optional: <code>types</code> (qualified type names or types, a hit has one of them or a
-	 *        specialization), <code>filters</code> (per attribute name an enumeration value, an
-	 *        object, a truth value or a list of them), <code>mode</code> (<code>"hybrid"</code>,
-	 *        <code>"words"</code> or <code>"meaning"</code>), <code>limit</code> (at most 50).
+	 * @param types
+	 *        Optional: a type, a qualified type name or a list of them; a hit has one of them or a
+	 *        specialization of one. Without it, every indexed type is searched.
+	 * @param filters
+	 *        Optional: a dictionary from the name of an attribute to the value a hit must have in it,
+	 *        an enumeration value, an object, a truth value or a list of them as alternatives.
+	 * @param mode
+	 *        How the index is searched: <code>"hybrid"</code> (the default) by words and meaning,
+	 *        <code>"words"</code> by words only, e.g. for codes and names, <code>"meaning"</code> by
+	 *        meaning only, e.g. for paraphrases and other languages.
+	 * @param limit
+	 *        Optional: how many objects are answered at most. Without it, every object found.
 	 * @return The objects found, best first.
 	 */
 	@Label("Search the index")
-	public static List<TLObject> index(@Mandatory String query, Map<String, Object> options) {
-		return objects(runningIndex().search(request(query, options), security()));
+	public static List<TLObject> index(@Mandatory String query, Object types, Map<?, ?> filters,
+			@FormattedDefault("hybrid") SearchMode mode, Integer limit) {
+		return objects(runningIndex().search(request(query, types, filters, mode, limit), security()));
 	}
 
 	/**
 	 * Finds the objects whose content is close to the given object's.
 	 *
 	 * <p>
-	 * Answers the objects the current user may read, best first, without the given one. Example:
-	 * <code>searchSimilar($statement, {"types": ["my:Statement"], "limit": 10})</code>.
+	 * Answers the objects the current user may read, best first, without the given one. Without a
+	 * limit, it answers every object found, as <code>searchIndex</code> does. Example:
+	 * <code>searchSimilar($statement, types: `my:Statement`, limit: 10)</code>.
 	 * </p>
 	 *
 	 * @param object
 	 *        The object to start from.
-	 * @param options
-	 *        Optional, as for <code>searchIndex</code>.
+	 * @param types
+	 *        Optional: a type, a qualified type name or a list of them, as for
+	 *        <code>searchIndex</code>.
+	 * @param filters
+	 *        Optional: values per attribute name, as for <code>searchIndex</code>.
+	 * @param mode
+	 *        How the objects are compared: <code>"hybrid"</code> (the default) by characteristic
+	 *        words and meaning, <code>"words"</code> by characteristic words only,
+	 *        <code>"meaning"</code> by meaning only.
+	 * @param limit
+	 *        Optional: how many objects are answered at most. Without it, every object found.
 	 * @return The objects found, best first.
 	 */
 	@Label("Find similar objects in the index")
-	public static List<TLObject> similar(@Mandatory TLObject object, Map<String, Object> options) {
-		return objects(runningIndex().similar(object, request(null, options), security()));
+	public static List<TLObject> similar(@Mandatory TLObject object, Object types, Map<?, ?> filters,
+			@FormattedDefault("hybrid") SearchMode mode, Integer limit) {
+		return objects(runningIndex().similar(object, request(null, types, filters, mode, limit), security()));
 	}
 
 	/**
@@ -177,39 +176,21 @@ public class SearchScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The request the given options describe.
+	 * The request the given arguments describe.
 	 */
-	static SearchRequest request(String query, Map<String, Object> options) {
-		Map<String, Object> given = options == null ? Map.of() : options;
-		Set<String> types = new LinkedHashSet<>();
-		for (Object type : values(given.get(OPTION_TYPES))) {
-			types.add(type instanceof TLType modelType ? TLModelUtil.qualifiedName(modelType) : String.valueOf(type));
+	static SearchRequest request(String query, Object types, Map<?, ?> filters, SearchMode mode, Integer limit) {
+		Set<String> typeNames = new LinkedHashSet<>();
+		for (Object type : values(types)) {
+			typeNames.add(type instanceof TLType modelType ? TLModelUtil.qualifiedName(modelType) : String.valueOf(type));
 		}
-		Map<String, Set<String>> filters = new LinkedHashMap<>();
-		if (given.get(OPTION_FILTERS) instanceof Map<?, ?> map) {
-			for (Map.Entry<?, ?> entry : map.entrySet()) {
-				filters.put(String.valueOf(entry.getKey()), new LinkedHashSet<>(KeywordValues.of(entry.getValue())));
+		Map<String, Set<String>> keywords = new LinkedHashMap<>();
+		if (filters != null) {
+			for (Map.Entry<?, ?> entry : filters.entrySet()) {
+				keywords.put(String.valueOf(entry.getKey()), new LinkedHashSet<>(KeywordValues.of(entry.getValue())));
 			}
 		}
-		int limit = given.get(OPTION_LIMIT) instanceof Number number ? number.intValue() : SearchRequest.DEFAULT_LIMIT;
-		return new SearchRequest(query, types, filters, mode(given.get(OPTION_MODE)), limit, 0, 0);
-	}
-
-	private static SearchMode mode(Object mode) {
-		if (mode == null) {
-			return SearchMode.HYBRID;
-		}
-		String name = String.valueOf(mode);
-		switch (name) {
-			case MODE_HYBRID:
-				return SearchMode.HYBRID;
-			case MODE_WORDS:
-				return SearchMode.WORDS;
-			case MODE_MEANING:
-				return SearchMode.MEANING;
-			default:
-				throw new TopLogicException(I18NConstants.ERROR_UNKNOWN_SEARCH_MODE__MODE.fill(name));
-		}
+		return new SearchRequest(query, typeNames, keywords, mode,
+			limit == null ? SearchRequest.NO_LIMIT : limit.intValue(), 0, 0);
 	}
 
 	private static Collection<?> values(Object value) {

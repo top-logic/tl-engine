@@ -100,8 +100,7 @@ public class IndexSearchEngine extends AbstractSearchEngine<IndexSearchEngine.Co
 			SearchSecurity security = SearchSecurity.forAccount(TLContext.currentUser());
 			SearchRequest request = request(config);
 			if (config.getLimit() == QueryConfig.UNLIMITED) {
-				searchAll(index, request.withMode(SearchMode.WORDS).withLimit(SearchRequest.MAX_LIMIT), security,
-					result);
+				add(result, index.search(request.withMode(SearchMode.WORDS).withLimit(SearchRequest.NO_LIMIT), security));
 			} else {
 				Hits hits = index.search(request.withLimit(config.getLimit()), security);
 				add(result, hits);
@@ -109,26 +108,6 @@ public class IndexSearchEngine extends AbstractSearchEngine<IndexSearchEngine.Co
 			}
 		} finally {
 			result.finished(this);
-		}
-	}
-
-	/**
-	 * Reads page after page, each without the objects of the pages before, until the index has no
-	 * more for the request.
-	 */
-	private void searchAll(SearchIndex index, SearchRequest request, SearchSecurity security,
-			SearchResultSetSPI result) {
-		Set<String> read = new LinkedHashSet<>(request.excluded());
-		while (true) {
-			Hits hits = index.search(request.excluding(read), security);
-			add(result, hits);
-			boolean progress = false;
-			for (Hit hit : hits.hits()) {
-				progress |= read.add(hit.id());
-			}
-			if (!progress || !hits.moreAvailable()) {
-				return;
-			}
 		}
 	}
 

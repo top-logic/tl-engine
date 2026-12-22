@@ -36,8 +36,6 @@ import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.ScoreMode;
 import org.apache.lucene.search.Scorer;
-import org.apache.lucene.search.Sort;
-import org.apache.lucene.search.SortField;
 import org.apache.lucene.search.TermInSetQuery;
 import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.search.Weight;
@@ -50,8 +48,16 @@ import org.apache.lucene.util.QueryBuilder;
  * on the vectors, both under the same filter, fused by {@link Rrf} and collapsed to objects.
  *
  * <p>
- * <b>Bounded.</b> Each side returns at most {@link Request#depth()} chunks, whatever the size of the
- * index. A caller that needs more asks again with a larger depth.
+ * <b>Ranked by objects.</b> Each side reads its chunks best first; the first chunk of an object gives
+ * the object its rank on this side. A side reads until it has ranked {@link Request#depth()} objects,
+ * whatever number of chunks an object has, so an object with a single short text is ranked as well as
+ * one with hundreds of chunks. The fused order of the objects depends on the depth only, not on how
+ * many objects a caller takes from it.
+ * </p>
+ *
+ * <p>
+ * <b>Bounded.</b> Each side reads at most {@link Request#maxChunks()} chunks, whatever the size of
+ * the index. A caller that needs more asks again behind the objects it has.
  * </p>
  *
  * <p>
@@ -75,6 +81,9 @@ public final class HybridSearch {
 	/** The largest number of candidates the vector graph is asked for. */
 	public static final int MAX_KNN = 10_000;
 
+	/** The stored field a {@link Ranking} reads of a chunk. */
+	private static final Set<String> OBJECT_FIELD = Set.of(IndexSchema.OBJECT);
+
 	/** The tie breaker of the disjunction over the two language fields. */
 	private static final float LANGUAGE_TIE_BREAKER = 0.1f;
 
@@ -93,7 +102,10 @@ public final class HybridSearch {
 	 * @param filter
 	 *        Which chunks may be found.
 	 * @param depth
-	 *        How many chunks each side reads at most.
+	 *        How many objects each side ranks at most.
+	 * @param maxChunks
+	 *        How many chunks each side reads at most, also when it has ranked fewer objects than
+	 *        {@code depth}.
 	 * @param overfetch
 	 *        How many times the depth the vector graph is asked for, before the exact re-score.
 	 * @param fusion
@@ -102,8 +114,8 @@ public final class HybridSearch {
 	 *        The lowest cosine to the query vector a chunk of the meaning side needs; a chunk below it
 	 *        is not found by meaning. 0 or less finds the nearest chunks however far they are.
 	 */
-	public record Request(Query words, float[] vector, IndexFilter filter, int depth, int overfetch, Rrf fusion,
-			float minSimilarity) {
+	public record Request(Query words, float[] vector, IndexFilter filter, int depth, int maxChunks, int overfetch,
+			Rrf fusion, float minSimilarity) {
 		// A plain carrier.
 	}
 
@@ -138,8 +150,8 @@ public final class HybridSearch {
 	 *        How many chunks and vectors both sides read together; bounded by the request, not by the
 	 *        index.
 	 * @param exhausted
-	 *        Whether both sides found fewer chunks than they were allowed to read, so a deeper search
-	 *        would find nothing more.
+	 *        Whether both sides read every chunk they could find, so a deeper search would find
+	 *        nothing more.
 	 */
 	public record Result(List<ObjectHit> hits, int chunksRead, boolean exhausted) {
 		// A plain carrier.
@@ -320,9 +332,9 @@ public final class HybridSearch {
 	public static Result search(IndexSearcher searcher, Request request) throws IOException {
 		Query filter = request.filter().toQuery();
 		StoredFields stored = searcher.storedFields();
-		int depth = request.depth();
 
-		List<ScoreDoc> wordChunks = List.of();
+		Ranking words = new Ranking(stored, request);
+		boolean wordsExhausted = true;
 		if (request.words() != null) {
 			Query query = request.words();
 			if (filter != null) {
@@ -331,35 +343,32 @@ public final class HybridSearch {
 					.add(filter, Occur.FILTER)
 					.build();
 			}
-			wordChunks = List.of(searcher.search(query, depth).scoreDocs);
+			wordsExhausted = words(searcher, query, words);
 		}
 
-		List<ScoreDoc> meaningChunks = List.of();
+		Ranking meanings = new Ranking(stored, request);
 		int vectorsRead = 0;
 		boolean meaningExhausted = true;
 		if (request.vector() != null) {
 			Meaning meaning = meaning(searcher, Vectors.normalized(request.vector()), request, filter);
-			meaningChunks = meaning.chunks();
+			meanings = meaning.ranking();
 			vectorsRead = meaning.vectorsRead();
 			meaningExhausted = meaning.exhausted();
 		}
 
-		Map<String, Side> words = collapse(stored, wordChunks);
-		Map<String, Side> meanings = collapse(stored, meaningChunks);
-
 		Rrf fusion = request.fusion();
 		Map<String, ObjectHit> fused = new HashMap<>();
-		for (Map.Entry<String, Side> entry : words.entrySet()) {
+		for (Map.Entry<String, Side> entry : words.objects().entrySet()) {
 			String object = entry.getKey();
 			Side word = entry.getValue();
-			Side meaning = meanings.get(object);
+			Side meaning = meanings.objects().get(object);
 			int meaningRank = meaning == null ? 0 : meaning.rank();
 			int bestDoc = meaning != null && fusion.meaning(meaningRank) > fusion.word(word.rank()) ? meaning.doc()
 				: word.doc();
 			fused.put(object, new ObjectHit(object, fusion.score(word.rank(), meaningRank), word.rank(), meaningRank,
 				meaning == null ? Float.NaN : meaning.score(), StoredChunk.read(bestDoc, stored.document(bestDoc))));
 		}
-		for (Map.Entry<String, Side> entry : meanings.entrySet()) {
+		for (Map.Entry<String, Side> entry : meanings.objects().entrySet()) {
 			String object = entry.getKey();
 			if (fused.containsKey(object)) {
 				continue;
@@ -370,26 +379,56 @@ public final class HybridSearch {
 		}
 		List<ObjectHit> hits = new ArrayList<>(fused.values());
 		hits.sort(Comparator.comparingDouble(ObjectHit::score).reversed().thenComparing(ObjectHit::object));
-		boolean exhausted = wordChunks.size() < depth && meaningExhausted;
-		return new Result(hits, wordChunks.size() + vectorsRead, exhausted);
+		boolean exhausted = wordsExhausted && meaningExhausted;
+		return new Result(hits, words.chunks() + vectorsRead, exhausted);
 	}
 
 	/**
-	 * The chunks of the meaning side.
+	 * Ranks the objects of the chunks the word query finds, reading the chunks best first in pages
+	 * until the ranking is full.
 	 *
-	 * @param chunks
-	 *        The chunks, nearest first.
+	 * @return Whether every chunk the query finds was read.
+	 */
+	private static boolean words(IndexSearcher searcher, Query query, Ranking ranking) throws IOException {
+		int page = Math.max(1, Math.min(ranking.depth(), ranking.maxChunks()));
+		ScoreDoc after = null;
+		while (true) {
+			ScoreDoc[] chunks =
+				(after == null ? searcher.search(query, page) : searcher.searchAfter(after, query, page)).scoreDocs;
+			for (ScoreDoc chunk : chunks) {
+				if (!ranking.add(chunk.doc, chunk.score)) {
+					return false;
+				}
+			}
+			if (chunks.length < page) {
+				return true;
+			}
+			int left = ranking.maxChunks() - ranking.chunks();
+			if (left <= 0) {
+				return false;
+			}
+			after = chunks[chunks.length - 1];
+			page = Math.min(page * 2, left);
+		}
+	}
+
+	/**
+	 * The objects of the meaning side.
+	 *
+	 * @param ranking
+	 *        The objects, nearest first.
 	 * @param vectorsRead
 	 *        How many vectors the graph answered with.
 	 * @param exhausted
 	 *        Whether a deeper search would find no further chunk.
 	 */
-	private record Meaning(List<ScoreDoc> chunks, int vectorsRead, boolean exhausted) {
+	private record Meaning(Ranking ranking, int vectorsRead, boolean exhausted) {
 		// A plain carrier.
 	}
 
 	/**
-	 * The chunks nearest to the given vector that pass the filter, at most {@link Request#depth()}.
+	 * The objects of the chunks nearest to the given vector that pass the filter, at most
+	 * {@link Request#depth()}.
 	 *
 	 * @param chunkFilter
 	 *        The filter of the chunks, or <code>null</code> for every chunk.
@@ -397,12 +436,13 @@ public final class HybridSearch {
 	private static Meaning meaning(IndexSearcher searcher, float[] vector, Request request, Query chunkFilter)
 			throws IOException {
 		int depth = request.depth();
+		StoredFields stored = searcher.storedFields();
 		Query vectors = null;
 		Query restriction = request.filter().withoutExclusions().toQuery();
 		if (restriction != null) {
 			List<BytesRef> keys = vectorKeys(searcher, restriction);
 			if (keys.isEmpty()) {
-				return new Meaning(List.of(), 0, true);
+				return new Meaning(new Ranking(stored, request), 0, true);
 			}
 			vectors = new TermInSetQuery(IndexSchema.VECTOR_KEY, keys);
 		}
@@ -421,12 +461,12 @@ public final class HybridSearch {
 				nearest = nearest.subList(0, near);
 				graphDone = true;
 			}
-			List<ScoreDoc> chunks = new ArrayList<>();
-			if (!expand(searcher, nearest, chunkFilter, depth, chunks)) {
-				return new Meaning(chunks, candidates.length, false);
+			Ranking ranking = new Ranking(stored, request);
+			if (!expand(searcher, nearest, chunkFilter, ranking)) {
+				return new Meaning(ranking, candidates.length, false);
 			}
 			if (graphDone || k >= MAX_KNN) {
-				return new Meaning(chunks, candidates.length, graphDone);
+				return new Meaning(ranking, candidates.length, graphDone);
 			}
 			k = Math.min(MAX_KNN, k * 2);
 		}
@@ -457,17 +497,17 @@ public final class HybridSearch {
 	}
 
 	/**
-	 * Adds to the result the chunks of the given vectors that pass the filter, in the order of the
-	 * vectors, each with the score of its vector, until the result holds {@code depth} chunks.
+	 * Adds to the ranking the chunks of the given vectors that pass the filter, in the order of the
+	 * vectors, each with the score of its vector, until the ranking is full.
 	 *
 	 * @param vectors
 	 *        Vector documents, nearest first.
 	 * @param chunkFilter
 	 *        The filter of the chunks, or <code>null</code> for every chunk.
-	 * @return Whether every chunk of the vectors is in the result.
+	 * @return Whether every chunk of the vectors is in the ranking.
 	 */
-	private static boolean expand(IndexSearcher searcher, List<ScoreDoc> vectors, Query chunkFilter, int depth,
-			List<ScoreDoc> result) throws IOException {
+	private static boolean expand(IndexSearcher searcher, List<ScoreDoc> vectors, Query chunkFilter,
+			Ranking ranking) throws IOException {
 		StoredFields stored = searcher.storedFields();
 		Set<String> keyField = Set.of(IndexSchema.VECTOR_KEY);
 		for (ScoreDoc vector : vectors) {
@@ -479,12 +519,19 @@ public final class HybridSearch {
 					.add(chunkFilter, Occur.FILTER)
 					.build();
 			}
-			int wanted = depth - result.size() + 1;
-			for (ScoreDoc chunk : searcher.search(chunks, wanted, new Sort(SortField.FIELD_DOC)).scoreDocs) {
-				if (result.size() >= depth) {
-					return false;
+			Weight weight = searcher.createWeight(searcher.rewrite(chunks), ScoreMode.COMPLETE_NO_SCORES, 1);
+			for (LeafReaderContext leaf : searcher.getIndexReader().leaves()) {
+				Scorer scorer = weight.scorer(leaf);
+				if (scorer == null) {
+					continue;
 				}
-				result.add(new ScoreDoc(chunk.doc, vector.score));
+				Bits live = leaf.reader().getLiveDocs();
+				DocIdSetIterator docs = scorer.iterator();
+				for (int doc = docs.nextDoc(); doc != DocIdSetIterator.NO_MORE_DOCS; doc = docs.nextDoc()) {
+					if ((live == null || live.get(doc)) && !ranking.add(leaf.docBase + doc, vector.score)) {
+						return false;
+					}
+				}
 			}
 		}
 		return true;
@@ -519,18 +566,75 @@ public final class HybridSearch {
 	}
 
 	/**
-	 * The objects of a ranked chunk list, each with the rank of its first chunk among the objects.
+	 * The objects of one side, ranked by the first of their chunks in the order the chunks are added.
 	 */
-	private static Map<String, Side> collapse(StoredFields stored, List<ScoreDoc> chunks) throws IOException {
-		Map<String, Side> result = new LinkedHashMap<>();
-		Set<String> objectField = Set.of(IndexSchema.OBJECT);
-		for (ScoreDoc chunk : chunks) {
-			String object = stored.document(chunk.doc, objectField).get(IndexSchema.OBJECT);
-			if (!result.containsKey(object)) {
-				result.put(object, new Side(result.size() + 1, chunk.doc, chunk.score));
-			}
+	private static final class Ranking {
+
+		private final StoredFields _stored;
+
+		private final int _depth;
+
+		private final int _maxChunks;
+
+		private final Map<String, Side> _objects = new LinkedHashMap<>();
+
+		private int _chunks;
+
+		Ranking(StoredFields stored, Request request) {
+			_stored = stored;
+			_depth = request.depth();
+			_maxChunks = request.maxChunks();
 		}
-		return result;
+
+		/**
+		 * How many objects the ranking holds at most.
+		 */
+		int depth() {
+			return _depth;
+		}
+
+		/**
+		 * How many chunks the ranking reads at most.
+		 */
+		int maxChunks() {
+			return _maxChunks;
+		}
+
+		/**
+		 * How many chunks the ranking has read.
+		 */
+		int chunks() {
+			return _chunks;
+		}
+
+		/**
+		 * The objects with their ranks, best first.
+		 */
+		Map<String, Side> objects() {
+			return _objects;
+		}
+
+		/**
+		 * Adds the next chunk in rank order.
+		 *
+		 * @return Whether the chunk was taken; <code>false</code> when the ranking has read
+		 *         {@link #maxChunks()} chunks or the chunk belongs to an object behind
+		 *         {@link #depth()} objects, so no later chunk changes the ranking.
+		 */
+		boolean add(int doc, float score) throws IOException {
+			if (_chunks >= _maxChunks) {
+				return false;
+			}
+			String object = _stored.document(doc, OBJECT_FIELD).get(IndexSchema.OBJECT);
+			if (!_objects.containsKey(object)) {
+				if (_objects.size() >= _depth) {
+					return false;
+				}
+				_objects.put(object, new Side(_objects.size() + 1, doc, score));
+			}
+			_chunks++;
+			return true;
+		}
 	}
 
 }

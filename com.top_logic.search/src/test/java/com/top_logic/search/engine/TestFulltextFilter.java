@@ -35,7 +35,6 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.search.SearchIndexService;
 import com.top_logic.search.query.SearchFixture;
-import com.top_logic.search.query.SearchRequest;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -47,8 +46,8 @@ public class TestFulltextFilter extends BasicTestCase {
 	/** A query word no other test uses. */
 	private static final String WORD = "Kumquatfilter";
 
-	/** More matching objects than one page of the index holds. */
-	private static final int MATCHING = SearchRequest.MAX_LIMIT + 10;
+	/** How many objects match, more than the pages of the test hold. */
+	private static final int MATCHING = 60;
 
 	private static List<TLObject> matching;
 
@@ -201,7 +200,7 @@ public class TestFulltextFilter extends BasicTestCase {
 		SearchResultSet rest = search(query);
 		Set<TLObject> all = new HashSet<>(read);
 		all.addAll(objects(rest));
-		assertEquals(SearchRequest.MAX_LIMIT + 10, all.size());
+		assertEquals(60, all.size());
 		assertEquals(Set.copyOf(matching), all);
 	}
 

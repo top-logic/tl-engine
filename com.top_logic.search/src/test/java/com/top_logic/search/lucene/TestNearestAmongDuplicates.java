@@ -114,7 +114,7 @@ public class TestNearestAmongDuplicates extends TestCase {
 	private List<String> meaning(IndexFilter filter) throws IOException {
 		return _index.search(searcher -> {
 			HybridSearch.Result result = HybridSearch.search(searcher,
-				new HybridSearch.Request(null, _query, filter, DEPTH, 4, Rrf.DEFAULT, 0f));
+				new HybridSearch.Request(null, _query, filter, DEPTH, 2_000, 4, Rrf.DEFAULT, 0f));
 			List<String> objects = new ArrayList<>();
 			for (HybridSearch.ObjectHit hit : result.hits()) {
 				objects.add(hit.object());

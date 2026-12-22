@@ -273,6 +273,35 @@ public class AttributeOperations {
 			checkAlive(attribute);
 			return NO_STORAGE.getAttributeValue(object, attribute);
 		}
+		return getStorageValue(object, type, attribute);
+	}
+
+	/**
+	 * Reads the value of the given attribute of an object whose type is already known.
+	 * 
+	 * @param object
+	 *        The object to read from.
+	 * @param type
+	 *        The current {@link TLObject#tType() type} of the given object.
+	 * @param attribute
+	 *        See {@link #getAttributeValue(TLObject, TLStructuredTypePart)}.
+	 * 
+	 * @see #getAttributeValue(TLObject, TLStructuredTypePart)
+	 */
+	public static Object getAttributeValue(TLObject object, TLStructuredType type, TLStructuredTypePart attribute)
+			throws AttributeException {
+		TracingScope scope = TracingScope.current();
+		if (scope != null) {
+			Object overlayValue = scope.read(object, attribute);
+			if (overlayValue != TracingScope.PLAIN) {
+				return overlayValue;
+			}
+		}
+		checkAlive(object);
+		return getStorageValue(object, type, attribute);
+	}
+
+	private static Object getStorageValue(TLObject object, TLStructuredType type, TLStructuredTypePart attribute) {
 		PartAccess access = TLModelCacheService.getOperations().getPartAccess(type, attribute);
 		if (!access.isValid()) {
 			throw errorDeleted(attribute);

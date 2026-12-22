@@ -8,8 +8,12 @@
  * own constant.</p>
  */
 
-/** Sets the value of a table cell into the same column of the selected rows. */
-export const ICON_TRANSFER = 'css:fa-solid fa-clone';
+/**
+ * Sets the value of a table cell into the same column of the selected rows: values going down into
+ * the rows, the glyph of the table's mode of transferring values (theme icon
+ * com.top_logic.layout.view.form.Icons.TABLE_TRANSFER_VALUES).
+ */
+export const ICON_TRANSFER = 'css:fa-solid fa-arrows-down-to-line';
 
 /** The handle an entry is dragged and moved by (select chip, column selection, value list). */
 export const ICON_HANDLE = 'css:fa-solid fa-grip-vertical';

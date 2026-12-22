@@ -815,6 +815,33 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A table with a create type copies a row like it adds one: the edited row is saved first,
+	 * the copy holds its values and is stored when it is saved itself.
+	 */
+	public void testCopyRow() throws Exception {
+		Window w1 = new Window(itemTable("SELECTED"));
+		int count = allItems().size();
+		assertTrue(w1._table.offersRowCopy());
+		assertNotNull("The copy is offered in a column of its own.",
+			w1._table.getTableControl().getView().column(RowSetTableControl.COLUMN_COPY));
+
+		w1.click(_x);
+		w1.type(_x, "x1");
+		TLObject[] copy = new TLObject[1];
+		w1.interaction(() -> copy[0] = w1._table.copyRow(w1.row(_x)));
+		assertNotNull(copy[0]);
+		assertEquals("Leaving the edited row saved it.", "x1", name(_x));
+		assertEquals("x1", copy[0].tValueByName(NAME));
+		assertSame("The copy is the edited row.", copy[0], w1.edit().editedRow());
+		assertEquals("Not created before the save.", count, allItems().size());
+
+		w1.type(copy[0], "x1 copy");
+		w1.commit(copy[0]);
+		assertEquals(count + 1, allItems().size());
+		assertEquals("x1", name(_x));
+	}
+
+	/**
 	 * The parts of a composition of a row are edited in a dialog and saved with the row.
 	 */
 	public void testCompositionCellSavedWithRow() throws Exception {

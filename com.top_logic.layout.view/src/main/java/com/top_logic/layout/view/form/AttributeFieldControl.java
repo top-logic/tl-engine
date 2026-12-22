@@ -5,10 +5,7 @@
  */
 package com.top_logic.layout.view.form;
 
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -36,6 +33,7 @@ import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
+import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.model.TracedComputationObserver;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
@@ -176,7 +174,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 * The attributes the {@link TLUnit unit} of the field was last computed from, whose changes in
 	 * the form make it compute the unit again.
 	 */
-	private Set<TLStructuredTypePart> _unitDependencies = Collections.emptySet();
+	private ReadAttributes _unitDependencies = new ReadAttributes();
 
 	private final FormControl.FieldChangeListener _unitListener = this::onUnitDependencyChanged;
 
@@ -533,13 +531,18 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 * Computes the CSS class again when another attribute has changed in the form. A change of the
 	 * displayed attribute itself is followed by the listener of its model.
 	 */
-	private void onCssClassDependencyChanged(TLStructuredTypePart changedPart) {
+	private void onCssClassDependencyChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
 		if (_disposed || _model == null) {
 			return;
 		}
-		if (changedPart != _model.getPart()) {
+		if (!isOwnChange(changedObject, changedPart)) {
 			applyCssClass();
 		}
+	}
+
+	/** Whether the given change is the one of the displayed attribute of the displayed object. */
+	private boolean isOwnChange(TLObject changedObject, TLStructuredTypePart changedPart) {
+		return ReadValues.sameValue(changedObject, changedPart, _model.getObject(), _model.getPart());
 	}
 
 	/**
@@ -681,7 +684,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			_unitListenerRegistered = false;
 		}
 		observeCssClassDependencies(false);
-		_unitDependencies = Collections.emptySet();
+		_unitDependencies = new ReadAttributes();
 		if (_model != null) {
 			if (_modelListener != null) {
 				_model.removeListener(_modelListener);
@@ -870,7 +873,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		if (object != null && !object.tValid()) {
 			return null;
 		}
-		Set<TLStructuredTypePart> dependencies = new HashSet<>();
+		ReadAttributes dependencies = new ReadAttributes();
 		OverlayLookup overlays = _formControl.getValidationModel();
 		String unit = FieldControlService.traceUnit(_model.getPart(), object,
 			ObservedComputation.recordAttributes(dependencies),
@@ -892,11 +895,11 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	/**
 	 * Computes the unit again when an attribute its last computation read has changed in the form.
 	 */
-	private void onUnitDependencyChanged(TLStructuredTypePart changedPart) {
+	private void onUnitDependencyChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
 		if (_disposed || _model == null) {
 			return;
 		}
-		if (changedPart != _model.getPart() && _unitDependencies.contains(changedPart)) {
+		if (!isOwnChange(changedObject, changedPart) && _unitDependencies.contains(changedPart)) {
 			applyUnit();
 		}
 	}
@@ -941,7 +944,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 				// Let option-based fields recompute options that depend on this field. The same values
 				// in another order are no change of an unordered attribute.
 				if (_model != null && TLObjectOverlay.isChange(_model.getPart(), newValue, oldValue)) {
-					_formControl.notifyFieldChanged(_model.getPart());
+					_formControl.notifyFieldChanged(_model.getObject(), _model.getPart());
 				}
 			}
 
@@ -989,8 +992,8 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		_model.applyValidationResult(validationModel.getValidation(overlay, part));
 
 		// Listen for future changes.
-		_validationListener = (o, attr, result) -> {
-			if (attr.equals(part)) {
+		_validationListener = (changedOverlay, attr, result) -> {
+			if (changedOverlay == overlay && attr.equals(part)) {
 				_model.applyValidationResult(result);
 			}
 		};

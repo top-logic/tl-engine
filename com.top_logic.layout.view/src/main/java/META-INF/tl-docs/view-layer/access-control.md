@@ -503,7 +503,9 @@ object by themselves; a view configures nothing for it (`ModelAccessPolicy.onAtt
 - **Adding and removing rows.** A table offers what the save accepts: the types the user may create in
   the object holding the rows, and the removal of the rows the user may delete. While one of the
   selected rows must not be deleted, *Delete selected* is disabled and gives the reason, as does the
-  add command of a `<tree-table>` for a parent in which nothing may be created. The
+  add command of a `<tree-table>` for a parent in which nothing may be created. *Copy* creates an
+  object: it is offered on a row whose type the user may add where the copy goes, including the
+  approval rules, and missing on the others. The
   `<attribute-table>` of an ordinary reference neither creates nor deletes an object: choosing a row
   links an existing object and removing a row unlinks it. Both modify the object holding the
   reference and are decided by `Write` on it, including its approval rules; the `Create` and `Delete`

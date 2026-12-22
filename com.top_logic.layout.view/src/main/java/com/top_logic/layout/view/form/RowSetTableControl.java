@@ -194,7 +194,10 @@ public class RowSetTableControl extends ReactPanelControl {
 	/** Column name for the row-removal action column. */
 	public static final String COLUMN_DELETE = "_delete";
 
-	/** Display width in pixels of the detail and the row-removal action columns. */
+	/** Column name for the row-copy action column. */
+	public static final String COLUMN_COPY = "_copy";
+
+	/** Display width in pixels of the detail, the row-copy and the row-removal action columns. */
 	public static final int ACTION_COLUMN_WIDTH = 48;
 
 	/** Command name for {@link #handleAddRow(ReactContext)}. */
@@ -241,9 +244,11 @@ public class RowSetTableControl extends ReactPanelControl {
 	/** The {@link TableId} the choices of the user are kept under in the {@link #_choices}. */
 	private static final TableId CHOICES_ID = new TableId("choices");
 
+	/** @see #setPersonalization(ViewStateStore, Function) */
 	private ViewStateStore _store;
 
-	private TableId _tableId;
+	/** @see #setPersonalization(ViewStateStore, Function) */
+	private Function<? super TLStructuredTypePart, TableId> _tableId = part -> null;
 
 	/**
 	 * Hands the choices of the user - the arrangement of the columns, the order, the grouping and
@@ -403,7 +408,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	private boolean _updateScheduled;
 
 	/** Follows the values written elsewhere in the form, while this table is displayed. */
-	private final FormControl.FieldChangeListener _formListener = this::valueChanged;
+	private final FormControl.FieldChangeListener _formListener = (object, part) -> valueChanged(part);
 
 	/**
 	 * The model types of the rows the columns are resolved against, empty for the type of the
@@ -596,6 +601,14 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * By default, the table has the columns it is built with only: a creator deciding itself what
 	 * the table offers passes the offered columns among them.
 	 * </p>
+	 *
+	 * <p>
+	 * A declared column covers its attribute also where it does not exist (see
+	 * {@link com.top_logic.layout.view.table.ExistsIfConfig#getExistsIf()}): such an attribute is
+	 * neither displayed nor offered.
+	 * </p>
+	 *
+	 * @see com.top_logic.layout.view.table.OfferColumnsConfig#getOfferColumns()
 	 */
 	public void setOffersFurtherColumns(boolean value) {
 		_offersFurtherColumns = value;
@@ -821,7 +834,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
-	 * Enables column personalization (order, widths) under the given key.
+	 * Enables the personalization of the table (the displayed columns, their order and widths, the
+	 * sort, the filters) under the given key.
 	 *
 	 * <p>
 	 * Without a personalization, the choices of the user last as long as this control: they survive
@@ -829,6 +843,27 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * </p>
 	 */
 	public void setPersonalization(ViewStateStore store, TableId tableId) {
+		setPersonalization(store, part -> tableId);
+	}
+
+	/**
+	 * Enables the personalization of the table (the displayed columns, their order and widths, the
+	 * sort, the filters) under a key derived from the attribute holding the rows.
+	 *
+	 * <p>
+	 * The personalization is kept in the store when the table is built again - for another mode of
+	 * the form, after a save - so that the columns the user chose stay displayed.
+	 * </p>
+	 *
+	 * @param store
+	 *        Where the personalization is kept.
+	 * @param tableId
+	 *        The key of the table, computed from the {@link RowSetBinding#getBoundPart() bound
+	 *        attribute} whenever the table is built; the attribute is {@code null} for rows no
+	 *        attribute holds or an attribute not resolved yet. With a result of {@code null}, the
+	 *        choices of the user last as long as this control.
+	 */
+	public void setPersonalization(ViewStateStore store, Function<? super TLStructuredTypePart, TableId> tableId) {
 		_store = store;
 		_tableId = tableId;
 	}
@@ -1413,7 +1448,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	public boolean offersSelectedRowsRemoval() {
 		return isEditable() && _selectionMode == SelectionMode.MULTI
-			&& binding().getRemoveMode() != RowSetBinding.RemoveMode.NONE;
+			&& binding().offersRemoval();
 	}
 
 	private void removeSelectedRows() {
@@ -1743,6 +1778,50 @@ public class RowSetTableControl extends ReactPanelControl {
 		return newRow;
 	}
 
+	/**
+	 * Whether the table offers to copy its rows now: while it is edited, where its
+	 * {@link RowCreation} copies rows, see {@link RowCreation#offersCopy(RowSetEditSession)}.
+	 */
+	public boolean offersRowCopy() {
+		return isEditing() && _creation.offersCopy(session());
+	}
+
+	/**
+	 * Whether the given row can be copied now, see
+	 * {@link RowCreation#offersCopy(RowSetEditSession, TLObject)}.
+	 */
+	private boolean isCopyable(TLObject row) {
+		return offersRowCopy() && _creation.offersCopy(session(), row);
+	}
+
+	/**
+	 * Adds a copy of the given row to the table where a new row of its type goes, see
+	 * {@link RowCreation#copyRow(RowSetEditSession, TLObject)}, and selects it, as
+	 * {@link #addRowOfType(TLClass)} does with a new row.
+	 *
+	 * @param rowObject
+	 *        The row object (the overlay it is edited in) to copy.
+	 * @return The copy, {@code null} if the row is not copied.
+	 */
+	public TLObject copyRow(TLObject rowObject) {
+		if (!isCopyable(rowObject)) {
+			return null;
+		}
+		// The copy is selected, which leaves the edited row: the copy must not be added if it
+		// cannot be selected.
+		checkLeaving(_selectedKeys);
+		if (_rowEdit != null) {
+			_rowEdit.saveEditedRow();
+		}
+		TLObject newRow = _creation.copyRow(session(), rowObject);
+		if (newRow != null && _rowEdit != null) {
+			_rowEdit.added(newRow);
+		}
+		selected(newRow);
+		focusRow(newRow, null);
+		return newRow;
+	}
+
 	private TLObject selected(TLObject newRow) {
 		if (newRow != null && _tableControl != null) {
 			_tableControl.expandRows(_arrangement.ancestorKeys(newRow));
@@ -1830,10 +1909,22 @@ public class RowSetTableControl extends ReactPanelControl {
 		_hiddenByDefault = ColumnDeclarations.hiddenByDefault(setups);
 		_dataSetups = setups;
 
-		// Removal action column (edit mode only, when the binding supports removal, no header label -
-		// see detail column). Like every per-row command column it is pinned to the end of the
-		// table: it keeps its width, and the last data column takes the room the columns leave.
-		if (editMode && binding().getRemoveMode() != RowSetBinding.RemoveMode.NONE) {
+		// Copy action column (edit mode only, when rows are copied, no header label - see detail
+		// column). Like every per-row command column it is pinned to the end of the table: it keeps
+		// its width, and the last data column takes the room the columns leave.
+		if (editMode && offersRowCopy()) {
+			columns.add(DefaultColumn.<TLObject, TLObject> builder(COLUMN_COPY, row -> row)
+				.label(ResKey.text(""))
+				.renderer(row -> decide(row, COLUMN_COPY, () -> isCopyable(row))
+					? new CellContent.Raw((CellControlFactory) (ctx -> createCopyButton(ctx, row)))
+					: CellContent.empty())
+				.width(ACTION_COLUMN_WIDTH)
+				.pinnedEnd(true)
+				.build());
+		}
+
+		// Removal action column (edit mode only, when the binding supports removal).
+		if (editMode && binding().offersRemoval()) {
 			columns.add(DefaultColumn.<TLObject, TLObject> builder(COLUMN_DELETE, row -> row)
 				.label(ResKey.text(""))
 				.renderer(row -> decide(row, COLUMN_DELETE, () -> isRemovable(row))
@@ -1875,9 +1966,10 @@ public class RowSetTableControl extends ReactPanelControl {
 		ColumnExistence existence = ColumnExistence.of(setups);
 		List<NamedFilter> declaredFilters =
 			_declaredFilters == null ? List.of() : _declaredFilters.apply(columns, existence.withheldColumns());
-		boolean personalized = _store != null && _tableId != null;
+		TableId tableId = _store == null || scope == null ? null : _tableId.apply(binding().getBoundPart());
+		boolean personalized = tableId != null;
 		DefaultTableView<TLObject> view = new DefaultTableView<>(columns, source, initialState,
-			personalized ? _store : _choices, personalized ? _tableId : CHOICES_ID, _hiddenByDefault,
+			personalized ? _store : _choices, personalized ? tableId : CHOICES_ID, _hiddenByDefault,
 			// The filters the user saves are stored under the identity of the personalized table.
 			declaredFilters, personalized ? _filterStore : null, _initialFilter);
 		view.setRowCssClass(rowStyle(_rowCssClass, record -> record._cssClasses));
@@ -3319,6 +3411,25 @@ public class RowSetTableControl extends ReactPanelControl {
 			_removeSelectedRowsCommand.setDisplay(resources.getString(I18NConstants.TABLE_UNLINK_SELECTED_ROWS),
 				resources.getString(I18NConstants.TABLE_UNLINK_SELECTED_ROWS.tooltip()), Icons.ATTRIBUTE_TABLE_UNLINK);
 		}
+	}
+
+	/**
+	 * The button adding a copy of the given row, see {@link #copyRow(TLObject)}.
+	 */
+	private ReactButtonControl createCopyButton(ReactContext ctx, Object rowObject) {
+		Resources resources = Resources.getInstance();
+		ReactButtonControl button = new ReactButtonControl(ctx, resources.getString(I18NConstants.ATTRIBUTE_TABLE_COPY),
+			context -> {
+				if (rowObject instanceof TLObject row) {
+					copyRow(row);
+				}
+			});
+		button.setTooltip(resources.getString(I18NConstants.ATTRIBUTE_TABLE_COPY.tooltip()));
+		button.setImage(Icons.ATTRIBUTE_TABLE_COPY);
+		button.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
+		button.setAppearance(ButtonAppearance.GHOST);
+		button.setSize(ButtonSize.SMALL);
+		return button;
 	}
 
 	/**

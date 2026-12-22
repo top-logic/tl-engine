@@ -260,6 +260,48 @@ public class TestRowSetCreateTypes extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A row is copied where a new row of its type may be created: in a container whose approval rule
+	 * refuses the creation, or the change of the reference the copy is added to, no copy is offered
+	 * and none is added.
+	 */
+	public void testCopyInVetoedContainer() {
+		becomeUser(_responsible);
+		RowSetTableControl table = editedTable(newForm(), new AttributeRowSetBinding(TASKS));
+		TLObject row = single(table.session().currentRows());
+		assertTrue(table.session().offersCopy(row));
+
+		for (String vetoed : List.of(COMPLETED, ARCHIVED, FROZEN)) {
+			rename(_project, vetoed);
+			assertFalse(vetoed, table.offersRowCopy());
+			assertFalse(vetoed, table.session().offersCopy(row));
+			assertNull(vetoed, table.copyRow(row));
+			assertNull(vetoed, table.session().copyRow(row));
+		}
+
+		rename(_project, "project");
+		assertNotNull(table.copyRow(row));
+	}
+
+	/**
+	 * The save refuses a copy added before the approval rule of its container refused the creation,
+	 * as it refuses a new row.
+	 */
+	public void testSaveRefusesCopyInVetoedContainer() {
+		becomeUser(_responsible);
+		FormControl form = newForm();
+		RowSetTableControl table = editedTable(form, new AttributeRowSetBinding(TASKS));
+		assertNotNull(table.copyRow(single(table.session().currentRows())));
+
+		rename(_project, COMPLETED);
+		assertVetoed("The project is completed.", form::executeSave);
+		assertEquals(List.of(_task), _project.tValueByName(TASKS));
+
+		rename(_project, "project");
+		form.executeSave();
+		assertEquals(2, ((List<?>) _project.tValueByName(TASKS)).size());
+	}
+
+	/**
 	 * The rows of an owner that is not stored yet are not subject to an approval rule on the owner.
 	 */
 	public void testTransientOwnerNotVetoed() {

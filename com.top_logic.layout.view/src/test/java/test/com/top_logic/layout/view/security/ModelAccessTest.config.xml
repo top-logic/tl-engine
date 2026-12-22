@@ -9,6 +9,7 @@
 					<declaration file="/WEB-INF/model/TestViewObjectFields.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewFallbackStorage.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewCheckDependencies.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewOverrideDependencies.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewCompositionCheck.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewCompositionWrite.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewTypedBuffers.model.xml"/>
@@ -18,6 +19,8 @@
 					<declaration file="/WEB-INF/model/TestViewAttributeView.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewComputedField.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewRejectedValue.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewOfferedColumns.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewRowCommands.model.xml"/>
 				</declarations>
 			</instance>
 		</config>

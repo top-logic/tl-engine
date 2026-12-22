@@ -39,7 +39,19 @@ public class Icons extends IconsBase {
 	@DefaultValue("css:fas fa-plus")
 	public static ThemeImage ATTRIBUTE_TABLE_ADD;
 
+	/**
+	 * The row action adding a copy of a row to a table: the copy icon of the theme (theme variable
+	 * {@code ICON_COPY}), which the row copy of a classic composition table shows as well.
+	 */
 	@DefaultValue("css:fas fa-copy")
+	public static ThemeImage ATTRIBUTE_TABLE_COPY;
+
+	/**
+	 * The mode of a table setting the value of a cell into the same column of the selected rows:
+	 * values going down into the rows. The button of a cell transferring its value shows the same
+	 * glyph.
+	 */
+	@DefaultValue("css:fas fa-arrows-down-to-line")
 	public static ThemeImage TABLE_TRANSFER_VALUES;
 
 }

@@ -13,6 +13,7 @@ import java.util.Map;
 
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.layout.view.form.TLObjectOverlay;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.OverlayLookup;
@@ -138,6 +139,32 @@ public final class ReadValues {
 	 */
 	public static boolean sameAttribute(TLStructuredTypePart first, TLStructuredTypePart second) {
 		return first == second || first.getDefinition() == second.getDefinition();
+	}
+
+	/**
+	 * Whether the given attributes of the given objects hold the same value: the objects are the
+	 * {@link #sameObject(TLObject, TLObject) same}, and the attributes are the
+	 * {@link #sameAttribute(TLStructuredTypePart, TLStructuredTypePart) same}.
+	 */
+	public static boolean sameValue(TLObject firstObject, TLStructuredTypePart firstAttribute, TLObject secondObject,
+			TLStructuredTypePart secondAttribute) {
+		return sameObject(firstObject, secondObject) && sameAttribute(firstAttribute, secondAttribute);
+	}
+
+	/**
+	 * Whether the given objects are the same, or edit the same object: the buffer of an object
+	 * stands for the object, also a buffer over another buffer.
+	 *
+	 * @param first
+	 *        The one object, {@code null} for none, which is the same as no object.
+	 * @param second
+	 *        The other object, {@code null} for none.
+	 *
+	 * @implNote Compares the edited objects by reference: an object that is not stored yet has no
+	 *           identity to compare.
+	 */
+	public static boolean sameObject(TLObject first, TLObject second) {
+		return first != null && TLFormObjectBase.editedObject(first) == TLFormObjectBase.editedObject(second);
 	}
 
 	private boolean changed(Map.Entry<Pointer, Object> entry) {

@@ -39,6 +39,11 @@ public class DB2Helper extends DBHelper
 	private static final int BYTES_PER_CHARACTER = 4;
 
 	/**
+	 * Number of bytes reserved for the length and the null indicator of the columns in an index.
+	 */
+	private static final int INDEX_OVERHEAD = 16;
+
+	/**
 	 * Configuration options for {@link DB2Helper}.
 	 */
 	public interface Config extends DBHelper.Config {
@@ -337,6 +342,21 @@ public class DB2Helper extends DBHelper
 	@Override
 	public int getMaxNameLength() {
 		return 128;
+	}
+
+	/**
+	 * @implNote A quarter of the page size including the overhead of the columns, see "SQL and XML
+	 *           limits" of the <i>Db2</i> documentation. The default page size is 4 KB, a database
+	 *           with 32 KB pages has a limit of 8192 bytes.
+	 */
+	@Override
+	protected long defaultMaxIndexSize() {
+		return 1024 - INDEX_OVERHEAD;
+	}
+
+	@Override
+	protected int getBytesPerCharacter(boolean binary) {
+		return binary ? 1 : BYTES_PER_CHARACTER;
 	}
 
 	@Override

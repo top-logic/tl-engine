@@ -591,6 +591,15 @@ public class MySQLHelper extends DBHelper {
 		return 64;
 	}
 
+	/**
+	 * @implNote Limit of <i>InnoDB</i> for the row format <code>DYNAMIC</code> and the default page
+	 *           size of 16 KB, see "InnoDB Limits" of the <i>MySQL Reference Manual</i>.
+	 */
+	@Override
+	protected long defaultMaxIndexSize() {
+		return 3072;
+	}
+
 	@Override
 	protected Format getTimeFormat() {
 		return dateFormat("''HH:mm:ss''");

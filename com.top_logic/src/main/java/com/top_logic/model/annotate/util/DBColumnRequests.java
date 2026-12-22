@@ -16,13 +16,14 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.config.annotation.WithDBColumns;
+import com.top_logic.model.config.annotation.WithDBIndex;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
  * Evaluation of the {@link WithDBColumns} annotations of a model.
  *
  * <p>
- * The rules are described at {@link WithDBColumns}.
+ * The rules are described at {@link WithDBColumns} and {@link WithDBIndex}.
  * </p>
  */
 public class DBColumnRequests {
@@ -84,6 +85,34 @@ public class DBColumnRequests {
 		}
 		TLStructuredTypePart overridden = getOverridden(part);
 		return overridden == null ? null : getColumnName(overridden);
+	}
+
+	/**
+	 * Whether the given part requests an index for its column.
+	 *
+	 * <p>
+	 * The result does not consider whether the part has a column.
+	 * </p>
+	 *
+	 * @see WithDBIndex
+	 */
+	public static boolean requestsIndex(TLStructuredTypePart part) {
+		return getIndexRequest(part) != null;
+	}
+
+	/**
+	 * The part with the {@link WithDBIndex} annotation that requests an index for the column of the
+	 * given part.
+	 *
+	 * @return The given part or one that it overrides, <code>null</code> if no index is requested.
+	 */
+	public static TLStructuredTypePart getIndexRequest(TLStructuredTypePart part) {
+		WithDBIndex annotation = part.getAnnotationLocal(WithDBIndex.class);
+		if (annotation != null) {
+			return annotation.getValue() ? part : null;
+		}
+		TLStructuredTypePart overridden = getOverridden(part);
+		return overridden == null ? null : getIndexRequest(overridden);
 	}
 
 	/**

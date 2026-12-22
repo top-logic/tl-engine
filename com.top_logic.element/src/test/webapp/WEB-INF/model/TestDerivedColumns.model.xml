@@ -22,11 +22,16 @@
 						>
 							<annotations>
 								<with-db-columns name="itemName"/>
+								<with-db-index/>
 							</annotations>
 						</property>
 						<property name="number"
 							type="tl.core:Integer"
-						/>
+						>
+							<annotations>
+								<with-db-index/>
+							</annotations>
+						</property>
 						<property name="small"
 							type="tl.core:Short"
 						/>

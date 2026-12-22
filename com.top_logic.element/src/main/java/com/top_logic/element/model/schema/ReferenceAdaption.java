@@ -43,6 +43,7 @@ import com.top_logic.dob.meta.MOReference.DeletionPolicy;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.schema.config.AttributeConfig;
+import com.top_logic.dob.schema.config.IndexConfig;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.dob.schema.config.MetaObjectName;
 import com.top_logic.dob.schema.config.PrimitiveAttributeConfig;
@@ -203,6 +204,7 @@ class ReferenceAdaption {
 			result = TypedConfiguration.copy(configured);
 			for (MetaObjectConfig table : tables(result)) {
 				table.getAttributes().removeIf(AttributeConfig::isContributed);
+				table.getIndex().removeIf(IndexConfig::isContributed);
 				table.getAnnotations().removeIf(InlineReferences.class::isInstance);
 			}
 			BufferingProtocol problems = new BufferingProtocol();

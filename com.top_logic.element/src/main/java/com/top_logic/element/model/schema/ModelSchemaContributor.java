@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Set;
 
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
@@ -38,22 +39,30 @@ import com.top_logic.model.TLModel;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.element.config.ModelConfig;
 import com.top_logic.model.config.annotation.WithDBColumns;
+import com.top_logic.model.config.annotation.WithDBIndex;
 import com.top_logic.util.model.CompatibilityService;
 import com.top_logic.util.model.ModelService;
 
 /**
- * {@link SchemaContributor} that adds the columns requested by the {@link WithDBColumns}
- * annotations in the model files of the application.
+ * {@link SchemaContributor} that adds the columns and indexes requested by the {@link WithDBColumns}
+ * and {@link WithDBIndex} annotations in the model files of the application.
  *
  * <p>
  * The model is only loaded if at least one of the model files configured for the
- * {@link DynamicModelService} contains the annotation. The derived columns are computed once per
- * instance.
+ * {@link DynamicModelService} contains one of the annotations. The derived columns and indexes are
+ * computed once per instance.
  * </p>
  *
  * @see DBColumnDerivation
  */
 public class ModelSchemaContributor implements SchemaContributor {
+
+	/** The tags of the annotations that change the tables. */
+	private static final Set<String> ANNOTATION_TAGS = Set.of(WithDBColumns.TAG_NAME, WithDBIndex.TAG_NAME);
+
+	/** The names of the annotations that change the tables. */
+	private static final Set<String> ANNOTATION_INTERFACES =
+		Set.of(WithDBColumns.class.getName(), WithDBIndex.class.getName());
 
 	/** The derived definitions, <code>null</code> before they are successfully computed. */
 	private List<MetaObjectConfig> _derived;
@@ -153,7 +162,8 @@ public class ModelSchemaContributor implements SchemaContributor {
 	}
 
 	/**
-	 * Whether a model file of the given service contains a {@link WithDBColumns} annotation.
+	 * Whether a model file of the given service contains a {@link WithDBColumns} or
+	 * {@link WithDBIndex} annotation.
 	 *
 	 * @implNote Scanning the files is much faster than parsing them to a {@link ModelConfig}.
 	 */
@@ -173,15 +183,14 @@ public class ModelSchemaContributor implements SchemaContributor {
 	}
 
 	private static boolean containsAnnotation(XMLStreamReader reader) throws XMLStreamException {
-		String interfaceName = WithDBColumns.class.getName();
 		while (reader.hasNext()) {
 			if (reader.next() != XMLStreamReader.START_ELEMENT) {
 				continue;
 			}
-			if (WithDBColumns.TAG_NAME.equals(reader.getLocalName())
-				|| interfaceName.equals(
-					reader.getAttributeValue(ConfigurationSchemaConstants.CONFIG_NS,
-						ConfigurationSchemaConstants.CONFIG_INTERFACE_ATTR))) {
+			String interfaceName = reader.getAttributeValue(ConfigurationSchemaConstants.CONFIG_NS,
+				ConfigurationSchemaConstants.CONFIG_INTERFACE_ATTR);
+			if (ANNOTATION_TAGS.contains(reader.getLocalName())
+				|| interfaceName != null && ANNOTATION_INTERFACES.contains(interfaceName)) {
 				return true;
 			}
 		}

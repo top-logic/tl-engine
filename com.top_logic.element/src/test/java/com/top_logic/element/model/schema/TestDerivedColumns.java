@@ -9,6 +9,7 @@ import static com.top_logic.knowledge.service.KBUtils.*;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -23,9 +24,11 @@ import test.com.top_logic.basic.CustomPropertiesDecorator;
 import test.com.top_logic.basic.CustomPropertiesSetup;
 import test.com.top_logic.basic.TestUtils;
 import test.com.top_logic.knowledge.KBSetup;
+import test.com.top_logic.knowledge.service.db2.H2QueryPlans;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.DateUtil;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.db.schema.setup.SchemaSetup;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
@@ -42,6 +45,7 @@ import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
@@ -54,6 +58,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.config.annotation.WithDBColumns;
+import com.top_logic.model.config.annotation.WithDBIndex;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.util.TLModelUtil;
 
@@ -139,6 +144,61 @@ public class TestDerivedColumns extends BasicTestCase {
 		assertEquals("itemName", table.getAttribute("itemName").getName());
 		assertEquals(_item.tHandle(),
 			PersistencyLayer.getKnowledgeBase().getObjectByAttribute(table.getName(), "itemName", "wanted"));
+	}
+
+	/** The search by the value of a column uses the index requested by {@link WithDBIndex}. */
+	public void testIndexUsage() throws Exception {
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		ConnectionPool pool = KBUtils.getConnectionPool(kb);
+		if (!H2QueryPlans.isSupported(pool)) {
+			return;
+		}
+		List<TLObject> items = new ArrayList<>();
+		inTransaction(() -> {
+			for (int n = 0; n < 300; n++) {
+				TLObject item = DynamicModelService.getInstance().createObject(type(ITEM));
+				item.tUpdateByName("shortName", "name" + n);
+				item.tUpdateByName("text", "text" + n);
+				item.tUpdateByName("number", n);
+				items.add(item);
+			}
+		});
+		try {
+			assertIndexUsed(pool, "itemName", "name42", items.get(42), 3);
+			assertIndexUsed(pool, "number", 42, items.get(42), 3);
+
+			// Without index, the table is read until the object is found.
+			assertTrue(H2QueryPlans.scanCount(searchPlan(pool, "text", "text42", items.get(42))) > 42);
+		} finally {
+			inTransaction(() -> items.forEach(TLObject::tDelete));
+		}
+	}
+
+	private void assertIndexUsed(ConnectionPool pool, String attribute, Object value, TLObject expected, int maxRows)
+			throws Exception {
+		String plan = searchPlan(pool, attribute, value, expected);
+		String column = table(ITEM).getAttribute(attribute).getDbMapping()[0].getDBName();
+		String condition = H2QueryPlans.indexCondition(plan);
+		assertTrue(plan, condition.contains(table(ITEM).getDBMapping().getDBName() + "_" + column));
+		assertTrue(plan, condition.contains(column + "\" = ") || condition.contains(column + " = "));
+		assertTrue(plan, H2QueryPlans.scanCount(plan) <= maxRows);
+	}
+
+	private String searchPlan(ConnectionPool pool, String attribute, Object value, TLObject expected)
+			throws Exception {
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		MOClass table = table(ITEM);
+		String column = table.getAttribute(attribute).getDbMapping()[0].getDBName();
+		try (H2QueryPlans plans = new H2QueryPlans(pool)) {
+			assertEquals(expected.tHandle(),
+				kb.getObjectByAttribute(table.getName(), attribute, value));
+			String plan = plans.explain(sql -> sql.startsWith("SELECT")
+				&& sql.contains("FROM \"" + table.getDBMapping().getDBName() + "\"")
+				&& sql.substring(sql.indexOf("WHERE")).contains(column),
+				Revision.CURRENT_REV, Revision.CURRENT_REV, HistoryUtils.getTrunk().getBranchId(), value);
+			Logger.info("Search by '" + attribute + "': " + plan, TestDerivedColumns.class);
+			return plan;
+		}
 	}
 
 	/** The columns of the inherited properties are part of the derived table. */

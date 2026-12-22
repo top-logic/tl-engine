@@ -32,6 +32,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.db.model.DBColumn;
+import com.top_logic.basic.db.model.DBIndex;
 import com.top_logic.basic.db.model.DBTable;
 import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.schema.setup.SchemaSetup;
@@ -61,6 +62,7 @@ import com.top_logic.element.meta.kbbased.storage.StorageAttributeName;
 import com.top_logic.element.model.migration.model.refactor.FlexToColumnMove;
 import com.top_logic.element.model.migration.model.refactor.ValuesToColumnsMove;
 import com.top_logic.element.model.schema.DBColumnDerivation.ColumnType;
+import com.top_logic.element.model.schema.DBIndexDerivation.OversizedIndex;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.KBSchemaUtil;
@@ -88,13 +90,18 @@ import com.top_logic.model.migration.data.Type;
 import com.top_logic.util.TLContext;
 
 /**
- * The changes that adapt the tables of an existing database to the columns derived from a model.
+ * The changes that adapt the tables of an existing database to the columns and indexes derived from a
+ * model.
  *
  * <p>
  * For each property, the place of its values with the stored schema and the stored model is compared
  * with the place, where the application looks for them with the target schema and the model it
  * starts with. The type of an object decides, since properties of the same name may have different
  * columns in the same table.
+ * </p>
+ *
+ * <p>
+ * An index is dropped, when the model does not request it any longer. A column is never dropped.
  * </p>
  *
  * <p>
@@ -181,8 +188,8 @@ class ColumnAdaptionPlan {
 
 		final List<TypeAssignment> _typeAssignments = new ArrayList<>();
 
-		/** Whether the columns of a reference change. */
-		boolean _changesReferences;
+		/** Whether indexes of the table are created or dropped. */
+		boolean _changesIndexes;
 
 		/** Dynamic attributes to move for all types without a different assignment. */
 		final Map<String, ValuesToColumnsMove.Target> _moves = new TreeMap<>();
@@ -289,6 +296,7 @@ class ColumnAdaptionPlan {
 		}
 		_adopted = ContributedAttributes.adopt(renamed, target);
 		_adoptedTypes = types(_adopted);
+		checkIndexes();
 		planTables();
 		_references.planMoves(_adoptedTypes);
 		reportProblems();
@@ -600,6 +608,35 @@ class ColumnAdaptionPlan {
 		}
 	}
 
+	/**
+	 * Checks that the database can index the columns of the adapted tables.
+	 */
+	private void checkIndexes() throws SQLException {
+		for (OversizedIndex index : DBIndexDerivation.oversizedIndexes(_adopted, _adoptedTypes,
+			_connection.getSQLDialect())) {
+			MOClass table = (MOClass) _adoptedTypes.getTypeOrNull(index.table());
+			List<Usage> users = _usages.stream()
+				.filter(usage -> index.attribute().equals(usage.newName())
+					&& DBColumnRequests.requestsIndex(usage.property())
+					&& tableType(_adoptedTypes, usage.table()).isSubtypeOf(table))
+				.collect(Collectors.toList());
+			_problems.add(index.problem(users.isEmpty() ? "the model" : properties(users))
+				+ " An existing column is not made smaller automatically." + MIGRATION_REQUIRED);
+		}
+	}
+
+	/**
+	 * The indexes of the given table by name, with their columns and uniqueness.
+	 */
+	private static Map<String, Object> indexes(DBTable table) {
+		Map<String, Object> result = new HashMap<>();
+		for (DBIndex index : table.getIndices()) {
+			result.put(index.getName(), List.of(index.isUnique(),
+				index.getColumns().stream().map(DBColumn::getDBName).collect(Collectors.toList())));
+		}
+		return result;
+	}
+
 	private void planTables() throws SQLException {
 		for (MetaObject type : _adoptedTypes.getMetaObjects()) {
 			MOClass adopted = AlignTableLayoutProcessor.tableType(type);
@@ -644,7 +681,8 @@ class ColumnAdaptionPlan {
 					attribute.getDbMapping()[0], null);
 			}
 			planMoves(change, added);
-			if (!change._columns.isEmpty() || !change.movedAttributes().isEmpty()) {
+			change._changesIndexes = !indexes(tableDefinition(stored)).equals(indexes(tableDefinition(adopted)));
+			if (!change._columns.isEmpty() || !change.movedAttributes().isEmpty() || change._changesIndexes) {
 				_changes.add(change);
 			}
 		}
@@ -655,7 +693,6 @@ class ColumnAdaptionPlan {
 	 */
 	private void planReference(TableChange change, MOClass stored, DBTable existing, MOAttribute oldAttribute,
 			MOReference reference) throws SQLException {
-		change._changesReferences = true;
 		if (oldAttribute != null && !(oldAttribute instanceof MOReference)) {
 			_problems.add("The column '" + reference.getName() + "' of the table '" + change._type.getName()
 				+ "' stores a property, but the model requires a reference." + MIGRATION_REQUIRED);
@@ -944,6 +981,7 @@ class ColumnAdaptionPlan {
 	void apply() throws SQLException {
 		Set<String> retyped = new LinkedHashSet<>();
 		for (TableChange change : _changes) {
+			dropIndexes(change);
 			applyColumns(change, retyped);
 			if (_log.hasErrors()) {
 				return;
@@ -956,6 +994,7 @@ class ColumnAdaptionPlan {
 					throw new SQLException("Cannot move the values of the table '" + change.dbName() + "'.", ex);
 				}
 			}
+			createIndexes(change);
 		}
 		_references.move();
 		MigrationUtil.analyzeTables(_log, _connection, retyped);
@@ -966,6 +1005,41 @@ class ColumnAdaptionPlan {
 			_log.info("Stored the schema with the columns derived from the model.");
 		}
 		logLargerColumns();
+	}
+
+	/**
+	 * Drops the indexes that the adapted table does not have, or has with other columns.
+	 */
+	private void dropIndexes(TableChange change) throws SQLException {
+		if (change._changesIndexes) {
+			DBSchemaUtils.alignIndexes(_log, _connection, storedDefinition(change), remainingDefinition(change));
+		}
+	}
+
+	/**
+	 * Creates the indexes that the stored table does not have.
+	 */
+	private void createIndexes(TableChange change) throws SQLException {
+		if (change._changesIndexes) {
+			DBSchemaUtils.alignIndexes(_log, _connection, remainingDefinition(change),
+				tableDefinition(change._type));
+		}
+	}
+
+	private DBTable storedDefinition(TableChange change) {
+		return tableDefinition(tableType(_storedTypes, change._type.getName()));
+	}
+
+	/**
+	 * The stored table without the indexes that change.
+	 */
+	private DBTable remainingDefinition(TableChange change) {
+		DBTable result = storedDefinition(change);
+		Map<String, Object> stored = indexes(result);
+		Map<String, Object> adapted = indexes(tableDefinition(change._type));
+		result.getIndices()
+			.removeIf(index -> !stored.get(index.getName()).equals(adapted.get(index.getName())));
+		return result;
 	}
 
 	private void applyColumns(TableChange change, Set<String> retyped) throws SQLException {
@@ -1003,10 +1077,6 @@ class ColumnAdaptionPlan {
 				and(isNull(column(typeColumn)), ReferenceAdaption.hasValue(column(assignment.idColumn().getDBName()))),
 				List.of(typeColumn), List.of(literalString(assignment.targetTable()))))
 					.toSql(_connection.getSQLDialect()).executeUpdate(_connection);
-		}
-		if (change._changesReferences) {
-			DBSchemaUtils.alignIndexes(_log, _connection,
-				tableDefinition(tableType(_storedTypes, change._type.getName())), tableDefinition(change._type));
 		}
 		_log.info("Adapted " + change._columns.size() + " columns of the table '" + table + "' ("
 			+ (System.nanoTime() - start) / 1000000 + " ms).");

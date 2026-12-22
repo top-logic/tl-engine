@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.StringReader;
-import java.io.UnsupportedEncodingException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -21,12 +20,11 @@ import java.sql.Types;
 import java.text.FieldPosition;
 import java.text.Format;
 import java.text.ParsePosition;
-import java.util.zip.CRC32;
+import java.util.OptionalLong;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -63,6 +61,9 @@ public abstract class OracleHelper extends DBHelper {
 	 *      boolean)
 	 */
 	private static final int ORA_COLUMN_NOT_EMPTY = -1439;
+
+	/** Maximum number of bytes in a text column. */
+	private static final int MAX_COLUMN_BYTES = 4000;
 
 	/**
 	 * Oracle error code (as PL/SQL <code>SQLCODE</code>) of "ORA-01451: column to be modified to
@@ -474,6 +475,31 @@ public abstract class OracleHelper extends DBHelper {
 		return 30;
 	}
 
+	/**
+	 * @implNote About 75% of the block size, see "Logical Database Limits" of the <i>Oracle Database
+	 *           Reference</i>. For the default block size of 8 KB, the error <code>ORA-01450</code>
+	 *           reports this limit.
+	 */
+	@Override
+	protected long defaultMaxIndexSize() {
+		return 6398;
+	}
+
+	/**
+	 * @implNote The number of bytes in a text column is limited independently of its number of
+	 *           characters.
+	 */
+	@Override
+	public OptionalLong getIndexSize(DBType dbType, long size, int precision, boolean binary) {
+		OptionalLong result = super.getIndexSize(dbType, size, precision, binary);
+		return result.isEmpty() ? result : OptionalLong.of(Math.min(result.getAsLong(), MAX_COLUMN_BYTES));
+	}
+
+	@Override
+	protected int getBytesPerCharacter(boolean binary) {
+		return 4;
+	}
+
 	@Override
 	public void onDelete(Appendable buffer, DBConstraintType onDelete) throws IOException {
 		if (onDelete == DBConstraintType.RESTRICT) {
@@ -490,16 +516,10 @@ public abstract class OracleHelper extends DBHelper {
 
 	@Override
 	public String qualifiedName(String tableName, String partName) {
-		String qName = super.qualifiedName(tableName, partName);
+		String qName = tableName + '_' + partName;
 		if (qName.length() > 16) {
 			// Quirks to make index names short.
-			CRC32 crc32 = new CRC32();
-			try {
-				crc32.update(qName.getBytes("UTF-8"));
-			} catch (UnsupportedEncodingException e) {
-				throw new UnreachableAssertion(e);
-			}
-			return partName.substring(0, Math.min(partName.length(), 7)) + '_' + Long.toHexString(crc32.getValue());
+			return partName.substring(0, Math.min(partName.length(), 7)) + '_' + checksum(qName);
 		}
 
 		return qName;

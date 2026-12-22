@@ -312,6 +312,9 @@ public class PostgreSQLHelper extends DBHelper {
 	/** Name of the case-insensitive (nondeterministic ICU) collation created by this dialect. */
 	public static final String CI_COLLATION = "tl_ci";
 
+	/** Number of bytes reserved for the header and the alignment of an index entry. */
+	private static final int INDEX_OVERHEAD = 24;
+
 	private void appendCollationDefinition(Appendable result, boolean binary) throws IOException {
 		if (binary) {
 			result.append(" COLLATE \"C\"");
@@ -360,6 +363,34 @@ public class PostgreSQLHelper extends DBHelper {
 	public String fnStringLength(String expr) {
 		return "(CHAR_LENGTH(" + expr + ") + CHAR_LENGTH(REGEXP_REPLACE((" + expr
 			+ ") COLLATE \"C\", '[^\\U00010000-\\U0010FFFF]', '', 'g')))";
+	}
+
+	/**
+	 * @implNote The server truncates longer names without an error, see <code>NAMEDATALEN</code> in
+	 *           "Lexical Structure" of the <i>PostgreSQL</i> documentation.
+	 */
+	@Override
+	public int getMaxNameLength() {
+		return 63;
+	}
+
+	/**
+	 * @implNote An entry of a <code>btree</code> index is limited to a third of a page, which are 2704
+	 *           bytes for the default page size of 8 KB. This includes the header of the entry and the
+	 *           alignment of its columns. The server compresses long values before it checks the limit,
+	 *           which is not reliable for the longest value of a column.
+	 */
+	@Override
+	protected long defaultMaxIndexSize() {
+		return 2704 - INDEX_OVERHEAD;
+	}
+
+	/**
+	 * @implNote Binary columns differ only in their collation.
+	 */
+	@Override
+	protected int getBytesPerCharacter(boolean binary) {
+		return 4;
 	}
 
 	@Override

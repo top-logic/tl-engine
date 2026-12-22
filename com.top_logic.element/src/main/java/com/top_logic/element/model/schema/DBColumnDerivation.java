@@ -40,6 +40,7 @@ import com.top_logic.dob.meta.MOReference.HistoryType;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.schema.config.AttributeConfig;
+import com.top_logic.dob.schema.config.IndexConfig;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.dob.schema.config.MetaObjectName;
 import com.top_logic.dob.schema.config.PrimitiveAttributeConfig;
@@ -75,10 +76,12 @@ import com.top_logic.model.annotate.util.DBColumnRequests;
 import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.config.annotation.TableName;
 import com.top_logic.model.config.annotation.WithDBColumns;
+import com.top_logic.model.config.annotation.WithDBIndex;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
- * Derivation of table columns from the {@link WithDBColumns} annotations of a model.
+ * Derivation of table columns from the {@link WithDBColumns} annotations of a model, and of indexes
+ * from its {@link WithDBIndex} annotations.
  *
  * <p>
  * Each table with objects of concrete types gets a nullable column for each property that requests
@@ -96,7 +99,8 @@ import com.top_logic.model.util.TLModelUtil;
  * </p>
  *
  * <p>
- * The columns of references are described at {@link InlineReferenceDerivation}.
+ * The columns of references are described at {@link InlineReferenceDerivation}, the indexes for the
+ * columns at {@link DBIndexDerivation}.
  * </p>
  */
 public class DBColumnDerivation {
@@ -228,6 +232,8 @@ public class DBColumnDerivation {
 
 	private final TLModel _model;
 
+	private final SchemaConfiguration _schema;
+
 	private final MORepository _repository;
 
 	private final DBHelper _dialect;
@@ -238,17 +244,19 @@ public class DBColumnDerivation {
 
 	private final InlineReferenceDerivation _references;
 
-	private DBColumnDerivation(Log log, TLModel model, MORepository repository, DBHelper dialect,
+	private DBColumnDerivation(Log log, TLModel model, SchemaConfiguration schema, DBHelper dialect,
 			Map<String, Retained> retained) {
 		_log = log;
 		_model = model;
-		_repository = repository;
+		_schema = schema;
+		_repository = resolve(schema);
 		_dialect = dialect;
-		_references = new InlineReferenceDerivation(this, repository, retained);
+		_references = new InlineReferenceDerivation(this, _repository, retained);
 	}
 
 	/**
-	 * Computes the columns requested by the given model that the given schema does not declare.
+	 * Computes the columns and indexes requested by the given model that the given schema does not
+	 * declare.
 	 *
 	 * @param log
 	 *        The {@link Log} to report errors and annotations without effect to.
@@ -258,7 +266,7 @@ public class DBColumnDerivation {
 	 *        The declared tables. The schema is not modified.
 	 * @param dialect
 	 *        The database to check the length of names for, <code>null</code> to skip the check.
-	 * @return For each table with derived columns, a definition with these columns only. The
+	 * @return For each table with derived columns or indexes, a definition with these parts only. The
 	 *         definition of a table that is not declared is complete.
 	 *
 	 * @see #addTo(SchemaConfiguration, Collection)
@@ -278,7 +286,7 @@ public class DBColumnDerivation {
 	 */
 	static List<MetaObjectConfig> derive(Log log, TLModel model, SchemaConfiguration schema, DBHelper dialect,
 			Map<String, Retained> retained) {
-		return new DBColumnDerivation(log, model, declaredTypes(schema), dialect, retained).derive();
+		return new DBColumnDerivation(log, model, schema, dialect, retained).derive();
 	}
 
 	/**
@@ -298,6 +306,9 @@ public class DBColumnDerivation {
 				List<AttributeConfig> columns = new ArrayList<>(copy.getAttributes());
 				copy.getAttributes().clear();
 				declared.getAttributes().addAll(columns);
+				List<IndexConfig> indexes = new ArrayList<>(copy.getIndex());
+				copy.getIndex().clear();
+				declared.getIndex().addAll(indexes);
 				List<InlineReference> references = new ArrayList<>(ContributedAttributes.references(copy));
 				for (InlineReference reference : references) {
 					if (ContributedAttributes.reference(declared, reference.getName()) == null) {
@@ -311,7 +322,10 @@ public class DBColumnDerivation {
 		ContributedAttributes.completeKeyAttributes(schema);
 	}
 
-	private static MORepository declaredTypes(SchemaConfiguration schema) {
+	/**
+	 * The tables of the given schema.
+	 */
+	static MORepository resolve(SchemaConfiguration schema) {
 		SchemaConfiguration copy = TypedConfiguration.copy(schema);
 		if (copy.getBranchLast() == null) {
 			// The order of the columns in the indexes is not relevant here.
@@ -366,11 +380,45 @@ public class DBColumnDerivation {
 		if (_log.hasErrors()) {
 			return Collections.emptyList();
 		}
-		return tables.stream().filter(this::isContributed).map(this::createDefinition)
-			.collect(Collectors.toList());
+		List<MetaObjectConfig> result = tables.stream().filter(this::isContributed).map(this::createDefinition)
+			.collect(Collectors.toCollection(ArrayList::new));
+		deriveIndexes(result, types);
+		return _log.hasErrors() ? Collections.emptyList() : result;
 	}
 
-	private static int depth(MOClass table) {
+	/**
+	 * Adds the indexes to the given definitions, and definitions for tables that only get an index.
+	 */
+	private void deriveIndexes(List<MetaObjectConfig> definitions, List<TLStructuredType> types) {
+		List<TLClass> concreteTypes = new ArrayList<>();
+		boolean requested = false;
+		for (TLStructuredType type : types) {
+			if (type instanceof TLClass classType && !classType.isAbstract()) {
+				concreteTypes.add(classType);
+				requested = requested || type.getAllParts().stream().anyMatch(DBColumnRequests::requestsIndex);
+			}
+		}
+		if (!requested) {
+			return;
+		}
+		SchemaConfiguration schema = TypedConfiguration.copy(_schema);
+		addTo(schema, definitions);
+		new DBIndexDerivation(this, schema, _dialect).derive(concreteTypes).forEach((table, indexes) -> {
+			MetaObjectConfig definition = definitions.stream()
+				.filter(candidate -> table.equals(candidate.getObjectName())).findFirst().orElse(null);
+			if (definition == null) {
+				definition = TypedConfiguration.newConfigItem(MetaObjectConfig.class);
+				set(definition, MetaObjectName.OBJECT_NAME_ATTRIBUTE, table);
+				definitions.add(definition);
+			}
+			definition.getIndex().addAll(indexes);
+		});
+	}
+
+	/**
+	 * The number of super tables of the given table.
+	 */
+	static int depth(MOClass table) {
 		int result = 0;
 		for (MOClass ancestor = table.getSuperclass(); ancestor != null; ancestor = ancestor.getSuperclass()) {
 			result++;
@@ -403,6 +451,10 @@ public class DBColumnDerivation {
 	private void checkPartAnnotation(TLStructuredTypePart part) {
 		if (part instanceof TLReference reference && part.getOwner() instanceof TLClass) {
 			_references.check(reference);
+		}
+		if (!(part.getOwner() instanceof TLClass) && DBColumnRequests.requestsIndex(part)) {
+			warn("The annotation " + DBIndexDerivation.ANNOTATION + " of " + quoted(part)
+				+ " has no effect: only the properties and references of a class can have a column.");
 		}
 		WithDBColumns annotation = part.getAnnotationLocal(WithDBColumns.class);
 		if (annotation == null) {

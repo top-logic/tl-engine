@@ -341,6 +341,7 @@ public abstract class AbstractColumnAdaptionTest extends BasicTestCase {
 					scripts(processors)).start();
 			} catch (Exception ex) {
 				problem[0] = ex;
+				_failedMigration = processors == null ? null : lastMigration();
 				_files.put(MODEL_FILE, oldModel);
 				resetContributors();
 			} finally {
@@ -370,6 +371,17 @@ public abstract class AbstractColumnAdaptionTest extends BasicTestCase {
 
 	/** All migrations of the test class, since the stored version must be known. */
 	private static Map<Version, MigrationConfig> _migrations;
+
+	/** The migration of the last start, if this start failed. */
+	private static Version _failedMigration;
+
+	private static Version lastMigration() {
+		Version result = null;
+		for (Version version : _migrations.keySet()) {
+			result = version;
+		}
+		return result;
+	}
 
 	protected static final String MIGRATION_MODULE = "tl-element";
 
@@ -654,8 +666,12 @@ public abstract class AbstractColumnAdaptionTest extends BasicTestCase {
 		return ((MOClass) kb().getMORepository().getTypeOrNull(table)).getDBMapping().getDBName();
 	}
 
-	/** The progress of a failed migration must not influence the next start. */
+	/** Neither a failed migration nor its progress must influence the next start. */
 	protected void resetMigration() throws SQLException {
+		if (_failedMigration != null) {
+			_migrations.remove(_failedMigration);
+			_failedMigration = null;
+		}
 		sql("DELETE FROM TL_PROPERTIES WHERE \"propKey\" LIKE 'migration%'");
 	}
 

@@ -1,5 +1,5 @@
 ---
-description: Read before declaring database tables for an application or changing them on an existing database - the type system (ApplicationTypes, <type-system name="Default">, <declaration resource="webinf://kbase/...Meta.xml">), table declarations (<metaobject>, <mo_attribute>, <reference>), the <table> annotation and column versus FLEX_DATA storage, the annotation <with-db-columns> that derives the database columns of properties from the model (default of a type, column name, size) and stores single references and compositions in columns instead of a link table, where binary attributes (tl.core:Binary) are stored and why a Blob column in an object table suits small values only, the schema stored in TL_PROPERTIES, what happens on an existing database when <with-db-columns>, its name, a size constraint or the name of a property or reference changes, and which schema changes are automatic and which need a *.migration.xml, and the startup log entries about properties without a column and about tables that differ from their definition.
+description: Read before declaring database tables for an application or changing them on an existing database - the type system (ApplicationTypes, <type-system name="Default">, <declaration resource="webinf://kbase/...Meta.xml">), table declarations (<metaobject>, <mo_attribute>, <reference>), the <table> annotation and column versus FLEX_DATA storage, the annotation <with-db-columns> that derives the database columns of properties from the model (default of a type, column name, size) and stores single references and compositions in columns instead of a link table, the annotation <with-db-index> that requests a database index for the column of an attribute to speed up the search for objects by its value (index size limits per database, <size-constraint>, max-index-size), where binary attributes (tl.core:Binary) are stored and why a Blob column in an object table suits small values only, the schema stored in TL_PROPERTIES, what happens on an existing database when <with-db-columns>, its name, <with-db-index>, a size constraint or the name of a property or reference changes, and which schema changes are automatic and which need a *.migration.xml, and the startup log entries about properties without a column and about tables that differ from their definition.
 order: 10
 ---
 
@@ -297,6 +297,41 @@ The annotation `<with-db-columns/>` at a reference stores it in columns instead 
 
 The schema records the references of a table in the annotation `<inline-references>`. It decides about the storage, not the annotation in the model: that is why a reference keeps its columns when `<with-db-columns/>` is removed.
 
+### Indexes for columns
+
+The search for the objects with a certain value reads the whole table, unless the column has an index. The annotation `<with-db-index/>` at an attribute requests one:
+
+```xml
+<property name="number" type="tl.core:String">
+	<annotations>
+		<with-db-columns/>
+		<with-db-index/>
+		<size-constraint upper-bound="100"/>
+	</annotations>
+</property>
+```
+
+- The index is **not unique**. A unique index is declared in the `*Meta.xml` file.
+- The attribute needs a column, either derived with `<with-db-columns/>` or declared in a `*Meta.xml` file. Without a column (stored in `FLEX_DATA`, in a link table, in the table `GenericObject`, or a computed value), the annotation has no effect, and the log contains a warning with the name of the attribute.
+- No index is added, if the table has an index or primary key that starts with this column already (after `BRANCH`). The columns of a [reference](#references-in-columns) always have an index, therefore the annotation is not necessary there. It only matters for a declared reference with `use-default-index="false"`.
+- Attributes that share a column share the index, one annotation is enough.
+- An overriding attribute inherits the annotation, `value="false"` switches it off for the objects of its type. The annotation is not allowed on a type.
+
+The index contains the column together with `BRANCH` and `REV_MAX`, in the [order of the table layout](doc:persistency/table-layout). This fits the search over the current objects: they are the rows with the largest `REV_MAX`. The index has the name `<table>_<column>`; a checksum replaces the end of a name that is too long, and is appended to a name that is already in use.
+
+**Size of the values.** A column without limited size (multiple values, `tl.core:Text`) cannot be indexed. Most databases also limit the size of an index entry, and the longest possible value counts:
+
+| Database | Bytes per index entry | Longest indexed text |
+|---|---|---|
+| H2 | no limit | no limit |
+| Oracle | 6398 (block size 8 KB) | each `VARCHAR` column |
+| MySQL | 3072 (page size 16 KB) | 764 characters |
+| PostgreSQL | 2704 (page size 8 KB) | 666 characters |
+| SQL Server | 1700 | 842 characters |
+| Db2 | 1024 (page size 4 KB) | 248 characters |
+
+A `tl.core:String` has 1333 characters without `<size-constraint>`. If a value may exceed the limit, the start fails before anything is changed. The error names the attribute and the largest possible upper bound. If a database uses another page size, the option `max-index-size` of the `sql-dialect` of the connection pool sets its limit.
+
 ### Derived columns in an existing database
 
 Before the knowledge base starts, the `MigrationService` adapts the tables to the columns that the model requests (`ModelColumnAdaption`, registered in its `schema-adaptions`). This needs no migration, and also happens after the processors of a pending migration:
@@ -310,15 +345,18 @@ Before the knowledge base starts, the `MigrationService` adapts the tables to th
 | `name` added, changed or removed | The column is renamed. If the target column exists already and the values are in `FLEX_DATA`, they move to it. |
 | Data type changed so that the column needs another type | The start fails, a migration is required. |
 | Property renamed | The upgrade of the model cannot detect this, see [renaming a property](doc:persistency/migrations#renaming-a-property). |
+| `<with-db-index/>` added | The index is created. |
+| `<with-db-index/>` removed, or `value="false"` | The index is dropped, since it contains no data of its own. An index [declared in a `*Meta.xml` file](#table-declarations-metaxml) is never dropped. |
 
 The start fails with an error that names the properties, before anything is changed, if
 
 - an existing value, also one of a former revision, is longer than the new column or has another type than the column (raise the size, or keep the property in `FLEX_DATA` with `<with-db-columns value="false"/>`),
+- a column with `<with-db-index/>` is too large for an index, also because an existing column keeps its larger size (a migration with `<alter-column>` makes it smaller),
 - a column to rename is also used by a property that keeps the name, has values of objects of other types, or if the table already has a column with the new name.
 
 The type of the object decides about the column of a value: properties of the same name in different types of a table may have columns with different names.
 
-The stored schema marks a derived column with `contributed="true"`. Only such columns are adapted automatically; a column [declared in a `*Meta.xml` file](#table-declarations-metaxml) is part of the application and still needs a migration.
+The stored schema marks a derived column or index with `contributed="true"`. Only these are adapted automatically; a column [declared in a `*Meta.xml` file](#table-declarations-metaxml) is part of the application and still needs a migration.
 
 The columns of a [reference](#references-in-columns) are adapted in the same way:
 
@@ -452,6 +490,7 @@ Processors are written with their tag name, or as `<processor class="…"/>` for
 | New table in a `*Meta.xml` | Automatic. |
 | New low-level table in `schemas` | Migration: `create-tables` with the `<schema>` entries. |
 | Table removed from the declarations | Kept automatically and recovered into `WEB-INF/autoconf`. To drop it: migration with `<processor class="com.top_logic.knowledge.service.migration.processors.RemoveApplicationTypesProcessor">` listing it in `application-tables`, or `<delete-table>`; for the tables of a module removed from the application see [removing a module with persistent types](doc:persistency/migrations#removing-a-module-with-persistent-types). |
+| Index requested by `<with-db-index/>`: annotation added or removed | Automatic, see [derived columns in an existing database](#derived-columns-in-an-existing-database). |
 | Column requested by `<with-db-columns/>`: annotation added or removed, `name` or size constraint changed | Automatic, see [derived columns in an existing database](#derived-columns-in-an-existing-database). |
 | Changed data type of a property with a derived column | Migration: `alter-column`, if the database can convert the values. |
 | Renamed property | Migration: `update-property`, see [renaming a property](doc:persistency/migrations#renaming-a-property). |

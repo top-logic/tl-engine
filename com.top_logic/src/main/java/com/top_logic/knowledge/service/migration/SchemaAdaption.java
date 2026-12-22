@@ -16,8 +16,8 @@ import com.top_logic.basic.sql.PooledConnection;
  *
  * <p>
  * A {@link SchemaContributor} that adds {@link com.top_logic.dob.schema.config.AttributeConfig#isContributed()
- * contributed} attributes to the schema is accompanied by an adaption that creates their columns and
- * moves the existing values.
+ * contributed} attributes or indexes to the schema is accompanied by an adaption that creates the
+ * columns and indexes and moves the existing values.
  * </p>
  *
  * <p>

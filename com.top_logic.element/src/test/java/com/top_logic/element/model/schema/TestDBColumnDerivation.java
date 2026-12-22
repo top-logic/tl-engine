@@ -29,6 +29,17 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.db.schema.setup.config.KeyAttributes;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.db.model.DBColumn;
+import com.top_logic.basic.db.model.DBIndex;
+import com.top_logic.basic.db.schema.setup.SchemaSetup;
+import com.top_logic.basic.sql.DB2Helper;
+import com.top_logic.basic.sql.MSSQLHelper;
+import com.top_logic.basic.sql.MySQLHelper;
+import com.top_logic.basic.sql.Oracle12Helper;
+import com.top_logic.basic.sql.PostgreSQLHelper;
+import com.top_logic.dob.schema.config.IndexConfig;
+import com.top_logic.dob.schema.config.IndexPartConfig;
+import com.top_logic.dob.xml.DOXMLConstants;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.H2Helper;
@@ -64,6 +75,8 @@ public class TestDBColumnDerivation extends TestCase {
 		{ "/WEB-INF/model/tl.core.model.xml", "/WEB-INF/model/tl.model.model.xml" };
 
 	private static final String ON = "<annotations><with-db-columns/></annotations>";
+
+	private static final String ON_INDEX = "<with-db-columns/><with-db-index/>";
 
 	private static final String TABLE = "TestTable";
 
@@ -673,6 +686,283 @@ public class TestDBColumnDerivation extends TestCase {
 		assertNoProblems();
 		derive(type("A", TABLE, "", property("text", "String", "<with-db-columns name='X2345678901'/>")));
 		assertError("X2345678901", "m:A#text", "name=");
+	}
+
+	/** The index is part of the definition that contains the column. */
+	public void testIndex() throws Exception {
+		derive(type("A", TABLE, "", property("text", "String", ON_INDEX)
+			+ property("named", "Integer", "<with-db-columns name='NAMED_COL'/><with-db-index/>")
+			+ property("plain", "String", "<with-db-columns/>")
+			+ property("off", "String", "<with-db-columns/><with-db-index value='false'/>")));
+
+		assertNoProblems();
+		assertIndexes(TABLE, "NAMED_COL(NAMED_COL)", "text(text)");
+		assertEquals(Map.of("NAMED_COL", "BRANCH NAMED_COL REV_MAX", "TEXT", "BRANCH TEXT REV_MAX"),
+			dbIndexes(TABLE, false));
+		assertEquals(Map.of("NAMED_COL", "NAMED_COL BRANCH REV_MAX", "TEXT", "TEXT BRANCH REV_MAX"),
+			dbIndexes(TABLE, true));
+		assertEquals(dbIndexes(TABLE, true), dbIndexes(SUB_TABLE, true));
+	}
+
+	/** An overriding property inherits the annotation. */
+	public void testIndexOfOverride() throws Exception {
+		declareTable("Other", "TLObject");
+		declareTable("Third", "TLObject");
+		derive(type("A", TABLE, "", property("x", "String", ON_INDEX))
+			+ subtype("B", "A", "Other", "", override("x", ""))
+			+ subtype("C", "A", "Third", "", override("x", "<with-db-index value='false'/>")));
+
+		assertNoProblems();
+		assertIndexes(TABLE, "x(x)");
+		assertIndexes("Other", "x(x)");
+		assertIndexes("Third");
+		assertColumns("Third", "x");
+	}
+
+	/** One request is enough for a shared column, the index is not repeated in a sub table. */
+	public void testIndexOfSharedColumn() throws Exception {
+		derive(type("A", TABLE, "", property("x", "String", "<with-db-columns/>"))
+			+ type("B", TABLE, "", property("x", "String", ON_INDEX))
+			+ type("C", TABLE, "", property("x", "String", ON_INDEX))
+			+ subtype("D", "C", SUB_TABLE, "", ""));
+		assertNoProblems();
+		assertIndexes(TABLE, "x(x)");
+		assertNull(_result.get(SUB_TABLE));
+
+		// Only the sub table needs the index.
+		derive(type("A", TABLE, "", property("x", "String", "<with-db-columns/>"))
+			+ subtype("D", "A", SUB_TABLE, "", override("x", "<with-db-index/>")));
+		assertNoProblems();
+		assertIndexes(TABLE);
+		assertIndexes(SUB_TABLE, "x(x)");
+		assertColumns(SUB_TABLE);
+	}
+
+	/** The column is declared in the definition of the table. */
+	public void testIndexOfDeclaredColumn() throws Exception {
+		declareColumn(TABLE, "text", MOPrimitive.STRING);
+		declareColumn(TABLE, "other", MOPrimitive.STRING);
+		declareColumn(TABLE, "last", MOPrimitive.STRING);
+		String types = type("A", TABLE, "", property("text", "String", "<with-db-index/>"));
+		derive(types);
+		assertNoProblems();
+		assertColumns(TABLE);
+		assertIndexes(TABLE, "text(text)");
+
+		// The declared index starts with another column.
+		declareIndex(TABLE, "idx", false, "other", "text");
+		derive(types);
+		assertNoProblems();
+		assertIndexes(TABLE, "text(text)");
+
+		// An equal index, also if it has more columns.
+		declareIndex(TABLE, "idx2", false, "text", "other");
+		derive(types);
+		assertNoProblems();
+		assertTrue(_result.isEmpty());
+		derive(type("A", SUB_TABLE, "", property("text", "String", "<with-db-index/>")));
+		assertNoProblems();
+		assertTrue(_result.isEmpty());
+	}
+
+	/** The columns of a reference have an index already. */
+	public void testIndexOfReference() throws Exception {
+		derive(type("P", SUB_TABLE, "", "") + type("A", TABLE, "", reference("ref", "A", "", ON_INDEX)
+			+ reference("historic", "A", "history-type='mixed'", ON_INDEX)
+			+ reference("parts", "P", "composite='true' multiple='true'", ON_INDEX)));
+
+		assertNoProblems();
+		assertIndexes(TABLE);
+		assertIndexes(SUB_TABLE);
+		assertEquals("BRANCH REF_ID REV_MAX", dbIndexes(TABLE, false).get("REF"));
+		assertEquals("BRANCH CONTAINER_ID REV_MAX", dbIndexes(SUB_TABLE, false).get("CONTAINER"));
+	}
+
+	/** A declared reference that switches off its index. */
+	public void testIndexOfDeclaredReference() throws Exception {
+		KIReferenceConfig declared = TypedConfiguration.newConfigItem(KIReferenceConfig.class);
+		declared.setAttributeName("ref");
+		declared.setValueType(TABLE);
+		declared.setMonomorphic(true);
+		DBColumnDerivation.set(declared, DOXMLConstants.USE_DEFAULT_INDEX_ATTRIBUTE, Boolean.FALSE);
+		((MetaObjectConfig) _schema.getMetaObjects().getTypes().get(TABLE)).getAttributes().add(declared);
+
+		derive(type("A", TABLE, "", reference("ref", "A", "", ON_INDEX)));
+		assertNoProblems();
+		assertIndexes(TABLE, "ref(ref)");
+		assertEquals(Map.of("REF_ID", "BRANCH REF_ID REV_MAX"), dbIndexes(TABLE, false));
+
+		derive(type("A", TABLE, "", reference("ref", "A", "", "<with-db-index/><storage-algorithm>"
+			+ "<foreign-key-storage storage-attribute='ref'/></storage-algorithm>")));
+		assertNoProblems();
+		assertIndexes(TABLE, "ref(ref)");
+	}
+
+	/** At an attribute without column, the annotation has no effect. */
+	public void testIndexWithoutColumn() throws Exception {
+		derive(type("A", TABLE, "", property("text", "String", "<with-db-index/>")));
+		assertWarning("m:A#text", "<with-db-index>", "<with-db-columns>");
+		assertTrue(_result.isEmpty());
+
+		derive(type("A", null, "", property("text", "String", ON_INDEX)));
+		assertWarning("m:A#text", "<with-db-index>", "GenericObject", "<table>");
+
+		derive(type("A", TABLE, "", property("content", "Binary", "<with-db-index/>")));
+		assertWarning("m:A#content", "binary");
+
+		derive(type("A", TABLE, "", property("computed", "String",
+			"<with-db-index/><storage-algorithm><derived-storage><expression-evaluation>"
+				+ "<method-call method='com.top_logic.knowledge.service.Revision#getLog()'/>"
+				+ "</expression-evaluation></derived-storage></storage-algorithm>")));
+		assertWarning("m:A#computed", "not stored");
+
+		derive(type("A", TABLE, "", reference("ref", "A", "", "<with-db-index/>")));
+		assertWarning("m:A#ref", "link table", "<with-db-columns>");
+		derive(type("A", TABLE, "", reference("refs", "A", "multiple='true'", "<with-db-index/>")));
+		assertWarning("m:A#refs", "link table");
+		assertFalse(_log.getInfos().toString().contains("<with-db-columns>"));
+
+		// Only a part of the objects has no column.
+		declareTable("Other", "TLObject");
+		derive(type("A", TABLE, "", property("x", "String", ON_INDEX))
+			+ subtype("B", "A", "Other", "", override("x", "<with-db-columns value='false'/>")));
+		assertWarning("m:A#x", "some objects", "'Other'");
+		assertIndexes(TABLE, "x(x)");
+
+		// The objects of a type without own table have no effect on the others.
+		derive(type("A", null, "", property("x", "String", ON_INDEX)) + subtype("B", "A", TABLE, "", ""));
+		assertNoProblems();
+		assertIndexes(TABLE, "x(x)");
+	}
+
+	/** The annotation is not allowed at a type. */
+	public void testIndexOfType() throws Exception {
+		try {
+			derive(type("A", TABLE, "<with-db-index/>", property("text", "String", "")));
+		} catch (Throwable ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("with-db-index"));
+			return;
+		}
+		fail("The type must not have the annotation.");
+	}
+
+	/** A column without limited size cannot be indexed. */
+	public void testIndexOfUnlimitedColumn() throws Exception {
+		derive(type("A", TABLE, "", property("numbers", "Long", ON_INDEX).replace("<property", "<property multiple='true'")));
+		assertError("m:A#numbers", "<with-db-index>", "NUMBERS", "no limited size");
+		derive(type("A", TABLE, "", property("text", "Text", ON_INDEX)));
+		assertError("m:A#text", "no limited size");
+
+		// The database stores such a text as CLOB.
+		H2Helper.Config config = TypedConfiguration.newConfigItem(H2Helper.Config.class);
+		config.setNVarcharLimit(1000);
+		_dialect = new H2Helper(new DefaultInstantiationContext(new AssertProtocol()), config);
+		derive(type("A", TABLE, "", property("text", "String", ON_INDEX + size(1000))));
+		assertNoProblems();
+		derive(type("A", TABLE, "", property("text", "String", ON_INDEX)));
+		assertError("m:A#text", "no limited size", "<size-constraint>");
+	}
+
+	/** The size of the values in an index is limited. */
+	public void testIndexSize() throws Exception {
+		String unlimited = type("A", TABLE, "", property("text", "String", ON_INDEX));
+		Map<Class<? extends DBHelper>, Integer> limits = Map.of(MSSQLHelper.class, 842, MySQLHelper.class, 764,
+			PostgreSQLHelper.class, 666, DB2Helper.class, 248);
+		for (var limit : limits.entrySet()) {
+			_dialect = DBHelper.createDefaultInstance(limit.getKey());
+			int size = limit.getValue();
+			derive(unlimited);
+			assertError("m:A#text", "TEXT", "1333", "at most " + size + " characters", "<size-constraint>");
+			derive(type("A", TABLE, "", property("text", "String", ON_INDEX + size(size + 1))));
+			assertError("m:A#text", "at most " + size + " characters");
+			derive(type("A", TABLE, "", property("text", "String", ON_INDEX + size(size))));
+			assertNoProblems();
+			// The largest size counts.
+			derive(type("A", TABLE, "", property("text", "String", ON_INDEX + size(size)))
+				+ type("B", TABLE, "", property("text", "String", "<with-db-columns/>")));
+			assertError("m:A#text", "at most " + size + " characters", "all properties");
+		}
+		for (Class<? extends DBHelper> dialect : List.of(H2Helper.class, Oracle12Helper.class)) {
+			_dialect = DBHelper.createDefaultInstance(dialect);
+			derive(unlimited);
+			assertNoProblems();
+		}
+
+		_dialect = DBHelper.createDefaultInstance(MySQLHelper.class);
+		declareColumn(TABLE, "text", MOPrimitive.STRING);
+		derive(unlimited);
+		assertNoProblems();
+		((PrimitiveAttributeConfig) ((MetaObjectConfig) _schema.getMetaObjects().getTypes().get(TABLE))
+			.getAttributes().get(0)).setDBSize(1000);
+		derive(unlimited);
+		assertError("m:A#text", "definition of the table");
+	}
+
+	/** The name of an index is unique in the database. */
+	public void testIndexNames() throws Exception {
+		// The name of another index of the table.
+		declareColumn(TABLE, "a", MOPrimitive.STRING);
+		declareColumn(TABLE, "b", MOPrimitive.STRING);
+		declareIndex(TABLE, "a", false, "b");
+		// In the name space of the database: TEST_TABLE_X.
+		declareTable("TestTableX", "TLObject");
+		String types = type("A", TABLE, "", property("a", "String", "<with-db-index/>")
+			+ property("x", "String", ON_INDEX));
+		derive(types);
+		assertNoProblems();
+		List<String> names = indexNames(TABLE);
+		assertEquals(names.toString(), 2, names.size());
+		assertTrue(names.get(0), names.get(0).startsWith("a_"));
+		assertTrue(names.get(1), names.get(1).startsWith("x_"));
+		derive(types);
+		assertEquals(names, indexNames(TABLE));
+	}
+
+	private List<String> indexNames(String table) {
+		return _result.get(table).getIndex().stream().map(IndexConfig::getName).sorted().toList();
+	}
+
+	/** Checks the contributed indexes with the names of their attributes. */
+	private void assertIndexes(String table, String... expected) {
+		List<IndexConfig> indexes = _result.containsKey(table) ? _result.get(table).getIndex() : List.of();
+		for (IndexConfig index : indexes) {
+			assertTrue(index.isContributed());
+			assertFalse(index.isUnique());
+			assertFalse(index.isCustom());
+		}
+		assertEquals(List.of(expected), indexes.stream().map(index -> index.getName() + "(" + index.getIndexParts()
+			.stream().map(IndexPartConfig::getName).collect(Collectors.joining(",")) + ")").sorted().toList());
+	}
+
+	/**
+	 * The columns of the indexes of the given table in the database by the name of the index, without
+	 * the indexes that each table has.
+	 */
+	private Map<String, String> dbIndexes(String table, boolean branchLast) throws Exception {
+		SchemaConfiguration schema = TypedConfiguration.copy(_schema);
+		DBColumnDerivation.addTo(schema, List.copyOf(_result.values()));
+		schema.setBranchLast(Boolean.valueOf(branchLast));
+		MOClass type = (MOClass) new DefaultInstantiationContext(new AssertProtocol()).getInstance(schema)
+			.createMORepository(H2, DefaultMOFactory.INSTANCE).getMetaObject(table);
+		Map<String, String> result = new TreeMap<>();
+		for (DBIndex index : SchemaSetup.createTable(type).getIndices()) {
+			result.put(index.getDBName(),
+				index.getColumns().stream().map(DBColumn::getDBName).collect(Collectors.joining(" ")));
+		}
+		result.keySet().removeAll(Set.of("REV_MIN", "REV_MAX", "T_TYPE"));
+		return result;
+	}
+
+	private void declareIndex(String table, String name, boolean unique, String... columns) {
+		IndexConfig index = TypedConfiguration.newConfigItem(IndexConfig.class);
+		index.setName(name);
+		DBColumnDerivation.set(index, DOXMLConstants.UNIQUE_ATTRIBUTE, Boolean.valueOf(unique));
+		for (String column : columns) {
+			IndexPartConfig part = TypedConfiguration.newConfigItem(IndexPartConfig.class);
+			part.setName(column);
+			index.getIndexParts().add(part);
+		}
+		((MetaObjectConfig) _schema.getMetaObjects().getTypes().get(table)).getIndex().add(index);
 	}
 
 	private void derive(String types) throws Exception {

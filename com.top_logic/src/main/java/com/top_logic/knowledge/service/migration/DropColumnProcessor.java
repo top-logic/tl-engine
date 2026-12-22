@@ -8,8 +8,11 @@ package com.top_logic.knowledge.service.migration;
 import static com.top_logic.basic.db.sql.SQLFactory.*;
 
 import java.sql.SQLException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Log;
@@ -19,6 +22,8 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
+import com.top_logic.basic.db.model.DBTable;
+import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.schema.setup.SchemaSetup;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.db.sql.CompiledStatement;
@@ -35,7 +40,7 @@ import com.top_logic.knowledge.objects.meta.DefaultMOFactory;
 import com.top_logic.knowledge.service.migration.processors.AddMOAttributeProcessor;
 
 /**
- * {@link MigrationProcessor} that drops a column from a table.
+ * {@link MigrationProcessor} that drops a column from a table together with the indexes containing it.
  */
 public class DropColumnProcessor extends AbstractConfiguredInstance<DropColumnProcessor.Config<?>>
 		implements MigrationProcessor {
@@ -131,6 +136,7 @@ public class DropColumnProcessor extends AbstractConfiguredInstance<DropColumnPr
 							Log.WARN);
 						continue;
 					}
+					dropIndexes(log, connection, tableType, attribute);
 					for (DBAttribute column : attribute.getDbMapping()) {
 						String columnName = column.getDBName();
 
@@ -152,6 +158,7 @@ public class DropColumnProcessor extends AbstractConfiguredInstance<DropColumnPr
 							.findFirst();
 					if (attributeConfig.isPresent()) {
 						tableConfig.getAttributes().remove(attributeConfig.get());
+						removeIndexes(persistentSchema, tableConfig, attributeName);
 						AddMOAttributeProcessor.updateStoredSchema(log, connection, persistentSchema);
 					} else {
 						log.info("No column '" + attributeName + "' declared in table '" + typeName
@@ -165,6 +172,35 @@ public class DropColumnProcessor extends AbstractConfiguredInstance<DropColumnPr
 			log.error(
 				"Failed to drop column '" + attributeName + "' from table type '" + typeName + "': " + ex.getMessage(),
 				ex);
+		}
+	}
+
+	/**
+	 * Drops the indexes that contain a column of the given attribute.
+	 */
+	private static void dropIndexes(Log log, PooledConnection connection, MOClass type, MOAttribute attribute)
+			throws SQLException {
+		DBTable current = SchemaSetup.createTable(type);
+		DBTable target = SchemaSetup.createTable(type);
+		DBSchemaUtils.newDBSchema().getTables().add(current);
+		DBSchemaUtils.newDBSchema().getTables().add(target);
+		Set<String> columns =
+			Arrays.stream(attribute.getDbMapping()).map(DBAttribute::getDBName).collect(Collectors.toSet());
+		target.getIndices().removeIf(index -> index.getColumns().stream()
+			.anyMatch(column -> columns.contains(column.getDBName())));
+		DBSchemaUtils.alignIndexes(log, connection, current, target);
+	}
+
+	/**
+	 * Removes the indexes that contain the given attribute from the definitions of the given table
+	 * and its sub tables.
+	 */
+	private static void removeIndexes(SchemaConfiguration schema, MetaObjectConfig owner, String attribute) {
+		for (MetaObjectName type : schema.getMetaObjects().getTypes().values()) {
+			if (type instanceof MetaObjectConfig table && ContributedAttributes.isSubType(schema, table, owner)) {
+				table.getIndex().removeIf(
+					index -> index.getIndexParts().stream().anyMatch(part -> attribute.equals(part.getName())));
+			}
 		}
 	}
 

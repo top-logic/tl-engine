@@ -27,8 +27,10 @@ import test.com.top_logic.basic.CustomPropertiesDecorator;
 import test.com.top_logic.basic.CustomPropertiesSetup;
 import test.com.top_logic.basic.TestUtils;
 import test.com.top_logic.knowledge.KBSetup;
+import test.com.top_logic.knowledge.service.db2.H2QueryPlans;
 
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.db.model.DBIndex;
 import com.top_logic.basic.db.model.DBTable;
 import com.top_logic.basic.db.model.util.DBSchemaUtils;
@@ -136,6 +138,36 @@ public class TestDerivedReferences extends BasicTestCase {
 			// The reference without annotation uses a link.
 			inTransaction(() -> owner.tUpdateByName("linked", target));
 			assertEquals(links + 1, countLinks());
+		}
+	}
+
+	/** The search for the objects with a certain target uses the index of the reference. */
+	public void testIndexUsage() throws Exception {
+		ConnectionPool pool = KBUtils.getConnectionPool(PersistencyLayer.getKnowledgeBase());
+		if (!H2QueryPlans.isSupported(pool)) {
+			return;
+		}
+		List<TLObject> targets = new ArrayList<>();
+		List<TLObject> owners = new ArrayList<>();
+		for (int n = 0; n < 150; n++) {
+			TLObject target = create(TARGET);
+			TLObject owner = create(OWNER);
+			inTransaction(() -> owner.tUpdateByName("mono", target));
+			targets.add(target);
+			owners.add(owner);
+		}
+		PersistencyLayer.getKnowledgeBase().refetch();
+		try (H2QueryPlans plans = new H2QueryPlans(pool)) {
+			assertEquals(Set.of(owners.get(42)), targets.get(42).tReferers(reference(OWNER, "mono")));
+			Long current = Revision.CURRENT_REV;
+			long branch = HistoryUtils.getTrunk().getBranchId();
+			String plan = plans.explain(sql -> sql.startsWith("SELECT") && sql.contains("MONO_ID")
+				&& sql.substring(sql.indexOf("WHERE")).contains("MONO_ID") && !sql.contains("SPECIAL"),
+				current, current, branch, targets.get(42).tIdLocal().toStorageValue(), current, current, branch);
+			Logger.info("Search for the owners of a target: " + plan, TestDerivedReferences.class);
+			String condition = H2QueryPlans.indexCondition(plan);
+			assertTrue(plan, condition.contains("_MONO"));
+			assertTrue(plan, H2QueryPlans.scanCount(plan) <= 4);
 		}
 	}
 

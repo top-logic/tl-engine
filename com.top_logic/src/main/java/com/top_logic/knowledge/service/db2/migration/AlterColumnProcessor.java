@@ -38,12 +38,15 @@ import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.dob.schema.config.AttributeConfig;
 import com.top_logic.dob.schema.config.DBColumnType;
 import com.top_logic.dob.schema.config.DBConfiguration;
+import com.top_logic.dob.schema.config.IndexConfig;
+import com.top_logic.dob.schema.config.IndexPartConfig;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.dob.schema.config.MetaObjectName;
 import com.top_logic.dob.schema.config.PrimitiveAttributeConfig;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.dob.xml.DOXMLConstants;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
+import com.top_logic.knowledge.service.migration.ContributedAttributes;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.knowledge.service.migration.MigrationUtil;
@@ -441,7 +444,41 @@ public class AlterColumnProcessor extends AbstractConfiguredInstance<AlterColumn
 			}
 		}
 
+		if (newName != null) {
+			renameInIndexes(currentSchema, tables, columnName, newName);
+		}
+
 		AddMOAttributeProcessor.updateStoredSchema(log, connection, currentSchema);
+	}
+
+	/**
+	 * Adapts the indexes and primary keys containing the renamed attribute of the given tables. The
+	 * database does this itself, when a column is renamed.
+	 */
+	private static void renameInIndexes(SchemaConfiguration schema, List<String> tables, String oldName,
+			String newName) {
+		for (MetaObjectName type : schema.getMetaObjects().getTypes().values()) {
+			if (!(type instanceof MetaObjectConfig table) || tables.stream().noneMatch(owner -> ContributedAttributes
+				.isSubType(schema, table, ContributedAttributes.type(schema, owner)))) {
+				continue;
+			}
+			for (IndexConfig index : table.getIndex()) {
+				renamePart(index.getIndexParts(), oldName, newName);
+			}
+			if (table.getPrimaryKey() != null) {
+				renamePart(table.getPrimaryKey().getIndexParts(), oldName, newName);
+			}
+		}
+	}
+
+	private static void renamePart(List<IndexPartConfig> parts, String oldName, String newName) {
+		for (IndexPartConfig part : parts) {
+			if (oldName.equals(part.getName())) {
+				part.setName(newName);
+				// A name is the key of only one entry.
+				return;
+			}
+		}
 	}
 
 }

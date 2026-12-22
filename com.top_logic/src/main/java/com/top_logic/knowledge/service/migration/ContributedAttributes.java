@@ -27,6 +27,7 @@ import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.schema.config.AttributeConfig;
 import com.top_logic.dob.schema.config.DBConfiguration;
+import com.top_logic.dob.schema.config.IndexConfig;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.dob.schema.config.PrimitiveAttributeConfig;
 import com.top_logic.dob.schema.config.ReferenceAttributeConfig;
@@ -34,13 +35,14 @@ import com.top_logic.knowledge.service.xml.annotation.InlineReferences;
 import com.top_logic.knowledge.service.xml.annotation.InlineReferences.InlineReference;
 
 /**
- * Comparison of the {@link AttributeConfig#isContributed() contributed} attributes of a stored
- * schema with those of the configured one.
+ * Comparison of the {@link AttributeConfig#isContributed() contributed} attributes and
+ * {@link IndexConfig#isContributed() indexes} of a stored schema with those of the configured one.
  *
  * <p>
  * A contributed attribute appears in the configured schema when the application requests it. It is
  * neither dropped nor made smaller when the application does not request it any longer: its column
- * contains data. The {@link #target(SchemaConfiguration, SchemaConfiguration) target schema}
+ * contains data. A contributed index is dropped in this case. The
+ * {@link #target(SchemaConfiguration, SchemaConfiguration) target schema}
  * therefore describes the tables an existing database has after its automatic adaption.
  * </p>
  *
@@ -56,14 +58,15 @@ public class ContributedAttributes {
 	 * The result is the configured schema with the following additions: a contributed attribute that
 	 * only the stored schema has is retained together with the {@link InlineReferences model
 	 * references} stored in it. A contributed text attribute keeps the size of the stored schema, if
-	 * this is larger, a contributed reference still stores the type of the referenced object.
+	 * this is larger, a contributed reference still stores the type of the referenced object. The
+	 * contributed indexes are those of the configured schema.
 	 * </p>
 	 *
 	 * @param stored
 	 *        The schema describing the existing tables. Not modified.
 	 * @param configured
 	 *        The schema of the application. Not modified.
-	 * @return The given configured schema, if neither schema has contributed attributes.
+	 * @return The given configured schema, if neither schema has contributed parts.
 	 */
 	public static SchemaConfiguration target(SchemaConfiguration stored, SchemaConfiguration configured) {
 		if (!hasContributed(stored) && !hasContributed(configured)) {
@@ -170,7 +173,7 @@ public class ContributedAttributes {
 	}
 
 	/**
-	 * The stored schema with the contributed attributes of the given
+	 * The stored schema with the contributed attributes and indexes of the given
 	 * {@link #target(SchemaConfiguration, SchemaConfiguration) target schema}.
 	 *
 	 * <p>
@@ -186,7 +189,7 @@ public class ContributedAttributes {
 	 * @return The given stored schema, if there is no difference.
 	 */
 	public static SchemaConfiguration adopt(SchemaConfiguration stored, SchemaConfiguration target) {
-		if (stored == target || !hasContributed(target)) {
+		if (stored == target || !hasContributed(target) && !hasContributed(stored)) {
 			return stored;
 		}
 		SchemaConfiguration result = null;
@@ -209,7 +212,9 @@ public class ContributedAttributes {
 			}
 			boolean sameAttributes = same(storedType.getAttributes(), attributes);
 			boolean sameReferences = same(references(storedType), references(targetType));
-			if (sameAttributes && sameReferences) {
+			List<IndexConfig> indexes = adoptedIndexes(storedType, targetType);
+			boolean sameIndexes = same(storedType.getIndex(), indexes);
+			if (sameAttributes && sameReferences && sameIndexes) {
 				continue;
 			}
 			if (result == null) {
@@ -223,6 +228,13 @@ public class ContributedAttributes {
 					adopted.add(TypedConfiguration.copy(attribute));
 				}
 			}
+			if (!sameIndexes) {
+				List<IndexConfig> adopted = adoptedType.getIndex();
+				adopted.clear();
+				for (IndexConfig index : indexes) {
+					adopted.add(TypedConfiguration.copy(index));
+				}
+			}
 			if (!sameReferences) {
 				adoptedType.getAnnotations().removeIf(InlineReferences.class::isInstance);
 				references(targetType)
@@ -233,6 +245,26 @@ public class ContributedAttributes {
 			return stored;
 		}
 		completeKeyAttributes(result);
+		return result;
+	}
+
+	/**
+	 * The declared indexes of the stored type and the contributed ones of the target type.
+	 */
+	private static List<IndexConfig> adoptedIndexes(MetaObjectConfig storedType, MetaObjectConfig targetType) {
+		List<IndexConfig> result = new ArrayList<>();
+		Set<String> declared = new HashSet<>();
+		for (IndexConfig index : storedType.getIndex()) {
+			if (!index.isContributed()) {
+				result.add(index);
+				declared.add(index.getName());
+			}
+		}
+		for (IndexConfig index : targetType.getIndex()) {
+			if (index.isContributed() && !declared.contains(index.getName())) {
+				result.add(index);
+			}
+		}
 		return result;
 	}
 
@@ -322,7 +354,10 @@ public class ContributedAttributes {
 		annotation.setAttributes(attributes);
 	}
 
-	private static boolean isSubType(SchemaConfiguration schema, MetaObjectConfig type, MetaObjectConfig superType) {
+	/**
+	 * Whether the given type is the given super type or inherits from it.
+	 */
+	public static boolean isSubType(SchemaConfiguration schema, MetaObjectConfig type, MetaObjectConfig superType) {
 		for (MetaObjectConfig ancestor = type; ancestor != null; ancestor = superType(schema, ancestor)) {
 			if (ancestor == superType) {
 				return true;
@@ -397,13 +432,15 @@ public class ContributedAttributes {
 	}
 
 	/**
-	 * Whether the given schema has a contributed attribute or stores a model reference inline.
+	 * Whether the given schema has a contributed attribute or index, or stores a model reference
+	 * inline.
 	 */
 	public static boolean hasContributed(SchemaConfiguration schema) {
 		return schema.getMetaObjects().getTypes().values().stream()
 			.anyMatch(type -> type instanceof MetaObjectConfig table
 				&& (!references(table).isEmpty()
-					|| table.getAttributes().stream().anyMatch(AttributeConfig::isContributed)));
+					|| table.getAttributes().stream().anyMatch(AttributeConfig::isContributed)
+					|| table.getIndex().stream().anyMatch(IndexConfig::isContributed)));
 	}
 
 	/**

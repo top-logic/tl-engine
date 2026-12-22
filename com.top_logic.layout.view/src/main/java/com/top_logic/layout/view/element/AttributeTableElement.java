@@ -139,8 +139,8 @@ public class AttributeTableElement implements UIElement {
 		 * The column definitions for this table.
 		 *
 		 * <p>
-		 * The attributes of the parts no column shows are offered in the column selection. Where the
-		 * parts can be of more than one concrete type, the type of the part is offered as well; a
+		 * The attributes of the rows no column shows are offered in the column selection. Where the
+		 * rows can be of more than one concrete type, the type of the row is offered as well; a
 		 * column of the attribute <code>tType</code> shows it from the start.
 		 * </p>
 		 */

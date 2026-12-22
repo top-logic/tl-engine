@@ -26,6 +26,7 @@ import test.com.top_logic.basic.SimpleTestFactory;
 import test.com.top_logic.basic.TestFactory;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.DateUtil;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.LongID;
@@ -199,17 +200,16 @@ public class TestCreateStatementBuilder extends BasicTestCase {
 			// Safety: Clean up before.
 			DBSchemaUtils.recreateTables(pool, schema);
 			
-			/* checks that the column of the extracted table has a compatible type. This occurs
-			 * static without regarding the SQL dialect. This currently does not work, because e.g.
-			 * Boolean values may be stored as CHAR so the extracted column has type CHAR which is
-			 * incompatible to BOOLEAN. But this doesn't matter because SQL dialect translates the
-			 * read char into a boolean. */
-//			DBSchema extractedSchema = DBSchemaUtils.extractTable(pool, table.getDBName());
-//			
-//			BufferingProtocol log = new BufferingProtocol();
-//			DBSchemaUtils.checkCompatible(log, schema, extractedSchema, true);
-//			assertFalse(log.getError(), log.hasErrors());
-			
+			// The database reports a type that can store the values of the declared type.
+			PooledConnection readConnection = pool.borrowReadConnection();
+			try {
+				BufferingProtocol log = new BufferingProtocol();
+				DBSchemaUtils.checkCompatible(log, readConnection, schema, false);
+				assertFalse(log.getError(), log.hasErrors());
+			} finally {
+				pool.releaseReadConnection(readConnection);
+			}
+
 			// Try to insert a null row.
 			{
 				DBHelper sqlDialect = pool.getSQLDialect();

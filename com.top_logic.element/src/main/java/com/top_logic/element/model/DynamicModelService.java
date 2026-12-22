@@ -43,6 +43,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.dob.meta.MORepository;
 import com.top_logic.element.config.DefinitionReader;
 import com.top_logic.element.config.ExtendsConfig;
 import com.top_logic.element.config.ModelConfig;
@@ -341,6 +342,7 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 			startModules(context);
 			logSystemColumnProperties(log(), getModel());
 			logAttributesWithoutInheritance(log(), getModel());
+			logFlexProperties(log(), getModel(), kb().getMORepository());
 			context.checkErrors();
 
 			tx.commit();
@@ -636,6 +638,23 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 						+ " Use a storage attribute that can be empty, for a boolean attribute one of type '"
 						+ TypeSpec.TRISTATE_TYPE + "'.", Log.WARN);
 				}
+			}
+		}
+	}
+
+	/**
+	 * Reports for each table with objects of the given model the properties whose values are not
+	 * stored in a column of the table, see {@link FlexStorageAnalysis}.
+	 *
+	 * <p>
+	 * This is a regular state: a property needs no column. The values of a property with a column are
+	 * faster to load and to search.
+	 * </p>
+	 */
+	static void logFlexProperties(Protocol log, TLModel model, MORepository repository) {
+		for (FlexStorageAnalysis.TableUsage usage : FlexStorageAnalysis.analyze(model, repository)) {
+			if (usage.hasFlexProperties()) {
+				log.info(usage.describe());
 			}
 		}
 	}

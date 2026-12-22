@@ -6,14 +6,17 @@
  */
 package com.top_logic.knowledge.service;
 
+import java.sql.SQLException;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
 import com.top_logic.base.cluster.ClusterManager;
+import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.LogProtocol;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.Protocol;
 import com.top_logic.basic.col.MapUtil;
 import com.top_logic.basic.config.ApplicationConfig;
@@ -30,6 +33,7 @@ import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.util.ResourceCleaner;
 import com.top_logic.dsa.DataAccessService;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
+import com.top_logic.knowledge.service.db2.KBSchemaUtil;
 
 /** Manages all knowledge bases available in the application.
  *<p>
@@ -247,8 +251,35 @@ public class KnowledgeBaseFactory extends ManagedClass {
 	}
 	
 	private void startupKnowledgeBase(Protocol protocol, KnowledgeBase result) {
+		logTableDifferences(result);
 		result.startup(protocol);
 		protocol.checkErrors();
+	}
+
+	/**
+	 * Reports a warning for each table of the database that does not match the definition the given
+	 * {@link KnowledgeBase} uses, see {@link KBSchemaUtil#checkTables(Protocol, KnowledgeBase)}.
+	 *
+	 * <p>
+	 * The tables are only examined. Neither a difference nor a failure of the check prevents the
+	 * start.
+	 * </p>
+	 */
+	private static void logTableDifferences(KnowledgeBase kb) {
+		try {
+			if (KBUtils.getConnectionPool(kb).isDryRun()) {
+				return;
+			}
+			BufferingProtocol differences = new BufferingProtocol();
+			KBSchemaUtil.checkTables(differences, kb);
+			for (String difference : differences.getErrors()) {
+				Logger.warn("Database of knowledge base '" + kb.getName() + "': " + difference,
+					KnowledgeBaseFactory.class);
+			}
+		} catch (SQLException | RuntimeException ex) {
+			Logger.warn("Cannot compare the tables of knowledge base '" + kb.getName() + "' with their definitions.",
+				ex, KnowledgeBaseFactory.class);
+		}
 	}
 
 	private void shutdownKnowledgeBase(KnowledgeBase result) {

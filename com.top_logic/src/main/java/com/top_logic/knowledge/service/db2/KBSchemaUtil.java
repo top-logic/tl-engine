@@ -7,15 +7,20 @@ package com.top_logic.knowledge.service.db2;
 
 import java.sql.SQLException;
 
+import com.top_logic.basic.Protocol;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.db.model.DBSchema;
+import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.schema.properties.DBProperties;
 import com.top_logic.basic.db.schema.setup.SchemaSetup;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
+import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
 
@@ -143,6 +148,40 @@ public class KBSchemaUtil {
 	public static String serializeSchema(SchemaConfiguration schema) {
 		String xml = TypedConfiguration.toString(schema);
 		return xml;
+	}
+
+	/**
+	 * The definitions of all tables of the given {@link KnowledgeBase}: the tables of its concrete
+	 * types and its {@link SchemaConfiguration#getAdditionalTables() additional tables}.
+	 */
+	public static DBSchema tableDefinitions(KnowledgeBase kb) {
+		DBSchema additionalTables = kb.getSchemaSetup().getConfig().getAdditionalTables();
+		DBSchema result =
+			additionalTables == null ? DBSchemaUtils.newDBSchema() : TypedConfiguration.copy(additionalTables);
+		SchemaSetup.addTables(result, kb.getMORepository());
+		return result;
+	}
+
+	/**
+	 * Compares the tables of the database with the {@link #tableDefinitions(KnowledgeBase) table
+	 * definitions} the given {@link KnowledgeBase} uses.
+	 * 
+	 * @param log
+	 *        The {@link Protocol} to report one error to for each table with differences, see
+	 *        {@link DBSchemaUtils#checkCompatible(Protocol, PooledConnection, DBSchema, boolean)}.
+	 * @param kb
+	 *        The {@link KnowledgeBase} to check, must be initialized but not necessarily started.
+	 * @throws SQLException
+	 *         If access to the database fails.
+	 */
+	public static void checkTables(Protocol log, KnowledgeBase kb) throws SQLException {
+		ConnectionPool pool = KBUtils.getConnectionPool(kb);
+		PooledConnection connection = pool.borrowReadConnection();
+		try {
+			DBSchemaUtils.checkCompatible(log, connection, tableDefinitions(kb), false);
+		} finally {
+			pool.releaseReadConnection(connection);
+		}
 	}
 
 	/**

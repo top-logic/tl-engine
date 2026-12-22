@@ -20,8 +20,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 
+import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.DebugHelper;
+import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.Protocol;
@@ -33,11 +35,13 @@ import com.top_logic.basic.db.model.DBColumn;
 import com.top_logic.basic.db.model.DBColumnRef;
 import com.top_logic.basic.db.model.DBForeignKey;
 import com.top_logic.basic.db.model.DBIndex;
+import com.top_logic.basic.db.model.DBNamedPart;
 import com.top_logic.basic.db.model.DBPrimary;
 import com.top_logic.basic.db.model.DBSchema;
 import com.top_logic.basic.db.model.DBSchemaFactory;
 import com.top_logic.basic.db.model.DBSchemaPart;
 import com.top_logic.basic.db.model.DBTable;
+import com.top_logic.basic.db.model.util.SchemaExtraction.ExtractionError;
 import com.top_logic.basic.db.sql.SQLFactory;
 import com.top_logic.basic.db.sql.SQLStatement;
 import com.top_logic.basic.db.sql.SQLTable;
@@ -61,6 +65,12 @@ public class DBSchemaUtils {
 	 * {@link #rebuildTable(Log, PooledConnection, DBTable, DBTable)}.
 	 */
 	public static final String REBUILD_TABLE_PREFIX = "TL_REBUILD_";
+
+	/**
+	 * Minimal size reported by the {@link DatabaseMetaData} for a string column without size limit:
+	 * the maximal number of characters, if two bytes are used for each of them.
+	 */
+	private static final long UNLIMITED_STRING_SIZE = Integer.MAX_VALUE / 2;
 	
 	/**
 	 * {@link Mapping} of {@link DBForeignKey}s to the {@link DBTable} of the target index .
@@ -527,232 +537,290 @@ public class DBSchemaUtils {
 	}
 
 	/**
-	 * Check, whether one {@link DBSchema} is compatible to a reference
+	 * Compares the tables of a database with their definitions.
+	 * 
+	 * <p>
+	 * One error is reported for each table that is missing or that has differences, see
+	 * {@link #checkCompatible(Protocol, DBHelper, DBTable, DBTable, boolean)}. A table that exists
+	 * only in the database is not reported.
+	 * </p>
+	 * 
+	 * @param log
+	 *        {@link Protocol} to which differences are reported.
+	 * @param connection
+	 *        Connection to the database with the tables to check.
+	 * @param referenceSchema
+	 *        The definitions of the expected tables.
+	 * @param strict
+	 *        Whether to report a column type that the database may have chosen in place of the
+	 *        defined one, see {@link #checkCompatible(Protocol, DBHelper, DBTable, DBTable, boolean)}.
+	 * @throws SQLException
+	 *         If access to the database fails.
+	 */
+	public static void checkCompatible(Protocol log, PooledConnection connection, DBSchema referenceSchema,
+			boolean strict) throws SQLException {
+		DBSchema existingSchema = DBSchemaFactory.createDBSchema();
+		for (DBTable referenceTable : referenceSchema.getTables()) {
+			DBTable existingTable;
+			try {
+				existingTable = extractTable(connection, existingSchema, referenceTable.getDBName());
+			} catch (ExtractionError | IllegalArgumentException ex) {
+				// E.g. an index over an expression, or a column of a type not used by the application.
+				log.error("Table '" + referenceTable.getDBName() + "' cannot be analyzed: " + ex.getMessage());
+				continue;
+			}
+			checkTable(log, connection.getSQLDialect(), referenceTable, existingTable, strict);
+		}
+	}
+
+	/**
+	 * Compares the tables of one {@link DBSchema} with their definitions in a reference
 	 * {@link DBSchema}.
 	 * 
 	 * <p>
-	 * A schema <code>A</code> is compatible to a schema <code>B</code>, if data
-	 * stored in schema <code>A</code> could be transfered to schema
-	 * <code>B</code> without loss.
+	 * One error is reported for each table that is missing or that has differences, see
+	 * {@link #checkCompatible(Protocol, DBHelper, DBTable, DBTable, boolean)}. A table that exists
+	 * only in the existing schema is not reported.
 	 * </p>
 	 * 
 	 * @param log
-	 *        {@link Protocol} to which compatibility problems are reported.
+	 *        {@link Protocol} to which differences are reported.
+	 * @param sqlDialect
+	 *        The SQL dialect of the database the existing schema was extracted from.
 	 * @param referenceSchema
-	 *        The reference schema.
-	 * @param extractedSchema
-	 *        The schema to check for compatibility to the given reference
-	 *        schema.
+	 *        The definitions of the expected tables.
+	 * @param existingSchema
+	 *        The tables extracted from a database, see {@link SchemaExtraction}.
 	 * @param strict
-	 *        Whether strict compatibility should be used.
+	 *        Whether to report a column type that the database may have chosen in place of the
+	 *        defined one, see {@link #checkCompatible(Protocol, DBHelper, DBTable, DBTable, boolean)}.
 	 */
-	public static void checkCompatible(Protocol log, DBSchema referenceSchema, DBSchema extractedSchema, boolean strict) {
-		for (DBTable expectedTable : referenceSchema.getTables()) {
-			DBTable extractedTable = extractedSchema.getTable(expectedTable.getName());
-			if (extractedTable == null) {
-				log.error("Table '" + expectedTable.getName() + "' missing.");
-				continue;
-			}
-			
-			checkCompatible(log, expectedTable, extractedTable, strict);
+	public static void checkCompatible(Protocol log, DBHelper sqlDialect, DBSchema referenceSchema,
+			DBSchema existingSchema, boolean strict) {
+		for (DBTable referenceTable : referenceSchema.getTables()) {
+			checkTable(log, sqlDialect, referenceTable,
+				findByDBName(existingSchema.getTables(), referenceTable.getDBName()), strict);
 		}
 	}
 
-	/**
-	 * Check, whether one {@link DBTable} is compatible to a reference
-	 * {@link DBTable}.
-	 * 
-	 * <p>
-	 * A table <code>A</code> is compatible to a table <code>B</code>, if data
-	 * stored in table <code>A</code> could be transfered to table
-	 * <code>B</code> without loss.
-	 * </p>
-	 * 
-	 * @param log
-	 *        {@link Protocol} to which compatibility problems are reported.
-	 * @param referenceTable
-	 *        The reference table.
-	 * @param extractedTable
-	 *        The table to check for compatibility to the given reference
-	 *        schema.
-	 * @param strict
-	 *        Whether strict compatibility should be used.
-	 */
-	public static void checkCompatible(Protocol log, DBTable referenceTable, DBTable extractedTable, boolean strict) {
-		for (DBColumn column : referenceTable.getColumns()) {
-			DBColumn extractedColumn = extractedTable.getColumn(column.getName());
-			if (extractedColumn == null) {
-				log.error("Column '" + column.getName() + "' missing in table '" + referenceTable.getName() + "'.");
-				continue;
-			}
-			
-			checkCompatible(log, column, extractedColumn, strict);
-		}
-		
-		for (DBColumn extractedColumn : extractedTable.getColumns()) {
-			DBColumn column = referenceTable.getColumn(extractedColumn.getName());
-			if (column == null) {
-				// Column that is not expected.
-				if (extractedColumn.isMandatory()) {
-					log.error("Additional column '" + extractedColumn.getName() + "' in table '" + referenceTable.getName() + "' is mandatory.");
-					continue;
-				}
-			}
-		}
-	}
-
-	/**
-	 * Check, whether one {@link DBColumn} is compatible to a reference
-	 * {@link DBColumn}.
-	 * 
-	 * <p>
-	 * A column <code>A</code> is compatible to a column <code>B</code>, if data
-	 * stored in column <code>A</code> could be transfered to column
-	 * <code>B</code> without loss.
-	 * </p>
-	 * 
-	 * @param log
-	 *        {@link Protocol} to which compatibility problems are reported.
-	 * @param referenceColumn
-	 *        The reference column.
-	 * @param extractedColumn
-	 *        The column to check for compatibility to the given reference
-	 *        schema.
-	 * @param strict
-	 *        Whether strict compatibility should be used.
-	 */
-	public static void checkCompatible(Protocol log, DBColumn referenceColumn, DBColumn extractedColumn, boolean strict) {
-		if (! checkCompatibleType(log, referenceColumn, extractedColumn, strict)) {
+	private static void checkTable(Protocol log, DBHelper sqlDialect, DBTable referenceTable, DBTable existingTable,
+			boolean strict) {
+		String tableName = referenceTable.getDBName();
+		if (existingTable == null) {
+			log.error("Table '" + tableName + "' is missing.");
 			return;
 		}
-		
-		if (extractedColumn.isMandatory() && !referenceColumn.isMandatory()) {
-			log.error(
-				"Mandatory attribute of column '" + extractedColumn.getName() + "' in table '" + referenceColumn.getTable().getName() + "' does not match: " + 
-				(extractedColumn.isMandatory() ? "mandatory" : "non-mandatory") + " not compatible with " + (referenceColumn.isMandatory() ? "mandatory" : "non-mandatory"));
+		BufferingProtocol differences = new BufferingProtocol();
+		checkCompatible(differences, sqlDialect, referenceTable, existingTable, strict);
+		if (differences.hasErrors()) {
+			log.error("Table '" + tableName + "' differs from its definition: "
+				+ String.join(" ", differences.getErrors()));
 		}
-	
-		DBType type = referenceColumn.getType();
-		if (type.binaryParam) {
-			if (extractedColumn.isBinary() && !referenceColumn.isBinary()) {
-				log.error(
-					"Binary attribute of column '" + extractedColumn.getName() + "' in table '" + referenceColumn.getTable().getName() + "' does not match: " + 
-					(extractedColumn.isBinary() ? "binary" : "non-binary") + " not compatible with " + (referenceColumn.isBinary() ? "binary" : "non-binary"));
+	}
+
+	/**
+	 * Checks, whether an existing table can be used in place of its definition.
+	 * 
+	 * <p>
+	 * One error is reported for each difference:
+	 * </p>
+	 * 
+	 * <ul>
+	 * <li>a missing column,</li>
+	 * <li>a column that cannot store all values of its definition,</li>
+	 * <li>an additional column that is mandatory,</li>
+	 * <li>a primary key with other columns or another column order,</li>
+	 * <li>an index without an existing index with the same columns in the same order and the same
+	 * uniqueness.</li>
+	 * </ul>
+	 * 
+	 * <p>
+	 * Names are compared ignoring their case. The name of an index is not compared, since it has no
+	 * influence on its function. Additional nullable columns and additional indexes are not
+	 * reported.
+	 * </p>
+	 * 
+	 * @param log
+	 *        {@link Protocol} to which differences are reported. The messages do not name the table.
+	 * @param sqlDialect
+	 *        The SQL dialect of the database the existing table was extracted from.
+	 * @param referenceTable
+	 *        The definition of the table.
+	 * @param existingTable
+	 *        The table extracted from a database, see {@link SchemaExtraction}.
+	 * @param strict
+	 *        Whether to report a column type that the database may have chosen in place of the
+	 *        defined one because it has no such type, e.g. a larger number type.
+	 */
+	public static void checkCompatible(Protocol log, DBHelper sqlDialect, DBTable referenceTable,
+			DBTable existingTable, boolean strict) {
+		List<String> referenceKey = keyColumns(referenceTable);
+		List<String> existingKey = keyColumns(existingTable);
+
+		for (DBColumn referenceColumn : referenceTable.getColumns()) {
+			DBColumn existingColumn = findByDBName(existingTable.getColumns(), referenceColumn.getDBName());
+			if (existingColumn == null) {
+				log.error("Column '" + referenceColumn.getDBName() + "' is missing.");
+				continue;
+			}
+			checkCompatible(log, sqlDialect, referenceColumn, existingColumn, strict);
+
+			// Note: The columns of a primary key are implicitly mandatory.
+			if (existingColumn.isMandatory() && !referenceColumn.isMandatory()
+				&& !containsIgnoreCase(referenceKey, referenceColumn.getDBName())) {
+				log.error("Column '" + referenceColumn.getDBName() + "' is mandatory, but defined as optional.");
 			}
 		}
-		
-		if (type.sizeParam) {
-			if (extractedColumn.getSize() < referenceColumn.getSize()) {
-				log.error(
-					"Size attribute of column '" + extractedColumn.getName() + "' in table '" + referenceColumn.getTable().getName() + "' does not match: " + 
-					extractedColumn.getSize() + " is smaller than " + referenceColumn.getSize());
+
+		for (DBColumn existingColumn : existingTable.getColumns()) {
+			if (existingColumn.isMandatory()
+				&& findByDBName(referenceTable.getColumns(), existingColumn.getDBName()) == null) {
+				log.error("Additional column '" + existingColumn.getDBName() + "' is mandatory.");
 			}
 		}
-		
-		if (type.precisionParam) {
-			if (extractedColumn.getPrecision() < referenceColumn.getPrecision()) {
-				log.error(
-					"Precision attribute of column '" + extractedColumn.getName() + "' in table '" + referenceColumn.getTable().getName() + "' does not match: " + 
-					extractedColumn.getPrecision() + " is smaller than " + referenceColumn.getPrecision());
+
+		if (!sameNamesIgnoreCase(referenceKey, existingKey)) {
+			log.error("Primary key has the columns " + existingKey + " instead of " + referenceKey + ".");
+		}
+
+		for (DBIndex referenceIndex : referenceTable.getIndices()) {
+			if (!hasIndex(existingTable, existingKey, referenceIndex)) {
+				log.error((referenceIndex.isUnique() ? "Unique index '" : "Index '")
+					+ CreateStatementBuilder.qName(sqlDialect, referenceIndex) + "' with the columns "
+					+ columnDBNames(referenceIndex) + " is missing.");
 			}
 		}
 	}
 
-	private static boolean checkCompatibleType(Protocol log, DBColumn referenceColumn, DBColumn extractedColumn, boolean strict) {
-		DBType type = referenceColumn.getType();
-		DBType extractedType = extractedColumn.getType();
-		switch (extractedType) {
-		case BLOB: 
-			if (type == DBType.BLOB) {
+	private static boolean hasIndex(DBTable existingTable, List<String> existingKey, DBIndex referenceIndex) {
+		List<String> columns = columnDBNames(referenceIndex);
+		for (DBIndex candidate : existingTable.getIndices()) {
+			if (candidate.isUnique() == referenceIndex.isUnique()
+				&& sameNamesIgnoreCase(columnDBNames(candidate), columns)) {
 				return true;
 			}
-			break;
-		case BOOLEAN: 
-			if (type == DBType.BOOLEAN) {
-				return true;
-			}
-			break;
-		case BYTE: 
-			// Boolean and byte cannot always be distinguished.
-			if (type == DBType.BYTE || type == DBType.BOOLEAN) {
-				return true;
-			}
-			break;
-		case SHORT: 
-			if (type == DBType.SHORT) {
-				return true;
-			}
-			if (! strict && (type == DBType.BYTE || type == DBType.BOOLEAN)) {
-				return true;
-			}
-			break;
-		case INT: 
-			if (type == DBType.INT) {
-				return true;
-			}
-			if (! strict && (type == DBType.SHORT || type == DBType.BYTE || type == DBType.BOOLEAN)) {
-				return true;
-			}
-			break;
-		case LONG: 
-			if (type == DBType.LONG) {
-				return true;
-			}
-			if (! strict && (type == DBType.INT || type == DBType.SHORT || type == DBType.BYTE || type == DBType.BOOLEAN)) {
-				return true;
-			}
-			break;
-			case ID:
-				return type == DBType.ID;
-		case CHAR: 
-			if (type == DBType.CHAR) {
-				return true;
-			}
-			break;
-		case STRING: 
-			if (type == DBType.STRING || type == DBType.CLOB) {
-				return true;
-			}
-			break;
-		case CLOB: 
-			if (type == DBType.CLOB) {
-				return true;
-			}
-			break;
-		case DATE: 
-			if (type == DBType.DATE) {
-				return true;
-			}
-			break;
-		case TIME: 
-			if (type == DBType.TIME) {
-				return true;
-			}
-			break;
-		case DATETIME: 
-			if (type == DBType.DATETIME || type == DBType.DATE || type == DBType.TIME) {
-				return true;
-			}
-			break;
-		case DECIMAL: 
-			if (type == DBType.DECIMAL) {
-				return true;
-			}
-			break;
-		case FLOAT: 
-			if (type == DBType.FLOAT) {
-				return true;
-			}
-			break;
-		case DOUBLE: 
-			if (type == DBType.DOUBLE) {
-				return true;
-			}
-			break;
 		}
-		
-		log.error("Type of column '" + extractedColumn.getName() + "' in table '" + referenceColumn.getTable().getName() + "' does not match: " + extractedType + " not compatible with " + type);
-		return false;
+		// The index of the primary key is not part of the extracted indexes.
+		return sameNamesIgnoreCase(existingKey, columns);
+	}
+
+	private static List<String> keyColumns(DBTable table) {
+		DBPrimary primaryKey = table.getPrimaryKey();
+		return primaryKey == null ? Collections.emptyList() : columnDBNames(primaryKey);
+	}
+
+	private static <T extends DBNamedPart> T findByDBName(Collection<T> parts, String dbName) {
+		for (T part : parts) {
+			if (part.getDBName().equalsIgnoreCase(dbName)) {
+				return part;
+			}
+		}
+		return null;
+	}
+
+	private static boolean containsIgnoreCase(List<String> names, String name) {
+		return names.stream().anyMatch(name::equalsIgnoreCase);
+	}
+
+	/**
+	 * Checks, whether an existing column can store all values of its definition.
+	 * 
+	 * <p>
+	 * The type, the binary modifier, the size of a string and the size and precision of a decimal
+	 * number are compared.
+	 * </p>
+	 * 
+	 * @param log
+	 *        {@link Protocol} to which differences are reported. The messages do not name the table.
+	 * @param sqlDialect
+	 *        The SQL dialect of the database the existing column was extracted from.
+	 * @param referenceColumn
+	 *        The definition of the column.
+	 * @param existingColumn
+	 *        The column extracted from a database, see {@link SchemaExtraction}.
+	 * @param strict
+	 *        See {@link #checkCompatible(Protocol, DBHelper, DBTable, DBTable, boolean)}.
+	 */
+	public static void checkCompatible(Protocol log, DBHelper sqlDialect, DBColumn referenceColumn,
+			DBColumn existingColumn, boolean strict) {
+		String columnName = referenceColumn.getDBName();
+		DBType type = referenceColumn.getType();
+		DBType existingType = existingColumn.getType();
+		if (!canStore(referenceColumn, existingColumn, strict)) {
+			log.error("Column '" + columnName + "' has the type " + existingType + " instead of " + type + ".");
+			return;
+		}
+
+		// Note: The database representation of an identifier is not configurable.
+		if (type != DBType.ID && type.binaryParam && existingColumn.isBinary() && !referenceColumn.isBinary()) {
+			log.error("Column '" + columnName + "' is binary, but defined as non-binary.");
+		}
+
+		if (type == DBType.STRING && existingType == DBType.STRING) {
+			long existingSize = sqlDialect.analyzeStringSize(existingColumn.getSize(), referenceColumn.isBinary());
+			checkNotSmaller(log, columnName, "size", referenceColumn.getSize(), existingSize);
+		}
+		if (type == DBType.DECIMAL && existingType == DBType.DECIMAL) {
+			checkNotSmaller(log, columnName, "size", referenceColumn.getSize(), existingColumn.getSize());
+			checkNotSmaller(log, columnName, "precision", referenceColumn.getPrecision(),
+				existingColumn.getPrecision());
+		}
+	}
+
+	private static void checkNotSmaller(Protocol log, String columnName, String property, long expected,
+			long existing) {
+		if (existing < expected) {
+			log.error("Column '" + columnName + "' has the " + property + " " + existing + " instead of " + expected
+				+ ".");
+		}
+	}
+
+	/**
+	 * Whether the type of the given existing column can store the values of the given reference
+	 * column.
+	 * 
+	 * <p>
+	 * A database without a type of its own for a {@link DBType} creates a column of another type and
+	 * reports that type, e.g. a number for a {@link DBType#BOOLEAN}, or a double for a
+	 * {@link DBType#FLOAT}.
+	 * </p>
+	 */
+	private static boolean canStore(DBColumn referenceColumn, DBColumn existingColumn, boolean strict) {
+		DBType type = referenceColumn.getType();
+		DBType existingType = existingColumn.getType();
+		if (type == existingType) {
+			return true;
+		}
+		switch (type) {
+			case ID:
+				return existingType == (IdentifierUtil.SHORT_IDS ? DBType.LONG : DBType.STRING);
+			case BOOLEAN:
+				return existingType == DBType.BYTE || !strict && (existingType == DBType.SHORT
+					|| existingType == DBType.INT || existingType == DBType.LONG || existingType == DBType.DECIMAL
+					|| existingType == DBType.CHAR);
+			case BYTE:
+				return !strict && (existingType == DBType.SHORT || existingType == DBType.INT
+					|| existingType == DBType.LONG);
+			case SHORT:
+				return !strict && (existingType == DBType.INT || existingType == DBType.LONG);
+			case INT:
+				return !strict && existingType == DBType.LONG;
+			case FLOAT:
+				return !strict && existingType == DBType.DOUBLE;
+			case DECIMAL:
+				return !strict && (existingType == DBType.DOUBLE
+					|| existingType == DBType.LONG && referenceColumn.getPrecision() <= 0);
+			case DATE:
+			case TIME:
+				return existingType == DBType.DATETIME;
+			case STRING:
+				return existingType == DBType.CLOB;
+			case CLOB:
+				// E.g. PostgreSQL reports its type for unlimited text as string.
+				return existingType == DBType.STRING && existingColumn.getSize() >= UNLIMITED_STRING_SIZE;
+			default:
+				return false;
+		}
 	}
 
 	/**

@@ -1,5 +1,5 @@
 ---
-description: Read before declaring database tables for an application or changing them on an existing database - the type system (ApplicationTypes, <type-system name="Default">, <declaration resource="webinf://kbase/...Meta.xml">), table declarations (<metaobject>, <mo_attribute>, <reference>), the <table> annotation and column versus FLEX_DATA storage, where binary attributes (tl.core:Binary) are stored and why a Blob column in an object table suits small values only, the schema stored in TL_PROPERTIES, and which schema changes are automatic and which need a *.migration.xml.
+description: Read before declaring database tables for an application or changing them on an existing database - the type system (ApplicationTypes, <type-system name="Default">, <declaration resource="webinf://kbase/...Meta.xml">), table declarations (<metaobject>, <mo_attribute>, <reference>), the <table> annotation and column versus FLEX_DATA storage, where binary attributes (tl.core:Binary) are stored and why a Blob column in an object table suits small values only, the schema stored in TL_PROPERTIES, and which schema changes are automatic and which need a *.migration.xml, and the startup log entries about properties without a column and about tables that differ from their definition.
 order: 10
 ---
 
@@ -222,6 +222,16 @@ A binary column of the object's table is declared with one of the binary attribu
 
 Each kind also stores size, content type and name of the content. Inline content in a column suits small values only (a few KB, e.g. icons): in a versioned table, every change of any other attribute of the object writes a new row version, which carries a copy of the content, and the content is read with the row whenever the object is loaded. Large content, such as uploaded files, belongs in a blob store.
 
+### Which properties have no column
+
+When the model is loaded, `DynamicModelService` logs one entry of level INFO for each table other than `GenericObject` that stores objects of types with properties without a column. It names the table, the number of its columns and the properties, separated by `FLEX_DATA` and `FLEX_BINARY`:
+
+```
+Table 'PERSON' with 13 columns, properties without a column: 5. Stored in FLEX_DATA: tl.accounts:Person (firstName, lastName, mfaSecret, mfaRequirement, locked).
+```
+
+The table of the concrete type decides: an inherited property is listed for the table of each subtype that has no column for it. Derived and abstract properties are not listed, nor are properties with a storage in tables of its own. The entry describes a regular state, not a defect; it shows which properties are candidates for a column. `FlexStorageAnalysis.analyze(model, repository)` delivers the same information as objects.
+
 The consequence: a change in `*.model.xml` alone - a new class, a new attribute, a removed attribute - never changes the database schema. Its values go to the link tables or to `FLEX_DATA`. Giving an attribute a column of its own, or taking its column away, is a schema change of the table declaration plus a data move.
 
 ## The stored schema
@@ -238,6 +248,18 @@ Before the knowledge base starts, `MigrationService` compares the configured sch
 - If the type system options `multiple-branches` or `branch-last` (configured value, or the default of the database's SQL dialect) differ, the existing tables are converted to the configured layout before new tables are created (`AlignTableLayoutProcessor`, see [table layout](doc:persistency/table-layout#conversion-of-an-existing-database)).
 
 After an explicit migration has run, the configured schema replaces the stored one (`StoreTypeConfiguration`). An edited declaration without the matching migration processor therefore leaves the knowledge base believing in a column that the table does not have. Until then, a column added only to the declaration is unknown to the knowledge base, and the attribute's values go to `FLEX_DATA`.
+
+### Comparison with the real tables
+
+When the knowledge base starts, `KnowledgeBaseFactory` compares the tables of the database with the definitions the knowledge base uses (`KBSchemaUtil.checkTables()`). It logs one warning for each table with differences, naming all of them:
+
+```
+Database of knowledge base 'Default': Table 'OBJECT_LABEL' differs from its definition: Column 'LABEL' is missing. Unique index 'OBJECT_LABEL_LABEL_IDX' with the columns [LABEL, BRANCH, REV_MAX] is missing.
+```
+
+Reported are a missing table, a missing column, a column whose type or size cannot store all values of its definition, a column that is mandatory in the database only, a primary key with other columns, and a missing index. An index is found by its columns, their order and its uniqueness, not by its name. Additional tables, additional nullable columns and additional indexes are not reported. A larger type is not reported either, since a database may not have a type of its own for each declared type.
+
+The comparison changes nothing and never prevents the start. A reported difference is repaired by a migration (see [Changing the schema of an existing database](#changing-the-schema-of-an-existing-database)) or by a change in the database.
 
 The model is handled separately: `DynamicModelService` compares the model of the `*.model.xml` files with the model stored in the database and applies the difference at startup. Its `auto-upgrade` setting (`UpgradeStrategy`) is `true` (upgrade, the default), `false` (ignore the change) or `prevent` (refuse to start until a migration describes the change); the upgrade changes the model only, not the tables and not the stored values.
 

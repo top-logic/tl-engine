@@ -73,6 +73,7 @@ public class TestSchemaExtraction extends BasicTestCase {
 		DBIndex extractedPrimaryKey = extractedTable.getPrimaryKey();
 		assertNotNull(extractedPrimaryKey);
 		assertEquals(2, extractedPrimaryKey.getColumnRefs().size());
+		assertEquals("The index of the primary key is no additional index.", 0, extractedTable.getIndices().size());
 		try {
 			assertEquals("c1", extractedPrimaryKey.getColumnRefs().get(0).getName());
 			assertEquals("c2", extractedPrimaryKey.getColumnRefs().get(1).getName());

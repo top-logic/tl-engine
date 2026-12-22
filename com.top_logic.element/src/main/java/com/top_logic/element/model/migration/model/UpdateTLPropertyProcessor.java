@@ -30,6 +30,10 @@ import com.top_logic.model.migration.data.TypePart;
 /**
  * {@link MigrationProcessor} updating a primitive attribute.
  * 
+ * <p>
+ * The stored values of the attribute follow a change of its name.
+ * </p>
+ * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class UpdateTLPropertyProcessor extends TLModelBaseLineMigrationProcessor<UpdateTLPropertyProcessor.Config> {
@@ -154,14 +158,15 @@ public class UpdateTLPropertyProcessor extends TLModelBaseLineMigrationProcessor
 	public boolean migrateTLModel(MigrationContext context, Log log, PooledConnection connection, Document tlModel) {
 		try {
 			_util = context.getSQLUtils();
-			return internalDoMigration(log, connection, tlModel);
+			return internalDoMigration(context, log, connection, tlModel);
 		} catch (Exception ex) {
 			log.error("Update part migration failed at " + getConfig().location(), ex);
 			return false;
 		}
 	}
 
-	private boolean internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
+	private boolean internalDoMigration(MigrationContext context, Log log, PooledConnection connection,
+			Document tlModel) throws Exception {
 		QualifiedPartName partName = getConfig().getName();
 		TypePart part;
 		try {
@@ -192,19 +197,21 @@ public class UpdateTLPropertyProcessor extends TLModelBaseLineMigrationProcessor
 		} else {
 			newLocalName = newName.getPartName();
 		}
-		_util.updateTLProperty(connection, part,
-			newType, newOwner, newLocalName,
-			getConfig().isMandatory(), getConfig().isAbstract(), getConfig().isMultiple(), getConfig().isBag(),
-			getConfig().isOrdered(),
-			getConfig());
-		if (tlModel != null) {
-			MigrationUtils.updateProperty(log, tlModel, partName, newName, getConfig().getNewType(),
-				getConfig().isMandatory(), getConfig().isMultiple(), getConfig().isBag(), getConfig().isOrdered(),
-				getConfig().isAbstract(), getConfig());
-		}
-		log.info("Updated part " + _util.qualifiedName(partName));
-
-		return true;
+		return PropertyStorageRename.perform(context, log, connection, part, tlModel, partName,
+			newName == null ? partName : newName, () -> {
+				_util.updateTLProperty(connection, part,
+					newType, newOwner, newLocalName,
+					getConfig().isMandatory(), getConfig().isAbstract(), getConfig().isMultiple(), getConfig().isBag(),
+					getConfig().isOrdered(),
+					getConfig());
+				if (tlModel != null) {
+					MigrationUtils.updateProperty(log, tlModel, partName, newName, getConfig().getNewType(),
+						getConfig().isMandatory(), getConfig().isMultiple(), getConfig().isBag(), getConfig().isOrdered(),
+						getConfig().isAbstract(), getConfig());
+				}
+				log.info("Updated part " + _util.qualifiedName(partName));
+				return true;
+			});
 	}
 
 }

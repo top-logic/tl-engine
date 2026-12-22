@@ -109,14 +109,15 @@ public class RemoveTLAnnotations extends TLModelBaseLineMigrationProcessor<Remov
 	public boolean migrateTLModel(MigrationContext context, Log log, PooledConnection connection, Document tlModel) {
 		try {
 			_util = context.getSQLUtils();
-			return internalDoMigration(log, connection, tlModel);
+			return internalDoMigration(context, log, connection, tlModel);
 		} catch (Exception ex) {
 			log.error("Removing part annotations failed at " + getConfig().location(), ex);
 			return false;
 		}
 	}
 
-	private boolean internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
+	private boolean internalDoMigration(MigrationContext context, Log log, PooledConnection connection,
+			Document tlModel) throws Exception {
 		String name = getConfig().getName();
 		Set<Class<? extends TLAnnotation>> toRemove =
 			getConfig().getAnnotations()
@@ -148,6 +149,14 @@ public class RemoveTLAnnotations extends TLModelBaseLineMigrationProcessor<Remov
 			return updateModelBaseline;
 		}
 
+		return PropertyStorageRename.perform(context, log, connection, tlModel, name,
+			() -> migratePart(log, connection, tlModel, module, name, moduleTypeSepIdx, typePartSepIdx,
+				toRemove));
+	}
+
+	private boolean migratePart(Log log, PooledConnection connection, Document tlModel, Module module, String name,
+			int moduleTypeSepIdx, int typePartSepIdx, Set<Class<? extends TLAnnotation>> toRemove) throws Exception {
+		String moduleName = name.substring(0, moduleTypeSepIdx);
 		String typeName = name.substring(moduleTypeSepIdx + 1, typePartSepIdx);
 		String partName = name.substring(typePartSepIdx + 1);
 		if (module != null) {

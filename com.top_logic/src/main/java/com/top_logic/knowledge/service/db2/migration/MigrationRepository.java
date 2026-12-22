@@ -29,7 +29,6 @@ import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.knowledge.objects.meta.DefaultMOFactory;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
-import com.top_logic.knowledge.service.KnowledgeBaseConfiguration;
 import com.top_logic.knowledge.service.db2.DBTypeRepository;
 
 /**
@@ -44,17 +43,18 @@ public class MigrationRepository implements MORepository {
 	private Map<String, MetaObject> _createdTypes = new HashMap<>();
 
 	/**
-	 * Creates a new {@link MigrationRepository} from the given {@link KnowledgeBaseConfiguration}.
+	 * Creates a new {@link MigrationRepository} with the types of the given schema.
 	 * 
 	 * @param sqlDialect
 	 *        Dialect for the database of the {@link KnowledgeBase}.
-	 * @param kbConfig
-	 *        The configuration describing the types in the {@link MORepository}.
+	 * @param schemaSetup
+	 *        The resolved schema describing the types in the {@link MORepository}.
+	 * @param versioning
+	 *        Whether the {@link KnowledgeBase} uses versioning.
 	 */
-	public MigrationRepository(DBHelper sqlDialect, KnowledgeBaseConfiguration kbConfig)
+	public MigrationRepository(DBHelper sqlDialect, SchemaSetup schemaSetup, boolean versioning)
 			throws ConfigurationException, DataObjectException {
-		SchemaSetup schemaSetup = KBUtils.getSchemaConfigResolved(kbConfig);
-		_impl = DBTypeRepository.newRepository(sqlDialect, schemaSetup, !kbConfig.getDisableVersioning());
+		_impl = DBTypeRepository.newRepository(sqlDialect, schemaSetup, versioning);
 		installSchema(schemaSetup.buildSchema());
 
 	}

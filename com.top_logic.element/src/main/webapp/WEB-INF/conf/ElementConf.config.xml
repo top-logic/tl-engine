@@ -164,6 +164,11 @@
 				<modules>
 					<module name="tl-element" />
 				</modules>
+				<schema-adaptions>
+					<schema-adaption name="modelColumns">
+						<impl class="com.top_logic.element.model.schema.ModelColumnAdaption"/>
+					</schema-adaption>
+				</schema-adaptions>
 			</instance>
 		</config>
 

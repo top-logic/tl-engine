@@ -72,14 +72,15 @@ public class UpdateTLAnnotations extends TLModelBaseLineMigrationProcessor<Updat
 	public boolean migrateTLModel(MigrationContext context, Log log, PooledConnection connection, Document tlModel) {
 		try {
 			_util = context.getSQLUtils();
-			return internalDoMigration(log, connection, tlModel);
+			return internalDoMigration(context, log, connection, tlModel);
 		} catch (Exception ex) {
 			log.error("Updating part annotations failed at " + getConfig().location(), ex);
 			return false;
 		}
 	}
 
-	private boolean internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
+	private boolean internalDoMigration(MigrationContext context, Log log, PooledConnection connection,
+			Document tlModel) throws Exception {
 		String name = getConfig().getName();
 		int moduleTypeSepIdx = name.indexOf(TLModelUtil.QUALIFIED_NAME_SEPARATOR);
 		if (moduleTypeSepIdx < 0) {
@@ -101,6 +102,13 @@ public class UpdateTLAnnotations extends TLModelBaseLineMigrationProcessor<Updat
 			return updateModelBaseline;
 		}
 
+		return PropertyStorageRename.perform(context, log, connection, tlModel, name,
+			() -> migratePart(log, connection, tlModel, module, name, moduleTypeSepIdx, typePartSepIdx));
+	}
+
+	private boolean migratePart(Log log, PooledConnection connection, Document tlModel, Module module, String name,
+			int moduleTypeSepIdx, int typePartSepIdx) throws Exception {
+		String moduleName = name.substring(0, moduleTypeSepIdx);
 		String typeName = name.substring(moduleTypeSepIdx + 1, typePartSepIdx);
 		Type type = _util.getTLTypeOrFail(connection, module, typeName);
 		String partName = name.substring(typePartSepIdx + 1);

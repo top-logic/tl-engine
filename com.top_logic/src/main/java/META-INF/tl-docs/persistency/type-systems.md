@@ -1,5 +1,5 @@
 ---
-description: Read before declaring database tables for an application or changing them on an existing database - the type system (ApplicationTypes, <type-system name="Default">, <declaration resource="webinf://kbase/...Meta.xml">), table declarations (<metaobject>, <mo_attribute>, <reference>), the <table> annotation and column versus FLEX_DATA storage, the annotation <with-db-columns> that derives the database columns of properties from the model (default of a type, column name, size), where binary attributes (tl.core:Binary) are stored and why a Blob column in an object table suits small values only, the schema stored in TL_PROPERTIES, and which schema changes are automatic and which need a *.migration.xml, and the startup log entries about properties without a column and about tables that differ from their definition.
+description: Read before declaring database tables for an application or changing them on an existing database - the type system (ApplicationTypes, <type-system name="Default">, <declaration resource="webinf://kbase/...Meta.xml">), table declarations (<metaobject>, <mo_attribute>, <reference>), the <table> annotation and column versus FLEX_DATA storage, the annotation <with-db-columns> that derives the database columns of properties from the model (default of a type, column name, size), where binary attributes (tl.core:Binary) are stored and why a Blob column in an object table suits small values only, the schema stored in TL_PROPERTIES, what happens on an existing database when <with-db-columns>, its name, a size constraint or the name of a property changes, and which schema changes are automatic and which need a *.migration.xml, and the startup log entries about properties without a column and about tables that differ from their definition.
 order: 10
 ---
 
@@ -259,7 +259,32 @@ Several properties of types in the same table with the same column name share th
 
 The annotation is supported for properties; at a reference it is an error. Only the model files configured for the `ModelService` are considered.
 
-The derived columns are part of the resolved configuration like declared ones: they are created with a new database and stored in the [stored schema](#the-stored-schema), and an annotation added to a type with an existing table is a [new column](#changing-the-schema-of-an-existing-database).
+The derived columns are part of the resolved configuration like declared ones: they are created with a new database and stored in the [stored schema](#the-stored-schema), and an existing database is [adapted at startup](#derived-columns-in-an-existing-database).
+
+### Derived columns in an existing database
+
+Before the knowledge base starts, the `MigrationService` adapts the tables to the columns that the model requests (`ModelColumnAdaption`, registered in its `schema-adaptions`). This needs no migration, and also happens after the processors of a pending migration:
+
+| Change in the model | Effect at the next start |
+|---|---|
+| Annotation added | The column is created, and the values move from `FLEX_DATA` to the column in all revisions and branches. Every revision reads the same values as before. |
+| Annotation removed, or `value="false"` | The column and its values stay. The property keeps using the column, the stored schema keeps its definition. |
+| Upper bound of the `<size-constraint>` raised | The column is enlarged. |
+| Upper bound lowered | The column keeps its size, the start only logs an info entry. The form rejects a longer text. |
+| `name` added, changed or removed | The column is renamed. If the target column exists already and the values are in `FLEX_DATA`, they move to it. |
+| Data type changed so that the column needs another type | The start fails, a migration is required. |
+| Property renamed | The upgrade of the model cannot detect this, see [renaming a property](doc:persistency/migrations#renaming-a-property). |
+
+The start fails with an error that names the properties, before anything is changed, if
+
+- an existing value, also one of a former revision, is longer than the new column or has another type than the column (raise the size, or keep the property in `FLEX_DATA` with `<with-db-columns value="false"/>`),
+- a column to rename is also used by a property that keeps the name, has values of objects of other types, or if the table already has a column with the new name.
+
+The type of the object decides about the column of a value: properties of the same name in different types of a table may have columns with different names.
+
+The stored schema marks a derived column with `contributed="true"`. Only such columns are adapted automatically; a column [declared in a `*Meta.xml` file](#table-declarations-metaxml) is part of the application and still needs a migration.
+
+An interrupted adaption is completed by the next start: the plan compares with the real tables, a value is deleted from `FLEX_DATA` in the transaction that writes it to the column, and the stored schema is written last. Only one node of a cluster adapts the tables, see [the migration lock](doc:persistency/migrations#lock-progress-and-resuming). The log contains the number of columns and values and the duration for each table. Without a change of the schema or of a model file, the start only compares them.
 
 ### Binary attributes
 
@@ -283,7 +308,7 @@ Table 'PERSON' with 13 columns, properties without a column: 5. Stored in FLEX_D
 
 The table of the concrete type decides: an inherited property is listed for the table of each subtype that has no column for it. Derived and abstract properties are not listed, nor are properties with a storage in tables of its own. The entry describes a regular state, not a defect; it shows which properties are candidates for a column. `FlexStorageAnalysis.analyze(model, repository)` delivers the same information as objects.
 
-The consequence: without `<with-db-columns/>`, a change in `*.model.xml` alone - a new class, a new attribute, a removed attribute - never changes the database schema. Its values go to the link tables or to `FLEX_DATA`. Giving an attribute a column of its own, or taking its column away, is a schema change (of the table declaration or of the annotation) plus a data move.
+The consequence: without `<with-db-columns/>`, a change in `*.model.xml` alone - a new class, a new attribute, a removed attribute - never changes the database schema. Its values go to the link tables or to `FLEX_DATA`. Giving an attribute a column of its own is a schema change plus a data move: [automatic](#derived-columns-in-an-existing-database) with the annotation, by a migration with a declared column.
 
 ## The stored schema
 
@@ -296,9 +321,10 @@ Before the knowledge base starts, `MigrationService` compares the configured sch
 - A table that is configured but not stored is created automatically (`AddApplicationTypesProcessor`).
 - A table that is stored but no longer configured is kept. Its declaration is written to `WEB-INF/autoconf/inapp-schema-<n>.meta.xml` together with an `inapp-schema-<n>.config.xml` that adds it to the type system `Default` again, so the declaration is not lost.
 - A table that exists in both is not compared. A new or changed column, index, primary key or flag in its declaration is not applied to the database.
+- The columns derived from the model are created, enlarged or renamed, see [derived columns in an existing database](#derived-columns-in-an-existing-database).
 - If the type system options `multiple-branches` or `branch-last` (configured value, or the default of the database's SQL dialect) differ, the existing tables are converted to the configured layout before new tables are created (`AlignTableLayoutProcessor`, see [table layout](doc:persistency/table-layout#conversion-of-an-existing-database)).
 
-After an explicit migration has run, the configured schema replaces the stored one (`StoreTypeConfiguration`). An edited declaration without the matching migration processor therefore leaves the knowledge base believing in a column that the table does not have. Until then, a column added only to the declaration is unknown to the knowledge base, and the attribute's values go to `FLEX_DATA`.
+After an explicit migration has run, the configured schema replaces the stored one (`StoreTypeConfiguration`). Derived columns that the model does not request any more, and the larger size of an existing derived column, are retained. An edited declaration without the matching migration processor therefore leaves the knowledge base believing in a column that the table does not have. Until then, a column added only to the declaration is unknown to the knowledge base, and the attribute's values go to `FLEX_DATA`.
 
 ### Comparison with the real tables
 
@@ -310,7 +336,9 @@ Database of knowledge base 'Default': Table 'OBJECT_LABEL' differs from its defi
 
 Reported are a missing table, a missing column, a column whose type or size cannot store all values of its definition, a column that is mandatory in the database only, a primary key with other columns, and a missing index. An index is found by its columns, their order and its uniqueness, not by its name. Additional tables, additional nullable columns and additional indexes are not reported. A larger type is not reported either, since a database may not have a type of its own for each declared type.
 
-The comparison changes nothing and never prevents the start. A reported difference is repaired by a migration (see [Changing the schema of an existing database](#changing-the-schema-of-an-existing-database)) or by a change in the database.
+A table without a primary key gets the defined one, unless its rows violate it. Such duplicates are reported as warning. In the table `SECURITY_STORAGE` they are redundant: a complete rebuild of the security storage computes its rows anew, and the next start then creates the key.
+
+Apart from that, the comparison changes nothing, and it never prevents the start. A reported difference is repaired by a migration (see [Changing the schema of an existing database](#changing-the-schema-of-an-existing-database)) or by a change in the database.
 
 The model is handled separately: `DynamicModelService` compares the model of the `*.model.xml` files with the model stored in the database and applies the difference at startup. Its `auto-upgrade` setting (`UpgradeStrategy`) is `true` (upgrade, the default), `false` (ignore the change) or `prevent` (refuse to start until a migration describes the change); the upgrade changes the model only, not the tables and not the stored values.
 
@@ -369,10 +397,13 @@ Processors are written with their tag name, or as `<processor class="…"/>` for
 | New table in a `*Meta.xml` | Automatic. |
 | New low-level table in `schemas` | Migration: `create-tables` with the `<schema>` entries. |
 | Table removed from the declarations | Kept automatically and recovered into `WEB-INF/autoconf`. To drop it: migration with `<processor class="com.top_logic.knowledge.service.migration.processors.RemoveApplicationTypesProcessor">` listing it in `application-tables`, or `<delete-table>`; for the tables of a module removed from the application see [removing a module with persistent types](doc:persistency/migrations#removing-a-module-with-persistent-types). |
-| New column (declared or requested by `<with-db-columns/>`) | Declaration or annotation plus migration: `add-mo-attribute` (a primitive column) or `add-mo-reference` (a reference column). |
-| Changed column size or type | Declaration plus migration: `alter-column` (`table`, `column`, the new `db_size`, …). |
+| Column requested by `<with-db-columns/>`: annotation added or removed, `name` or size constraint changed | Automatic, see [derived columns in an existing database](#derived-columns-in-an-existing-database). |
+| Changed data type of a property with a derived column | Migration: `alter-column`, if the database can convert the values. |
+| Renamed property | Migration: `update-property`, see [renaming a property](doc:persistency/migrations#renaming-a-property). |
+| New declared column | Declaration plus migration: `add-mo-attribute` (a primitive column) or `add-mo-reference` (a reference column). |
+| Changed size or type of a declared column | Declaration plus migration: `alter-column` (`table`, `column`, the new `db_size`, …). |
 | Removed column | Declaration plus migration: `drop-column`. |
-| Move a model attribute from `FLEX_DATA` into a column | Declare the column, then `add-mo-attribute` and `make-column-attribute` (`table`, `attribute`, `types`). |
+| Move a model attribute from `FLEX_DATA` into a declared column | Declare the column, then `add-mo-attribute` and `make-column-attribute` (`table`, `attribute`, `types`). |
 | Move a model attribute from a column into `FLEX_DATA` | `make-flex-attribute` (`table`, `column`, `types`), then `drop-column`, and remove the column from the declaration. |
 | Move objects of a model class to another table (changed `<table>`) | Migration: `move-objects` (`source-table`, `dest-table`, `types`). |
 | New, changed or removed model class or attribute (`*.model.xml`) | Automatic model upgrade, unless `auto-upgrade` is `prevent`; model migration processors (`create-property`, `update-property`, `change-part-type`, …) describe it explicitly. |

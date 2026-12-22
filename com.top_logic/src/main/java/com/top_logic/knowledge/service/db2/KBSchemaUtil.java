@@ -7,6 +7,7 @@ package com.top_logic.knowledge.service.db2;
 
 import java.sql.SQLException;
 
+import com.top_logic.basic.Log;
 import com.top_logic.basic.Protocol;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.ConfigurationException;
@@ -181,6 +182,33 @@ public class KBSchemaUtil {
 			DBSchemaUtils.checkCompatible(log, connection, tableDefinitions(kb), false);
 		} finally {
 			pool.releaseReadConnection(connection);
+		}
+	}
+
+	/**
+	 * Creates the primary keys that tables of the given {@link KnowledgeBase} do not have, although
+	 * their {@link #tableDefinitions(KnowledgeBase) definitions} require them.
+	 * 
+	 * @param log
+	 *        The {@link Log} to report the changes to.
+	 * @param kb
+	 *        The {@link KnowledgeBase} with the tables, must be initialized but not necessarily
+	 *        started.
+	 * @return Whether a table was changed.
+	 * @throws SQLException
+	 *         If access to the database fails.
+	 * 
+	 * @see DBSchemaUtils#restorePrimaryKeys(Log, PooledConnection, DBSchema)
+	 */
+	public static boolean restorePrimaryKeys(Log log, KnowledgeBase kb) throws SQLException {
+		ConnectionPool pool = KBUtils.getConnectionPool(kb);
+		PooledConnection connection = pool.borrowWriteConnection();
+		try {
+			boolean result = DBSchemaUtils.restorePrimaryKeys(log, connection, tableDefinitions(kb));
+			connection.commit();
+			return result;
+		} finally {
+			pool.releaseWriteConnection(connection);
 		}
 	}
 

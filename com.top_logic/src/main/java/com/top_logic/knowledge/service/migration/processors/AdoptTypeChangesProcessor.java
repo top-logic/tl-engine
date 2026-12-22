@@ -64,7 +64,7 @@ import com.top_logic.knowledge.service.migration.MigrationProcessor;
  * </p>
  *
  * @see MigrationContext#getPersistentSchema()
- * @see MigrationContext#getApplicationSchema()
+ * @see MigrationContext#getTargetSchema()
  * @see SchemaSetup#createTable(MOClass)
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -121,7 +121,7 @@ public class AdoptTypeChangesProcessor extends AbstractConfiguredInstance<AdoptT
 			log.info("No stored schema, type changes not adopted.");
 			return;
 		}
-		Map<String, MetaObjectName> configuredTypes = context.getApplicationSchema().getMetaObjects().getTypes();
+		Map<String, MetaObjectName> configuredTypes = context.getTargetSchema().getMetaObjects().getTypes();
 
 		try {
 			boolean versioning = !context.getKnowledgeBaseConfiguration().getDisableVersioning();

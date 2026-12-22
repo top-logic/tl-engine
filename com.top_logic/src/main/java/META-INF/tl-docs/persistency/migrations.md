@@ -1,5 +1,5 @@
 ---
-description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, or making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
+description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, renaming a property without losing its values (<update-property new-name>, the startup warning about a possible rename), or making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
 order: 15
 ---
 
@@ -65,9 +65,9 @@ The migration of `my-base` also runs on databases of applications without `my-fe
 
 A start whose database needs changes (pending migrations, automatic schema changes, missing versions) takes the *migration lock*, the global property `migration.lock` in `TL_PROPERTIES` holding the JVM name (`pid@host`) and start time of the node. Nodes of a cluster that start at the same time wait for it in `MigrationService.startUp()`, before they acquire the cluster startup token, and find the database migrated afterwards. A start without pending changes neither takes nor waits for the lock.
 
-A migration is executed as a sequence of steps: the pre-processors and processors one by one, the rebuild of the revision cross reference together with the automatic schema adaption, the replay (if the migration has one), storing the new versions with the schema baseline, the post-processors of all migrations in one knowledge base transaction, and finally each startup action. Each step is committed together with the *progress* of the migration, the global property `migration.progress`, which names the migrations being applied and the number of completed steps. The last step deletes it.
+A migration is executed as a sequence of steps: the pre-processors and processors one by one, the check whether the tables can be adapted to the model, the rebuild of the revision cross reference together with the automatic schema adaption, the adaption of the tables to the [columns derived from the model](doc:persistency/type-systems#derived-columns-in-an-existing-database), the replay (if the migration has one), storing the new versions with the schema baseline, the post-processors of all migrations in one knowledge base transaction, and finally each startup action. Each step is committed together with the *progress* of the migration, the global property `migration.progress`, which names the migrations being applied and the number of completed steps. The last step deletes it.
 
-A start that finds a progress resumes the interrupted migration after its last completed step. A step whose transaction was interrupted is repeated only on a database with transactional DDL; on any other database the start fails, and the database must be restored from a backup. The post-processors and the startup actions write no DDL and are always repeated if their transaction was not committed. A lock left behind by a terminated run of the same node (same JVM name, other start time, e.g. after a container restart) is taken over. A lock of another node is waited for; after checking that this node no longer runs, the property `migration.lock` can be deleted manually, and the next start resumes the migration.
+A start that finds a progress resumes the interrupted migration after its last completed step. A step whose transaction was interrupted is repeated only on a database with transactional DDL; on any other database the start fails, and the database must be restored from a backup. The post-processors and the startup actions write no DDL and are always repeated if their transaction was not committed. The adaption to the derived columns compares with the real tables and can be repeated on every database. A lock left behind by a terminated run of the same node (same JVM name, other start time, e.g. after a container restart) is taken over. A lock of another node is waited for; after checking that this node no longer runs, the property `migration.lock` can be deleted manually, and the next start resumes the migration.
 
 ### When startup actions run
 
@@ -130,6 +130,27 @@ If the receiving module is optional, i.e. not every application that contained t
 Switching a table between versioned and unversioned (`versioned` of its `<metaobject>`) needs no migration: both kinds of table have the same columns. The knowledge base reads the flag from the stored schema. At the first start with the changed configuration, the `MigrationService` writes the changed definition of the type to the stored schema, so the table is handled with the new flag from this start on (see [changing the schema of an existing database](doc:persistency/type-systems#changing-the-schema-of-an-existing-database)).
 
 A table that was versioned keeps the rows of its former states after the switch. The knowledge base removes them through the regular cleanup of unversioned types (`HistoryCleanup`, interval `cleanup-unversioned-types-interval` of the knowledge base configuration).
+
+## Renaming a property
+
+The values of a property are stored under its name, in a column or in `FLEX_DATA`. If only the model file changes, the automatic model upgrade removes the property and adds another one, whose values are empty. A migration declares the rename:
+
+```xml
+<processors>
+	<update-property name="my.module:MyType#title" new-name="my.module:MyType#name"/>
+</processors>
+```
+
+`<update-property>` changes the model and moves the values of all objects that have the property, including those of subtypes in other tables:
+
+- A column [derived from the model](doc:persistency/type-systems#columns-derived-from-the-model) gets the name that belongs to the new name of the property. If properties of other types use the column, too, the values move to a new column instead.
+- In `FLEX_DATA` and `FLEX_BINARY`, the values get the new name. The migration fails, if the objects already have values of this name.
+- With an explicit column name (`<with-db-columns name="…"/>`), the values stay where they are.
+- A column declared in a `*Meta.xml` file is not renamed. Change the declaration and add `<alter-column>` with `new-name`, or bind the property to the column with `storage-attribute`.
+
+The processors `<add-annotations>`, `<update-annotations>` and `<remove-annotations>` rename the derived column in the same way, if they change the `name` of `<with-db-columns>`.
+
+If the model upgrade removes a property and adds one with the same type to the same class, it logs a warning with the matching `<update-property>`. The warning can be ignored, if the properties have nothing to do with each other.
 
 ## Making an attribute unique
 

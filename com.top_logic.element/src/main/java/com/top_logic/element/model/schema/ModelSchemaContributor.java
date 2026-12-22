@@ -116,7 +116,10 @@ public class ModelSchemaContributor implements SchemaContributor {
 		Logger.info(message + " (" + (System.nanoTime() - start) / 1000000 + " ms).", ModelSchemaContributor.class);
 	}
 
-	private static DynamicModelService.Config<?> modelService(Log log) {
+	/**
+	 * The configuration of the model service, <code>null</code> if there is none.
+	 */
+	static DynamicModelService.Config<?> modelService(Log log) {
 		try {
 			return ApplicationConfig.getInstance()
 				.getServiceConfiguration(ModelService.class) instanceof DynamicModelService.Config<?> config ? config
@@ -127,7 +130,10 @@ public class ModelSchemaContributor implements SchemaContributor {
 		}
 	}
 
-	private static TLModel loadModel(DynamicModelService.Config<?> modelService) {
+	/**
+	 * Loads the model from the model files of the given service.
+	 */
+	static TLModel loadModel(DynamicModelService.Config<?> modelService) {
 		LogProtocol log = new LogProtocol(ModelSchemaContributor.class);
 		ModelConfig modelConfig = new ModelConfigLoader().load(new DefaultInstantiationContext(log), modelService);
 		TLModel result = DynamicModelService.loadTransientModel(log, modelConfig);
@@ -151,7 +157,7 @@ public class ModelSchemaContributor implements SchemaContributor {
 	 *
 	 * @implNote Scanning the files is much faster than parsing them to a {@link ModelConfig}.
 	 */
-	private static boolean isAnnotationUsed(DynamicModelService.Config<?> modelService) {
+	static boolean isAnnotationUsed(DynamicModelService.Config<?> modelService) {
 		for (DynamicModelService.Config.DeclarationConfig declaration : modelService.getDeclarations()) {
 			String file = declaration.getFile();
 			BinaryContent content = FileManager.getInstance().getData(file);

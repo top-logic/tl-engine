@@ -15,6 +15,7 @@ import java.util.Map;
 import com.top_logic.base.cluster.ClusterManager;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.Log;
 import com.top_logic.basic.LogProtocol;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.Protocol;
@@ -251,7 +252,7 @@ public class KnowledgeBaseFactory extends ManagedClass {
 	}
 	
 	private void startupKnowledgeBase(Protocol protocol, KnowledgeBase result) {
-		logTableDifferences(result);
+		checkTables(result);
 		result.startup(protocol);
 		protocol.checkErrors();
 	}
@@ -261,17 +262,23 @@ public class KnowledgeBaseFactory extends ManagedClass {
 	 * {@link KnowledgeBase} uses, see {@link KBSchemaUtil#checkTables(Protocol, KnowledgeBase)}.
 	 *
 	 * <p>
-	 * The tables are only examined. Neither a difference nor a failure of the check prevents the
-	 * start.
+	 * A missing primary key is created, if the rows of the table allow this, see
+	 * {@link KBSchemaUtil#restorePrimaryKeys(Log, KnowledgeBase)}. Apart from that, the tables are
+	 * only examined. Neither a difference nor a failure of the check prevents the start.
 	 * </p>
 	 */
-	private static void logTableDifferences(KnowledgeBase kb) {
+	private static void checkTables(KnowledgeBase kb) {
 		try {
 			if (KBUtils.getConnectionPool(kb).isDryRun()) {
 				return;
 			}
 			BufferingProtocol differences = new BufferingProtocol();
 			KBSchemaUtil.checkTables(differences, kb);
+			if (differences.hasErrors()
+				&& KBSchemaUtil.restorePrimaryKeys(new LogProtocol(KnowledgeBaseFactory.class), kb)) {
+				differences = new BufferingProtocol();
+				KBSchemaUtil.checkTables(differences, kb);
+			}
 			for (String difference : differences.getErrors()) {
 				Logger.warn("Database of knowledge base '" + kb.getName() + "': " + difference,
 					KnowledgeBaseFactory.class);

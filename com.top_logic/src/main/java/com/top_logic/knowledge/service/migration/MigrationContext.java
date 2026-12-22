@@ -199,6 +199,22 @@ public class MigrationContext extends TypedAnnotationContainer {
 	}
 
 	/**
+	 * The schema the existing database has after its automatic adaption.
+	 *
+	 * <p>
+	 * This is the {@link #getApplicationSchema() schema of the application} including the
+	 * {@link com.top_logic.dob.schema.config.AttributeConfig#isContributed() contributed} attributes
+	 * that only the {@link #getPersistentSchema() stored schema} has.
+	 * </p>
+	 *
+	 * @see ContributedAttributes#target(SchemaConfiguration, SchemaConfiguration)
+	 */
+	public SchemaConfiguration getTargetSchema() {
+		SchemaConfiguration stored = getPersistentSchema();
+		return stored == null ? getApplicationSchema() : ContributedAttributes.target(stored, getApplicationSchema());
+	}
+
+	/**
 	 * The resolved {@link #getApplicationSchema() database schema}.
 	 */
 	public MORepository getSchemaRepository() {

@@ -10,10 +10,8 @@ import static com.top_logic.basic.db.sql.SQLFactory.*;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -340,7 +338,7 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 			}
 
 		}
-		updateXRefTable(connection, sql, branch, modifiedRevisions);
+		RevisionXref.addEntries(connection, branch, modifiedRevisions);
 		
 		deleteLinks(connection, branch, refId, sourceTable, sourceElements);
 	}
@@ -432,82 +430,6 @@ public class InlineCompositionLinks extends AbstractMoveCompositionLinks<InlineC
 		}
 
 		return newRow;
-	}
-
-	/**
-	 * Mark the target table as "touched" for all revisions in which links are modified. This is
-	 * necessary to have correct KB dump in a follow-up replay migration.
-	 */
-	private void updateXRefTable(PooledConnection connection, DBHelper sql, long branch,
-			Map<String, Set<Long>> newRevMinsByType) throws SQLException {
-		for (Iterator<Set<Long>> revs = newRevMinsByType.values().iterator(); revs.hasNext();) {
-			if (revs.next().isEmpty()) {
-				// No potential new revMin for table; ignore entry.
-				revs.remove();
-			}
-		}
-		if (newRevMinsByType.isEmpty()) {
-			// No potential new revMin at all.
-			return;
-		}
-
-		/* Remove revisions already contained in RevisionXRef table. This is necessary to avoid
-		 * "Duplicate-Key" failure, during insert. */
-		// Note: in RevisionXRef there is always a "branch" column
-		CompiledStatement existingRevsInXRef = query(
-			parameters(
-				parameterDef(DBType.LONG, "branch"),
-				setParameterDef("table", DBType.STRING)),
-			selectDistinct(
-				columns(
-					columnDef(SQLH.mangleDBName(RevisionXref.XREF_TYPE_ATTRIBUTE)),
-					columnDef(SQLH.mangleDBName(RevisionXref.XREF_REV_ATTRIBUTE))),
-				table(SQLH.mangleDBName(RevisionXref.REVISION_XREF_TYPE_NAME)),
-				and(
-					eqSQL(
-						column(SQLH.mangleDBName(RevisionXref.XREF_BRANCH_ATTRIBUTE)),
-						parameter(DBType.LONG, "branch")),
-					inSet(
-						column(SQLH.mangleDBName(RevisionXref.XREF_TYPE_ATTRIBUTE)),
-						setParameter("table", DBType.STRING))))).toSql(sql);
-		try (ResultSet result = existingRevsInXRef.executeQuery(connection, branch, newRevMinsByType.keySet())) {
-			while (result.next()) {
-				newRevMinsByType.get(result.getString(1)).remove(result.getLong(2));
-			}
-		}
-
-		for (Iterator<Set<Long>> revs = newRevMinsByType.values().iterator(); revs.hasNext();) {
-			if (revs.next().isEmpty()) {
-				// No new revMin for table; ignore entry.
-				revs.remove();
-			}
-		}
-		if (newRevMinsByType.isEmpty()) {
-			// No new revMin at all.
-			return;
-		}
-		/* Mark target table as touched in all revisions in which a link was touched. */
-		CompiledStatement insertXRefs = query(
-			parameters(
-				parameterDef(DBType.LONG, "branch"),
-				parameterDef(DBType.LONG, "rev"),
-				parameterDef(DBType.STRING, "table")),
-			insert(
-				table(SQLH.mangleDBName(RevisionXref.REVISION_XREF_TYPE_NAME)),
-				Arrays.asList(
-					SQLH.mangleDBName(RevisionXref.XREF_REV_ATTRIBUTE),
-					SQLH.mangleDBName(RevisionXref.XREF_BRANCH_ATTRIBUTE),
-					SQLH.mangleDBName(RevisionXref.XREF_TYPE_ATTRIBUTE)),
-				Arrays.asList(
-					parameter(DBType.LONG, "rev"),
-					parameter(DBType.LONG, "branch"),
-					parameter(DBType.STRING, "table")))).toSql(sql);
-		for (Entry<String, Set<Long>> entry : newRevMinsByType.entrySet()) {
-			String table = entry.getKey();
-			for (Long revMin : entry.getValue()) {
-				insertXRefs.executeUpdate(connection, branch, revMin, table);
-			}
-		}
 	}
 
 	private interface NewRow {

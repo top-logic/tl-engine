@@ -105,7 +105,19 @@ public class DBColumnDerivation {
 	 * @param binary
 	 *        See {@link DBAttribute#isBinary()}, <code>null</code> for the default.
 	 */
-	private record ColumnType(MetaObject valueType, DBType dbType, Integer size, Integer precision, Boolean binary) {
+	record ColumnType(MetaObject valueType, DBType dbType, Integer size, Integer precision, Boolean binary) {
+
+		/**
+		 * The type of the column defined by the given attribute.
+		 */
+		static ColumnType of(PrimitiveAttributeConfig attribute) {
+			DBType dbType = attribute.getDBType();
+			if (dbType == null && attribute.getValueType() instanceof MOPrimitive primitive) {
+				dbType = primitive.getDefaultSQLType();
+			}
+			return new ColumnType(attribute.getValueType(), dbType, attribute.getDBSize(), attribute.getDBPrecision(),
+				attribute.isBinary());
+		}
 
 		boolean matches(ColumnType other) {
 			return valueType() == other.valueType() && dbType() == other.dbType()
@@ -431,7 +443,12 @@ public class DBColumnDerivation {
 		return _columnTypes.computeIfAbsent(part, DBColumnDerivation::computeColumnType);
 	}
 
-	private static ColumnType computeColumnType(TLStructuredTypePart part) {
+	/**
+	 * The type of the column that can store the values of the given property.
+	 *
+	 * @return <code>null</code>, if the property cannot have a derived column.
+	 */
+	static ColumnType computeColumnType(TLStructuredTypePart part) {
 		if (!(part instanceof TLProperty) || part.isAbstract() || !(part.getType() instanceof TLPrimitive dataType)) {
 			return null;
 		}
@@ -457,7 +474,10 @@ public class DBColumnDerivation {
 			dataType.getDBPrecision(), dataType.isBinary());
 	}
 
-	private static boolean isBinary(TLStructuredTypePart part) {
+	/**
+	 * Whether the values of the given property are binary contents.
+	 */
+	static boolean isBinary(TLStructuredTypePart part) {
 		return part.getType() instanceof TLPrimitive dataType
 			&& (dataType.getKind() == TLPrimitive.Kind.BINARY || dataType.getDBType() == DBType.BLOB);
 	}
@@ -686,10 +706,14 @@ public class DBColumnDerivation {
 		result.setDBSize(column.size());
 		result.setDBPrecision(type.precision());
 		result.setBinary(type.binary());
+		result.setContributed(true);
 		return result;
 	}
 
-	private static void set(ConfigurationItem item, String property, Object value) {
+	/**
+	 * Sets a property without setter.
+	 */
+	static void set(ConfigurationItem item, String property, Object value) {
 		item.update(item.descriptor().getProperty(property), value);
 	}
 
@@ -749,7 +773,10 @@ public class DBColumnDerivation {
 			+ "=\"...\"/> at the property " + quoted(property) + ".";
 	}
 
-	private static String quoted(TLModelPart part) {
+	/**
+	 * The name of the given part for a message.
+	 */
+	static String quoted(TLModelPart part) {
 		return "'" + TLModelUtil.qualifiedName(part) + "'";
 	}
 

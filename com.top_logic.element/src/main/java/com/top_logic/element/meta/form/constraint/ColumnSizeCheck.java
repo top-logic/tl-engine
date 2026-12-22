@@ -11,6 +11,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
+import com.top_logic.knowledge.service.migration.ContributedAttributes;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLProperty;
@@ -30,7 +31,8 @@ import com.top_logic.model.util.Pointer;
  * <p>
  * The check applies to properties that request a column with the {@link WithDBColumns} annotation:
  * the size of such a column may result from the data type of the property only, without a size
- * constraint at the property itself.
+ * constraint at the property itself. It also applies, if the annotation was removed, since the
+ * property continues to use the column.
  * </p>
  */
 public class ColumnSizeCheck implements ConstraintCheck {
@@ -73,7 +75,17 @@ public class ColumnSizeCheck implements ConstraintCheck {
 			|| column.getSQLType() != DBType.STRING) {
 			return Integer.MAX_VALUE;
 		}
-		return DBColumnRequests.requestsColumn(type, attribute) ? column.getSQLSize() : Integer.MAX_VALUE;
+		return DBColumnRequests.requestsColumn(type, attribute) || isDerived(type, table, columnName)
+			? column.getSQLSize() : Integer.MAX_VALUE;
+	}
+
+	/**
+	 * Whether the column was derived from the model, also if the property does not request it any
+	 * more.
+	 */
+	private static boolean isDerived(TLStructuredType type, MOStructure table, String columnName) {
+		return ContributedAttributes.contributedOwner(type.tKnowledgeBase().getSchemaSetup().getConfig(),
+			table.getName(), columnName) != null;
 	}
 
 	@Override

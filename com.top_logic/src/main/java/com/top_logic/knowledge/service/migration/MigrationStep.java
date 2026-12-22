@@ -46,6 +46,19 @@ public interface MigrationStep {
 	boolean inKnowledgeBaseTransaction();
 
 	/**
+	 * Whether this step can be repeated after an interruption, also if the database has committed a
+	 * part of its changes.
+	 *
+	 * <p>
+	 * Without this property, an interrupted step is only repeated, if the database rolls back schema
+	 * changes.
+	 * </p>
+	 */
+	default boolean isRepeatable() {
+		return false;
+	}
+
+	/**
 	 * Performs the changes of this step.
 	 *
 	 * <p>
@@ -67,7 +80,22 @@ public interface MigrationStep {
 	 *        See {@link #run(Completion)}.
 	 */
 	static MigrationStep create(String name, Action action) {
-		return create(name, false, action);
+		return create(name, false, false, action);
+	}
+
+	/**
+	 * Creates a {@link MigrationStep} writing through the connection of the migration, which can be
+	 * repeated after an interruption.
+	 *
+	 * @param name
+	 *        See {@link #getName()}.
+	 * @param action
+	 *        See {@link #run(Completion)}.
+	 *
+	 * @see #isRepeatable()
+	 */
+	static MigrationStep createRepeatable(String name, Action action) {
+		return create(name, false, true, action);
 	}
 
 	/**
@@ -81,10 +109,10 @@ public interface MigrationStep {
 	 * @see #inKnowledgeBaseTransaction()
 	 */
 	static MigrationStep createInKnowledgeBase(String name, Action action) {
-		return create(name, true, action);
+		return create(name, true, false, action);
 	}
 
-	private static MigrationStep create(String name, boolean inKnowledgeBase, Action action) {
+	private static MigrationStep create(String name, boolean inKnowledgeBase, boolean repeatable, Action action) {
 		return new MigrationStep() {
 			@Override
 			public String getName() {
@@ -94,6 +122,11 @@ public interface MigrationStep {
 			@Override
 			public boolean inKnowledgeBaseTransaction() {
 				return inKnowledgeBase;
+			}
+
+			@Override
+			public boolean isRepeatable() {
+				return repeatable;
 			}
 
 			@Override

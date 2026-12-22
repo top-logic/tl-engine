@@ -7,6 +7,7 @@ package com.top_logic.knowledge.service.db2;
 
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -117,6 +118,50 @@ public class TestTableDifferences extends BasicTestCase {
 		assertEquals(warnings.toString(), 1, warnings.size());
 		assertParts(warnings.get(0), "'" + _table.getDBName() + "'",
 			"Column '" + column().getDBName() + "' is missing", "Unique index '" + indexName() + "'");
+	}
+
+	/** A missing primary key is created when the knowledge base starts. */
+	public void testMissingPrimaryKey() throws Exception {
+		dropPrimaryKey();
+		assertDifference("Primary key has the columns []");
+
+		assertEquals(List.of(), startWarnings());
+		assertEquals(List.of(), differences());
+	}
+
+	/** The primary key is not created, if the rows violate it. */
+	public void testMissingPrimaryKeyWithDuplicates() throws Exception {
+		dropPrimaryKey();
+		dropIndex();
+		for (int n = 0; n < 2; n++) {
+			insertRow("label" + n);
+		}
+		List<String> warnings = startWarnings();
+		assertEquals(warnings.toString(), 1, warnings.size());
+		assertParts(warnings.get(0), "'" + _table.getDBName() + "'", "Primary key has the columns []");
+
+		execute("DELETE FROM " + tableRef());
+		insertRow("label");
+		assertEquals(1, startWarnings().size());
+		assertDifference("Unique index '" + indexName() + "'");
+	}
+
+	/** Inserts a row with the same key each time. */
+	private void insertRow(String label) throws SQLException {
+		List<String> columns = new ArrayList<>();
+		List<String> values = new ArrayList<>();
+		for (DBColumn column : _table.getColumns()) {
+			columns.add(sql().columnRef(column.getDBName()));
+			values.add(column == column() ? "'" + label + "'" : "1");
+		}
+		execute("INSERT INTO " + tableRef() + " (" + String.join(", ", columns) + ") VALUES ("
+			+ String.join(", ", values) + ")");
+	}
+
+	private void dropPrimaryKey() throws SQLException {
+		String name = DBSchemaUtils.extractTable(pool(), _table.getDBName()).getTables().iterator().next()
+			.getPrimaryKey().getName();
+		execute(sql().dropPrimaryKey(_table.getDBName(), name));
 	}
 
 	/** Starts another knowledge base on the same database. */

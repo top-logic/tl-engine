@@ -37,10 +37,12 @@ import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.dob.schema.config.AttributeConfig;
 import com.top_logic.dob.schema.config.DBColumnType;
+import com.top_logic.dob.schema.config.DBConfiguration;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.dob.schema.config.MetaObjectName;
 import com.top_logic.dob.schema.config.PrimitiveAttributeConfig;
 import com.top_logic.dob.sql.DBAttribute;
+import com.top_logic.dob.xml.DOXMLConstants;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
@@ -222,7 +224,7 @@ public class AlterColumnProcessor extends AbstractConfiguredInstance<AlterColumn
 			}
 
 			adjustStoredSchema(context, log, connection, tablesWithDeclaredAttribute, columnName, newName, newType,
-				newMandatory);
+				newDbName, newMandatory);
 
 			MigrationUtil.analyzeTables(log, connection, retypedTables);
 		} catch (SQLException ex) {
@@ -311,38 +313,56 @@ public class AlterColumnProcessor extends AbstractConfiguredInstance<AlterColumn
 			DBAttribute oldDbColumn = column.getDbMapping()[n];
 			DBAttribute newDbColumn = newColumn.getDbMapping()[n];
 
-			// Statements after a rename must address the column by its new name.
-			String currentName = oldDbColumn.getDBName();
-			if (!currentName.equals(newDbColumn.getDBName())) {
-				log.info("Alter column '" + currentName + "' of table '" + table.getName() + "': Rename to "
-					+ newDbColumn.getDBName());
-				execute(connection, modifyColumnName(table(dbTableName), currentName, newDbColumn.getDBName(),
-					oldDbColumn.getSQLType(), oldDbColumn.isSQLNotNull(), oldDbColumn.isBinary(),
-					oldDbColumn.getSQLSize(), oldDbColumn.getSQLPrecision()));
-				currentName = newDbColumn.getDBName();
-			}
-			if (!oldDbColumn.getSQLType().equals(newDbColumn.getSQLType()) ||
-				oldDbColumn.isBinary() != newDbColumn.isBinary() ||
-				oldDbColumn.getSQLSize() != newDbColumn.getSQLSize() ||
-				oldDbColumn.getSQLPrecision() != newDbColumn.getSQLPrecision()
-			) {
-				log.info(
-					"Alter column '" + currentName + "' of table '" + table.getName() + "': Change type to "
-						+ newDbColumn.getSQLType() + ", binary=" + newDbColumn.isBinary() + ", size="
-						+ newDbColumn.getSQLSize() + ", precision=" + newDbColumn.getSQLPrecision());
-				// The mandatory mode is changed separately below.
-				execute(connection, modifyColumnType(table(dbTableName), currentName, newDbColumn.getSQLType(),
-					oldDbColumn.isSQLNotNull(), newDbColumn.isBinary(), newDbColumn.getSQLSize(),
-					newDbColumn.getSQLPrecision()));
-				typeChanged = true;
-			}
-			if (oldDbColumn.isSQLNotNull() != newDbColumn.isSQLNotNull()) {
-				log.info("Alter column '" + currentName + "' of table '" + table.getName()
-					+ "': Change mandatory to " + newDbColumn.isSQLNotNull());
-				execute(connection, modifyColumnMandatory(table(dbTableName), currentName,
-					newDbColumn.getSQLType(), newDbColumn.isSQLNotNull(), newDbColumn.isBinary(),
-					newDbColumn.getSQLSize(), newDbColumn.getSQLPrecision()));
-			}
+			typeChanged |= adjustColumn(log, connection, dbTableName, oldDbColumn, newDbColumn);
+		}
+		return typeChanged;
+	}
+
+	/**
+	 * Changes the name, the type and the mandatory mode of a database column.
+	 *
+	 * @param dbTableName
+	 *        The database name of the table.
+	 * @param oldDbColumn
+	 *        The definition of the existing column.
+	 * @param newDbColumn
+	 *        The definition the column is changed to.
+	 * @return Whether the type of the column was changed.
+	 */
+	public static boolean adjustColumn(Log log, PooledConnection connection, String dbTableName,
+			DBAttribute oldDbColumn, DBAttribute newDbColumn) throws SQLException {
+		boolean typeChanged = false;
+		// Statements after a rename must address the column by its new name.
+		String currentName = oldDbColumn.getDBName();
+		if (!currentName.equals(newDbColumn.getDBName())) {
+			log.info("Alter column '" + currentName + "' of table '" + dbTableName + "': Rename to "
+				+ newDbColumn.getDBName());
+			execute(connection, modifyColumnName(table(dbTableName), currentName, newDbColumn.getDBName(),
+				oldDbColumn.getSQLType(), oldDbColumn.isSQLNotNull(), oldDbColumn.isBinary(),
+				oldDbColumn.getSQLSize(), oldDbColumn.getSQLPrecision()));
+			currentName = newDbColumn.getDBName();
+		}
+		if (!oldDbColumn.getSQLType().equals(newDbColumn.getSQLType()) ||
+			oldDbColumn.isBinary() != newDbColumn.isBinary() ||
+			oldDbColumn.getSQLSize() != newDbColumn.getSQLSize() ||
+			oldDbColumn.getSQLPrecision() != newDbColumn.getSQLPrecision()
+		) {
+			log.info(
+				"Alter column '" + currentName + "' of table '" + dbTableName + "': Change type to "
+					+ newDbColumn.getSQLType() + ", binary=" + newDbColumn.isBinary() + ", size="
+					+ newDbColumn.getSQLSize() + ", precision=" + newDbColumn.getSQLPrecision());
+			// The mandatory mode is changed separately below.
+			execute(connection, modifyColumnType(table(dbTableName), currentName, newDbColumn.getSQLType(),
+				oldDbColumn.isSQLNotNull(), newDbColumn.isBinary(), newDbColumn.getSQLSize(),
+				newDbColumn.getSQLPrecision()));
+			typeChanged = true;
+		}
+		if (oldDbColumn.isSQLNotNull() != newDbColumn.isSQLNotNull()) {
+			log.info("Alter column '" + currentName + "' of table '" + dbTableName
+				+ "': Change mandatory to " + newDbColumn.isSQLNotNull());
+			execute(connection, modifyColumnMandatory(table(dbTableName), currentName,
+				newDbColumn.getSQLType(), newDbColumn.isSQLNotNull(), newDbColumn.isBinary(),
+				newDbColumn.getSQLSize(), newDbColumn.getSQLPrecision()));
 		}
 		return typeChanged;
 	}
@@ -353,7 +373,7 @@ public class AlterColumnProcessor extends AbstractConfiguredInstance<AlterColumn
 
 	private void adjustStoredSchema(MigrationContext context, Log log, PooledConnection connection, List<String> tables,
 			String columnName,
-			String newName, MetaObject newType, Boolean newMandatory) {
+			String newName, MetaObject newType, String newDbName, Boolean newMandatory) {
 		SchemaConfiguration currentSchema = context.getPersistentSchema();
 		Map<String, MetaObjectName> currentTypes = currentSchema.getMetaObjects().getTypes();
 
@@ -385,6 +405,10 @@ public class AlterColumnProcessor extends AbstractConfiguredInstance<AlterColumn
 			AttributeConfig attrConfig = attrHandle.get();
 			if (newName != null) {
 				attrConfig.setAttributeName(newName);
+			}
+			if ((newDbName != null || newName != null) && attrConfig instanceof DBConfiguration) {
+				// Without an explicit name, the column has the name derived from the attribute.
+				attrConfig.update(attrConfig.descriptor().getProperty(DOXMLConstants.DB_NAME_ATTRIBUTE), newDbName);
 			}
 			if (newMandatory != null) {
 				attrConfig.setMandatory(newMandatory);

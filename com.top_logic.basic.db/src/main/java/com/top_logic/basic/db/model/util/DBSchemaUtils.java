@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.stream.Collectors;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.CollectionUtil;
@@ -570,6 +571,67 @@ public class DBSchemaUtils {
 				continue;
 			}
 			checkTable(log, connection.getSQLDialect(), referenceTable, existingTable, strict);
+		}
+	}
+
+	/**
+	 * Creates the primary keys that the tables of a database do not have, although they are defined.
+	 * 
+	 * <p>
+	 * A primary key with other columns is not changed. A table whose rows would violate the key is
+	 * not changed either, but reported as warning.
+	 * </p>
+	 * 
+	 * @param log
+	 *        The {@link Log} to report the changes to.
+	 * @param connection
+	 *        Connection to the database with the tables to adapt.
+	 * @param referenceSchema
+	 *        The definitions of the tables.
+	 * @return Whether a table was changed.
+	 * @throws SQLException
+	 *         If access to the database fails.
+	 */
+	public static boolean restorePrimaryKeys(Log log, PooledConnection connection, DBSchema referenceSchema)
+			throws SQLException {
+		boolean changed = false;
+		DBSchema existingSchema = DBSchemaFactory.createDBSchema();
+		DBSchema schemaWithoutKeys = TypedConfiguration.copy(referenceSchema);
+		for (DBTable referenceTable : referenceSchema.getTables()) {
+			DBTable existingTable;
+			try {
+				existingTable = extractTable(connection, existingSchema, referenceTable.getDBName());
+			} catch (ExtractionError | IllegalArgumentException ex) {
+				// Reported by the comparison of the table with its definition.
+				continue;
+			}
+			List<String> key = keyColumns(referenceTable);
+			if (existingTable == null || key.isEmpty() || !keyColumns(existingTable).isEmpty() || key.stream()
+				.anyMatch(column -> findByDBName(existingTable.getColumns(), column) == null)) {
+				continue;
+			}
+			long duplicates = countDuplicates(connection, referenceTable.getDBName(), key);
+			if (duplicates > 0) {
+				log.info("The table '" + referenceTable.getDBName() + "' has no primary key. It cannot be created, since "
+					+ duplicates + " values of the columns " + key + " are not unique.", Log.WARN);
+				continue;
+			}
+			DBTable withoutKey = schemaWithoutKeys.getTable(referenceTable.getName());
+			withoutKey.setPrimaryKey(null);
+			changed |= alignKeys(log, connection, withoutKey, referenceTable);
+		}
+		return changed;
+	}
+
+	private static long countDuplicates(PooledConnection connection, String tableName, List<String> columns)
+			throws SQLException {
+		DBHelper sqlDialect = connection.getSQLDialect();
+		String columnList = columns.stream().map(sqlDialect::columnRef).collect(Collectors.joining(", "));
+		String sql = "SELECT COUNT(*) FROM (SELECT " + columnList + " FROM " + sqlDialect.tableRef(tableName)
+			+ " GROUP BY " + columnList + " HAVING COUNT(*) > 1) d";
+		try (Statement statement = connection.createStatement(); ResultSet result = statement.executeQuery(sql)) {
+			result.next();
+			return result.getLong(1);
 		}
 	}
 

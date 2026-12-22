@@ -267,7 +267,7 @@ public abstract class AddMOAttributeProcessor
 	 *        The columns to create, mapped to the value existing rows are filled with, or
 	 *        <code>null</code> if existing rows keep <code>null</code>.
 	 */
-	protected void createColumns(Log log, SQLProcessor processor, String tableName,
+	public static void createColumns(Log log, SQLProcessor processor, String tableName,
 			Map<DBAttribute, Object> fillValues) {
 		SQLTable table = table(tableName);
 		List<DBColumn> columns = new ArrayList<>();

@@ -90,6 +90,27 @@ public interface AttributeConfig extends PolymorphicConfiguration<MOAttribute> {
 	@BooleanDefault(false)
 	boolean isOverride();
 
+	/** The name of the property represented by {@link #isContributed()}. */
+	String CONTRIBUTED = "contributed";
+
+	/**
+	 * Whether this attribute is not declared, but was added to the definition of its table by an
+	 * algorithm of the application.
+	 * 
+	 * <p>
+	 * The database columns of a contributed attribute are adapted automatically, those of a declared
+	 * attribute are only changed by a migration.
+	 * </p>
+	 */
+	@Name(CONTRIBUTED)
+	@BooleanDefault(false)
+	boolean isContributed();
+
+	/**
+	 * @see #isContributed()
+	 */
+	void setContributed(boolean value);
+
 	/** The name of the property represented by {@link #getStorage()}. */
 	String STORAGE_PROPERTY = "storage";
 

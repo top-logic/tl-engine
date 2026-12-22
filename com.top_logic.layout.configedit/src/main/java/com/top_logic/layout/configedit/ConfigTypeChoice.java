@@ -89,26 +89,36 @@ public final class ConfigTypeChoice {
 	}
 
 	/**
-	 * The given options, ordered by label, the
+	 * The given options: the {@link PolymorphicOptions.Choices#validDefault() declared default}
+	 * first, the others ordered by label, the
 	 * {@link ScriptImplOptionMapping#getAdditionalOptions() method and script option} last.
+	 *
+	 * <p>
+	 * The default is the usual pick, e.g. an API key among the entries of an authentication. It is
+	 * offered first, not picked: the user still chooses before a value is created.
+	 * </p>
 	 */
 	public static ConfigTypeChoice of(PolymorphicOptions.Choices allowed) {
 		List<Choice> choices = new ArrayList<>();
 		for (Object option : allowed.options()) {
 			choices.add(new Choice(allowed.labelOf(option), option));
 		}
+		Object defaultOption = allowed.validDefault();
+		Comparator<Choice> defaultFirst =
+			Comparator.comparing(choice -> choice.option().equals(defaultOption) ? 0 : 1);
 		Comparator<Choice> byLabel = Comparator.comparing(Choice::label);
 		if (allowed.mapping() instanceof ScriptImplOptionMapping script) {
 			Comparator<Object> optionOrder = script.additionalOptionsLast((left, right) -> 0);
-			choices.sort(Comparator.comparing(Choice::option, optionOrder).thenComparing(byLabel));
+			choices.sort(defaultFirst.thenComparing(Choice::option, optionOrder).thenComparing(byLabel));
 		} else {
-			choices.sort(byLabel);
+			choices.sort(defaultFirst.thenComparing(byLabel));
 		}
 		return new ConfigTypeChoice(choices);
 	}
 
 	/**
-	 * The available choices, ordered by {@link Choice#label() label}.
+	 * The available choices in the order they are offered, see
+	 * {@link #of(PolymorphicOptions.Choices)}.
 	 */
 	public List<Choice> choices() {
 		return _choices;

@@ -14,6 +14,7 @@ import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
+import com.top_logic.ai.core.provider.catalog.ProviderOptions;
 import com.top_logic.ai.core.provider.openai.AzureOpenAIProviderConfig;
 import com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig;
 import com.top_logic.ai.core.provider.openai.ResponsesProviderConfig;
@@ -26,6 +27,7 @@ import com.top_logic.basic.credential.BasicCredentials;
 import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.credential.NoCredentials;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.layout.configedit.ConfigTypeChoice;
 import com.top_logic.layout.configedit.PolymorphicOptions;
 import com.top_logic.layout.form.values.edit.AuthenticationImplementations;
 
@@ -59,6 +61,21 @@ public class TestProviderAuthenticationOptions extends TestCase {
 	 */
 	public void testAzureOpenAI() {
 		assertAuthenticationOptions(AzureOpenAIProviderConfig.Config.class);
+	}
+
+	/**
+	 * The chooser for the first entry of the authentication of a new custom Chat Completions
+	 * provider offers an API key first.
+	 */
+	public void testApiKeyOfferedFirst() {
+		ConfigurationItem config = (ConfigurationItem) new ProviderOptions.Mapping()
+			.toSelection(ChatCompletionsProviderConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(AuthenticationConfig.AUTHENTICATION);
+
+		ConfigTypeChoice chooser = ConfigTypeChoice.of(PolymorphicOptions.compute(config, property));
+
+		assertTrue(((LLMProviderConfig.Config) config).getAuthentication().isEmpty());
+		assertEquals(ApiKey.class, chooser.choices().get(0).option());
 	}
 
 	private static void assertAuthenticationOptions(Class<? extends ConfigurationItem> configType) {

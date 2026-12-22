@@ -8,6 +8,7 @@ package test.com.top_logic.layout.configedit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -33,6 +34,7 @@ import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.configedit.ConfigPropertyOptions;
+import com.top_logic.layout.configedit.ConfigTypeChoice;
 import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.configedit.PolymorphicOptions;
 import com.top_logic.layout.form.values.Fields;
@@ -214,6 +216,30 @@ public class TestConfigPropertyOptions extends TestCase {
 		assertEquals(BasicCredentials.class,
 			new PolymorphicOptions.Choices(List.of(HeaderCredentials.class, BasicCredentials.class),
 				ImplOptionMapping.INSTANCE, null, BasicCredentials.class).validDefault());
+	}
+
+	/**
+	 * The chooser of a new value offers the declared default first, the other options by label.
+	 */
+	public void testChooserOffersTheDefaultFirst() {
+		LabelProvider labels = option -> option == BasicCredentials.class ? "A"
+			: option == HeaderCredentials.class ? "B" : "C";
+		List<Object> options = List.of(HeaderCredentials.class, ApiKey.class, BasicCredentials.class);
+
+		assertEquals(List.of(ApiKey.class, BasicCredentials.class, HeaderCredentials.class),
+			chosen(new PolymorphicOptions.Choices(options, ImplOptionMapping.INSTANCE, labels, ApiKey.class)));
+		assertEquals("Without a default, by label only.",
+			List.of(BasicCredentials.class, HeaderCredentials.class, ApiKey.class),
+			chosen(new PolymorphicOptions.Choices(options, ImplOptionMapping.INSTANCE, labels, null)));
+		assertEquals("A default not offered changes nothing.",
+			List.of(BasicCredentials.class, HeaderCredentials.class),
+			chosen(new PolymorphicOptions.Choices(List.of(HeaderCredentials.class, BasicCredentials.class),
+				ImplOptionMapping.INSTANCE, labels, ApiKey.class)));
+	}
+
+	private static List<Object> chosen(PolymorphicOptions.Choices choices) {
+		return ConfigTypeChoice.of(choices).choices().stream().map(ConfigTypeChoice.Choice::option)
+			.collect(Collectors.toList());
 	}
 
 	/** Configuration with a mandatory and an optional polymorphic item. */

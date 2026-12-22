@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.knowledge.service.db2;
 
+import java.lang.ref.SoftReference;
 import java.util.Map;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CountDownLatch;
@@ -15,6 +16,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
+
+import test.com.top_logic.basic.ReflectionUtils;
 
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -319,6 +322,26 @@ public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 		target = _e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME);
 		assertEquals(target, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
 		assertEquals(target, failing.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+	}
+
+	/**
+	 * Tests that the value a transaction has computed for its own changes is not used for a later
+	 * commit, when the cache had no global value during the first commit.
+	 */
+	public void testLocalValueOfFormerCommit() throws Exception {
+		assertTrue(_allReferencedObjects.getValue().isEmpty());
+
+		Transaction tx = begin();
+		KnowledgeObject d1 = newD("d1");
+		_e1.setAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME, d1);
+		assertEquals(d1, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+		ReflectionUtils.getValue(_allReferencedObjects, "_cacheReference", SoftReference.class).clear();
+		commit(tx);
+		assertEquals(d1, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+
+		setReference("d2");
+		assertEquals(_e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME),
+			_allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
 	}
 
 	private Map<String, KnowledgeItem> valueInOtherSession() throws Exception {

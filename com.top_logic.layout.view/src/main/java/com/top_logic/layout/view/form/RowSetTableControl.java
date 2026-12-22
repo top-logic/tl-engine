@@ -26,6 +26,8 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import com.top_logic.layout.view.model.AnyChangeObserver;
+import com.top_logic.tool.execution.ExecutableState;
 import org.apache.commons.collections4.MultiSet;
 import org.apache.commons.collections4.multiset.HashMultiSet;
 
@@ -413,10 +415,10 @@ public class RowSetTableControl extends ReactPanelControl {
 	private RowCreation _creation = RowCreation.BINDING;
 
 	/** The command adding a row, see {@link #getAddRowCommand()}. */
-	private SimpleCommandModel _addRowCommand;
+	private RowSetCommandModel _addRowCommand;
 
 	/** The command removing the selected rows, see {@link #getRemoveSelectedRowsCommand()}. */
-	private SimpleCommandModel _removeSelectedRowsCommand;
+	private RowSetCommandModel _removeSelectedRowsCommand;
 
 	/** The command switching the transfer of values on and off, see {@link #getTransferValuesCommand()}. */
 	private SimpleCommandModel _transferValuesCommand;
@@ -504,7 +506,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	public static RowSetTableControl forTable(ViewContext context, LockHandler lockHandler, RowSetBinding binding,
 			List<ColumnDeclaration> columns, RowEditPolicy policy) {
 		RowByRowEdit rowEdit = new RowByRowEdit(context, lockHandler);
-		RowSetOwner owner = RowSetOwner.ofTable(rowEdit::rowStateChanged, rowEdit::rowStateChanged);
+		RowSetOwner owner =
+			RowSetOwner.ofTable(rowEdit::rowStateChanged, rowEdit::rowStateChanged, rowEdit.rights());
 		return new RowSetTableControl(context, owner, rowEdit, binding, columns, policy);
 	}
 
@@ -537,6 +540,7 @@ public class RowSetTableControl extends ReactPanelControl {
 				return _fallbackTitle != null ? _fallbackTitle : getID();
 			}
 		});
+		AnyChangeObserver.bind(this, context, rowEdit.rights()::recheck);
 		initState();
 	}
 
@@ -688,19 +692,12 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	private void initState() {
-		_addRowCommand = SimpleCommandModel.create(COMMAND_ADD_ROW,
-			Resources.getInstance().getString(I18NConstants.ATTRIBUTE_TABLE_ADD), this::addRowOfChosenType)
-			.setImage(Icons.ATTRIBUTE_TABLE_ADD)
-			.setPlacement(CommandPlacement.TOOLBAR)
-			.setVisible(this::offersRowCreation)
-			.setExecutable(() -> !createTypes().isEmpty());
-		_removeSelectedRowsCommand = SimpleCommandModel.create(COMMAND_REMOVE_SELECTED_ROWS,
+		_addRowCommand = new RowSetCommandModel(COMMAND_ADD_ROW,
+			Resources.getInstance().getString(I18NConstants.ATTRIBUTE_TABLE_ADD), Icons.ATTRIBUTE_TABLE_ADD,
+			this::rowCreationState, this::addRowOfChosenType);
+		_removeSelectedRowsCommand = new RowSetCommandModel(COMMAND_REMOVE_SELECTED_ROWS,
 			Resources.getInstance().getString(I18NConstants.TABLE_REMOVE_SELECTED_ROWS),
-			context -> removeSelectedRows())
-			.setImage(Icons.ATTRIBUTE_TABLE_DELETE)
-			.setPlacement(CommandPlacement.TOOLBAR)
-			.setVisible(this::offersSelectedRowsRemoval)
-			.setExecutable(() -> offersSelectedRowsRemoval() && !_selectedKeys.isEmpty() && selectionRemovable());
+			Icons.ATTRIBUTE_TABLE_DELETE, this::selectedRowsRemovalState, context -> removeSelectedRows());
 		updateRemoveCommand();
 		_transferValuesCommand = SimpleCommandModel.create(COMMAND_TRANSFER_VALUES,
 			Resources.getInstance().getString(I18NConstants.TABLE_TRANSFER_VALUES),
@@ -1184,11 +1181,19 @@ public class RowSetTableControl extends ReactPanelControl {
 		if (_rowEditable != null && !_rowEditable.test(row)) {
 			return false;
 		}
+		return removeRefusal(row) == null;
+	}
+
+	/**
+	 * Why the access rights or an approval rule keep the current user from removing the given row,
+	 * {@code null} if they do not.
+	 */
+	private ResKey removeRefusal(Object row) {
 		if (_rowEdit != null) {
-			return _rowEdit.mayDelete(row);
+			return _rowEdit.deleteRefusal(row);
 		}
 		RowSetEditSession session = session();
-		return session == null || !(row instanceof TLObject rowObject) || session.mayRemove(rowObject);
+		return session == null || !(row instanceof TLObject rowObject) ? null : session.removeRefusal(rowObject);
 	}
 
 	/**
@@ -1388,7 +1393,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * The command is offered in edit mode of a table that removes rows and lets the user
 	 * {@link SelectionMode#MULTI select several rows} (the header checkbox selects all of them);
 	 * it is executable while rows are selected that can all be {@link #isRemovable(Object)
-	 * removed}. Like the {@link #getAddRowCommand() add-row command}, a {@link #setFramed framed}
+	 * removed}. While the user may not remove one of them, the disabled command gives the reason. Like
+	 * the {@link #getAddRowCommand() add-row command}, a {@link #setFramed framed}
 	 * table shows it in its own toolbar, the creator of a frameless table offers it through the
 	 * enclosing command scope.
 	 * </p>
@@ -1407,22 +1413,45 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	private void removeSelectedRows() {
-		if (!offersSelectedRowsRemoval() || !selectionRemovable()) {
+		if (!selectedRowsRemovalState().isExecutable()) {
 			return;
 		}
 		removeRows(selectedRows());
 	}
 
 	/**
-	 * Whether every selected row {@link #isRemovable(Object) can be removed}.
+	 * The state of the {@link #getRemoveSelectedRowsCommand() removal of the selected rows}.
 	 */
-	private boolean selectionRemovable() {
+	private ExecutableState selectedRowsRemovalState() {
+		if (!offersSelectedRowsRemoval()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
+		}
+		if (_selectedKeys.isEmpty()) {
+			return ExecutableState.NOT_EXEC_DISABLED;
+		}
 		for (TLObject row : selectedRows()) {
 			if (!isRemovable(row)) {
-				return false;
+				return disabledState(removeRefusal(row));
 			}
 		}
-		return true;
+		return ExecutableState.EXECUTABLE;
+	}
+
+	/**
+	 * The state of the {@link #getAddRowCommand() add-row command}.
+	 */
+	private ExecutableState rowCreationState() {
+		if (!offersRowCreation()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
+		}
+		if (createTypes().isEmpty()) {
+			return disabledState(_creation.createRefusal(session(), selectedRows()));
+		}
+		return ExecutableState.EXECUTABLE;
+	}
+
+	private static ExecutableState disabledState(ResKey reason) {
+		return reason == null ? ExecutableState.NOT_EXEC_DISABLED : ExecutableState.createDisabledState(reason);
 	}
 
 	/**
@@ -3138,6 +3167,9 @@ public class RowSetTableControl extends ReactPanelControl {
 			}
 		}
 		allValuesChanged();
+		if (_rowEdit != null) {
+			_rowEdit.rightsChecked();
+		}
 		_addRowCommand.fireStateChanged();
 		_removeSelectedRowsCommand.fireStateChanged();
 	}
@@ -3277,13 +3309,11 @@ public class RowSetTableControl extends ReactPanelControl {
 	private void updateRemoveCommand() {
 		Resources resources = Resources.getInstance();
 		if (binding().getRemoveMode() == RowSetBinding.RemoveMode.DELETE) {
-			_removeSelectedRowsCommand.setLabel(resources.getString(I18NConstants.TABLE_REMOVE_SELECTED_ROWS))
-				.setTooltip(null)
-				.setImage(Icons.ATTRIBUTE_TABLE_DELETE);
+			_removeSelectedRowsCommand.setDisplay(resources.getString(I18NConstants.TABLE_REMOVE_SELECTED_ROWS),
+				null, Icons.ATTRIBUTE_TABLE_DELETE);
 		} else {
-			_removeSelectedRowsCommand.setLabel(resources.getString(I18NConstants.TABLE_UNLINK_SELECTED_ROWS))
-				.setTooltip(resources.getString(I18NConstants.TABLE_UNLINK_SELECTED_ROWS.tooltip()))
-				.setImage(Icons.ATTRIBUTE_TABLE_UNLINK);
+			_removeSelectedRowsCommand.setDisplay(resources.getString(I18NConstants.TABLE_UNLINK_SELECTED_ROWS),
+				resources.getString(I18NConstants.TABLE_UNLINK_SELECTED_ROWS.tooltip()), Icons.ATTRIBUTE_TABLE_UNLINK);
 		}
 	}
 

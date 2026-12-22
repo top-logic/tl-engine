@@ -64,6 +64,14 @@ import com.top_logic.tool.execution.ExecutableState;
  * when the creation is refused in a context (in a collection, every context must allow it).
  * </p>
  *
+ * <p>
+ * A creation the access rights allow is finally decided by the
+ * {@link com.top_logic.tool.execution.service.CommandApprovalService} on every context: it is asked
+ * about the creation and, with a reference, also about writing the context, with the
+ * {@link Config#getCommandId() ID} of the command. It is not asked for a creation without context, or in
+ * a transient context (a draft not saved yet).
+ * </p>
+ *
  * <pre>
  * &lt;access&gt;
  *   &lt;create type="demo.tickets:Comment" in="$ticket" reference="demo.tickets:Ticket#comments"/&gt;
@@ -71,10 +79,10 @@ import com.top_logic.tool.execution.ExecutableState;
  * </pre>
  *
  * @implNote The decision is made by
- *           {@link ModelAccessPolicy#onCreate(TLClass, Set, TLStructuredTypePart, Object)}.
+ *           {@link ModelAccessPolicy#onCreate(TLClass, Set, TLStructuredTypePart, Object, String)}.
  *
  * @see IntrinsicAccessRules#creation(TLModelPartRef, com.top_logic.layout.view.channel.ChannelRef,
- *      String)
+ *      String, boolean, String)
  */
 public class CreateAccess implements AccessCheck {
 
@@ -82,7 +90,7 @@ public class CreateAccess implements AccessCheck {
 	 * Configuration of a {@link CreateAccess}.
 	 */
 	@TagName(Config.TAG_NAME)
-	public interface Config extends AccessCheck.Config<CreateAccess> {
+	public interface Config extends AccessCheck.Config<CreateAccess>, WithCommandId {
 
 		/** Tag name of a {@link CreateAccess} in the access checks of a command. */
 		String TAG_NAME = "create";
@@ -160,6 +168,8 @@ public class CreateAccess implements AccessCheck {
 
 	private final String _owner;
 
+	private final String _commandId;
+
 	/**
 	 * The type of the created object, {@code null} for an invalid configuration.
 	 */
@@ -181,6 +191,7 @@ public class CreateAccess implements AccessCheck {
 	@CalledByReflection
 	public CreateAccess(InstantiationContext context, Config config) {
 		_owner = "the access creation at " + config.location();
+		_commandId = config.getCommandId();
 		_referenceRef = config.getReference();
 		_scope = ActionScope.of(context);
 		CheckedObjectsFunction in = context.getInstance(config.getIn());
@@ -288,12 +299,13 @@ public class CreateAccess implements AccessCheck {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
 		if (_in != null) {
-			return ModelAccessPolicy.onCreate(_type, _concreteTypes, _reference, _in.execute(null, arguments));
+			return ModelAccessPolicy.onCreate(_type, _concreteTypes, _reference, _in.execute(null, arguments),
+				_commandId);
 		}
 		if (_unit == null || _unit.isSecurityRoot()) {
 			return ModelAccessPolicy.onCreateWithoutContext(_type, _concreteTypes);
 		}
-		return ModelAccessPolicy.onCreate(_type, _concreteTypes, _reference, _unit.getValue());
+		return ModelAccessPolicy.onCreate(_type, _concreteTypes, _reference, _unit.getValue(), _commandId);
 	}
 
 }

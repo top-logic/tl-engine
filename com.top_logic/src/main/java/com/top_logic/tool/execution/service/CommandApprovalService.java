@@ -85,8 +85,9 @@ public abstract class CommandApprovalService extends ManagedClass {
 	 *        The command group of the executed command.
 	 * @param commandId
 	 *        The concrete {@link CommandHandler#getID() ID} of the executed command. A value of
-	 *        <code>null</code> means to check, if some command with the given command group can be
-	 *        executed.
+	 *        <code>null</code> means that the checked operation is no command with an ID (e.g. a
+	 *        drop, or a general access check for the given command group). Such an operation is not
+	 *        matched by a condition that names a command ID.
 	 * @param model
 	 *        The target model that is passed to the command execution.
 	 * @param arguments

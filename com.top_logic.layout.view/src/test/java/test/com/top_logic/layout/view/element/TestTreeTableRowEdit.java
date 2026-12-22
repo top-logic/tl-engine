@@ -775,8 +775,35 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		assertEquals(List.of(), table.createTypes());
 		assertFalse(table.getAddRowCommand().isExecutable());
 		assertTrue("Offered, though not for this row.", table.getAddRowCommand().isVisible());
+		assertNull("Nothing is refused.", table.getAddRowCommand().getTooltip());
 		assertNull(table.addRowOfType(type(ITEM)));
 		assertFalse(form.isDirty());
+	}
+
+	/**
+	 * A parent whose approval rule refuses to create in it gets no child: the add command is not
+	 * executable for it, as the save would refuse the child. Another parent of the tree still gets one.
+	 */
+	public void testAddChildVetoed() throws Exception {
+		rename(_project, COMPLETED);
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+
+		assertEquals(List.of(), table.createTypes());
+		assertFalse(table.getAddRowCommand().isExecutable());
+		assertEquals("The project is completed.", table.getAddRowCommand().getTooltip());
+		assertNull(table.addRowOfType(type(STEP)));
+
+		table.getTableControl().selectRow(_stepA);
+		assertNull(table.getAddRowCommand().getTooltip());
+		assertEquals(List.of(type(ITEM)), table.createTypes());
+		TLObject row = table.addRowOfType(type(ITEM));
+		assertNotNull(row);
+		row.tUpdateByName(NAME, "new item");
+		form.executeSave();
+		assertEquals(2, ((List<?>) _stepA.tValueByName(ITEMS)).size());
 	}
 
 	/**

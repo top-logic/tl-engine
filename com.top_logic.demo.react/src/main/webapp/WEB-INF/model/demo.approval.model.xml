@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="demo.approval">
+			<class name="Plan">
+				<annotations>
+					<main-properties properties="name, description, locked"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="description"
+						type="tl.core:Text"
+					/>
+					<!--
+						Whether the plan is locked is changed by the commands "Lock" and "Unlock" only, not
+						by a form. What a locked plan refuses is configured in the CommandApprovalService.
+					-->
+					<property name="locked"
+						type="tl.core:Boolean"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+						</annotations>
+					</property>
+					<reference name="steps"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Step"
+					/>
+				</attributes>
+			</class>
+			<class name="Step">
+				<annotations>
+					<main-properties properties="name, done"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="done"
+						type="tl.core:Boolean"
+					/>
+				</attributes>
+			</class>
+		</module>
+	</modules>
+</model>

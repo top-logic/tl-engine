@@ -42,6 +42,7 @@ import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
@@ -49,6 +50,7 @@ import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
@@ -85,6 +87,7 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Row;
 import com.top_logic.table.TableView;
+import com.top_logic.table.SelectionMode;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -401,6 +404,159 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	private static Long toLong(Object number) {
 		return number == null ? null : Long.valueOf(((Number) number).longValue());
+	}
+
+	/**
+	 * A row is not saved once an approval rule refuses to modify its object: neither by the command
+	 * nor by leaving the row. The row keeps its changes.
+	 */
+	public void testSaveVetoed() throws Exception {
+		Window w1 = new Window(itemTable("SELECTED"));
+		w1.click(_x);
+		w1.type(_x, "x1");
+
+		// The window has not learned about the change yet.
+		rename(_step, LOCKED_STEP);
+		TLObject row = w1.row(_x);
+		assertVetoed(STEP_IS_LOCKED, () -> w1._table.getSaveRowCommand().executeCommand(w1._context));
+		assertVetoed(STEP_IS_LOCKED, () -> w1.edit().leave(row));
+		assertEquals("x", name(_x));
+		assertTrue(w1.edit().isDirty());
+		TestFormLocking.assertLocked(_x);
+
+		rename(_step, "step");
+		w1.commit(_x);
+		assertEquals("x1", name(_x));
+	}
+
+	/**
+	 * When an approval rule begins to refuse the modification of the edited row, the row shows the
+	 * stored value read-only, its lock is released, and the user is told once what was discarded and
+	 * why.
+	 */
+	public void testInputFollowsVeto() throws Exception {
+		Window w1 = displayed(itemTable("SELECTED"));
+		w1.click(_x);
+		w1.type(_x, "x1");
+		assertTrue(w1.isNameEdited(_x));
+
+		rename(_step, LOCKED_STEP);
+		w1.interaction(() -> {
+			// Learns about the change.
+		});
+		assertEquals("x", w1.row(_x).tValueByName(NAME));
+		assertFalse(w1.isNameEdited(_x));
+		assertFalse(w1.edit().isDirty());
+		assertFalse(w1._table.getSaveRowCommand().isExecutable());
+		assertFalse(w1._table.getDiscardRowCommand().isExecutable());
+		TestFormLocking.assertNotLocked(_x);
+		assertDiscarded(w1, "x", STEP_IS_LOCKED);
+
+		w1.click(_y);
+		assertEquals("x", name(_x));
+		assertEquals("Told once.", 1, w1._messages.shown().size());
+
+		rename(_step, "step");
+		w1.interaction(() -> {
+			// Learns about the change.
+		});
+		assertTrue("Edited again.", w1.isNameEdited(_y));
+		w1.click(_x);
+		w1.type(_x, "x2");
+		w1.commit(_x);
+		assertEquals("x2", name(_x));
+		assertEquals(1, w1._messages.shown().size());
+	}
+
+	/**
+	 * A text rejected in a cell is an input that is discarded like a value.
+	 */
+	public void testRejectedInputFollowsVeto() throws Exception {
+		Window w1 = displayed(itemTable("SELECTED"));
+		w1.click(_x);
+		w1.reject(_x);
+		assertTrue(w1.edit().isDirty());
+
+		rename(_step, LOCKED_STEP);
+		w1.interaction(() -> {
+			// Learns about the change.
+		});
+		assertFalse(w1.edit().isDirty());
+		TestFormLocking.assertNotLocked(_x);
+		assertDiscarded(w1, "x", STEP_IS_LOCKED);
+	}
+
+	/**
+	 * Without an input, the row becomes read-only without a message.
+	 */
+	public void testNoMessageWithoutInput() throws Exception {
+		Window w1 = displayed(itemTable("SELECTED"));
+		w1.click(_x);
+		assertTrue(w1.isNameEdited(_x));
+
+		rename(_step, LOCKED_STEP);
+		w1.interaction(() -> {
+			// Learns about the change.
+		});
+		assertFalse(w1.isNameEdited(_x));
+		assertEquals(List.of(), w1._messages.shown());
+	}
+
+	/**
+	 * A row saved with a value that makes an approval rule refuse further changes is saved, and
+	 * nothing is reported as discarded.
+	 */
+	public void testSaveFreezingRow() throws Exception {
+		Window w1 = displayed(
+			table("all(`" + qualified(PROJECT) + "`)", qualified(PROJECT), "SELECTED", "<column attribute='" + NAME + "'/>"));
+		w1.click(_project);
+		w1.type(_project, FROZEN);
+		w1.commit(_project);
+		assertEquals(FROZEN, name(_project));
+		w1.interaction(() -> {
+			// Learns about its own change.
+		});
+		assertEquals(List.of(), w1._messages.shown());
+		assertFalse(w1.isNameEdited(_project));
+	}
+
+	/**
+	 * The disabled command deleting the selected rows gives the reason of the refusal.
+	 */
+	public void testReasonOfRefusedDeletion() throws Exception {
+		Window w1 = displayed(itemTable("SELECTED"));
+		w1._table.setSelectionMode(SelectionMode.MULTI);
+		CommandModel command = w1._table.getRemoveSelectedRowsCommand();
+		assertFalse(command.isExecutable());
+		assertNull("Nothing selected.", command.getTooltip());
+
+		w1.click(_x);
+		assertTrue(command.isExecutable());
+		assertNull(command.getTooltip());
+
+		rename(_step, LOCKED_STEP);
+		w1.interaction(() -> {
+			// Learns about the change.
+		});
+		assertTrue(command.isVisible());
+		assertFalse(command.isExecutable());
+		assertEquals(STEP_IS_LOCKED, command.getTooltip());
+	}
+
+	private Window displayed(AbstractTableElement<?> element) {
+		Window result = new Window(element);
+		result._table.attach();
+		return result;
+	}
+
+	private static void assertDiscarded(Window window, String... parts) {
+		assertEquals(window._messages.shown().toString(), 1, window._messages.shown().size());
+		String message = window._messages.shown().get(0);
+		String title = RecordingErrorSink.text(Fragments.message(com.top_logic.layout.view.I18NConstants.INPUT_DISCARDED));
+		assertTrue(message, message.startsWith("warning: " + title));
+		for (String part : parts) {
+			assertTrue(message, message.contains(part));
+		}
 	}
 
 	/**
@@ -1312,6 +1468,13 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			BoundFieldModel result = rowModel.getColumnModel(NAME);
 			assertNotNull("The name cell is not edited: " + rowObject, result);
 			return result;
+		}
+
+		/** Whether the name cell of the given row shows an editor. */
+		boolean isNameEdited(TLObject stored) {
+			TLObject rowObject = row(stored);
+			cellControl(rowObject, NAME);
+			return _table.session().findRowModel(rowObject).getColumnModel(NAME) != null;
 		}
 
 		/** The control of the given cell, built as displaying the cell builds it. */

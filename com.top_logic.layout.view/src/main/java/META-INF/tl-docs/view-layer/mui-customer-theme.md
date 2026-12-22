@@ -780,9 +780,6 @@ needs no component at all.
 - **Unlayered CSS wins against MUI.** A stylesheet of the application without `layer` overrides
   the MUI components whatever its specificity; put resets and element selectors into a layer before
   `mui` ([Where customer CSS goes](#where-customer-css-goes)).
-- **After adding the module** to the reactor (module list, dependency management), run
-  `.claude/scripts/rebuild-stale.sh` in the engine checkout: it reinstalls the changed parent POMs
-  and builds the module without a jar.
 - **A running application serves the bundles of its dependency modules from the jars it opened at
   start-up**, and the scripts from the exploded overlay of the application module
   (`target/<app>-app/script/`). After a change of the client code: build the module, build the

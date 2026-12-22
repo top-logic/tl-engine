@@ -13,7 +13,7 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
  * Configuration of a table that offers the attributes of its row type it does not show in its
  * column selection.
  *
- * @see ColumnDeclarations#offeredColumns(java.util.Collection, com.top_logic.model.TLStructuredType)
+ * @see ColumnDeclarations#offeredColumns(java.util.Collection, java.util.List)
  */
 public interface OfferColumnsConfig extends ConfigurationItem {
 
@@ -22,7 +22,7 @@ public interface OfferColumnsConfig extends ConfigurationItem {
 
 	/**
 	 * Whether the column selection offers the attributes of the row type that no column of the
-	 * table names.
+	 * table names, and the type of the row where it can be one of several.
 	 *
 	 * <p>
 	 * An offered column starts out hidden, and the user shows it through the column selection. An

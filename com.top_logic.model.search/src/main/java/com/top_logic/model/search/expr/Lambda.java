@@ -90,6 +90,14 @@ public class Lambda extends SearchExpression implements Definition {
 		return visitor.visitLambda(this, arg);
 	}
 
+	/**
+	 * A function written in place is applied in the context of its definition.
+	 */
+	@Override
+	public SearchExpression evalFunction(EvalContext definitions) {
+		return this;
+	}
+
 	@Override
 	public Object internalEval(EvalContext innerDefinitions, Args innerArgs) {
 		if (!innerArgs.hasValue()) {

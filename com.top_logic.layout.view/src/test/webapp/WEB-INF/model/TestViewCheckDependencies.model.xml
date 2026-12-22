@@ -39,6 +39,97 @@
 						</property>
 					</attributes>
 				</class>
+				<class name="Base">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="kind"
+							type="tl.core:String"
+						/>
+						<property name="remark"
+							type="tl.core:String"
+						/>
+						<reference name="parts"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							navigate="true"
+							ordered="true"
+							type="Base"
+						/>
+						<property name="partsOpen"
+							type="tl.core:String"
+						>
+							<annotations>
+								<constraints>
+									<constraint-by-expression>
+										<check><![CDATA[value -> object -> if($object.get(`TestViewCheckDependencies:Base#parts`).map(p -> $p.get(`TestViewCheckDependencies:Base#kind`)).containsElement('closed'), 'A part is closed.')]]></check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</property>
+						<property name="reason"
+							type="tl.core:String"
+						>
+							<annotations>
+								<dynamic-visibility mode-selector="self -> if($self.get(`TestViewCheckDependencies:Base#parts`).map(p -> $p.get(`TestViewCheckDependencies:Base#kind`)).containsElement(&quot;closed&quot;), &quot;mandatory&quot;, &quot;editable&quot;)"/>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				<class name="Sub">
+					<generalizations>
+						<generalization type="Base"/>
+					</generalizations>
+					<attributes>
+						<property name="kind"
+							override="true"
+							type="tl.core:String"
+						/>
+						<property name="checkedByBase"
+							type="tl.core:String"
+						>
+							<annotations>
+								<constraints>
+									<constraint-by-expression>
+										<check><![CDATA[value -> object -> if($object.get(`TestViewCheckDependencies:Base#kind`) == 'closed', 'Closed.')]]></check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</property>
+						<property name="checkedBySub"
+							type="tl.core:String"
+						>
+							<annotations>
+								<constraints>
+									<constraint-by-expression>
+										<check><![CDATA[value -> object -> if($object.get(`TestViewCheckDependencies:Sub#kind`) == 'closed', 'Closed.')]]></check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				<class name="Numbered">
+					<generalizations>
+						<generalization type="Base"/>
+					</generalizations>
+					<attributes>
+						<property name="number"
+							type="tl.core:String"
+						>
+							<annotations>
+								<constraints>
+									<unique/>
+								</constraints>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
 			</types>
 		</module>
 	</modules>

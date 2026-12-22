@@ -984,8 +984,8 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		_model.applyValidationResult(validationModel.getValidation(overlay, part));
 
 		// Listen for future changes.
-		_validationListener = (o, attr, result) -> {
-			if (attr.equals(part)) {
+		_validationListener = (changedOverlay, attr, result) -> {
+			if (changedOverlay == overlay && attr.equals(part)) {
 				_model.applyValidationResult(result);
 			}
 		};

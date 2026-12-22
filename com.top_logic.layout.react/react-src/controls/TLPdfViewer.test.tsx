@@ -14,6 +14,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { register } from 'tl-react-bridge';
 import TLPdfViewer from './TLPdfViewer';
+import { FRAME_STYLE_ATTRIBUTE } from './frame-style';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -51,7 +52,18 @@ function mountViewer(state: Record<string, unknown>): HTMLIFrameElement {
   element.setAttribute(MOUNT_ATTRIBUTE, CONTROL_ID);
   document.body.appendChild(element);
   act(() => mount(CONTROL_ID, 'TLPdfViewer', { hasPdf: true, dataRevision: 0, ...state }, 'w', '/ctx'));
-  return element.querySelector('iframe')!;
+  const frame = element.querySelector('iframe')!;
+  // jsdom loads no viewer into the frame: give it the empty document a loaded viewer page has.
+  replaceDocument(frame);
+  return frame;
+}
+
+/** Replaces the document of the frame by an empty one, as loading another document does. */
+function replaceDocument(frame: HTMLIFrameElement): void {
+  const doc = frame.contentDocument!;
+  doc.open();
+  doc.write('<!DOCTYPE html><html><head></head><body></body></html>');
+  doc.close();
 }
 
 /**
@@ -122,5 +134,125 @@ describe('a PDF viewer', () => {
     const options = announceViewer(source);
 
     expect(options.has(ANNOTATION_EDITOR_MODE)).toBe(false);
+  });
+});
+
+describe('the style sheet of the engine for the viewer', () => {
+  /** The links to the engine's style sheet in the document the frame shows. */
+  function styleLinks(frame: HTMLIFrameElement): string[] {
+    return Array.from(frame.contentDocument!.querySelectorAll(`link[${FRAME_STYLE_ATTRIBUTE}]`))
+      .map(link => link.getAttribute('href')!);
+  }
+
+  it('is added to the document of the frame once the frame has loaded, and only once', () => {
+    const frame = mountViewer({});
+    expect(styleLinks(frame)).toEqual([]);
+
+    frame.dispatchEvent(new Event('load'));
+    frame.dispatchEvent(new Event('load'));
+
+    expect(styleLinks(frame)).toHaveLength(1);
+    expect(styleLinks(frame)[0]).toMatch(/style\/pdfjs-viewer\.css$/);
+  });
+
+  it('is added again when the frame has loaded another document', () => {
+    const frame = mountViewer({});
+    frame.dispatchEvent(new Event('load'));
+
+    replaceDocument(frame);
+    expect(styleLinks(frame)).toEqual([]);
+    frame.dispatchEvent(new Event('load'));
+
+    expect(styleLinks(frame)).toHaveLength(1);
+  });
+
+  it('is added as soon as the viewer starts, also in an editable viewer', () => {
+    const frame = mountViewer({ editable: true });
+
+    announceViewer(frame.contentWindow!);
+
+    expect(styleLinks(frame)).toHaveLength(1);
+  });
+
+  it('is not added to the viewer of another frame', () => {
+    mountViewer({});
+    const foreign = foreignWindow();
+
+    announceViewer(foreign);
+
+    expect(foreign.document.querySelectorAll(`link[${FRAME_STYLE_ATTRIBUTE}]`)).toHaveLength(0);
+  });
+});
+
+describe('the height of the viewer toolbar', () => {
+  /** The property of the viewer's document holding the height of its toolbar (TLPdfViewer). */
+  const TOOLBAR_HEIGHT_PROPERTY = '--engine-toolbar-height';
+
+  /**
+   * Gives the frame's document the toolbar of a PDF.js viewer of the given height and its window a
+   * ResizeObserver, which jsdom lacks. Answers a function changing the height and reporting the change.
+   */
+  function viewerToolbar(frame: HTMLIFrameElement, height: number): (newHeight: number) => void {
+    const doc = frame.contentDocument!;
+    const toolbar = doc.createElement('div');
+    toolbar.id = 'toolbarContainer';
+    doc.body.appendChild(toolbar);
+    let current = height;
+    toolbar.getBoundingClientRect = () => ({ height: current } as DOMRect);
+    const callbacks: (() => void)[] = [];
+    (frame.contentWindow as unknown as Record<string, unknown>).ResizeObserver = class {
+      constructor(callback: () => void) { callbacks.push(callback); }
+      observe(): void {}
+      disconnect(): void {}
+    };
+    return (newHeight: number) => {
+      current = newHeight;
+      callbacks.forEach(callback => callback());
+    };
+  }
+
+  function written(frame: HTMLIFrameElement): string {
+    return frame.contentDocument!.documentElement.style.getPropertyValue(TOOLBAR_HEIGHT_PROPERTY);
+  }
+
+  it('is written to the root of the viewer and follows the toolbar wrapping into a second row', () => {
+    const frame = mountViewer({ editable: true });
+    const resize = viewerToolbar(frame, 48);
+
+    announceViewer(frame.contentWindow!);
+    expect(written(frame)).toBe('48px');
+
+    resize(93);
+    expect(written(frame)).toBe('93px');
+  });
+
+  it('is observed once, however often the viewer is announced and the frame loaded', () => {
+    const frame = mountViewer({});
+    viewerToolbar(frame, 48);
+    let observers = 0;
+    const Observer = (frame.contentWindow as unknown as { ResizeObserver: new (callback: () => void) => unknown })
+      .ResizeObserver;
+    (frame.contentWindow as unknown as Record<string, unknown>).ResizeObserver = class extends (Observer as never as
+      new (callback: () => void) => object) {
+      constructor(callback: () => void) { super(callback); observers++; }
+    };
+
+    announceViewer(frame.contentWindow!);
+    frame.dispatchEvent(new Event('load'));
+    frame.dispatchEvent(new Event('load'));
+
+    expect(observers).toBe(1);
+  });
+
+  it('is observed again in the document of a reloaded viewer', () => {
+    const frame = mountViewer({});
+    viewerToolbar(frame, 48);
+    frame.dispatchEvent(new Event('load'));
+
+    replaceDocument(frame);
+    viewerToolbar(frame, 93);
+    frame.dispatchEvent(new Event('load'));
+
+    expect(written(frame)).toBe('93px');
   });
 });

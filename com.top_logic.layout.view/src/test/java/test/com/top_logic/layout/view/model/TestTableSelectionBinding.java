@@ -23,7 +23,6 @@ import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.channel.ChannelVetoException;
-import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.model.TableSelectionBinding;
@@ -74,7 +73,7 @@ public class TestTableSelectionBinding extends TestCase {
 
 	private ReactContext _context;
 
-	private ViewChannel _channel;
+	private DroppingViewChannel _channel;
 
 	private ListRowSource<String> _rowsA;
 
@@ -99,7 +98,7 @@ public class TestTableSelectionBinding extends TestCase {
 		super.setUp();
 
 		_context = new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
-		_channel = new DefaultViewChannel("selection");
+		_channel = new DroppingViewChannel("selection");
 
 		_rowsA = rows(A1, A2);
 		_tableA = table(_rowsA);
@@ -326,7 +325,7 @@ public class TestTableSelectionBinding extends TestCase {
 			assertEquals(Set.of(deleted), table.getSelectedKeys());
 
 			deleted.markDeleted();
-			_channel.set(null);
+			_channel.drop(null);
 
 			assertEquals("The announced deletion asks for no selection.", Set.of(deleted),
 				table.getSelectedKeys());

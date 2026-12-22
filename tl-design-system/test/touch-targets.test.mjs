@@ -43,8 +43,21 @@ async function open(page, { density = 'normal', dir = 'ltr' } = {}) {
     const hits = (t, x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === t || t.contains(e)); };
     // Die Punkte in der Box von b (bis 30 px um t), die t treffen, ohne t selbst und ohne einen Rand von 1 px um t und
     // in b: die Trefferprüfung rastet gebrochene Kanten auf ganze Pixel ein.
+    // Der sichtbare Teil der Box von b: ein Rollbereich (overflow) schneidet ab, was aus ihm herausragt - ein Eintrag,
+    // der aus der Liste eines gedeckelten Popovers ragt, ist dort nicht zu treffen und kein Nachbar.
+    const visible = (b) => {
+      const q = b.getBoundingClientRect();
+      const r = { left: q.left, top: q.top, right: q.right, bottom: q.bottom };
+      for (let a = b.parentElement; a; a = a.parentElement) {
+        if (getComputedStyle(a).overflow === 'visible') continue;
+        const c = a.getBoundingClientRect();
+        r.left = Math.max(r.left, c.left); r.top = Math.max(r.top, c.top);
+        r.right = Math.min(r.right, c.right); r.bottom = Math.min(r.bottom, c.bottom);
+      }
+      return r;
+    };
     const over = (t, b) => {
-      const tr = t.getBoundingClientRect(), r = b.getBoundingClientRect();
+      const tr = t.getBoundingClientRect(), r = visible(b);
       let n = 0;
       for (let x = Math.max(r.left + 1, tr.left - 30) + 0.5; x < Math.min(r.right - 1, tr.right + 30); x++)
         for (let y = Math.max(r.top + 1, tr.top - 30) + 0.5; y < Math.min(r.bottom - 1, tr.bottom + 30); y++) {
@@ -60,7 +73,15 @@ async function open(page, { density = 'normal', dir = 'ltr' } = {}) {
       const walk = (x, y, dx, dy) => { let d = 0; while (d < 40 && hits(t, x + dx * (d + 0.5), y + dy * (d + 0.5))) d++; return d; };
       return { left: walk(r.left, cy, -1, 0), right: walk(r.right, cy, 1, 0), top: walk(cx, r.top, 0, -1), bottom: walk(cx, r.bottom, 0, 1) };
     };
-    window.__touch = { name, hits, over, reach };
+    // Breite und Höhe der Fläche, die t trifft, auf den Mittellinien in Schritten von 0,25 px: genau genug, um 42 von 44
+    // zu unterscheiden (die Trefferprüfung rastet Kanten um bis zu 0,5 px ein).
+    const extent = (t) => {
+      t.scrollIntoView({ block: 'center', inline: 'center' });
+      const r = t.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+      const walk = (x, y, dx, dy) => { let d = 0; while (d < 40 && hits(t, x + dx * (d + 0.125), y + dy * (d + 0.125))) d += 0.25; return d; };
+      return { width: r.width + walk(r.left, cy, -1, 0) + walk(r.right, cy, 1, 0), height: r.height + walk(cx, r.top, 0, -1) + walk(cx, r.bottom, 0, 1) };
+    };
+    window.__touch = { name, hits, over, reach, extent };
   })()`);
 }
 
@@ -76,7 +97,7 @@ const SWEEP = `(() => {
   const { name, over } = window.__touch;
   const targets = [...document.querySelectorAll('*')].filter((t) => t.getClientRects().length
     && ['::after', '::before'].some((p) => { const s = getComputedStyle(t, p); return s.content !== 'none' && s.position === 'absolute'
-      && t.matches('button, a[href], [role=button], .tl-touch-target'); }));
+      && t.matches('button, a[href], [role=button], input, .tl-touch-target'); }));
   const NEIGHBOURS = 'button, a[href], input, select, textarea, [role=separator], [role=tab], [role=option], [role=menuitem], [role=treeitem] > :not(.tl-toggle), .tl-pill__label';
   const findings = [];
   let measured = 0;
@@ -216,4 +237,143 @@ test('Reiterleiste von rechts nach links: der Knopf des Anfangs liegt rechts, ge
   assert.equal(m.endHidden, true, 'am Ende der Reiter steht der Knopf des Endes');
   assert.ok(m.rechts < m.links, `der Knopf des Anfangs liegt links (${m.links} px vom linken, ${m.rechts} px vom rechten Rand)`);
   assert.equal(m.scale, '-1 1');
+});
+
+// #30940: was ein Finger in Leisten, Köpfen und Feldern trifft. Jede Messung gilt der Fläche, die der Knopf selbst
+// trifft (elementFromPoint), nicht seiner Box.
+const TOUCH = 44;
+const EXTENTS = (selector) => `(() => {
+  const { name, extent } = window.__touch;
+  return [...document.querySelectorAll(${JSON.stringify(selector)})].filter((t) => t.getClientRects().length)
+    .map((t) => ({ name: name(t), ...extent(t) }));
+})()`;
+const LABELLED = ':is(.tl-toolbar, .tl-titlebar, .tl-button-bar) .tl-button:not(.tl-button--icon, .tl-button--link)';
+
+for (const page of ['toolbar/toolbar', 'panel/panel', 'dialog/dialog'])
+  test(`Knöpfe mit Beschriftung in Toolbar, Titelleiste und Fuß eines Dialogs [${page}]: ${TOUCH} px hoch`, async () => {
+    await open(`/src/components/${page}.spec.html`);
+    const m = await browser.evaluate(EXTENTS(LABELLED));
+    assert.ok(m.length > 1, `nur ${m.length} Knöpfe mit Beschriftung gefunden`);
+    assert.deepEqual(m.filter((t) => t.height < TOUCH - 0.5).map((t) => `${t.name}: ${t.height} px`), []);
+  });
+
+test('Benannter Filter als Knopf (button.tl-chip.tl-table__preset, wie ihn die Tabelle rendert): 44 px hoch', async () => {
+  await open('/src/components/table/table.spec.html');
+  const m = await browser.evaluate(EXTENTS('button.tl-chip.tl-table__preset'));
+  assert.ok(m.length > 0, 'kein benannter Filter als Knopf im Specimen');
+  assert.deepEqual(m.filter((t) => t.height < TOUCH - 0.5).map((t) => `${t.name}: ${t.height} px`), []);
+});
+
+test('Hilfe am Feld: in Ansicht (span) und Bearbeiten (Knopf) dieselbe Höhe der Trefffläche, 44 px', async () => {
+  await open('/src/components/form/form.spec.html');
+  const ansicht = await browser.evaluate(EXTENTS('[id^="help-view"] span.tl-form-field__help'));
+  const knopf = await browser.evaluate(EXTENTS('button.tl-form-field__help'));
+  assert.ok(ansicht.length > 0, 'das Specimen zeigt die Hilfe der Ansicht nicht');
+  assert.ok(knopf.length > 0, 'das Specimen zeigt den Hilfeknopf nicht');
+  for (const t of [...ansicht, ...knopf]) assert.ok(t.height >= TOUCH - 0.5, `${t.name}: ${t.height} px hoch`);
+});
+
+test('Scrollknopf der Reiterleiste: 44 px je Achse, so groß wie seine Fläche', async () => {
+  await open('/src/components/tabs/tabs.spec.html');
+  const m = await browser.evaluate(EXTENTS('.tl-tabs__scroll:not([hidden]) > .tl-button'));
+  assert.ok(m.length > 0, 'kein sichtbarer Scrollknopf');
+  assert.deepEqual(m.filter((t) => t.width < TOUCH - 0.5 || t.height < TOUCH - 0.5).map((t) => `${t.name}: ${t.width}x${t.height}`), []);
+});
+
+for (const density of ['normal', 'compact'])
+  test(`Aktion im Feld [${density}]: so hoch wie das Feld, der letzte Knopf bis an dessen Ende`, async () => {
+    await open('/src/components/field/field.spec.html', { density });
+    const m = await browser.evaluate(`(() => {
+      const { extent } = window.__touch;
+      return [...document.querySelectorAll('.tl-field-group')].filter((g) => g.querySelector(':scope > .tl-button')).map((g) => {
+        const field = g.querySelector('.tl-field').getBoundingClientRect();
+        return [...g.querySelectorAll(':scope > .tl-button')].map((b) => {
+          const e = extent(b), r = b.getBoundingClientRect();
+          return { name: b.getAttribute('aria-label'), last: !b.nextElementSibling, ...e,
+            field: field.height, end: field.right - r.left, box: r.width };
+        });
+      }).flat();
+    })()`);
+    assert.ok(m.some((t) => t.name === 'Datum auswählen'), 'kein Datumsknopf im Specimen');
+    for (const t of m) {
+      // Die Kanten des Felds liegen auf gebrochenen Pixeln; die Trefferprüfung rastet bis zu 1 px weiter ein.
+      assert.ok(Math.abs(t.height - t.field) <= 1, `${t.name}: ${t.height} px hoch, Feld ${t.field} px`);
+      const width = t.last ? t.end : t.box;
+      assert.ok(Math.abs(t.width - width) <= 1, `${t.name}: ${t.width} px breit statt ${width} px`);
+    }
+  });
+
+test('Kopf der Tabelle: Sortierknopf und Trichter 44 px hoch, der Griff der Breite liegt nicht über dem Trichter', async () => {
+  await open('/src/components/table/table.spec.html');
+  const m = await browser.evaluate(EXTENTS('.tl-table__header-row :is(.tl-table__sort, .tl-table__filter)'));
+  assert.ok(m.length > 4, `nur ${m.length} Ziele im Kopf`);
+  assert.deepEqual(m.filter((t) => t.height < TOUCH - 0.5).map((t) => `${t.name}: ${t.height} px`), []);
+  const verdeckt = await browser.evaluate(`(() => {
+    const { hits } = window.__touch;
+    return [...document.querySelectorAll('.tl-table__header-row .tl-table__filter')].filter((f) => {
+      f.scrollIntoView({ block: 'center', inline: 'center' });
+      const r = f.getBoundingClientRect();
+      for (let x = r.left + 1; x < r.right - 1; x += 2) if (!hits(f, x, (r.top + r.bottom) / 2)) return true;
+      return false;
+    }).length;
+  })()`);
+  assert.equal(verdeckt, 0, `${verdeckt} Trichter liegen zum Teil unter dem Griff der Breite`);
+});
+
+for (const page of ['choice/choice', 'calendar/calendar'])
+  test(`Segmente [${page}]: ${TOUCH} px hoch`, async () => {
+    await open(`/src/components/${page}.spec.html`);
+    const m = await browser.evaluate(EXTENTS('.tl-segmented__segment'));
+    assert.ok(m.length > 1, `nur ${m.length} Segmente gefunden`);
+    assert.deepEqual(m.filter((t) => t.height < TOUCH - 0.5).map((t) => `${t.name}: ${t.height} px`), []);
+  });
+
+// Der Griff der Breite (#30940): ein Finger trifft ihn auf 44 px und zieht ihn, statt die Tabelle zu rollen; die Mitte der
+// Beschriftung und der Trichter bleiben dabei ihre eigenen Ziele.
+test('Kopf der Tabelle: der Griff der Breite ist 44 px breit, zieht mit dem Finger und lässt Beschriftung und Trichter frei', async () => {
+  await open('/src/components/table/table.spec.html');
+  const m = await browser.evaluate(`(() => {
+    const { hits } = window.__touch;
+    // Sortierknopf und Trichter einer Kopfzelle sind an Anfang und Ende tippbar.
+    const free = (cell) => [cell.querySelector('.tl-table__sort'), cell.querySelector('.tl-table__filter')]
+      .filter((c) => c && c.getClientRects().length).every((c) => {
+        const r = c.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+        return hits(c, r.left + 2, y) && hits(c, r.right - 2, y);
+      });
+    return [...document.querySelectorAll('.tl-table__header-cell > .tl-table__resize')].filter((g) => g.getClientRects().length)
+      .map((g) => {
+        const cell = g.parentElement, next = cell.nextElementSibling;
+        const lead = next?.querySelector(':scope > .tl-table__resize-lead');
+        cell.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = g.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+        const l = lead?.getBoundingClientRect();
+        const table = cell.closest('.tl-table').getBoundingClientRect();
+        return {
+          label: cell.textContent.trim().slice(0, 12), lead: !!l,
+          // Ende und Anfang aneinander: ein Griff über die Spaltengrenze.
+          width: l ? l.right - r.left : r.width, joined: !l || Math.abs(l.left - r.right) < 0.5,
+          touchAction: [g, lead].filter(Boolean).every((e) => getComputedStyle(e).touchAction === 'none'),
+          grip: hits(g, r.left + 1, y) && hits(g, r.right - 1, y) && (!l || hits(lead, l.left + 1, y) && hits(lead, l.right - 1, y)),
+          free: free(cell) && (!next || free(next)),
+          inside: (l ?? r).right <= table.right + 0.5,
+        };
+      });
+  })()`);
+  assert.ok(m.length > 2, `nur ${m.length} Griffe`);
+  assert.ok(m.filter((g) => g.lead).length > 1, 'kein Griff über eine Spaltengrenze');
+  assert.deepEqual(m.filter((g) => g.width < 43.5 || !g.joined || !g.touchAction || !g.grip || !g.free || !g.inside), []);
+  const freeze = await browser.evaluate(`[...document.querySelectorAll('.tl-table__freeze')].map((f) => getComputedStyle(f).touchAction)`);
+  assert.ok(freeze.every((t) => t === 'none'), `Fixiergrenze: ${freeze}`);
+});
+
+test('Kopf der Tabelle: der Griff nimmt einer Beschriftung nur den Teil, der in der eigenen Kopfzelle liegt', async () => {
+  await open('/src/components/table/table.spec.html');
+  const m = await browser.evaluate(`(() => [...document.querySelectorAll('.tl-table__header-cell:has(+ .tl-table__header-cell > .tl-table__resize-lead)')]
+    .filter((c) => c.getClientRects().length).map((c) => {
+      const s = getComputedStyle(c);
+      return { pad: parseFloat(s.paddingRight), grip: c.querySelector(':scope > .tl-table__resize').getBoundingClientRect().width };
+    }))()`);
+  assert.ok(m.length > 1, `nur ${m.length} Kopfzellen mit Griff über die Grenze`);
+  // Freigehalten wird nur der Teil des Griffs am Ende, 44 px abzüglich des Innenabstands der folgenden Kopfzelle.
+  assert.deepEqual(m.filter((c) => c.pad > c.grip + 0.5 || c.grip > 44 - 8 + 0.5), []);
 });

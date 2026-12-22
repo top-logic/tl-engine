@@ -4,6 +4,7 @@ import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowC
 import type { TLCellProps, TLDropZone, TLDropMarker, TLRunningDrag } from 'tl-react-bridge';
 import { DropHint, NO_DRAG_IMAGE } from 'tl-react-bridge';
 import { fullCount as fullCountOf, fullIndex, shownColumns, shownCount } from './compactColumns';
+import { fixedLayout } from './fixedColumns';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 import { Menu, MenuItem } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
@@ -768,7 +769,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       </span>
     );
   };
-  const frozenColumnCount = shownCount(allColumns, columns, (state.frozenColumnCount as number) ?? 0);
+  // The frozen columns the user chose. Where the table is too narrow for them, fewer are shown frozen
+  // (frozenColumnCount below); the menus and the gestures of the user work on this count.
+  const configuredFrozenCount = shownCount(allColumns, columns, (state.frozenColumnCount as number) ?? 0);
   const treeMode = (state.treeMode as boolean) ?? false;
   /** The columns the rows are grouped by, outermost group level first, empty when they are not grouped. */
   const grouping = groupingOf(state);
@@ -805,9 +808,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   );
 
   const isMulti = selectionMode === 'multi';
-  // The selection column is a square as high as the heading (size-bar); a tree level indents by the
-  // width of its toggle (size-control-sm), so a child stands under its parent's label; the column
-  // button is a control-sized square.
+  // The selection column is as wide as the heading is high under a mouse (size-bar); a tree level
+  // indents by the width of its toggle (size-control-sm), so a child stands under its parent's
+  // label; the column button is a control-sized square.
   const checkboxWidth = useTokenPx(gridRef, '--tl-size-bar', 40);
   const treeIndentWidth = useTokenPx(gridRef, '--tl-size-control-sm', 24);
   const columnsButtonWidth = useTokenPx(gridRef, '--tl-size-control', 32);
@@ -924,7 +927,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   //    command. --
   const isReorderable = (col: ColumnState | undefined) => col !== undefined && (col.reorderable ?? !col.pinnedEnd);
   // The frozen block never reaches into the pinned columns at the end.
-  const frozenBlock = Math.min(frozenColumnCount, columns.reduce((n, col) => (col.pinnedEnd ? n : n + 1), 0));
+  const frozenBlock = Math.min(configuredFrozenCount, columns.reduce((n, col) => (col.pinnedEnd ? n : n + 1), 0));
   // Leading columns outside the arrangement (a detail column) count into the frozen block whenever anything is
   // frozen; the first movable column is the one behind them.
   let leadingFixed = 0;
@@ -1048,6 +1051,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // platform, and it is zero for an overlay scrollbar or a table short enough not to scroll.
   const [scrollbarWidth, setScrollbarWidth] = React.useState(0);
 
+  // The width the body shows of the columns, which the fixed columns must leave room in (see fixedColumns).
+  const [viewWidth, setViewWidth] = React.useState(0);
+
   /** Re-measures whether columns run underneath the column button, see {@link columnsCovered}. */
   const measureCoveredRef = React.useRef<() => void>(() => {});
 
@@ -1059,6 +1065,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     const measure = () => {
       const width = body.offsetWidth - body.clientWidth;
       setScrollbarWidth((previous) => (previous === width ? previous : width));
+      const shown = body.clientWidth;
+      setViewWidth((previous) => (previous === shown ? previous : shown));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -1078,15 +1086,27 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     return columnWidthOverrides[col.name] ?? col.width;
   }, [columnWidthOverrides]);
 
+  // The selection column sticks to the start while the user froze columns, also where the table is too
+  // narrow to show them frozen.
+  const selectionFixedWidth = isMulti && configuredFrozenCount > 0 ? checkboxWidth : 0;
+
+  // The fixed columns shown fixed in the width of the table: in a narrow one, frozen and pinned columns
+  // are released so that the columns between them stay reachable.
+  const fixed = React.useMemo(
+    () => fixedLayout(columns.map((col) => ({ width: getColWidth(col), pinnedEnd: col.pinnedEnd })),
+      configuredFrozenCount, selectionFixedWidth, viewWidth),
+    [columns, getColWidth, configuredFrozenCount, selectionFixedWidth, viewWidth]);
+  const frozenColumnCount = fixed.frozenCount;
+
   const frozenOffsets = React.useMemo(() => {
     const offsets: number[] = [];
-    let left = isMulti && frozenColumnCount > 0 ? checkboxWidth : 0;
+    let left = selectionFixedWidth;
     for (let i = 0; i < frozenColumnCount && i < columns.length; i++) {
       offsets.push(left);
       left += getColWidth(columns[i]);
     }
     return offsets;
-  }, [columns, frozenColumnCount, isMulti, checkboxWidth, getColWidth]);
+  }, [columns, frozenColumnCount, selectionFixedWidth, getColWidth]);
 
   // The index of the last column the user arranges - the one that grows into the space left over,
   // since the pinned columns keep their width. -1 while every column is pinned.
@@ -1094,13 +1114,16 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     () => columns.reduce((last, col, i) => (col.pinnedEnd ? last : i), -1),
     [columns]);
 
+  // The first column shown pinned: the pinned columns a narrow table releases scroll with the others.
+  const firstShownPinIdx = lastUnpinnedIdx + 1 + fixed.releasedPins;
+
   // How far the right edge of a pinned cell stays from the right edge of the table: the widths of
   // the pinned columns behind it. The reserve the row ends with is added where the cells are
   // rendered - it differs between the header and the body.
   const pinnedOffsets = React.useMemo(() => {
     const offsets = columns.map(() => 0);
     let right = 0;
-    for (let i = columns.length - 1; i >= 0; i--) {
+    for (let i = columns.length - 1; i >= firstShownPinIdx; i--) {
       if (!columns[i].pinnedEnd) {
         continue;
       }
@@ -1108,35 +1131,34 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       right += getColWidth(columns[i]);
     }
     return offsets;
-  }, [columns, getColWidth]);
+  }, [columns, getColWidth, firstShownPinIdx]);
 
   // Where the frozen area ends, measured from the left edge of the table: the frozen cells stick to
   // that edge, so this is a fixed position independent of the horizontal scroll offset.
   const frozenWidth = React.useMemo(() => {
-    if (frozenColumnCount <= 0) {
-      return 0;
-    }
-    let width = isMulti ? checkboxWidth : 0;
+    let width = selectionFixedWidth;
     for (let i = 0; i < frozenColumnCount && i < columns.length; i++) {
       width += getColWidth(columns[i]);
     }
     return width;
-  }, [columns, frozenColumnCount, isMulti, checkboxWidth, getColWidth]);
+  }, [columns, frozenColumnCount, selectionFixedWidth, getColWidth]);
 
   const totalHeight = totalRowCount * rowHeight;
 
   // -- Resize handlers --
   const resizeAutoScrollRef = React.useRef<number | null>(null);
 
-  const handleResizeStart = React.useCallback((columnName: string, colWidth: number, event: React.PointerEvent) => {
+  const handleResizeStart = React.useCallback((columnName: string, colWidth: number, event: React.PointerEvent,
+    resizedHeading?: Element | null) => {
     // The default of the press is prevented, which keeps the heading - a drag source for column
     // reordering - from starting that drag on the resize handle, and the text selection with it.
     event.preventDefault();
     event.stopPropagation();
     // The rendered width, not the configured one: the last column grows into the space the others
     // leave over, and starting from its configured width would snap it back the moment the drag
-    // begins. The handle sits in the heading whose width is wanted.
-    const heading = (event.currentTarget as HTMLElement).parentElement;
+    // begins. The handle sits in the heading whose width is wanted; the start of the grip in the
+    // following heading names it.
+    const heading = resizedHeading ?? (event.currentTarget as HTMLElement).parentElement;
     const startWidth = heading ? Math.round(heading.getBoundingClientRect().width) : colWidth;
     resizeRef.current = { column: columnName, startX: event.clientX, startWidth };
 
@@ -1899,10 +1921,10 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const columnMenuEntries = (colIdx: number): Array<{ key: string; label: string; onSelect: () => void }> => {
     const column = columns[colIdx];
     const entries: Array<{ key: string; label: string; onSelect: () => void }> = [];
-    if (colIdx + 1 !== frozenColumnCount && !column?.pinnedEnd) {
+    if (colIdx + 1 !== configuredFrozenCount && !column?.pinnedEnd) {
       entries.push({ key: 'freezeUpTo', label: i18n['js.table.freezeUpTo'], onSelect: handleFreezeUpTo });
     }
-    if (frozenColumnCount > 0) {
+    if (configuredFrozenCount > 0) {
       entries.push({ key: 'unfreezeAll', label: i18n['js.table.unfreezeAll'], onSelect: handleUnfreezeAll });
     }
     if (column && !column.pinnedEnd) {
@@ -1976,7 +1998,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       }
     });
 
-    let target = { x: frozenWidth, count: frozenColumnCount };
+    let target = { x: frozenWidth, count: configuredFrozenCount };
     startPointerDrag(event, {
       cursor: 'col-resize',
 
@@ -1989,7 +2011,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
 
       onEnd: () => {
         setFrozenPreview(null);
-        if (target.count !== frozenColumnCount) {
+        if (target.count !== configuredFrozenCount) {
           sendCommand('setFrozenColumnCount', { count: fullCount(target.count) });
         }
       },
@@ -1999,7 +2021,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
         setFrozenPreview(null);
       },
     });
-  }, [columns, frozenWidth, frozenColumnCount, sendCommand, fullCount]);
+  }, [columns, frozenWidth, configuredFrozenCount, sendCommand, fullCount]);
 
   // -- Filter handler: open the server-side filter dialog for a column. --
   const handleOpenFilter = React.useCallback((columnName: string, event: React.MouseEvent) => {
@@ -2323,7 +2345,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const placeOf = (colIdx: number) => {
     const col = columns[colIdx];
     const isFrozen = colIdx < frozenColumnCount;
-    const isPinned = !!col.pinnedEnd;
+    const isPinned = !!col.pinnedEnd && colIdx >= firstShownPinIdx;
     return {
       isFrozen,
       isPinned,
@@ -2331,7 +2353,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
         isFrozen && 'frozen',
         colIdx === frozenColumnCount - 1 && 'frozen-last',
         isPinned && 'pinned',
-        isPinned && colIdx === lastUnpinnedIdx + 1 && 'pinned-first',
+        isPinned && colIdx === firstShownPinIdx && 'pinned-first',
       ],
     };
   };
@@ -2512,8 +2534,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
           {isMulti && (
             <div role="columnheader"
               className="tl-table__header-cell tl-table__select"
-              data-tl-state={stateAttr(frozenColumnCount > 0 && 'frozen', dropInto === true && frozenBlock > 0 && 'drop-target')}
-              style={{ width: checkboxWidth, minWidth: checkboxWidth, ...(frozenColumnCount > 0 ? { left: 0 } : {}) }}
+              data-tl-state={stateAttr(configuredFrozenCount > 0 && 'frozen', dropInto === true && frozenBlock > 0 && 'drop-target')}
+              style={{ width: checkboxWidth, minWidth: checkboxWidth, ...(configuredFrozenCount > 0 ? { left: 0 } : {}) }}
             >
               <Checkbox
                 small
@@ -2527,6 +2549,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
           {columns.map((col, colIdx) => {
             const w = getColWidth(col);
             const { isFrozen, isPinned, words } = placeOf(colIdx);
+            // On a touch screen the grip of the column before reaches into the start of this heading, where
+            // no control sits (tl-table__resize-lead): only between two columns that scroll together, so
+            // that the grip always stands at the border of the column it resizes.
+            const before = colIdx > 0 ? columns[colIdx - 1] : null;
+            const leadOf = before != null && !isPinned && !placeOf(colIdx - 1).isPinned
+              && placeOf(colIdx - 1).isFrozen === isFrozen ? before : null;
             const movable = isReorderable(col);
             // Alt + arrow works from the sort button, the filter button or the width handle (it rises to the cell).
             // The hook's label would replace the name of the sort button ("Move B" for "B"), so it is left out.
@@ -2635,6 +2663,19 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                 )}
                 {cogInHeaderCell && colIdx === columns.length - 1 && (
                   viewButton(true)
+                )}
+                {leadOf && (
+                  <div
+                    className="tl-table__resize-lead"
+                    aria-hidden="true"
+                    onPointerDown={(e) => handleResizeStart(leadOf.name, getColWidth(leadOf), e,
+                      e.currentTarget.parentElement?.previousElementSibling)}
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      fitColumnToContent(leadOf.name);
+                    }}
+                  />
                 )}
                 {!isPinned && (
                   <div
@@ -2752,8 +2793,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
               {isMulti && (
                 <div role="gridcell"
                   className="tl-table__cell tl-table__select"
-                  data-tl-state={stateAttr(frozenColumnCount > 0 && 'frozen')}
-                  style={{ width: checkboxWidth, minWidth: checkboxWidth, ...(frozenColumnCount > 0 ? { left: 0 } : {}) }}
+                  data-tl-state={stateAttr(configuredFrozenCount > 0 && 'frozen')}
+                  style={{ width: checkboxWidth, minWidth: checkboxWidth, ...(configuredFrozenCount > 0 ? { left: 0 } : {}) }}
                   onClick={(e) => e.stopPropagation()}>
                   {row.groupCount == null && (
                     // Space at the cursor selects; the box is no stop of its own in the tab order.

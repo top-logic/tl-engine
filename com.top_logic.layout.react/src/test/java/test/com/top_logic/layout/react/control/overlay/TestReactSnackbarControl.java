@@ -149,6 +149,31 @@ public class TestReactSnackbarControl extends TestCase {
 		assertEquals(0, duration(snackbar));
 	}
 
+	/**
+	 * A message on screen when the page is left - the tree of the window is detached, see
+	 * {@link ReactWindowRegistry#windowUnloaded(String, String)} - is not shown again by the page
+	 * displaying the tree next; a message given while the tree is detached is.
+	 */
+	public void testAMessageOfAPageThatIsGoneIsNotShownAgain() {
+		ReactSnackbarControl snackbar = snackbar();
+		snackbar.attach();
+		snackbar.showHtml("refused", Variant.WARNING);
+		snackbar.showHtml("queued", Variant.ERROR);
+
+		snackbar.detach();
+
+		assertFalse("The message of the page that is gone is off screen.", visible(snackbar));
+		assertEquals(1, _dismissed);
+
+		snackbar.showHtml("given meanwhile", Variant.INFO);
+		snackbar.attach();
+
+		assertTrue(visible(snackbar));
+		assertEquals("The queued message is gone with the page.", "given meanwhile", content(snackbar));
+		dismiss(snackbar, generation(snackbar));
+		assertFalse(visible(snackbar));
+	}
+
 	private static int displayTime(String text) {
 		return ReactSnackbarControl.DEFAULT_DURATION
 			+ text.length() * ReactSnackbarControl.READING_TIME_PER_CHARACTER;

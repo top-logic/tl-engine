@@ -18,12 +18,11 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.util.Utils;
-import com.top_logic.element.meta.AttributeOperations;
-import com.top_logic.element.meta.ReferenceStorage;
 import com.top_logic.mig.html.ElementUpdate;
 import com.top_logic.mig.html.ListModelBuilder;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelUtil;
 
@@ -66,8 +65,9 @@ public class ReferenceListModelBuilder<C extends ReferenceListModelBuilder.Confi
 		super(context, config);
 		_reference = (TLStructuredTypePart) TLModelUtil.findPart(config.getReference());
 		
-		if (!(AttributeOperations.getStorageImplementation(getReference()) instanceof ReferenceStorage)) {
-			context.error("Configured attribute " + config.getReference() + " is not a reference attribute.");
+		if (!(getReference() instanceof TLReference reference) || !reference.supportsReferers()) {
+			context.error("Configured attribute " + config.getReference()
+				+ " is not a reference that supports backwards navigation.");
 		}
 	}
 
@@ -209,7 +209,7 @@ public class ReferenceListModelBuilder<C extends ReferenceListModelBuilder.Confi
 	}
 
 	private Collection<? extends TLObject> getOwners(TLObject element) {
-		return AttributeOperations.getReferers(element, getReference());
+		return element.tReferers((TLReference) getReference());
 	}
 
 }

@@ -94,7 +94,7 @@ export tl_ai_default_model="gpt-5.5"
 
 For local development, you can also write the key into the file `~/.top-logic/secrets/<name of the secret>`. This needs the line `devel-secrets.xml` in `deploy/local/webapp/WEB-INF/conf/metaConf.txt`. The archetype writes this line. See [development secrets](doc:credentials/secret-stores#development-secrets).
 
-An own provider (another endpoint, a gateway, Amazon Bedrock) is configured on `LLMProviderService`. Give its key as `<api-key name="..."/>`, not as an alias. See [configuring the LLM providers](doc:ai#configuring-the-llm-providers) and [providers and failover](doc:ai/providers).
+An own provider (another endpoint, a gateway, Amazon Bedrock) is configured on `LLMProviderService`. Give its key as an `<api-key>` entry of its `<authentication>` with `<secret name="..."/>`, not as an alias. See [configuring the LLM providers](doc:ai#configuring-the-llm-providers) and [providers and failover](doc:ai/providers).
 
 ## 3. Show Albert to the users
 
@@ -394,7 +394,7 @@ Use a new database. Use accounts that are no administrators: an administrator by
 | The start stops after the upgrade to 8.0.0-alpha12. | `<model-catalog>` still has `<llm-configuration>`. | Remove `<llm-configuration>`. |
 | The start stops because a model is ambiguous. | An own provider and a shipped provider have the same model. | Write `<providers config:override="true">`, or write the model with its provider, `provider/model`, as the message of the start suggests. |
 | Albert does not answer. | The provider has no key. | Set the secret of step 2. The chat names the missing secret. |
-| The start stops because a property "must not hold a secret". | The key is given as value, e.g. `api-key="%ALIAS%"` or `api-key="sk-..."`. | Use `<api-key name="..."/>` (step 2). |
+| The start stops because a property "must not hold a secret". | The key is given as value, e.g. `secret="%ALIAS%"` or `secret="sk-..."`. | Use `<secret name="..."/>` in the `<api-key>` entry (step 2). |
 | [Classic] An account that is no administrator does not see the Albert tab. | The role has no read right on the tab. | Add the profile entries of step 3 to `conf/security.xml`. |
 | A view fails with "Undefined variable". | A script in a view uses a lambda head, or `rows` of a `<data-list>` uses `$<channel>`. | In views, scripts have no lambda head. Only the row functions of `<data-list>` take their inputs as positional arguments (`session -> ...`). |
 | A view overlay stops the start with a duplicate id. | An `id` is used two times in the merged view. | Make each `id` unique in the complete view. |

@@ -23,6 +23,7 @@ import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderRequest;
 
 import de.haumacher.msgbuf.json.JsonUtil;
@@ -266,6 +267,43 @@ public class TestAnthropicRequestBuilder extends TestCase {
 		assertEquals(0, AnthropicRequestBuilder.modelGeneration("claude-3-5-haiku-20241022"));
 		assertEquals(0, AnthropicRequestBuilder.modelGeneration("claude-3-opus-20240229"));
 		assertEquals(0, AnthropicRequestBuilder.modelGeneration("claude-fable-5"));
+	}
+
+	/**
+	 * The thinking budget stays below the output limit, as the API requires, also for the effort
+	 * {@code max}; a limit that leaves no room for the least budget switches budget thinking off.
+	 */
+	public void testBudgetStaysBelowTheLimit() throws Exception {
+		Map<String, Object> max = thinkingRequest("claude-haiku-4-5", Map.of("thinking_effort", "max"));
+		assertEquals(4095, ((Number) asMap(max.get("thinking")).get("budget_tokens")).intValue());
+
+		assertEquals(1025, AnthropicRequestBuilder.effortToBudgetTokens("max", 1026));
+		assertEquals(1024, AnthropicRequestBuilder.effortToBudgetTokens("low", 1026));
+		assertEquals(1024, AnthropicRequestBuilder.effortToBudgetTokens("low", 4096));
+
+		assertNull(AnthropicRequestBuilder.thinkingParams("claude-haiku-4-5", 1024, Map.of("thinking_effort", "max")));
+		assertNotNull(AnthropicRequestBuilder.thinkingParams("claude-haiku-4-5", 1025, Map.of("thinking_effort", "max")));
+	}
+
+	/** The output limit of a request is {@code max_tokens}. */
+	public void testOutputLimit() throws Exception {
+		assertEquals(4096, ((Number) thinkingRequest("claude-sonnet-4-6", Map.of()).get("max_tokens")).intValue());
+	}
+
+	/**
+	 * The Messages API requires an output limit, so a request without one is refused before it is
+	 * sent; the agent loop gives such a request the room of the context window.
+	 */
+	public void testNoOutputLimitIsRefused() throws Exception {
+		UserMessage user = new UserMessage(UUID.randomUUID().toString(), Instant.now(),
+			List.of(new TextContent("Hi.")));
+		try {
+			AnthropicRequestBuilder.buildRequestJson(new ProviderRequest(
+				"claude-sonnet-4-6", null, List.<Message> of(user), List.of(), OutputLimit.NONE));
+			fail("A request without output limit must be refused.");
+		} catch (IllegalArgumentException ex) {
+			// Expected.
+		}
 	}
 
 	private static Map<String, Object> thinkingRequest(String model, Map<String, Object> options)

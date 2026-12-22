@@ -133,7 +133,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 *
 	 * <p>
 	 * Shared by {@link #optionsFor(ConfigurationItem, PropertyDescriptor)} and other callers of
-	 * {@link #optionProvider(PropertyDescriptor)} (such as the polymorphic type selector) so the
+	 * {@link #optionProvider(PropertyDescriptor)} (such as the choice of a polymorphic value) so the
 	 * copy happens in one place.
 	 * </p>
 	 *
@@ -162,7 +162,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 * {@link Options @Options}-driven value list, this also covers the implementation-class list of
 	 * a polymorphic item, array, list or map property (see
 	 * {@link Fields#optionProvider(DeclarativeFormOptions)}) — those are edited through a dedicated
-	 * type selector, never through a plain select. A caller that must tell the two cases apart
+	 * choice of the value to create, never through a plain select. A caller that must tell the two cases apart
 	 * needs to look at what {@link Fields#optionMapping(DerivedProperty)} returns for the provider,
 	 * not just whether this method returned non-{@code null}.
 	 * </p>

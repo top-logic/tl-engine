@@ -146,21 +146,22 @@
 }
 
 /* Der Entfernen-Knopf ist ein tl-button--icon --sm --ghost, liegt aber ganz innerhalb des Pillenrandes: ein
-   Kreis, konzentrisch zum runden Ende der Pille, mit einer Lücke von space-2xs / 2 zum Rand oben, unten und am
-   Ende. Durchmesser = Pillenhöhe size-control-sm − 2 × Rand − 2 × Lücke; das Ende der Pille trägt nur die
+   Kreis, konzentrisch zum runden Ende der Pille, mit einer Lücke von space-chip-inset (2 px normal, 1 px kompakt) zum
+   Rand oben, unten und am Ende. Durchmesser = Pillenhöhe size-control-sm − 2 × Rand − 2 × Lücke (18 px normal, 16 px
+   kompakt: das Icon tl-icon-sm passt ganz hinein); das Ende der Pille trägt nur die
    Lücke als Innenabstand. Ein Quadrat über dem Rand verdeckte beim Zeigen Rand und rundes Ende. Dasselbe Modell
    trägt das Entfernen der Filterkapsel (tl-chip__remove, choice.css): eine Regel für beide (07.10.).
    Der Kind-Kombinator hebt die Spezifität auf (0,2,0): `.tl-button--icon.tl-button--sm` (button.css) setzt Größe und
    min-height des Knopfs sonst wieder auf size-control-sm. */
 .tl-select__chip:has(> .tl-button),
 .tl-chip:has(> .tl-chip__remove) {
-  padding-inline-end: calc(var(--tl-space-2xs) / 2);
+  padding-inline-end: var(--tl-space-chip-inset);
 }
 
 .tl-select__chip > .tl-button,
 .tl-chip > .tl-chip__remove {
-  width: calc(var(--tl-size-control-sm) - 2 * var(--tl-border-width-sm) - var(--tl-space-2xs));
-  height: calc(var(--tl-size-control-sm) - 2 * var(--tl-border-width-sm) - var(--tl-space-2xs));
+  width: calc(var(--tl-size-control-sm) - 2 * var(--tl-border-width-sm) - 2 * var(--tl-space-chip-inset));
+  height: calc(var(--tl-size-control-sm) - 2 * var(--tl-border-width-sm) - 2 * var(--tl-space-chip-inset));
   min-height: 0;
   border-radius: var(--tl-radius-round);
 }
@@ -168,7 +169,7 @@
 /* Auf reinen Finger-Geräten bleibt die Trefffläche des Kreises in der Pille (Review !2588): sie reicht bis an deren
    Rand (Rand plus Lücke) und, wie jede Trefffläche, nicht zum Nachbarn. Ein Tipp auf Beschriftung oder Feld neben der
    Pille entfernt keinen Wert. */
-/* @tl-touch-target: :is(.tl-select__chip > .tl-button, .tl-chip > .tl-chip__remove) within calc(var(--tl-border-width-sm) + var(--tl-space-2xs) / 2) */
+/* @tl-touch-target: :is(.tl-select__chip > .tl-button, .tl-chip > .tl-chip__remove) within calc(var(--tl-border-width-sm) + var(--tl-space-chip-inset)) */
 
 /* Der Entfernen-Knopf liegt auf der Pille, nicht auf dem Feld: die neutrale Pille ist selbst
    surface-interactive-strong, die Ghost-Stufe verschwindet auf ihr und auf den getönten Pillen. Zeigen und
@@ -192,7 +193,7 @@
    Innenabstand wie am Ende. Gezogen, Einfügemarke: drag.css; tl-select__values trägt
    data-tl-axis="horizontal", die Marke steht links oder rechts. */
 .tl-select__chip:has(> .tl-select__drag-handle) {
-  padding-inline-start: calc(var(--tl-space-2xs) / 2);
+  padding-inline-start: var(--tl-space-chip-inset);
 }
 
 .tl-select__controls {

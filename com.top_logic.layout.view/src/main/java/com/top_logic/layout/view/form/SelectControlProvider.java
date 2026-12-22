@@ -175,7 +175,10 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		 * are read without opening anything - at the price of the room all options take, which
 		 * makes them a choice for a handful of options rather than for a long list. A group of
 		 * radio buttons shows every option the way a form marks a choice, with a checkbox for each
-		 * option where several values can be chosen.
+		 * option where several values can be chosen. A button showing only an icon opens the same
+		 * list as the one that opens on demand, but never shows the value: picking an option is the
+		 * action the button stands for, which whoever reacts to the value carries out before setting
+		 * the value back to empty.
 		 * </p>
 		 *
 		 * <p>
@@ -285,8 +288,8 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		 * </p>
 		 *
 		 * <p>
-		 * Only the list that opens on demand has an input to type into; the shapes of the
-		 * {@link #getDisplay() display} that show every option ignore it.
+		 * Only a list that opens on demand, also from a button, has an input to type into; the
+		 * shapes of the {@link #getDisplay() display} that show every option ignore it.
 		 * </p>
 		 */
 		@Name(FREE_ENTRY)
@@ -651,7 +654,7 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		if (_groupOf != null) {
 			control.setGroupBy(_groupOf);
 		}
-		if (display == SelectDisplay.DROPDOWN) {
+		if (display.opensList()) {
 			Function<String, Object> textToValue = textToValue(context, field, model);
 			if (textToValue != null) {
 				control.setFreeEntry(textToValue);

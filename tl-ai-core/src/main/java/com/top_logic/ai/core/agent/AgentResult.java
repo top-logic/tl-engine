@@ -7,7 +7,9 @@ package com.top_logic.ai.core.agent;
 
 import java.util.Objects;
 
+import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.provider.OutputLimit;
 
 /**
  * The result of an {@link AgentLoop#run} invocation.
@@ -19,11 +21,18 @@ import com.top_logic.ai.core.message.TokenUsage;
  *                     ended the run, as its name; {@code null} unless a provider error did
  * @param errorMessage what the provider said about it; {@code null} unless a provider error ended
  *                     the run
+ * @param outputLimit  the output limit of the last request of the run, which a run that ended at
+ *                     it ({@link StopReason#OUTPUT_LIMIT}) reports; {@link OutputLimit#NONE} for a
+ *                     request without limit, and where the result does not state it
+ * @param contextWindowFull whether the last reply of a run that ended with
+ *                     {@link StopReason#OUTPUT_LIMIT} was cut off by the context window of the
+ *                     model rather than by {@code outputLimit}: the input left no room for a longer
+ *                     answer, see {@link AssistantMessage#FINISH_CONTEXT_WINDOW}
  *
  * @see AgentLoop
  */
 public record AgentResult(StopReason stopReason, int turnsUsed, TokenUsage totalUsage,
-		String errorKind, String errorMessage) {
+		String errorKind, String errorMessage, int outputLimit, boolean contextWindowFull) {
 
 	/** */
 	public AgentResult {
@@ -31,6 +40,9 @@ public record AgentResult(StopReason stopReason, int turnsUsed, TokenUsage total
 		Objects.requireNonNull(totalUsage, "Total usage must not be null.");
 		if (turnsUsed < 0) {
 			throw new IllegalArgumentException("Turns used must not be negative.");
+		}
+		if (outputLimit < OutputLimit.NONE) {
+			throw new IllegalArgumentException("Output limit must not be negative.");
 		}
 	}
 
@@ -41,6 +53,37 @@ public record AgentResult(StopReason stopReason, int turnsUsed, TokenUsage total
 	 */
 	public AgentResult(StopReason stopReason, int turnsUsed, TokenUsage totalUsage) {
 		this(stopReason, turnsUsed, totalUsage, null, null);
+	}
+
+	/**
+	 * The result of a run that ended without a provider error, with the output limit of its last
+	 * request and whether its last reply filled the context window.
+	 */
+	public AgentResult(StopReason stopReason, int turnsUsed, TokenUsage totalUsage, int outputLimit,
+			boolean contextWindowFull) {
+		this(stopReason, turnsUsed, totalUsage, null, null, outputLimit, contextWindowFull);
+	}
+
+	/**
+	 * The result of a run that a provider error may have ended.
+	 */
+	public AgentResult(StopReason stopReason, int turnsUsed, TokenUsage totalUsage, String errorKind,
+			String errorMessage) {
+		this(stopReason, turnsUsed, totalUsage, errorKind, errorMessage, OutputLimit.NONE, false);
+	}
+
+	/**
+	 * This result with the limit the last reply of the given run ran into: {@link #outputLimit()}
+	 * and {@link #contextWindowFull()} of the given result.
+	 *
+	 * <p>
+	 * For a result rebuilt from the events of a run, which do not tell these, see
+	 * {@link com.top_logic.ai.core.execution.ExecutionRecorder#result()}.
+	 * </p>
+	 */
+	public AgentResult withLimitOf(AgentResult run) {
+		return new AgentResult(stopReason, turnsUsed, totalUsage, errorKind, errorMessage, run.outputLimit(),
+			run.contextWindowFull());
 	}
 
 	/** Whether the run reached its answer - anything else is a failure to report, not a reply. */

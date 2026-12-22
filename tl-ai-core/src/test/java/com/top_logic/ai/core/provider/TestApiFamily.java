@@ -19,6 +19,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.bedrock.BedrockConverseProviderConfig;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
@@ -138,7 +139,7 @@ public class TestApiFamily extends TestCase {
 		result.setName(name);
 		set(result, LLMProviderConfig.Config.BASE_URL, "https://bedrock.example.com");
 		set(result, LLMProviderConfig.Config.MODELS, List.of(models));
-		set(result, BedrockConverseProviderConfig.Config.API_KEY, FixedSecretSource.config("test"));
+		result.getAuthentication().add(ApiKey.config(FixedSecretSource.config("test")));
 		return result;
 	}
 

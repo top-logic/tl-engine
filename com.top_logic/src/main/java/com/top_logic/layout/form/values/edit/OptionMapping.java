@@ -32,6 +32,26 @@ public interface OptionMapping {
 	Object toSelection(Object option);
 
 	/**
+	 * What {@link #toSelection(Object)} answers for the given option, as far as it is known without
+	 * the effort the conversion may take, e.g. a request to a server.
+	 *
+	 * <p>
+	 * Used where an editor inspects the values of many options before one is picked, e.g. to leave
+	 * out an option whose entry would have a key the edited collection already has. The answer must
+	 * agree with {@link #toSelection(Object)} in what identifies the value, its key in particular.
+	 * By default the value {@link #toSelection(Object)} answers.
+	 * </p>
+	 *
+	 * @param option
+	 *        A member of the options.
+	 * @return The value the option stands for, possibly with parts left out that only
+	 *         {@link #toSelection(Object)} fills in.
+	 */
+	default Object previewSelection(Object option) {
+		return toSelection(option);
+	}
+
+	/**
 	 * Converts a selection back to an option.
 	 * 
 	 * @param allOptions

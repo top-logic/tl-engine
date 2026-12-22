@@ -220,6 +220,8 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 
 	private com.top_logic.layout.react.state.DropdownSelectState.Orientation _orientation = com.top_logic.layout.react.state.DropdownSelectState.Orientation.HORIZONTAL;
 
+	private String _buttonImage = "";
+
 	private final java.util.List<com.top_logic.layout.react.state.DropdownSelectState.Option> _options = new java.util.ArrayList<>();
 
 	private final java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> _groups = new java.util.ArrayList<>();
@@ -279,6 +281,22 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 	protected final void internalSetOrientation(com.top_logic.layout.react.state.DropdownSelectState.Orientation value) {
 		if (value == null) throw new IllegalArgumentException("Property 'orientation' cannot be null.");
 		_orientation = value;
+	}
+
+	@Override
+	public final String getButtonImage() {
+		return _buttonImage;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DropdownSelectState setButtonImage(String value) {
+		internalSetButtonImage(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getButtonImage()} without chain call utility. */
+	protected final void internalSetButtonImage(String value) {
+		_buttonImage = value;
 	}
 
 	@Override
@@ -569,6 +587,8 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 		getDisplay().writeTo(out);
 		out.name(ORIENTATION__PROP);
 		getOrientation().writeTo(out);
+		out.name(BUTTON_IMAGE__PROP);
+		out.value(getButtonImage());
 		out.name(OPTIONS__PROP);
 		out.beginArray();
 		for (com.top_logic.layout.react.state.DropdownSelectState.Option x : getOptions()) {
@@ -602,6 +622,7 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 		switch (field) {
 			case DISPLAY__PROP: setDisplay(com.top_logic.layout.react.state.DropdownSelectState.Display.readDisplay(in)); break;
 			case ORIENTATION__PROP: setOrientation(com.top_logic.layout.react.state.DropdownSelectState.Orientation.readOrientation(in)); break;
+			case BUTTON_IMAGE__PROP: setButtonImage(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case OPTIONS__PROP: {
 				java.util.List<com.top_logic.layout.react.state.DropdownSelectState.Option> newValue = new java.util.ArrayList<>();
 				in.beginArray();

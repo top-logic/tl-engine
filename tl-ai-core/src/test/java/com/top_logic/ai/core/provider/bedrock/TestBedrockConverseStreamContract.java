@@ -19,6 +19,7 @@ import junit.framework.TestCase;
 
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.FixedCredentials;
+import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.ProviderException;
@@ -191,6 +192,18 @@ public class TestBedrockConverseStreamContract extends TestCase {
 		long completeCount = events.stream().filter(StreamEvent.MessageComplete.class::isInstance).count();
 		assertEquals("Expected exactly one Error event.", 1, errorCount);
 		assertEquals("Expected no MessageComplete event.", 0, completeCount);
+	}
+
+	/**
+	 * A reply the context window cut off ends with the finish reason the loop knows for it, as with
+	 * the Anthropic API.
+	 */
+	public void testStopReasons() {
+		assertEquals(AssistantMessage.FINISH_CONTEXT_WINDOW, BedrockConverseProvider.parseStopReason(
+			"{\"stopReason\":\"" + BedrockConverseProvider.STOP_CONTEXT_WINDOW_EXCEEDED + "\"}"));
+		assertEquals(AssistantMessage.FINISH_MAX_TOKENS,
+			BedrockConverseProvider.parseStopReason("{\"stopReason\":\"max_tokens\"}"));
+		assertEquals("end_turn", BedrockConverseProvider.parseStopReason("{\"stopReason\":\"stop_sequence\"}"));
 	}
 
 	/**

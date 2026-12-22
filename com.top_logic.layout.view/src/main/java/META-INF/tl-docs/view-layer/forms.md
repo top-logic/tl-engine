@@ -25,6 +25,17 @@ drops the filter input of the dropdown, which then jumps to an option by typing 
 label. `order` (`OptionOrder`) states the order the options are offered in, whatever the shape:
 `by-label` sorts them by their labels, `as-given` keeps the order their source gives them.
 
+**A choice behind a button.** `display="button"` shows only a button with an icon - a plus unless
+the control is given another one (`ReactDropdownSelectControl.setButtonImage(ThemeImage)`) - that
+opens the same searchable list as the dropdown (`TLDropdownSelect`, with the filter, `filter` and
+free entry as there; the options are fetched when the list opens). The button never shows the
+value: picking an option is the action the button stands for, such as adding an entry of the picked
+type or inserting the picked template. Whoever reacts to the pick - a listener on the field's value
+or a `<value-listeners>` script - acts on it and sets the value back to empty, so that the same
+option can be picked again. The field's label (`ReactFormFieldControl.setLabel(String)`, or the
+label of the form field around it) is the tooltip and accessible name of the button; a field that
+is not editable disables the button.
+
 **Segments on a touch-only device.** Where the only pointer is a finger (the media query
 `(hover: none) and (pointer: coarse)`: a phone, a tablet), each segment of `display="segmented"`
 keeps its full label. A bar that does not fit scrolls sideways inside its frame, without a
@@ -1124,6 +1135,8 @@ An attribute with a `<fallback-storage>` (any storage implementing `StorageWithF
 The storage attribute must be able to hold "no value". A `tl.core:Boolean` cannot: it reads an empty value as `false`. Give an attribute of type `tl.core:Boolean` a storage attribute of type `tl.core:Tristate`, and a fallback attribute of type `tl.core:Boolean`. With a storage attribute that is never empty, each stored object has an explicit value: the field shows no inherited value and offers no reset, and the log names the attribute when the model is loaded.
 
 The inherited value follows the form: it is computed over the values entered there and recomputed when an attribute it reads changes, also through a derived fallback attribute. While an explicit value is entered, the field offers a reset button beside the input, which removes the explicit value - also for an input that has no empty state of its own, like a checkbox or a slider. The container of the field carries the `css-explicit` or `css-fallback` class of the storage. A field that is not editable shows the value in force, explicit or inherited.
+
+Outside of a form, the value of the attribute is the explicit value or, without one, the inherited value. A reference with a `<fallback-storage>` is navigated backwards through both: `referers()` finds the objects whose explicit value contains the object and the objects without explicit value whose fallback value contains it. A role rule navigating such a reference is recomputed when the storage attribute or the fallback attribute changes, see [role sources](doc:access-configuration#role-sources-which-roles-a-user-holds-on-an-object).
 
 The demo ticket has a `publicStatus`, a status selected from the ticket states whose fallback is the `status` of the ticket:
 

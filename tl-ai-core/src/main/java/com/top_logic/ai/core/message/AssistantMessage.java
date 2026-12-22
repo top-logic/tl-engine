@@ -19,11 +19,32 @@ import java.util.Objects;
  * @param timestamp    when this message was created
  * @param content      the response content (text and/or tool calls)
  * @param usage        token usage from the provider
- * @param finishReason why the LLM stopped ("stop", "tool_calls", "max_tokens")
+ * @param finishReason why the LLM stopped ("end_turn", "tool_use", {@link #FINISH_MAX_TOKENS},
+ *        {@link #FINISH_CONTEXT_WINDOW})
  */
 public record AssistantMessage(String id, Instant timestamp,
 		List<ContentPart> content, TokenUsage usage,
 		String finishReason) implements Message {
+
+	/**
+	 * The {@link #finishReason()} of a reply cut off at the output limit of its request.
+	 *
+	 * <p>
+	 * Every provider normalizes the end it reports for it to this value.
+	 * </p>
+	 */
+	public static final String FINISH_MAX_TOKENS = "max_tokens";
+
+	/**
+	 * The {@link #finishReason()} of a reply cut off because the input and the reply fill the
+	 * context window of the model, before the output limit of the request was reached.
+	 *
+	 * <p>
+	 * A provider that reports this end (Anthropic Messages, Bedrock Converse:
+	 * {@code model_context_window_exceeded}) normalizes it to this value.
+	 * </p>
+	 */
+	public static final String FINISH_CONTEXT_WINDOW = "context_window";
 
 	/**
 	 * Creates an {@link AssistantMessage}.

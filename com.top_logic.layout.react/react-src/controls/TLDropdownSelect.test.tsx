@@ -1315,3 +1315,82 @@ describe('the focus of an open list', () => {
     expect(document.querySelector('.tl-select__popup')).toBeNull();
   });
 });
+
+describe('a select in the shape of a button', () => {
+  const BUTTON = { display: 'button', label: 'Add entry' };
+
+  /** The button opening the list. */
+  function trigger(): HTMLButtonElement {
+    return document.getElementById(SELECT_ID) as HTMLButtonElement;
+  }
+
+  it('is a button named by the label of the field, showing the icon for adding and no value', () => {
+    mountSelect({ ...BUTTON, value: [ALPHA] });
+
+    const button = trigger();
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.getAttribute('aria-label')).toBe('Add entry');
+    expect(button.getAttribute('aria-haspopup')).toBe('listbox');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.querySelector('.fa-plus')).not.toBeNull();
+    expect(button.textContent).not.toContain('Alpha');
+  });
+
+  it('shows the icon the server sends', () => {
+    mountSelect({ ...BUTTON, buttonImage: 'css:fa-solid fa-file-circle-plus' });
+
+    expect(trigger().querySelector('.fa-file-circle-plus')).not.toBeNull();
+    expect(trigger().querySelector('.fa-plus')).toBeNull();
+  });
+
+  it('opens the list with its filter focused, picks with the keyboard, and closes', async () => {
+    mountSelect(BUTTON);
+    act(() => trigger().click());
+
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(search());
+    expect(rows()).toEqual(['Alpha', 'Alpine', 'Beta']);
+    type('Bet');
+    expect(rows()).toEqual(['Beta']);
+    key('Enter');
+    await settle();
+
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b'] } }]);
+    expect(search()).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('loads the options when the list opens', async () => {
+    mountSelect({ ...BUTTON, optionsLoaded: false, options: [] });
+    act(() => trigger().click());
+    await settle();
+
+    expect(sent).toEqual([{ command: 'loadOptions', args: {} }]);
+  });
+
+  it('gives the list a width of its own instead of the width of the button', () => {
+    mountSelect(BUTTON);
+    act(() => trigger().click());
+
+    const popup = document.querySelector<HTMLElement>('.tl-select__popup')!;
+    expect(popup.style.width).toBe('');
+  });
+
+  it('closes the list with Escape, returning the focus to the button', () => {
+    mountSelect(BUTTON);
+    act(() => trigger().click());
+    key('Escape');
+
+    expect(search()).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('is disabled while the field is not editable', () => {
+    mountSelect({ ...BUTTON, editable: false, value: [ALPHA] });
+
+    expect(trigger().tagName).toBe('BUTTON');
+    expect(trigger().disabled).toBe(true);
+    act(() => trigger().click());
+    expect(search()).toBeNull();
+  });
+});

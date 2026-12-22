@@ -121,13 +121,15 @@
 }
 
 /* Zwei Knöpfe am Ende (Löschen und der Öffner des Datums-Popovers): der vorletzte steht eine Knopfbreite weiter innen,
-   und das Feld macht beiden Platz. */
+   und das Feld macht beiden Platz. Ist der Knopf kleiner als size-touch-target-min (kompakt, #30935), liegen ihre
+   Mitten doch so weit auseinander: die Kreise der Abstandsausnahme aus WCAG 2.5.8 schneiden sich nicht. */
 .tl-field-group > .tl-button:has(+ .tl-button) {
-  inset-inline-end: calc(var(--tl-space-2xs) + var(--tl-size-control-sm));
+  inset-inline-end: calc(var(--tl-space-2xs) + max(var(--tl-size-control-sm), var(--tl-size-touch-target-min)));
 }
 
 .tl-field-group:has(> .tl-button + .tl-button) > .tl-field {
-  padding-inline-end: calc(var(--tl-space-2xs) + 2 * var(--tl-size-control-sm) + var(--tl-space-xs));
+  padding-inline-end: calc(var(--tl-space-2xs) + var(--tl-size-control-sm)
+    + max(var(--tl-size-control-sm), var(--tl-size-touch-target-min)) + var(--tl-space-xs));
 }
 
 /* Ein schmales Feld (Zelle der Tabelle) zeigt statt des Löschens den ganzen Wert: beide Knöpfe neben dem längsten

@@ -90,6 +90,11 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-oauth-server-view</artifactId>
     </dependency>
+    <!-- Client certificates: a client TLS entry in the authentication of an LLM provider. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-credential-tls</artifactId>
+    </dependency>
 
     <!-- Tests -->
     <!--

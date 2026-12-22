@@ -47,7 +47,7 @@ public class OpenAIResponsesRequest extends de.haumacher.msgbuf.data.AbstractDat
 
 	private String _model = "";
 
-	private int _maxOutputTokens = 0;
+	private Object _maxOutputTokens = null;
 
 	private boolean _stream = false;
 
@@ -95,23 +95,30 @@ public class OpenAIResponsesRequest extends de.haumacher.msgbuf.data.AbstractDat
 	}
 
 	/**
-	 * Maximum number of output tokens.
+	 * Maximum number of output tokens; absent for a request without limit.
 	 */
-	public final int getMaxOutputTokens() {
+	public final Object getMaxOutputTokens() {
 		return _maxOutputTokens;
 	}
 
 	/**
 	 * @see #getMaxOutputTokens()
 	 */
-	public com.top_logic.ai.core.provider.openai.messages.OpenAIResponsesRequest setMaxOutputTokens(int value) {
+	public com.top_logic.ai.core.provider.openai.messages.OpenAIResponsesRequest setMaxOutputTokens(Object value) {
 		internalSetMaxOutputTokens(value);
 		return this;
 	}
 
 	/** Internal setter for {@link #getMaxOutputTokens()} without chain call utility. */
-	protected final void internalSetMaxOutputTokens(int value) {
+	protected final void internalSetMaxOutputTokens(Object value) {
 		_maxOutputTokens = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getMaxOutputTokens()} has a value.
+	 */
+	public final boolean hasMaxOutputTokens() {
+		return _maxOutputTokens != null;
 	}
 
 	/**
@@ -376,7 +383,7 @@ public class OpenAIResponsesRequest extends de.haumacher.msgbuf.data.AbstractDat
 	public void set(String field, Object value) {
 		switch (field) {
 			case MODEL__PROP: internalSetModel((String) value); break;
-			case MAX_OUTPUT_TOKENS__PROP: internalSetMaxOutputTokens((int) value); break;
+			case MAX_OUTPUT_TOKENS__PROP: internalSetMaxOutputTokens((Object) value); break;
 			case STREAM__PROP: internalSetStream((boolean) value); break;
 			case STORE__PROP: internalSetStore((boolean) value); break;
 			case INSTRUCTIONS__PROP: internalSetInstructions((Object) value); break;
@@ -405,8 +412,10 @@ public class OpenAIResponsesRequest extends de.haumacher.msgbuf.data.AbstractDat
 		super.writeFields(out);
 		out.name(MODEL__PROP);
 		out.value(getModel());
-		out.name(MAX_OUTPUT_TOKENS__PROP);
-		out.value(getMaxOutputTokens());
+		if (hasMaxOutputTokens()) {
+			out.name(MAX_OUTPUT_TOKENS__PROP);
+			de.haumacher.msgbuf.json.JsonUtil.writeJsonValue(out, getMaxOutputTokens());
+		}
 		out.name(STREAM__PROP);
 		out.value(isStream());
 		out.name(STORE__PROP);
@@ -441,7 +450,7 @@ public class OpenAIResponsesRequest extends de.haumacher.msgbuf.data.AbstractDat
 	protected void readField(de.haumacher.msgbuf.json.JsonReader in, String field) throws java.io.IOException {
 		switch (field) {
 			case MODEL__PROP: setModel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
-			case MAX_OUTPUT_TOKENS__PROP: setMaxOutputTokens(in.nextInt()); break;
+			case MAX_OUTPUT_TOKENS__PROP: setMaxOutputTokens(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
 			case STREAM__PROP: setStream(in.nextBoolean()); break;
 			case STORE__PROP: setStore(in.nextBoolean()); break;
 			case INSTRUCTIONS__PROP: setInstructions(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;

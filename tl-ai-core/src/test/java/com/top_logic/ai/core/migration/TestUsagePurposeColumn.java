@@ -103,8 +103,9 @@ public class TestUsagePurposeColumn extends BasicTestCase {
 		UsageLedger.record(new UsageAttribution(null, null, "agent", "provider", "model", Purpose.TITLE),
 			new TokenUsage(100, 20, 5, 30, 7), new Money(3, Money.USD));
 		// The request is booked before the sum is read.
-		assertEquals(3.0, AgentExecutionStore.getInstance().usageLedger().spent(UsageSelection.ALL, null).cost());
+		assertEquals(157, AgentExecutionStore.getInstance().usageLedger().spent(UsageSelection.ALL, null).tokens());
 		HistoryUtils.updateSessionRevision();
+		assertEquals(3.0, records().get(0).getCost());
 		List<Map<String, Object>> usage =
 			AgentActivityFunctions.usage(AgentActivityFunctions.period(ActivityPeriod.ALL, null, false), false);
 		assertEquals(1, usage.size());

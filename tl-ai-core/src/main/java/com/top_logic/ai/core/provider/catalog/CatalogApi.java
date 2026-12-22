@@ -39,7 +39,7 @@ public @interface CatalogApi {
 	/**
 	 * The base URL of a provider of this API interface for which the catalog gives
 	 * {@link CatalogProvider#api() none}, e.g. the address of the vendor whose own API the interface
-	 * is, in the form of the base URL of the provider class.
+	 * is, including the version of the API, e.g. <code>https://api.openai.com/v1</code>.
 	 *
 	 * <p>
 	 * Empty: a catalog provider without base URL is served only if the provider class does not need

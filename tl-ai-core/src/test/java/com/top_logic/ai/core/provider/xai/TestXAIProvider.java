@@ -37,8 +37,8 @@ import com.top_logic.ai.core.provider.openai.ResponsesProviderConfig;
  */
 public class TestXAIProvider extends TestCase {
 
-	/** The base URL of the <code>xAI</code> API. */
-	private static final String XAI_BASE_URL = "https://api.x.ai";
+	/** The root of the <code>xAI</code> API, including its version. */
+	private static final String XAI_BASE_URL = "https://api.x.ai/v1";
 
 	@Override
 	protected void tearDown() throws Exception {

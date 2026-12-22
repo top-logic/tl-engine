@@ -38,8 +38,14 @@ public class ChatCompletionsProviderConfig extends AbstractLLMProviderConfig<Cha
 	public interface Config extends AbstractLLMProviderConfig.Config {
 
 		/**
-		 * The URL of the server, without the path <code>/v1/chat/completions</code>, e.g.
-		 * <code>https://api.openai.com</code> or <code>http://localhost:11434</code>.
+		 * The root of the API including its version, in front of the path
+		 * <code>/chat/completions</code>, e.g. <code>https://api.openai.com/v1</code>,
+		 * <code>http://localhost:11434/v1</code> or <code>https://open.bigmodel.cn/api/paas/v4</code>.
+		 *
+		 * <p>
+		 * A URL without path, e.g. <code>https://api.openai.com</code>, means the version
+		 * <code>/v1</code>.
+		 * </p>
 		 */
 		@Override
 		@Mandatory
@@ -68,7 +74,7 @@ public class ChatCompletionsProviderConfig extends AbstractLLMProviderConfig<Cha
 	public LLMProvider newProvider() {
 		Config config = getConfig();
 		return new ChatCompletionsProvider(
-			getCredentials(), getClientTLS(), normalizedBaseUrl(),
+			getCredentials(), getClientTLS(), apiRoot(),
 			config.getConnectTimeout(), config.getRequestTimeout(), config.getCustomHeaders());
 	}
 }

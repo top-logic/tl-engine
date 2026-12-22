@@ -40,7 +40,7 @@ import de.haumacher.msgbuf.json.JsonWriter;
 
 /**
  * {@link AbstractStreamingProvider} base for providers that use the <code>OpenAI</code> Chat Completions wire
- * protocol (SSE streaming, {@code /v1/chat/completions} endpoint shape).
+ * protocol (SSE streaming, {@code /chat/completions} endpoint below the versioned API root).
  *
  * <p>Covers Mistral, <code>xAI</code>, Moonshot, ZAI, local servers, and any <code>OpenAI</code>-compatible endpoint.
  * Subclasses can override {@link #toolChoiceOverride(ProviderRequest)} to inject
@@ -52,8 +52,11 @@ import de.haumacher.msgbuf.json.JsonWriter;
  */
 public class ChatCompletionsProvider extends AbstractStreamingProvider {
 
-	/** Default endpoint path used when no path template is configured. */
-	private static final String DEFAULT_PATH = "/v1/chat/completions";
+	/**
+	 * Default endpoint path below the root of the API, which includes its version, used when no path
+	 * template is configured.
+	 */
+	private static final String DEFAULT_PATH = "/chat/completions";
 
 	/**
 	 * The {@link LLMProviderConfig#defaultPdfInput() default PDF input} of a provider speaking this
@@ -86,7 +89,8 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 * @param credentials
 	 *        Authentication of the requests to the provider API.
 	 * @param baseUrl
-	 *        The base URL of the provider API (without trailing slash).
+	 *        The root of the provider API including its version (without trailing slash), in
+	 *        front of the endpoint path.
 	 */
 	public ChatCompletionsProvider(CredentialProvider credentials, String baseUrl) {
 		this(credentials, baseUrl, defaultHttpClient());
@@ -98,7 +102,8 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 * @param credentials
 	 *        Authentication of the requests to the provider API.
 	 * @param baseUrl
-	 *        The base URL of the provider API (without trailing slash).
+	 *        The root of the provider API including its version (without trailing slash), in
+	 *        front of the endpoint path.
 	 * @param httpClient
 	 *        The HTTP client to use.
 	 */
@@ -118,7 +123,8 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
 	 *        the JVM.
 	 * @param baseUrl
-	 *        The base URL of the provider API (without trailing slash).
+	 *        The root of the provider API including its version (without trailing slash), in
+	 *        front of the endpoint path.
 	 * @param connectTimeoutSeconds
 	 *        The TCP connect timeout in seconds.
 	 * @param requestTimeoutSeconds
@@ -145,7 +151,8 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
 	 *        the JVM.
 	 * @param baseUrl
-	 *        The base URL of the provider API (without trailing slash).
+	 *        The root of the provider API including its version (without trailing slash), in
+	 *        front of the endpoint path.
 	 * @param connectTimeoutSeconds
 	 *        The TCP connect timeout in seconds.
 	 * @param requestTimeoutSeconds
@@ -155,7 +162,7 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	 * @param pathTemplate
 	 *        Endpoint path template, e.g. {@code "/openai/deployments/{model}/chat/completions"}.
 	 *        The placeholder {@code {model}} is replaced with the URL-encoded model name at
-	 *        request time. Use {@code "/v1/chat/completions"} for the standard path.
+	 *        request time. Use {@code "/chat/completions"} for the standard path.
 	 * @param queryParams
 	 *        Additional query parameters appended to the path, e.g.
 	 *        {@code Map.of("api-version", "2024-10-21")}. May be empty.

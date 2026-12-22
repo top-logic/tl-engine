@@ -53,7 +53,7 @@ A local model behind an OpenAI-compatible server is declared as a provider of `L
 	<instance class="com.top_logic.ai.core.provider.LLMProviderService">
 		<providers>
 			<provider class="com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig"
-				base-url="http://localhost:8000"
+				base-url="http://localhost:8000/v1"
 				catalog-provider-id=""
 				models="qwen3-32b"
 				name="local"

@@ -35,8 +35,16 @@ public class MistralProviderConfig extends AbstractLLMProviderConfig<MistralProv
 	 */
 	public interface Config extends AbstractLLMProviderConfig.Config {
 
+		/**
+		 * The root of the API including its version, in front of the path
+		 * <code>/chat/completions</code>.
+		 *
+		 * <p>
+		 * A URL without path means the version <code>/v1</code>.
+		 * </p>
+		 */
 		@Override
-		@StringDefault("https://api.mistral.ai")
+		@StringDefault(MistralProvider.DEFAULT_BASE_URL)
 		String getBaseUrl();
 
 		@Override
@@ -63,7 +71,7 @@ public class MistralProviderConfig extends AbstractLLMProviderConfig<MistralProv
 	public LLMProvider newProvider() {
 		Config config = getConfig();
 		return new MistralProvider(
-			getCredentials(), getClientTLS(), normalizedBaseUrl(),
+			getCredentials(), getClientTLS(), apiRoot(),
 			config.getConnectTimeout(), config.getRequestTimeout(), config.getCustomHeaders());
 	}
 }

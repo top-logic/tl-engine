@@ -429,7 +429,7 @@
 						<api-key name="tl_anthropic_api_key"/>
 					</provider>
 					<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
-						base-url="https://api.openai.com"
+						base-url="https://api.openai.com/v1"
 						catalog-provider-id="openai"
 						models="%OPENAI_MODELS%"
 						name="openai"
@@ -445,7 +445,7 @@
 						<api-key name="tl_mistral_api_key"/>
 					</provider>
 					<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
-						base-url="https://api.x.ai"
+						base-url="https://api.x.ai/v1"
 						catalog-provider-id="xai"
 						models="%XAI_MODELS%"
 						name="xai"

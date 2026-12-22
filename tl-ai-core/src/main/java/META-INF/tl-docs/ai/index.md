@@ -39,9 +39,9 @@ The providers are configured on `LLMProviderService` (service editor: *LLM provi
 | Provider | Class (API) | Base URL | API key (secret) | Models (variable) | Models without the variable |
 |---|---|---|---|---|---|
 | `anthropic` | `AnthropicProviderConfig` | `https://api.anthropic.com` | `tl_anthropic_api_key` | `tl_anthropic_models` | `claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5` |
-| `openai` | `ResponsesProviderConfig` | `https://api.openai.com` | `tl_openai_api_key` | `tl_openai_models` | `gpt-5.5,gpt-5.4-mini` |
-| `mistral` | `MistralProviderConfig` | `https://api.mistral.ai` | `tl_mistral_api_key` | `tl_mistral_models` | `mistral-medium-latest,mistral-small-latest` |
-| `xai` | `ResponsesProviderConfig` | `https://api.x.ai` | `tl_xai_api_key` | `tl_xai_models` | `grok-4.7,grok-4.3` |
+| `openai` | `ResponsesProviderConfig` | `https://api.openai.com/v1` | `tl_openai_api_key` | `tl_openai_models` | `gpt-5.5,gpt-5.4-mini` |
+| `mistral` | `MistralProviderConfig` | `https://api.mistral.ai/v1` | `tl_mistral_api_key` | `tl_mistral_models` | `mistral-medium-latest,mistral-small-latest` |
+| `xai` | `ResponsesProviderConfig` | `https://api.x.ai/v1` | `tl_xai_api_key` | `tl_xai_models` | `grok-4.7,grok-4.3` |
 
 The class of a provider is the API it speaks, not its vendor: `ResponsesProviderConfig` for the OpenAI Responses API, `ChatCompletionsProviderConfig` for the OpenAI Chat Completions API that many providers, gateways and local servers (Ollama, LM Studio, vLLM) offer, `AzureOpenAIProviderConfig`, `AnthropicProviderConfig`, `MistralProviderConfig`, `BedrockConverseProviderConfig` and `VertexProviderConfig` for the APIs of their vendors. The two OpenAI classes have no default server: their entry names its `base-url` and, for the model catalog, its `catalog-provider-id`.
 
@@ -72,7 +72,7 @@ An application changes the providers in its own configuration of `LLMProviderSer
 			<!-- An additional provider. -->
 			<provider class="com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig"
 				name="local"
-				base-url="http://localhost:8000"
+				base-url="http://localhost:8000/v1"
 				models="qwen3-32b"
 			/>
 		</providers>
@@ -121,7 +121,7 @@ In production, the application authenticates itself at the same gateway with the
 ```xml
 <provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
 	name="openai"
-	base-url="https://llm-gateway.example.com/openai"
+	base-url="https://llm-gateway.example.com/openai/v1"
 >
 	<credentials class="com.top_logic.credential.oauth.ClientCredentialsProvider"
 		issuer="https://login.example.com/realms/my-realm"

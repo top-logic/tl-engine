@@ -94,7 +94,8 @@ public class AnthropicProviderConfig extends AbstractLLMProviderConfig<Anthropic
 
 	@Override
 	public List<String> discoverModels() {
-		return ModelDiscoveryHelper.fetchModels(getCredentials(), getClientTLS(), normalizedBaseUrl(),
+		return ModelDiscoveryHelper.fetchModels(getCredentials(), getClientTLS(),
+			normalizedBaseUrl() + ModelDiscoveryHelper.API_VERSION_PATH,
 			Map.of(AnthropicMessagesProvider.VERSION_HEADER, getConfig().getVersion()));
 	}
 

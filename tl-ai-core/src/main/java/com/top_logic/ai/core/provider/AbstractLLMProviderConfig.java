@@ -25,8 +25,8 @@ import com.top_logic.basic.credential.SecretSourceFormat;
  *
  * <p>
  * Holds the configuration, the credentials and the client TLS, and lists the models of the provider
- * from its <code>/v1/models</code> endpoint. A subclass creates the {@link LLMProvider} speaking the
- * API of the provider.
+ * from the <code>/models</code> endpoint below its {@link #apiRoot() API root}. A subclass creates
+ * the {@link LLMProvider} speaking the API of the provider.
  * </p>
  *
  * @param <C>
@@ -137,17 +137,28 @@ public abstract class AbstractLLMProviderConfig<C extends AbstractLLMProviderCon
 	}
 
 	/**
-	 * The models the <code>/v1/models</code> endpoint below the
-	 * {@link #normalizedBaseUrl() base URL} lists.
+	 * The models the {@link ModelDiscoveryHelper#MODELS_PATH} endpoint below the
+	 * {@link #apiRoot() API root} lists.
 	 */
 	@Override
 	public List<String> discoverModels() {
-		return ModelDiscoveryHelper.fetchModels(_credentials, _tls, normalizedBaseUrl());
+		return ModelDiscoveryHelper.fetchModels(_credentials, _tls, apiRoot());
+	}
+
+	/**
+	 * The root of the API in front of the paths of its operations: the
+	 * {@link Config#getBaseUrl() base URL}, which includes the version of the API, without trailing
+	 * slashes; a base URL without path gets {@link ModelDiscoveryHelper#API_VERSION_PATH}.
+	 *
+	 * @see ModelDiscoveryHelper#apiRoot(String)
+	 */
+	protected String apiRoot() {
+		return ModelDiscoveryHelper.apiRoot(_config.getBaseUrl());
 	}
 
 	/**
 	 * The {@link Config#getBaseUrl() base URL} without trailing slashes and without a trailing
-	 * API version <code>/v1</code>, which the provider adds to its paths itself.
+	 * API version <code>/v1</code>, for a provider that adds the version to its paths itself.
 	 *
 	 * @see ModelDiscoveryHelper#normalizeBaseUrl(String)
 	 */

@@ -87,9 +87,11 @@ public interface LLMProviderConfig {
 		 * The models this provider offers, in this order.
 		 *
 		 * <p>
-		 * If empty, the provider offers the models its endpoint lists that the model catalog knows
-		 * as chat models of its {@link #getCatalogProviderId() catalog provider}; a provider whose
-		 * endpoint lists no models, or that is not available, then offers none.
+		 * If empty, the provider offers the models its endpoint lists, without those the model
+		 * catalog knows as models of another kind than chat (embedding, speech, ...) for its
+		 * {@link #getCatalogProviderId() catalog provider}; a model the catalog does not know is
+		 * offered. A provider whose endpoint lists no models, or that is not available, then offers
+		 * none.
 		 * </p>
 		 */
 		@Name(MODELS)

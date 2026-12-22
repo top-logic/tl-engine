@@ -29,7 +29,8 @@ import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.json.JsonReader;
 
 /**
- * Helper for discovering model IDs from <code>OpenAI</code>-compatible {@code /v1/models} endpoints.
+ * Helper for discovering model IDs from <code>OpenAI</code>-compatible {@code /models} endpoints
+ * below the root of an API, e.g. <code>https://api.openai.com/v1/models</code>.
  *
  * <p>
  * Used by provider configs that support model discovery. Every answer is kept for 5 minutes, also
@@ -42,12 +43,13 @@ import de.haumacher.msgbuf.json.JsonReader;
 public final class ModelDiscoveryHelper {
 
 	/**
-	 * The path of the API version, which a base URL of a provider does not end with: the provider
-	 * adds it to its paths itself.
-	 *
-	 * @see #normalizeBaseUrl(String)
+	 * The path of the API version that {@link #apiRoot(String)} adds to a base URL without path, and
+	 * that {@link #normalizeBaseUrl(String)} takes off.
 	 */
 	public static final String API_VERSION_PATH = "/v1";
+
+	/** The path of the model listing below the root of an API. */
+	public static final String MODELS_PATH = "/models";
 
 	/** How long a discovery request waits for the connection. */
 	public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
@@ -71,7 +73,7 @@ public final class ModelDiscoveryHelper {
 	}
 
 	/**
-	 * Fetches model IDs from the given provider's {@code /v1/models} endpoint.
+	 * Fetches model IDs from the {@link #MODELS_PATH} endpoint below the given API root.
 	 *
 	 * @param credentials
 	 *        Authentication of the request.
@@ -79,7 +81,8 @@ public final class ModelDiscoveryHelper {
 	 *        The client TLS of the connection, <code>null</code> for the default TLS settings of
 	 *        the JVM.
 	 * @param baseUrl
-	 *        The provider base URL (without trailing slash or {@code /v1}).
+	 *        The root of the API, including its version, without trailing slash, see
+	 *        {@link #apiRoot(String)}.
 	 * @return List of discovered model IDs, or empty list on failure.
 	 */
 	public static List<String> fetchModels(CredentialProvider credentials, ClientTLS tls, String baseUrl) {
@@ -87,8 +90,8 @@ public final class ModelDiscoveryHelper {
 	}
 
 	/**
-	 * Fetches model IDs from the given provider's {@code /v1/models} endpoint, sending additional
-	 * headers.
+	 * Fetches model IDs from the {@link #MODELS_PATH} endpoint below the given API root, sending
+	 * additional headers.
 	 *
 	 * @param credentials
 	 *        Authentication of the request.
@@ -96,7 +99,8 @@ public final class ModelDiscoveryHelper {
 	 *        The client TLS of the connection, <code>null</code> for the default TLS settings of
 	 *        the JVM.
 	 * @param baseUrl
-	 *        The provider base URL (without trailing slash or {@code /v1}).
+	 *        The root of the API, including its version, without trailing slash, see
+	 *        {@link #apiRoot(String)}.
 	 * @param headers
 	 *        Additional HTTP headers the provider requires (e.g. its API version).
 	 * @return List of discovered model IDs, or empty list on failure.
@@ -171,7 +175,7 @@ public final class ModelDiscoveryHelper {
 			Map<String, String> requestHeaders)
 			throws IOException, InterruptedException {
 		HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-			.uri(URI.create(baseUrl + API_VERSION_PATH + "/models"))
+			.uri(URI.create(baseUrl + MODELS_PATH))
 			.GET()
 			.timeout(REQUEST_TIMEOUT);
 		for (Map.Entry<String, String> header : requestHeaders.entrySet()) {
@@ -188,16 +192,56 @@ public final class ModelDiscoveryHelper {
 	}
 
 	/**
+	 * The root of an API, in front of the paths of its operations, from the configured base URL.
+	 *
+	 * <p>
+	 * The base URL includes the version of the API, as the model catalog and the
+	 * <code>OpenAI</code> SDKs give it, e.g. <code>https://api.openai.com/v1</code> or
+	 * <code>https://open.bigmodel.cn/api/paas/v4</code>, and is used as given, without trailing
+	 * slashes. A base URL without path, e.g. <code>https://api.openai.com</code>, gets
+	 * {@link #API_VERSION_PATH}.
+	 * </p>
+	 *
+	 * @return The API root, <code>null</code> for <code>null</code>.
+	 */
+	public static String apiRoot(String baseUrl) {
+		if (baseUrl == null) {
+			return null;
+		}
+		String trimmed = stripTrailingSlashes(baseUrl.trim());
+		return hasPath(trimmed) ? trimmed : trimmed + API_VERSION_PATH;
+	}
+
+	/**
+	 * Whether the given URL without trailing slashes has a path after its host.
+	 */
+	private static boolean hasPath(String url) {
+		int scheme = url.indexOf("://");
+		int hostStart = scheme < 0 ? 0 : scheme + 3;
+		return url.indexOf('/', hostStart) >= 0;
+	}
+
+	private static String stripTrailingSlashes(String url) {
+		String result = url;
+		while (result.endsWith("/")) {
+			result = result.substring(0, result.length() - 1);
+		}
+		return result;
+	}
+
+	/**
 	 * Normalizes a base URL by stripping trailing slashes and {@code /v1} suffix.
+	 *
+	 * <p>
+	 * For a provider whose paths start with the API version, e.g. the Anthropic Messages API
+	 * (<code>/v1/messages</code>).
+	 * </p>
 	 */
 	public static String normalizeBaseUrl(String baseUrl) {
 		if (baseUrl == null) {
 			return null;
 		}
-		String trimmed = baseUrl.trim();
-		while (trimmed.endsWith("/")) {
-			trimmed = trimmed.substring(0, trimmed.length() - 1);
-		}
+		String trimmed = stripTrailingSlashes(baseUrl.trim());
 		if (trimmed.endsWith(API_VERSION_PATH)) {
 			trimmed = trimmed.substring(0, trimmed.length() - API_VERSION_PATH.length());
 		}

@@ -41,8 +41,7 @@ import com.top_logic.layout.form.values.ImplOptionMapping;
  *        The provider class serving it, which declares the {@link CatalogApi API interface} of the
  *        provider.
  * @param baseUrl
- *        The base URL of the configuration, in the form of the provider class;
- *        <code>null</code> to leave it to the provider class.
+ *        The base URL of the configuration; <code>null</code> to leave it to the provider class.
  *
  * @see #of(CatalogProvider, Collection)
  */
@@ -69,11 +68,10 @@ public record CatalogProviderTemplate(CatalogProvider provider, Class<?> impleme
 	 *
 	 * <p>
 	 * A class serves a catalog provider when it declares its {@link CatalogProvider#npm() API
-	 * interface} with a {@link CatalogApi} and the address of the provider is known in the form of
-	 * the class: the catalog's {@link CatalogProvider#api() base URL}, which must end with the API
-	 * version {@link ModelDiscoveryHelper#API_VERSION_PATH} that the class adds itself, else the
-	 * {@link CatalogApi#url() URL} the class declares for the interface, else none if the class
-	 * does not need a base URL.
+	 * interface} with a {@link CatalogApi} and the address of the provider is known: the catalog's
+	 * {@link CatalogProvider#api() base URL}, which includes the version of the API as the base URL
+	 * of the class does, else the {@link CatalogApi#url() URL} the class declares for the interface,
+	 * else none if the class does not need a base URL.
 	 * </p>
 	 *
 	 * @param provider
@@ -93,11 +91,7 @@ public record CatalogProviderTemplate(CatalogProvider provider, Class<?> impleme
 					continue;
 				}
 				if (provider.api() != null) {
-					String catalogUrl = stripTrailingSlashes(provider.api().trim());
-					if (catalogUrl.endsWith(ModelDiscoveryHelper.API_VERSION_PATH)) {
-						return new CatalogProviderTemplate(provider, implementation,
-							ModelDiscoveryHelper.normalizeBaseUrl(catalogUrl));
-					}
+					return new CatalogProviderTemplate(provider, implementation, provider.api());
 				} else if (!api.url().isEmpty()) {
 					return new CatalogProviderTemplate(provider, implementation, api.url());
 				} else if (!needsBaseUrl(implementation)) {
@@ -123,14 +117,6 @@ public record CatalogProviderTemplate(CatalogProvider provider, Class<?> impleme
 		} catch (ConfigurationException ex) {
 			throw new IllegalArgumentException("Not a configured class: " + implementation.getName(), ex);
 		}
-	}
-
-	private static String stripTrailingSlashes(String url) {
-		String result = url;
-		while (result.endsWith("/")) {
-			result = result.substring(0, result.length() - 1);
-		}
-		return result;
 	}
 
 	/**

@@ -37,7 +37,7 @@ public class TestXAIStreamContract extends AbstractProviderStreamTest {
 	static class TestableProvider extends OpenAIResponsesProvider {
 		/** */
 		TestableProvider() {
-			super(FixedCredentials.NONE, "https://api.x.ai");
+			super(FixedCredentials.NONE, "https://api.x.ai/v1");
 		}
 
 		/** */

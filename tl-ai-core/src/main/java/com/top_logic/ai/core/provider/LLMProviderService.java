@@ -1114,10 +1114,11 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 *
 	 * <p>
 	 * A provider without {@link LLMProviderConfig#getConfiguredModels() configured models} exposes
-	 * the models it {@link LLMProviderConfig#discoverModels() discovers} that the model catalog
-	 * lists as {@link CatalogModel#isChat() chat models} of its
-	 * {@link LLMProviderConfig#getCatalogProviderId() catalog provider}, in the order of the
-	 * discovery. The discovery is asked only while the provider is
+	 * the models it {@link LLMProviderConfig#discoverModels() discovers}, in the order of the
+	 * discovery, without those the model catalog lists as models of another kind than
+	 * {@link CatalogModel#isChat() chat} (embedding, speech, ...) for its
+	 * {@link LLMProviderConfig#getCatalogProviderId() catalog provider}. A model the catalog does not
+	 * list, e.g. of a local server, is exposed. The discovery is asked only while the provider is
 	 * {@link LLMProviderConfig#isAvailable() available}, and its answer is kept for a while, see
 	 * {@link ModelDiscoveryHelper}; a provider that cannot be asked exposes no models.
 	 * </p>
@@ -1139,15 +1140,19 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
-	 * The models the given provider discovers that the catalog lists as chat models of its catalog
-	 * provider.
+	 * The models the given provider discovers, without those the catalog lists as other models than
+	 * chat models of its catalog provider.
 	 */
 	private List<String> discoveredChatModels(LLMProviderConfig providerConfig) {
-		CatalogProvider catalogProvider = getCatalogProvider(providerConfig.getCatalogProviderId());
-		if (catalogProvider == null || !providerConfig.isAvailable()) {
+		if (!providerConfig.isAvailable()) {
 			return List.of();
 		}
-		return catalogProvider.chatModelsOf(providerConfig.discoverModels(), false);
+		List<String> discovered = providerConfig.discoverModels();
+		CatalogProvider catalogProvider = getCatalogProvider(providerConfig.getCatalogProviderId());
+		if (catalogProvider == null) {
+			return List.copyOf(new LinkedHashSet<>(discovered));
+		}
+		return catalogProvider.chatModelsOf(discovered, true);
 	}
 
 	/**

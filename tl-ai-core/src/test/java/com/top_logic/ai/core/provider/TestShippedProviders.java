@@ -58,13 +58,13 @@ public class TestShippedProviders extends TestCase {
 			AnthropicProviderConfig.class, "https://api.anthropic.com", "anthropic", AnthropicMessagesProvider.class),
 		new Shipped("openai", "tl_openai_api_key", "tl_openai_models",
 			List.of("gpt-5.5", "gpt-5.4-mini"),
-			ResponsesProviderConfig.class, "https://api.openai.com", "openai", OpenAIResponsesProvider.class),
+			ResponsesProviderConfig.class, "https://api.openai.com/v1", "openai", OpenAIResponsesProvider.class),
 		new Shipped("mistral", "tl_mistral_api_key", "tl_mistral_models",
 			List.of("mistral-medium-latest", "mistral-small-latest"),
-			MistralProviderConfig.class, "https://api.mistral.ai", "mistral", MistralProvider.class),
+			MistralProviderConfig.class, "https://api.mistral.ai/v1", "mistral", MistralProvider.class),
 		new Shipped("xai", "tl_xai_api_key", "tl_xai_models",
 			List.of("grok-4.7", "grok-4.3"),
-			ResponsesProviderConfig.class, "https://api.x.ai", "xai", OpenAIResponsesProvider.class));
+			ResponsesProviderConfig.class, "https://api.x.ai/v1", "xai", OpenAIResponsesProvider.class));
 
 	/** The variable of the default model of the agents. */
 	private static final String DEFAULT_MODEL_VARIABLE = "tl_ai_default_model";

@@ -141,8 +141,12 @@ public class TestProviderOptions extends TestCase {
 		CatalogProviderTemplate hetzner = template(options, HETZNER);
 		assertNotNull("A Chat Completions provider of the catalog with base URL is offered.", hetzner);
 		assertEquals(ChatCompletionsProviderConfig.class, hetzner.implementation());
-		assertEquals("The base URL in the form of the provider class, without the API version.",
-			"https://inference.hetzner.com", hetzner.baseUrl());
+		assertEquals("The base URL of the catalog, unchanged.", "https://inference.hetzner.com/v1", hetzner.baseUrl());
+
+		CatalogProviderTemplate zhipuai = template(options, "zhipuai");
+		assertNotNull("A provider with another API version is offered.", zhipuai);
+		assertEquals("https://open.bigmodel.cn/api/paas/v4", zhipuai.baseUrl());
+		assertEquals("https://api.upstage.ai/v1/solar", template(options, "upstage").baseUrl());
 
 		assertNull("No class serves the API interface of groq.", template(options, "groq"));
 		assertNull("A foreign API interface is not offered.", template(options, "gitlab"));
@@ -151,7 +155,7 @@ public class TestProviderOptions extends TestCase {
 		CatalogProviderTemplate openai = template(options, "openai");
 		assertNotNull("The vendor's own API without base URL in the catalog, at the URL the class declares.", openai);
 		assertEquals(ResponsesProviderConfig.class, openai.implementation());
-		assertEquals("https://api.openai.com", openai.baseUrl());
+		assertEquals("https://api.openai.com/v1", openai.baseUrl());
 
 		CatalogProviderTemplate anthropic = template(options, "anthropic");
 		assertNotNull("A class with a default base URL serves the catalog provider without one.", anthropic);
@@ -173,7 +177,7 @@ public class TestProviderOptions extends TestCase {
 			((PolymorphicConfiguration<?>) config).getImplementationClass());
 		assertEquals(HETZNER, config.getName());
 		assertEquals(HETZNER, config.getCatalogProviderId());
-		assertEquals(hetzner.api().substring(0, hetzner.api().length() - "/v1".length()), config.getBaseUrl());
+		assertEquals(hetzner.api(), config.getBaseUrl());
 		assertEquals(List.of("Aleph-Alpha/Kolibri-1", "zai-org/GLM-5.3", "zai-org/GLM-5.3-Flash", "Qwen/Qwen4-35B-A3B"),
 			config.getModels());
 		NamedSecretSource.Config apiKey =
@@ -198,7 +202,7 @@ public class TestProviderOptions extends TestCase {
 
 		assertEquals(List.of("/v1/models"), _requests);
 		assertEquals(List.of(STACKIT_CHAT_MODEL, UNKNOWN_MODEL), config.getModels());
-		assertEquals(serverUrl(), config.getBaseUrl());
+		assertEquals(stackit.api(), config.getBaseUrl());
 	}
 
 	/**
@@ -242,17 +246,19 @@ public class TestProviderOptions extends TestCase {
 	}
 
 	/**
-	 * A provider without configured models offers the models its endpoint lists that the catalog
-	 * knows as chat models of its catalog provider, and the catalog describes them.
+	 * A provider without configured models offers the models its endpoint lists, without those the
+	 * catalog knows as models of another kind for its catalog provider, with those it does not know;
+	 * the catalog describes the models it knows.
 	 */
 	public void testDiscoveredModelsAtRuntime() {
 		_listedModels = List.of(STACKIT_EMBEDDING_MODEL, STACKIT_CHAT_MODEL, UNKNOWN_MODEL);
 		startService(provider("discovering", STACKIT, List.of()));
 
-		assertEquals(List.of(STACKIT_CHAT_MODEL), _service.getModelsOf("discovering"));
+		assertEquals(List.of(STACKIT_CHAT_MODEL, UNKNOWN_MODEL), _service.getModelsOf("discovering"));
 		assertEquals(List.of("discovering"), _service.getProvidersOf(STACKIT_CHAT_MODEL));
+		assertEquals(List.of("discovering"), _service.getProvidersOf(UNKNOWN_MODEL));
 		assertEquals(List.of(), _service.getProvidersOf(STACKIT_EMBEDDING_MODEL));
-		assertEquals(List.of(STACKIT_CHAT_MODEL), _service.getModelNames());
+		assertEquals(List.of(STACKIT_CHAT_MODEL, UNKNOWN_MODEL), _service.getModelNames());
 		assertTrue(_service.offersDiscoveredModels());
 		assertNotNull("The catalog describes a discovered model.", _service.getModel(STACKIT_CHAT_MODEL));
 

@@ -25,8 +25,8 @@ import com.top_logic.ai.core.provider.catalog.CatalogApi;
  * </p>
  */
 @Label("OpenAI Responses")
-@CatalogApi(npm = "@ai-sdk/openai", url = "https://api.openai.com")
-@CatalogApi(npm = "@ai-sdk/xai", url = "https://api.x.ai")
+@CatalogApi(npm = "@ai-sdk/openai", url = "https://api.openai.com/v1")
+@CatalogApi(npm = "@ai-sdk/xai", url = "https://api.x.ai/v1")
 @InApp
 public class ResponsesProviderConfig extends AbstractLLMProviderConfig<ResponsesProviderConfig.Config> {
 
@@ -36,8 +36,13 @@ public class ResponsesProviderConfig extends AbstractLLMProviderConfig<Responses
 	public interface Config extends AbstractLLMProviderConfig.Config {
 
 		/**
-		 * The URL of the server, without the path <code>/v1/responses</code>, e.g.
-		 * <code>https://api.openai.com</code>.
+		 * The root of the API including its version, in front of the path <code>/responses</code>,
+		 * e.g. <code>https://api.openai.com/v1</code>.
+		 *
+		 * <p>
+		 * A URL without path, e.g. <code>https://api.openai.com</code>, means the version
+		 * <code>/v1</code>.
+		 * </p>
 		 */
 		@Override
 		@Mandatory
@@ -57,7 +62,7 @@ public class ResponsesProviderConfig extends AbstractLLMProviderConfig<Responses
 	public LLMProvider newProvider() {
 		Config config = getConfig();
 		return new OpenAIResponsesProvider(
-			getCredentials(), getClientTLS(), normalizedBaseUrl(),
+			getCredentials(), getClientTLS(), apiRoot(),
 			config.getConnectTimeout(), config.getRequestTimeout(), config.getCustomHeaders());
 	}
 }

@@ -143,14 +143,29 @@ public class TestOpenAIProviderConfigs extends TestCase {
 	}
 
 	/**
-	 * A base URL ending in the API version <code>/v1</code> or a slash reaches the same endpoint as
-	 * the plain one.
+	 * A base URL ending in the API version <code>/v1</code> (with or without slash) reaches the same
+	 * endpoint as the one without path.
 	 */
 	public void testBaseUrlWithVersion() throws Exception {
 		assertEquals("/v1/chat/completions",
 			streamOnce(provider(ChatCompletionsProviderConfig.class, serverUrl() + "/v1/", true)).path());
 		assertEquals("/v1/responses",
 			streamOnce(provider(ResponsesProviderConfig.class, serverUrl() + "/v1", true)).path());
+	}
+
+	/** A base URL with another version path is the API root as given. */
+	public void testBaseUrlWithOtherVersion() throws Exception {
+		assertEquals("/api/paas/v4/chat/completions",
+			streamOnce(provider(ChatCompletionsProviderConfig.class, serverUrl() + "/api/paas/v4", true)).path());
+		assertEquals("/v1/solar/chat/completions",
+			streamOnce(provider(ChatCompletionsProviderConfig.class, serverUrl() + "/v1/solar/", true)).path());
+		assertEquals("/openai/responses",
+			streamOnce(provider(ResponsesProviderConfig.class, serverUrl() + "/openai", true)).path());
+
+		_requests.clear();
+		assertEquals(List.of("m1", "m2"),
+			provider(ChatCompletionsProviderConfig.class, serverUrl() + "/api/paas/v4", true).discoverModels());
+		assertEquals("/api/paas/v4/models", _requests.get(_requests.size() - 1).path());
 	}
 
 	/** Without API key, e.g. for a local server, the requests are sent without authentication. */

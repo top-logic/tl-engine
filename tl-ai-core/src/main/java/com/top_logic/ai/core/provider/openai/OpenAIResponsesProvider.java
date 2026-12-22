@@ -56,7 +56,11 @@ public class OpenAIResponsesProvider extends AbstractStreamingProvider {
 	private static final String PROVIDER_ID = "openai";
 
 
-	private static final String DEFAULT_BASE_URL = "https://api.openai.com";
+	/** The root of the API of <code>OpenAI</code>, including its version. */
+	private static final String DEFAULT_BASE_URL = "https://api.openai.com/v1";
+
+	/** The path of the operation below the root of the API. */
+	private static final String RESPONSES_PATH = "/responses";
 
 	/** Creates an {@link OpenAIResponsesProvider}. */
 	public OpenAIResponsesProvider(CredentialProvider credentials) {
@@ -82,7 +86,7 @@ public class OpenAIResponsesProvider extends AbstractStreamingProvider {
 
 	@Override
 	protected String endpointPath(ProviderRequest request) {
-		return "/v1/responses";
+		return RESPONSES_PATH;
 	}
 
 	@Override

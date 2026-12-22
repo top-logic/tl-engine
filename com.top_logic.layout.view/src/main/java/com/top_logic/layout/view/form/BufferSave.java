@@ -324,6 +324,49 @@ public class BufferSave {
 	}
 
 	/**
+	 * Takes the parts deleted elsewhere out of the compositions a {@link #save(List) save} of the
+	 * given buffers writes, so that the save stores the other changes of the buffers.
+	 *
+	 * <p>
+	 * A composition edited in a dialog is a value of the buffer, which holds its parts also when they
+	 * do not exist any more; a deleted part cannot be written.
+	 * </p>
+	 *
+	 * @param buffers
+	 *        The buffers to save, as given to the save.
+	 * @return Whether input is lost, because a deleted part was changed.
+	 */
+	static boolean dropDeletedParts(List<? extends TLObject> buffers) {
+		Reach reach = new BufferSave().reach(buffers, null, null);
+		List<TLObject> containers = new ArrayList<>(reach._overlays);
+		containers.addAll(reach._newObjects);
+		boolean inputLost = false;
+		for (TLObject container : containers) {
+			for (TLStructuredTypePart part : EditLevel.bufferedParts(container)) {
+				if (!(part instanceof TLReference reference) || !reference.isComposite()) {
+					continue;
+				}
+				Object value = container.tValue(part);
+				List<Object> kept = new ArrayList<>();
+				boolean deleted = false;
+				for (Object element : asCollection(value)) {
+					if (element instanceof TLObject object && !object.tValid()) {
+						deleted = true;
+						inputLost |= object instanceof TLObjectOverlay overlay && overlay.holdsInput();
+					} else {
+						kept.add(element);
+					}
+				}
+				if (deleted) {
+					container.tUpdate(part, !(value instanceof Collection<?>) ? null
+						: value instanceof Set<?> ? new LinkedHashSet<>(kept) : kept);
+				}
+			}
+		}
+		return inputLost;
+	}
+
+	/**
 	 * Ensures that the current user may delete each part that {@link #write(Reach)} deletes: each
 	 * part that a changed composition of an existing object no longer holds.
 	 *

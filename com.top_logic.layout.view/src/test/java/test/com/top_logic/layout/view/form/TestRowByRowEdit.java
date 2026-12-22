@@ -702,6 +702,76 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		}
 	}
 
+	/** What the user does in the dialog of the parts of a row before a part is deleted elsewhere. */
+	private enum PartInput {
+		/** The deleted part is changed, nothing else. */
+		DELETED_PART,
+
+		/** Another part is changed, the deleted one is not. */
+		OTHER_PART,
+
+		/** The deleted part and another one are changed. */
+		BOTH_PARTS;
+	}
+
+	/**
+	 * A part changed in a confirmed dialog and deleted elsewhere takes no part in the save of the
+	 * row; the other changes of the row are saved, and the user is told once when input is lost.
+	 */
+	public void testPartOfRowDeleted() throws Exception {
+		for (boolean inForm : new boolean[] { false, true }) {
+			for (PartInput input : PartInput.values()) {
+				String message = input + (inForm ? " in a form" : " row by row");
+				TLObject step = newObject(qualified(STEP), "step");
+				TLObject deleted = newObject(qualified(ITEM), "deleted");
+				TLObject kept = newObject(qualified(ITEM), "kept");
+				try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+					step.tUpdateByName(ITEMS, List.of(deleted, kept));
+					tx.commit();
+				}
+				TableElement table = table("all(`" + qualified(STEP) + "`)", qualified(STEP),
+					inForm ? "ALL" : "SELECTED",
+					"<column attribute='" + NAME + "'/><column attribute='" + ITEMS + "'/>");
+				Window w1 = inForm ? new Window(_project, context -> (RowSetTableControl) table.createControl(context))
+					: new Window(table);
+				if (inForm) {
+					assertTrue(w1._form.enterEditMode());
+				}
+				w1.click(step);
+				ReactControl cell = w1.cellControl(step, ITEMS);
+				w1.interaction(() -> buttons(cell).get(0).executeCommand(CLICK, Map.of()));
+				RowSetEditSession parts =
+					single(descendants(w1._dialogs._open.peek(), RowSetTableControl.class)).session();
+				w1.interaction(() -> {
+					if (input != PartInput.OTHER_PART) {
+						parts.findRow(deleted).tUpdateByName(NAME, "deleted1");
+					}
+					if (input != PartInput.DELETED_PART) {
+						parts.findRow(kept).tUpdateByName(NAME, "kept1");
+					}
+				});
+				w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
+				w1.type(step, "step1");
+
+				delete(deleted);
+				if (inForm) {
+					w1.interaction(w1._form::executeSave);
+					assertFalse(message, w1._form.isEditMode());
+				} else {
+					w1.commit(step);
+					assertFalse(message, w1.edit().isDirty());
+				}
+
+				_log.assertNoErrorLogged(message);
+				assertEquals(message, "step1", name(step));
+				assertEquals(message, List.of(kept), step.tValueByName(ITEMS));
+				assertEquals(message, input == PartInput.DELETED_PART ? "kept" : "kept1", name(kept));
+				assertEquals(message, input == PartInput.OTHER_PART ? List.of() : List.of(inputLost()),
+					w1._messages.shown());
+			}
+		}
+	}
+
 	/**
 	 * The rows follow a change of an input, once no row holds unsaved changes.
 	 */

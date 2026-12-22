@@ -32,6 +32,7 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.ObjectFieldsControl;
+import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.util.Resources;
@@ -231,6 +232,41 @@ public class TestFormObjectDeleted extends AbstractModelAccessTest {
 	private static String inputLost() {
 		return "info: " + Resources.getInstance()
 			.getString(com.top_logic.layout.view.I18NConstants.INPUT_LOST_OBJECT_DELETED);
+	}
+
+	/**
+	 * A changed part in a composition of the form object was deleted: the save stores the rest.
+	 */
+	public void testPartOfComposition() {
+		for (Consumer<FormControl> store : STORES) {
+			for (boolean changed : new boolean[] { false, true }) {
+				init();
+				TLObject deleted = newObject(qualified(ITEM), "deleted");
+				TLObject kept = newObject(qualified(ITEM), "kept");
+				_holder = newObject(qualified(STEP), "step");
+				try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+					_holder.tUpdateByName(ITEMS, List.of(deleted, kept));
+					tx.commit();
+				}
+				FormControl form = newForm();
+				assertTrue(form.enterEditMode());
+				TLObjectOverlay deletedPart = new TLObjectOverlay(deleted);
+				if (changed) {
+					deletedPart.tUpdateByName(NAME, "changed");
+				}
+				TLObjectOverlay keptPart = new TLObjectOverlay(kept);
+				keptPart.tUpdateByName(NAME, "kept1");
+				form.getOverlay().tUpdateByName(ITEMS, List.of(deletedPart, keptPart));
+				form.getOverlay().tUpdateByName(NAME, "step1");
+				delete(deleted);
+
+				store.accept(form);
+				assertEquals("step1", _holder.tValueByName(NAME));
+				assertEquals(List.of(kept), _holder.tValueByName(ITEMS));
+				assertEquals("kept1", kept.tValueByName(NAME));
+				assertEquals(changed ? List.of(inputLost()) : List.of(), _messages.shown());
+			}
+		}
 	}
 
 	private FormControl newForm() {

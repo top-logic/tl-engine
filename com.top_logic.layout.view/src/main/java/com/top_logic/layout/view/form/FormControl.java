@@ -1646,6 +1646,11 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 					}
 				}
 			}
+			TLObjectOverlay overlay = _overlay;
+			if (overlay != null && overlay.isDirty()
+				&& _valueListenerDispatch.suspended(() -> BufferSave.dropDeletedParts(List.of(overlay)))) {
+				inputLost();
+			}
 		} finally {
 			_collectingLosses = false;
 		}

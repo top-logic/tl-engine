@@ -16,6 +16,7 @@ import java.util.Map;
 import junit.framework.Test;
 
 import test.com.top_logic.layout.view.form.TestFormLocking;
+import test.com.top_logic.layout.view.form.RecordingErrorSink;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.LockService;
@@ -77,6 +78,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Row;
 import com.top_logic.table.TableView;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -172,6 +174,8 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 
 	private RecordingDialogManager _dialogs;
 
+	private RecordingErrorSink _messages;
+
 	private DefaultViewChannel _input;
 
 	private ViewContext _context;
@@ -197,7 +201,9 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 		_dialogs = new RecordingDialogManager();
 		queue.setDialogManager(_dialogs);
 		_input = new DefaultViewChannel(INPUT);
-		_context = new DefaultViewContext(new DefaultReactContext("", "test", queue, new ReactWindowRegistry("test")));
+		_messages = new RecordingErrorSink();
+		_context = new DefaultViewContext(new DefaultReactContext("", "test", queue, new ReactWindowRegistry("test")))
+			.withErrorSink(_messages);
 		_context.registerChannel(INPUT, _input);
 		_controls = new ArrayList<>();
 
@@ -239,6 +245,7 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 		_context = null;
 		_input = null;
 		_dialogs = null;
+		_messages = null;
 		super.tearDown();
 	}
 
@@ -487,6 +494,60 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 		table.getSaveRowCommand().executeCommand(_context);
 		assertNotEdited(table);
 		assertEquals("new contact note", _contact.tValueByName(NOTE));
+	}
+
+	/**
+	 * The object a reference of a row points to, edited in the dialog of the row, is deleted
+	 * elsewhere: the row is saved without it, and the user is told once that input is lost.
+	 */
+	public void testReferencedObjectOfFormRowDeleted() throws Exception {
+		RowSetTableControl table = editOwners();
+		FormControl form = (FormControl) _controls.get(0);
+		TLObject row = single(table.session().currentRows());
+		open(cell(table, row, CONTACT));
+		setValue(fields(dialogForm()).get(NOTE), "new contact note");
+		press(dialogActions().get(1));
+		row.tUpdateByName(NAME, "renamed");
+
+		delete(_contact);
+		form.executeSave();
+		assertFalse(form.isEditMode());
+		assertEquals("renamed", _owner.tValueByName(NAME));
+		assertEquals(List.of(inputLost()), _messages.shown());
+	}
+
+	/**
+	 * The same for a table saving its rows one by one, also when the row holds no other change.
+	 */
+	public void testReferencedObjectOfRowByRowTableDeleted() {
+		for (boolean renamed : new boolean[] { false, true }) {
+			TLObject contact = newObject(attributeViewType(OTHER), "contact");
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				_owner.tUpdateByName(CONTACT, contact);
+				tx.commit();
+			}
+			_messages.shown().clear();
+			RowSetTableControl table = rowByRowTable();
+			TLObject row = single(table.session().currentRows());
+			open(cell(table, row, CONTACT));
+			setValue(fields(dialogForm()).get(NOTE), "new contact note");
+			press(dialogActions().get(1));
+			assertRowEdited(table, row);
+			if (renamed) {
+				row.tUpdateByName(NAME, "renamed");
+			}
+
+			delete(contact);
+			table.getRowEdit().saveEditedRow();
+			assertFalse(table.getRowEdit().isDirty());
+			assertEquals(renamed ? "renamed" : "owner", _owner.tValueByName(NAME));
+			assertEquals(List.of(inputLost()), _messages.shown());
+		}
+	}
+
+	private static String inputLost() {
+		return "info: " + Resources.getInstance()
+			.getString(com.top_logic.layout.view.I18NConstants.INPUT_LOST_OBJECT_DELETED);
 	}
 
 	/**

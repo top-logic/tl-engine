@@ -435,11 +435,19 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	/**
 	 * Gives up the edit of a referenced object that was deleted, so that the save does not pass over
-	 * the input in its fields silently.
+	 * the input in its fields silently, and takes deleted parts out of the edited one.
 	 */
 	@Override
 	public void commitPendingInput() {
-		if (_overlay == null || _overlay.tValid()) {
+		TLObjectOverlay overlay = _overlay;
+		if (overlay == null) {
+			return;
+		}
+		if (overlay.tValid()) {
+			if (overlay.isDirty() && _form.getValueListenerDispatch()
+				.suspended(() -> BufferSave.dropDeletedParts(List.of(overlay)))) {
+				_form.inputLost();
+			}
 			return;
 		}
 		if (holdsInput()) {

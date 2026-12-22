@@ -80,7 +80,7 @@ import com.top_logic.util.error.TopLogicException;
  * A row whose object is deleted elsewhere while the session runs has nothing left to save. It leaves
  * the row set before the rows are checked and saved, see {@link #commitPendingInput()}. This is no
  * change of the user and needs no right. Input in the row is lost, which the {@link RowSetOwner
- * owner} tells the user.
+ * owner} tells the user. The same holds for a part of a row and for an object edited with a row.
  * </p>
  *
  * <p>
@@ -1347,6 +1347,7 @@ public class RowSetEditSession implements FormParticipant {
 			}
 			dropRows(deleted);
 		}
+		inputLost |= dropDeletedParts(storedBuffers());
 		if (inputLost) {
 			_owner.inputLost();
 		}
@@ -1357,16 +1358,41 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * @return Whether there was input.
 	 */
-	private boolean dropDeletedEditedObjects(Collection<? extends TLObject> objects) {
+	private boolean dropDeletedEditedObjects(Collection<TLObjectOverlay> objects) {
 		boolean result = false;
-		for (TLObject object : objects) {
-			if (object instanceof TLObjectOverlay edited && _editedObjects.contains(edited)
-				&& isOwnEditedObject(edited) && !edited.tValid() && edited.holdsInput()) {
+		for (TLObjectOverlay edited : objects) {
+			if (isOwnEditedObject(edited) && !edited.tValid() && edited.holdsInput()) {
 				edited.reset();
 				result = true;
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Takes deleted parts out of the compositions of the given buffers. This is no change the
+	 * listeners of the attributes react to.
+	 *
+	 * @see BufferSave#dropDeletedParts(List)
+	 */
+	private boolean dropDeletedParts(List<TLObject> buffers) {
+		return _owner.valueListenerDispatch().suspended(() -> BufferSave.dropDeletedParts(buffers));
+	}
+
+	/**
+	 * Drops the input in the objects edited with the given row and in the parts of the row that were
+	 * deleted, and reports it to the owner.
+	 */
+	private void dropDeletedWith(TLObject row) {
+		List<TLObjectOverlay> edited = new ArrayList<>();
+		for (Map.Entry<TLObjectOverlay, TLObject> entry : _editedWith.entrySet()) {
+			if (entry.getValue() == row) {
+				edited.add(entry.getKey());
+			}
+		}
+		if (dropDeletedEditedObjects(edited) | dropDeletedParts(withEditedObjects(row))) {
+			_owner.inputLost();
+		}
 	}
 
 	private void dropRows(List<CompositionRowModel> deleted) {
@@ -1929,6 +1955,7 @@ public class RowSetEditSession implements FormParticipant {
 		if (rowModel == null) {
 			throw new IllegalArgumentException("Not a row of this session: " + row);
 		}
+		dropDeletedWith(row);
 		List<ResKey> errors = checkRowErrors(row);
 		if (!errors.isEmpty()) {
 			throw ValidationErrors.refusal(I18NConstants.ERROR_ROW_HAS_VALIDATION_ERRORS, errors);
@@ -1944,9 +1971,6 @@ public class RowSetEditSession implements FormParticipant {
 			overlay.checkApply();
 		}
 		List<TLObject> buffers = withEditedObjects(row);
-		if (dropDeletedEditedObjects(buffers)) {
-			_owner.inputLost();
-		}
 		BufferSave.checkApply(buffers.subList(1, buffers.size()));
 
 		// Storing transfers the values, which is no change the listeners react to.

@@ -487,7 +487,21 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * </p>
 	 */
 	public boolean holdsInput() {
-		return tValid() ? isDirty() : !_inputs.isEmpty();
+		if (tValid()) {
+			return isDirty();
+		}
+		if (!_inputs.isEmpty()) {
+			return true;
+		}
+		// The buffers of changed parts stand for the parts the base object held.
+		for (Object value : _changes.values()) {
+			for (Object element : value instanceof Collection<?> values ? values : Collections.singletonList(value)) {
+				if (element instanceof TLObjectOverlay part && part.holdsInput()) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**

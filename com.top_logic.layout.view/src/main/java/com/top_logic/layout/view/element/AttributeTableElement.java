@@ -269,7 +269,7 @@ public class AttributeTableElement implements UIElement {
 			context, formModel, new AttributeRowSetBinding(attribute), _columns, RowEditPolicy.ALL);
 		control.setFallbackTitle(attribute);
 		if (_field) {
-			control.setTitle(_fieldTitle);
+			control.setFieldTitle(_fieldTitle);
 			control.setTitled(true);
 		} else {
 			// Where the place of use names the attribute, the table does not name it again.

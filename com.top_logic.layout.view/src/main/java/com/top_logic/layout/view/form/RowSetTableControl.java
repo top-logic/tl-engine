@@ -220,7 +220,7 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	private String _fallbackTitle;
 
-	private String _title;
+	private String _fieldTitle;
 
 	private boolean _framed = true;
 
@@ -737,8 +737,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * Sets the panel title of a {@link #setTitled titled} table in place of the label of the bound
 	 * attribute, {@code null} for that label.
 	 */
-	public void setTitle(String title) {
-		_title = title;
+	public void setFieldTitle(String fieldTitle) {
+		_fieldTitle = fieldTitle;
 	}
 
 	/**
@@ -1724,8 +1724,8 @@ public class RowSetTableControl extends ReactPanelControl {
 			setTitle(null);
 			return;
 		}
-		String title = _title != null ? _title : _fallbackTitle;
-		if (_title == null && boundPart != null) {
+		String title = _fieldTitle != null ? _fieldTitle : _fallbackTitle;
+		if (_fieldTitle == null && boundPart != null) {
 			String label = MetaLabelProvider.INSTANCE.getLabel(boundPart);
 			if (label != null) {
 				title = label;

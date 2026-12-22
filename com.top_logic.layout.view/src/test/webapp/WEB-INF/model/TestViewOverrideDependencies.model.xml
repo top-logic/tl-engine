@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestViewOverrideDependencies">
+			<types>
+				<class name="Base">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="kind"
+							type="tl.core:String"
+						/>
+						<property name="remark"
+							type="tl.core:String"
+						/>
+						<reference name="parts"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							navigate="true"
+							ordered="true"
+							type="Base"
+						/>
+					</attributes>
+				</class>
+				<class name="Sub">
+					<generalizations>
+						<generalization type="Base"/>
+					</generalizations>
+					<attributes>
+						<property name="kind"
+							override="true"
+							type="tl.core:String"
+						/>
+						<property name="choiceByBase"
+							type="tl.core:String"
+						>
+							<annotations>
+								<options>
+									<options-by-expression function="self -> [$self.get(`TestViewOverrideDependencies:Base#kind`)]"/>
+								</options>
+							</annotations>
+						</property>
+						<property name="choiceBySub"
+							type="tl.core:String"
+						>
+							<annotations>
+								<options>
+									<options-by-expression function="self -> [$self.get(`TestViewOverrideDependencies:Sub#kind`)]"/>
+								</options>
+							</annotations>
+						</property>
+						<property name="detail"
+							type="tl.core:String"
+						>
+							<annotations>
+								<dynamic-visibility mode-selector="self -> if($self.get(`TestViewOverrideDependencies:Base#kind`) == &quot;closed&quot;, &quot;read-only&quot;, &quot;editable&quot;)"/>
+							</annotations>
+						</property>
+						<property name="amount"
+							type="tl.core:Long"
+						>
+							<annotations>
+								<unit value="self -> $self.get(`TestViewOverrideDependencies:Base#kind`)"/>
+							</annotations>
+						</property>
+						<property name="summary"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[self -> $self.get(`TestViewOverrideDependencies:Base#kind`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				<class name="Group">
+					<generalizations>
+						<generalization type="Base"/>
+					</generalizations>
+					<attributes>
+						<property name="remark"
+							override="true"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[self -> $self.get(`TestViewOverrideDependencies:Base#parts`).map(p -> $p.get(`TestViewOverrideDependencies:Base#remark`)).firstElement()]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

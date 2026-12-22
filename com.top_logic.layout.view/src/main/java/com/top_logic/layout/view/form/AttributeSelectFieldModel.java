@@ -8,7 +8,6 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -84,7 +83,7 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 
 	private List<SelectOptionsListener> _optionsListeners = Collections.emptyList();
 
-	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
+	private ReadAttributes _dependencies = new ReadAttributes();
 
 	private final FormControl.FieldChangeListener _fieldChangeListener = this::onFieldChanged;
 
@@ -259,8 +258,8 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 	 * depend on.
 	 */
 	private List<?> computeOptions() {
-		Set<TLStructuredTypePart> dependencies = new HashSet<>();
-		Sink<Pointer> sink = pointer -> dependencies.add(pointer.attribute());
+		ReadAttributes dependencies = new ReadAttributes();
+		Sink<Pointer> sink = pointer -> dependencies.record(pointer.attribute());
 		OverlayLookup overlays = _formControl == null ? null : _formControl.getValidationModel();
 		List<?> options = _optionSource.compute(getObject(), overlays, sink);
 		_dependencies = dependencies;

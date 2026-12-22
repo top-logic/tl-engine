@@ -5,10 +5,7 @@
  */
 package com.top_logic.layout.view.form;
 
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 
 import com.top_logic.layout.react.control.form.ModelDisplay;
 import com.top_logic.model.TLObject;
@@ -80,7 +77,7 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	/** See {@link #getModelDisplay()}. */
 	private ModelDisplay _modelDisplay;
 
-	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
+	private ReadAttributes _dependencies = new ReadAttributes();
 
 	private final FormControl.FieldChangeListener _dependencyListener = this::onFieldChanged;
 
@@ -172,10 +169,10 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	protected Object readValue() {
 		OverlayLookup overlays = _form == null ? null : _form.getValidationModel();
 		if (!isTraced() || overlays == null) {
-			_dependencies = Collections.emptySet();
+			_dependencies = new ReadAttributes();
 			return readAttribute();
 		}
-		Set<TLStructuredTypePart> dependencies = new HashSet<>();
+		ReadAttributes dependencies = new ReadAttributes();
 		Object value;
 		try (TracingScope scope = TracingScope.open(ObservedComputation.recordAttributes(dependencies), overlays)) {
 			value = readAttribute();

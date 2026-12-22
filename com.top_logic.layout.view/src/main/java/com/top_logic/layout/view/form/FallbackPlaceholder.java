@@ -5,9 +5,6 @@
  */
 package com.top_logic.layout.view.form;
 
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 import com.top_logic.layout.form.model.FieldModel;
@@ -107,7 +104,7 @@ public class FallbackPlaceholder {
 	/**
 	 * The attributes the last computation of the fallback value read.
 	 */
-	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
+	private ReadAttributes _dependencies = new ReadAttributes();
 
 	/**
 	 * Whether this instance has set the inherited value, the CSS class and the reset action of the
@@ -215,7 +212,7 @@ public class FallbackPlaceholder {
 		StorageWithFallback storage = storage(part);
 		TLObject object = _model.getObject();
 		if (storage == null || object == null || !object.tValid()) {
-			_dependencies = Collections.emptySet();
+			_dependencies = new ReadAttributes();
 			return null;
 		}
 
@@ -224,13 +221,13 @@ public class FallbackPlaceholder {
 
 		Object fallback = null;
 		if (inherits && _model.isEditable()) {
-			Set<TLStructuredTypePart> dependencies = new HashSet<>();
+			ReadAttributes dependencies = new ReadAttributes();
 			OverlayLookup overlays = _form == null ? null : _form.getValidationModel();
 			fallback = storage.traceFallbackValue(object, part, ObservedComputation.recordAttributes(dependencies),
 				overlays);
 			_dependencies = dependencies;
 		} else {
-			_dependencies = Collections.emptySet();
+			_dependencies = new ReadAttributes();
 		}
 		return new Fallback(storage, explicit, fallback);
 	}

@@ -5,10 +5,7 @@
  */
 package com.top_logic.layout.view.form;
 
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -176,7 +173,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 * The attributes the {@link TLUnit unit} of the field was last computed from, whose changes in
 	 * the form make it compute the unit again.
 	 */
-	private Set<TLStructuredTypePart> _unitDependencies = Collections.emptySet();
+	private ReadAttributes _unitDependencies = new ReadAttributes();
 
 	private final FormControl.FieldChangeListener _unitListener = this::onUnitDependencyChanged;
 
@@ -676,7 +673,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			_unitListenerRegistered = false;
 		}
 		observeCssClassDependencies(false);
-		_unitDependencies = Collections.emptySet();
+		_unitDependencies = new ReadAttributes();
 		if (_model != null) {
 			if (_modelListener != null) {
 				_model.removeListener(_modelListener);
@@ -862,7 +859,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		if (object != null && !object.tValid()) {
 			return null;
 		}
-		Set<TLStructuredTypePart> dependencies = new HashSet<>();
+		ReadAttributes dependencies = new ReadAttributes();
 		OverlayLookup overlays = _formControl.getValidationModel();
 		String unit = FieldControlService.traceUnit(_model.getPart(), object,
 			ObservedComputation.recordAttributes(dependencies),

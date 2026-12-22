@@ -5,10 +5,7 @@
  */
 package com.top_logic.layout.view.form;
 
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 
 import com.top_logic.base.security.util.Secret;
 import com.top_logic.layout.form.model.AbstractFieldModel;
@@ -109,7 +106,7 @@ public class AttributeModeTracker {
 
 	private ModeSelector _modeSelector;
 
-	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
+	private ReadAttributes _dependencies = new ReadAttributes();
 
 	/** Keeps the {@link #_dynamicMode} up to date with commits, {@code null} if not requested. */
 	private ObservedComputation<FormVisibility> _observation;
@@ -308,7 +305,7 @@ public class AttributeModeTracker {
 		}
 		_part = null;
 		_modeSelector = null;
-		_dependencies = Collections.emptySet();
+		_dependencies = new ReadAttributes();
 		_object = null;
 		_dynamicMode = FormVisibility.DEFAULT;
 		if (_observation != null) {
@@ -431,7 +428,7 @@ public class AttributeModeTracker {
 			// Nothing to decide for an object just deleted.
 			return _dynamicMode;
 		}
-		Set<TLStructuredTypePart> dependencies = new HashSet<>();
+		ReadAttributes dependencies = new ReadAttributes();
 		OverlayLookup overlays = _changes.overlays();
 		FormVisibility mode = _modeSelector.getMode(_object, _part, _editMode);
 		_modeSelector.traceDependencies(_object, _part, _editMode, ObservedComputation.recordAttributes(dependencies),

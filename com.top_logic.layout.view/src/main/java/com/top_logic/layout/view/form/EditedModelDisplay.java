@@ -5,9 +5,7 @@
  */
 package com.top_logic.layout.view.form;
 
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -15,7 +13,6 @@ import java.util.function.Supplier;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ModelDisplay;
 import com.top_logic.layout.view.model.AnyChangeObserver;
-import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.TracingScope;
 
 /**
@@ -52,10 +49,10 @@ final class EditedModelDisplay implements ModelDisplay {
 
 	@Override
 	public <T> T read(Supplier<? extends T> computation) {
-		return read(computation, new HashSet<>());
+		return read(computation, new ReadAttributes());
 	}
 
-	private <T> T read(Supplier<? extends T> computation, Set<TLStructuredTypePart> attributes) {
+	private <T> T read(Supplier<? extends T> computation, ReadAttributes attributes) {
 		try (TracingScope scope =
 			TracingScope.open(ObservedComputation.recordAttributes(attributes), _changes.overlays())) {
 			return computation.get();
@@ -65,7 +62,7 @@ final class EditedModelDisplay implements ModelDisplay {
 	@Override
 	public <T> Runnable observe(ReactControl control, Supplier<? extends T> computation,
 			Consumer<? super T> display) {
-		Set<TLStructuredTypePart> attributes = new HashSet<>();
+		ReadAttributes attributes = new ReadAttributes();
 		Object[] displayed = new Object[1];
 		ObservedComputation<T> observed =
 			new ObservedComputation<>(control, () -> control.getReactContext().getModelScope(), () -> true, () -> {

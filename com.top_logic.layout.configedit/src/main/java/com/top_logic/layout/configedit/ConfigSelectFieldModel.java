@@ -103,7 +103,7 @@ public class ConfigSelectFieldModel extends ConfigFieldModel implements SelectFi
 			// Both the cached value and the default value live in the option domain from here on -
 			// ConfigFieldModel's constructor cached the stored value, which would otherwise never
 			// compare equal to the options this model hands out (breaking isDirty()).
-			Object selection = toOptions(config.value(property));
+			Object selection = toOptions(super.getValue());
 			setValueInternal(selection);
 			setDefaultValue(selection);
 		}
@@ -221,7 +221,7 @@ public class ConfigSelectFieldModel extends ConfigFieldModel implements SelectFi
 		// return early - see ConfigFieldModel#setValue(Object).
 		setError(null);
 
-		if (Objects.equals(getConfig().value(getProperty()), stored)) {
+		if (Objects.equals(super.getValue(), stored)) {
 			return;
 		}
 		// A validation verdict describes the value it was passed - see ConfigFieldModel#setValue.
@@ -239,7 +239,7 @@ public class ConfigSelectFieldModel extends ConfigFieldModel implements SelectFi
 		if (change.getKind() == Kind.SET) {
 			// The listener reports stored values, the control expects the options they stand for.
 			Object oldSelection = toOptions(change.getOldValue());
-			Object newSelection = toOptions(change.getNewValue());
+			Object newSelection = toOptions(newValue(change));
 			setValueInternal(newSelection);
 			fireValueChanged(oldSelection, newSelection);
 		}

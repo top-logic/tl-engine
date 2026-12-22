@@ -8,6 +8,7 @@ package test.com.top_logic.knowledge.service.db2;
 
 import java.util.Map;
 import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -20,6 +21,8 @@ import com.top_logic.dob.DataObjectException;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.UpdateEvent;
+import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.service.db2.DeletedObjectAccess;
 import com.top_logic.knowledge.service.db2.SimpleKBCache;
 
@@ -137,7 +140,7 @@ public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 	}
 
 	/**
-	 * Tests that the cache follows the session revision, when it is read and created while another
+	 * Tests that the cache matches the session revision, when it is read and created while another
 	 * thread commits changes.
 	 */
 	public void testReadDuringCommits() throws InterruptedException {
@@ -150,11 +153,9 @@ public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 				while (!stop.get()) {
 					updateSessionRevision();
 					for (int read = 0; read < 10; read++) {
-						int cached = number(cache.get().getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
-						int expected = number(_e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME));
-						assertTrue("Value " + cached + " is newer than the session: " + expected, cached <= expected);
-						// The event updating the cache is sent after the revision was published.
-						assertTrue("Value " + cached + " is outdated: " + expected, cached >= expected - 1);
+						assertEquals("The cache does not match the session revision.",
+							_e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME),
+							cache.get().getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
 					}
 				}
 			});
@@ -167,7 +168,7 @@ public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 					cache.set(new AllReferencedObjects(_e1));
 				}
 				Transaction tx = begin();
-				KnowledgeObject target = newD(Integer.toString(n));
+				KnowledgeObject target = newD("d" + n);
 				_e1.setAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME, target);
 				commit(tx);
 				assertEquals("Own commit is not seen.", target,
@@ -181,8 +182,108 @@ public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 		}
 	}
 
-	private static int number(Object target) throws DataObjectException {
-		return target == null ? -1 : Integer.parseInt((String) ((KnowledgeItem) target).getAttributeValue(A1_NAME));
+	/**
+	 * Tests that a session at the revision of a commit does not see the cache value from before that
+	 * commit, while the caches are being updated.
+	 */
+	public void testReadBeforeCacheUpdate() throws Exception {
+		CountDownLatch updating = new CountDownLatch(1);
+		CountDownLatch checked = new CountDownLatch(1);
+
+		// Registered first, therefore updated before the cache under test.
+		AllReferencedObjects blocker = new AllReferencedObjects(_e1) {
+			@Override
+			protected Map<String, KnowledgeItem> handleEvent(Map<String, KnowledgeItem> cacheValue,
+					UpdateEvent event, boolean copyOnChange) throws InvalidCacheException {
+				if (copyOnChange) {
+					updating.countDown();
+					awaitLatch(checked);
+				}
+				return super.handleEvent(cacheValue, event, copyOnChange);
+			}
+		};
+		assertTrue(blocker.getValue().isEmpty());
+		assertTrue(_allReferencedObjects.getValue().isEmpty());
+
+		TestFuture commit = inParallel(() -> setReference("d1"));
+		try {
+			awaitLatch(updating);
+			assertNull(_e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME));
+			assertTrue("Old session must see the old value.", _allReferencedObjects.getValue().isEmpty());
+
+			updateSessionRevision();
+			Object target = _e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME);
+			assertNotNull("Commit is not published.", target);
+			assertEquals(target, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+		} finally {
+			checked.countDown();
+		}
+		commit.check();
+
+		assertEquals(_e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME),
+			_allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+		assertSame("The shared value is not used.", _allReferencedObjects.getValue(), _allReferencedObjects.getValue());
+	}
+
+	/**
+	 * Tests that the caches are updated, while a listener is still processing the previous commit.
+	 */
+	public void testCacheUpdateIndependentOfListeners() throws Exception {
+		assertTrue(_allReferencedObjects.getValue().isEmpty());
+
+		CountDownLatch listening = new CountDownLatch(1);
+		CountDownLatch checked = new CountDownLatch(1);
+		CountDownLatch updated = new CountDownLatch(2);
+		AllReferencedObjects observer = new AllReferencedObjects(_e1) {
+			@Override
+			protected Map<String, KnowledgeItem> handleEvent(Map<String, KnowledgeItem> cacheValue,
+					UpdateEvent event, boolean copyOnChange) throws InvalidCacheException {
+				Map<String, KnowledgeItem> result = super.handleEvent(cacheValue, event, copyOnChange);
+				if (copyOnChange) {
+					updated.countDown();
+				}
+				return result;
+			}
+		};
+		assertTrue(observer.getValue().isEmpty());
+
+		UpdateListener slowListener = (sender, event) -> {
+			listening.countDown();
+			awaitLatch(checked);
+		};
+		kb().addUpdateListener(slowListener);
+		try {
+			TestFuture commit1 = inParallel(() -> setReference("d1"));
+			awaitLatch(listening);
+			TestFuture commit2 = inParallel(() -> setReference("d2"));
+			try {
+				awaitLatch(updated);
+			} finally {
+				checked.countDown();
+			}
+			commit1.check();
+			commit2.check();
+		} finally {
+			kb().removeUpdateListener(slowListener);
+		}
+
+		updateSessionRevision();
+		assertEquals(_e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME),
+			_allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+	}
+
+	private void setReference(String targetName) throws DataObjectException {
+		Transaction tx = begin();
+		_e1.setAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME, newD(targetName));
+		commit(tx);
+	}
+
+	static void awaitLatch(CountDownLatch latch) {
+		try {
+			assertTrue("Timeout.", latch.await(LOCK_TIMEOUT, TimeUnit.MILLISECONDS));
+		} catch (InterruptedException ex) {
+			throw new RuntimeException(ex);
+		}
 	}
 
 	void await(CyclicBarrier barrier) throws InterruptedException, BrokenBarrierException, TimeoutException {

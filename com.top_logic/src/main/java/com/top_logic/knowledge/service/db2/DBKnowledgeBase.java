@@ -358,6 +358,29 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	 */
 	private Thread _eventSendingThread = null;
 
+	/**
+	 * Commit number of the last {@link UpdateEvent} all {@link AbstractKBCache}s have processed.
+	 * 
+	 * <p>
+	 * Read without lock. Must be modified from within a context synchronized at
+	 * {@link #_cacheUpdateLock}.
+	 * </p>
+	 * 
+	 * @see #updateKBCaches(UpdateEvent)
+	 */
+	private volatile long _cacheRevision = 0;
+
+	/**
+	 * The {@link Thread} that currently updates the {@link AbstractKBCache}s.
+	 * 
+	 * <p>
+	 * Note: Must be accessed from within a context synchronized at {@link #_cacheUpdateLock}.
+	 * </p>
+	 * 
+	 * @see #updateKBCaches(UpdateEvent)
+	 */
+	private Thread _cacheUpdateThread = null;
+
 	/** Entry in {@link SequenceManager} holding the last commit number. */
 	public static final String REVISION_SEQUENCE = "rev";
 	
@@ -480,6 +503,18 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	 *           case also the simple access to the session revision was locked.
 	 */
 	private final Object _sendEventLock = new Object();
+
+	/**
+	 * Object to synchronize updating the {@link AbstractKBCache}s.
+	 * 
+	 * @see #_cacheRevision
+	 * @see #_cacheUpdateThread
+	 * @see #updateKBCaches(UpdateEvent)
+	 * 
+	 * @implNote This is separate from {@link #_sendEventLock}, because the caches must not wait for
+	 *           the {@link UpdateListener}s of the application.
+	 */
+	private final Object _cacheUpdateLock = new Object();
 
 	/**
 	 * @see KnowledgeBaseConfiguration#isSingleNodeOptimization()
@@ -799,6 +834,7 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		installTrunk();
 
 		long lastGlobalRevision = getLastRevisionId();
+		resetCacheRevision(lastGlobalRevision);
 		synchronized (refetchLock) {
 			this.lastLocalRevision = lastGlobalRevision;
 			syncRefetchUpdateRevisionAndPublishUpdate(new UpdateChainLink(lastLocalRevision));
@@ -812,11 +848,18 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	 * Unconditionally sets {@link #getLastLocalRevision()} to the given revision.
 	 */
 	void resetLastRevision(long revision) {
+		resetCacheRevision(revision);
 		synchronized (refetchLock) {
 			this.lastLocalRevision = revision;
 		}
 		synchronized (_sendEventLock) {
 			_lastSentEvent = revision;
+		}
+	}
+
+	private void resetCacheRevision(long revision) {
+		synchronized (_cacheUpdateLock) {
+			_cacheRevision = revision;
 		}
 	}
 
@@ -3025,6 +3068,66 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	}
 
 	/**
+	 * Whether all {@link AbstractKBCache}s have processed the commits up to the given revision.
+	 * 
+	 * <p>
+	 * A revision is published before the caches are updated, see {@link #updateKBCaches(UpdateEvent)}.
+	 * </p>
+	 */
+	final boolean areCachesUpdated(long revision) {
+		return revision <= _cacheRevision;
+	}
+
+	/**
+	 * Lets all {@link AbstractKBCache}s process the given event.
+	 * 
+	 * <p>
+	 * The events are processed in the order of their commits: The method waits until the events of
+	 * all previous commits were processed.
+	 * </p>
+	 * 
+	 * <p>
+	 * Note: The revision of the event must already be published. A cache that is created
+	 * concurrently relies on finding all commits, it has not received an event for, in the update
+	 * chain.
+	 * </p>
+	 */
+	private void updateKBCaches(UpdateEvent event) {
+		long commitNumber = event.getCommitNumber();
+		Thread currentThread = Thread.currentThread();
+		boolean wasInterrupted = false;
+
+		synchronized (_cacheUpdateLock) {
+			assert commitNumber > _cacheRevision;
+			while (commitNumber != _cacheRevision + 1) {
+				try {
+					_cacheUpdateLock.wait();
+				} catch (InterruptedException ex) {
+					Logger.warn("Thread waiting for updating caches to revision '" + commitNumber
+						+ "' interrupted. Current cache revision: " + _cacheRevision, ex, DBKnowledgeBase.class);
+					wasInterrupted = true;
+				}
+			}
+
+			_cacheUpdateThread = currentThread;
+			try {
+				fireUpdateHighPrio(event);
+			} catch (Throwable ex) {
+				Logger.error("Unable to update caches to revision '" + commitNumber + "'.", ex, DBKnowledgeBase.class);
+				throw ex;
+			} finally {
+				_cacheUpdateThread = null;
+				// Also after a failure, to not block the following commits.
+				_cacheRevision = commitNumber;
+				_cacheUpdateLock.notifyAll();
+				if (wasInterrupted) {
+					currentThread.interrupt();
+				}
+			}
+		}
+	}
+
+	/**
 	 * This method is called outside the global refetch lock. Therefore it is possible, that the
 	 * events are not send in correct order. The method processes the event if it is the "next" or
 	 * waits until all previous events were sent.
@@ -3050,7 +3153,6 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 
 					_eventSendingThread = currentThread;
 					try {
-						fireUpdateHighPrio(event);
 						// Notify synchronous listeners.
 						fireUpdate(event);
 					} catch (Throwable ex) {
@@ -3077,6 +3179,27 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 			if (wasInterrupted) {
 				currentThread.interrupt();
 			}
+		}
+	}
+
+	/**
+	 * Updates the {@link AbstractKBCache}s and informs the {@link UpdateListener}s about a published
+	 * revision.
+	 */
+	private void announce(UpdateEvent event) {
+		synchronized (_cacheUpdateLock) {
+			if (_cacheUpdateThread == Thread.currentThread()) {
+				throw new IllegalStateException(
+					"It is not allowed to commit anything while updating a cache, commit revision '"
+						+ event.getCommitNumber() + "'.");
+			}
+		}
+
+		try {
+			updateKBCaches(event);
+		} finally {
+			// Must be sent in any case, because following events wait for it.
+			fireEvent(event);
 		}
 	}
 
@@ -3923,7 +4046,7 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 			syncRefetchPublishUpdate(remoteRevision);
 		}
 		
-		fireEvent(event);
+		announce(event);
 	}
 
 	void updateCaches(UpdateEvent event) {
@@ -4406,7 +4529,7 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		}
 		
 		if (success) {
-			fireEvent(commitLink.getUpdateEvent());
+			announce(commitLink.getUpdateEvent());
 		}
 	}
 

@@ -125,7 +125,16 @@ public abstract class AbstractKBCache<E> {
 	 */
 	public E getValue() {
 		long sessionRevision = kb().getSessionRevision();
+		/* Must be checked before accessing the value: If the update is done, the updated value has
+		 * already been installed. */
+		boolean updated = kb().areCachesUpdated(sessionRevision);
 		KBCacheValue<E> responsibleCache = getCurrentCache();
+		if (!updated && sessionRevision > responsibleCache.minValidity()) {
+			/* The session has already reached a revision, the caches are currently being updated to.
+			 * Changes between the start of the validity of the latest value and the session revision
+			 * may be missing. */
+			return newLocalCacheValue();
+		}
 		while (true) {
 			if (sessionRevision >= responsibleCache.minValidity()) {
 				/* This cache contains values for the revision. */

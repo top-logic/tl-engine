@@ -558,6 +558,15 @@
 							<de>Leserecht in Skripten</de>
 						</label>
 					</nav-item>
+					<nav-item id="approval"
+						icon="css:bi bi-lock"
+					>
+						<view-ref view="demo/approval-demo.view.xml"/>
+						<label>
+							<en>Approval rules</en>
+							<de>Freigaberegeln</de>
+						</label>
+					</nav-item>
 					<nav-item id="long-job"
 						icon="css:bi bi-hourglass-split"
 					>

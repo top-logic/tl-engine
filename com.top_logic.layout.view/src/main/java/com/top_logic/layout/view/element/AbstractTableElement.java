@@ -422,6 +422,12 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 		/**
 		 * Optional {@link ViewChannel} to write the selected row object(s) to.
+		 *
+		 * <p>
+		 * A table editing its rows (see {@link #getRowEdit()}) writes the stored objects of the
+		 * selected rows, also while they hold unsaved changes. A new row is not on the channel
+		 * until it is saved.
+		 * </p>
 		 */
 		@Name(SELECTION)
 		@Format(ChannelRefFormat.class)
@@ -641,6 +647,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * collapsed one; a group header is no row object and is left out. The list follows every
 		 * change of the table - filtering, searching, sorting, expanding, collapsing and a refresh
 		 * of the rows - and is written only when the displayed objects or their order changed.
+		 * </p>
+		 *
+		 * <p>
+		 * While the table edits its rows, the list holds their stored objects, as the
+		 * {@link #getSelection() selection} does. A row being added is left out until it is saved.
 		 * </p>
 		 *
 		 * <p>

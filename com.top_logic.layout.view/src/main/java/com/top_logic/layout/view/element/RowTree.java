@@ -17,6 +17,7 @@ import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TreeBuilder;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.NodeLocator;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.TreeNodes;
@@ -340,7 +341,7 @@ public final class RowTree {
 	 * </p>
 	 */
 	public TreeSelectionBinding bindSelection(TableViewControl<?> table, ViewChannel channel) {
-		return bindSelection(table, channel, TreeSelectionBinding.ChannelObjects.IDENTITY);
+		return bindSelection(table, channel, ChannelObjects.IDENTITY);
 	}
 
 	/**
@@ -348,10 +349,10 @@ public final class RowTree {
 	 * represents the business objects of the nodes by other objects.
 	 *
 	 * @see #bindSelection(TableViewControl, ViewChannel)
-	 * @see TreeSelectionBinding.ChannelObjects
+	 * @see ChannelObjects
 	 */
 	public TreeSelectionBinding bindSelection(TableViewControl<?> table, ViewChannel channel,
-			TreeSelectionBinding.ChannelObjects channelObjects) {
+			ChannelObjects channelObjects) {
 		// The node of an object read from the channel is looked for in the tree displayed now,
 		// which is another one after a rebuild.
 		TreeSelectionBinding binding = new TreeSelectionBinding(
@@ -450,6 +451,17 @@ public final class RowTree {
 	public void attach(ModelScope scope) {
 		if (_observation != null) {
 			_observation.attach(scope);
+		}
+	}
+
+	/**
+	 * Begins or resumes {@link #observe observing} the model on the given scope for a table that has
+	 * just been built from the tree as it is now, see
+	 * {@link ObservableTreeModel#attachRebuilt(ModelScope)}.
+	 */
+	public void attachRebuilt(ModelScope scope) {
+		if (_observation != null) {
+			_observation.attachRebuilt(scope);
 		}
 	}
 

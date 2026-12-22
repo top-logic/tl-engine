@@ -48,6 +48,7 @@ import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
@@ -55,6 +56,7 @@ import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
@@ -117,6 +119,12 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	/** The channel holding the step whose items a table shows. */
 	private static final String STEP_CHANNEL = "step";
+
+	/** The channel holding the selection of a {@link #selectionTable(String)}. */
+	private static final String SELECTION_CHANNEL = "selected";
+
+	/** Channel a table publishes its displayed rows on. */
+	private static final String DISPLAYED_CHANNEL = "displayed";
 
 	/** The message configured for the {@link #messageTable()}. */
 	private static final ResKey1 MESSAGE =
@@ -431,6 +439,159 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A row is not saved once an approval rule refuses to modify its object: neither by the command
+	 * nor by leaving the row. The row keeps its changes.
+	 */
+	public void testSaveVetoed() throws Exception {
+		Window w1 = new Window(itemTable("SELECTED"));
+		w1.click(_x);
+		w1.type(_x, "x1");
+
+		// The window has not learned about the change yet.
+		rename(_step, LOCKED_STEP);
+		TLObject row = w1.row(_x);
+		assertVetoed(STEP_IS_LOCKED, () -> w1._table.getSaveRowCommand().executeCommand(w1._context));
+		assertVetoed(STEP_IS_LOCKED, () -> w1.edit().leave(row));
+		assertEquals("x", name(_x));
+		assertTrue(w1.edit().isDirty());
+		TestFormLocking.assertLocked(_x);
+
+		rename(_step, "step");
+		w1.commit(_x);
+		assertEquals("x1", name(_x));
+	}
+
+	/**
+	 * When an approval rule begins to refuse the modification of the edited row, the row shows the
+	 * stored value read-only, its lock is released, and the user is told once what was discarded and
+	 * why.
+	 */
+	public void testInputFollowsVeto() throws Exception {
+		Window w1 = displayed(itemTable("SELECTED"));
+		w1.click(_x);
+		w1.type(_x, "x1");
+		assertTrue(w1.isNameEdited(_x));
+
+		rename(_step, LOCKED_STEP);
+		w1.interaction(() -> {
+			// Learns about the change.
+		});
+		assertEquals("x", w1.row(_x).tValueByName(NAME));
+		assertFalse(w1.isNameEdited(_x));
+		assertFalse(w1.edit().isDirty());
+		assertFalse(w1._table.getSaveRowCommand().isExecutable());
+		assertFalse(w1._table.getDiscardRowCommand().isExecutable());
+		TestFormLocking.assertNotLocked(_x);
+		assertDiscarded(w1, "x", STEP_IS_LOCKED);
+
+		w1.click(_y);
+		assertEquals("x", name(_x));
+		assertEquals("Told once.", 1, w1._messages.shown().size());
+
+		rename(_step, "step");
+		w1.interaction(() -> {
+			// Learns about the change.
+		});
+		assertTrue("Edited again.", w1.isNameEdited(_y));
+		w1.click(_x);
+		w1.type(_x, "x2");
+		w1.commit(_x);
+		assertEquals("x2", name(_x));
+		assertEquals(1, w1._messages.shown().size());
+	}
+
+	/**
+	 * A text rejected in a cell is an input that is discarded like a value.
+	 */
+	public void testRejectedInputFollowsVeto() throws Exception {
+		Window w1 = displayed(itemTable("SELECTED"));
+		w1.click(_x);
+		w1.reject(_x);
+		assertTrue(w1.edit().isDirty());
+
+		rename(_step, LOCKED_STEP);
+		w1.interaction(() -> {
+			// Learns about the change.
+		});
+		assertFalse(w1.edit().isDirty());
+		TestFormLocking.assertNotLocked(_x);
+		assertDiscarded(w1, "x", STEP_IS_LOCKED);
+	}
+
+	/**
+	 * Without an input, the row becomes read-only without a message.
+	 */
+	public void testNoMessageWithoutInput() throws Exception {
+		Window w1 = displayed(itemTable("SELECTED"));
+		w1.click(_x);
+		assertTrue(w1.isNameEdited(_x));
+
+		rename(_step, LOCKED_STEP);
+		w1.interaction(() -> {
+			// Learns about the change.
+		});
+		assertFalse(w1.isNameEdited(_x));
+		assertEquals(List.of(), w1._messages.shown());
+	}
+
+	/**
+	 * A row saved with a value that makes an approval rule refuse further changes is saved, and
+	 * nothing is reported as discarded.
+	 */
+	public void testSaveFreezingRow() throws Exception {
+		Window w1 = displayed(
+			table("all(`" + qualified(PROJECT) + "`)", qualified(PROJECT), "SELECTED", "<column attribute='" + NAME + "'/>"));
+		w1.click(_project);
+		w1.type(_project, FROZEN);
+		w1.commit(_project);
+		assertEquals(FROZEN, name(_project));
+		w1.interaction(() -> {
+			// Learns about its own change.
+		});
+		assertEquals(List.of(), w1._messages.shown());
+		assertFalse(w1.isNameEdited(_project));
+	}
+
+	/**
+	 * The disabled command deleting the selected rows gives the reason of the refusal.
+	 */
+	public void testReasonOfRefusedDeletion() throws Exception {
+		Window w1 = displayed(itemTable("SELECTED"));
+		w1._table.setSelectionMode(SelectionMode.MULTI);
+		CommandModel command = w1._table.getRemoveSelectedRowsCommand();
+		assertFalse(command.isExecutable());
+		assertNull("Nothing selected.", command.getTooltip());
+
+		w1.click(_x);
+		assertTrue(command.isExecutable());
+		assertNull(command.getTooltip());
+
+		rename(_step, LOCKED_STEP);
+		w1.interaction(() -> {
+			// Learns about the change.
+		});
+		assertTrue(command.isVisible());
+		assertFalse(command.isExecutable());
+		assertEquals(STEP_IS_LOCKED, command.getTooltip());
+	}
+
+	private Window displayed(AbstractTableElement<?> element) {
+		Window result = new Window(element);
+		result._table.attach();
+		return result;
+	}
+
+	private static void assertDiscarded(Window window, String... parts) {
+		assertEquals(window._messages.shown().toString(), 1, window._messages.shown().size());
+		String message = window._messages.shown().get(0);
+		String title = RecordingErrorSink.text(Fragments.message(com.top_logic.layout.view.I18NConstants.INPUT_DISCARDED));
+		assertTrue(message, message.startsWith("warning: " + title));
+		for (String part : parts) {
+			assertTrue(message, message.contains(part));
+		}
+	}
+
+	/**
 	 * A row whose mandatory value is missing cannot be left and keeps its lock.
 	 */
 	public void testInvalidRowIsNotLeft() throws Exception {
@@ -700,7 +861,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			w1.interaction(() -> parts.addRow(row -> row.tUpdateByName(NAME, "part")));
 			delete(step);
 			w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
-			w1.nextInteraction();
+			w1.nextRequest();
 			assertInputLost(w1, step);
 		}
 	}
@@ -736,7 +897,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 				if (!together) {
 					delete(step);
-					w1.nextInteraction();
+					w1.nextRequest();
 					assertTrue(w1._form.isEditMode());
 					assertEquals("Told when the form is saved.", List.of(), w1._messages.shown());
 				}
@@ -749,13 +910,13 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 						holder.tDelete();
 						tx.commit();
 					}
-					w1.nextInteraction();
+					w1.nextRequest();
 					assertEquals(List.of(inputLost()), w1._messages.shown());
 				} else if (together) {
 					delete(step);
 				}
 				w1.interaction(w1._form::executeSave);
-				w1.nextInteraction();
+				w1.nextRequest();
 				assertFalse(w1._form.isEditMode());
 				assertEquals(List.of(inputLost()), w1._messages.shown());
 				if (!formObjectDeleted) {
@@ -922,12 +1083,323 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A displayed tree table reads its rows anew once after a row was saved, and once when it is
+	 * displayed again and catches up with what changed meanwhile.
+	 */
+	public void testDisplayedTreeTable() throws Exception {
+		DefaultViewChannel project = new DefaultViewChannel(PROJECT_CHANNEL);
+		project.set(_project);
+		Window w1 = new Window(treeTable(), project);
+		w1._table.attach();
+
+		w1.click(_x);
+		w1.type(_x, "x1");
+		w1.commit(_x);
+		assertEquals("x1", name(_x));
+		assertNotNull("The tree is shown again after the save.", w1.row(_x));
+		w1.nextRequest();
+
+		w1.interaction(() -> w1._table.detach());
+		delete(_y);
+		w1.interaction(() -> w1._table.attach());
+		assertNull("Deleted while the table was not displayed.", w1._table.session().findRow(_y));
+		assertNotNull(w1.row(_z));
+
+		w1.click(_z);
+		w1.type(_z, "z1");
+		w1.commit(_z);
+		assertEquals("The table follows the edit again.", "z1", name(_z));
+		delete(_x);
+		w1.nextRequest();
+		assertNull("The table follows the model.", w1._table.session().findRow(_x));
+	}
+
+	/**
+	 * The selection channel holds the stored object of the selected row: when it is selected, while
+	 * it holds unsaved changes, and after they were saved or discarded.
+	 */
+	public void testSelectionHoldsStoredObject() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("single"), selection);
+
+		w1.click(_x);
+		assertSame(_x, selection.get());
+
+		w1.type(_x, "x1");
+		assertSame(_x, selection.get());
+		w1.commit(_x);
+		assertSame("Saved.", _x, selection.get());
+		assertEquals("x1", name((TLObject) selection.get()));
+
+		w1.type(_x, "x2");
+		w1.discard(_x);
+		assertSame("Discarded.", _x, selection.get());
+		assertEquals("x1", name((TLObject) selection.get()));
+		assertSelected(w1, w1.row(_x));
+
+		w1.type(_x, "x3");
+		w1.click(_y);
+		assertSame("Left.", _y, selection.get());
+		assertEquals("x3", name(_x));
+	}
+
+	/**
+	 * A new row is selected in the table only, until it is saved: then the channel holds its stored
+	 * object.
+	 */
+	public void testNewRowOnChannelOnceSaved() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("single"), selection);
+
+		w1.click(_x);
+		TLObject added = w1.add();
+		assertNull("Not stored yet.", selection.get());
+		assertSelected(w1, added);
+
+		w1.type(added, "added");
+		assertNull(selection.get());
+		assertSelected(w1, added);
+
+		w1.commit(added);
+		TLObject stored = storedItem("added");
+		assertSame(stored, selection.get());
+		assertSelected(w1, w1.row(stored));
+	}
+
+	/**
+	 * A new row added while the channel is empty stays selected as well, and leaves nothing on the
+	 * channel when it is discarded.
+	 */
+	public void testDiscardedNewRowLeavesNoSelection() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("single"), selection);
+
+		TLObject added = w1.add();
+		assertNull(selection.get());
+		assertSelected(w1, added);
+
+		w1.type(added, "added");
+		w1.discard(added);
+		assertNull(selection.get());
+		assertSelected(w1);
+	}
+
+	/**
+	 * Of several selected rows, the channel names the stored ones; the new row joins them when it
+	 * is saved.
+	 */
+	public void testNewRowAmongSeveral() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("multi"), selection);
+		TableViewControl<TLObject> control = w1._table.getTableControl();
+
+		TLObject added = w1.add();
+		w1.interaction(() -> control.selectRows(List.of(w1.row(_x), added)));
+		assertSame("One stored object is no set.", _x, selection.get());
+		assertSelected(w1, w1.row(_x), added);
+
+		w1.interaction(() -> control.selectRows(List.of(w1.row(_x), w1.row(_y), added)));
+		assertStored(selection.get(), _x, _y);
+		assertSelected(w1, w1.row(_x), w1.row(_y), added);
+
+		w1.type(added, "added");
+		w1.commit(added);
+		TLObject stored = storedItem("added");
+		assertStored(selection.get(), _x, _y, stored);
+		assertSelected(w1, w1.row(_x), w1.row(_y), w1.row(stored));
+	}
+
+	/**
+	 * A stored object another writer puts on the channel selects its row, and so does a buffer of
+	 * it; clearing the channel clears the selection.
+	 */
+	public void testChannelSelectsRow() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("single"), selection);
+
+		w1.interaction(() -> selection.set(_y));
+		assertSelected(w1, w1.row(_y));
+		assertSame(_y, selection.get());
+
+		w1.interaction(() -> selection.set(null));
+		assertSelected(w1);
+
+		w1.interaction(() -> selection.set(new TLObjectOverlay(_z)));
+		assertSelected(w1, w1.row(_z));
+	}
+
+	/**
+	 * Clearing the channel while a new row is selected along with a stored one clears the whole
+	 * selection.
+	 */
+	public void testClearedChannelDropsStoredAndNewRow() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("multi"), selection);
+		TLObject added = w1.add();
+		w1.interaction(() -> w1._table.getTableControl().selectRows(List.of(w1.row(_x), added)));
+
+		w1.interaction(() -> selection.set(null));
+		assertSelected(w1);
+	}
+
+	/**
+	 * The displayed rows are on their channel as the stored objects; a new row joins them when it is
+	 * saved, not before.
+	 */
+	public void testDisplayedRows() throws Exception {
+		DefaultViewChannel displayed = new DefaultViewChannel(DISPLAYED_CHANNEL);
+		Window w1 = new Window(table("all(`" + qualified(ITEM) + "`)", qualified(ITEM), "SELECTED",
+			"<column attribute='" + NAME + "'/>", null, null, " displayed-rows='" + DISPLAYED_CHANNEL + "'"),
+			displayed);
+		assertDisplayed(displayed, _x, _y, _z);
+
+		w1.click(_x);
+		w1.type(_x, "x1");
+		w1.commit(_x);
+		assertDisplayed(displayed, _x, _y, _z);
+
+		TLObject added = w1.add();
+		assertTrue(w1.rowIndex(added) >= 0);
+		assertDisplayed(displayed, _x, _y, _z);
+		w1.type(added, "added");
+		assertDisplayed(displayed, _x, _y, _z);
+
+		w1.commit(added);
+		assertDisplayed(displayed, _x, _y, _z, storedItem("added"));
+	}
+
+	/**
+	 * Deleting a row takes it out of the displayed rows, and out of the selection when it was
+	 * selected.
+	 */
+	public void testDeletedRowLeavesChannels() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		DefaultViewChannel displayed = new DefaultViewChannel(DISPLAYED_CHANNEL);
+		Window w1 = new Window(table("all(`" + qualified(ITEM) + "`)", qualified(ITEM), "SELECTED",
+			"<column attribute='" + NAME + "'/>", null, null,
+			" selection='" + SELECTION_CHANNEL + "' displayed-rows='" + DISPLAYED_CHANNEL + "'"),
+			selection, displayed);
+		w1.click(_y);
+
+		w1.interaction(() -> w1._table.removeRow(w1.row(_x)));
+		w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
+		assertSame("Another row was deleted.", _y, selection.get());
+		assertDisplayed(displayed, _y, _z);
+
+		w1.interaction(() -> w1._table.removeRow(w1.row(_y)));
+		w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
+		assertNull(selection.get());
+		assertSelected(w1);
+		assertDisplayed(displayed, _z);
+	}
+
+	/**
+	 * A command deleting a selected object leaves the rest of the selection; one that clears the
+	 * channel as well leaves nothing selected.
+	 */
+	public void testObjectDeletedByCommand() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("multi"), selection);
+		w1._table.attach();
+		selection.attach(w1._scope);
+		try {
+			w1.interaction(() -> w1._table.getTableControl()
+				.selectRows(List.of(w1.row(_x), w1.row(_y), w1.row(_z))));
+
+			w1.interaction(() -> delete(_x));
+			w1.nextRequest();
+			assertStored(selection.get(), _y, _z);
+			assertSelected(w1, w1.row(_y), w1.row(_z));
+
+			w1.interaction(() -> {
+				delete(_y);
+				selection.set(null);
+			});
+			w1.nextRequest();
+			assertNull(selection.get());
+			assertSelected(w1);
+		} finally {
+			selection.detach();
+		}
+	}
+
+	/**
+	 * In a tree, the node above a deleted object takes over the selection, unless the command
+	 * deleting the object clears the channel as well.
+	 */
+	public void testTreeObjectDeletedByCommand() throws Exception {
+		DefaultViewChannel project = new DefaultViewChannel(PROJECT_CHANNEL);
+		project.set(_project);
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(treeTable(" selection='" + SELECTION_CHANNEL + "'"), project, selection);
+		w1._table.attach();
+		selection.attach(w1._scope);
+		try {
+			w1.click(_x);
+			assertSame(_x, selection.get());
+			w1.interaction(() -> delete(_x));
+			w1.nextRequest();
+			assertSame("The step takes over the selection.", _step, selection.get());
+
+			w1.click(_y);
+			assertSame(_y, selection.get());
+			w1.interaction(() -> {
+				delete(_y);
+				selection.set(null);
+			});
+			w1.nextRequest();
+			assertNull(selection.get());
+			assertSelected(w1);
+		} finally {
+			selection.detach();
+		}
+	}
+
+	/**
+	 * Asserts that the given channel holds a list of exactly the given objects, these instances, in
+	 * any order: the order of the rows is that of the query.
+	 */
+	private static void assertDisplayed(DefaultViewChannel channel, TLObject... objects) {
+		List<?> displayed = (List<?>) channel.get();
+		assertEquals(objects.length, displayed.size());
+		assertInstances(Set.copyOf(displayed), objects);
+	}
+
+	/** The stored item with the given name. */
+	private static TLObject storedItem(String name) {
+		return allItems().stream().filter(item -> name.equals(name(item))).findFirst().orElseThrow();
+	}
+
+	/** Asserts that exactly the given row objects are selected: these instances. */
+	private static void assertSelected(Window window, TLObject... rows) {
+		assertInstances(window._table.getTableControl().getSelectedKeys(), rows);
+	}
+
+	/** Asserts that the given channel value is a set of exactly the given objects: these instances. */
+	private static void assertStored(Object value, TLObject... objects) {
+		assertTrue("Not a set: " + value, value instanceof Set<?>);
+		assertInstances((Set<?>) value, objects);
+	}
+
+	private static void assertInstances(Set<?> actual, TLObject... expected) {
+		assertEquals(expected.length, actual.size());
+		for (TLObject object : expected) {
+			assertTrue("Missing: " + object, actual.stream().anyMatch(element -> element == object));
+		}
+	}
+
+	/**
 	 * A tree table without a form over the steps and items of the project, opened to the items.
 	 */
 	private static TreeTableElement treeTable() throws ConfigurationException {
+		return treeTable("");
+	}
+
+	/** A {@link #treeTable()} with the given further XML attributes. */
+	private static TreeTableElement treeTable(String attributes) throws ConfigurationException {
 		String xml = "<" + TREE_TABLE + " " + TreeStructureConfig.INITIAL_EXPANSION_DEPTH + "='2'"
 			+ " inputs='" + PROJECT_CHANNEL + "' root='$" + PROJECT_CHANNEL + "'"
-			+ " types='" + qualified(STEP) + "," + qualified(ITEM) + "' row-edit='SELECTED'>"
+			+ " types='" + qualified(STEP) + "," + qualified(ITEM) + "' row-edit='SELECTED'" + attributes + ">"
 			+ "<children>if($node.instanceOf(`" + qualified(PROJECT) + "`), $node.get(`" + qualified(PROJECT) + "#"
 			+ STEPS + "`), if($node.instanceOf(`" + qualified(STEP) + "`), $node.get(`" + qualified(STEP) + "#"
 			+ ITEMS + "`), []))</children>"
@@ -960,7 +1432,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			assertEquals(Set.of(first, second), w1.selected());
 
 			w1.interaction(() -> delete(deleted));
-			w1.nextInteraction();
+			w1.nextRequest();
 
 			_log.assertNoErrorLogged("Deleting a selected row.");
 			assertNull(w1._table.session().findRow(deleted));
@@ -994,7 +1466,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 			w2.interaction(() -> w2.edit().deleteNow(List.of(w2.row(deleted))));
 			assertFalse(deleted.tValid());
-			w1.nextInteraction();
+			w1.nextRequest();
 
 			_log.assertNoErrorLogged("Deleting a row selected in another window.");
 			assertNull(w1._table.session().findRow(deleted));
@@ -1023,7 +1495,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 		delete(_a);
 		w1.interaction(() -> assertFalse("A container hiding the table does not ask.", dirty.hasDirtyHandlers()));
-		w1.nextInteraction();
+		w1.nextRequest();
 
 		assertInputLost(w1, _a);
 		assertEquals(Set.of(_b), w1.selected());
@@ -1047,7 +1519,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			w -> w.interaction(() -> w._table.getSaveRowCommand().executeCommand(w._context)),
 			w -> {
 				w.add();
-				w.nextInteraction();
+				w.nextRequest();
 				w.interaction(w.edit()::executeDiscard);
 			},
 			w -> w.interaction(() -> w.edit().deleteNow(List.of(w.row(_c)))));
@@ -1063,7 +1535,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			assertFalse("There is nothing left to save.", w1.edit().isDirty());
 			assertFalse(w1.edit().hasErrors());
 			action.accept(w1);
-			w1.nextInteraction();
+			w1.nextRequest();
 
 			_log.assertNoErrorLogged("Action " + n);
 			assertEquals("Action " + n, List.of(inputLost()), w1._messages.shown());
@@ -1107,7 +1579,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			((AbstractFieldModel) cell).setError(null);
 			cell.setValue("a3");
 		});
-		w1.nextInteraction();
+		w1.nextRequest();
 		assertInputLost(w1, _a);
 	}
 
@@ -1126,7 +1598,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			cell.setValue("a2");
 		});
 		assertEquals("Told at once.", List.of(inputLost()), w1._messages.shown());
-		w1.nextInteraction();
+		w1.nextRequest();
 		assertInputLost(w1, _a);
 	}
 
@@ -1140,7 +1612,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		delete(_a);
 
 		w1.interaction(() -> ((AbstractFieldModel) cell).setError(REJECTED));
-		w1.nextInteraction();
+		w1.nextRequest();
 		assertInputLost(w1, _a);
 	}
 
@@ -1154,7 +1626,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		delete(_a);
 
 		w1.interaction(() -> cell.setValue("a"));
-		w1.nextInteraction();
+		w1.nextRequest();
 		assertEquals(List.of(), w1._messages.shown());
 		_log.assertNoErrorLogged("Writing the same value.");
 	}
@@ -1167,7 +1639,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		w1.click(_a);
 		delete(_b);
 		w1.click(_b);
-		w1.nextInteraction();
+		w1.nextRequest();
 
 		_log.assertNoErrorLogged("Entering a deleted row.");
 		assertEquals(List.of(), w1._messages.shown());
@@ -1185,7 +1657,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		w1.click(_a);
 		w1.type(_a, "a1");
 		w1.interaction(() -> w1.edit().deleteNow(List.of(w1.row(_a))));
-		w1.nextInteraction();
+		w1.nextRequest();
 
 		_log.assertNoErrorLogged("Deleting the edited row.");
 		assertFalse(_a.tValid());
@@ -1206,7 +1678,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		assertTrue(w1.edit().hasErrors());
 
 		delete(_c);
-		w1.nextInteraction();
+		w1.nextRequest();
 		for (Runnable save : List.<Runnable> of(() -> w1.commit(_b), () -> w1.click(_a))) {
 			try {
 				save.run();
@@ -1393,7 +1865,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 					// The composition of the form object changes with the deletion of its part.
 					delete(deleted);
 					if (learned == Learned.BY_EVENT) {
-						w1.nextInteraction();
+						w1.nextRequest();
 						for (RowSetTableControl table : List.of(w1._table, other)) {
 							assertNull(message, table.session().findRow(deleted));
 							assertFalse(message, table.session().isDirty());
@@ -1505,7 +1977,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 					delete(deleted);
 					if (learned == Learned.BY_EVENT) {
-						w1.nextInteraction();
+						w1.nextRequest();
 					}
 					w1.interaction(w1._form::executeSave);
 
@@ -1601,7 +2073,8 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	private static TableElement tagTable(String policy) throws ConfigurationException {
 		return table("all(`" + qualified(TAG) + "`)", qualified(TAG), policy,
-			"<column attribute='" + NAME + "'/>", null, null, SelectionMode.MULTI);
+			"<column attribute='" + NAME + "'/>", null, null,
+			" " + AbstractTableElement.Config.SELECTION_MODE + "='" + SelectionMode.MULTI.getExternalName() + "'");
 	}
 
 	private List<LockInfo> locksOf(TLObject object) {
@@ -1638,6 +2111,13 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			"<column attribute='" + NAME + "'/>");
 	}
 
+	/** An {@link #itemTable(String)} with a selection channel. */
+	private static TableElement selectionTable(String selectionMode) throws ConfigurationException {
+		return table("all(`" + qualified(ITEM) + "`)", qualified(ITEM), "SELECTED",
+			"<column attribute='" + NAME + "'/>", null, null,
+			" selection='" + SELECTION_CHANNEL + "' selection-mode='" + selectionMode + "'");
+	}
+
 	private static TableElement table(String rows, String type, String policy, String columns)
 			throws ConfigurationException {
 		return table(rows, type, policy, columns, null);
@@ -1656,12 +2136,12 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	private static TableElement table(String rows, String type, String policy, String columns, String input,
 			ResKey1 commitMessage) throws ConfigurationException {
-		return table(rows, type, policy, columns, input, commitMessage, SelectionMode.SINGLE);
+		return table(rows, type, policy, columns, input, commitMessage, "");
 	}
 
 	private static TableElement table(String rows, String type, String policy, String columns, String input,
-			ResKey1 commitMessage, SelectionMode selectionMode) throws ConfigurationException {
-		String xml = "<table " + AbstractTableElement.Config.SELECTION_MODE + "='" + selectionMode.getExternalName() + "'"
+			ResKey1 commitMessage, String attributes) throws ConfigurationException {
+		String xml = "<table" + attributes
 			+ (commitMessage == null ? ""
 				: " " + WithCommitMessage.COMMIT_MESSAGE + "='" + commitMessage.getKey() + "'")
 			+ (input == null ? "" : " inputs='" + input + "'") + " rows='" + rows + "'"
@@ -1742,13 +2222,6 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			}
 		}
 
-		/** An interaction doing nothing but delivering the changes committed before. */
-		void nextInteraction() {
-			interaction(() -> {
-				// Only delivers the changes.
-			});
-		}
-
 		/** The stored objects of the selected rows. */
 		Set<TLObject> selected() {
 			TableView<TLObject> view = _table.getTableControl().getView();
@@ -1761,6 +2234,13 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			}
 			assertEquals("Only displayed rows are selected.", keys.size(), result.size());
 			return result;
+		}
+
+		/** Begins another request, which delivers the changes the one before committed. */
+		void nextRequest() {
+			interaction(() -> {
+				// Nothing but the delivery.
+			});
 		}
 
 		/** The row of the table editing the given stored object. */
@@ -1875,6 +2355,13 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			BoundFieldModel result = rowModel.getColumnModel(NAME);
 			assertNotNull("The name cell is not edited: " + rowObject, result);
 			return result;
+		}
+
+		/** Whether the name cell of the given row shows an editor. */
+		boolean isNameEdited(TLObject stored) {
+			TLObject rowObject = row(stored);
+			cellControl(rowObject, NAME);
+			return _table.session().findRowModel(rowObject).getColumnModel(NAME) != null;
 		}
 
 		/** The control of the given cell, built as displaying the cell builds it. */

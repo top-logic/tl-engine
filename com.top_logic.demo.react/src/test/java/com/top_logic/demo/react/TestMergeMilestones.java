@@ -79,15 +79,12 @@ public class TestMergeMilestones extends AbstractSearchExpressionTest {
 		assertNotNull(ViewLoader.loadView(ViewLoader.fullPath(VIEW)));
 	}
 
-	/** The selection in display order, as the stored objects of the rows, which are edit buffers. */
+	/** The selection in display order. */
 	public void testSelection() throws Exception {
-		TLObjectOverlay m1 = new TLObjectOverlay(_m1);
-		TLObjectOverlay m2 = new TLObjectOverlay(_m2);
-		TLObjectOverlay m3 = new TLObjectOverlay(_m3);
-		List<?> rows = List.of(m3, m2, m1);
+		List<?> rows = List.of(_m3, _m2, _m1);
 
-		assertSelection(List.of(_m2, _m1), Set.of(m1, m2), rows);
-		assertSelection(List.of(_m3), m3, rows);
+		assertSelection(List.of(_m2, _m1), Set.of(_m1, _m2), rows);
+		assertSelection(List.of(_m3), _m3, rows);
 		assertSelection(List.of(), null, rows);
 		assertSelection(List.of(), null, null);
 	}

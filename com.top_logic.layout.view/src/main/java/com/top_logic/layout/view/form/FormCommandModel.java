@@ -309,9 +309,16 @@ public class FormCommandModel implements CommandModel {
 		if (!_visible || _executable) {
 			return null;
 		}
-		ExecutableState state = state(true, false);
-		if (state == ExecutableState.NOT_EXEC_DISABLED) {
-			// Disabled by the form's lifecycle state, no reason to show.
+		return disabledReason(state(true, false));
+	}
+
+	/**
+	 * The reason to show for a disabled command in the given state, {@code null} for a command that
+	 * is not disabled, and for {@link ExecutableState#NOT_EXEC_DISABLED}, which gives no reason of
+	 * its own.
+	 */
+	static String disabledReason(ExecutableState state) {
+		if (!state.isDisabled() || state == ExecutableState.NOT_EXEC_DISABLED) {
 			return null;
 		}
 		ResKey reason = state.getI18NReasonKey();

@@ -232,17 +232,36 @@ public final class OperationCheck {
 	/**
 	 * The state of a command performing the given operation on the given checked value.
 	 *
-	 * @see ModelAccessPolicy#onChecked(BoundCommandGroup, TLClass, Object, java.util.function.Function)
+	 * @param operation
+	 *        The checked operation.
+	 * @param type
+	 *        The static type of the checked object(s); an element that is no instance of it is
+	 *        denied.
+	 * @param value
+	 *        A single object, a collection of objects, or {@code null}.
+	 * @param commandId
+	 *        The ID the approval rules know the command by (see {@link WithCommandId#getCommandId()}),
+	 *        {@code null} for a command without ID.
+	 *
+	 * @see ModelAccessPolicy#onChecked(BoundCommandGroup, TLClass, Object, java.util.function.Function,
+	 *      String)
 	 */
-	public ExecutableState state(BoundCommandGroup operation, TLClass type, Object value) {
+	public ExecutableState state(BoundCommandGroup operation, TLClass type, Object value, String commandId) {
 		Person user = TLContext.currentUser();
 		return ModelAccessPolicy.onChecked(operation, type, value,
-			element -> checkElement(user, element, operation, type));
+			element -> checkElement(user, element, operation, type), commandId);
 	}
 
 	/**
 	 * The state of a command performing the given operation on the security root: hidden unless
 	 * the operation is allowed there.
+	 *
+	 * <p>
+	 * The access rights alone decide. The security root stands for the application as a whole and has
+	 * no state an approval rule could depend on, so the
+	 * {@link com.top_logic.tool.execution.service.CommandApprovalService} is not asked, and a
+	 * {@link WithCommandId#getCommandId() command ID} has no effect.
+	 * </p>
 	 */
 	public static ExecutableState rootState(BoundCommandGroup operation) {
 		return isOffered(operation, null) ? ExecutableState.EXECUTABLE : ExecutableState.NOT_EXEC_HIDDEN;

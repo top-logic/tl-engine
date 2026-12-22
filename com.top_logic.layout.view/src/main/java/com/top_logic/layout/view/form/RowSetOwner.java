@@ -17,7 +17,8 @@ import com.top_logic.model.TLObject;
  * The owner is the object of a form ({@link #ofForm(FormModel)}) - a composition table within a
  * form, or within the fields of an object a reference of the form's object points to, whose rows
  * are saved with the form -, a table that edits its rows itself
- * ({@link #ofTable(Runnable, Runnable, Runnable)}) - a row-editing table without a form, which saves each row
+ * ({@link #ofTable(Runnable, Runnable, Runnable, RightsRecheck)}) - a row-editing table without a form,
+ * which saves each row
  * on its own -, or a row of a row set edited by one of these ({@link #ofRow(RowSetOwner, TLObject)})
  * - the parts of a composition of a table row, edited in a dialog on a level of its own, see
  * {@link RowSetEditSession#isNested()}.
@@ -94,6 +95,12 @@ public interface RowSetOwner {
 	 * Calls the listeners of the attributes whose values are changed in the buffers of the rows.
 	 */
 	ValueListenerDispatch valueListenerDispatch();
+
+	/**
+	 * The checks of the rights the edit of the rows depends on, run after each commit while the rows
+	 * are displayed.
+	 */
+	RightsRecheck rights();
 
 	/**
 	 * Lets the given participant take part in the validation and the save of the owner.
@@ -179,6 +186,11 @@ public interface RowSetOwner {
 			}
 
 			@Override
+			public RightsRecheck rights() {
+				return form.rights();
+			}
+
+			@Override
 			public void join(FormParticipant participant) {
 				form.registerParticipant(participant);
 			}
@@ -220,8 +232,12 @@ public interface RowSetOwner {
 	 *        Called when the errors shown in the rows may have changed.
 	 * @param inputLost
 	 *        Called when input is lost, because an object it was entered for was deleted.
+	 * @param rights
+	 *        The checks of the rights the edit of the rows depends on, which the table runs after each
+	 *        commit.
 	 */
-	static RowSetOwner ofTable(Runnable dirtyChanged, Runnable validityChanged, Runnable inputLost) {
+	static RowSetOwner ofTable(Runnable dirtyChanged, Runnable validityChanged, Runnable inputLost,
+			RightsRecheck rights) {
 		FormValidationModel validation = new FormValidationModel();
 		ValueListenerDispatch dispatch = new ValueListenerDispatch();
 		return new RowSetOwner() {
@@ -243,6 +259,11 @@ public interface RowSetOwner {
 			@Override
 			public ValueListenerDispatch valueListenerDispatch() {
 				return dispatch;
+			}
+
+			@Override
+			public RightsRecheck rights() {
+				return rights;
 			}
 
 			@Override
@@ -303,6 +324,11 @@ public interface RowSetOwner {
 			@Override
 			public ValueListenerDispatch valueListenerDispatch() {
 				return rowsOwner.valueListenerDispatch();
+			}
+
+			@Override
+			public RightsRecheck rights() {
+				return rowsOwner.rights();
 			}
 
 			@Override

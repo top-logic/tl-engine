@@ -232,7 +232,9 @@ public class ToolRegistryService extends ConfiguredManagedClass<ToolRegistryServ
 	 * Returns all registered tool names.
 	 *
 	 * <p>
-	 * Tool names are in the qualified format {@code factory-name.tool-name}.
+	 * Tool names are in the {@link #toProviderName(String) provider-safe} form
+	 * {@code factory-name__tool-name}. {@link #getConfigName(String)} translates such a name to the
+	 * form {@code factory-name.tool-name} used in the configuration.
 	 * </p>
 	 */
 	public Set<String> getToolNames() {

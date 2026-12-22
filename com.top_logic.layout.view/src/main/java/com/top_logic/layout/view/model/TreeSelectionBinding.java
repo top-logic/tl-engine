@@ -479,10 +479,6 @@ public class TreeSelectionBinding {
 	}
 
 	/**
-	 * The current value of the channel, expressed in the business objects of the nodes, see
-	 * {@link ChannelObjects#fromChannel(Object)}.
-	 */
-	/**
 	 * Whether the given channel value announces the deletion of displayed objects, rather than
 	 * asking for a selection: the channel dropped them itself, see {@link ViewChannel#isRequested()}.
 	 */
@@ -490,6 +486,10 @@ public class TreeSelectionBinding {
 		return !_channel.isRequested() && DeletedObjects.dropsDeletedOnly(_displayed.keySet(), value);
 	}
 
+	/**
+	 * The current value of the channel, expressed in the business objects of the nodes, see
+	 * {@link ChannelObjects#fromChannel(Object)}.
+	 */
 	private Object channelValue() {
 		Object value = _channel.get();
 		if (_channelObjects == ChannelObjects.IDENTITY || value == null) {

@@ -12,7 +12,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -133,15 +132,14 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 		new ConcurrentHashMap<>();
 
 	/**
-	 * Results of {@link #resolvePart(TLStructuredType, TLStructuredTypePart)} indexed by the actual
+	 * Results of {@link #getPartAccess(TLStructuredType, TLStructuredTypePart)} indexed by the actual
 	 * type and the accessed part.
 	 * 
 	 * <p>
-	 * An empty {@link Optional} represents the <code>null</code> result for a part of an unrelated
-	 * type.
+	 * Contains only accessed parts that are {@link PartAccess#isValid() valid}.
 	 * </p>
 	 */
-	private final ConcurrentMap<TLStructuredType, ConcurrentMap<TLStructuredTypePart, Optional<TLStructuredTypePart>>> _resolvedParts =
+	private final ConcurrentMap<TLStructuredType, ConcurrentMap<TLStructuredTypePart, PartAccess>> _partAccess =
 		new ConcurrentHashMap<>();
 
 	/** Cached for performance. */
@@ -188,6 +186,10 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 		_iconProviderByType.putAll(otherEntry._iconProviderByType);
 		_colorProviderByType.putAll(otherEntry._colorProviderByType);
 		_concreteOverridesByPart.putAll(otherEntry._concreteOverridesByPart);
+
+		/* The access tables of the types are filled lazily and shared by both entries. This is correct,
+		 * because an entry drops its tables, when the model changes, see clear(). */
+		_partAccess.putAll(otherEntry._partAccess);
 
 		_globalAppModelClasses = otherEntry._globalAppModelClasses;
 		_globalClasses.putAll(otherEntry._globalClasses);
@@ -260,19 +262,36 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 
 	@Override
 	public TLStructuredTypePart resolvePart(TLStructuredType actualType, TLStructuredTypePart accessedPart) {
-		ConcurrentMap<TLStructuredTypePart, Optional<TLStructuredTypePart>> partsOfType =
-			cached(_resolvedParts, actualType, this::canModelPartBeCached, key -> new ConcurrentHashMap<>(),
-				key -> null);
-		if (partsOfType == null) {
+		PartAccess access = cachedPartAccess(actualType, accessedPart);
+		if (access == null) {
 			return super.resolvePart(actualType, accessedPart);
 		}
-		Optional<TLStructuredTypePart> resolved = cached(partsOfType, accessedPart, this::canModelPartBeCached,
-			key -> Optional.ofNullable(super.resolvePart(actualType, key)), key -> null);
-		if (resolved == null) {
-			return super.resolvePart(actualType, accessedPart);
-		}
-		return resolved.orElse(null);
+		return access.getPart();
 	}
+
+	@Override
+	public PartAccess getPartAccess(TLStructuredType actualType, TLStructuredTypePart accessedPart) {
+		PartAccess access = cachedPartAccess(actualType, accessedPart);
+		if (access == null) {
+			return super.getPartAccess(actualType, accessedPart);
+		}
+		return access;
+	}
+
+	/**
+	 * The cached access to the given part, or <code>null</code>, if it cannot be cached.
+	 */
+	private PartAccess cachedPartAccess(TLStructuredType actualType, TLStructuredTypePart accessedPart) {
+		ConcurrentMap<TLStructuredTypePart, PartAccess> accessOfType =
+			cached(_partAccess, actualType, this::canModelPartBeCached, key -> new ConcurrentHashMap<>(),
+				key -> null);
+		if (accessOfType == null) {
+			return null;
+		}
+		return cached(accessOfType, accessedPart, key -> canModelPartBeCached(key) && key.tValid(),
+			key -> new PartAccess(super.resolvePart(actualType, key), true), key -> null);
+	}
+
 
 	@Override
 	public Set<TLClass> getGlobalClasses(TLModel tlModel) {
@@ -571,7 +590,8 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 		_tooltipProviderByType.clear();
 		_labelProviderByType.clear();
 		_concreteOverridesByPart.clear();
-		_resolvedParts.clear();
+		_partAccess.clear();
+		_compositionStorages = null;
 		_initializers.clear();
 		_lifecycleHandlers.clear();
 		_fullTextExtractors.clear();
@@ -597,7 +617,7 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 			.add("lifecycleHandlers", _lifecycleHandlers.size())
 			.add("fullTextExtractors", _fullTextExtractors.size())
 			.add("defaultProviders", _defaultProviders.size())
-			.add("resolvedParts", _resolvedParts.values().stream().mapToInt(Map::size).sum())
+			.add("resolvedParts", _partAccess.values().stream().mapToInt(Map::size).sum())
 			.build();
 	}
 

@@ -219,6 +219,9 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 		checkLocallyModifiable(context);
 		Object[] localValues = getLocalValues(context, IN_SESSION_REVISION, true);
 		((CachedComputedAttributeStorage) attribute.getStorage()).discardCacheValue(attribute, localValues);
+
+		// The value is computed on demand, neither the old nor the new value is known here.
+		context.notifyAttributeValueChange(this, attribute, null, null);
 	}
 
 	@Override

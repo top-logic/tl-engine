@@ -20,6 +20,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.security.I18NConstants;
 import com.top_logic.layout.view.security.IntrinsicAccessRules;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
+import com.top_logic.layout.view.security.WithCommandId;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -64,6 +65,12 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
+ * Where the user may create the object in the container, the approval rules of the application decide
+ * about creating in the container and, with a reference, about writing it. A {@link Config#getCommandId()
+ * command ID} exempts the action from the rules excluding it.
+ * </p>
+ *
+ * <p>
  * Example: open a dialog creating a milestone of the selected project scope.
  * </p>
  *
@@ -86,7 +93,7 @@ public class CreateTransientAction implements ViewAction {
 	 * Configuration for {@link CreateTransientAction}.
 	 */
 	@TagName(Config.TAG_NAME)
-	public interface Config extends PolymorphicConfiguration<CreateTransientAction>, CreationContainer, WithResultActions {
+	public interface Config extends PolymorphicConfiguration<CreateTransientAction>, CreationContainer, WithResultActions, WithCommandId {
 
 		/** Tag name of a {@link CreateTransientAction} in an action chain. */
 		String TAG_NAME = "create-transient";
@@ -138,7 +145,7 @@ public class CreateTransientAction implements ViewAction {
 	@Override
 	public ViewExecutabilityRule getIntrinsicRule() {
 		return IntrinsicAccessRules.creation(_config.getType(), _config.getContainer(), _config.getReference(),
-			_config.getIncludeSpecializations());
+			_config.getIncludeSpecializations(), _config.getCommandId());
 	}
 
 	/**
@@ -208,7 +215,7 @@ public class CreateTransientAction implements ViewAction {
 		for (TLClass candidate : ModelAccessPolicy.concreteSpecializations(type, container)) {
 			ExecutableState state = container == null
 				? ModelAccessPolicy.onType(SimpleBoundCommandGroup.CREATE, candidate)
-				: ModelAccessPolicy.createIn(container, reference, candidate);
+				: ModelAccessPolicy.createIn(container, reference, candidate, _config.getCommandId());
 			if (state.isExecutable()) {
 				result.add(candidate);
 			}

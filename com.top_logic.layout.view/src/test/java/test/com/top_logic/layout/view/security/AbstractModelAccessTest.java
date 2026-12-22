@@ -55,7 +55,11 @@ import com.top_logic.util.error.TopLogicException;
  * {@value #ROLE_RESPONSIBLE} on the project, which grants read, write, create, delete and the custom
  * command group {@value #FINISH}. Writing
  * {@value #SECRET} is denied for every role. The {@link CommandApprovalService} refuses writing a
- * project named {@value #FROZEN} (disabled, with a reason) and deleting it (hidden). The account in
+ * project named {@value #FROZEN} (disabled, with a reason) and deleting it (hidden), writing and
+ * deleting a project named {@value #REVIEWED} or {@value #AUDITED}, and creating in a project named
+ * {@value #COMPLETED} (disabled, with a reason) or {@value #ARCHIVED} (hidden). The command ID
+ * {@value #END_REVIEW} is excluded from the rules about the review and about the completed project, but
+ * not from a second rule refusing to write the {@value #AUDITED} project. The account in
  * {@value #VIEWER} holds the role {@value #ROLE_VIEWER} on the project, which grants read only.
  * Reading {@value #BUDGET} and the boolean {@value #APPROVED} are granted to
  * {@value #ROLE_RESPONSIBLE} only, reading {@value #CLASSIFIED} to no role, reading the reference
@@ -249,6 +253,32 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 	/** Name of a {@link #PROJECT} the {@link CommandApprovalService} refuses to write. */
 	protected static final String FROZEN = "frozen";
 
+	/**
+	 * Name of a {@link #PROJECT} the {@link CommandApprovalService} refuses to write and to delete,
+	 * except for the command {@link #END_REVIEW}.
+	 */
+	protected static final String REVIEWED = "reviewed";
+
+	/**
+	 * Name of a {@link #PROJECT} the {@link CommandApprovalService} refuses to write by two rules, only
+	 * one of them excluding the command {@link #END_REVIEW}.
+	 */
+	protected static final String AUDITED = "audited";
+
+	/**
+	 * Name of a {@link #PROJECT} the {@link CommandApprovalService} refuses to create objects in,
+	 * except for the command {@link #END_REVIEW}.
+	 */
+	protected static final String COMPLETED = "completed";
+
+	/**
+	 * Name of a {@link #PROJECT} the {@link CommandApprovalService} hides the creation of objects in.
+	 */
+	protected static final String ARCHIVED = "archived";
+
+	/** Command ID excluded from approval rules of the {@link CommandApprovalService}. */
+	protected static final String END_REVIEW = "endReview";
+
 	/** Name of the custom command group granted on a {@link #PROJECT}. */
 	protected static final String FINISH = "Finish";
 
@@ -371,6 +401,18 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 	 */
 	protected static TLStructuredTypePart part(String typeName, String partName) {
 		return type(typeName).getPartOrFail(partName);
+	}
+
+	/**
+	 * Creates a {@link #PROJECT} with the given name {@link #_responsible} is responsible for.
+	 */
+	protected TLObject newOwnProject(String name) {
+		TLObject result = newObject(qualified(PROJECT), name);
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			result.tUpdateByName(RESPONSIBLE, _responsible);
+			tx.commit();
+		}
+		return result;
 	}
 
 	/**

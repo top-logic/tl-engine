@@ -648,17 +648,6 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A tree table creating no rows offers no copy.
-	 */
-	public void testTreeTableOffersNoCopy() throws Exception {
-		DefaultViewChannel project = new DefaultViewChannel(PROJECT_CHANNEL);
-		project.set(_project);
-		Window w1 = new Window(treeTable(), project);
-		w1.click(_x);
-		assertFalse(w1._table.offersRowCopy());
-	}
-
-	/**
 	 * The parts of a composition of a row are edited in a dialog and saved with the row.
 	 */
 	public void testCompositionCellSavedWithRow() throws Exception {

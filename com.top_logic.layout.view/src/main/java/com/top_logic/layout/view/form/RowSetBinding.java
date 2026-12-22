@@ -196,7 +196,7 @@ public interface RowSetBinding {
 
 	/**
 	 * Whether a table of the rows offers to copy a row, where a row of its type may be created,
-	 * see {@link RowSetEditSession#offersCopy(TLObject)}.
+	 * see {@link RowSetEditSession#copiesRows()}.
 	 */
 	default boolean offersCopy() {
 		return true;

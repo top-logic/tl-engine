@@ -2118,42 +2118,67 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
-	 * Whether this session copies rows, see {@link #copyRow(TLObject)}.
+	 * Whether this session copies rows: whether a row may be copied at all while it runs, see
+	 * {@link #offersCopy(TLObject, Collection)}.
 	 *
 	 * <p>
 	 * This is the case for a running session whose rows may be changed and are created by the
 	 * session (see {@link #ownsRows()}), of a row set that holds several rows, where the binding
-	 * offers the copy, see {@link RowSetBinding#offersCopy()}, and the user may create a row of
-	 * one of its {@link RowSetBinding#getCreateTypes() create types}. The rows of a binding that
-	 * chooses them are not copied, nor is the value of a single-valued reference, which leaves no
-	 * room for a copy.
+	 * offers the copy, see {@link RowSetBinding#offersCopy()}. The rows of a binding that chooses
+	 * them are not copied, nor is the value of a single-valued reference, which leaves no room for
+	 * a copy.
 	 * </p>
 	 */
-	public boolean offersCopy() {
+	public boolean copiesRows() {
 		TLStructuredTypePart part = _binding.getBoundPart();
 		return _fieldModel != null && _editable && ownsRows() && _binding.offersCopy()
-			&& (part == null || part.isMultiple()) && !creatableTypes(_binding.getCreateTypes()).isEmpty();
+			&& (part == null || part.isMultiple());
 	}
 
 	/**
-	 * Whether the user may copy the given row now, see {@link #copyRow(TLObject)}.
-	 *
-	 * <p>
-	 * This is the case for a row of a session that {@link #offersCopy() copies rows}, while the
-	 * user may create a row of its type among the {@link RowSetBinding#getCreateTypes() create
-	 * types} of the binding. Whether the binding {@link RowSetBinding#offersCreation() offers} to
-	 * add a new row does not matter: the copy is a command of its own.
-	 * </p>
+	 * Whether rows are copied into the row set itself, see {@link #copyRow(TLObject)}: the session
+	 * {@link #copiesRows() copies rows}, and the user may create a row of one of the
+	 * {@link RowSetBinding#getCreateTypes() create types} of the binding.
+	 */
+	public boolean offersCopy() {
+		return copiesRows() && !creatableTypes(_binding.getCreateTypes()).isEmpty();
+	}
+
+	/**
+	 * Whether the user may copy the given row into the row set itself now, see
+	 * {@link #copyRow(TLObject)}: a row of its type may be created among the
+	 * {@link RowSetBinding#getCreateTypes() create types} of the binding, see
+	 * {@link #offersCopy(TLObject, Collection)}.
 	 *
 	 * @param rowObject
 	 *        The row object (the overlay it is edited in).
 	 */
 	public boolean offersCopy(TLObject rowObject) {
-		if (!offersCopy() || rowObject == null || indexOfRow(rowObject) < 0) {
+		return offersCopy(rowObject, _binding.getCreateTypes());
+	}
+
+	/**
+	 * Whether the user may copy the given row now, where a new row of one of the given types is
+	 * created.
+	 *
+	 * <p>
+	 * This is the case for a row of a session that {@link #copiesRows() copies rows}, while the
+	 * user may create a row of its type among the given ones. Whether the binding
+	 * {@link RowSetBinding#offersCreation() offers} to add a new row does not matter: the copy is a
+	 * command of its own.
+	 * </p>
+	 *
+	 * @param rowObject
+	 *        The row object (the overlay it is edited in).
+	 * @param candidates
+	 *        Concrete types a new row could be created as where the copy goes, see
+	 *        {@link #createTypes(Collection)}.
+	 */
+	public boolean offersCopy(TLObject rowObject, Collection<TLClass> candidates) {
+		if (!copiesRows() || rowObject == null || indexOfRow(rowObject) < 0) {
 			return false;
 		}
-		return rowObject.tType() instanceof TLClass type
-			&& creatableTypes(_binding.getCreateTypes()).contains(type);
+		return rowObject.tType() instanceof TLClass type && creatableTypes(candidates).contains(type);
 	}
 
 	/**
@@ -2162,13 +2187,13 @@ public class RowSetEditSession implements FormParticipant {
 	 * <p>
 	 * The copy is a new row like one the user adds, holding the values of the given row as it is
 	 * edited now: its stored values with the changes entered, see {@link CopyOperation}. A part of
-	 * the row is copied as a separate object with its own parts, read through the buffer it is
-	 * edited in, if any, and created as new object of the level of this session like a part added
-	 * in the dialog of a composition, see {@link EditLevel#create(TLClass, TLObject)}; a reference to
-	 * any other object points to the same object in the copy. The
-	 * copy is created within the same object as a new row, see {@link #addRow(TLClass, Consumer)},
-	 * so that it is checked, stored with the form and dropped when the form is cancelled like any
-	 * new row.
+	 * the row - a value of one of its compositions - is copied as a separate object with its own
+	 * parts, read through the buffer it is edited in, if any, and created as new object of the level
+	 * of this session like a part added in the dialog of a composition, see
+	 * {@link EditLevel#create(TLClass, TLObject)}; a reference to any other object points to the
+	 * same object in the copy. The copy is created within the same object as a new row, see
+	 * {@link #addRow(TLClass, Consumer)}, so that it is checked, stored with the form and dropped
+	 * when the form is cancelled like any new row.
 	 * </p>
 	 *
 	 * <p>
@@ -2185,14 +2210,51 @@ public class RowSetEditSession implements FormParticipant {
 		if (!offersCopy(rowObject)) {
 			return null;
 		}
-		TLObject container = newRowContainer();
+		TLStructuredTypePart part = _binding.getBoundPart();
+		TLObjectOverlay copy =
+			createCopy(rowObject, newRowContainer(), part instanceof TLReference reference ? reference : null);
+		int index = part != null && part.isOrdered() ? indexOfRow(rowObject) + 1 : -1;
+		return insertRow(copy, index);
+	}
+
+	/**
+	 * Adds a copy of the given row to the row set, created within the given object, as
+	 * {@link #addRow(TLClass, TLObject, Consumer)} adds a new row of a type the caller chooses.
+	 *
+	 * <p>
+	 * The copy holds the values of the given row as {@link #copyRow(TLObject)} describes, and is a
+	 * member of the row set like any other new row; where it belongs to - the composition of
+	 * another row, say - is up to the caller, who writes it there.
+	 * </p>
+	 *
+	 * @param rowObject
+	 *        The row object (the overlay it is edited in) to copy.
+	 * @param container
+	 *        The object the copy is created within, see
+	 *        {@link #addRow(TLClass, TLObject, Consumer)}.
+	 * @param candidates
+	 *        Concrete types a new row could be created as within the container, see
+	 *        {@link #offersCopy(TLObject, Collection)}.
+	 * @return The buffer of the copy, {@code null} if the row is not copied there.
+	 */
+	public TLObject copyRow(TLObject rowObject, TLObject container, Collection<TLClass> candidates) {
+		if (!offersCopy(rowObject, candidates)) {
+			return null;
+		}
+		return insertRow(createCopy(rowObject, container, null), -1);
+	}
+
+	/**
+	 * Creates the copy of the given row within the given container, see {@link #copyRow(TLObject)}.
+	 */
+	private TLObjectOverlay createCopy(TLObject rowObject, TLObject container, TLReference reference) {
 		TLObject source = baseObject(rowObject);
 		TLObjectOverlay[] copy = new TLObjectOverlay[1];
 		CopyOperation operation = CopyOperation.initial()
 			.setTransient(Boolean.TRUE)
 			.withSecurity(Boolean.TRUE)
 			.setValueSource(orig -> orig == source ? rowObject : _level.current(orig))
-			.setConstructor((orig, reference, context) -> {
+			.setConstructor((orig, ref, context) -> {
 				if (orig != source) {
 					// A part of the row: a new object of this level within the copy of its
 					// container, as a part created in the dialog of a composition is, so that an
@@ -2203,13 +2265,10 @@ public class RowSetEditSession implements FormParticipant {
 				// The copied values are values of the new object, not changes of the row.
 				return copy[0].getBase();
 			});
-		TLStructuredTypePart part = _binding.getBoundPart();
-		operation.setContext(container, part instanceof TLReference reference ? reference : null);
+		operation.setContext(container, reference);
 		operation.copyReference(source);
 		operation.finish();
-
-		int index = part != null && part.isOrdered() ? indexOfRow(rowObject) + 1 : -1;
-		return insertRow(copy[0], index);
+		return copy[0];
 	}
 
 	/**

@@ -12,7 +12,8 @@ import com.top_logic.model.TLObject;
 
 /**
  * How the {@link RowSetTableControl#getAddRowCommand() add command} of a row-editing table creates
- * a row: which types it offers, and where the new row goes.
+ * a row: which types it offers, and where the new row goes; and how a copy of a row is created,
+ * which goes where a new row of its type goes.
  *
  * <p>
  * The rows of a flat table are created as the {@link RowSetBinding} says, see {@link #BINDING}. A
@@ -43,8 +44,18 @@ public interface RowCreation {
 		}
 
 		@Override
-		public boolean offersCopy() {
-			return true;
+		public boolean offersCopy(RowSetEditSession session) {
+			return session.offersCopy();
+		}
+
+		@Override
+		public boolean offersCopy(RowSetEditSession session, TLObject row) {
+			return session.offersCopy(row);
+		}
+
+		@Override
+		public TLObject copyRow(RowSetEditSession session, TLObject row) {
+			return session.copyRow(row);
 		}
 	};
 
@@ -85,16 +96,37 @@ public interface RowCreation {
 	TLObject addRow(RowSetEditSession session, TLClass type, List<TLObject> selectedRows);
 
 	/**
-	 * Whether the table offers to copy a row: the copy is a new row of the row set, created where
-	 * the {@link RowSetBinding} creates its rows, see {@link RowSetEditSession#copyRow(TLObject)}.
+	 * Whether the table offers to copy rows at all while the given session runs: whether the copy
+	 * command of the rows is displayed.
 	 *
-	 * <p>
-	 * A creation that places a new row elsewhere - into the composition of the selected row, say
-	 * - offers no copy.
-	 * </p>
+	 * @param session
+	 *        The running edit session.
 	 */
-	default boolean offersCopy() {
-		return false;
-	}
+	boolean offersCopy(RowSetEditSession session);
+
+	/**
+	 * Whether the given row can be copied now: a new row of its type may be added where its copy
+	 * goes, by the rule the {@link #createTypes(RowSetEditSession, List) types offered} for a new
+	 * row there follow.
+	 *
+	 * @param session
+	 *        The running edit session.
+	 * @param row
+	 *        The row object to copy, a row the session edits.
+	 */
+	boolean offersCopy(RowSetEditSession session, TLObject row);
+
+	/**
+	 * Adds a copy of the given row, created and placed as a new row of its type goes where the row
+	 * stands, see {@link RowSetEditSession#copyRow(TLObject)}.
+	 *
+	 * @param session
+	 *        The running edit session.
+	 * @param row
+	 *        The row object to copy, a row the session edits.
+	 * @return The copy, the buffer the session edits it through; {@code null} if the row is not
+	 *         {@link #offersCopy(RowSetEditSession, TLObject) copied}.
+	 */
+	TLObject copyRow(RowSetEditSession session, TLObject row);
 
 }

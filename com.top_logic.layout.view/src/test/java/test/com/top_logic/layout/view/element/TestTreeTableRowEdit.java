@@ -727,6 +727,153 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A copied child is a sibling directly after its source, created and inserted as a new child of
+	 * the parent is: it holds the values typed into the source, is selected and edited, and is
+	 * stored with the form as part of the parent.
+	 */
+	public void testCopyChildSaved() throws Exception {
+		TLObject itemB;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			itemB = newNamed(ITEM, "item B");
+			_stepA.tUpdateByName(ITEMS, List.of(_itemA, itemB));
+			tx.commit();
+		}
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+		assertTrue(table.offersRowCopy());
+
+		TLObject source = table.session().findRow(_itemA);
+		source.tUpdateByName(NAME, "typed");
+		TLObject copy = table.copyRow(source);
+		assertNotNull(copy);
+		TLObject newItem = ((TLObjectOverlay) copy).getBase();
+		assertTrue("Nothing is stored before the save.", newItem.tTransient());
+		assertEquals("typed", copy.tValueByName(NAME));
+		assertEquals("The copy is a sibling directly after its source.",
+			List.of(_stepA, _substepA1, _itemA, newItem, itemB, _stepB), rowKeys(table));
+		assertEquals(Set.of(newItem), table.getTableControl().getSelectedKeys());
+		assertTrue("The copy is edited.", isEdited(table, copy, NAME));
+		assertEquals("The insert is buffered.", List.of(_itemA, itemB), _stepA.tValueByName(ITEMS));
+
+		copy.tUpdateByName(NAME, "copy");
+		form.executeSave();
+
+		List<?> items = (List<?>) _stepA.tValueByName(ITEMS);
+		assertEquals(3, items.size());
+		assertSame(_itemA, items.get(0));
+		TLObject stored = (TLObject) items.get(1);
+		assertFalse(stored.tTransient());
+		assertEquals("copy", stored.tValueByName(NAME));
+		assertSame(_stepA, stored.tContainer());
+		assertSame(itemB, items.get(2));
+		assertEquals("typed", _itemA.tValueByName(NAME));
+	}
+
+	/**
+	 * Copying a node copies its parts: the children found in a composition of the copied row are
+	 * copied with it as new objects, an object it refers to otherwise is referred to by the copy as
+	 * well. A copied top-level row is inserted into the object the tree is built from, directly
+	 * after its source.
+	 */
+	public void testCopyNodeWithParts() throws Exception {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_stepA.tUpdateByName(PREDECESSOR, _stepB);
+			tx.commit();
+		}
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+
+		TLObject copy = table.copyRow(table.session().findRow(_stepA));
+		assertNotNull(copy);
+		TLObject newStep = ((TLObjectOverlay) copy).getBase();
+		List<Object> keys = rowKeys(table);
+		assertEquals("The copy follows its source and the children of the source.",
+			List.of(_stepA, _substepA1, _itemA, newStep), keys.subList(0, 4));
+		assertSame(_stepB, keys.get(keys.size() - 1));
+		assertEquals("The insert is buffered.", List.of(_stepA, _stepB), _project.tValueByName(STEPS));
+
+		form.executeSave();
+
+		List<?> steps = (List<?>) _project.tValueByName(STEPS);
+		assertEquals(3, steps.size());
+		TLObject stored = (TLObject) steps.get(1);
+		assertNotSame(_stepA, stored);
+		assertFalse(stored.tTransient());
+		assertEquals(STEP_A, stored.tValueByName(NAME));
+		assertEquals("note of A", stored.tValueByName(NOTE));
+		assertSame("A reference to another object is kept.", _stepB, stored.tValueByName(PREDECESSOR));
+		TLObject substep = single((List<?>) stored.tValueByName(SUBSTEPS));
+		assertNotSame("A part is copied.", _substepA1, substep);
+		assertFalse(substep.tTransient());
+		assertEquals(SUBSTEP_A1, substep.tValueByName(NAME));
+		assertSame(stored, substep.tContainer());
+		TLObject item = single((List<?>) stored.tValueByName(ITEMS));
+		assertNotSame(_itemA, item);
+		assertEquals(ITEM_A, item.tValueByName(NAME));
+		assertEquals("The source keeps its parts.", List.of(_substepA1), _stepA.tValueByName(SUBSTEPS));
+		assertEquals(List.of(_itemA), _stepA.tValueByName(ITEMS));
+	}
+
+	/**
+	 * Cancelling the form discards a copy: nothing is stored and its row is gone.
+	 */
+	public void testCopyCancelled() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+
+		assertNotNull(table.copyRow(table.session().findRow(_itemA)));
+		assertTrue(form.isDirty());
+
+		form.executeCancel();
+
+		assertEquals(List.of(_itemA), _stepA.tValueByName(ITEMS));
+		assertEquals(List.of(_stepA, _stepB), _project.tValueByName(STEPS));
+		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB), rowKeys(table));
+	}
+
+	/**
+	 * A row is copied only where its parent may get a new child of its type, by the rule the add
+	 * command offers types: a substep is no child the create type function computes for a step,
+	 * so it gets no copy, while an item of the same step does.
+	 */
+	public void testCopyFollowsCreateType() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertFalse("No copy in view mode.", table.offersRowCopy());
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+		assertTrue(table.offersRowCopy());
+
+		assertNull(table.copyRow(table.session().findRow(_substepA1)));
+		assertFalse(form.isDirty());
+		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB), rowKeys(table));
+		assertNotNull(table.copyRow(table.session().findRow(_itemA)));
+	}
+
+	/**
+	 * A tree table without {@code <add-child>} creates no rows and copies none.
+	 */
+	public void testNoCopyWithoutAddChild() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+		assertFalse(table.offersRowCopy());
+		assertNull(table.copyRow(table.session().findRow(_itemA)));
+	}
+
+	/**
 	 * For an abstract type, its concrete specializations are offered; without a selected row, the
 	 * new row is a top-level row inserted into the object the tree is built from - here the object
 	 * of the form, which the form stores.
@@ -1006,6 +1153,12 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 			assertTrue("Not a buffer: " + row, row instanceof TLObjectOverlay);
 			assertSame(expected.get(n), ((TLObjectOverlay) row).getBase());
 		}
+	}
+
+	/** The only element of the given list. */
+	private static TLObject single(List<?> list) {
+		assertEquals(1, list.size());
+		return (TLObject) list.get(0);
 	}
 
 	private static void expand(RowSetTableControl table, TLObject object) {

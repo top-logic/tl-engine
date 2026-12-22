@@ -1651,24 +1651,32 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
-	 * Whether the table offers to copy its rows now: while it is edited, where it creates its rows
-	 * as the binding does (see {@link RowCreation#offersCopy()}) and the session copies rows, see
-	 * {@link RowSetEditSession#offersCopy()}.
+	 * Whether the table offers to copy its rows now: while it is edited, where its
+	 * {@link RowCreation} copies rows, see {@link RowCreation#offersCopy(RowSetEditSession)}.
 	 */
 	public boolean offersRowCopy() {
-		return isEditing() && _creation.offersCopy() && session().offersCopy();
+		return isEditing() && _creation.offersCopy(session());
 	}
 
 	/**
-	 * Adds a copy of the given row to the table, see {@link RowSetEditSession#copyRow(TLObject)},
-	 * and selects it, as {@link #addRowOfType(TLClass)} does with a new row.
+	 * Whether the given row can be copied now, see
+	 * {@link RowCreation#offersCopy(RowSetEditSession, TLObject)}.
+	 */
+	private boolean isCopyable(TLObject row) {
+		return offersRowCopy() && _creation.offersCopy(session(), row);
+	}
+
+	/**
+	 * Adds a copy of the given row to the table where a new row of its type goes, see
+	 * {@link RowCreation#copyRow(RowSetEditSession, TLObject)}, and selects it, as
+	 * {@link #addRowOfType(TLClass)} does with a new row.
 	 *
 	 * @param rowObject
 	 *        The row object (the overlay it is edited in) to copy.
 	 * @return The copy, {@code null} if the row is not copied.
 	 */
 	public TLObject copyRow(TLObject rowObject) {
-		if (!offersRowCopy() || !session().offersCopy(rowObject)) {
+		if (!isCopyable(rowObject)) {
 			return null;
 		}
 		// The copy is selected, which leaves the edited row: the copy must not be added if it
@@ -1677,7 +1685,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		if (_rowEdit != null) {
 			_rowEdit.saveEditedRow();
 		}
-		TLObject newRow = session().copyRow(rowObject);
+		TLObject newRow = _creation.copyRow(session(), rowObject);
 		if (newRow != null && _rowEdit != null) {
 			_rowEdit.added(newRow);
 		}
@@ -1780,7 +1788,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		if (editMode && offersRowCopy()) {
 			columns.add(DefaultColumn.<TLObject, TLObject> builder(COLUMN_COPY, row -> row)
 				.label(ResKey.text(""))
-				.renderer(row -> decide(row, COLUMN_COPY, () -> session().offersCopy(row))
+				.renderer(row -> decide(row, COLUMN_COPY, () -> isCopyable(row))
 					? new CellContent.Raw((CellControlFactory) (ctx -> createCopyButton(ctx, row)))
 					: CellContent.empty())
 				.width(ACTION_COLUMN_WIDTH)

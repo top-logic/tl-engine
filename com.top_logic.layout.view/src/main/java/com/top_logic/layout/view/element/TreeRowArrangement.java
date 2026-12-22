@@ -335,6 +335,23 @@ public class TreeRowArrangement implements RowArrangement {
 	}
 
 	/**
+	 * The object the node of the given row is a child of: the business object of the parent node,
+	 * the {@link #rootObject() object the tree is built from} for a top-level row.
+	 *
+	 * @param row
+	 *        The object of a row, or a buffer of one.
+	 * @return The parent, {@code null} if the tree has no node of the given row.
+	 */
+	public Object parentObject(TLObject row) {
+		DefaultTreeUINode node = _tree.findNode(storedObject(row));
+		if (node == null || node.getParent() == null) {
+			return null;
+		}
+		DefaultTreeUINode parent = node.getParent();
+		return parent.getParent() == null ? rootObject() : parent.getBusinessObject();
+	}
+
+	/**
 	 * The object the tree is built from, whose children are the top-level rows.
 	 */
 	public Object rootObject() {

@@ -24,10 +24,17 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.config.constraint.algorithm.GenericValueDependency;
+import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.FieldMode;
+import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 
 /**
@@ -91,6 +98,8 @@ public class ScopedUsageLimit extends AbstractUsageLimit<ScopedUsageLimit.Config
 		@Name(PER)
 		@Label("Separately for each")
 		@Format(UsageDimension.ListFormat.class)
+		@Options(fun = UsageDimension.All.class)
+		@Constraint(value = RoleCountsPerAccount.class, args = @Ref(ROLE))
 		List<UsageDimension> getPer();
 
 		/**
@@ -98,8 +107,8 @@ public class ScopedUsageLimit extends AbstractUsageLimit<ScopedUsageLimit.Config
 		 *
 		 * <p>
 		 * The role counts as it is held on the security root when the run starts. The recorded usage does
-		 * not say which roles its account held, so a limit for a role counts separately for each account.
-		 * The service does not start with a limit for a role that does not.
+		 * not say which roles its account held, so a limit for a role has to count
+		 * {@link #getPer() separately} for each account.
 		 * </p>
 		 *
 		 * @see #ROLE
@@ -147,8 +156,7 @@ public class ScopedUsageLimit extends AbstractUsageLimit<ScopedUsageLimit.Config
 		 * The length of a rolling window, in hours.
 		 *
 		 * <p>
-		 * Only for a rolling window. The service does not start with a limit that gives hours for a day
-		 * or a month.
+		 * Only a rolling window has a length to choose. The hours have no effect on a day or a month.
 		 * </p>
 		 *
 		 * @see #HOURS
@@ -156,6 +164,9 @@ public class ScopedUsageLimit extends AbstractUsageLimit<ScopedUsageLimit.Config
 		@Name(HOURS)
 		@Label("Hours")
 		@IntDefault(24)
+		@DynamicMode(fun = HoursMode.class, args = @Ref(WINDOW))
+		@Constraint(value = PositiveHours.class, args = @Ref(WINDOW))
+		@Constraint(value = HoursWithoutEffect.class, args = @Ref(WINDOW), asWarning = true)
 		int getHours();
 	}
 
@@ -182,20 +193,6 @@ public class ScopedUsageLimit extends AbstractUsageLimit<ScopedUsageLimit.Config
 		_role = StringServices.nonEmpty(config.getRole());
 		_agent = StringServices.nonEmpty(config.getAgent());
 		_model = StringServices.nonEmpty(config.getModel());
-
-		if (_role != null && !_per.contains(UsageDimension.ACCOUNT)) {
-			context.error("The limit " + this + " of the AI usage names a role and does not count per account."
-				+ " The recorded usage does not name the roles of its account, so the usage of the holders of a"
-				+ " role cannot be summed. Add per=\"account\", or remove the role.");
-		}
-		if (config.getWindow() == UsageWindow.ROLLING) {
-			if (config.getHours() <= 0) {
-				context.error("The limit " + this + " of the AI usage needs a positive number of hours.");
-			}
-		} else if (config.valueSet(config.descriptor().getProperty(Config.HOURS))) {
-			context.error("The limit " + this + " of the AI usage has hours, which only a rolling window has."
-				+ " Remove hours, or set window=\"rolling\".");
-		}
 	}
 
 	@Override
@@ -255,6 +252,80 @@ public class ScopedUsageLimit extends AbstractUsageLimit<ScopedUsageLimit.Config
 	private static void append(StringBuilder result, String property, Object value) {
 		if (value != null && !value.toString().isEmpty()) {
 			result.append(' ').append(property).append("=\"").append(value).append('"');
+		}
+	}
+
+	/** Shows the {@link Config#getHours() hours} of a {@link UsageWindow#ROLLING} window only. */
+	public static class HoursMode extends Function1<FieldMode, UsageWindow> {
+		@Override
+		public FieldMode apply(UsageWindow window) {
+			return window == UsageWindow.ROLLING ? FieldMode.ACTIVE : FieldMode.INVISIBLE;
+		}
+	}
+
+	/** Refuses a {@link UsageWindow#ROLLING} window without a positive number of hours. */
+	public static class PositiveHours extends GenericValueDependency<Integer, UsageWindow> {
+
+		/** Creates a {@link PositiveHours}. */
+		public PositiveHours() {
+			super(Integer.class, UsageWindow.class);
+		}
+
+		@Override
+		protected void checkValue(PropertyModel<Integer> hours, PropertyModel<UsageWindow> window) {
+			if (window.getValue() == UsageWindow.ROLLING && hours.getValue().intValue() <= 0) {
+				hours.setProblemDescription(I18NConstants.ERROR_HOURS_NOT_POSITIVE);
+			}
+		}
+	}
+
+	/**
+	 * Remarks hours given for a calendar window.
+	 *
+	 * <p>
+	 * No reason to refuse the limit: the hours stay in the configuration when the user changes a
+	 * {@link UsageWindow#ROLLING} window to a day, and their field is not shown then.
+	 * </p>
+	 *
+	 * @see HoursMode
+	 */
+	public static class HoursWithoutEffect extends GenericValueDependency<Integer, UsageWindow> {
+
+		/** Creates a {@link HoursWithoutEffect}. */
+		public HoursWithoutEffect() {
+			super(Integer.class, UsageWindow.class);
+		}
+
+		@Override
+		protected void checkValue(PropertyModel<Integer> hours, PropertyModel<UsageWindow> window) {
+			UsageWindow value = window.getValue();
+			if (hours.isValueSet() && value != null && value != UsageWindow.ROLLING) {
+				hours.setProblemDescription(I18NConstants.WARN_HOURS_WITHOUT_EFFECT);
+			}
+		}
+	}
+
+	/**
+	 * Refuses a limit for a role that does not count per account.
+	 *
+	 * <p>
+	 * The recorded usage does not name the roles of its account, so the usage of all holders of a role
+	 * cannot be summed.
+	 * </p>
+	 */
+	public static class RoleCountsPerAccount extends GenericValueDependency<List<UsageDimension>, String> {
+
+		/** Creates a {@link RoleCountsPerAccount}. */
+		@SuppressWarnings({ "unchecked", "rawtypes" })
+		public RoleCountsPerAccount() {
+			super((Class) List.class, String.class);
+		}
+
+		@Override
+		protected void checkValue(PropertyModel<List<UsageDimension>> per, PropertyModel<String> role) {
+			if (!StringServices.isEmpty(role.getValue()) && !per.getValue().contains(UsageDimension.ACCOUNT)) {
+				per.setProblemDescription(I18NConstants.ERROR_ROLE_NOT_PER_ACCOUNT);
+			}
 		}
 	}
 

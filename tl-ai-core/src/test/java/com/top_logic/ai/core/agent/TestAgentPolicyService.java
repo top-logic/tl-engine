@@ -22,6 +22,7 @@ import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.ai.core.agent.environment.EnvironmentSettings;
 import com.top_logic.ai.core.cost.CostConversion;
+import com.top_logic.ai.core.limits.BudgetConfig.RoleBudget;
 import com.top_logic.ai.core.limits.RunLimitSettings;
 
 /**
@@ -91,8 +92,8 @@ public class TestAgentPolicyService extends TestCase {
 	}
 
 	/**
-	 * A role budget that names neither figure stops the start (#825): it used to exempt the role from
-	 * the token budget, and now it would say nothing, so the message says what to write instead.
+	 * A role budget that names neither figure says nothing about the role and stops the start (#825). The
+	 * message says how to exempt the role.
 	 */
 	public void testAnEmptyRoleBudgetStopsTheStart() throws Exception {
 		try {
@@ -106,8 +107,9 @@ public class TestAgentPolicyService extends TestCase {
 				</instance>"""));
 			fail("A role budget without tokens and money must stop the start.");
 		} catch (RuntimeException expected) {
-			assertTrue(expected.getMessage(), expected.getMessage().contains("\"tl.admin\""));
-			assertTrue(expected.getMessage(), expected.getMessage().contains("tokens=\"0\""));
+			String problem = String.valueOf(expected.getCause());
+			assertTrue(problem, problem.contains(RoleBudget.class.getName() + "." + RoleBudget.TOKENS));
+			assertTrue(problem, problem.contains("The value 0 exempts the role from the budget."));
 		}
 		assertNull("A service that refused to start is not the running one.", AgentPolicyService.getInstance());
 	}
@@ -132,8 +134,8 @@ public class TestAgentPolicyService extends TestCase {
 			start(limit("per=\"account\" window=\"day\""));
 			fail("A limit without tokens and money must stop the start.");
 		} catch (RuntimeException expected) {
-			assertTrue(expected.toString(), String.valueOf(expected.getCause()).contains("has no ceiling")
-				|| expected.getMessage().contains("has no ceiling"));
+			String problem = String.valueOf(expected.getCause());
+			assertTrue(problem, problem.contains("A limit needs a ceiling"));
 		}
 		assertNull(AgentPolicyService.getInstance());
 	}

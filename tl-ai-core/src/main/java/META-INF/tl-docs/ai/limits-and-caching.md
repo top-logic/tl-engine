@@ -40,7 +40,7 @@ The ceilings an administrator may put on what this installation carries and what
 | `token-budget` | `0` = unlimited | tokens one account may spend in the window |
 | `money-budget` | `0` = unlimited | money one account may spend in the window, in the system currency; checked only while a rate of USD is valid, see [money](#money) |
 | `budget-window-hours` | `24` | how far back both budgets count - a rolling window |
-| `<role-budget name tokens money>` | none | a budget for the holders of one role, `0` unlimited; an unset attribute says nothing about that budget, and an entry that sets neither stops the start of `AgentPolicyService` |
+| `<role-budget name tokens money>` | none | a budget for the holders of one role, `0` unlimited; an unset attribute says nothing about that budget, and an entry that sets neither is refused |
 | `<limits>` | none | further ceilings: for a role, an agent, a model or the whole installation, over hours, a day or a month, see [usage limits](#usage-limits) |
 
 The settings are read through `RunLimitSettings` from the running services, so a changed ceiling takes effect when `AgentRuntimeService` is restarted and a changed budget when `AgentPolicyService` is; with the service not up, every accessor answers the shipped default. The pools (`BoundedWorkerPool`) read their size and queue on every use and build a new pool when they changed; the tasks the previous pool accepted end there.
@@ -120,7 +120,7 @@ Neither the cap nor the budgets count a run without a principal (a test context,
 | `role` | every account | the limit applies to accounts that hold the role on the security root when the run starts; needs `per="account"` |
 | `agent`, `model` | every one | the limit applies to requests of this agent, or to this model whichever provider serves it, and sums only those |
 | `window` | mandatory | `rolling` (the last `hours`), `day` or `month` (from midnight, in the system time zone of the application) |
-| `hours` | `24` | the length of a rolling window; not allowed for a day or a month |
+| `hours` | `24` | the length of a rolling window; no effect on a day or a month |
 | `tokens`, `money` | no ceiling | the ceilings, money in the system currency; at least one is needed |
 
 ```xml
@@ -140,7 +140,7 @@ Neither the cap nor the budgets count a run without a principal (a test context,
 </budget>
 ```
 
-`AgentPolicyService` does not start with a limit that has no ceiling, a ceiling that is not positive, `hours` for a calendar window, or a `role` without `per="account"`. The last one is refused because a usage record does not name the roles of its account: the sum over all holders of a role cannot be computed. A limit for a role reads "every holder of this role may spend that much".
+A limit is refused that has no ceiling, a ceiling that is not positive, a rolling window without a positive number of `hours`, or a `role` without `per="account"`. These rules are constraints of the configuration interfaces: the service editor reports a violation at its field and does not save, and an application with a violation in its configuration files does not start. `hours` for a day or a month only log a warning. A role without the account is refused because a usage record does not name the roles of its account: the sum over all holders of a role cannot be computed. A limit for a role reads "every holder of this role may spend that much".
 
 **A limit is asked for each request.** `BudgetAllowance` asks every limit with the account, agent and model of the request, so a limit holds wherever they change during a run:
 

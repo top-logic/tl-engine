@@ -15,6 +15,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.limits.BudgetConfig.RoleBudget;
@@ -264,15 +265,20 @@ public class RunLimitSettings {
 	/**
 	 * Creates the limits of the given budget section.
 	 *
-	 * @throws ConfigurationError
-	 *         If a limit cannot be created, or has no ceiling. The message names the limit and what to
-	 *         write.
+	 * <p>
+	 * What the section may contain is declared by the constraints of its properties, which the editor of
+	 * the configuration checks, too. Only the ceilings a class computes itself are checked here.
+	 * </p>
+	 *
+	 * @throws RuntimeException
+	 *         If the section violates a constraint, a limit cannot be created, or a limit has no ceiling.
+	 *         The log and the cause name the problem and its location.
 	 */
 	public static List<UsageLimit> createLimits(BudgetConfig config) {
-		if (config.getLimits().isEmpty()) {
-			return List.of();
-		}
 		InstantiationContext context = new DefaultInstantiationContext(RunLimitSettings.class);
+		new ConstraintChecker().check(context, config);
+		checkErrors(context);
+
 		List<UsageLimit> limits = TypedConfiguration.getInstanceList(context, config.getLimits());
 		for (UsageLimit limit : limits) {
 			if (limit != null && limit.tokens() <= 0 && limit.money() <= 0) {
@@ -280,12 +286,16 @@ public class RunLimitSettings {
 					+ " Give it tokens or money, or delete the entry.");
 			}
 		}
+		checkErrors(context);
+		return List.copyOf(limits);
+	}
+
+	private static void checkErrors(InstantiationContext context) {
 		try {
 			context.checkErrors();
 		} catch (ConfigurationException ex) {
 			throw new ConfigurationError(ex);
 		}
-		return List.copyOf(limits);
 	}
 
 	/**

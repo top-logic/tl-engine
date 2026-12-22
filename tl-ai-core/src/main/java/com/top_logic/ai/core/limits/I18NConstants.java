@@ -242,6 +242,48 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey WINDOW_MONTH;
 
+	/**
+	 * Shown at the tokens of a limit in the configuration.
+	 *
+	 * @en A limit needs a ceiling: give tokens, money, or both.
+	 * @de Ein Limit braucht eine Obergrenze: Geben Sie Token, Geld oder beides an.
+	 */
+	public static ResKey ERROR_LIMIT_WITHOUT_CEILING;
+
+	/**
+	 * Shown at the tokens of a role budget in the configuration.
+	 *
+	 * @en Give tokens, money, or both. The value 0 exempts the role from the budget.
+	 * @de Geben Sie Token, Geld oder beides an. Der Wert 0 nimmt die Rolle vom Budget aus.
+	 */
+	public static ResKey ERROR_ROLE_BUDGET_WITHOUT_FIGURE;
+
+	/**
+	 * Shown in the configuration of a limit that names a role.
+	 *
+	 * @en A limit for a role counts separately for each account. Choose the account here, or remove the
+	 *     role.
+	 * @de Ein Limit für eine Rolle zählt für jedes Konto getrennt. Wählen Sie hier das Konto aus, oder
+	 *     entfernen Sie die Rolle.
+	 */
+	public static ResKey ERROR_ROLE_NOT_PER_ACCOUNT;
+
+	/**
+	 * Shown at the hours of a rolling window in the configuration of a limit.
+	 *
+	 * @en A rolling window needs a positive number of hours.
+	 * @de Ein gleitender Zeitraum braucht eine positive Anzahl Stunden.
+	 */
+	public static ResKey ERROR_HOURS_NOT_POSITIVE;
+
+	/**
+	 * Remark on the hours of a limit that counts a calendar day or month.
+	 *
+	 * @en The hours have no effect: only a rolling window has a length to choose.
+	 * @de Die Stunden haben keine Wirkung: Nur ein gleitender Zeitraum hat eine wählbare Länge.
+	 */
+	public static ResKey WARN_HOURS_WITHOUT_EFFECT;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

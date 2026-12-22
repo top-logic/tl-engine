@@ -9,6 +9,7 @@ import java.util.Date;
 
 import com.top_logic.ai.core.execution.UsageLedger;
 import com.top_logic.ai.core.execution.UsageSelection;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.util.ResKey;
 
 /**
@@ -32,6 +33,7 @@ import com.top_logic.basic.util.ResKey;
  * {@link Object#toString()} names it in the log.
  * </p>
  */
+@NoScriptImplementation
 public interface UsageLimit {
 
 	/**

@@ -15,10 +15,12 @@ import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.DoubleDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.order.DisplayOrder;
 
@@ -194,8 +196,8 @@ public interface BudgetConfig extends ConfigPart {
 	 * What the holders of one role may spend.
 	 *
 	 * <p>
-	 * An entry names at least one of the two figures. One that names neither says nothing about the
-	 * role, and the service that holds the budget does not start with it.
+	 * An entry has to name at least one of the two figures. One that names neither would say nothing
+	 * about the role.
 	 * </p>
 	 *
 	 * @see BudgetConfig#getRoleBudgets()
@@ -232,6 +234,7 @@ public interface BudgetConfig extends ConfigPart {
 		@Name(TOKENS)
 		@Label("Tokens")
 		@Nullable
+		@Constraint(value = FigureGiven.class, args = @Ref(MONEY))
 		Long getTokens();
 
 		/**
@@ -250,5 +253,14 @@ public interface BudgetConfig extends ConfigPart {
 		@Label("Money")
 		@Nullable
 		Double getMoney();
+
+		/** Refuses a {@link RoleBudget} that names neither figure, and says how to exempt a role. */
+		class FigureGiven extends TokensOrMoneyGiven {
+
+			/** Creates a {@link FigureGiven}. */
+			public FigureGiven() {
+				super(I18NConstants.ERROR_ROLE_BUDGET_WITHOUT_FIGURE);
+			}
+		}
 	}
 }

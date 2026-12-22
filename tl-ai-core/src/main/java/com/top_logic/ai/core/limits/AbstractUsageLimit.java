@@ -13,13 +13,15 @@ import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.Ref;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.Positive;
 
 /**
  * Base class of a configured {@link UsageLimit}, which reads its ceilings from the configuration.
  *
  * <p>
- * A limit that names neither ceiling, or one that is not positive, stops the start of the service it
- * is configured at.
+ * A limit has to name at least one ceiling, and a ceiling is a positive number.
  * </p>
  */
 public abstract class AbstractUsageLimit<C extends AbstractUsageLimit.Config<?>>
@@ -49,6 +51,8 @@ public abstract class AbstractUsageLimit<C extends AbstractUsageLimit.Config<?>>
 		@Name(TOKENS)
 		@Label("Tokens")
 		@Nullable
+		@Constraint(value = TokensOrMoneyGiven.class, args = @Ref(MONEY))
+		@Constraint(Positive.class)
 		Long getTokens();
 
 		/**
@@ -64,6 +68,7 @@ public abstract class AbstractUsageLimit<C extends AbstractUsageLimit.Config<?>>
 		@Name(MONEY)
 		@Label("Money")
 		@Nullable
+		@Constraint(Positive.class)
 		Double getMoney();
 	}
 
@@ -78,15 +83,6 @@ public abstract class AbstractUsageLimit<C extends AbstractUsageLimit.Config<?>>
 	@CalledByReflection
 	public AbstractUsageLimit(InstantiationContext context, C config) {
 		super(context, config);
-		refuseNotPositive(context, Config.TOKENS, config.getTokens());
-		refuseNotPositive(context, Config.MONEY, config.getMoney());
-	}
-
-	private void refuseNotPositive(InstantiationContext context, String property, Number ceiling) {
-		if (ceiling != null && !(ceiling.doubleValue() > 0)) {
-			context.error("The limit " + this + " of the AI usage has " + property + "=\"" + ceiling
-				+ "\". Give a positive number, or leave it out for no ceiling.");
-		}
 	}
 
 	@Override

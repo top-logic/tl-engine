@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.limits;
 
+import static com.top_logic.basic.config.constraint.impl.I18NConstants.*;
+
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Date;
@@ -13,6 +15,7 @@ import java.util.Locale;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.stream.Stream;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -57,10 +60,21 @@ import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.PropertyKind;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.constraint.check.ConstraintChecker;
+import com.top_logic.basic.config.constraint.check.ConstraintFailure;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.configedit.ConfigPropertyOptions;
+import com.top_logic.layout.configedit.PolymorphicOptions;
+import com.top_logic.layout.form.model.FieldMode;
+import com.top_logic.layout.form.values.Value;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -362,29 +376,160 @@ public class TestUsageLimits extends BasicTestCase {
 		assertSame(BudgetAllowance.UNLIMITED, admit(freshAccount()).allowance());
 	}
 
-	/** What an application must not configure stops the start, with a message that names the limit. */
-	public void testInvalidLimitsAreRefused() throws Exception {
-		assertInvalid("<usage-limit per='account' window='day'/>", "has no ceiling");
-		assertInvalid("<usage-limit window='day' tokens='0'/>", "tokens=\"0\"");
-		assertInvalid("<usage-limit window='day' tokens='10' money='-1'/>", "money=\"-1.0\"");
-		assertInvalid("<usage-limit role='analyst' window='day' tokens='10'/>", "Add per=\"account\"");
-		assertInvalid("<usage-limit window='day' hours='5' tokens='10'/>", "only a rolling window has");
-		assertInvalid("<usage-limit window='rolling' hours='0' tokens='10'/>", "positive number of hours");
+	/** What is checked before the editor saves a limit is reported at the property to change. */
+	public void testTheConstraints() throws Exception {
+		assertProblem(AbstractUsageLimit.Config.TOKENS, I18NConstants.ERROR_LIMIT_WITHOUT_CEILING,
+			"<usage-limit per='account' window='day'/>");
+		assertProblem(AbstractUsageLimit.Config.TOKENS, POSITIVE_VALUE_EXPECTED,
+			"<usage-limit window='day' tokens='0'/>");
+		assertProblem(AbstractUsageLimit.Config.MONEY, POSITIVE_VALUE_EXPECTED,
+			"<usage-limit window='day' tokens='10' money='-1'/>");
+		assertProblem(ScopedUsageLimit.Config.PER, I18NConstants.ERROR_ROLE_NOT_PER_ACCOUNT,
+			"<usage-limit role='analyst' window='day' tokens='10'/>");
+		assertProblem(ScopedUsageLimit.Config.PER, I18NConstants.ERROR_ROLE_NOT_PER_ACCOUNT,
+			"<usage-limit role='analyst' per='agent,model' window='day' tokens='10'/>");
+		assertProblem(ScopedUsageLimit.Config.HOURS, I18NConstants.ERROR_HOURS_NOT_POSITIVE,
+			"<usage-limit window='rolling' hours='0' tokens='10'/>");
+		assertProblem(AbstractUsageLimit.Config.TOKENS, I18NConstants.ERROR_LIMIT_WITHOUT_CEILING,
+			"<limit class='" + OfficeLimit.class.getName() + "'/>");
+	}
+
+	/** A role budget without a figure says nothing, and the user reads how to exempt the role. */
+	public void testAnEmptyRoleBudget() throws Exception {
+		RunLimitsConfig config = RunLimitSettings.newConfig();
+		BudgetConfig.RoleBudget role = TypedConfiguration.newConfigItem(BudgetConfig.RoleBudget.class);
+		role.update(role.descriptor().getProperty(NamedConfigMandatory.NAME_ATTRIBUTE), "tl.admin");
+		config.getRoleBudgets().put("tl.admin", role);
+		List<ConstraintFailure> failures = failures(config);
+		assertEquals(1, failures.size());
+		assertEquals(BudgetConfig.RoleBudget.TOKENS, failures.get(0).getContextProperty().getPropertyName());
+		assertSame(I18NConstants.ERROR_ROLE_BUDGET_WITHOUT_FIGURE, failures.get(0).getConstraintName());
+
+		role.update(role.descriptor().getProperty(BudgetConfig.RoleBudget.TOKENS), Long.valueOf(0));
+		assertEquals(List.of(), failures(config));
+	}
+
+	/** Valid limits have no problem, and the service starts with them. */
+	public void testValidLimits() throws Exception {
+		String[] valid = {
+			"<usage-limit window='rolling' tokens='10'/>",
+			"<usage-limit window='rolling' hours='5' money='0.5'/>",
+			"<usage-limit per='account,model' role='analyst' window='month' tokens='10' money='5'/>",
+			"<limit class='" + OfficeLimit.class.getName() + "' tokens='10'/>",
+		};
+		assertEquals(List.of(), problems(valid));
+		try (var config = limits(valid)) {
+			assertEquals(valid.length, RunLimitSettings.limits().size());
+		}
+	}
+
+	/** The start of the service checks the constraints, too, and what only the created limit can tell. */
+	public void testInvalidLimitsStopTheStart() throws Exception {
+		assertInvalid("<usage-limit per='account' window='day'/>", I18NConstants.ERROR_LIMIT_WITHOUT_CEILING);
+		assertInvalid("<usage-limit window='day' tokens='0'/>", POSITIVE_VALUE_EXPECTED);
+		assertInvalid("<usage-limit role='analyst' window='day' tokens='10'/>",
+			I18NConstants.ERROR_ROLE_NOT_PER_ACCOUNT);
+		assertInvalid("<usage-limit window='rolling' hours='-1' tokens='10'/>",
+			I18NConstants.ERROR_HOURS_NOT_POSITIVE);
 		assertInvalid("<usage-limit tokens='10'/>", "getWindow()");
-		assertInvalid("<limit class='" + OfficeLimit.class.getName() + "'/>", "has no ceiling");
+		assertInvalid("<limit class='" + NoCeilingLimit.class.getName() + "' tokens='10'/>", "has no ceiling");
+	}
+
+	/** Hours left over from a rolling window do not count for a day, and do not prevent the start. */
+	public void testHoursOfACalendarWindow() throws Exception {
+		RunLimitsConfig config =
+			UsageLimitFixture.config("<usage-limit window='rolling' hours='5' tokens='10'/>");
+		ScopedUsageLimit.Config limit = (ScopedUsageLimit.Config) config.getLimits().get(0);
+		limit.update(limit.descriptor().getProperty(ScopedUsageLimit.Config.WINDOW), UsageWindow.DAY);
+
+		List<ConstraintFailure> remarks = failures(config);
+		assertEquals(1, remarks.size());
+		assertTrue(remarks.get(0).isWarning());
+		assertSame(I18NConstants.WARN_HOURS_WITHOUT_EFFECT, remarks.get(0).getConstraintName());
+
+		try (var override = RunLimitSettings.override(config)) {
+			Date now = new Date();
+			assertEquals(UsageWindow.DAY.since(now, 0), RunLimitSettings.limits().get(0).since(now));
+		}
+	}
+
+	/** The hours are shown for a rolling window only, and follow the choice of the window. */
+	public void testTheHoursAreShownForARollingWindow() {
+		ScopedUsageLimit.Config limit = TypedConfiguration.newConfigItem(ScopedUsageLimit.Config.class);
+		Value<FieldMode> mode =
+			ConfigPropertyOptions.modeProvider(limit, property(ScopedUsageLimit.Config.HOURS)).getValue(limit);
+		assertEquals("No window chosen.", FieldMode.INVISIBLE, mode.get());
+
+		limit.update(property(ScopedUsageLimit.Config.WINDOW), UsageWindow.ROLLING);
+		assertEquals(FieldMode.ACTIVE, mode.get());
+		limit.update(property(ScopedUsageLimit.Config.WINDOW), UsageWindow.MONTH);
+		assertEquals(FieldMode.INVISIBLE, mode.get());
+	}
+
+	/** What a limit counts separately is chosen from all dimensions, with labels. */
+	public void testTheDimensionsAreOffered() {
+		ScopedUsageLimit.Config limit = TypedConfiguration.newConfigItem(ScopedUsageLimit.Config.class);
+		PropertyDescriptor per = property(ScopedUsageLimit.Config.PER);
+		assertEquals("Edited in a field, in spite of the list.", PropertyKind.PLAIN, per.kind());
+		assertNotNull("The value is selected.", ConfigPropertyOptions.optionsAnnotation(per));
+		assertEquals(List.of(UsageDimension.values()),
+			ConfigPropertyOptions.toList(ConfigPropertyOptions.optionProvider(limit, per).get(limit)));
+
+		List<String> labels = Stream.of(UsageDimension.values())
+			.map(dimension -> text(Locale.GERMAN, ResKey.forEnum(dimension)))
+			.toList();
+		assertEquals(List.of("Konto", "Agent", "Modell"), labels);
+	}
+
+	/** A script cannot implement a limit, so the list of limits offers none. */
+	public void testNoScriptIsOffered() {
+		PropertyDescriptor limits =
+			TypedConfiguration.getConfigurationDescriptor(BudgetConfig.class).getProperty(BudgetConfig.LIMITS);
+		BudgetConfig budget = RunLimitSettings.newConfig();
+		List<Object> options = PolymorphicOptions.compute(budget, limits).options();
+		assertTrue(options.toString(), options.contains(ScopedUsageLimit.class));
+		assertFalse(ScriptImplementations.acceptsScript(limits));
+		for (Object option : options) {
+			assertTrue(option.toString(), UsageLimit.class.isAssignableFrom((Class<?>) option));
+		}
+	}
+
+	private static PropertyDescriptor property(String name) {
+		return TypedConfiguration.getConfigurationDescriptor(ScopedUsageLimit.Config.class).getProperty(name);
+	}
+
+	private static List<ConstraintFailure> failures(RunLimitsConfig config) throws Exception {
+		ConstraintChecker checker = new ConstraintChecker();
+		checker.check(config);
+		return checker.getFailures();
+	}
+
+	private static List<String> problems(String... limits) throws Exception {
+		return failures(UsageLimitFixture.config(limits)).stream()
+			.map(failure -> failure.getContextProperty().getPropertyName() + ": " + failure.getConstraintName())
+			.toList();
+	}
+
+	private static void assertProblem(String property, ResKey problem, String limit) throws Exception {
+		assertEquals(limit, List.of(property + ": " + problem), problems(limit));
+	}
+
+	private static void assertInvalid(String limit, ResKey problem) throws Exception {
+		assertInvalid(limit, text(ResourcesModule.getLogLocale(), problem));
 	}
 
 	private static void assertInvalid(String limit, String message) throws Exception {
 		try {
 			limits(limit).close();
-			fail("Must be refused: " + limit);
-		} catch (Exception expected) {
+		} catch (RuntimeException expected) {
 			StringBuilder text = new StringBuilder();
 			for (Throwable ex = expected; ex != null; ex = ex.getCause()) {
 				text.append(ex.getMessage()).append('\n');
 			}
 			assertTrue(text.toString(), text.toString().contains(message));
+			return;
 		}
+		fail("Must be refused: " + limit);
 	}
 
 	/** An application adds a limit with a class of its own. */
@@ -462,6 +607,20 @@ public class TestUsageLimits extends BasicTestCase {
 		@Override
 		public ResKey window() {
 			return UsageWindow.ROLLING.label(48);
+		}
+	}
+
+	/** Names no ceiling, whatever is configured. */
+	public static class NoCeilingLimit extends OfficeLimit {
+
+		/** Creates a {@link NoCeilingLimit} from configuration. */
+		public NoCeilingLimit(InstantiationContext context, Config config) {
+			super(context, config);
+		}
+
+		@Override
+		public long tokens() {
+			return 0;
 		}
 	}
 

@@ -2300,6 +2300,66 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		assertEquals(13.0, search1);
 	}
 
+	/**
+	 * Test case for Ticket #30961.
+	 */
+	public void testInlineFunctionAsFirstArgument() throws ParseException {
+		assertEquals(3.0, eval("{ g = k -> list -> $k($list.size()); $g(z -> $z + 1, ['b', 'a']); }"));
+	}
+
+	/**
+	 * Test case for Ticket #30961.
+	 */
+	public void testInlineFunctionWithinArgument() throws ParseException {
+		assertEquals(list(2.0, 3.0),
+			eval("{ first = list -> n -> $list.subList(0, $n); $first([1, 2, 3].map(c -> $c + 1), 2); }"));
+	}
+
+	/**
+	 * Test case for Ticket #30961.
+	 */
+	public void testInlineFunctionArgumentAccessingAttribute() throws ParseException {
+		TLObject a0 = newObject("TestSearchExpression:A", "A0");
+		assertEquals(list("A0!"), eval(
+			"objects -> { "
+				+ "labels = key -> suffix -> list -> $list.map(o -> $key($o) + $suffix); "
+				+ "$labels(o -> $o.get(`TestSearchExpression:A#name`), '!', $objects); }",
+			list(a0)));
+	}
+
+	/**
+	 * Test case for Ticket #30961.
+	 */
+	public void testInlineFunctionArgumentsInAllPositions() throws ParseException {
+		assertEquals(12.0, eval(
+			"{ h = f -> a -> g -> b -> k -> $k($g($f($a)) + $b); "
+				+ "$h(x -> $x * 2, 3, y -> $y + 1, 10, z -> $z - 5); }"));
+	}
+
+	/**
+	 * Test case for Ticket #30961.
+	 */
+	public void testApplyConditionalFunction() throws ParseException {
+		String script = "cond -> (if ($cond, x -> $x + 1, y -> $y + 2))(3)";
+		assertEquals(4.0, eval(script, true));
+		assertEquals(5.0, eval(script, false));
+	}
+
+	/**
+	 * The call of a function with literal arguments is computed at compile time.
+	 */
+	public void testConstantFoldingOfCall() throws ParseException {
+		assertFoldsTo(8.0, "(x -> y -> $x + $y)(3, 5)");
+		assertFoldsTo(8.0, "(x -> y -> $x + $y)(3)(5)");
+		assertFoldsTo(9.0, "(x -> y -> $x + $y)((z -> $z + 1)(3), 5)");
+	}
+
+	private static void assertFoldsTo(Object expected, String script) throws ParseException {
+		SearchExpression compiled = compileExpr(search(script));
+		assertInstanceof(compiled, Literal.class);
+		assertEquals(expected, ((Literal) compiled).getValue());
+	}
+
 	public void testReduce() throws ParseException {
 		Object search1 = execute(
 			search(

@@ -66,6 +66,15 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_UNKNOWN_RESPONSE_FORMAT__VALUE;
 
 	/**
+	 * The tools of an {@code aiChat} call contain names that no available tool has.
+	 *
+	 * @en Unknown tools: {0}. The function aiTools() lists the names of the available tools.
+	 * @de Unbekannte Werkzeuge: {0}. Die Funktion aiTools() listet die Namen der verfügbaren
+	 *     Werkzeuge auf.
+	 */
+	public static ResKey1 ERROR_UNKNOWN_TOOLS__NAMES;
+
+	/**
 	 * The output limit of an {@code aiChat} call is zero or negative.
 	 *
 	 * @en The argument {0} must be a positive number of tokens, but is {1}.

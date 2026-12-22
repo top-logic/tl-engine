@@ -656,6 +656,15 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 			.filter(row -> UsagePurpose.titleClassifier().equals(row.get(UsageRows.PURPOSE))).count());
 	}
 
+	/** The script of the table evaluates the period the view passes as variable. */
+	public void testUsageOfAPeriodVariable() throws Exception {
+		consumed("agent", new Date(), usage -> usage.setCost(1));
+		consumed("agent", at(LocalDate.now().minusDays(60), LocalTime.NOON), usage -> usage.setCost(1));
+
+		assertEquals(1, ((Collection<?>) evalAs(PersonManager.getManager().getRoot(),
+			"{period = aiActivityPeriod(30); aiActivityUsage($period)}")).size());
+	}
+
 	/** The sums of the group headers of the table are computed for the rows it shows. */
 	public void testAggregatesOfTheTable() throws Exception {
 		consumed("a", new Date(), usage -> {

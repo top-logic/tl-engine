@@ -127,7 +127,7 @@ public class TestDeleteRecordedSessions extends BasicTestCase {
 		return xml.replaceAll("\\s+", " ").trim();
 	}
 
-	private static MigrationConfig readMigration(String version) {
+	static MigrationConfig readMigration(String version) {
 		BufferingProtocol log = new BufferingProtocol();
 		MigrationConfig migration = MigrationUtil.readMigration(log, MODULE, version + MigrationUtil.MIGRATION_FILE_SUFFIX);
 		log.checkErrors();

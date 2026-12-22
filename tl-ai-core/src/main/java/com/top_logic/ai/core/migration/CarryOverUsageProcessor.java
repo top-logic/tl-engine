@@ -5,8 +5,6 @@
  */
 package com.top_logic.ai.core.migration;
 
-import static com.top_logic.knowledge.search.ExpressionFactory.*;
-
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -35,8 +33,6 @@ import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
 import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.knowledge.service.migration.MigrationPostProcessor;
 import com.top_logic.knowledge.wrap.AbstractWrapper;
-import com.top_logic.knowledge.wrap.list.FastList;
-import com.top_logic.knowledge.wrap.list.FastListElement;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 
 /**
@@ -57,8 +53,8 @@ import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
  * </p>
  *
  * @implNote Operates on the persistency layer only: the model service is not available in a
- *           {@link MigrationPostProcessor}, so types, attributes and classifiers are looked up by
- *           name in their tables. The sessions, owners, subjects and kinds are read with one query
+ *           {@link MigrationPostProcessor}, so types, attributes and classifiers are looked up
+ *           in the {@link StoredModel}. The sessions, owners, subjects and kinds are read with one query
  *           each.
  */
 public class CarryOverUsageProcessor implements MigrationPostProcessor {
@@ -128,13 +124,14 @@ public class CarryOverUsageProcessor implements MigrationPostProcessor {
 			return;
 		}
 
-		KnowledgeItem runType = type(kb, AgentExecution.AGENT_EXECUTION_TYPE);
-		KnowledgeItem sessionType = type(kb, AgentSession.AGENT_SESSION_TYPE);
-		KnowledgeItem recordType = type(kb, UsageRecord.USAGE_RECORD_TYPE);
-		Map<KnowledgeItem, KnowledgeItem> sessions = values(kb, runType, AgentExecution.SESSION_ATTR);
-		Map<KnowledgeItem, KnowledgeItem> owners = values(kb, sessionType, AgentSession.OWNER_ATTR);
-		Map<KnowledgeItem, KnowledgeItem> subjects = values(kb, sessionType, AgentSession.SUBJECT_ATTR);
-		Map<KnowledgeItem, KnowledgeItem> kinds = values(kb, sessionType, AgentSession.KIND_ATTR);
+		StoredModel model = new StoredModel(kb, TlAiExecutionFactory.TL_AI_EXECUTION_MODULE);
+		KnowledgeItem runType = model.type(AgentExecution.AGENT_EXECUTION_TYPE);
+		KnowledgeItem sessionType = model.type(AgentSession.AGENT_SESSION_TYPE);
+		KnowledgeItem recordType = model.type(UsageRecord.USAGE_RECORD_TYPE);
+		Map<KnowledgeItem, KnowledgeItem> sessions = model.values(runType, AgentExecution.SESSION_ATTR);
+		Map<KnowledgeItem, KnowledgeItem> owners = model.values(sessionType, AgentSession.OWNER_ATTR);
+		Map<KnowledgeItem, KnowledgeItem> subjects = model.values(sessionType, AgentSession.SUBJECT_ATTR);
+		Map<KnowledgeItem, KnowledgeItem> kinds = model.values(sessionType, AgentSession.KIND_ATTR);
 		TimeZone zone = systemTimeZone();
 
 		int booked = 0;
@@ -160,12 +157,12 @@ public class CarryOverUsageProcessor implements MigrationPostProcessor {
 		}
 
 		Map<String, KnowledgeItem> purposes = new HashMap<>();
-		KnowledgeItem subjectPart = part(kb, recordType, UsageRecord.SUBJECT_ATTR);
+		KnowledgeItem subjectPart = model.part(recordType, UsageRecord.SUBJECT_ATTR);
 		for (Map.Entry<Key, Sum> entry : sums.entrySet()) {
 			Key key = entry.getKey();
 			KnowledgeItem purpose = purposes.get(key.purpose());
 			if (purpose == null) {
-				purpose = classifier(kb, UsagePurpose.TYPE_NAME, key.purpose());
+				purpose = model.classifier(UsagePurpose.TYPE_NAME, key.purpose());
 				purposes.put(key.purpose(), purpose);
 			}
 			KnowledgeObject record = kb.createKnowledgeObject(UsageRecord.TABLE_NAME,
@@ -213,55 +210,6 @@ public class CarryOverUsageProcessor implements MigrationPostProcessor {
 
 	private static String name(KnowledgeItem item, String attribute) {
 		return StringServices.nonEmpty((String) item.getAttributeValue(attribute));
-	}
-
-	/** The value of the given single-valued reference for each object that has one. */
-	private static Map<KnowledgeItem, KnowledgeItem> values(KnowledgeBase kb, KnowledgeItem type, String reference) {
-		String links = ApplicationObjectUtil.WRAPPER_ATTRIBUTE_ASSOCIATION_BASE;
-		Map<KnowledgeItem, KnowledgeItem> result = new HashMap<>();
-		for (KnowledgeAssociation link : kb.search(queryUnresolved(
-			filter(
-				anyOf(links),
-				eqBinary(
-					reference(links, ApplicationObjectUtil.META_ATTRIBUTE_ATTR),
-					literal(part(kb, type, reference)))),
-			KnowledgeAssociation.class))) {
-			result.put(link.getSourceObject(), link.getDestinationObject());
-		}
-		return result;
-	}
-
-	private static KnowledgeItem type(KnowledgeBase kb, String name) {
-		return find(kb, ApplicationObjectUtil.META_ELEMENT_OBJECT_TYPE,
-			ApplicationObjectUtil.META_ELEMENT_MODULE_REF, module(kb), name);
-	}
-
-	private static KnowledgeItem part(KnowledgeBase kb, KnowledgeItem type, String name) {
-		return find(kb, ApplicationObjectUtil.META_ATTRIBUTE_OBJECT_TYPE,
-			ApplicationObjectUtil.META_ELEMENT_ATTR, type, name);
-	}
-
-	private static KnowledgeItem classifier(KnowledgeBase kb, String enumeration, String name) {
-		KnowledgeItem owner = find(kb, FastList.OBJECT_NAME,
-			ApplicationObjectUtil.META_ELEMENT_MODULE_REF, module(kb), enumeration);
-		return find(kb, FastListElement.OBJECT_NAME, FastListElement.OWNER_ATTRIBUTE, owner, name);
-	}
-
-	private static KnowledgeItem module(KnowledgeBase kb) {
-		return (KnowledgeItem) kb.getObjectByAttribute(ApplicationObjectUtil.MODULE_OBJECT_TYPE,
-			ApplicationObjectUtil.MODULE_NAME_ATTR, TlAiExecutionFactory.TL_AI_EXECUTION_MODULE);
-	}
-
-	/** The part of the model with the given name in the given container. */
-	private static KnowledgeItem find(KnowledgeBase kb, String table, String containerAttribute,
-			KnowledgeItem container, String name) {
-		Iterator<KnowledgeItem> matches = kb.getObjectsByAttribute(table,
-			new String[] { containerAttribute, AbstractWrapper.NAME_ATTRIBUTE }, new Object[] { container, name });
-		if (!matches.hasNext()) {
-			throw new KnowledgeBaseRuntimeException("There is no '" + name + "' in the table '" + table
-				+ "' of the module '" + TlAiExecutionFactory.TL_AI_EXECUTION_MODULE + "'.");
-		}
-		return matches.next();
 	}
 
 	/** The time zone of the hours, from the configuration while its service is not started. */

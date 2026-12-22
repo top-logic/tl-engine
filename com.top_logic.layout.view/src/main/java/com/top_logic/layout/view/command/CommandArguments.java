@@ -231,7 +231,7 @@ public final class CommandArguments {
 		List<Object> values = new ArrayList<>(_inputs.size());
 		for (InputRef input : _inputs) {
 			ChannelRef channel = input.getChannel();
-			if (context instanceof ViewContext viewContext && viewContext.hasChannel(channel.getChannelName())) {
+			if (context instanceof ViewContext viewContext && viewContext.hasChannel(channel)) {
 				values.add(viewContext.resolveChannel(channel).get());
 			} else {
 				values.add(null);

@@ -39,18 +39,17 @@
 	"paneObject", present="paneObject" on <chat-conversation> (the only channel the agent may write)
 	and <presentation-pane input="paneObject"> in the section "presented" of the rail (what displays
 	it). <selection channel="selected"> tells the agent which object the user has open: the one in the
-	pane, else the one of "pageSelection".
+	pane, else the one of "contextObject".
 	
 	Which chat the page shows is its channel "chatSession". A <chat-dock> in the footer of the
 	application shell embeds this page and shows the same conversation as the page in the sidebar when
 	the shell binds one channel of its own over "chatSession" of both:
 	
-	<window-channels channels="pageSelection"/>
 	<chat-dock input="chatSession" icon="css:bi bi-stars" badge="albertBadge" open-channel="albertOpen">
 	<label><en>Albert</en><de>Albert</de></label>
 	<view-ref view="tl-chat/albert.view.xml">
 	<bind channel="chatSession" to="chatSession"/>
-	<bind channel="pageSelection" to="pageSelection"/>
+	<bind channel="contextObject" to="window:pageSelection"/>
 	<bind channel="railBadge" to="albertBadge"/>
 	<bind channel="chatShown" to="albertOpen"/>
 	</view-ref>
@@ -60,10 +59,17 @@
 	launcher shows whether the agent works in the shell's chat, counts what is new in the rail, and the
 	rail counts nothing as seen while the dock is closed.
 	
-	The shell declares "pageSelection", <window-channels> publishes it to the whole browser window,
-	and the pages write it with <feed-window-channel channel="pageSelection" inputs="...">. A
-	conversation in a closed dock offers the agent nothing; the dock hides itself while a page of the
-	window shows its conversation.
+	So that the agent in the dock knows what the page behind it has open, the shell declares a window
+	channel and the pages write it (developer article view-layer/channels, window channels):
+	
+	<app-shell><window-channels><channel name="pageSelection"/></window-channels>...</app-shell>
+	
+	Each detail page, also a frame of a tile stack, writes the object it shows while it is on screen
+	with <feed-channel channel="window:pageSelection" inputs="..."/>, and the dock binds the window
+	channel over "contextObject" of this page (the <bind> above). Without it the agent hears only of
+	the object in the pane. This page reads no window channel itself, so that it also works in a shell
+	that declares none. A conversation in a closed dock offers the agent nothing; the dock hides itself
+	while a page of the window shows its conversation.
 	
 	A command of any page starts a chat with chatNew(subject, text) - the text stands unsent in the
 	composer - or chatStart(subject, text) - the text is sent at once - and shows it with
@@ -76,7 +82,7 @@
 	- "chatReference", "chatQuote": an object the composer inserts as a reference, and a passage of
 	an object it inserts as a quote. A command of another page writes them;
 	- "paneObject": what the pane in the rail shows;
-	- "pageSelection": what the page behind a dock has open;
+	- "contextObject": what the page around this one has open, for example the page behind a dock;
 	- "railOpen": whether the rail is open, "railBadge": what is new in it, "chatShown": whether
 	the page is on screen (false while a dock around it is closed).
 	
@@ -156,18 +162,19 @@
 		<channel name="chatReference"/>
 		<channel name="chatQuote"/>
 		<!--
-			What the page behind a dock has open. Empty on its own; a dock that embeds this page binds
-			the shell's channel over it, which the pages write with <feed-window-channel>.
+			What the page around this one has open, for example the page behind a dock. Empty on its
+			own; a dock that embeds this page binds the shell's window channel over it, which the pages
+			write with <feed-channel>.
 		-->
-		<channel name="pageSelection"/>
+		<channel name="contextObject"/>
 		<!--
 			The object the agent is told the user has open: what the pane in the rail shows, and while it
 			shows nothing, what the page behind the dock has open.
 		-->
 		<derived-channel name="selected"
-			inputs="paneObject, pageSelection"
+			inputs="paneObject, contextObject"
 		>
-			<expr><![CDATA[ifElse(isEmpty($paneObject), $pageSelection, $paneObject)]]></expr>
+			<expr><![CDATA[ifElse(isEmpty($paneObject), $contextObject, $paneObject)]]></expr>
 		</derived-channel>
 	</channels>
 	<adaptive-detail id="chatMasterDetail"

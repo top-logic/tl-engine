@@ -16,7 +16,6 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.model.TLObject;
 
@@ -175,13 +174,7 @@ public class MaintenanceModeAction implements ViewAction {
 	 * The transient input object held by the configured model channel, or {@code null} when unavailable.
 	 */
 	private TLObject model(ReactContext context) {
-		if (_modelChannel == null || !(context instanceof ViewContext viewContext)) {
-			return null;
-		}
-		if (!viewContext.hasChannel(_modelChannel)) {
-			return null;
-		}
-		Object value = viewContext.resolveChannel(new ChannelRef(_modelChannel)).get();
+		Object value = ViewContext.channelValue(context, _modelChannel);
 		return value instanceof TLObject object ? object : null;
 	}
 

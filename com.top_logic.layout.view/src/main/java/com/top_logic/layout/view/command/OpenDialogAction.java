@@ -200,8 +200,7 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		}
 		List<StateHandler> dirtyHandlers = new ArrayList<>();
 		for (ChannelBindingConfig binding : _bindings) {
-			String parentChannelName = binding.getTo().getChannelName();
-			if (!viewContext.hasChannel(parentChannelName)) {
+			if (!viewContext.hasChannel(binding.getTo())) {
 				continue;
 			}
 			for (StateHandler handler : viewContext.resolveChannel(binding.getTo()).dirtyHandlers()) {
@@ -335,9 +334,8 @@ public class OpenDialogAction extends InterruptibleViewAction {
 			}
 
 			for (ChannelBindingConfig binding : bindings) {
-				String parentChannelName = binding.getTo().getChannelName();
-				if (!parentViewContext.hasChannel(parentChannelName)) {
-					Logger.warn("Channel '" + parentChannelName + "' not found in parent context, skipping.",
+				if (!parentViewContext.hasChannel(binding.getTo())) {
+					Logger.warn("Channel '" + binding.getTo() + "' not found in parent context, skipping.",
 						OpenDialogAction.class);
 					continue;
 				}

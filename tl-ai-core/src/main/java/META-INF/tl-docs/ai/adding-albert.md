@@ -1,5 +1,5 @@
 ---
-description: Read before adding the assistant Albert to an existing application - the steps in order (dependencies tl-ai-core / tl-chat / tl-chat-classic or tl-starter-ai, the provider key secret tl_<provider>_api_key and tl_ai_default_model, the shipped React page tl-chat/albert.view.xml in a <nav-item> and its overlay (ids, rail sections by name, the conversation channel chatSession shared with a <chat-dock> as its input, chatNew / chatStart with <show-object> opening the dock, composer channels chatReference / chatQuote, pageSelection) or the classic Albert tab, the shipped rights on own chats, the AiToolAccessService policy per role with <agent-access>, domain knowledge as TextPromptContributor "application-context"), how to check the result with accounts that are no administrators, the operation of the installation and the pitfalls.
+description: Read before adding the assistant Albert to an existing application - the steps in order (dependencies tl-ai-core / tl-chat / tl-chat-classic or tl-starter-ai, the provider key secret tl_<provider>_api_key and tl_ai_default_model, the shipped React page tl-chat/albert.view.xml in a <nav-item> and its overlay (ids, rail sections by name, the conversation channel chatSession shared with a <chat-dock> as its input, chatNew / chatStart with <show-object> opening the dock, composer channels chatReference / chatQuote, the input contextObject fed from the shell's window channel by <feed-channel> so the dock knows the page behind it) or the classic Albert tab, the shipped rights on own chats, the AiToolAccessService policy per role with <agent-access>, domain knowledge as TextPromptContributor "application-context"), how to check the result with accounts that are no administrators, the operation of the installation and the pitfalls.
 order: 15
 ---
 
@@ -169,11 +169,12 @@ Then add `<access-control operation="AlbertChat"/>` to the `<nav-item>`. See [ac
 		<channel name="chatSession"
 			init="chatNew()"
 		/>
-		<channel name="pageSelection"/>
 	</channels>
 	<app-shell>
+		<window-channels>
+			<channel name="pageSelection"/>
+		</window-channels>
 		<footer>
-			<window-channels channels="pageSelection"/>
 			<chat-dock
 				icon="css:bi bi-stars"
 				input="chatSession"
@@ -184,7 +185,7 @@ Then add `<access-control operation="AlbertChat"/>` to the `<nav-item>`. See [ac
 				</label>
 				<view-ref view="tl-chat/albert.view.xml">
 					<bind channel="chatSession" to="chatSession"/>
-					<bind channel="pageSelection" to="pageSelection"/>
+					<bind channel="contextObject" to="window:pageSelection"/>
 				</view-ref>
 			</chat-dock>
 		</footer>
@@ -192,7 +193,12 @@ Then add `<access-control operation="AlbertChat"/>` to the `<nav-item>`. See [ac
 </view>
 ```
 
-- `pageSelection` tells Albert what the page behind the dock has open. `<window-channels>` publishes the channel to every page of the browser window, and each page writes its object with `<feed-window-channel channel="pageSelection" inputs="...">` (see [window channels](doc:view-layer/channels#reaching-a-shell-channel-from-every-view-window-channels)). The Albert page states this object while its pane shows nothing.
+- **The agent in the dock knows what the page behind it shows** only with three parts together (see [window channels](doc:view-layer/channels#window-channels)):
+  1. The shell declares a window channel: `<app-shell><window-channels><channel name="pageSelection"/></window-channels>`.
+  2. Each detail page writes the object it shows into it while it is on screen: `<feed-channel channel="window:pageSelection" inputs="..."/>`, with the page's channels holding that object as `inputs`, the most specific first. This works in a frame of a `<tile-stack>` as well, which no `<bind>` reaches. When the page leaves the screen, its value goes again.
+  3. The dock's `<view-ref view="tl-chat/albert.view.xml">` binds the window channel over the page's input `contextObject`: `<bind channel="contextObject" to="window:pageSelection"/>`.
+
+  The Albert page states this object to the agent (`<selection>`) while its pane shows nothing. Without the three parts the agent only hears of the object in the pane. The shipped page reads no window channel itself but its own channel `contextObject`, empty on its own, so that it also works in a shell that declares no window channel.
 - A conversation in a closed dock offers Albert nothing: no channel for `present`, no page command and no facts. Albert presents tables, charts and forms in the pane that the user sees.
 - The dock hides itself while a page of the same browser window shows its conversation, for example the Albert page with the same `chatSession`. An open dock closes when such a page appears. The server tells the dock so (`shownOutside`).
 - A command of any page shows a conversation with `<show-object>` (a stored one, or a new one from `chatNew(subject, text)` or `chatStart(subject, text)`): `tl-chat` declares the Albert page as the display target of `tl.ai.execution:AgentSession` (binding `chatSession`), so a conversation in a table or a form is a link to it as well. The content of the dock is a place shown on top of the page ([which place is opened](doc:view-layer/navigation#which-place-is-opened)): from another page the dock opens and the user stays on their page; from the Albert page itself the conversation opens there. Opening the dock this way also writes its `open-channel`.
@@ -241,7 +247,7 @@ A row of the section *Orders* opens the order in the section *Presented* of the 
 | Hide copy, rate or regenerate below the answers | `<actions copy="false" rate="false" regenerate="false"/>` |
 | Own text in the input field, first questions | `<placeholder>`, `<prompts>` |
 | Offer a first question only to who may read its answer | `<access-control operation="..."/>` in the `<prompt>`, as on a `<nav-item>` |
-| Tell Albert what the page shows | `<context>`, `<selection>`; for a dock: `<window-channels>` in the shell and `<feed-window-channel>` in the pages |
+| Tell Albert what the page shows | `<context>`, `<selection>`; for a dock: `<app-shell><window-channels>`, `<feed-channel channel="window:…">` in the pages and `<bind channel="contextObject" to="window:…"/>` on the dock's `<view-ref>` |
 
 The view hides controls only. What an account can do is the decision of the policy of step 5. [The chat UI](doc:ai/chat-ui) and the module documentation of `tl-chat` describe the elements.
 

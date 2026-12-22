@@ -17,6 +17,7 @@ import java.util.Set;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -111,10 +112,10 @@ public class ColumnDeclarations {
 	 * {@link ColumnDeclaration#inputs()}, each once, in declaration order.
 	 */
 	public static List<InputRef> inputs(List<ColumnDeclaration> declarations) {
-		Map<String, InputRef> result = new LinkedHashMap<>();
+		Map<ChannelRef, InputRef> result = new LinkedHashMap<>();
 		for (ColumnDeclaration declaration : declarations) {
 			for (InputRef input : declaration.inputs()) {
-				result.putIfAbsent(input.getChannel().getChannelName(), input);
+				result.putIfAbsent(input.getChannel(), input);
 			}
 		}
 		return new ArrayList<>(result.values());

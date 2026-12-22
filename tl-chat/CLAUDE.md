@@ -1182,6 +1182,11 @@ questions about the engine. Both are answered, with the code:
    shell's own view - the `<chat-dock>` in the footer, for instance - shares the shell's channels with
    everything else in that file. What does *not* see them is a page, because a page is reached through
    `<view-ref>`, and that is question 1 again.
+3. **Can every view of the window reach a channel without a `<bind>`?** Yes, a window channel: the
+   shell declares it in `<app-shell><window-channels>`, and every view of the browser window - a page,
+   a tile-stack frame, a dialog, the shell itself - names it `window:<name>` (resolved by
+   `DefaultViewContext.resolveChannel` in `WindowChannels`, apart from the view's own channel names).
+   A page writes such a channel with `<feed-channel>`, see "`<selection/>`" below.
 
 The demo shows it on the open conversation. `app.view.xml` declares `chatSession`, binds it into
 the chat page in the sidebar and in the dock, which embeds the same page, and gives it to the dock as
@@ -1191,7 +1196,8 @@ stands down while its conversation is shown outside a dock in the same window (`
 the page and back.
 
 So there is no engine gap for the dock case: a dock in `<app-shell><footer>` reaches the shell's
-channels with no binding at all, and a page reaches them with one `<bind>` per `<view-ref>`. Opening the
+channels with no binding at all, a page reaches them with one `<bind>` per `<view-ref>`, and every view
+reaches a window channel as `window:<name>`. Opening the
 dock from the page is no channel question either: the dock's content is a reveal place shown on top
 of the page (`ChatDockElement.CONTENT_KEY`, `ChildGroup.overlay`), so a `<show-object>` or
 `<show-view>` whose view lives in the dock opens it (`setPanelOpen`, which also writes the
@@ -1323,59 +1329,70 @@ the `<context>` facts, because the block is read top down.
 **A dock states it too, and should.** `<chat-dock>` has no `<selection>` of its own - it frames a
 `<chat-conversation>`, and that is where the line goes. The shipped page `tl-chat/albert.view.xml`
 states a derived channel `selected`: the object in the presentation pane, else its channel
-`pageSelection`, which is empty on its own and which a dock embedding the page binds to the shell's. The dock is where a user asks about the page
-*behind* it, so the page has to give its selection to a channel of the shell. There are two ways:
+`contextObject` - what the page around it has open, empty on its own - which a dock embedding the page binds to a window channel of the shell. The dock is where a user asks about the page
+*behind* it, so the page has to give its selection to a channel the dock reaches. There are two ways:
 
-| | `<bind>` on the page's `<view-ref>` | `<feed-window-channel>` in the page (#928) |
+| | `<bind>` on the page's `<view-ref>` | `<feed-channel channel="window:...">` in the page (#928) |
 |--|--|--|
 | Reaches | a page that is a `<view-ref>` of the shell view | every page of the browser window: a `<view-ref>`, a tile-stack frame, a page that a control builds |
 | Direction | two-way: the page's table and the shell share one channel | one-way: the page writes, nothing writes back into the page |
 | When the page leaves the screen | the value stays | the value goes, the conversation states `none` |
-| Shell side | the channel | the channel, and `<window-channels channels="..."/>` |
+| Shell side | the channel | a window channel in `<app-shell><window-channels>` |
 
-Use `<feed-window-channel>`. Use `<bind>` only for a shell whose pages are all `<view-ref>`s and that
-accepts a value that stays after the user leaves the page.
+Use `<feed-channel>`. Use `<bind>` only for a shell whose pages are all `<view-ref>`s and that
+accepts a value that stays after the user leaves the page. The recipe, all three parts or the agent
+hears only of the object in the pane:
 
 ```xml
-<!-- app.view.xml -->
-<channels><channel name="pageSelection"/></channels>
-...
-<footer>
-    <window-channels channels="pageSelection"/>
-    <chat-dock ...>
-        <view-ref view="tl-chat/albert.view.xml">
-            <bind channel="pageSelection" to="pageSelection"/>
-        </view-ref>
-    </chat-dock>
-</footer>
+<!-- app.view.xml: (a) the window channel, (c) the dock's binding -->
+<app-shell>
+    <window-channels><channel name="pageSelection"/></window-channels>
+    ...
+    <footer>
+        <chat-dock ...>
+            <view-ref view="tl-chat/albert.view.xml">
+                <bind channel="contextObject" to="window:pageSelection"/>
+            </view-ref>
+        </chat-dock>
+    </footer>
+</app-shell>
 
-<!-- a page, also a tile-stack frame -->
-<feed-window-channel channel="pageSelection" inputs="selectedSection, document"/>
+<!-- (b) a page, also a tile-stack frame -->
+<feed-channel channel="window:pageSelection" inputs="selectedSection, document"/>
 ```
 
-Both elements belong to the view layer (`com.top_logic.layout.view.channel`, article
-`view-layer/channels`, section on window channels); the chat uses them like any other view:
+The shipped page reads its own `contextObject`, never a `window:` channel, so it also works in a
+shell that declares no window channel. Both mechanisms belong to the view layer
+(`com.top_logic.layout.view.channel`, article `view-layer/channels`, section "Window channels"); the
+chat uses them like any other view:
 
-- **`<window-channels channels="a,b"/>`** goes into the shell view, once. It draws nothing. It puts the
-  named shell channels into a register of the browser window (`WindowChannels`), a property of the
-  window's sub-session. A new browser window has its own register. Java code of the same window, also
-  an agent run in a sub-session derived from it, gets a channel with `WindowChannels.channel(name)`.
-- **`<feed-window-channel channel="..." inputs="...">`** goes into the view of a page. It draws
-  nothing. While the page is on screen (attached), it writes the first input that holds one object
-  into the window channel. A set of exactly one object counts as that object; nothing and several
-  objects are skipped. When the page leaves the screen (another nav item, a frame over it) or is
-  disposed, it removes its value.
+- **`<app-shell><window-channels>`** declares the window channels, with the same `<channel>` /
+  `<derived-channel>` / `<source-channel>` entries as a view's `<channels>`. The view containing the
+  shell creates them with its own channels and registers them in a register of the browser window
+  (`WindowChannels`), a property of the window's sub-session, before any channel is bound, and
+  withdraws them with its control. A new browser window has its own register. Java code of the same
+  window, also an agent run in a sub-session derived from it, gets a channel with
+  `WindowChannels.channel(name)`.
+- **`window:name`** references a window channel wherever a channel is named (`ChannelRef.WINDOW_PREFIX`);
+  local names and window names are separate namespaces, and an undeclared window name fails with
+  "Unknown channel".
+- **`<feed-channel channel="..." inputs="...">`** goes into the view of a page. It draws nothing.
+  While the page is on screen (attached), it writes the first input that holds one object into the
+  channel. A set of exactly one object counts as that object; nothing and several objects are
+  skipped. When the page leaves the screen (another nav item, a frame over it) or is disposed, it
+  removes its value.
 - **Two pages on screen** in one window: the most recent value wins. When one page leaves, the
-  channel gets the value of the other one again, not `null`.
-- **Keep the shell channel for `<feed-window-channel>` only.** Do not bind a table's selection of a
+  channel gets the value of the other one again, not `null` (`ChannelFeeds`, the writers belong to
+  the channel).
+- **Keep the window channel for `<feed-channel>` only.** Do not bind a table's selection of a
   page to it: the table would get the objects of other pages as its selection. An application measured
   this: a list in a shared two-way channel gave a `ClassCastException`, a foreign object in a table's
-  selection gave `NullPointerException`s. This is why `<feed-window-channel>` writes one object, never
+  selection gave `NullPointerException`s. This is why `<feed-channel>` writes one object, never
   a list.
-- A dock and a page over the same conversation read the same shell channel, so both state the same
+- A dock and a page over the same conversation read the same window channel, so both state the same
   object.
 
-`tl-ai-demo` shows it: `app.view.xml` publishes `pageSelection`, the detail views of Events,
+`tl-ai-demo` shows it: `app.view.xml` declares the window channel `pageSelection`, the detail views of Events,
 Invoices and Venues write it, and Venues is a tile stack whose venue frame states the venue.
 
 **State them from every place one conversation is reachable from.** A page that declares a

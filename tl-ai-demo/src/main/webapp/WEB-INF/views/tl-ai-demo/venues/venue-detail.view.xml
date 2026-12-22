@@ -2,7 +2,7 @@
 
 <!--
 	One venue: its contact data and rooms, and below it its address.
-
+	
 	The address is a composition of exactly one object. A <field> on it would show the object
 	rather than its street and city, so it gets a <form> of its own over a derived channel; the
 	rooms are a <composition-table> edited in place with the venue.
@@ -22,8 +22,8 @@
 			What this page has open, for the chat (Issue #928). It draws nothing, and the chat states
 			"none" again when the page leaves the screen. See app.view.xml, <window-channels>.
 		-->
-		<feed-window-channel
-			channel="pageSelection"
+		<feed-channel
+			channel="window:pageSelection"
 			inputs="venue"
 		/>
 		<panel>
@@ -31,7 +31,10 @@
 				<en>Venue</en>
 				<de>Veranstaltungsort</de>
 			</title>
-			<form input="venue" with-inset="true">
+			<form
+				input="venue"
+				with-inset="true"
+			>
 				<field attribute="name"/>
 				<field attribute="capacity"/>
 				<field attribute="website"/>
@@ -52,7 +55,10 @@
 				<en>Address</en>
 				<de>Adresse</de>
 			</title>
-			<form input="address" with-inset="true">
+			<form
+				input="address"
+				with-inset="true"
+			>
 				<field attribute="street"/>
 				<field attribute="postalCode"/>
 				<field attribute="city"/>

@@ -392,11 +392,12 @@ public final class ObjectNavigation {
 				return;
 			}
 			Binding binding = bindings.get(index);
-			if (!instance.hasChannel(binding.channel())) {
+			ChannelRef ref = ChannelRef.parse(binding.channel());
+			if (!instance.hasChannel(ref)) {
 				throw new TopLogicException(I18NConstants.ERROR_UNKNOWN_CHANNEL__CHANNEL_VIEW
 					.fill(binding.channel(), show.viewRef()));
 			}
-			ViewChannel channel = instance.resolveChannel(new ChannelRef(binding.channel()));
+			ViewChannel channel = instance.resolveChannel(ref);
 			Object value = binding.evaluate(_arguments);
 			guarded(() -> channel.set(value), () -> bind(show, instance, index + 1, onDone));
 		}

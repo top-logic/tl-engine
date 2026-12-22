@@ -16,19 +16,6 @@
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<channels>
 		<!--
-			What the page BEHIND the dock has open (Issue #494, #928). Declared in the shell, because
-			the dock floats over every page. The pages do not <bind> it: <window-channels> in the footer
-			makes it reachable from the whole window, and a <feed-window-channel> in a page writes into it
-			while that page is on screen - also from a tile-stack frame, which no <bind> reaches. The
-			dock binds it over the chat page's own "pageSelection", which states it to the agent while
-			the pane in the rail shows nothing.
-			
-			Only <feed-window-channel> writes it, and no table uses it as its selection: a page states what
-			it has open, it does not select rows on another page. When the page leaves the screen, the
-			value goes, so on a page stating nothing the dock states "none".
-		-->
-		<channel name="pageSelection"/>
-		<!--
 			The open chat, shared by the Albert page and the chat in the dock, so that both show the same
 			conversation. Every <view-ref> gets its own channel namespace, so the chat page sees this
 			channel only where a <bind> hands it over - which the Albert item and the dock below do.
@@ -53,6 +40,21 @@
 	</channels>
 
 	<app-shell>
+		<window-channels>
+			<!--
+				What the page BEHIND the dock has open (Issue #494, #928). A window channel, because the
+				dock floats over every page: every view of the browser window reaches it as
+				"window:pageSelection" without a <bind>. A <feed-channel> in a page writes into it while that
+				page is on screen - also from a tile-stack frame, which no <bind> reaches. The dock binds it
+				over the chat page's own "contextObject", which states it to the agent while the pane in the
+				rail shows nothing.
+				
+				Only <feed-channel> writes it, and no table uses it as its selection: a page states what it
+				has open, it does not select rows on another page. When the page leaves the screen, the
+				value goes, so on a page stating nothing the dock states "none".
+			-->
+			<channel name="pageSelection"/>
+		</window-channels>
 		<header>
 			<app-bar>
 				<title>
@@ -118,7 +120,7 @@
 
 					<!--
 						The event-management domain, one page per kind of thing the user looks for.
-						Each page tells the dock's conversation what it has open with a <feed-window-channel>
+						Each page tells the dock's conversation what it has open with a <feed-channel>
 						in its detail view (Issue #928); the Events and Invoices pages also start a chat with a
 						question about the selected object with their "Ask about this" command. Venues is a tile
 						stack: a double-click opens a venue as a frame over the list.
@@ -212,11 +214,6 @@
 			presents goes to the pane of the place the user sees.
 		-->
 		<footer>
-			<!--
-				Makes "pageSelection" reachable from every page of this browser window, for the
-				<feed-window-channel> elements of the pages (Issue #928). It draws nothing.
-			-->
-			<window-channels channels="pageSelection"/>
 			<!-- The chat has no anonymous mode: a visitor who is not logged in gets no dock. -->
 			<switch id="dock"
 				input="currentUser"
@@ -237,8 +234,8 @@
 						<!--
 							The chat page tl-chat ships, with this demo's overlay, as on the Albert item. Its
 							"chatSession" is the shell's own, so a chat that "Dazu fragen" on the page behind
-							the dock starts and shows opens here; its "pageSelection" is the shell's, so the conversation
-							states what that page has open. Its "railBadge" is the launcher's badge, and its
+							the dock starts and shows opens here; its "contextObject" is the shell's window channel
+							"pageSelection", so the conversation states what that page has open. Its "railBadge" is the launcher's badge, and its
 							"chatShown" follows the dock, so that what comes in while the dock is closed stays
 							new.
 						-->
@@ -248,8 +245,8 @@
 								to="chatSession"
 							/>
 							<bind
-								channel="pageSelection"
-								to="pageSelection"
+								channel="contextObject"
+								to="window:pageSelection"
 							/>
 							<bind
 								channel="railBadge"

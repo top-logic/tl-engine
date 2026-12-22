@@ -11,7 +11,6 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Hidden;
-import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
@@ -19,36 +18,35 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.util.TLContextManager;
 
 /**
- * Declarative {@code <feed-window-channel/>} element: writes the object this view shows into a
- * window channel while the view is on screen.
+ * Declarative {@code <feed-channel/>} element: writes the object this view shows into a channel
+ * while the view is on screen.
  *
  * <p>
- * Put it into any view of the browser window. It shows nothing. While the view is on screen, it
- * writes the one object its inputs name into a channel that {@code <window-channels>} publishes,
- * typically a channel of the application shell. When the view leaves the screen, the element
- * removes what it wrote, and the channel gets the value of another view on screen again, or
- * <code>null</code>.
+ * It shows nothing. While the view is on screen, it writes the one object its inputs name into
+ * its channel. When the view leaves the screen, the element removes what it wrote, and the channel
+ * gets the value of another feeding view on screen again, or <code>null</code> (see
+ * {@link ChannelFeeds}).
+ * </p>
+ *
+ * <p>
+ * The channel is typically a window channel of the application shell, which every view of the
+ * window reaches, also a tile-stack frame and a view that a control builds itself, where a
+ * {@code <bind>} on a {@code <view-ref>} cannot reach (see {@link WindowChannels}):
  * </p>
  *
  * <pre>
- * &lt;feed-window-channel
- *   channel="pageSelection"
+ * &lt;feed-channel
+ *   channel="window:pageSelection"
  *   inputs="selectedSection, document"
  * /&gt;
  * </pre>
- *
- * <p>
- * It works where a {@code <bind>} on the view's {@code <view-ref>} cannot: in a tile-stack frame and
- * in a view that a control builds itself. See {@link WindowChannels}.
- * </p>
  */
-public class FeedWindowChannelElement implements UIElement {
+public class FeedChannelElement implements UIElement {
 
-	/** Configuration for {@link FeedWindowChannelElement}. */
-	@TagName("feed-window-channel")
+	/** Configuration for {@link FeedChannelElement}. */
+	@TagName("feed-channel")
 	public interface Config extends UIElement.Config {
 
 		/** Configuration name for {@link #getChannel()}. */
@@ -64,21 +62,22 @@ public class FeedWindowChannelElement implements UIElement {
 		 */
 		@Override
 		@Hidden
-		@ClassDefault(FeedWindowChannelElement.class)
+		@ClassDefault(FeedChannelElement.class)
 		Class<? extends UIElement> getImplementationClass();
 
 		/**
-		 * The window channel that gets the value of this view.
+		 * The channel that gets the value of this view.
 		 *
 		 * <p>
-		 * One of the names in {@code <window-channels channels="...">}, usually of the application
-		 * shell. It is not a channel of this view.
+		 * Usually a window channel of the application shell, written with the prefix
+		 * {@link ChannelRef#WINDOW_PREFIX}. Do not feed a channel that a table shares as its selection: the table
+		 * would get the objects of other views as its selection.
 		 * </p>
 		 */
 		@Name(CHANNEL)
-		@Label("Window channel")
 		@Mandatory
-		String getChannel();
+		@Format(ChannelRefFormat.class)
+		ChannelRef getChannel();
 
 		/**
 		 * The channels of this view that hold its value, the most specific first, comma-separated.
@@ -98,15 +97,15 @@ public class FeedWindowChannelElement implements UIElement {
 
 	private final Config _config;
 
-	/** Creates a {@link FeedWindowChannelElement} from configuration. */
+	/** Creates a {@link FeedChannelElement} from configuration. */
 	@CalledByReflection
-	public FeedWindowChannelElement(InstantiationContext context, Config config) {
+	public FeedChannelElement(InstantiationContext context, Config config) {
 		_config = config;
 	}
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		return new FeedWindowChannelControl(context, TLContextManager.getSubSession(), _config.getChannel(),
+		return new FeedChannelControl(context, context.resolveChannel(_config.getChannel()),
 			_config.getInputs().stream().map(context::resolveChannel).toList());
 	}
 

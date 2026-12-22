@@ -3,9 +3,9 @@
 <!--
 	The Venues page as a tile stack: the list of venues, and a venue opened over it as a frame of
 	its own (a double-click on a row). The breadcrumb leads back.
-
+	
 	A frame gets a new channel context from the stack, so no <bind> reaches it. The frame says what
-	it has open to the chat with the <feed-window-channel> in venue-detail.view.xml (Issue #928).
+	it has open to the chat with the <feed-channel> in venue-detail.view.xml (Issue #928).
 -->
 <view>
 	<channels>

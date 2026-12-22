@@ -14,6 +14,7 @@ order: 80
 - The rail chrome (`<header>`, `<footer>`, … of the sidebar) is a list of arbitrary elements; the overlay marks its list with `config:override="true"` to replace the shell's neutral texts instead of adding to them.
 - Sidebar items are keyed by `id`, the items of a section as well. The application writes its items into the shell's section `application`, which the overlay reaches by naming its id among the items of the sidebar: `<section id="application">…</section>`. The section stands before the `system` section, and both are set off from each other by a divider that disappears with a section none of whose items is shown — for a user without the Administration right, the system section and its divider are gone. An item written directly into the items of the sidebar, without a position, is appended after the system section.
 - Channels the items read go in the `<channels>` of the overlay's `<view>`; they are added to the (empty) channels of the shell.
+- Channels every view of the browser window reaches - also a page behind a `<view-ref>` and a tile-stack frame - are window channels in `<app-shell><window-channels>`, keyed by name like the channels of a view and referenced as `window:<name>`, see [window channels](doc:view-layer/channels#window-channels).
 
 ```xml
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">

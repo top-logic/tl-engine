@@ -31,8 +31,8 @@
 			What this page has open, for the chat (Issue #928). It draws nothing, and the chat states
 			"none" again when the page leaves the screen. See app.view.xml, <window-channels>.
 		-->
-		<feed-window-channel
-			channel="pageSelection"
+		<feed-channel
+			channel="window:pageSelection"
 			inputs="event"
 		/>
 		<form

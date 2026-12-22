@@ -815,7 +815,10 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		if (checkDisplayable()) {
 			if (_formModel.isEditMode() && !AttributeModeTracker.isWritable(_model.getObject(), _model.getPart())) {
 				// Like a value entered, which the tracker drops.
-				_model.discardRejectedInput();
+				if (_model.getInputError() != null) {
+					_formControl.rights().dropped().addValue(_model.getObject(), _model.getPart());
+				}
+				_model.discardInput();
 			}
 			applyMode(_formModel.isEditMode());
 			_value.observe();

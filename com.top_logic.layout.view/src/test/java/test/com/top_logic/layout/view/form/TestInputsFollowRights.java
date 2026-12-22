@@ -35,6 +35,7 @@ import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.LabelProviderService;
@@ -51,6 +52,7 @@ import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.table.ScrollArguments;
 import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -150,6 +152,8 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 	private FormControl _form;
 
+	private RecordingErrorSink _messages;
+
 	private final List<ReactControl> _controls = new ArrayList<>();
 
 	@Override
@@ -224,6 +228,7 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 		setReader(_category, _outsider);
 		assertFalse("Nothing is left to save.", _form.isDirty());
+		assertDiscarded();
 		_form.executeSave();
 		assertEquals("category", _category.tValueByName(NAME));
 	}
@@ -424,6 +429,7 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		renameAndNotify(_project, COMPLETED);
 		assertEquals(List.of(removed), table.session().currentRows());
 		assertFalse(_form.isDirty());
+		assertDiscarded(TASK, "The project is completed.");
 		assertFalse(table.getAddRowCommand().isExecutable());
 
 		assertTrue(table.isRemovable(table.session().findRow(removed)));
@@ -431,6 +437,7 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		assertEquals(List.of(), table.session().currentRows());
 
 		renameAndNotify(removed, LOCKED_TASK);
+		assertDiscarded(LOCKED_TASK, "The task is locked.");
 		assertEquals(List.of(removed), table.session().currentRows());
 		assertFalse(_form.isDirty());
 		assertFalse(table.isRemovable(table.session().findRow(removed)));
@@ -451,6 +458,67 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		renameAndNotify(task, LOCKED_TASK);
 		assertEquals(List.of(), row.tValueByName("reports"));
 		assertFalse(_form.isDirty());
+	}
+
+	/**
+	 * When an approval rule begins to refuse the modification of the object, its fields show the
+	 * stored values, and the user is told once which inputs were discarded and why.
+	 */
+	public void testInputVetoed() {
+		editProject();
+		AttributeFieldControl name = field(_form, NAME);
+		AttributeFieldControl approved = field(_form, APPROVED);
+		enter(name, ENTERED);
+		enter(approved, Boolean.TRUE);
+
+		renameAndNotify(_project, FROZEN);
+		assertFalse(_form.isDirty());
+		assertFalse(model(name).isEditable());
+		assertEquals(FROZEN, model(name).getValue());
+		assertDiscarded(FROZEN, label(NAME), label(APPROVED), "The project is frozen.");
+	}
+
+	/**
+	 * A text a field has rejected is discarded with a message like a value.
+	 */
+	public void testRejectedInputVetoed() {
+		editProject();
+		AttributeFieldControl name = field(_form, NAME);
+		model(name).rejectInput(REJECTED, ENTERED);
+
+		renameAndNotify(_project, FROZEN);
+		assertNull(model(name).getInputError());
+		assertDiscarded(label(NAME), "The project is frozen.");
+	}
+
+	/**
+	 * Without an input there is nothing to tell, nor after an input was saved.
+	 */
+	public void testNoMessageWithoutInput() {
+		editProject();
+		AttributeFieldControl name = field(_form, NAME);
+		renameAndNotify(_project, FROZEN);
+		assertFalse(model(name).isEditable());
+		renameAndNotify(_project, "project");
+		enter(name, FROZEN);
+		_form.executeSave();
+		_scope.synthesizeModelEvents();
+		assertEquals(List.of(), _messages.shown());
+	}
+
+	private static String label(String attribute) {
+		return MetaLabelProvider.INSTANCE.getLabel(part(PROJECT, attribute));
+	}
+
+	/** Checks that a single message was shown since the last check, containing the given texts. */
+	private void assertDiscarded(String... texts) {
+		assertEquals(_messages.shown().toString(), 1, _messages.shown().size());
+		String message = _messages.shown().remove(0);
+		assertTrue(message, message.startsWith("warning: "
+			+ RecordingErrorSink.text(Fragments.message(com.top_logic.layout.view.I18NConstants.INPUT_DISCARDED))));
+		for (String text : texts) {
+			assertTrue(message, message.contains(text));
+		}
 	}
 
 	private void renameAndNotify(TLObject object, String name) {
@@ -1308,7 +1376,9 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 	private void editProject() {
 		_scope = CommittedModelChanges.modelScope();
-		_reactContext = new CommittedModelChanges.ScopedReactContext(_scope);
+		_messages = new RecordingErrorSink();
+		_reactContext =
+			new DefaultViewContext(new CommittedModelChanges.ScopedReactContext(_scope)).withErrorSink(_messages);
 		becomeUser(_responsible);
 		_form = new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE);
 		_form.setModelScope(_scope);

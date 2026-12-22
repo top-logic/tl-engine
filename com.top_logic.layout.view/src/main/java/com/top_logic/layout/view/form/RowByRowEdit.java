@@ -16,6 +16,7 @@ import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.base.locking.token.LockInfo;
 import com.top_logic.base.locking.token.TokenService;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.component.WithCommitMessage;
@@ -41,7 +42,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * The rows are edited in a {@link RowSetEditSession} of an owner without a form, see
- * {@link RowSetOwner#ofTable(Runnable, Runnable)}. At most one row holds unsaved changes, the
+ * {@link RowSetOwner#ofTable(Runnable, Runnable, RightsRecheck)}. At most one row holds unsaved changes, the
  * {@link #editedRow() edited row}:
  * </p>
  * <ul>
@@ -57,6 +58,8 @@ import com.top_logic.util.error.TopLogicException;
  * lock is released afterwards.</li>
  * <li><b>Discarding</b> ({@link #discardEditedRow()}) drops the changes of the row and releases
  * its lock.</li>
+ * <li><b>A commit taking the right</b> to write the row, or making an approval rule refuse it, drops
+ * its changes and tells the user, see {@link #rights()}. The lock is released.</li>
  * <li><b>Deleting</b> rows ({@link #delete(Collection)}) asks the user, then checks the user's
  * right to delete them, locks and deletes them at once in a transaction of their own.</li>
  * </ul>
@@ -155,6 +158,9 @@ public class RowByRowEdit implements StateHandler {
 	/** See {@link #setCommitMessage(WithCommitMessage)}. */
 	private WithCommitMessage _commitMessage;
 
+	/** See {@link #rights()}. */
+	private final RightsRecheck _rights;
+
 	private final SimpleCommandModel _saveCommand;
 
 	private final SimpleCommandModel _discardCommand;
@@ -163,13 +169,15 @@ public class RowByRowEdit implements StateHandler {
 	 * Creates a {@link RowByRowEdit}.
 	 *
 	 * @param context
-	 *        The context the user is told about lock conflicts and asked before a deletion in.
+	 *        The context the user is told about lock conflicts and discarded input in, and asked
+	 *        before a deletion.
 	 * @param lockHandler
 	 *        Locks the object of the edited row and of deleted rows. Owned by this edit alone.
 	 */
 	public RowByRowEdit(ReactContext context, LockHandler lockHandler) {
 		_context = context;
 		_lockHandler = lockHandler;
+		_rights = new RightsRecheck(context);
 		Resources resources = Resources.getInstance();
 		_saveCommand = SimpleCommandModel.create(COMMAND_SAVE_ROW,
 			resources.getString(I18NConstants.TABLE_SAVE_ROW), ctx -> saveEditedRow(null))
@@ -326,11 +334,36 @@ public class RowByRowEdit implements StateHandler {
 	 * A value of a row was written or a check of it ran: the commands of the edited row are
 	 * checked again.
 	 *
-	 * @see RowSetOwner#ofTable(Runnable, Runnable)
+	 * @see RowSetOwner#ofTable(Runnable, Runnable, RightsRecheck)
 	 */
 	public void rowStateChanged() {
 		_saveCommand.fireStateChanged();
 		_discardCommand.fireStateChanged();
+	}
+
+	/**
+	 * The checks of the rights the edit of the rows depends on. The table runs them after each commit
+	 * while it is displayed.
+	 *
+	 * @see #rightsChecked()
+	 */
+	public RightsRecheck rights() {
+		return _rights;
+	}
+
+	/**
+	 * The rights on the rows were checked after a commit: a row whose unsaved changes were all
+	 * dropped is no longer the {@link #editedRow() edited row}, and its lock is released.
+	 *
+	 * @see RowSetEditSession.Listener#onRightsChecked(RowSetEditSession)
+	 */
+	public void rightsChecked() {
+		if (_editedRow == null || _display.session().isRowDirty(_editedRow)) {
+			return;
+		}
+		_editedRow = null;
+		_lockHandler.releaseLock();
+		dirtyChanged();
 	}
 
 	/**
@@ -385,8 +418,8 @@ public class RowByRowEdit implements StateHandler {
 	 * Saves the {@link #editedRow() edited row} in a transaction of its own and releases its lock.
 	 *
 	 * @throws TopLogicException
-	 *         If the row has errors, or the user may not write its changes. The row keeps its
-	 *         changes and its lock.
+	 *         If the row has errors, or the user may not write its changes, or an approval rule
+	 *         refuses them. The row keeps its changes and its lock.
 	 *
 	 * @see RowSetEditSession#saveRow(TLObject, WithCommitMessage)
 	 */
@@ -502,11 +535,19 @@ public class RowByRowEdit implements StateHandler {
 	 * @see StoreRights#mayDelete(TLObject)
 	 */
 	public boolean mayDelete(Object row) {
+		return deleteRefusal(row) == null;
+	}
+
+	/**
+	 * Why the current user {@link #mayDelete(Object) may not delete} the stored object of the given
+	 * row, {@code null} if the user may.
+	 */
+	public ResKey deleteRefusal(Object row) {
 		if (!(row instanceof TLObject rowObject)) {
-			return true;
+			return null;
 		}
 		TLObject object = storedObject(rowObject);
-		return object == null || !object.tValid() || StoreRights.mayDelete(object);
+		return object == null || !object.tValid() ? null : StoreRights.deleteRefusal(object);
 	}
 
 	/**

@@ -243,7 +243,10 @@ public class RowSetEditSession implements FormParticipant {
 	/** The rights of the user on the inputs of this session, see {@link #recheckRights()}. */
 	private final InputRights _inputRights = new InputRights();
 
-	/** Ends the checks of the form calling {@link #recheckRights()}, {@code null} while there are none. */
+	/**
+	 * Ends the {@link RowSetOwner#rights() checks} calling {@link #recheckRights()}, {@code null}
+	 * while the session is not running.
+	 */
 	private Runnable _unfollowRights;
 
 	private CompositionFieldModel _fieldModel;
@@ -306,6 +309,12 @@ public class RowSetEditSession implements FormParticipant {
 	 * {@link #savedObject(TLObject)}. Filled when the transaction of the save is committed.
 	 */
 	private final Map<TLObject, TLObject> _savedObjects = new IdentityHashMap<>();
+
+	/**
+	 * Whether a row was {@link #saveRow(TLObject, WithCommitMessage) saved} on its own, so that its
+	 * buffers hold values that are stored.
+	 */
+	private boolean _rowSaved;
 
 	/** Validation listeners registered by this session, for cleanup on end. */
 	private final List<ConstraintValidationListener> _validationListeners = new ArrayList<>();
@@ -574,6 +583,7 @@ public class RowSetEditSession implements FormParticipant {
 	public void start() {
 		end();
 		_savedObjects.clear();
+		_rowSaved = false;
 
 		EditLevel ownerLevel = _owner.level();
 		_level = isNested() ? _parentLevel.nested() : ownerLevel != null ? ownerLevel : new EditLevel();
@@ -618,10 +628,7 @@ public class RowSetEditSession implements FormParticipant {
 		wireRowSetValidation();
 
 		_followsOwner = isNested() && _editable && _binding.getBoundPart() != null;
-		FormControl form = _owner.form();
-		if (form != null) {
-			_unfollowRights = form.followRights(this::recheckRights);
-		}
+		_unfollowRights = _owner.rights().follow(this::recheckRights);
 	}
 
 	/**
@@ -1485,8 +1492,16 @@ public class RowSetEditSession implements FormParticipant {
 	 * </p>
 	 */
 	private boolean isCreateAllowed(TLClass type) {
+		return createRefusal(type) == null;
+	}
+
+	/**
+	 * Why the current user {@link #isCreateAllowed(TLClass) may not create} a row of the given type,
+	 * {@code null} if the user may.
+	 */
+	public ResKey createRefusal(TLClass type) {
 		TLObject container = rowContainer();
-		return StoreRights.mayCreate(type, container, container == null ? null : _binding.getBoundPart());
+		return StoreRights.createRefusal(type, container, container == null ? null : _binding.getBoundPart());
 	}
 
 	/**
@@ -1807,7 +1822,7 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * This is for a session whose rows are saved one by one - those of a table editing its rows
-	 * without a form, see {@link RowSetOwner#ofTable(Runnable, Runnable)} -, so the row set itself
+	 * without a form, see {@link RowSetOwner#ofTable(Runnable, Runnable, RightsRecheck)} -, so the row set itself
 	 * is not written: a binding over a computed row set has no attribute to write it to.
 	 * </p>
 	 *
@@ -1826,7 +1841,8 @@ public class RowSetEditSession implements FormParticipant {
 	 *        values give it. {@code null} for the default message naming the row.
 	 * @return The stored object of the row: the created object for a new row.
 	 * @throws TopLogicException
-	 *         If the row has errors, or the user may not write its changes or create it.
+	 *         If the row has errors, or the user may not write its changes or create it, or an
+	 *         approval rule refuses one of these.
 	 */
 	public TLObject saveRow(TLObject row, WithCommitMessage commitMessage) throws TopLogicException {
 		CompositionRowModel rowModel = findRowModel(row);
@@ -1853,7 +1869,8 @@ public class RowSetEditSession implements FormParticipant {
 			Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(
 				ViewCommitMessage.forEdit(commitMessage, named));
 			try {
-				TLObject result = BufferSave.save(buffers).get(0);
+				TLObject result = new BufferSave().store(buffers, null, null).get(0);
+				tx.afterCommit(changes -> _rowSaved = true);
 				if (rowModel.isNew()) {
 					// The row is saved when the outermost transaction is committed.
 					TLObject newObject = baseObject(row);
@@ -2036,11 +2053,19 @@ public class RowSetEditSession implements FormParticipant {
 	 *        The row object (the overlay it is edited in).
 	 */
 	public boolean mayRemove(TLObject rowObject) {
+		return removeRefusal(rowObject) == null;
+	}
+
+	/**
+	 * Why the current user {@link #mayRemove(TLObject) may not remove} the given row, {@code null} if
+	 * the user may.
+	 */
+	public ResKey removeRefusal(TLObject rowObject) {
 		if (_binding.getRemoveMode() != RowSetBinding.RemoveMode.DELETE || _owner.isTransient()) {
-			return true;
+			return null;
 		}
 		TLObject stored = storedObject(rowObject);
-		return stored == null || !stored.tValid() || StoreRights.mayDelete(stored);
+		return stored == null || !stored.tValid() ? null : StoreRights.deleteRefusal(stored);
 	}
 
 	/**
@@ -2131,7 +2156,7 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * An input the user was allowed to make and may not save any longer is dropped, see
-	 * {@link InputRights}; every other input stays. A session committed into the level of its owner
+	 * {@link InputRights}, and the user is told so, see {@link RightsRecheck}; every other input stays. A session committed into the level of its owner
 	 * lets its rows be changed only while the user may write the attribute holding them. The
 	 * {@link Listener#onRightsChecked(RowSetEditSession) listeners} learn about the check, also
 	 * when no input was dropped.
@@ -2146,7 +2171,9 @@ public class RowSetEditSession implements FormParticipant {
 		if (_followsOwner) {
 			_editable = AttributeModeTracker.isWritable(_owner.object(), _binding.getBoundPart());
 		}
-		boolean dropped = _inputRights.recheck(this::dropForbiddenInput);
+		// What is saved already is not lost to the user.
+		DroppedInputs droppedInputs = _rowSaved ? new DroppedInputs() : _owner.rights().dropped();
+		boolean dropped = _inputRights.recheck(droppedInputs, this::dropForbiddenInput);
 		// Dropping an input may have made a value listener write another value.
 		recordMembership();
 		_inputRights.checkBuffers(storedBuffers(), new ArrayList<>());
@@ -2201,7 +2228,7 @@ public class RowSetEditSession implements FormParticipant {
 			return false;
 		}
 		List<TLObject> permitted = _inputRights.checkMembers(_owner.object(), _binding.getBoundPart(),
-			_fieldModel.getOriginalList(), _fieldModel.getCurrentList(), this::isCreateAllowed,
+			_fieldModel.getOriginalList(), _fieldModel.getCurrentList(), this::createRefusal,
 			_binding.getRemoveMode() == RowSetBinding.RemoveMode.DELETE);
 		if (permitted == null) {
 			return false;
@@ -2249,7 +2276,11 @@ public class RowSetEditSession implements FormParticipant {
 			if (editing.canEdit(row)) {
 				editing.updateRights(row, rowModel.getColumnModel(column));
 			} else {
-				rowModel.getColumnModels().remove(column).dispose();
+				BoundFieldModel cell = rowModel.getColumnModels().remove(column);
+				if (cell.getInputError() != null && cell instanceof AttributeFieldModel attributeCell) {
+					_owner.rights().dropped().addValue(row, attributeCell.getPart());
+				}
+				cell.dispose();
 			}
 		}
 	}

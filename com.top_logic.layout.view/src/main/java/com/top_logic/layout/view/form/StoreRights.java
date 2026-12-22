@@ -9,6 +9,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.model.copy.I18NConstants;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
@@ -54,9 +55,22 @@ final class StoreRights {
 	 *        The attribute of the container the new object is added to, {@code null} for none.
 	 */
 	static boolean mayCreate(TLClass type, TLObject container, TLStructuredTypePart reference) {
-		return container == null
-			? isCreateGranted(type, null, null)
-			: ModelAccessPolicy.createIn(container, reference, type, null).isExecutable();
+		return createRefusal(type, container, reference) == null;
+	}
+
+	/**
+	 * Why the current user {@link #mayCreate(TLClass, TLObject, TLStructuredTypePart) may not
+	 * create} an object of the given type, {@code null} if the user may.
+	 */
+	static ResKey createRefusal(TLClass type, TLObject container, TLStructuredTypePart reference) {
+		if (container == null) {
+			return isCreateGranted(type, null, null) ? null : createDenied(type);
+		}
+		ExecutableState state = ModelAccessPolicy.createIn(container, reference, type, null);
+		if (state.isExecutable()) {
+			return null;
+		}
+		return isCreateGranted(type, container, reference) ? reason(state, createDenied(type)) : createDenied(type);
 	}
 
 	/**
@@ -67,12 +81,9 @@ final class StoreRights {
 	 *         If the user may not create the object.
 	 */
 	static void checkCreate(TLClass type, TLObject container, TLStructuredTypePart reference) {
-		checkCreateGranted(type, container, reference);
-		if (container != null) {
-			ExecutableState state = ModelAccessPolicy.createIn(container, reference, type, null);
-			if (!state.isExecutable()) {
-				throw new TopLogicException(reason(state, createDenied(type)));
-			}
+		ResKey refusal = createRefusal(type, container, reference);
+		if (refusal != null) {
+			throw new TopLogicException(refusal);
 		}
 	}
 
@@ -106,10 +117,52 @@ final class StoreRights {
 	}
 
 	/**
+	 * Why the current user may not write the given attribute of the given stored object,
+	 * {@code null} if the user may.
+	 */
+	static ResKey writeRefusal(TLObject object, TLStructuredTypePart attribute) {
+		return refusal(ModelAccessPolicy.onAttribute(SimpleBoundCommandGroup.WRITE, object, attribute),
+			ModelAccessPolicy.deniedReason(SimpleBoundCommandGroup.WRITE));
+	}
+
+	/**
+	 * Checks that the {@link CommandApprovalService} does not refuse to modify the given object in
+	 * the state it has now.
+	 *
+	 * <p>
+	 * To be asked once for an object a save changes, before the save writes anything: what the save
+	 * itself writes must not decide. The right to write each changed attribute is checked
+	 * separately. An object that is not stored yet refuses nothing.
+	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         If a rule refuses the modification.
+	 */
+	static void checkModification(TLObject object) {
+		TLObject stored = TLFormObjectBase.editedObject(object);
+		if (stored.tTransient()) {
+			return;
+		}
+		ResKey refusal = refusal(ModelAccessPolicy.approval(SimpleBoundCommandGroup.WRITE, stored, null),
+			ModelAccessPolicy.deniedReason(SimpleBoundCommandGroup.WRITE));
+		if (refusal != null) {
+			throw new TopLogicException(refusal);
+		}
+	}
+
+	/**
 	 * Whether the current user may delete the given stored object.
 	 */
 	static boolean mayDelete(TLObject object) {
 		return deletion(object).isExecutable();
+	}
+
+	/**
+	 * Why the current user {@link #mayDelete(TLObject) may not delete} the given stored object,
+	 * {@code null} if the user may.
+	 */
+	static ResKey deleteRefusal(TLObject object) {
+		return refusal(deletion(object), deleteDenied(object));
 	}
 
 	/**
@@ -121,10 +174,9 @@ final class StoreRights {
 	 */
 	static void checkDelete(TLObject object) {
 		DeleteRight.checkDeletePermission(object);
-		ExecutableState state = deletion(object);
-		if (!state.isExecutable()) {
-			throw new TopLogicException(reason(state,
-				com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT.fill(object)));
+		ResKey refusal = deleteRefusal(object);
+		if (refusal != null) {
+			throw new TopLogicException(refusal);
 		}
 	}
 
@@ -155,6 +207,18 @@ final class StoreRights {
 
 	private static ExecutableState deletion(TLObject object) {
 		return ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, object, null, null);
+	}
+
+	private static ResKey deleteDenied(TLObject object) {
+		return com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT.fill(object);
+	}
+
+	/**
+	 * The {@link #reason(ExecutableState, ResKey) reason} of a refusal, {@code null} for an
+	 * executable state.
+	 */
+	private static ResKey refusal(ExecutableState state, ResKey genericReason) {
+		return state.isExecutable() ? null : reason(state, genericReason);
 	}
 
 	/**

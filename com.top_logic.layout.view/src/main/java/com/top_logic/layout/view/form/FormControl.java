@@ -8,7 +8,6 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.function.BooleanSupplier;
 
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.StringServices;
@@ -182,8 +181,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 */
 	private Registration _modelRegistration = Registration.NONE;
 
-	/** The checks run after each commit, see {@link #followRights(BooleanSupplier)}. */
-	private final List<BooleanSupplier> _rightsFollowers = new ArrayList<>();
+	/** See {@link #rights()}. */
+	private final RightsRecheck _rights = new RightsRecheck(getReactContext());
 
 	/** Calls {@link #recheckRights()} after each commit, while this form is displayed. */
 	private final AnyChangeObserver _rightsObserver = new AnyChangeObserver(this::recheckRights);
@@ -772,26 +771,16 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	}
 
 	/**
-	 * Makes this form check the rights a part of it depends on after each commit: those of the
-	 * display of an attribute, see {@link AttributeModeTracker#recheckRights()}, and those of the
-	 * edit of a set of rows, see {@link RowSetEditSession#recheckRights()}.
+	 * The checks of the rights the parts of this form depend on, run after each commit while the form
+	 * is displayed.
 	 *
 	 * <p>
-	 * The roles a right is granted by are no attribute values of the displayed object: a change of
-	 * any object may give or take them. The form therefore has one observation of all changes for all
-	 * its displays, instead of one for each of them. It notices a change of the rights before the
-	 * displays follow the changed values, so that no value reaches the client that the same commit
-	 * has withdrawn from the user.
+	 * The form notices a change of the rights before the displays follow the changed values, so that
+	 * no value reaches the client that the same commit has withdrawn from the user.
 	 * </p>
-	 *
-	 * @param recheck
-	 *        Compares the rights with those known before and reacts to a difference. Tells whether
-	 *        the rights, or an input depending on them, changed.
-	 * @return Ends the checks.
 	 */
-	Runnable followRights(BooleanSupplier recheck) {
-		_rightsFollowers.add(recheck);
-		return () -> _rightsFollowers.remove(recheck);
+	RightsRecheck rights() {
+		return _rights;
 	}
 
 	/**
@@ -799,14 +788,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * attributes, and the {@link #editPermission() permission to edit} the object.
 	 */
 	private void recheckRights() {
-		boolean changed = false;
-		for (BooleanSupplier recheck : new ArrayList<>(_rightsFollowers)) {
-			// A display may be disposed by the reaction of the one enclosing it.
-			if (_rightsFollowers.contains(recheck)) {
-				changed |= recheck.getAsBoolean();
-			}
-		}
-		if (changed && _editMode) {
+		if (_rights.recheck() && _editMode) {
 			// An input may have been dropped.
 			fireValidityChanged();
 		}
@@ -1802,7 +1784,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	/**
 	 * Ensures that the current user may write all changes of this form: those of every
 	 * {@link FormParticipant} and those of the form's own overlay, including the delete of each part
-	 * that the save takes out of a composition, see {@link BufferSave#checkApply(List)}.
+	 * that the save takes out of a composition, see {@link BufferSave#checkApply(List)}. No approval
+	 * rule may refuse to modify one of the changed objects as it is stored now.
 	 *
 	 * <p>
 	 * Runs before anything is persisted or applied, so a refused save leaves all buffered changes in

@@ -208,6 +208,33 @@ public class TestSaveCompositionContext extends AbstractModelAccessTest {
 		assertVetoed("The task is locked.", () -> store(new BufferSave(), buffer));
 	}
 
+	/**
+	 * A stored object is not modified against an approval rule, while the values of an object the
+	 * save creates are written, whatever state they give it.
+	 */
+	public void testWriteVetoed() {
+		becomeUser(_root);
+		EditLevel level = new EditLevel();
+		TLObject newProject = level.create(type(PROJECT), null);
+		newProject.tUpdateByName(NAME, FROZEN);
+		TLObject stored;
+		try (Transaction tx = kb().beginTransaction()) {
+			stored = BufferSave.save(newProject);
+			tx.commit();
+		}
+		assertEquals(FROZEN, stored.tValueByName(NAME));
+
+		TLObject buffer = level.buffer(stored);
+		buffer.tUpdateByName(NAME, "changed");
+		assertVetoed("The project is frozen.", () -> BufferSave.save(buffer));
+		assertEquals(FROZEN, stored.tValueByName(NAME));
+
+		try (Transaction tx = kb().beginTransaction()) {
+			stored.tDelete();
+			tx.commit();
+		}
+	}
+
 	private static List<Object> concat(List<?> values, Object value) {
 		List<Object> result = new ArrayList<>(values);
 		result.add(value);

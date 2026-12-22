@@ -5,10 +5,13 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ItemFunction;
@@ -22,6 +25,8 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.execution.ExecutableState;
 
 /**
  * {@link RowCreation} of a row-editing tree table: a new row is a child of the selected row, or a
@@ -93,6 +98,16 @@ public class ChildRowCreation implements RowCreation {
 
 	@Override
 	public List<TLClass> createTypes(RowSetEditSession session, List<TLObject> selectedRows) {
+		Collection<TLClass> candidates = candidates(session, selectedRows);
+		return candidates.isEmpty() ? List.of()
+			: creatableIn(parent(selectedRows), session.createTypes(candidates));
+	}
+
+	/**
+	 * The concrete types computed for the parent of a new row, whether the user may create them or
+	 * not; empty where the parent takes no new row.
+	 */
+	private Collection<TLClass> candidates(RowSetEditSession session, List<TLObject> selectedRows) {
 		TLObject parent = parent(selectedRows);
 		if (parent == null || !session.isEditable() || session.isRemoved(parent)) {
 			return List.of();
@@ -109,7 +124,7 @@ public class ChildRowCreation implements RowCreation {
 			throw new IllegalStateException("The '" + TreeTableElement.AddChildConfig.CREATE_TYPE
 				+ "' of an <" + TreeTableElement.Config.ADD_CHILD + "> must compute a model class, got: " + result);
 		}
-		return creatableIn(parent, session.createTypes(ModelAccessPolicy.concreteTypes(type)));
+		return ModelAccessPolicy.concreteTypes(type);
 	}
 
 	/**
@@ -129,16 +144,55 @@ public class ChildRowCreation implements RowCreation {
 		}
 		Set<TLClass> held = new HashSet<>();
 		Set<TLClass> creatable = new HashSet<>();
-		for (TLStructuredTypePart part : container.tType().getAllParts()) {
-			if (!(part instanceof TLReference reference) || !reference.isComposite() || reference.isDerived()) {
-				continue;
-			}
-			List<TLClass> holdable =
-				types.stream().filter(type -> TLModelUtil.isCompatibleType(reference.getType(), type)).toList();
+		for (TLReference composition : compositions(container)) {
+			List<TLClass> holdable = types.stream().filter(type -> holds(composition, type)).toList();
 			held.addAll(holdable);
-			creatable.addAll(ModelAccessPolicy.creatableTypes(container, reference, holdable, null));
+			creatable.addAll(ModelAccessPolicy.creatableTypes(container, composition, holdable, null));
 		}
 		return types.stream().filter(type -> creatable.contains(type) || !held.contains(type)).toList();
+	}
+
+	/**
+	 * The first refusal of a type computed for the parent: of creating the type at all, or in a
+	 * composition of the parent that could hold it.
+	 */
+	@Override
+	public ResKey createRefusal(RowSetEditSession session, List<TLObject> selectedRows) {
+		for (TLClass type : candidates(session, selectedRows)) {
+			ResKey refusal = session.createRefusal(type);
+			if (refusal != null) {
+				return refusal;
+			}
+			TLObject container = TLFormObjectBase.editedObject(parent(selectedRows));
+			if (container.tTransient()) {
+				continue;
+			}
+			for (TLReference composition : compositions(container)) {
+				if (!holds(composition, type)) {
+					continue;
+				}
+				ExecutableState state = ModelAccessPolicy.createIn(container, composition, type, null);
+				if (!state.isExecutable()) {
+					return state.isHidden() ? ModelAccessPolicy.deniedReason(SimpleBoundCommandGroup.CREATE)
+						: state.getI18NReasonKey();
+				}
+			}
+		}
+		return null;
+	}
+
+	private static List<TLReference> compositions(TLObject container) {
+		List<TLReference> result = new ArrayList<>();
+		for (TLStructuredTypePart part : container.tType().getAllParts()) {
+			if (part instanceof TLReference reference && reference.isComposite() && !reference.isDerived()) {
+				result.add(reference);
+			}
+		}
+		return result;
+	}
+
+	private static boolean holds(TLReference composition, TLClass type) {
+		return TLModelUtil.isCompatibleType(composition.getType(), type);
 	}
 
 	@Override

@@ -498,6 +498,21 @@
 						</executability>
 					</rule>
 				</check>
+				<check type="TestViewModelAccess:Item">
+					<!-- The items of a locked step are neither modified nor deleted. -->
+					<rule>
+						<contexts>
+							<command-with-group command-group="Write"/>
+							<command-with-group command-group="Delete"/>
+						</contexts>
+						<executability>
+							<rule-by-expression
+								decision="i -> if($i.container().get(`TestViewModelAccess:Step#name`) == 'locked', 'The step is locked.', true)"
+								show-disabled="true"
+							/>
+						</executability>
+					</rule>
+				</check>
 				<check type="TestViewModelAccess:Task">
 					<!-- A locked task is not deleted, and nothing is created in it. -->
 					<rule>

@@ -284,6 +284,14 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 	 */
 	protected static final String LOCKED_TASK = "locked";
 
+	/**
+	 * Name of a {@link #STEP} whose {@link #ITEMS} an approval rule refuses to modify and to delete.
+	 */
+	protected static final String LOCKED_STEP = "locked";
+
+	/** The reason the rule for the items of a {@link #LOCKED_STEP} gives. */
+	protected static final String STEP_IS_LOCKED = "The step is locked.";
+
 	/** Command ID excluded from approval rules of the {@link CommandApprovalService}. */
 	protected static final String END_REVIEW = "endReview";
 

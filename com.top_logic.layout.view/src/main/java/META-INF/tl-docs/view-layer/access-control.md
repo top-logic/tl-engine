@@ -384,11 +384,16 @@ operation as command group:
 | `<create>`, `<create-transient>`, `<persist-transient>` | `Create` on the container; with a `reference` also `Write` on the container, as adding the object modifies it |
 | adding a row in a table, or a part to a composition in a form | the same as a `<create>` in the object holding the row or part; nothing for a row of a `<table>` whose `rows` are computed, which has no container |
 | removing a stored row or part that is deleted by the removal | `Delete` on the row or part, as for `<delete-object>` |
+| editing a value in a form or a row-editing table | `Write` on the object holding the attribute |
+| saving a form or a row of a table | `Write` on every changed stored object, once for all its changed attributes; the creations and deletions as above |
 
 It is not asked for an operation on the security root, for a creation without a container, and for an
 object or container that is a draft not saved yet. A creation asks about the container, never about the
 type of the created object. A rule on `Write` alone therefore does not refuse a `<create>` without
 `reference`.
+
+A save asks before it writes anything, so a rule decides about the state that is stored: a form that
+sets the very attribute locking its object is saved, and the next edit is refused.
 
 **Exempting a command from a rule.** The command that removes the lock writes the locked plan and would be
 refused by the rule above. It declares a `command-id`, and the rule lists this ID in its
@@ -491,13 +496,19 @@ object by themselves; a view configures nothing for it (`ModelAccessPolicy.onAtt
 - **Saving.** Saving a form checks `Write` for every changed attribute of an existing object before
   anything is written, the right to delete every part taken out of a composition, and the right to
   create every new object in its context; a refusal rolls the save back (`BufferSave`). A row-editing
-  table checks the same for its changed, added and removed rows (`RowSetEditSession`). For creating
-  and deleting, the [approval rules](#approval-rules-commandapprovalservice) are asked as well, and
-  their refusal reports the reason of the rule. The parts of an object that is created by the same
-  save are not subject to approval rules on that object.
+  table checks the same for its changed, added and removed rows (`RowSetEditSession`). For writing,
+  creating and deleting, the [approval rules](#approval-rules-commandapprovalservice) are asked as
+  well, and their refusal reports the reason of the rule. The values and parts of an object that is
+  created by the same save are not subject to approval rules on that object.
 - **Adding and removing rows.** A table offers what the save accepts: the types the user may create in
-  the object holding the rows, and the removal of the rows the user may delete. A row added or removed
-  before a commit took the right, or made an approval rule refuse it, is taken back.
+  the object holding the rows, and the removal of the rows the user may delete. While one of the
+  selected rows must not be deleted, *Delete selected* is disabled and gives the reason, as does the
+  add command of a `<tree-table>` for a parent in which nothing may be created.
+- **Losing a right while editing.** A form and a table editing its rows without a form check the rights
+  and approval rules again after every commit (`RightsRecheck`). An input that was made while it was
+  allowed, and that the save would refuse now, is dropped: the field shows the stored value read-only,
+  an added or removed row is taken back. A warning tells the user once which inputs were discarded
+  and why. An input the user may still save stays.
 - **New objects.** The attributes of a draft - the transient object of a create dialog - are decided
   by `ModelAccessRights.isAllowedInitial` (see [checking access](doc:access-checks#the-api-modelaccessrights)): for a
   type with an access parent on the roles at the end of the draft's access-parent chain, while

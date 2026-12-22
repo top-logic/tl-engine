@@ -722,6 +722,7 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		assertEquals(List.of(), table.createTypes());
 		assertFalse(table.getAddRowCommand().isExecutable());
 		assertTrue("Offered, though not for this row.", table.getAddRowCommand().isVisible());
+		assertNull("Nothing is refused.", table.getAddRowCommand().getTooltip());
 		assertNull(table.addRowOfType(type(ITEM)));
 		assertFalse(form.isDirty());
 	}
@@ -739,9 +740,11 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 
 		assertEquals(List.of(), table.createTypes());
 		assertFalse(table.getAddRowCommand().isExecutable());
+		assertEquals("The project is completed.", table.getAddRowCommand().getTooltip());
 		assertNull(table.addRowOfType(type(STEP)));
 
 		table.getTableControl().selectRow(_stepA);
+		assertNull(table.getAddRowCommand().getTooltip());
 		assertEquals(List.of(type(ITEM)), table.createTypes());
 		TLObject row = table.addRowOfType(type(ITEM));
 		assertNotNull(row);

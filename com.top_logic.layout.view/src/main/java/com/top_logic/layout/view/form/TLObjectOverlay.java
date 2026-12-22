@@ -31,6 +31,7 @@ import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.impl.TypedObjectClasses;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.security.DiscoverRight;
+import com.top_logic.tool.execution.service.CommandApprovalService;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -91,6 +92,12 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * </p>
 	 */
 	private final Map<TLStructuredTypePart, Object> _changes = new LinkedHashMap<>();
+
+	/**
+	 * Whether {@link #checkApply()} found the {@link #_changes} approved as they are now, so that
+	 * {@link #apply()} does not ask again after the save has written other objects.
+	 */
+	private boolean _approved;
 
 	private final List<ValueChangeListener> _valueChangeListeners = new ArrayList<>();
 
@@ -290,6 +297,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		Object oldValue = valueBeforeChange(part);
 		List<Object> oldFallbackValues = valuesBeforeChange(withFallback);
 		_changes.put(part.getDefinition(), value);
+		_approved = false;
 		fireValueChanged(part, oldValue);
 		fireValuesChanged(withFallback, oldFallbackValues);
 	}
@@ -609,6 +617,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		}
 		transferChanges();
 		_changes.clear();
+		_approved = false;
 	}
 
 	/**
@@ -682,15 +691,36 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * </p>
 	 *
 	 * <p>
+	 * The {@link CommandApprovalService} must not refuse to modify the edited object in the state it
+	 * is stored in, see {@link StoreRights#checkModification(TLObject)}. It is asked once for all
+	 * changes, after the rights.
+	 * </p>
+	 *
+	 * <p>
 	 * A save writing several overlays checks all of them before the first one is applied, so a
 	 * refused save leaves every overlay with its changes.
 	 * </p>
 	 *
 	 * @throws TopLogicException
 	 *         If the current user is not allowed to modify one of the changed attributes, or a changed
-	 *         reference adds an object the user may not discover.
+	 *         reference adds an object the user may not discover, or an approval rule refuses to
+	 *         modify the object.
 	 */
 	public void checkApply() {
+		_approved = false;
+		if (checkRights()) {
+			StoreRights.checkModification(_base);
+		}
+		_approved = true;
+	}
+
+	/**
+	 * Checks the rights of the current user to make the changes, see {@link #checkApply()}.
+	 *
+	 * @return Whether there is a change.
+	 */
+	private boolean checkRights() {
+		boolean changed = false;
 		for (Map.Entry<TLStructuredTypePart, Object> entry : _changes.entrySet()) {
 			TLStructuredTypePart part = getOwnPart(entry.getKey());
 			Object value = entry.getValue();
@@ -699,8 +729,10 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 				// Rows of a composition are buffered in overlays, which stand for their objects.
 				DiscoverRight.checkNewTargets(_base, part,
 					value instanceof Collection<?> values ? resolveAll(values) : resolve(value));
+				changed = true;
 			}
 		}
+		return changed;
 	}
 
 	/**
@@ -708,18 +740,25 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 *
 	 * <p>
 	 * The changes are {@link #checkApply() checked} before the first value is written, so a refused
-	 * write leaves the base object and this overlay untouched.
+	 * write leaves the base object and this overlay untouched. A save writing several objects checks
+	 * all of them before: then only the rights are checked again, as an approval rule would see what
+	 * the save has written already.
 	 * </p>
 	 *
 	 * @throws TopLogicException
-	 *         If the current user is not allowed to modify one of the changed attributes.
+	 *         If one of the changes is refused, see {@link #checkApply()}.
 	 */
 	public void apply() {
-		checkApply();
+		if (_approved) {
+			checkRights();
+		} else {
+			checkApply();
+		}
 		transferChanges();
 		// The base now holds all values, so the overlay has no unsaved changes anymore. Reads
 		// delegate to the base, and dirty tracking reports a clean state.
 		_changes.clear();
+		_approved = false;
 	}
 
 	/**
@@ -752,6 +791,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		Object oldValue = valueBeforeChange(part);
 		List<Object> oldFallbackValues = valuesBeforeChange(withFallback);
 		_changes.remove(definition);
+		_approved = false;
 		fireValueChanged(part, oldValue);
 		fireValuesChanged(withFallback, oldFallbackValues);
 	}
@@ -761,6 +801,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 */
 	public void reset() {
 		_changes.clear();
+		_approved = false;
 	}
 
 	/**

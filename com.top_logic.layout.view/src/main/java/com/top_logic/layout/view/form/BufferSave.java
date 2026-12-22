@@ -62,9 +62,14 @@ import com.top_logic.util.error.TopLogicException;
  * also needs the right to delete each part taken out of a composition, which the store deletes.
  * Creating and deleting also needs the approval of the {@link CommandApprovalService}, see
  * {@link StoreRights}: a creation on the container of the new object, unless the container is
- * created by the same save, and a deletion on the deleted part. A refusal of a write or a delete is
- * reported before anything is written, a refusal of a creation aborts the store; either way the
- * enclosing transaction is to be rolled back. The store must run within a transaction.
+ * created by the same save, and a deletion on the deleted part. Changing an existing object needs
+ * the approval of the write on the object, which {@link #checkApply(List)} asks for in the state
+ * the object has before the save. {@link #save(List)} asks for it itself. A save whose parts
+ * {@link #store(List, TLObject, TLReference) store} one after the other calls it for all of them
+ * before the first one stores: later, a rule would see what the save has written. A refusal of a
+ * write or a delete is reported before anything is written, a refusal of a creation aborts the
+ * store; either way the enclosing transaction is to be rolled back. The store must run within a
+ * transaction.
  * </p>
  *
  * <p>
@@ -102,6 +107,12 @@ public class BufferSave {
 
 	/** The overlays and new objects whose values this save has written. */
 	private final Set<TLObject> _written = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/**
+	 * Whether {@link #store(List, TLObject, TLReference)} asks for the approval to modify the changed
+	 * objects: only where it is the whole save, so that nothing was written before.
+	 */
+	private boolean _checksApproval;
 
 	/**
 	 * The buffers reached from the buffers of one call.
@@ -172,7 +183,9 @@ public class BufferSave {
 	 * @return The persistent objects the buffers stand for, in the same order.
 	 */
 	public static List<TLObject> save(List<? extends TLObject> buffers, TLObject container, TLReference reference) {
-		return new BufferSave().store(buffers, container, reference);
+		BufferSave save = new BufferSave();
+		save._checksApproval = true;
+		return save.store(buffers, container, reference);
 	}
 
 	/**
@@ -488,7 +501,8 @@ public class BufferSave {
 	}
 
 	/**
-	 * Ensures that the current user may write every attribute an overlay modifies.
+	 * Ensures that the current user may write every attribute an overlay modifies, and that no
+	 * approval rule refuses to modify its object, if the save {@link #_checksApproval asks for that}.
 	 */
 	private void checkWrite(Reach reach) {
 		for (TLObjectOverlay overlay : reach._overlays) {
@@ -497,10 +511,15 @@ public class BufferSave {
 				// The values of a new object are not checked attribute by attribute.
 				continue;
 			}
+			boolean modified = false;
 			for (TLStructuredTypePart part : overlay.getChangedParts()) {
 				if (overlay.isModified(part)) {
 					Update.checkWritePermission(target, part);
+					modified = true;
 				}
+			}
+			if (modified && _checksApproval) {
+				StoreRights.checkModification(target);
 			}
 		}
 	}

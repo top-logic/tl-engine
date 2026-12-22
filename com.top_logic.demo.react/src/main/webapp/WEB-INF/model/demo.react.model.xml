@@ -588,6 +588,49 @@
 						multiple="true"
 						type="Phase"
 					/>
+					<!--
+						Classifiers of several enumerations, offered from the enumerations chosen in
+						"classifierSources" and shown in one block per enumeration: the groups follow the
+						choice of the enumerations while the form is edited, and a value listener removes the
+						chosen classifiers of an enumeration that is no longer chosen.
+					-->
+					<reference name="classifierSources"
+						kind="forwards"
+						multiple="true"
+						type="tl.model:TLEnumeration"
+					>
+						<annotations>
+							<options>
+								<options-by-expression function="x -> [`demo.react:Priority`, `demo.react:Phase`]"/>
+							</options>
+							<value-listeners>
+								<listener>
+									<value-changed><![CDATA[demo -> attribute -> oldValue -> newValue ->
+  $demo.set(`demo.react:Demo#classifiers`,
+    $demo.get(`demo.react:Demo#classifiers`)
+      .filter(c -> $newValue.containsElement($c.get(`tl.model:TLClassifier#owner`))))]]></value-changed>
+								</listener>
+							</value-listeners>
+						</annotations>
+					</reference>
+					<reference name="classifiers"
+						kind="forwards"
+						multiple="true"
+						type="tl.model:TLClassifier"
+					>
+						<annotations>
+							<options>
+								<options-by-expression function="self -> $self.get(`demo.react:Demo#classifierSources`).flatMap(e -> $e.get(`tl.model:TLEnumeration#classifiers`))"/>
+							</options>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.SelectControlProvider"
+									display="radio"
+									group-by="option -> $option.get(`tl.model:TLClassifier#owner`)"
+									orientation="horizontal"
+								/>
+							</input-control>
+						</annotations>
+					</reference>
 					<reference name="priorityRadio"
 						kind="forwards"
 						type="Priority"
@@ -639,6 +682,23 @@
 						ordered="true"
 						type="Demo"
 					/>
+					<!-- Several demo objects, offered in one group per priority. -->
+					<reference name="followUps"
+						kind="forwards"
+						multiple="true"
+						type="Demo"
+					>
+						<annotations>
+							<options>
+								<options-by-expression function="self -> all(`demo.react:Demo`).filter(other -> $other != $self)"/>
+							</options>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.SelectControlProvider"
+									group-by="option -> $option.get(`demo.react:Demo#priority`)"
+								/>
+							</input-control>
+						</annotations>
+					</reference>
 
 					<!-- Composition without an order of its parts, and the parts of it selected by a script. -->
 					<reference name="checks"

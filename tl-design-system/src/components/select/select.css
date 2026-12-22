@@ -49,26 +49,73 @@
   white-space: nowrap;
 }
 
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:not(:has(> .tl-pill)) {
+/* Die Einheit aus Überschrift und erstem Wert einer Gruppe (tl-select__values-lead, siehe unten) löst sich in der Zeile
+   auf: ihr Wert steht im Fluss wie jeder andere. */
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-select__values-lead {
+  display: contents;
+}
+
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value):not(:has(> .tl-pill)) {
   display: inline;
 }
 
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value > .tl-icon-sm:not(:last-child),
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:has(> .tl-pill):not(:last-child) {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value) > .tl-icon-sm:not(:last-child),
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:has(> .tl-pill):not(:last-child),
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-select__values-lead:not(:last-child) > .tl-field-value:has(> .tl-pill) {
   margin-inline-end: var(--tl-space-2xs);
 }
 
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:has(> .tl-pill) {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value):has(> .tl-pill) {
   vertical-align: middle;
 }
 
 /* Die Zeile schneidet ab: der Fokusring eines Links liegt nach innen, wie der des Felds in der Zelle (table.css). */
-:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:focus-visible {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :is(.tl-field-value, .tl-select__values-lead > .tl-field-value):focus-visible {
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
 :is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-select__separator {
   margin-inline-start: 0;
+}
+
+/* Gruppierte Werte (group-by, #30929): die Überschrift einer Gruppe steht vor ihren Werten (in tl-select__values-lead), leiser als
+   die Werte. Zwischen zwei Gruppen steht tl-select__values-break: in der Liste mit Platz ein Zeilenumbruch (eine leere
+   Zeile über die ganze Breite, der Text darin verborgen), in einer Zeile der Text „; “ im Fluss. */
+.tl-select__values-heading {
+  color: var(--tl-text-secondary);
+}
+
+/* Die Überschrift steht nie allein am Zeilenende: mit dem ersten Wert (Lesewert) oder ersten Chip ihrer Gruppe bildet sie
+   eine Einheit, die nicht umbricht, im Abstand der Liste. */
+.tl-select__values-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tl-space-2xs);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+:is(.tl-select__values, .tl-select__chosen) > .tl-select__values-break {
+  flex-basis: 100%;
+  height: 0;
+  overflow: hidden;
+}
+
+/* Die Zeilen der Gruppen haben einen Takt: jede ist mindestens size-control-sm hoch, ihr Inhalt mittig, und zwei Zeilen
+   stehen space-2xs auseinander, ob eine Gruppe umbricht oder die nächste beginnt. Der Umbruch ist eine Flex-Zeile der
+   Höhe 0; mit row-gap trüge er den Spalt doppelt. Darum kein row-gap, sondern je Kind der halbe Spalt oben und unten,
+   den die Liste mit negativem Rand nach außen ausgleicht: sie ist so hoch wie ihre Zeilen, eine Zeile so hoch wie eine
+   Reihe Chips. */
+:is(.tl-select__values, .tl-select__chosen):has(> .tl-select__values-break):not(.tl-select__values--line, .tl-table__cell > .tl-select__values) {
+  row-gap: 0;
+  margin-block: calc(-1 * var(--tl-space-2xs) / 2);
+}
+
+:is(.tl-select__values, .tl-select__chosen):has(> .tl-select__values-break):not(.tl-select__values--line, .tl-table__cell > .tl-select__values) > :not(.tl-select__values-break) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tl-size-control-sm);
+  margin-block: calc(var(--tl-space-2xs) / 2);
 }
 
 /* Der Einzelwert: Text oder Pill; Kinder dürfen schrumpfen, damit die Pill mit Ellipse endet. */
@@ -264,13 +311,29 @@
    Markenton und Kante wie die Auswahl in Liste und Baum, dazu den Haken. Die Fläche gewinnt gegen die Hervorhebung,
    deren Ring base.css weiter zeichnet: Tastaturposition und Markierung sind zugleich zu sehen. Zeigen hebt die
    markierte Fläche eine Stufe. */
-.tl-select__list[aria-multiselectable="true"] > .tl-select__option[aria-selected="true"] {
+.tl-select__list[aria-multiselectable="true"] > .tl-select__option[aria-selected="true"],
+.tl-select__list[aria-multiselectable="true"] > .tl-select__group > .tl-select__option[aria-selected="true"] {
   background: var(--tl-surface-selected);
   box-shadow: inset var(--tl-border-width-accent) 0 0 0 var(--tl-border-selected);
 }
 
-.tl-select__list[aria-multiselectable="true"] > .tl-select__option[aria-selected="true"]:hover {
+.tl-select__list[aria-multiselectable="true"] > .tl-select__option[aria-selected="true"]:hover,
+.tl-select__list[aria-multiselectable="true"] > .tl-select__group > .tl-select__option[aria-selected="true"]:hover {
   background: var(--tl-surface-selected-hover);
+}
+
+/* Gruppierte Optionen (group-by, #30929): je Gruppe ein tl-select__group (role="group"), benannt von seiner Überschrift
+   tl-select__group-label. Die Überschrift ist keine Option: leise, nicht anklickbar, vom Tastaturcursor übersprungen.
+   Eine Gruppe nach einer anderen hält Abstand; die Optionen ohne Gruppe folgen am Ende ohne Überschrift. */
+.tl-select__group + .tl-select__group,
+.tl-select__group + .tl-select__option {
+  margin-top: var(--tl-space-xs);
+}
+
+.tl-select__group-label {
+  padding: var(--tl-space-2xs) var(--tl-space-control-x);
+  color: var(--tl-text-secondary);
+  cursor: default;
 }
 
 /* Ein Vorschlag mit Icon und Beschreibung (Teil Listbox, z. B. die Objekte hinter „@“ im Chat): das Icon vor der

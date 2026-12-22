@@ -151,6 +151,12 @@
   align-items: center;
 }
 
+/* Gruppierte Werte (select.css) stehen in Zeilen der Höhe size-control-sm: oben und unten die halbe Differenz zu
+   size-control, so steht die erste Zeile mittig auf der Höhe eines Felds, auf der Linie des Labels. */
+.tl-form-field__input > .tl-select__values:has(> .tl-select__values-break) {
+  padding-block: calc((var(--tl-size-control) - var(--tl-size-control-sm)) / 2);
+}
+
 .tl-form-field__message {
   display: flex;
   align-items: start;

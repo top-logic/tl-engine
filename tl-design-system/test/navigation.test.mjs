@@ -62,8 +62,12 @@ test('tl-app-bar: eine überlaufende Toolbar nimmt nur den Rest und hält am Üb
   assert.match(decl('app-bar', '.tl-app-bar__title'), /flex:\s*0 1000 content/);
   assert.match(decl('app-bar', '.tl-app-bar__children'), /flex:\s*1 1 calc\(var\(--tl-size-app-bar-content-min\)/);
   assert.match(decl('app-bar', '.tl-app-bar__children'), /overflow-x:\s*clip/);
-  assert.match(decl('app-bar', '.tl-app-bar > .tl-app-bar__children > *'), /min-width:\s*var\(--tl-size-app-bar-content-min\)/);
+  assert.match(decl('app-bar', '.tl-app-bar > .tl-app-bar__children > :not(:where(div, span):empty)'), /min-width:\s*var\(--tl-size-app-bar-content-min\)/);
   assert.match(decl('app-bar', '.tl-app-bar__actions:empty'), /display:\s*none/);
+  // Anfang und Kinder aus leeren Hüllen (ein Slot ohne Beitrag) nehmen keinen Platz, und der Titel hält sein Minimum dann gegen
+  // niemanden (#30940).
+  assert.match(decl('app-bar', '.tl-app-bar > :is(.tl-app-bar__leading, .tl-app-bar__children):not(:has(:not(div)))'), /display:\s*none/);
+  assert.match(decl('app-bar', '.tl-app-bar:not(:has(> .tl-app-bar__children :not(div))) > .tl-app-bar__title'), /min-width:\s*0/);
 });
 
 test('tl-sidebar: Nav size-sidebar auf surface-layer mit Linie; eingeklappt eine Rechnung aus size-row und space-2xs', () => {

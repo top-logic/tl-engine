@@ -25,7 +25,9 @@ der Control-Baum (`useFill`, `useFillHost`): ein Behälter mit füllendem Kind f
 ohnehin begrenzt ist. Die Hülle eines wiederholten Kindes füllt mit, solange ihr Kind füllt
 (`.tl-item:has(> .tl-fill)`). Die Box, die ohnehin begrenzt ist, trägt `tl-region` (eine Zelle aus
 `minmax(0, 1fr)`): sie hält einen füllenden Inhalt auf genau ihrer Höhe und streckt einen Inhalt eigener Größe auf
-ihre Höhe; ist er höher, scrollt die Region (ein Panel scrollt seinen Körper). Viewport und Mount-Punkt sind der Seitenrahmen der Engine (`tlReactBase.css`), nicht
+ihre Höhe; ist er höher, scrollt die Region (ein Panel scrollt seinen Körper). Ein füllender Inhalt ohne füllendes Kind (Dokument, Diagramm, Editor)
+behält `--tl-size-11`, eine Tabelle und ein Chart-Diagramm ihr eigenes Minimum: unter Formularzeilen auf
+einem niedrigen Bildschirm scrollt dann der nächste Rollbereich, statt den Inhalt auf nichts zu drücken. Viewport und Mount-Punkt sind der Seitenrahmen der Engine (`tlReactBase.css`), nicht
 Teil des Pakets.
 
 Ein Diagramm (`tl-chart`) füllt und behält dabei eine Mindesthöhe. Die Reihen darum (`tl-stack`, `tl-inset`, `tl-item`)

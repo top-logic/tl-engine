@@ -62,6 +62,7 @@ aktueller Seite. Das Breadcrumb hat keine eigene Schrift und keine eigene Fokusr
 | `tl-button tl-button--link tl-type-body` | an der Stufe, ein `<button type="button">` |
 | `tl-breadcrumb__separator` | am Trenner, zusammen mit `tl-icon-sm`; `aria-hidden="true"` |
 | `tl-breadcrumb__back` | am Pfeil zurück im Knopf der Stufe vor der aktuellen Seite, vor dem Label, zusammen mit `tl-button__icon tl-icon-sm`; `aria-hidden="true"`; nur kompakt sichtbar |
+| `tl-inset` um die Breadcrumb allein | kompakt oben und unten nur Raum für den Fokusring (`--tl-focus-width` plus `--tl-focus-offset`): der Abschnitt ist so hoch wie der Sprung zurück samt seinem Ring |
 | `tl-breadcrumb__current tl-type-body` | an der aktuellen Seite, ein `<span>` mit `aria-current="page"` |
 
 ## Konformität

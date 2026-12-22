@@ -66,8 +66,18 @@
 /* Was dort steht, trägt oft eine Hülle (die eines Slots). Sie gibt mit nach, bis auf das Minimum des Inhalts: eine
    Breadcrumb kürzt darin, ein Eingabefeld bleibt bedienbar breit. Die Leiste im Selektor schlägt das min-width: 0, mit
    dem ein Inhalt (tl-field-group) sonst nachgibt. */
-.tl-app-bar > .tl-app-bar__children > * {
+.tl-app-bar > .tl-app-bar__children > :not(:where(div, span):empty) {
   min-width: var(--tl-size-app-bar-content-min);
+}
+
+/* Anfang und Kinder, die nichts zeigen, nehmen keinen Platz: weder Breite noch Abstand (#30940). Nichts zeigt ein
+   Bereich, in dem nur Hüllen stehen (div), etwa ein Slot ohne Beitrag oder der Platz des Menüknopfs auf einem breiten
+   Bildschirm; jedes andere Element zeigt etwas (ein Text steht in einem span, ein Knopf, ein Feld, ein Symbol).
+   Kompakt zeigt eine Breadcrumb nur den Eintrag vor dem letzten, den Sprung zurück (breadcrumb.css): ohne ihn zeigt
+   sie nichts. Entschieden am Inhalt, nicht an einem gemessenen Maß; ohne :has() im :has(), das der Browser verwirft. */
+.tl-app-bar > :is(.tl-app-bar__leading, .tl-app-bar__children):not(:has(:not(div))),
+[data-tl-display~="compact"] .tl-app-bar > :is(.tl-app-bar__leading, .tl-app-bar__children):not(:has(:is(:not(div, .tl-breadcrumb, .tl-breadcrumb *), .tl-breadcrumb__entry:nth-last-child(2)))) {
+  display: none;
 }
 
 /* Kompakt zeigt eine Breadcrumb nur den Sprung zurück (breadcrumb.css); er kürzt mit Ellipse und hält bei der Breite
@@ -88,6 +98,25 @@
    bleibt so breit wie das Fenster, das Ende ganz darin. */
 [data-tl-display~="compact"] .tl-app-bar:has(> .tl-app-bar__children .tl-breadcrumb) > .tl-app-bar__title {
   min-width: 0;
+}
+
+/* Ohne Kinder, die etwas zeigen, hält der Titel sein Minimum gegen niemanden: er kürzt mit Ellipse auf den Platz, den
+   die Leiste hat, und das Ende bleibt ganz in ihr, auch neben der Navigation eines Telefons bei 320 px (#30940). */
+.tl-app-bar:not(:has(> .tl-app-bar__children :not(div))) > .tl-app-bar__title,
+[data-tl-display~="compact"] .tl-app-bar:not(:has(> .tl-app-bar__children :is(:not(div, .tl-breadcrumb, .tl-breadcrumb *), .tl-breadcrumb__entry:nth-last-child(2)))) > .tl-app-bar__title {
+  min-width: 0;
+}
+
+/* Lesbar oder gar nicht: reicht der Platz der Leiste dem Titel nicht für size-app-bar-title-readable (und ist er länger),
+   verbirgt TLAppBar ihn (data-tl-state="hidden") und gibt seinen Platz ganz ab, statt einen Stummel von wenigen
+   Buchstaben zu zeigen. Er bleibt die Überschrift für Screenreader. TLAppBar zeigt ihn wieder, sobald der Platz neben
+   den übrigen Bereichen (Kinder mit ihrer Basis, Aktionen mit ihrem Minimum) reicht (#30940). */
+.tl-app-bar__title[data-tl-state~="hidden"] {
+  position: absolute;
+  width: var(--tl-size-hidden);
+  height: var(--tl-size-hidden);
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* Unsichtbar und nicht erreichbar (TLAppBar setzt dazu inert), aber in der Leiste: die Hülle behält ihr Maß, an dem
@@ -141,4 +170,13 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Reine Finger-Geräte: die Knöpfe am Anfang und am Ende (Menü, Hilfe, Entwicklung, Konto) sind mindestens
+   size-touch-target breit. Die Trefffläche eines Icon-Knopfs wächst neben einem Nachbarn nicht zur Seite (button.css);
+   in der Leiste wächst darum die Box (#30940). */
+@media (hover: none) and (pointer: coarse) {
+  .tl-app-bar > :is(.tl-app-bar__leading, .tl-app-bar__trailing) .tl-button {
+    min-width: var(--tl-size-touch-target);
+  }
 }

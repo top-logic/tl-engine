@@ -183,3 +183,76 @@ describe('the style sheet of the engine for the viewer', () => {
     expect(foreign.document.querySelectorAll(`link[${FRAME_STYLE_ATTRIBUTE}]`)).toHaveLength(0);
   });
 });
+
+describe('the height of the viewer toolbar', () => {
+  /** The property of the viewer's document holding the height of its toolbar (TLPdfViewer). */
+  const TOOLBAR_HEIGHT_PROPERTY = '--engine-toolbar-height';
+
+  /**
+   * Gives the frame's document the toolbar of a PDF.js viewer of the given height and its window a
+   * ResizeObserver, which jsdom lacks. Answers a function changing the height and reporting the change.
+   */
+  function viewerToolbar(frame: HTMLIFrameElement, height: number): (newHeight: number) => void {
+    const doc = frame.contentDocument!;
+    const toolbar = doc.createElement('div');
+    toolbar.id = 'toolbarContainer';
+    doc.body.appendChild(toolbar);
+    let current = height;
+    toolbar.getBoundingClientRect = () => ({ height: current } as DOMRect);
+    const callbacks: (() => void)[] = [];
+    (frame.contentWindow as unknown as Record<string, unknown>).ResizeObserver = class {
+      constructor(callback: () => void) { callbacks.push(callback); }
+      observe(): void {}
+      disconnect(): void {}
+    };
+    return (newHeight: number) => {
+      current = newHeight;
+      callbacks.forEach(callback => callback());
+    };
+  }
+
+  function written(frame: HTMLIFrameElement): string {
+    return frame.contentDocument!.documentElement.style.getPropertyValue(TOOLBAR_HEIGHT_PROPERTY);
+  }
+
+  it('is written to the root of the viewer and follows the toolbar wrapping into a second row', () => {
+    const frame = mountViewer({ editable: true });
+    const resize = viewerToolbar(frame, 48);
+
+    announceViewer(frame.contentWindow!);
+    expect(written(frame)).toBe('48px');
+
+    resize(93);
+    expect(written(frame)).toBe('93px');
+  });
+
+  it('is observed once, however often the viewer is announced and the frame loaded', () => {
+    const frame = mountViewer({});
+    viewerToolbar(frame, 48);
+    let observers = 0;
+    const Observer = (frame.contentWindow as unknown as { ResizeObserver: new (callback: () => void) => unknown })
+      .ResizeObserver;
+    (frame.contentWindow as unknown as Record<string, unknown>).ResizeObserver = class extends (Observer as never as
+      new (callback: () => void) => object) {
+      constructor(callback: () => void) { super(callback); observers++; }
+    };
+
+    announceViewer(frame.contentWindow!);
+    frame.dispatchEvent(new Event('load'));
+    frame.dispatchEvent(new Event('load'));
+
+    expect(observers).toBe(1);
+  });
+
+  it('is observed again in the document of a reloaded viewer', () => {
+    const frame = mountViewer({});
+    viewerToolbar(frame, 48);
+    frame.dispatchEvent(new Event('load'));
+
+    replaceDocument(frame);
+    viewerToolbar(frame, 93);
+    frame.dispatchEvent(new Event('load'));
+
+    expect(written(frame)).toBe('93px');
+  });
+});

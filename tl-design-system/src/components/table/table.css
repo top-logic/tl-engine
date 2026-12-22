@@ -41,9 +41,16 @@
 
 /* Eine füllende Tabelle behält Kopf, drei Zeilen und Fuß (#29922): kürzer zeigt sie nichts Brauchbares. Ist die
    begrenzte Region, in der sie steht (Dialogkörper, scrollender Panelkörper), dafür zu klein, scrollt die Region,
-   statt dass die Tabelle auf 0 px zusammenfällt. */
+   statt dass die Tabelle auf 0 px zusammenfällt. Das Minimum zählt die Linien unter dem Kopf und über dem Fuß mit:
+   sonst fehlten den drei Zeilen zwei Pixel, und neben der Region scrollte auch die Tabelle (#30940). Auf einem
+   Finger-Gerät ist der Kopf size-touch-target hoch (unten). */
 .tl-table.tl-fill {
-  min-height: calc(var(--tl-size-bar) + 3 * var(--tl-size-row) + var(--tl-size-control));
+  min-height: calc(var(--tl-size-bar) + 3 * var(--tl-size-row) + var(--tl-size-control) + 2 * var(--tl-border-width-sm));
+}
+@media (hover: none) and (pointer: coarse) {
+  .tl-table.tl-fill {
+    min-height: calc(var(--tl-size-touch-target) + 3 * var(--tl-size-row) + var(--tl-size-control) + 2 * var(--tl-border-width-sm));
+  }
 }
 
 /* --- Filterleiste ---------------------------------------------------------------- */
@@ -432,21 +439,52 @@
   z-index: var(--tl-layer-raised);
   width: var(--tl-space-xs);
   cursor: col-resize;
+  /* Ein Finger zieht den Griff, statt die Tabelle seitwärts zu rollen: sonst übernimmt der Browser die Geste und bricht
+     das Ziehen ab (pointercancel). */
+  touch-action: none;
 }
 
-/* Auf reinen Finger-Geräten ist der Griff size-touch-target-min breit (WCAG 2.5.8, Ticket 30630), über die volle Höhe
-   der Kopfzelle an ihrem Ende; die Linie bleibt auf der Spaltengrenze. Nicht size-touch-target: die Kopfzelle schneidet,
-   was über die Spaltengrenze ragt, und ein breiterer Griff nähme der sortierbaren Beschriftung ihre Fläche. */
+/* Auf reinen Finger-Geräten ist der Griff size-touch-target breit (#30940), über die volle Höhe der Kopfzelle an ihrem
+   Ende; die Linie bleibt auf der Spaltengrenze. Ganz in der Kopfzelle: sie schneidet, was über die Spaltengrenze ragt. */
 @media (hover: none) and (pointer: coarse) {
   .tl-table__resize {
-    width: var(--tl-size-touch-target-min);
+    width: var(--tl-size-touch-target);
   }
 
   /* Die Kopfzelle hält die Breite des Griffs an ihrem Ende frei: sonst läge er über dem Trichter am Ende, und ein Tipp
      auf dessen Hälfte zöge die Breite (#30940). Auf derselben Seite wie der Griff (right). */
   .tl-table__header-cell:has(> .tl-table__resize) {
-    padding-right: var(--tl-size-touch-target-min);
+    padding-right: var(--tl-size-touch-target);
   }
+
+  /* Der Anfang des Griffs in der folgenden Kopfzelle (tl-table__resize-lead, nur zwischen Spalten desselben Blocks):
+     er liegt in deren Innenabstand am Anfang, wo kein Bedienelement steht, und zieht die Breite der Spalte davor. Der
+     Griff am Ende der Spalte ist um diesen Teil schmaler, zusammen size-touch-target, und die Kopfzelle hält nur seinen
+     Teil frei: einer Beschriftung fehlt so nur size-touch-target abzüglich der beiden Innenabstände an der Grenze. */
+  .tl-table__header-cell > .tl-table__resize-lead {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: var(--tl-layer-raised);
+    width: var(--tl-space-control-x);
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .tl-table__header-cell:has(+ .tl-table__header-cell > .tl-table__resize-lead) > .tl-table__resize {
+    width: calc(var(--tl-size-touch-target) - var(--tl-space-control-x));
+  }
+
+  .tl-table__header-cell:has(> .tl-table__resize):has(+ .tl-table__header-cell > .tl-table__resize-lead) {
+    padding-right: calc(var(--tl-size-touch-target) - var(--tl-space-control-x));
+  }
+}
+
+/* Mit Maus und Trackpad ist der Griff der schmale am Ende der Spalte; der Anfang in der folgenden Kopfzelle fehlt. */
+.tl-table__resize-lead {
+  display: none;
 }
 
 .tl-table__freeze {
@@ -456,6 +494,8 @@
   z-index: var(--tl-layer-sticky);
   width: var(--tl-space-xs);
   cursor: col-resize;
+  /* Wie der Griff der Breite: ein Finger zieht die Grenze, statt die Tabelle zu rollen. */
+  touch-action: none;
 }
 
 /* So hoch wie die Kopfzeile auf reinen Finger-Geräten (oben). */

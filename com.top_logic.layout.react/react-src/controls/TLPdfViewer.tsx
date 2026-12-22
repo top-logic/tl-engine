@@ -1,6 +1,6 @@
 import { React, useTLState, useTLDataUrl, useI18N, useFill, rootClassName } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
-import { addFrameStyleSheet } from './frame-style';
+import { addFrameStyleSheet, followBlockSize } from './frame-style';
 
 /** Name of the event PDF.js dispatches on the embedding page before it reads its options. */
 const WEBVIEWERLOADED = 'webviewerloaded';
@@ -23,6 +23,21 @@ interface PdfJsWindow {
  * e.g. its toolbar to a device used by finger - without a change of the files of the library.
  */
 const VIEWER_STYLE_SHEET = 'style/pdfjs-viewer.css';
+
+/** The toolbar of the PDF.js viewer, which wraps into a second row on a narrow touch screen. */
+const VIEWER_TOOLBAR = '#toolbarContainer';
+
+/**
+ * The custom property of the viewer's document holding the height of {@link VIEWER_TOOLBAR}, read by
+ * the style sheet {@link VIEWER_STYLE_SHEET} to place the pages and the side bar below the toolbar.
+ */
+const TOOLBAR_HEIGHT_PROPERTY = '--engine-toolbar-height';
+
+/** Adapts the viewer in the given frame: the style sheet of the engine and the height of its toolbar. */
+function adaptViewer(frame: HTMLIFrameElement | null, styleSheet: string): void {
+  addFrameStyleSheet(frame, styleSheet);
+  followBlockSize(frame, VIEWER_TOOLBAR, TOOLBAR_HEIGHT_PROPERTY);
+}
 
 const I18N_KEYS = {
   'js.pdfViewer.title': 'PDF document',
@@ -80,7 +95,7 @@ const TLPdfViewer: React.FC<TLCellProps> = ({ controlId }) => {
       if (frame == null || source == null || source !== frame.contentWindow) {
         return;
       }
-      addFrameStyleSheet(frame, styleSheet);
+      adaptViewer(frame, styleSheet);
       if (!editable) {
         (source as PdfJsWindow).PDFViewerApplicationOptions?.set(ANNOTATION_EDITOR_MODE, ANNOTATION_EDITOR_DISABLE);
       }
@@ -111,7 +126,7 @@ const TLPdfViewer: React.FC<TLCellProps> = ({ controlId }) => {
         className="tl-media__frame"
         src={viewerUrl}
         title={t['js.pdfViewer.title']}
-        onLoad={() => addFrameStyleSheet(frameRef.current, styleSheet)}
+        onLoad={() => adaptViewer(frameRef.current, styleSheet)}
       />
     </div>
   );

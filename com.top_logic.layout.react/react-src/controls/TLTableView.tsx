@@ -1148,15 +1148,17 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // -- Resize handlers --
   const resizeAutoScrollRef = React.useRef<number | null>(null);
 
-  const handleResizeStart = React.useCallback((columnName: string, colWidth: number, event: React.PointerEvent) => {
+  const handleResizeStart = React.useCallback((columnName: string, colWidth: number, event: React.PointerEvent,
+    resizedHeading?: Element | null) => {
     // The default of the press is prevented, which keeps the heading - a drag source for column
     // reordering - from starting that drag on the resize handle, and the text selection with it.
     event.preventDefault();
     event.stopPropagation();
     // The rendered width, not the configured one: the last column grows into the space the others
     // leave over, and starting from its configured width would snap it back the moment the drag
-    // begins. The handle sits in the heading whose width is wanted.
-    const heading = (event.currentTarget as HTMLElement).parentElement;
+    // begins. The handle sits in the heading whose width is wanted; the start of the grip in the
+    // following heading names it.
+    const heading = resizedHeading ?? (event.currentTarget as HTMLElement).parentElement;
     const startWidth = heading ? Math.round(heading.getBoundingClientRect().width) : colWidth;
     resizeRef.current = { column: columnName, startX: event.clientX, startWidth };
 
@@ -2530,6 +2532,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
           {columns.map((col, colIdx) => {
             const w = getColWidth(col);
             const { isFrozen, isPinned, words } = placeOf(colIdx);
+            // On a touch screen the grip of the column before reaches into the start of this heading, where
+            // no control sits (tl-table__resize-lead): only between two columns that scroll together, so
+            // that the grip always stands at the border of the column it resizes.
+            const before = colIdx > 0 ? columns[colIdx - 1] : null;
+            const leadOf = before != null && !isPinned && !placeOf(colIdx - 1).isPinned
+              && placeOf(colIdx - 1).isFrozen === isFrozen ? before : null;
             const movable = isReorderable(col);
             // Alt + arrow works from the sort button, the filter button or the width handle (it rises to the cell).
             // The hook's label would replace the name of the sort button ("Move B" for "B"), so it is left out.
@@ -2638,6 +2646,19 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                 )}
                 {cogInHeaderCell && colIdx === columns.length - 1 && (
                   viewButton(true)
+                )}
+                {leadOf && (
+                  <div
+                    className="tl-table__resize-lead"
+                    aria-hidden="true"
+                    onPointerDown={(e) => handleResizeStart(leadOf.name, getColWidth(leadOf), e,
+                      e.currentTarget.parentElement?.previousElementSibling)}
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      fitColumnToContent(leadOf.name);
+                    }}
+                  />
                 )}
                 {!isPinned && (
                   <div

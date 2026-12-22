@@ -72,3 +72,11 @@
   min-width: var(--tl-size-touch-target);
   min-height: var(--tl-size-touch-target);
 }
+
+/* Kompakt ist der Sprung zurück selbst size-touch-target hoch. Ein Abschnitt, der nur ihn trägt (eine Breadcrumb in einem
+   tl-inset über dem Inhalt), ist so hoch wie er: der Abstand oben und unten käme auf einem niedrigen Bildschirm (ein
+   Telefon im Querformat) zu den 44 px hinzu und nähme dem Inhalt darunter den Platz (#30940). Oben und unten bleibt nur
+   Raum für den Fokusring, den der Rollbereich darum sonst abschnitte; zur Seite bleibt er an der Kante des Inhalts. */
+[data-tl-display~="compact"] .tl-inset:has(> .tl-breadcrumb):not(:has(> :not(.tl-breadcrumb))) {
+  padding-block: calc(var(--tl-focus-width) + var(--tl-focus-offset));
+}

@@ -327,3 +327,53 @@ for (const page of ['choice/choice', 'calendar/calendar'])
     assert.ok(m.length > 1, `nur ${m.length} Segmente gefunden`);
     assert.deepEqual(m.filter((t) => t.height < TOUCH - 0.5).map((t) => `${t.name}: ${t.height} px`), []);
   });
+
+// Der Griff der Breite (#30940): ein Finger trifft ihn auf 44 px und zieht ihn, statt die Tabelle zu rollen; die Mitte der
+// Beschriftung und der Trichter bleiben dabei ihre eigenen Ziele.
+test('Kopf der Tabelle: der Griff der Breite ist 44 px breit, zieht mit dem Finger und lässt Beschriftung und Trichter frei', async () => {
+  await open('/src/components/table/table.spec.html');
+  const m = await browser.evaluate(`(() => {
+    const { hits } = window.__touch;
+    // Sortierknopf und Trichter einer Kopfzelle sind an Anfang und Ende tippbar.
+    const free = (cell) => [cell.querySelector('.tl-table__sort'), cell.querySelector('.tl-table__filter')]
+      .filter((c) => c && c.getClientRects().length).every((c) => {
+        const r = c.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+        return hits(c, r.left + 2, y) && hits(c, r.right - 2, y);
+      });
+    return [...document.querySelectorAll('.tl-table__header-cell > .tl-table__resize')].filter((g) => g.getClientRects().length)
+      .map((g) => {
+        const cell = g.parentElement, next = cell.nextElementSibling;
+        const lead = next?.querySelector(':scope > .tl-table__resize-lead');
+        cell.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = g.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+        const l = lead?.getBoundingClientRect();
+        const table = cell.closest('.tl-table').getBoundingClientRect();
+        return {
+          label: cell.textContent.trim().slice(0, 12), lead: !!l,
+          // Ende und Anfang aneinander: ein Griff über die Spaltengrenze.
+          width: l ? l.right - r.left : r.width, joined: !l || Math.abs(l.left - r.right) < 0.5,
+          touchAction: [g, lead].filter(Boolean).every((e) => getComputedStyle(e).touchAction === 'none'),
+          grip: hits(g, r.left + 1, y) && hits(g, r.right - 1, y) && (!l || hits(lead, l.left + 1, y) && hits(lead, l.right - 1, y)),
+          free: free(cell) && (!next || free(next)),
+          inside: (l ?? r).right <= table.right + 0.5,
+        };
+      });
+  })()`);
+  assert.ok(m.length > 2, `nur ${m.length} Griffe`);
+  assert.ok(m.filter((g) => g.lead).length > 1, 'kein Griff über eine Spaltengrenze');
+  assert.deepEqual(m.filter((g) => g.width < 43.5 || !g.joined || !g.touchAction || !g.grip || !g.free || !g.inside), []);
+  const freeze = await browser.evaluate(`[...document.querySelectorAll('.tl-table__freeze')].map((f) => getComputedStyle(f).touchAction)`);
+  assert.ok(freeze.every((t) => t === 'none'), `Fixiergrenze: ${freeze}`);
+});
+
+test('Kopf der Tabelle: der Griff nimmt einer Beschriftung nur den Teil, der in der eigenen Kopfzelle liegt', async () => {
+  await open('/src/components/table/table.spec.html');
+  const m = await browser.evaluate(`(() => [...document.querySelectorAll('.tl-table__header-cell:has(+ .tl-table__header-cell > .tl-table__resize-lead)')]
+    .filter((c) => c.getClientRects().length).map((c) => {
+      const s = getComputedStyle(c);
+      return { pad: parseFloat(s.paddingRight), grip: c.querySelector(':scope > .tl-table__resize').getBoundingClientRect().width };
+    }))()`);
+  assert.ok(m.length > 1, `nur ${m.length} Kopfzellen mit Griff über die Grenze`);
+  // Freigehalten wird nur der Teil des Griffs am Ende, 44 px abzüglich des Innenabstands der folgenden Kopfzelle.
+  assert.deepEqual(m.filter((c) => c.pad > c.grip + 0.5 || c.grip > 44 - 8 + 0.5), []);
+});

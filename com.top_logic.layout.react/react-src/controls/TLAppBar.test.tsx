@@ -11,7 +11,8 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { React, register } from 'tl-react-bridge';
-import TLAppBar from './TLAppBar';
+import TLAppBar, { titleHidden } from './TLAppBar';
+import TLSlot from './TLSlot';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -34,6 +35,7 @@ beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   register('TLAppBar', TLAppBar);
   register('TestField', TestField);
+  register('TLSlot', TLSlot);
   vi.stubGlobal('ResizeObserver', class {
     constructor(callback: () => void) {
       observers.push(callback);
@@ -106,5 +108,76 @@ describe('the children of the app bar', () => {
 
     expect(children.getAttribute('data-tl-state')).toBeNull();
     expect(children.hasAttribute('inert')).toBe(false);
+  });
+
+  it('hold an element without any content while a slot routed into them has no contribution', () => {
+    // The design system hides children whose elements are all :empty and lets the title give way
+    // (app-bar.css): decided from the content, never from a measured size.
+    contentWidth = 0;
+    boxWidth = 0;
+    const element = document.createElement('div');
+    element.setAttribute(MOUNT_ATTRIBUTE, ROOT_ID);
+    document.body.appendChild(element);
+    act(() => mount(ROOT_ID, 'TLAppBar', {
+      title: 'Demo',
+      children: [{ controlId: 'slot', module: 'TLSlot', state: { slotName: 'appbar-content', children: [] } }],
+    }, 'w', '/ctx'));
+    const children = element.querySelector<HTMLElement>('.tl-app-bar__children')!;
+
+    expect(Array.from(children.children).every(child => child.matches(':empty'))).toBe(true);
+    expect(children.getAttribute('data-tl-state')).toBeNull();
+  });
+});
+
+describe('the title of the app bar', () => {
+  /** Gives an element the widths the browser would lay out. */
+  function size(element: HTMLElement, width: number, scroll = width): HTMLElement {
+    Object.defineProperty(element, 'clientWidth', { configurable: true, value: width });
+    Object.defineProperty(element, 'scrollWidth', { configurable: true, value: scroll });
+    element.getBoundingClientRect = () => ({ width, height: 0, x: 0, y: 0, left: 0, top: 0, right: width, bottom: 0,
+      toJSON: () => ({}) }) as DOMRect;
+    return element;
+  }
+
+  /** A bar 320 px wide with 12 px padding and 8 px gaps: a back link of 74 px, an end of 156 px, and the title. */
+  function bar(titleWidth: number, titleText: number): { root: HTMLElement; heading: HTMLElement } {
+    const root = size(document.createElement('header'), 320);
+    root.style.setProperty('--tl-size-app-bar-title-readable', '48px');
+    root.style.paddingLeft = '12px';
+    root.style.paddingRight = '12px';
+    root.style.columnGap = '8px';
+    const heading = size(document.createElement('h1'), titleWidth, titleText);
+    const children = size(document.createElement('div'), 74);
+    children.className = 'tl-app-bar__children';
+    children.style.flexBasis = '164px';
+    root.append(heading, children, size(document.createElement('div'), 156));
+    document.body.append(root);
+    return { root, heading };
+  }
+
+  afterEach(() => { document.body.innerHTML = ''; });
+
+  it('is hidden when the bar cuts it below its readable minimum', () => {
+    const { root, heading } = bar(18, 120);
+    expect(titleHidden(root, heading, false)).toBe(true);
+  });
+
+  it('stays shown when it is cut but readable, or whole though short', () => {
+    const cut = bar(60, 120);
+    expect(titleHidden(cut.root, cut.heading, false)).toBe(false);
+    document.body.innerHTML = '';
+    const short = bar(30, 30);
+    expect(titleHidden(short.root, short.heading, false)).toBe(false);
+  });
+
+  it('stays hidden while the room beside the other areas is short, and shows again once it suffices', () => {
+    // 320 - 24 padding - 74 children - 156 end - 2 gaps = 50 px: room for the readable minimum.
+    const wide = bar(1, 120);
+    expect(titleHidden(wide.root, wide.heading, true)).toBe(false);
+    document.body.innerHTML = '';
+    // A wider end leaves 30 px: the title stays hidden.
+    const narrow = bar(1, 120);
+    size(narrow.root.lastElementChild as HTMLElement, 176);
+    expect(titleHidden(narrow.root, narrow.heading, true)).toBe(true);
   });
 });

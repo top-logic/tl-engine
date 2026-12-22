@@ -35,6 +35,16 @@ Keine eigenen; die Kinder senden ihre.
   zurück wird nie verborgen, ein langer Name kürzt. Der Platz dafür kommt aus dem Anteil des Titels: neben dem
   Sprung zurück gibt der Titel auch unter `--tl-size-app-bar-title-min` nach, im äußersten Fall bis auf nichts; die
   Leiste wird nie breiter als das Fenster, das Ende (`__trailing`) steht ganz darin.
+- Anfang und Kinder, die nichts zeigen, nehmen keinen Platz, auch keinen Abstand: nur Hüllen (`div`), etwa ein Slot
+  ohne Beitrag oder der Platz des Menüknopfs auf einem breiten Bildschirm; kompakt auch eine Breadcrumb ohne Stufe vor
+  der aktuellen Seite. Ohne Kinder, die etwas zeigen, hält der Titel sein Minimum gegen niemanden und kürzt mit
+  Ellipse auf den Platz, den die Leiste hat: das Ende steht ganz in der Leiste, innerhalb ihres Innenabstands.
+- Der Titel ist lesbar oder nicht zu sehen: bleibt ihm weniger als `--tl-size-app-bar-title-readable` und wird er
+  gekürzt, verbirgt das Control ihn visuell (`data-tl-state="hidden"` am `h1`, er bleibt die Überschrift für
+  Screenreader) und gibt seinen Platz ganz ab. Es zeigt ihn wieder, sobald der Platz neben den übrigen Bereichen
+  reicht, gemessen an deren Minimum (Kinder mit ihrer Basis), nicht an dem, was sie im frei gewordenen Platz
+  einnehmen.
+- Auf reinen Finger-Geräten sind die Knöpfe am Anfang und am Ende mindestens `--tl-size-touch-target` breit.
 - Eine Toolbar ohne Befehl rendert nichts; ihre Hülle verschwindet.
 
 ## Tokens
@@ -47,7 +57,7 @@ Keine eigenen; die Kinder senden ihre.
 | Abstände | `--tl-space-xs`, `--tl-space-sm` |
 | Sicherer Bereich | Die Fläche reicht bis an den Rand. Oben kommt `safe-area-inset-top` zur Höhe und zum Innenabstand dazu; seitlich ist der Innenabstand mindestens `safe-area-inset-left` / `-right`. |
 | Platz für das Überlaufmenü | Mindestbreite der Aktionen `--tl-size-control` |
-| Titel | Minimum `--tl-size-app-bar-title-min` |
+| Titel | Minimum `--tl-size-app-bar-title-min`, neben dem Sprung zurück, ohne Kinder, die etwas zeigen, keins |
 | Kinder (`__children`) | ihr Inhalt mindestens `--tl-size-app-bar-content-min` breit; was übersteht, schneidet die Hülle zur Seite ab, nie über die Aktionen und das Ende; ein Innenabstand von `--tl-focus-width` plus `--tl-focus-offset` hält den Fokusring eines Kinds sichtbar |
 | Ende im kompakten Bildschirm | die Labels der Knöpfe am Ende (`__trailing`) sind visuell verborgen (`--tl-size-hidden`) und bleiben deren Name |
 
@@ -60,6 +70,7 @@ Keine eigenen; die Kinder senden ihre.
 | `tl-app-bar__leading`, `tl-app-bar__children`, `tl-app-bar__trailing` | um die Kinder |
 | `tl-app-bar__title` | am `h1`, mit `tl-type-heading-sm` |
 | `tl-app-bar__actions` | um die Toolbar; mit `data-tl-overflow` an der Toolbar gibt sie zuerst nach |
+| `data-tl-state="hidden"` | am Titel, wenn der Platz für `--tl-size-app-bar-title-readable` fehlt: visuell verborgen, ohne Platz |
 | `data-tl-state="clipped"` (mit `inert`) | an `__children`, wenn ihr Inhalt nicht mehr hineinpasst: verborgen, behält seinen Platz zum Messen |
 
 ## Konformität

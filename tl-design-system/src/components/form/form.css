@@ -148,6 +148,15 @@
   min-height: var(--tl-size-control);
 }
 
+/* Ebenso ein Kästchen oder Schalter ohne eigene Beschriftung, bearbeitbar wie schreibgeschützt (dessen Haken oder
+   Strich): mittig in einer Zeile so hoch wie ein Feld, auf der Mitte des Labels daneben (#30940). Auf einer Textzeile
+   allein stand es 5 px über dem Label. Nicht im kompakten Feld, das so groß ist wie seine Eingabe (Tabellenzelle). */
+.tl-form-field:not(.tl-form-field--compact) > .tl-form-field__input:has(> .tl-checkbox) {
+  display: flex;
+  align-items: center;
+  min-height: var(--tl-size-control);
+}
+
 /* Ebenso die Lesewert-Liste von Dropdown, Segmenten und Chips: ihre Pillen sind size-control-sm hoch,
    die Zeile bleibt size-control. */
 .tl-form-field__input > .tl-select__values {

@@ -49,8 +49,11 @@
 	- "Attach a free ticket" gives a ticket without a milestone - a detached one, for instance - the
 	selected milestone and writes it to "selected". The tree has no node for that ticket; the
 	change places it under the still-open milestone, where it is selected.
-	- "Delete" deletes whatever is selected, one object or several; where nothing of the selection
-	is left, the node the first deleted object hung in becomes the selection.
+	- "Delete" deletes whatever is selected, one object or several, and clears the selection: on a
+	phone the tree is shown again, as after a delete in the other views with a list and its detail.
+	Without that, the tree would select the node the first deleted object hung in, as it does where
+	a selected object leaves its child list without a command of this view ("Detach from
+	milestone", a delete in another session), and the phone would show the details of that node.
 	
 	A command works on the selection through a derived channel naming what it can process: the
 	selection while it is a single object, and that object while it is a scope, a milestone or a
@@ -68,7 +71,8 @@
 	into view, as the new ticket under a closed milestone of the tree table is. The display in the
 	tab not shown follows the model as well: a name or due date changed in the details form beside
 	the tabs, while the tree table is in the hidden tab, shows in its columns as soon as the tab is
-	opened again, and when its selected object is deleted meanwhile, the row it hung in is selected.
+	opened again, and when its selected object is deleted meanwhile by another session, the row it
+	hung in is selected.
 	
 	The details form edits the single selected object: the name, due date and approval of a
 	milestone, the title of a ticket, the name of a scope.
@@ -368,7 +372,8 @@
 					</generic-command>
 					<!--
 						Approves all selected milestones, which may belong to different projects; on a phone,
-						where a tap opens the details, the one milestone shown. The access
+						where a tap opens the details, the one milestone shown. It is disabled while all of them
+						are approved already; the milestones are observed, so it follows an approval. The access
 						requires the operation "Approve" on the project of every selected milestone, the check
 						the privileged script approveMilestones makes as well: a selection reaching into a
 						project the user may not approve in disables the command and names the refusal.
@@ -376,6 +381,7 @@
 					<generic-command
 						image="css:bi bi-patch-check"
 						inputs="selectedMilestones as milestones"
+						observed-types="tl.demo.projectManagement:Milestone"
 						placement="TOOLBAR"
 					>
 						<label>
@@ -390,12 +396,16 @@
 						</access>
 						<executability>
 							<null-input-disabled/>
+							<disabled-if expr="if($milestones.filter(m -> !$m.get(`tl.demo.projectManagement:Milestone#approved`)).isEmpty(), #('The selected milestones are approved already.'@en, 'Die ausgewählten Meilensteine sind schon freigegeben.'@de), null)"/>
 						</executability>
 						<with-transaction>
 							<execute-script function="approveMilestones($milestones)"/>
 						</with-transaction>
 					</generic-command>
-					<!-- <delete-object/> deletes a single object as well as a set of them. -->
+					<!--
+						<delete-object/> deletes a single object as well as a set of them. Clearing the
+						selection afterwards overrides the node the tree selects in place of the deleted ones.
+					-->
 					<generic-command
 						image="css:bi bi-trash"
 						inputs="selected"
@@ -407,6 +417,9 @@
 						</label>
 						<confirm expr="#('Delete the selected objects ({0})?'@en, 'Ausgewählte Objekte löschen ({0})?'@de).fill($selected.size())"/>
 						<delete-object/>
+						<write-channel name="selected"
+							clear="true"
+						/>
 					</generic-command>
 				</commands>
 				<tab-bar active-tab="details">

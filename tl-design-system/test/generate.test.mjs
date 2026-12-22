@@ -256,8 +256,8 @@ test('#30630: Icon-Knopf, Toggle, sortierbare Spaltenbeschriftung und Brotkrumen
     const regel = `@media (hover: none) and (pointer: coarse) {\n  :where(${sel}) {\n    position: relative;\n  }\n  ${sel}::after {`;
     assert.ok(comps.includes(regel), `${sel}: Trefffläche fehlt`);
   }
-  // Der Griff der Spaltenbreite: 24 px über die volle Höhe, nur auf Finger-Geräten.
-  assert.match(comps, /@media \(hover: none\) and \(pointer: coarse\) \{\s*\.tl-table__resize \{\s*width: var\(--tl-size-touch-target-min\);\s*\}/);
+  // Der Griff der Spaltenbreite: 44 px über die volle Höhe, nur auf Finger-Geräten (#30940).
+  assert.match(comps, /@media \(hover: none\) and \(pointer: coarse\) \{\s*\.tl-table__resize \{\s*width: var\(--tl-size-touch-target\);\s*\}/);
   // Kein Marker bleibt stehen.
   assert.ok(!comps.includes('@tl-touch-target:'), 'Marker nicht ersetzt');
 });

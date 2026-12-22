@@ -949,6 +949,68 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A command deleting a selected object leaves the rest of the selection; one that clears the
+	 * channel as well leaves nothing selected.
+	 */
+	public void testObjectDeletedByCommand() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("multi"), selection);
+		w1._table.attach();
+		selection.attach(w1._scope);
+		try {
+			w1.interaction(() -> w1._table.getTableControl()
+				.selectRows(List.of(w1.row(_x), w1.row(_y), w1.row(_z))));
+
+			w1.interaction(() -> delete(_x));
+			w1.nextRequest();
+			assertStored(selection.get(), _y, _z);
+			assertSelected(w1, w1.row(_y), w1.row(_z));
+
+			w1.interaction(() -> {
+				delete(_y);
+				selection.set(null);
+			});
+			w1.nextRequest();
+			assertNull(selection.get());
+			assertSelected(w1);
+		} finally {
+			selection.detach();
+		}
+	}
+
+	/**
+	 * In a tree, the node above a deleted object takes over the selection, unless the command
+	 * deleting the object clears the channel as well.
+	 */
+	public void testTreeObjectDeletedByCommand() throws Exception {
+		DefaultViewChannel project = new DefaultViewChannel(PROJECT_CHANNEL);
+		project.set(_project);
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(treeTable(" selection='" + SELECTION_CHANNEL + "'"), project, selection);
+		w1._table.attach();
+		selection.attach(w1._scope);
+		try {
+			w1.click(_x);
+			assertSame(_x, selection.get());
+			w1.interaction(() -> delete(_x));
+			w1.nextRequest();
+			assertSame("The step takes over the selection.", _step, selection.get());
+
+			w1.click(_y);
+			assertSame(_y, selection.get());
+			w1.interaction(() -> {
+				delete(_y);
+				selection.set(null);
+			});
+			w1.nextRequest();
+			assertNull(selection.get());
+			assertSelected(w1);
+		} finally {
+			selection.detach();
+		}
+	}
+
+	/**
 	 * Asserts that the given channel holds a list of exactly the given objects, these instances, in
 	 * any order: the order of the rows is that of the query.
 	 */
@@ -985,9 +1047,14 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	 * A tree table without a form over the steps and items of the project, opened to the items.
 	 */
 	private static TreeTableElement treeTable() throws ConfigurationException {
+		return treeTable("");
+	}
+
+	/** A {@link #treeTable()} with the given further XML attributes. */
+	private static TreeTableElement treeTable(String attributes) throws ConfigurationException {
 		String xml = "<" + TREE_TABLE + " " + TreeStructureConfig.INITIAL_EXPANSION_DEPTH + "='2'"
 			+ " inputs='" + PROJECT_CHANNEL + "' root='$" + PROJECT_CHANNEL + "'"
-			+ " types='" + qualified(STEP) + "," + qualified(ITEM) + "' row-edit='SELECTED'>"
+			+ " types='" + qualified(STEP) + "," + qualified(ITEM) + "' row-edit='SELECTED'" + attributes + ">"
 			+ "<children>if($node.instanceOf(`" + qualified(PROJECT) + "`), $node.get(`" + qualified(PROJECT) + "#"
 			+ STEPS + "`), if($node.instanceOf(`" + qualified(STEP) + "`), $node.get(`" + qualified(STEP) + "#"
 			+ ITEMS + "`), []))</children>"

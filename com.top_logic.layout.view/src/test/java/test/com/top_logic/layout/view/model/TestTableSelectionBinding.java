@@ -356,6 +356,65 @@ public class TestTableSelectionBinding extends TestCase {
 	}
 
 	/**
+	 * Tests that a command deleting the object of a selected row and clearing the channel
+	 * afterwards leaves nothing selected, while the channel dropping the deleted object on its own
+	 * leaves the rest of the selection - also a row the channel does not name.
+	 */
+	public void testClearedAfterDeletionWithUnpublishedRow() {
+		assertEquals("The drop only announces the deletion.", 1, selectedAfterDeletion(false));
+		assertEquals("The written value asks for no selection.", 0, selectedAfterDeletion(true));
+	}
+
+	/**
+	 * Selects a row together with one that has no representation on the channel, deletes the object
+	 * of the former and refreshes the table.
+	 *
+	 * @param cleared
+	 *        Whether the channel is cleared by a writer, instead of dropping the deleted object on
+	 *        its own.
+	 * @return The number of rows selected in the end.
+	 */
+	private int selectedAfterDeletion(boolean cleared) {
+		DeletableItem deleted = new DeletableItem("deleted");
+		DeletableItem added = new DeletableItem("added");
+		ListRowSource<Object> rows = objectRows(deleted, added);
+		TableViewControl<Object> table = objectTable(rows, SelectionMode.MULTI);
+		TableSelectionBinding binding = new TableSelectionBinding(table, _channel, new ChannelObjects() {
+			@Override
+			public Object toChannel(Object key) {
+				return key == added ? null : key;
+			}
+
+			@Override
+			public Object fromChannel(Object channelObject) {
+				return channelObject;
+			}
+		});
+		try {
+			table.selectRows(Set.of(deleted, added));
+			assertEquals(deleted, _channel.get());
+
+			deleted.markDeleted();
+			if (cleared) {
+				_channel.set(null);
+				assertEquals(Set.of(), table.getSelectedKeys());
+			} else {
+				_channel.drop(null);
+				assertEquals(Set.of(deleted, added), table.getSelectedKeys());
+			}
+
+			rows.setElements(new ArrayList<>(List.of(added)));
+			table.refreshData();
+			binding.rowsRefreshed();
+
+			assertNull(_channel.get());
+			return table.getSelectedKeys().size();
+		} finally {
+			binding.dispose();
+		}
+	}
+
+	/**
 	 * Tests that another writer clearing the channel while the selected row's object is still
 	 * valid clears the table's selection.
 	 */
@@ -605,9 +664,14 @@ public class TestTableSelectionBinding extends TestCase {
 
 	/** A table over the given object rows, selecting one row at a time. */
 	private TableViewControl<Object> objectTable(ListRowSource<Object> rows) {
+		return objectTable(rows, SelectionMode.SINGLE);
+	}
+
+	/** A table over the given object rows, selecting rows in the given mode. */
+	private TableViewControl<Object> objectTable(ListRowSource<Object> rows, SelectionMode mode) {
 		List<Column<Object, ?>> columns = objectColumns();
 		TableViewState state = DefaultTableView.initialState(columns, SortSpec.NONE, Set.of());
-		state.setSelection(Selection.none(SelectionMode.SINGLE));
+		state.setSelection(Selection.none(mode));
 		return new TableViewControl<>(_context, new DefaultTableView<>(columns, rows, state), false);
 	}
 

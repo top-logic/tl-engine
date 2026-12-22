@@ -77,6 +77,7 @@ import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.TypeChoice;
@@ -2349,6 +2350,9 @@ public class RowSetTableControl extends ReactPanelControl {
 		unchanged.retainAll(selectedKeys);
 		flipped.addAll(selectedKeys);
 		flipped.removeAll(unchanged);
+		// The row of a deleted object keeps its cells until the rows are read anew: nothing can be
+		// displayed of an object that is gone.
+		flipped.removeIf(DeletedObjects::isDeleted);
 
 		_selectedKeys.clear();
 		_selectedKeys.addAll(selectedKeys);

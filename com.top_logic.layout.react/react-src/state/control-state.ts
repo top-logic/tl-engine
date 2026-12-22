@@ -875,8 +875,16 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	orientation: DropdownSelectStateJson.Orientation;
 
 	/**
+	 * The icon of the button the shape `'button'` shows, the encoded form of a theme
+	 * image. Absent means the icon for adding an entry. The label of the field is the accessible
+	 * name and the tooltip of the button.
+	 */
+	buttonImage: string;
+
+	/**
 	 * The objects that can be chosen, valid while {@link DropdownSelectStateJson.optionsLoaded} is set. A list that opens
-	 * on demand asks for them with the command `loadOptions`.
+	 * on demand - the shapes `'dropdown'` and `'button'` - asks for them
+	 * with the command `loadOptions`.
 	 */
 	options: DropdownSelectStateJson.Option[];
 
@@ -899,7 +907,7 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	/**
 	 * Whether the list that opens on demand offers no input to filter its options by; absent means
 	 * it does. Without the input, typing the beginning of a label moves to the option it starts.
-	 * Only the shape `'dropdown'` reads it.
+	 * Only the shapes opening a list, `'dropdown'` and `'button'`, read it.
 	 */
 	noFilter: boolean;
 
@@ -907,8 +915,8 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	 * Whether the user may enter a text that is no option: the text becomes the value, or a value
 	 * created from it, and is sent with the command `enterText` as argument `text`.
 	 * A text matching the label of an option or of a value entered before, ignoring case, chooses
-	 * that one instead. Absent means the user only chooses among the options. Only the shape
-	 * `'dropdown'` reads it.
+	 * that one instead. Absent means the user only chooses among the options. Only the shapes
+	 * opening a list, `'dropdown'` and `'button'`, read it.
 	 */
 	freeEntry: boolean;
 
@@ -951,7 +959,12 @@ export namespace DropdownSelectStateJson {
 		 * A radio button for every option, or a checkbox for every option of a field choosing
 		 * several objects.
 		 */
-		| 'radio';
+		| 'radio'
+		/**
+		 * A button showing only an icon, opening a list that filters as the user types. Picking an
+		 * option is the action the button stands for; the button never shows the value.
+		 */
+		| 'button';
 
 	/**
 	 * The direction the options of a group of radio buttons or checkboxes are laid out in.

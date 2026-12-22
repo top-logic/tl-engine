@@ -62,8 +62,8 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * One control serves every {@link SelectDisplay shape} the options are offered in - a list that
- * opens on demand and filters as the user types, a cloud of toggles, a bar of segments, or a group
- * of radio buttons or checkboxes. All of them hold the same option index, exchange the same value,
+ * opens on demand and filters as the user types, a button opening such a list, a cloud of toggles, a
+ * bar of segments, or a group of radio buttons or checkboxes. All of them hold the same option index, exchange the same value,
  * and present an option by the same descriptor; they differ in the React component drawing them and in when they are handed the
  * option list: a list that opens on demand fetches it on first open through the
  * {@link #CMD_LOAD_OPTIONS} command, while a shape {@link SelectDisplay#showsAllOptions() showing
@@ -101,7 +101,10 @@ import com.top_logic.util.error.TopLogicException;
 public class ReactDropdownSelectControl extends ReactFormFieldControl
 		implements TooltipProvider, OwnerDependentDisplay {
 
-	/** The React component drawing a list that opens on demand. */
+	/**
+	 * The React component drawing a list that opens on demand, opened from the field or, in the
+	 * shape {@link SelectDisplay#BUTTON}, from a button.
+	 */
 	private static final String MODULE_DROPDOWN = "TLDropdownSelect";
 
 	/** The React component drawing every option as a toggle of its own. */
@@ -381,6 +384,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 				return MODULE_SEGMENTED;
 			case RADIO:
 				return MODULE_RADIO;
+			case DROPDOWN:
+			case BUTTON:
 			default:
 				return MODULE_DROPDOWN;
 		}
@@ -412,8 +417,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * <p>
 	 * Without the input, the open list is operated by the keyboard alone: the arrow keys move
 	 * through the options, and typing the beginning of a label jumps to the option it starts. That
-	 * suits a short list whose labels the user knows, such as yes and no. Only the shape
-	 * {@link SelectDisplay#DROPDOWN} opens a list; the other shapes ignore it.
+	 * suits a short list whose labels the user knows, such as yes and no. Only the shapes that
+	 * {@link SelectDisplay#opensList() open a list} offer the input; the other shapes ignore it.
 	 * </p>
 	 *
 	 * @see #setFilter(boolean)
@@ -430,6 +435,22 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	public void setFilter(boolean filter) {
 		_filter = filter;
 		putState(DropdownSelectState.NO_FILTER__PROP, Boolean.valueOf(!filter));
+	}
+
+	/**
+	 * Sets the icon of the button the shape {@link SelectDisplay#BUTTON} shows.
+	 *
+	 * <p>
+	 * The icon says what picking an option does, e.g. a plus for adding an entry of the picked
+	 * type; the field's label is the tooltip and accessible name of the button. The other shapes
+	 * show no button and ignore the icon.
+	 * </p>
+	 *
+	 * @param image
+	 *        The icon, {@code null} for the icon for adding an entry.
+	 */
+	public void setButtonImage(ThemeImage image) {
+		putState(DropdownSelectState.BUTTON_IMAGE__PROP, ReactImages.encode(getReactContext(), image));
 	}
 
 	/**
@@ -463,8 +484,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * </p>
 	 *
 	 * <p>
-	 * Only the shape {@link SelectDisplay#DROPDOWN} offers an input to enter a text into; the other
-	 * shapes ignore the setting.
+	 * Only the shapes that {@link SelectDisplay#opensList() open a list} offer an input to enter a
+	 * text into; the other shapes ignore the setting.
 	 * </p>
 	 *
 	 * @param textToValue
@@ -770,7 +791,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
 		return presentationKeys(super.scriptingPresentationKeys(), DropdownSelectState.DISPLAY__PROP,
-			DropdownSelectState.ORIENTATION__PROP, DropdownSelectState.NO_FILTER__PROP);
+			DropdownSelectState.ORIENTATION__PROP, DropdownSelectState.NO_FILTER__PROP,
+			DropdownSelectState.BUTTON_IMAGE__PROP);
 	}
 
 	private void setOptionsLoaded(boolean loaded) {

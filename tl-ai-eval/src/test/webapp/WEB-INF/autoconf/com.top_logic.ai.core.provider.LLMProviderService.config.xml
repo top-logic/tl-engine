@@ -57,7 +57,8 @@
 							</api-key>
 						</authentication>
 					</provider>
-					<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig"
+					<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
+						base-url="https://api.openai.com"
 						catalog-provider-id=""
 						models="gpt-5.6-luna"
 						name="openai"
@@ -68,7 +69,7 @@
 							</api-key>
 						</authentication>
 					</provider>
-					<provider class="com.top_logic.ai.core.provider.openai.OpenAICompatibleProviderConfig"
+					<provider class="com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig"
 						base-url="http://ki.bos.local:8080"
 						catalog-provider-id=""
 						models="qwen3.8-27b"

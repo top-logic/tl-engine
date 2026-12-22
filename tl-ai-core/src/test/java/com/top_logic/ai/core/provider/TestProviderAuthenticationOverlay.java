@@ -37,7 +37,8 @@ public class TestProviderAuthenticationOverlay extends TestCase {
 	private static final String SHIPPED = ServiceConfigFixture.file(LLMProviderService.class.getName(), """
 					<instance class="com.top_logic.ai.core.provider.LLMProviderService">
 						<providers>
-							<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig"
+							<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
+								base-url="https://api.openai.com/v1"
 								name="openai"
 							>
 								<authentication>

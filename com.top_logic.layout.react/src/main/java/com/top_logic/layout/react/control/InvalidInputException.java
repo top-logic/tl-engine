@@ -23,17 +23,20 @@ public class InvalidInputException extends TopLogicException {
 
 	private final String _scope;
 
+	private final transient ReactControl _scopeControl;
+
 	/**
 	 * Creates a {@link InvalidInputException} with a message of its own.
 	 *
 	 * @param message
 	 *        The summary of the refusal.
 	 * @param scope
-	 *        See {@link #getScope()}.
+	 *        See {@link #getScopeControl()}.
 	 */
-	InvalidInputException(ResKey message, String scope) {
+	InvalidInputException(ResKey message, ReactControl scope) {
 		super(message);
-		_scope = scope;
+		_scopeControl = scope;
+		_scope = scope == null ? null : scope.getID();
 	}
 
 	/**
@@ -44,11 +47,12 @@ public class InvalidInputException extends TopLogicException {
 	 * @param cause
 	 *        The first of the detail messages, see {@link CommandErrors#error(ResKey, java.util.List)}.
 	 * @param scope
-	 *        See {@link #getScope()}.
+	 *        See {@link #getScopeControl()}.
 	 */
-	InvalidInputException(ResKey message, Throwable cause, String scope) {
+	InvalidInputException(ResKey message, Throwable cause, ReactControl scope) {
 		super(message, cause);
-		_scope = scope;
+		_scopeControl = scope;
+		_scope = scope == null ? null : scope.getID();
 	}
 
 	/**
@@ -62,6 +66,18 @@ public class InvalidInputException extends TopLogicException {
 	 */
 	public String getScope() {
 		return _scope;
+	}
+
+	/**
+	 * The control whose fields hold the input to correct, see {@link #getScope()}; {@code null} for
+	 * the control the refused command was sent to.
+	 *
+	 * <p>
+	 * A {@link CorrectableInput} takes the message of the refusal back once the input is correct.
+	 * </p>
+	 */
+	public ReactControl getScopeControl() {
+		return _scopeControl;
 	}
 
 }

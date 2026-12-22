@@ -5,49 +5,46 @@
  */
 package com.top_logic.ai.core.provider.mistral;
 
-import java.util.List;
-
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
-import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.basic.credential.Authentications;
-import com.top_logic.basic.credential.ClientTLS;
-import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
-import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
+import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} for the Mistral AI API.
+ *
+ * <p>
+ * Mistral speaks the Chat Completions API with deviations, which the {@link MistralProvider} takes
+ * into account.
+ * </p>
  */
 @Label("Mistral")
+@CatalogApi(npm = "@ai-sdk/mistral")
 @InApp
-public class MistralProviderConfig implements LLMProviderConfig {
-
+public class MistralProviderConfig extends AbstractLLMProviderConfig<MistralProviderConfig.Config> {
 
 	/**
 	 * Configuration for {@link MistralProviderConfig}.
 	 */
-	@DisplayOrder({
-		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
-		LLMProviderConfig.Config.BASE_URL,
-		LLMProviderConfig.Config.AUTHENTICATION,
-		LLMProviderConfig.Config.MODELS,
-		LLMProviderConfig.Config.CONNECT_TIMEOUT,
-		LLMProviderConfig.Config.REQUEST_TIMEOUT,
-		LLMProviderConfig.Config.PDF_INPUT,
-		LLMProviderConfig.Config.PDF_MAX_PAGES,
-		LLMProviderConfig.Config.CUSTOM_HEADERS,
-	})
-	public interface Config extends LLMProviderConfig.Config {
+	public interface Config extends AbstractLLMProviderConfig.Config {
 
+		/**
+		 * The root of the API including its version, in front of the path
+		 * <code>/chat/completions</code>.
+		 *
+		 * <p>
+		 * A URL without path means the version <code>/v1</code>.
+		 * </p>
+		 */
 		@Override
-		@StringDefault("https://api.mistral.ai")
+		@StringDefault(MistralProvider.DEFAULT_BASE_URL)
 		String getBaseUrl();
 
 		@Override
@@ -55,35 +52,10 @@ public class MistralProviderConfig implements LLMProviderConfig {
 		String getCatalogProviderId();
 	}
 
-	private final Config _config;
-
-	private final CredentialProvider _credentials;
-
-	private final ClientTLS _tls;
-
 	/** */
 	@CalledByReflection
 	public MistralProviderConfig(InstantiationContext context, Config config) {
-		_config = config;
-		Authentications.Resolved authentication = LLMProviderConfig.createAuthentication(context, config,
-			CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
-		_credentials = authentication.credentials();
-		_tls = authentication.tls();
-	}
-
-	@Override
-	public CredentialProvider getCredentials() {
-		return _credentials;
-	}
-
-	@Override
-	public ClientTLS getClientTLS() {
-		return _tls;
-	}
-
-	@Override
-	public Config getConfig() {
-		return _config;
+		super(context, config);
 	}
 
 	/**
@@ -97,25 +69,9 @@ public class MistralProviderConfig implements LLMProviderConfig {
 
 	@Override
 	public LLMProvider newProvider() {
+		Config config = getConfig();
 		return new MistralProvider(
-			_credentials, _tls, ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl()),
-			_config.getConnectTimeout(), _config.getRequestTimeout(), _config.getCustomHeaders());
-	}
-
-	@Override
-	public List<String> discoverModels() {
-		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
-		return ModelDiscoveryHelper.fetchModels(_credentials, _tls, baseUrl);
-	}
-
-	@Override
-	public List<String> getConfiguredModels() {
-		List<String> models = _config.getModels();
-		return models != null ? models : List.of();
-	}
-
-	@Override
-	public String getCatalogProviderId() {
-		return _config.getCatalogProviderId();
+			getCredentials(), getClientTLS(), apiRoot(),
+			config.getConnectTimeout(), config.getRequestTimeout(), config.getCustomHeaders());
 	}
 }

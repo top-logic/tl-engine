@@ -18,45 +18,13 @@ import com.top_logic.basic.util.ResKey4;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * Label of the command that loads the available models from the provider endpoint.
+	 * Label of the option that adds a provider of the given provider class, configured from
+	 * scratch, as opposed to a provider of the model catalog.
 	 *
-	 * @en Load models
-	 * @de Modelle laden
+	 * @en Custom provider: {0}
+	 * @de Eigener Anbieter: {0}
 	 */
-	public static ResKey LOAD_MODELS;
-
-	/**
-	 * Tooltip of the button that clears the model allowlist.
-	 *
-	 * @en Clear models
-	 * @de Modelle leeren
-	 */
-	public static ResKey CLEAR_MODELS;
-
-	/**
-	 * Info message reporting how many model IDs were appended to the models field.
-	 *
-	 * @en {0} model(s) added.
-	 * @de {0} Modell(e) hinzugefügt.
-	 */
-	public static ResKey1 LOADED_MODELS__COUNT;
-
-	/**
-	 * Info message shown when the provider endpoint returns no models.
-	 *
-	 * @en The provider endpoint returned no models. Enter the model names manually.
-	 * @de Der Anbieter-Endpunkt hat keine Modelle zurückgegeben. Bitte die Modellnamen manuell
-	 *     eingeben.
-	 */
-	public static ResKey NO_MODELS_FROM_ENDPOINT;
-
-	/**
-	 * Error message shown when model discovery against the provider endpoint fails.
-	 *
-	 * @en Model discovery failed. Enter the model names manually.
-	 * @de Die Modellabfrage ist fehlgeschlagen. Bitte die Modellnamen manuell eingeben.
-	 */
-	public static ResKey MODEL_DISCOVERY_FAILED;
+	public static ResKey1 CUSTOM_PROVIDER__TYPE;
 
 	/**
 	 * Error of a run that needs an AI model while no provider is configured at all.
@@ -102,26 +70,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     nicht verfügbar.
 	 */
 	public static ResKey2 ERROR_PROVIDER_UNAVAILABLE__MODEL_PROVIDER;
-
-	/**
-	 * Error of the model discovery of a provider that does not have its credentials.
-	 *
-	 * @en The models cannot be loaded: the credentials of the provider {0} are not available.
-	 *     Provide the secret {1}.
-	 * @de Die Modelle können nicht geladen werden: Die Zugangsdaten des Anbieters {0} sind nicht
-	 *     verfügbar. Hinterlegen Sie das Secret {1}.
-	 */
-	public static ResKey2 ERROR_DISCOVERY_UNAVAILABLE__PROVIDER_SECRET;
-
-	/**
-	 * Error of the model discovery of a provider that does not have its credentials, when the
-	 * provider cannot tell where they come from.
-	 *
-	 * @en The models cannot be loaded: the credentials of the provider {0} are not available.
-	 * @de Die Modelle können nicht geladen werden: Die Zugangsdaten des Anbieters {0} sind nicht
-	 *     verfügbar.
-	 */
-	public static ResKey1 ERROR_DISCOVERY_UNAVAILABLE__PROVIDER;
 
 	/**
 	 * Start error of a Google Vertex AI provider with a model whose publisher is neither configured

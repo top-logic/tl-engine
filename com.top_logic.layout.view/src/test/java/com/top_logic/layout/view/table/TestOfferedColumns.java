@@ -237,7 +237,7 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 
 		assertTrue(form().enterEditMode());
 		TableView<?> edited = control.getTableControl().getView();
-		assertEquals(List.of(NAME, RowSetTableControl.COLUMN_DELETE), shown(edited));
+		assertEquals(List.of(NAME, RowSetTableControl.COLUMN_COPY, RowSetTableControl.COLUMN_DELETE), shown(edited));
 		assertEquals(remaining, new TreeSet<>(offered(edited)));
 
 		// The offered columns take no part in the edit.
@@ -364,7 +364,8 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 		assertNotNull(control.addRowOfType(type(PLAN)));
 
 		TableView<TLObject> view = control.getTableControl().getView();
-		assertEquals(List.of(ColumnDeclarations.OBJECT_COLUMN, RowSetTableControl.COLUMN_DELETE), shown(view));
+		assertEquals(List.of(ColumnDeclarations.OBJECT_COLUMN, RowSetTableControl.COLUMN_COPY,
+			RowSetTableControl.COLUMN_DELETE), shown(view));
 		assertEquals(2, view.rowCount());
 		for (Row<TLObject> row : view.rows(0, view.rowCount())) {
 			if (view.cell(row, ColumnDeclarations.OBJECT_COLUMN) instanceof CellContent.Raw raw
@@ -381,22 +382,25 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 		assertEquals(List.of(ColumnDeclarations.OBJECT_COLUMN), shown(control.getTableControl().getView()));
 	}
 
-	/** A column the user shows stays when the form switches between view and edit mode. */
+	/**
+	 * A column the user shows stays when the form switches between view and edit mode, and in another
+	 * display of the table.
+	 */
 	public void testShownColumnSurvivesModeSwitch() throws Exception {
 		RowSetTableControl control = attributeControl(TASKS, NAME_COLUMN);
 		view(control).setColumnVisible(SECRET, true);
 		assertEquals(List.of(NAME, SECRET), shown(view(control)));
 
 		assertTrue(form().enterEditMode());
-		assertEquals("The removal column is the last one.",
-			List.of(NAME, SECRET, RowSetTableControl.COLUMN_DELETE), shown(view(control)));
-		assertFalse("The choice is not stored.", view(control).isPersonalized());
+		assertEquals("The action columns are the last ones.",
+			List.of(NAME, SECRET, RowSetTableControl.COLUMN_COPY,
+			RowSetTableControl.COLUMN_DELETE), shown(view(control)));
+		assertTrue("The choice is stored.", view(control).isPersonalized());
 
 		form().executeCancel();
 		assertEquals(List.of(NAME, SECRET), shown(view(control)));
-		assertFalse(view(control).isPersonalized());
 
-		assertEquals("Another display of the table starts with its configured columns.", List.of(NAME),
+		assertEquals("Another display of the table shows the stored choice.", List.of(NAME, SECRET),
 			shown(attributeTable(TASKS, NAME_COLUMN)));
 	}
 
@@ -412,7 +416,8 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 		assertTrue(offered(view(control)).contains(SECRET));
 
 		assertTrue(form().enterEditMode());
-		assertEquals(List.of(NAME, RowSetTableControl.COLUMN_DELETE), shown(view(control)));
+		assertEquals(List.of(NAME, RowSetTableControl.COLUMN_COPY,
+			RowSetTableControl.COLUMN_DELETE), shown(view(control)));
 	}
 
 	/** The order, the widths, the frozen columns, the sort and the search survive the switch. */
@@ -428,7 +433,8 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 		view(control).search(search);
 
 		assertTrue(form().enterEditMode());
-		assertEquals(List.of(SECRET, NAME, RowSetTableControl.COLUMN_DELETE), shown(view(control)));
+		assertEquals(List.of(SECRET, NAME, RowSetTableControl.COLUMN_COPY,
+			RowSetTableControl.COLUMN_DELETE), shown(view(control)));
 		assertArrangement(view(control), sort, search);
 
 		form().executeCancel();

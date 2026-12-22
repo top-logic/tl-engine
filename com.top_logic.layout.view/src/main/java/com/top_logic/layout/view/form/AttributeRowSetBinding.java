@@ -17,6 +17,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.TLRowObject;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.security.HiddenElements;
@@ -42,6 +43,11 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * The rows of a single-valued reference are its value, if any: such a row set takes a new row only
  * while it holds none.
+ * </p>
+ *
+ * <p>
+ * The {@link TLRowObject} annotation of the reference switches off the commands of a table of the
+ * rows: adding, removing, reordering and copying a row.
  * </p>
  */
 public class AttributeRowSetBinding implements RowSetBinding {
@@ -190,6 +196,69 @@ public class AttributeRowSetBinding implements RowSetBinding {
 	@Override
 	public RemoveMode getRemoveMode() {
 		return isComposite() ? RemoveMode.DELETE : RemoveMode.UNLINK;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Unless the {@link TLRowObject} annotation of the bound reference switches it off with
+	 * {@link TLRowObject#isCreatable()}.
+	 * </p>
+	 */
+	@Override
+	public boolean offersCreation() {
+		TLRowObject annotation = rowObjectAnnotation();
+		return annotation == null || annotation.isCreatable();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Unless the {@link TLRowObject} annotation of the bound reference switches it off with
+	 * {@link TLRowObject#isDeletable()}.
+	 * </p>
+	 */
+	@Override
+	public boolean offersRemoval() {
+		TLRowObject annotation = rowObjectAnnotation();
+		return (annotation == null || annotation.isDeletable()) && RowSetBinding.super.offersRemoval();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Unless the {@link TLRowObject} annotation of the bound reference switches it off with
+	 * {@link TLRowObject#isSortable()}.
+	 * </p>
+	 */
+	@Override
+	public boolean offersReorder() {
+		TLRowObject annotation = rowObjectAnnotation();
+		return annotation == null || annotation.isSortable();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Unless the {@link TLRowObject} annotation of the bound reference switches it off with
+	 * {@link TLRowObject#isCopyable()}.
+	 * </p>
+	 */
+	@Override
+	public boolean offersCopy() {
+		TLRowObject annotation = rowObjectAnnotation();
+		return annotation == null || annotation.isCopyable();
+	}
+
+	/**
+	 * The {@link TLRowObject} annotation of the bound reference, {@code null} for none.
+	 */
+	private TLRowObject rowObjectAnnotation() {
+		return _part == null ? null : _part.getAnnotation(TLRowObject.class);
 	}
 
 	/**

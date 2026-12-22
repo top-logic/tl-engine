@@ -47,6 +47,7 @@ import com.top_logic.table.CellExistence;
 import com.top_logic.table.CellRenderer;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnAlignment;
+import com.top_logic.table.Group;
 import com.top_logic.table.Sort;
 import com.top_logic.table.impl.DelegatingColumn;
 import com.top_logic.tool.export.ExcelCellRenderer;
@@ -564,7 +565,17 @@ public record ColumnSetup(
 		}
 		if (aggregate != null) {
 			Function<List<Object>, Object> function = aggregate;
-			Aggregator<Object, V> aggregator = group -> content(function.apply(group.members()));
+			Aggregator<Object, V> aggregator = new Aggregator<>() {
+				@Override
+				public CellContent over(Group<Object> group) {
+					return content(function.apply(group.members()));
+				}
+
+				@Override
+				public Object exportValue(Group<Object> group) {
+					return exportedAggregate(function.apply(group.members()));
+				}
+			};
 			result = new DelegatingColumn<>(result) {
 				@Override
 				public Optional<Aggregator<Object, V>> aggregate() {
@@ -713,6 +724,27 @@ public record ColumnSetup(
 			return displayed(display, valueOrder().arranged(cellValue));
 		}
 		return ColumnProviderService.displayContent(type, cellValue);
+	}
+
+	/**
+	 * What an export writes for the given aggregate: as for a cell of the column holding that value,
+	 * the label where the cells are exported by their labels, the value itself otherwise, and the
+	 * placeholder in place of a value the user may not see.
+	 */
+	private Object exportedAggregate(Object value) {
+		if (ColumnProviderService.isNoValue(value)) {
+			return null;
+		}
+		Object arranged = valueOrder().arranged(value);
+		if (displays(arranged)) {
+			if (exportsLabel()) {
+				return exportedLabels(MaskedValues.labels(displayLabels())::getLabel, arranged);
+			}
+			if (exportsOptionLabel()) {
+				return exportedLabels(ColumnProviderService.displayText(type), arranged);
+			}
+		}
+		return ColumnProviderService.maskedValue(arranged);
 	}
 
 	/**

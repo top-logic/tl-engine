@@ -3063,9 +3063,17 @@ public class RowSetTableControl extends ReactPanelControl {
 
 		@Override
 		public Optional<Aggregator<TLObject, V>> aggregate() {
-			return _inner.aggregate().map(aggregator -> group -> {
-				Supplier<CellContent> render = () -> aggregator.over(asObjectGroup(group));
-				return _edited ? renderSubtotal(group, name(), subtotal(group), render) : render.get();
+			return _inner.aggregate().map(aggregator -> new Aggregator<>() {
+				@Override
+				public CellContent over(Group<TLObject> group) {
+					Supplier<CellContent> render = () -> aggregator.over(asObjectGroup(group));
+					return _edited ? renderSubtotal(group, name(), subtotal(group), render) : render.get();
+				}
+
+				@Override
+				public Object exportValue(Group<TLObject> group) {
+					return aggregator.exportValue(asObjectGroup(group));
+				}
 			});
 		}
 

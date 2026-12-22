@@ -26,7 +26,12 @@ public sealed interface CellContent {
 	 *        The text to display.
 	 */
 	record Text(String text) implements CellContent {
-		// Pure value type.
+
+		@Override
+		public String plainText() {
+			return text();
+		}
+
 	}
 
 	/**
@@ -42,7 +47,12 @@ public sealed interface CellContent {
 	 *        Optional CSS class, or {@code null}.
 	 */
 	record Labeled(String text, String tooltip, String icon, String cssClass) implements CellContent {
-		// Pure value type.
+
+		@Override
+		public String plainText() {
+			return text();
+		}
+
 	}
 
 	/**
@@ -67,7 +77,12 @@ public sealed interface CellContent {
 	 *        The text to display.
 	 */
 	record Placeholder(String text) implements CellContent {
-		// Pure value type.
+
+		@Override
+		public String plainText() {
+			return text();
+		}
+
 	}
 
 	/**
@@ -110,6 +125,14 @@ public sealed interface CellContent {
 	 * </p>
 	 */
 	default String tooltip() {
+		return null;
+	}
+
+	/**
+	 * The text this content displays, {@code null} for content that is not described by a text: an
+	 * {@link Empty} cell, an {@link Editable} one, and {@link Raw} content only its UI tier knows.
+	 */
+	default String plainText() {
 		return null;
 	}
 

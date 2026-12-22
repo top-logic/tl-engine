@@ -37,7 +37,15 @@ mvn test -DskipTests=false -pl com.top_logic.basic -Dtest=test.com.top_logic.bas
 
 The `-Dtest` value **must be the fully qualified class name** — a simple class name does not work because `tl-parent-core` configures Surefire with `<include>test/TestAll.java</include>`, which only an FQN overrides. Running a single method (`-Dtest=Class#method`) does **not** work for tests with a `suite()` method: the suite setup (XMLProperties init, service startup) is skipped and the test fails with "Cannot start configuration service".
 
-**Important**: Tests require database configuration. Many tests use H2 in-memory databases, but some require specific database drivers (MySQL, Oracle, PostgreSQL, DB2, MS SQL Server).
+**Local runs: only the default database.** Tests of the persistency layer run once per supported database (H2, MySQL, MSSQL, Oracle, PostgreSQL). Where a database server is not reachable, its runs fail (`Dropping tables in knowledge base 'Default' failed`, `Connection refused`) and hide real failures. Restrict them to the default database (H2):
+
+```bash
+mvn test -DskipTests=false -Dtl_test_onlyDefaultDB=true -pl com.top_logic.element -Dtest=<FQN>,...
+```
+
+- `tl_test_onlyDefaultDB` also works as an environment variable; `tl_test_defaultDB` selects another default database.
+- A test explicitly bound to another database still runs with that database.
+- A change of generated SQL, a `DBHelper` or the schema is not verified by H2 alone: say in the PR that the other databases are left to Jenkins.
 
 **Stale dependency jars**: If compilation fails with "cannot find symbol" for classes that DO exist in the source tree, the local Maven repository has outdated jars. Fix: run `mvn install` on the dependency modules, then recompile the failing module.
 

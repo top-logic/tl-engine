@@ -63,6 +63,7 @@ import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.NumberDisplay;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
+import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
@@ -1956,6 +1957,31 @@ public class TestValueInputElement extends TestCase {
 		assertEquals(SelectDisplay.RADIO,
 			select(controlService().createFieldControl(_context, status, named, field,
 				selectDisplay(SelectDisplay.RADIO))).getDisplay());
+	}
+
+	/**
+	 * Radio buttons named for a cell lay out their options in the direction of the annotation:
+	 * side by side they fit the row, one below the other they open in a dialog.
+	 */
+	public void testRadioButtonsNamedForACellFollowTheDirectionOfTheAnnotation() {
+		TLEnumeration inline = enumeration("Inline");
+		inline.setAnnotation(ClassificationDisplay.display(ClassificationPresentation.RADIO_INLINE));
+		SimpleSelectFieldModel inlineField = choice(inline, false);
+		FieldSpec inlineCell =
+			FieldControlService.cellSpec(FieldControlService.fieldSpec(inline, inline, null, false, inlineField));
+		assertEquals(SelectDisplay.RADIO,
+			select(controlService().createFieldControl(_context, inline, inlineCell, inlineField,
+				selectDisplay(SelectDisplay.RADIO))).getDisplay());
+
+		TLEnumeration vertical = enumeration("Vertical");
+		vertical.setAnnotation(ClassificationDisplay.display(ClassificationPresentation.RADIO));
+		SimpleSelectFieldModel verticalField = choice(vertical, false);
+		FieldSpec verticalCell =
+			FieldControlService.cellSpec(FieldControlService.fieldSpec(vertical, vertical, null, false, verticalField));
+		ReactControl control = controlService().createFieldControl(_context, vertical, verticalCell, verticalField,
+			selectDisplay(SelectDisplay.RADIO));
+		assertTrue("Radio buttons one below the other open in a dialog from a cell, but are " + control.getClass(),
+			control instanceof ReactCompactFieldControl);
 	}
 
 	/** An enumeration of the given name with two classifiers. */

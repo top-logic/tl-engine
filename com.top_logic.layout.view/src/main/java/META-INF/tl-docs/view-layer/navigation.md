@@ -1,5 +1,5 @@
 ---
-description: Read before building navigation in a .view.xml - <adaptive-detail> master-detail, <tile-stack> drill-down with <frame> / <frame-ref> declarations, <navigate-push frame> and <frame follow>, <display-switch> arranging the same views differently for wide and narrow windows, <wizard> multi-step flows, object navigation with display targets, <show-object> / <show-view>, and URL routing.
+description: Read before building navigation in a .view.xml - a list with its detail (<adaptive-detail> master-detail, the drill-in on a phone), <tile-stack> drill-down with <frame> / <frame-ref> declarations, <navigate-push frame> and <frame follow>, <display-switch> arranging the same views differently for wide and narrow windows, <wizard> multi-step flows, object navigation with display targets, <show-object> / <show-view>, and URL routing.
 order: 70
 ---
 

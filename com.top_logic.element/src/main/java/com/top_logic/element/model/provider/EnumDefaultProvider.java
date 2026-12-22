@@ -41,7 +41,6 @@ import com.top_logic.layout.form.values.ConfigurationValue;
 import com.top_logic.layout.form.values.ListenerBinding;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.ValueModel;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
 import com.top_logic.layout.form.values.edit.editor.Editor;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
@@ -81,7 +80,6 @@ public class EnumDefaultProvider implements DefaultProvider, ConfiguredInstance<
 		 * the default {@link TLClassifier}.
 		 */
 		@Mandatory
-		@PropertyEditor(ClassifierSelectionEditor.class)
 		@Format(CommaSeparatedStrings.class)
 		List<String> getValue();
 

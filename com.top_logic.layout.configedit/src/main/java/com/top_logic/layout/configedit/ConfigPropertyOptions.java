@@ -14,13 +14,13 @@ import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.customization.AnnotationCustomizations;
+import com.top_logic.gui.config.ApplicationCustomizations;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.DerivedProperty;
 import com.top_logic.layout.form.values.PropertyOptions;
-import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 
@@ -45,9 +45,8 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
  *
  * <p>
  * Each instance is created fresh for a single lookup and starts with an empty
- * {@link TypedAnnotatable} store: unlike the classic {@link EditorFactory}, it carries no form
- * context supplied by a caller. An {@link Options#fun()} function that expects such context will
- * not find it here.
+ * {@link TypedAnnotatable} store: it carries no form context supplied by a caller. An
+ * {@link Options#fun()} function that expects such context will not find it here.
  * </p>
  */
 public class ConfigPropertyOptions extends LazyTypedAnnotatable implements DeclarativeFormOptions {
@@ -101,12 +100,12 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 
 	/**
 	 * The {@link AnnotationCustomizations} through which annotations of a configuration property are
-	 * resolved: those of the application, as in the classic {@link EditorFactory}.
+	 * resolved: those of the application.
 	 *
-	 * @see EditorFactory#applicationCustomizations()
+	 * @see ApplicationCustomizations#getInstance()
 	 */
 	public static AnnotationCustomizations customizations() {
-		return EditorFactory.applicationCustomizations();
+		return ApplicationCustomizations.getInstance();
 	}
 
 	/**

@@ -710,7 +710,7 @@
 			</type-systems>
 		</config>
 		
-		<config config:interface="com.top_logic.layout.form.values.edit.EditorFactory$Config">
+		<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
 			<customizations>
 				<property name="com.top_logic.element.config.annotation.TLStorage#implementation">
 					<annotations>

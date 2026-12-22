@@ -1,5 +1,5 @@
 ---
-description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL).
+description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, adding annotations to a type or property in the application configuration (ApplicationCustomizations, <customizations>, <property-editor>, <template-provider>), and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL).
 order: 50
 ---
 
@@ -19,13 +19,16 @@ The two form stacks:
 | Classic UI | `EditorFactory` (`com.top_logic`) | `EditorFactory$Config` in `<configs>` |
 | React UI | `ConfigControlService` (`com.top_logic.layout.configedit`) | the service's `<instance>` |
 
+Both look up annotations in the code and in the
+[customizations of the application](#annotations-in-the-application-configuration).
+
 ## How the control is chosen
 
 ### Classic UI (`EditorFactory`)
 
 1. `<annotation-controls>`: the first entry whose annotation the property carries and whose
-   provider chooses a control. Annotations are found on the property, on its value type, and in
-   the form's `<customizations>`. This also applies to a field created by a `@PropertyEditor`.
+   provider chooses a control. Annotations are found on the property, on its value type, in the
+   form's `<customizations>`, and in the customizations of the application. This also applies to a field created by a `@PropertyEditor`.
 2. `<type-controls>`: the entry for the property type, else for its nearest superclass, else for
    the first interface in breadth-first order. This also applies to a field created by a
    `@PropertyEditor`.
@@ -153,6 +156,46 @@ An `<annotation-control>` takes a `ConfigAnnotationControlProvider`, a `<provide
 Both return `null` to decline: the property is then displayed as if it did not carry the
 annotation, and the next entry or step decides.
 
+## Annotations in the application configuration
+
+An annotation of a configuration type or property can be given in the application configuration
+instead of the code. `ApplicationCustomizations` (`com.top_logic.gui.config`) holds these
+customizations for the forms of both stacks:
+
+```xml
+<configs>
+	<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
+		<customizations>
+			<type name="com.top_logic.basic.io.binary.BinaryData">
+				<annotations>
+					<property-editor value="com.top_logic.layout.form.values.edit.editor.BinaryDataEditor"/>
+				</annotations>
+			</type>
+			<property name="com.top_logic.util.sched.task.schedule.OnceSchedule$Config#time">
+				<annotations>
+					<property-editor value="com.top_logic.layout.form.values.edit.editor.DateTimeEditor"/>
+				</annotations>
+			</property>
+		</customizations>
+	</config>
+</configs>
+```
+
+- A `<type>` names a Java type, a `<property>` names a configuration interface and one of its
+  properties, separated by `#`. An annotation is given with its `@TagName`.
+- A customization of a property also applies to the configuration interfaces inheriting or
+  overriding the property. A customization of a type applies to the properties with exactly this
+  value type.
+- Give an annotation either in the code or here, not in both places: the React UI prefers the one given
+  here, while the classic UI uses this one only if it finds none in the form's `<customizations>` and
+  in the code of the property and its value type.
+- Entries of several modules for the same type or property are merged.
+
+`@PropertyEditor` (`<property-editor>`) and `@UseTemplate` (`<template-provider>`) name classes of
+the classic UI. Only code that belongs to the classic UI uses them in Java. A module that does not
+depend on the classic UI gives them in a configuration file of its own, which is loaded
+[only if the application contains the classic UI](doc:engine/new-module-checklist#configuration-for-an-optional-module).
+
 ## A meaning annotation of your own
 
 When a module has properties of a meaning the engine does not know, it defines an annotation for
@@ -182,7 +225,7 @@ public class ApplicationRelativeURLProvider implements AnnotationControlProvider
 ```
 
 The property is annotated (`@ApplicationRelativeURL String getBaseURL();`) and the module's
-`tl-service-openapi-server.conf.config.xml` adds the `<annotation-control>` entry. Rules:
+`tl-service-openapi-server-classic.config.xml` adds the `<annotation-control>` entry. Rules:
 
 - Mark it with `@ControlAnnotation`, or no map accepts an entry for it.
 - Name the annotation after what the value *is*, not after the control. The control is the

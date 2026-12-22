@@ -860,8 +860,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 *
 	 * <p>
 	 * Resolved through the {@link ConfigPropertyOptions#customizations() customizations of the
-	 * application}, as the {@link com.top_logic.layout.form.values.edit.EditorFactory} does: an
-	 * annotation given there for the property takes precedence over the one in code. A configuration overriding a property of its base
+	 * application}: an annotation given there for the property takes precedence over the one in code. A configuration overriding a property of its base
 	 * configuration - narrowing the implementation class of a
 	 * {@link com.top_logic.basic.config.PolymorphicConfiguration PolymorphicConfiguration}, for
 	 * instance - repeats neither the documentation nor the annotations of the declaration it

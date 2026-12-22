@@ -140,5 +140,84 @@
 				</type-control>
 			</type-controls>
 		</config>
+		<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
+			<customizations>
+				<type name="com.top_logic.model.search.expr.config.dom.Expr">
+					<annotations>
+						<property-editor value="com.top_logic.model.search.ui.TLScriptPropertyEditor"/>
+					</annotations>
+				</type>
+				<property name="com.top_logic.model.search.configured.ScriptConfiguration#label">
+					<annotations>
+						<with-tooltip-configuration value="false"/>
+					</annotations>
+				</property>
+				<property name="com.top_logic.model.search.configured.ScriptConfiguration#implementation">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.PlainEditor"/>
+					</annotations>
+				</property>
+				<property name="com.top_logic.model.search.configured.PrivilegedScript$Config#security-object">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.PlainEditor"/>
+					</annotations>
+				</property>
+				<property name="com.top_logic.model.search.configured.PrivilegedScript$Config#on-denied">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.PlainEditor"/>
+					</annotations>
+				</property>
+				<property name="com.top_logic.model.search.ui.model.ReferenceValue#value-type">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.ValueDisplay"/>
+					</annotations>
+				</property>
+				<property name="com.top_logic.model.search.ui.model.TranslatedSearchPart#translation">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.ValueDisplay"/>
+					</annotations>
+				</property>
+				<type name="com.top_logic.model.search.ui.model.AssociationStep">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.SpanResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.AttributeStep">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.SpanResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.IncomingReferenceBased">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.IncomingReferenceStep">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.PredefinedReferenceValue">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.SpanResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.ReferenceValue">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.SpanResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.TypeCheckStep">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.SpanResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.TypeCheckBased">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+			</customizations>
+		</config>
 	</configs>
 </application>

@@ -52,8 +52,6 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.form.values.edit.annotation.AcceptedTypes;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.BinaryDataEditor;
 import com.top_logic.layout.messagebox.CreateConfigurationDialog;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.service.openapi.common.authentication.AuthenticationConfig;
@@ -119,7 +117,6 @@ public abstract class ImportOpenAPIConfiguration extends AbstractCommandHandler 
 		 * {@link BinaryData} containing the JSON configuration of the <i>OpenAPI</i> server
 		 * to create access methods for.
 		 */
-		@PropertyEditor(BinaryDataEditor.class)
 		@AcceptedTypes({ ".yaml", ".yml", ".json", JsonUtilities.JSON_CONTENT_TYPE })
 		@Mandatory
 		BinaryData getOpenAPIConfiguration();

@@ -19,8 +19,6 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.html.template.HTMLTemplateFragment;
 import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.FormGroup;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.DateTimeEditor;
 import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.util.sched.task.Task;
 
@@ -44,7 +42,6 @@ public class OnceSchedule<C extends OnceSchedule.Config<?>> extends AbstractSche
 		/** The time when to schedule the task. */
 		@Mandatory
 		@Name(TIME)
-		@PropertyEditor(DateTimeEditor.class)
 		Date getTime();
 
 	}

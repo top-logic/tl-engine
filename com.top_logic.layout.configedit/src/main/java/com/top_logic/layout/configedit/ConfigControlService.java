@@ -1076,8 +1076,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 *
 	 * <p>
 	 * Resolved through the {@link ConfigPropertyOptions#customizations() customizations of the
-	 * application}, as the {@link com.top_logic.layout.form.values.edit.EditorFactory} does: an
-	 * annotation given there takes precedence over the one in code.
+	 * application}: an annotation given there takes precedence over the one in code.
 	 * </p>
 	 *
 	 * <p>

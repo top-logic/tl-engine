@@ -10,4 +10,21 @@
 			</instance>
 		</config>
 	</services>
+
+	<configs>
+		<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
+			<customizations>
+				<property name="com.top_logic.ai.core.tools.registry.ScriptToolFactory$ScriptToolConfig#label">
+					<annotations>
+						<with-tooltip-configuration value="false"/>
+					</annotations>
+				</property>
+				<property name="com.top_logic.ai.core.tools.registry.ScriptToolFactory$ScriptToolConfig#implementation">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.PlainEditor"/>
+					</annotations>
+				</property>
+			</customizations>
+		</config>
+	</configs>
 </application>

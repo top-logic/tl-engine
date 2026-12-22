@@ -11,9 +11,7 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.ValueInitializer;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
 import com.top_logic.layout.form.values.edit.initializer.UUIDInitializer;
-import com.top_logic.layout.help.UseHelpEditor;
 
 /**
  * {@link com.top_logic.tool.boundsec.compound.CompoundSecurityLayout.Config Security layout
@@ -31,7 +29,6 @@ public interface InAppSecurityLayoutConfig extends ConfigurationItem {
 	 * If this property is set, a help page can be generated for the view.
 	 */
 	@Nullable
-	@PropertyEditor(UseHelpEditor.class)
 	@ValueInitializer(UUIDInitializer.class)
 	@Name(HELP_ID)
 	@Label("Enable help")

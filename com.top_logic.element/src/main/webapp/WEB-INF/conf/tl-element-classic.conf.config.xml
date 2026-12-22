@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- Configuration of the classic UI. -->
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<configs>
+		<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
+			<customizations>
+				<type name="com.top_logic.model.form.definition.FormDefinition">
+					<annotations>
+						<property-editor value="com.top_logic.element.layout.formeditor.FormDefinitionEditor"/>
+					</annotations>
+				</type>
+				<property name="com.top_logic.element.model.provider.EnumDefaultProvider$Config#value">
+					<annotations>
+						<property-editor value="com.top_logic.element.model.provider.EnumDefaultProvider$Config$ClassifierSelectionEditor"/>
+					</annotations>
+				</property>
+			</customizations>
+		</config>
+	</configs>
+</application>

@@ -28,6 +28,7 @@ public class CoreTestCollector implements TestCollector {
 		suite.addTest(TestResourceTemplates.suite());
 		suite.addTest(TestComponentConfiguration.suite());
 		suite.addTest(TestConsistentMigrationScripts.suite());
+		suite.addTest(TestClassicConfiguration.suite());
 	}
 
 	@Override

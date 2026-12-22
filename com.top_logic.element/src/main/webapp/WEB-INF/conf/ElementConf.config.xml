@@ -1159,15 +1159,6 @@
 				/>
 			</analyzers>
 		</config>
-		<config config:interface="com.top_logic.layout.form.values.edit.EditorFactory$Config">
-			<customizations>
-				<type name="com.top_logic.model.form.definition.FormDefinition">
-					<annotations>
-						<property-editor value="com.top_logic.element.layout.formeditor.FormDefinitionEditor"/>
-					</annotations>
-				</type>
-			</customizations>
-		</config>
 	</configs>
 	
 	<defaults>

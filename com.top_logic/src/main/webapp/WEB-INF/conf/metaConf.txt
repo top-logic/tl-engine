@@ -1,4 +1,5 @@
 top-logic.xml
+tl-core-classic.conf.config.xml
 top-logic.cluster.xml
 languageFlags.config.xml
 devel-appdata.xml

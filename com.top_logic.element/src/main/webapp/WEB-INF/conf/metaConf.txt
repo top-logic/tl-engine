@@ -1,4 +1,5 @@
 ElementConf.xml
+tl-element-classic.conf.config.xml
 mandatorStructure.config.xml
 tl.accounts.config.xml
 tl.folder.config.xml

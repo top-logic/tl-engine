@@ -74,7 +74,7 @@ Der Feldrahmen hat keinen Schlüssel `disabled`; inaktiv ist das Eingabe-Control
 | Schlüssel | Typ | Bedeutung |
 |---|---|---|
 | `maxColumns` | number | Höchstzahl der Spalten des Rasters; sie ist Datenwert, das Control setzt sie inline (`grid-template-columns`). |
-| `labelPosition` | string | `side`, `top` oder `auto` (das Layout wählt nach der Breite zwischen `side` und `top`); die Felder erben sie. |
+| `labelPosition` | string | `side`, `top` oder `auto` (das Layout wählt nach der Breite der angezeigten Spalten zwischen `side` und `top`: unter 320 px `top`); die Felder erben sie. |
 | `readOnly` | boolean | Die Felder zeigen Werte: weder Pflichtstern noch Meldungen noch Hilfe. |
 | `children` | Liste von Kinddeskriptoren | `TLFormGroup` oder `TLFormField`. |
 | `noModelMessage` | string, optional | Hat das Formular kein Modell, steht an Stelle der Felder diese Meldung in `tl-form-layout__empty`; das Formular füllt dann den Platz, den es bekommt, und die Meldung steht in seiner Mitte. |

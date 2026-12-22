@@ -1,9 +1,15 @@
-import { React, useTLState, TLChild, rootClassName, useFillHost, FillProvider, FormLayoutContext, useChildContexts } from 'tl-react-bridge';
+import {
+  React, useTLState, TLChild, rootClassName, useFillHost, FillProvider, FormLayoutContext, useChildContexts,
+  useColumnWidth,
+} from 'tl-react-bridge';
 import type { TLCellProps, FormLayout } from 'tl-react-bridge';
 
-const { useContext, useMemo, useRef, useState, useEffect } = React;
+const { useContext, useMemo, useRef } = React;
 
-/** Column width threshold (px) below which labels switch from side to top. */
+/**
+ * The width in pixels a column needs to hold a label beside its input. In a form with the label position "auto" whose
+ * columns, as the browser laid them out, are narrower, the labels stand above the inputs.
+ */
 const LABEL_SIDE_MIN_WIDTH = 320;
 
 /**
@@ -14,7 +20,8 @@ const LABEL_SIDE_MIN_WIDTH = 320;
  *
  * State:
  * - maxColumns: number
- * - labelPosition: "side" | "top" | "auto"
+ * - labelPosition: "side" | "top" | "auto"; "auto" (the default) follows the width of the columns the form shows
+ *   ({@link LABEL_SIDE_MIN_WIDTH}), and is "side" while the form is not laid out
  * - readOnly: boolean
  * - inline: boolean
  * - children: ChildDescriptor[]
@@ -62,35 +69,12 @@ const TLFormLayout: React.FC<TLCellProps> = ({ controlId }) => {
   useChildContexts(children);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const [resolvedPosition, setResolvedPosition] = useState<'side' | 'top'>(
-    labelPosition === 'top' ? 'top' : 'side'
-  );
-
-  // Observe container width to resolve "auto" label position.
-  useEffect(() => {
-    if (inline) {
-      // The label position is the one of the outer form.
-      return;
-    }
-    if (labelPosition !== 'auto') {
-      setResolvedPosition(labelPosition as 'side' | 'top');
-      return;
-    }
-
-    const el = containerRef.current;
-    if (!el) return;
-
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const containerWidth = entry.contentRect.width;
-        // Estimate column width: container / maxColumns (approximate)
-        const estimatedColWidth = containerWidth / maxColumns;
-        setResolvedPosition(estimatedColWidth < LABEL_SIDE_MIN_WIDTH ? 'top' : 'side');
-      }
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [labelPosition, maxColumns, inline]);
+  const autoPosition = labelPosition === 'auto';
+  // An inline form has no columns of its own.
+  const columnWidth = useColumnWidth(containerRef, autoPosition && !inline);
+  // A width of 0 is no measurement (not laid out, hidden).
+  const narrow = columnWidth > 0 && columnWidth < LABEL_SIDE_MIN_WIDTH;
+  const resolvedPosition = autoPosition ? (narrow ? 'top' : 'side') : (labelPosition as 'side' | 'top');
 
   const ctxValue = useMemo<FormLayout>(() => (inline
     ? {

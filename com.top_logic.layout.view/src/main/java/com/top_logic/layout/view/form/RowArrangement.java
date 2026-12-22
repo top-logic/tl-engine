@@ -71,6 +71,12 @@ public interface RowArrangement {
 	 * {@link #createSource(List, RowSetEditSession, List) created} last, two-way to the given
 	 * channel.
 	 *
+	 * <p>
+	 * The channel holds the stored objects of the selected rows, also while a session edits them
+	 * through buffers. A row added in the session is left out until it is saved, see
+	 * {@link RowChannelObjects}.
+	 * </p>
+	 *
 	 * @param table
 	 *        The table whose selection is bound.
 	 * @param channel
@@ -181,6 +187,23 @@ public interface RowArrangement {
 	 * The {@link Row#key() key} of the row displaying the given row object.
 	 */
 	Object key(TLObject row);
+
+	/**
+	 * The {@link Row#key() key} of the row standing for the given object in the source
+	 * {@link #createSource(List, RowSetEditSession, List) created} last.
+	 *
+	 * <p>
+	 * A table built anew finds the rows of the table before with it: a row keyed by its row object
+	 * has another key when a session begins or ends, and a new row that was saved is the row of its
+	 * stored object, see {@link RowSetEditSession#savedObject(TLObject)}.
+	 * </p>
+	 *
+	 * @param object
+	 *        A stored object, the new object of a row, a buffer of one of them, or the key of a row
+	 *        in a source created before.
+	 * @return The key; for an object without row, a value that is the key of no row.
+	 */
+	Object currentKey(Object object);
 
 	/**
 	 * The row object displayed in the row with the given {@link Row#key() key}, {@code null} where

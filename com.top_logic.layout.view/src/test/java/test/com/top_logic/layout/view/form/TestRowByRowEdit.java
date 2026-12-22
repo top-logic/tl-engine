@@ -105,6 +105,9 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	/** The channel holding the step whose items a table shows. */
 	private static final String STEP_CHANNEL = "step";
 
+	/** The channel holding the selection of a {@link #selectionTable(String)}. */
+	private static final String SELECTION_CHANNEL = "selected";
+
 	/** The message configured for the {@link #messageTable()}. */
 	private static final ResKey1 MESSAGE =
 		com.top_logic.layout.form.component.I18NConstants.PERFORMED__OPERATION;
@@ -732,6 +735,157 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * The selection channel holds the stored object of the selected row: when it is selected, while
+	 * it holds unsaved changes, and after they were saved or discarded.
+	 */
+	public void testSelectionHoldsStoredObject() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("single"), selection);
+
+		w1.click(_x);
+		assertSame(_x, selection.get());
+
+		w1.type(_x, "x1");
+		assertSame(_x, selection.get());
+		w1.commit(_x);
+		assertSame("Saved.", _x, selection.get());
+		assertEquals("x1", name((TLObject) selection.get()));
+
+		w1.type(_x, "x2");
+		w1.discard(_x);
+		assertSame("Discarded.", _x, selection.get());
+		assertEquals("x1", name((TLObject) selection.get()));
+		assertSelected(w1, w1.row(_x));
+
+		w1.type(_x, "x3");
+		w1.click(_y);
+		assertSame("Left.", _y, selection.get());
+		assertEquals("x3", name(_x));
+	}
+
+	/**
+	 * A new row is selected in the table only, until it is saved: then the channel holds its stored
+	 * object.
+	 */
+	public void testNewRowOnChannelOnceSaved() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("single"), selection);
+
+		w1.click(_x);
+		TLObject added = w1.add();
+		assertNull("Not stored yet.", selection.get());
+		assertSelected(w1, added);
+
+		w1.type(added, "added");
+		assertNull(selection.get());
+		assertSelected(w1, added);
+
+		w1.commit(added);
+		TLObject stored = storedItem("added");
+		assertSame(stored, selection.get());
+		assertSelected(w1, w1.row(stored));
+	}
+
+	/**
+	 * A new row added while the channel is empty stays selected as well, and leaves nothing on the
+	 * channel when it is discarded.
+	 */
+	public void testDiscardedNewRowLeavesNoSelection() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("single"), selection);
+
+		TLObject added = w1.add();
+		assertNull(selection.get());
+		assertSelected(w1, added);
+
+		w1.type(added, "added");
+		w1.discard(added);
+		assertNull(selection.get());
+		assertSelected(w1);
+	}
+
+	/**
+	 * Of several selected rows, the channel names the stored ones; the new row joins them when it
+	 * is saved.
+	 */
+	public void testNewRowAmongSeveral() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("multi"), selection);
+		TableViewControl<TLObject> control = w1._table.getTableControl();
+
+		TLObject added = w1.add();
+		w1.interaction(() -> control.selectRows(List.of(w1.row(_x), added)));
+		assertSame("One stored object is no set.", _x, selection.get());
+		assertSelected(w1, w1.row(_x), added);
+
+		w1.interaction(() -> control.selectRows(List.of(w1.row(_x), w1.row(_y), added)));
+		assertStored(selection.get(), _x, _y);
+		assertSelected(w1, w1.row(_x), w1.row(_y), added);
+
+		w1.type(added, "added");
+		w1.commit(added);
+		TLObject stored = storedItem("added");
+		assertStored(selection.get(), _x, _y, stored);
+		assertSelected(w1, w1.row(_x), w1.row(_y), w1.row(stored));
+	}
+
+	/**
+	 * A stored object another writer puts on the channel selects its row, and so does a buffer of
+	 * it; clearing the channel clears the selection.
+	 */
+	public void testChannelSelectsRow() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("single"), selection);
+
+		w1.interaction(() -> selection.set(_y));
+		assertSelected(w1, w1.row(_y));
+		assertSame(_y, selection.get());
+
+		w1.interaction(() -> selection.set(null));
+		assertSelected(w1);
+
+		w1.interaction(() -> selection.set(new TLObjectOverlay(_z)));
+		assertSelected(w1, w1.row(_z));
+	}
+
+	/**
+	 * Clearing the channel while a new row is selected along with a stored one clears the whole
+	 * selection.
+	 */
+	public void testClearedChannelDropsStoredAndNewRow() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		Window w1 = new Window(selectionTable("multi"), selection);
+		TLObject added = w1.add();
+		w1.interaction(() -> w1._table.getTableControl().selectRows(List.of(w1.row(_x), added)));
+
+		w1.interaction(() -> selection.set(null));
+		assertSelected(w1);
+	}
+
+	/** The stored item with the given name. */
+	private static TLObject storedItem(String name) {
+		return allItems().stream().filter(item -> name.equals(name(item))).findFirst().orElseThrow();
+	}
+
+	/** Asserts that exactly the given row objects are selected: these instances. */
+	private static void assertSelected(Window window, TLObject... rows) {
+		assertInstances(window._table.getTableControl().getSelectedKeys(), rows);
+	}
+
+	/** Asserts that the given channel value is a set of exactly the given objects: these instances. */
+	private static void assertStored(Object value, TLObject... objects) {
+		assertTrue("Not a set: " + value, value instanceof Set<?>);
+		assertInstances((Set<?>) value, objects);
+	}
+
+	private static void assertInstances(Set<?> actual, TLObject... expected) {
+		assertEquals(expected.length, actual.size());
+		for (TLObject object : expected) {
+			assertTrue("Missing: " + object, actual.stream().anyMatch(element -> element == object));
+		}
+	}
+
+	/**
 	 * A tree table without a form over the steps and items of the project, opened to the items.
 	 */
 	private static TreeTableElement treeTable() throws ConfigurationException {
@@ -786,6 +940,13 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			"<column attribute='" + NAME + "'/>");
 	}
 
+	/** An {@link #itemTable(String)} with a selection channel. */
+	private static TableElement selectionTable(String selectionMode) throws ConfigurationException {
+		return table("all(`" + qualified(ITEM) + "`)", qualified(ITEM), "SELECTED",
+			"<column attribute='" + NAME + "'/>", null, null,
+			" selection='" + SELECTION_CHANNEL + "' selection-mode='" + selectionMode + "'");
+	}
+
 	private static TableElement table(String rows, String type, String policy, String columns)
 			throws ConfigurationException {
 		return table(rows, type, policy, columns, null);
@@ -804,7 +965,12 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	private static TableElement table(String rows, String type, String policy, String columns, String input,
 			ResKey1 commitMessage) throws ConfigurationException {
-		String xml = "<table"
+		return table(rows, type, policy, columns, input, commitMessage, "");
+	}
+
+	private static TableElement table(String rows, String type, String policy, String columns, String input,
+			ResKey1 commitMessage, String attributes) throws ConfigurationException {
+		String xml = "<table" + attributes
 			+ (commitMessage == null ? ""
 				: " " + WithCommitMessage.COMMIT_MESSAGE + "='" + commitMessage.getKey() + "'")
 			+ (input == null ? "" : " inputs='" + input + "'") + " rows='" + rows + "'"

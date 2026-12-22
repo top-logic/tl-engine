@@ -26,6 +26,7 @@ import com.top_logic.layout.view.channel.ChannelVetoException;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.StateHandler;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.table.Column;
 import com.top_logic.table.Selection;
@@ -71,6 +72,19 @@ public class TestTableSelectionBinding extends TestCase {
 
 	/** A row of the table selecting any number of rows. */
 	private static final String M2 = "m2";
+
+	/** Represents every row but {@link #M2} on the channel. */
+	private static final ChannelObjects WITHOUT_M2 = new ChannelObjects() {
+		@Override
+		public Object toChannel(Object key) {
+			return M2.equals(key) ? null : key;
+		}
+
+		@Override
+		public Object fromChannel(Object channelObject) {
+			return channelObject;
+		}
+	};
 
 	private ReactContext _context;
 
@@ -415,6 +429,62 @@ public class TestTableSelectionBinding extends TestCase {
 		assertTrue("Nothing was discarded.", handler.isDirty());
 		assertEquals(Set.of(A1), _tableA.getSelectedKeys());
 		assertEquals(A1, _channel.get());
+	}
+
+	/**
+	 * Tests that a row without representation on the channel stays selected although the channel
+	 * does not name it: when it is selected, when the channel is empty already, after a refresh, and
+	 * in a table bound anew.
+	 */
+	public void testUnpublishedRowStaysSelected() {
+		setUpMultiTable(M1, M2);
+		_bindingM.dispose();
+		_bindingM = new TableSelectionBinding(_tableM, _channel, WITHOUT_M2);
+
+		_tableM.selectRow(M2);
+		assertNull(_channel.get());
+		assertEquals("Nothing was on the channel before.", Set.of(M2), _tableM.getSelectedKeys());
+
+		_tableM.selectRow(M1);
+		assertEquals(M1, _channel.get());
+		_tableM.selectRow(M2);
+		assertNull(_channel.get());
+		assertEquals("The echo of the own write asks for nothing.", Set.of(M2), _tableM.getSelectedKeys());
+
+		refreshM(M1, M2);
+		assertEquals(Set.of(M2), _tableM.getSelectedKeys());
+
+		_bindingM.dispose();
+		_bindingM = new TableSelectionBinding(_tableM, _channel, WITHOUT_M2);
+		assertEquals(Set.of(M2), _tableM.getSelectedKeys());
+
+		_tableM.selectRows(Set.of(M1, M2));
+		assertEquals(M1, _channel.get());
+		assertEquals(Set.of(M1, M2), _tableM.getSelectedKeys());
+
+		_channel.set(null);
+		assertEquals("Another writer cleared the selection.", Set.of(), _tableM.getSelectedKeys());
+	}
+
+	/**
+	 * Tests that a refused write also keeps a row without representation on the channel from being
+	 * selected.
+	 */
+	public void testRefusedSelectionOfUnpublishedRow() {
+		setUpMultiTable(M1, M2);
+		_bindingM.dispose();
+		_bindingM = new TableSelectionBinding(_tableM, _channel, WITHOUT_M2);
+		_tableM.selectRow(M1);
+		vetoWhileDirty(_channel);
+
+		try {
+			_tableM.selectRow(M2);
+			fail("Expected ChannelVetoException");
+		} catch (ChannelVetoException ex) {
+			// Expected.
+		}
+		assertEquals(M1, _channel.get());
+		assertEquals(Set.of(M1), _tableM.getSelectedKeys());
 	}
 
 	/**

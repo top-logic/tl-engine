@@ -415,6 +415,12 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 		/**
 		 * Optional {@link ViewChannel} to write the selected row object(s) to.
+		 *
+		 * <p>
+		 * A table editing its rows (see {@link #getRowEdit()}) writes the stored objects of the
+		 * selected rows, also while they hold unsaved changes. A new row is not on the channel
+		 * until it is saved.
+		 * </p>
 		 */
 		@Name(SELECTION)
 		@Format(ChannelRefFormat.class)

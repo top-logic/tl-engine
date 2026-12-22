@@ -38,9 +38,11 @@ import com.top_logic.model.TLObject;
  * <p>
  * What lands on the channel are the {@link TLTreeNode#getBusinessObject() business objects} of the
  * selected nodes, not the nodes themselves: the channel is read by displays and commands that work
- * with the application's objects and know nothing about the tree showing them - or the objects
- * standing for them while they are edited, see {@link ChannelObjects}. The channel is the
- * shared selection - several displays, a detail panel and a command's executability can all be
+ * with the application's objects and know nothing about the tree showing them. A tree whose
+ * business objects are not the ones the application works with relates them by
+ * {@link ChannelObjects}: an object without representation on the channel is left out of what is
+ * written, and a value not naming it does not take its node out of the selection. The channel is
+ * the shared selection - several displays, a detail panel and a command's executability can all be
  * bound to the same one - so the tree is only one of its writers, and it writes it in exactly two
  * situations:
  * </p>
@@ -117,46 +119,6 @@ import com.top_logic.model.TLObject;
  * </p>
  */
 public class TreeSelectionBinding {
-
-	/**
-	 * How the objects of the nodes are represented on the channel of a {@link TreeSelectionBinding}.
-	 *
-	 * <p>
-	 * By default the channel holds the {@link TLTreeNode#getBusinessObject() business objects} of
-	 * the nodes themselves. A tree whose nodes are edited through other objects - the buffers of a
-	 * form editing them - publishes those instead, so that a display bound to the channel works
-	 * with what is edited.
-	 * </p>
-	 */
-	public interface ChannelObjects {
-
-		/**
-		 * Business objects stand for themselves on the channel.
-		 */
-		ChannelObjects IDENTITY = new ChannelObjects() {
-			@Override
-			public Object toChannel(Object businessObject) {
-				return businessObject;
-			}
-
-			@Override
-			public Object fromChannel(Object channelObject) {
-				return channelObject;
-			}
-		};
-
-		/**
-		 * The object written to the channel for the node of the given business object.
-		 */
-		Object toChannel(Object businessObject);
-
-		/**
-		 * The business object the given object read from the channel stands for: an object
-		 * {@link #toChannel(Object) written} for a node, or a business object another writer put
-		 * there.
-		 */
-		Object fromChannel(Object channelObject);
-	}
 
 	private final TreeSelectionDisplay _display;
 
@@ -277,7 +239,7 @@ public class TreeSelectionBinding {
 	public void structureChanged() {
 		// A value that only announced the deletion of displayed objects is answered here, not
 		// applied: applying it would clear the selection this change chooses in their place.
-		boolean deletionAnnounced = DeletedObjects.dropsDeletedOnly(_displayed.keySet(), channelValue());
+		boolean deletionAnnounced = _channelObjects.dropsDeletedOnly(_displayed.keySet(), _channel.get());
 
 		Set<DefaultTreeUINode> survivors = new LinkedHashSet<>();
 		Set<DefaultTreeUINode> displacedOrHidden = new LinkedHashSet<>();
@@ -458,40 +420,11 @@ public class TreeSelectionBinding {
 	}
 
 	/**
-	 * Writes the given business objects to the channel: one as that object, several as their
-	 * {@link Set}, none as <code>null</code>.
+	 * Writes the given business objects to the channel, see
+	 * {@link ChannelObjects#toValue(Collection)}.
 	 */
 	private void writeSelection(Collection<Object> objects) {
-		if (objects.size() == 1) {
-			_channel.set(_channelObjects.toChannel(objects.iterator().next()));
-		} else if (objects.isEmpty()) {
-			_channel.set(null);
-		} else {
-			Set<Object> value = new LinkedHashSet<>();
-			for (Object object : objects) {
-				value.add(_channelObjects.toChannel(object));
-			}
-			_channel.set(value);
-		}
-	}
-
-	/**
-	 * The current value of the channel, expressed in the business objects of the nodes, see
-	 * {@link ChannelObjects#fromChannel(Object)}.
-	 */
-	private Object channelValue() {
-		Object value = _channel.get();
-		if (_channelObjects == ChannelObjects.IDENTITY || value == null) {
-			return value;
-		}
-		if (value instanceof Collection<?> objects) {
-			Set<Object> result = new LinkedHashSet<>();
-			for (Object object : objects) {
-				result.add(_channelObjects.fromChannel(object));
-			}
-			return result;
-		}
-		return _channelObjects.fromChannel(value);
+		_channel.set(_channelObjects.toValue(objects));
 	}
 
 	/**
@@ -499,14 +432,14 @@ public class TreeSelectionBinding {
 	 * is where the tree has no node for the value.
 	 */
 	private void applyChannelValue() {
-		Object value = channelValue();
-		if (DeletedObjects.dropsDeletedOnly(_displayed.keySet(), value)) {
+		Object value = _channel.get();
+		if (_channelObjects.dropsDeletedOnly(_displayed.keySet(), value)) {
 			// The channel announces the deletion of displayed objects. The tree answers with its
 			// next selection when its structure change removes their nodes; until then, it keeps
 			// the selection and the memory of what it displayed, which that answer is computed from.
 			return;
 		}
-		if (isDisplayed(value)) {
+		if (_channelObjects.isDisplayed(_display.getSelectedObjects(), value)) {
 			// The tree already shows this selection: it is the tree's own, echoed back through the
 			// channel.
 			return;
@@ -515,19 +448,19 @@ public class TreeSelectionBinding {
 			showSelection(Set.of(), Set.of());
 			return;
 		}
-		if (value instanceof Collection<?> objects) {
+		if (value instanceof Collection<?>) {
 			if (!_display.canDisplaySeveral()) {
 				// A tree selecting one node at a time has no way of showing a selection of several.
 				showSelection(Set.of(), Set.of());
 				return;
 			}
-			Set<DefaultTreeUINode> nodes = locateAll(objects);
+			Set<DefaultTreeUINode> nodes = locateAll(_channelObjects.toKeys(value));
 			if (!nodes.isEmpty()) {
 				showSelection(nodes, nodes);
 			}
 			return;
 		}
-		DefaultTreeUINode node = locate(value);
+		DefaultTreeUINode node = locate(_channelObjects.fromChannel(value));
 		if (node != null) {
 			showSelection(Set.of(node), Set.of(node));
 		}
@@ -549,20 +482,6 @@ public class TreeSelectionBinding {
 		} finally {
 			_applyingFromChannel = false;
 		}
-	}
-
-	/**
-	 * Whether the tree's current selection is exactly the given channel value.
-	 */
-	private boolean isDisplayed(Object value) {
-		Set<Object> selected = _display.getSelectedObjects();
-		if (value == null) {
-			return selected.isEmpty();
-		}
-		if (value instanceof Collection<?> objects) {
-			return selected.equals(new LinkedHashSet<>(objects));
-		}
-		return selected.size() == 1 && selected.contains(value);
 	}
 
 	/**

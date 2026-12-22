@@ -7,7 +7,6 @@ package test.com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -436,8 +435,8 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 
 	/**
 	 * Under {@link RowEditPolicy#SELECTED} exactly the selected row is edited; the selection channel
-	 * holds the row the session edits, as that of a flat row-editing table does, and the selection
-	 * survives the switches between view and edit mode.
+	 * holds its stored object in view and in edit mode, and the selection survives the switches
+	 * between them.
 	 */
 	public void testSelectedRowEdited() throws Exception {
 		becomeUser(_root);
@@ -451,6 +450,7 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		assertTrue(form.enterEditMode());
 		TLObject substepRow = table.session().findRow(_substepA1);
 		assertNotNull(substepRow);
+		assertSame(_substepA1, _selected.get());
 		assertTrue("The selection survives the switch into edit mode.",
 			table.getTableControl().getSelectedKeys().contains(_substepA1));
 		assertTrue(isEdited(table, substepRow, NAME));
@@ -458,13 +458,14 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 
 		table.getTableControl().selectRow(_stepB);
 		TLObject stepRow = table.session().findRow(_stepB);
-		assertSame("In edit mode the channel holds the edited row.", stepRow, _selected.get());
+		assertSame("In edit mode the channel holds the stored object.", _stepB, _selected.get());
 		assertTrue(isEdited(table, stepRow, NAME));
 		assertFalse(isEdited(table, substepRow, NAME));
 
 		form.executeCancel();
 		assertTrue("The selection survives the switch into view mode.",
 			table.getTableControl().getSelectedKeys().contains(_stepB));
+		assertSame(_stepB, _selected.get());
 		table.getTableControl().selectRow(_stepA);
 		assertSame("In view mode the channel holds the stored object.", _stepA, _selected.get());
 	}
@@ -503,12 +504,10 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		assertEquals(Set.of(_stepA, _substepA1), control.getSelectedKeys());
 		Object selected = _selected.get();
 		assertTrue("Several rows selected: " + selected, selected instanceof Set<?>);
-		Set<Object> stored = new HashSet<>();
-		for (Object row : (Set<?>) selected) {
-			assertTrue("The channel holds the edited rows: " + row, row instanceof TLObjectOverlay);
-			stored.add(((TLObjectOverlay) row).getBase());
+		for (Object object : (Set<?>) selected) {
+			assertFalse("The channel holds the stored objects: " + object, object instanceof TLObjectOverlay);
 		}
-		assertEquals(Set.of(_stepA, _substepA1), stored);
+		assertEquals(Set.of(_stepA, _substepA1), selected);
 		assertSubtreeState(control, 0, true, "all");
 		assertSubtreeState(control, 1, false, "none");
 
@@ -622,7 +621,7 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 			List.of(_stepA, _substepA1, _itemA, newItem, _stepB), rowKeys(table));
 		assertSame(row, rowData(table).get(3));
 		assertEquals(Set.of(newItem), table.getTableControl().getSelectedKeys());
-		assertSame("The channel holds the edited row.", row, _selected.get());
+		assertNull("The new row has no stored object yet.", _selected.get());
 		assertTrue("The new row is edited.", isEdited(table, row, NAME));
 		assertEquals("The insert is buffered.", List.of(_itemA), _stepA.tValueByName(ITEMS));
 		assertTrue(form.isDirty());
@@ -686,6 +685,53 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Of several selected rows, the channel names the stored ones; the new child joins them when it
+	 * is saved.
+	 */
+	public void testNewChildAmongSeveral() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table =
+			editableTable(form, RowEditPolicy.ALL, " selection-mode='multi'", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		table.getTableControl().selectRow(_stepA);
+		TLObject row = table.addRowOfType(type(ITEM));
+		TLObject newItem = ((TLObjectOverlay) row).getBase();
+
+		table.getTableControl().selectRows(List.of(_stepB, newItem));
+		assertSame(_stepB, _selected.get());
+		assertEquals(Set.of(_stepB, newItem), table.getTableControl().getSelectedKeys());
+
+		row.tUpdateByName(NAME, "new item");
+		form.executeSave();
+
+		TLObject stored = (TLObject) ((List<?>) _stepA.tValueByName(ITEMS)).get(1);
+		assertEquals(Set.of(_stepB, stored), table.getTableControl().getSelectedKeys());
+		assertEquals(Set.of(_stepB, stored), _selected.get());
+		for (Object object : (Set<?>) _selected.get()) {
+			assertFalse(object instanceof TLObjectOverlay);
+		}
+	}
+
+	/**
+	 * While the form is edited, a stored object or a buffer written to the channel selects its row,
+	 * and clearing the channel clears the selection.
+	 */
+	public void testChannelSelectsEditedRow() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL);
+		assertTrue(form.enterEditMode());
+
+		_selected.set(_stepB);
+		assertEquals(Set.of(_stepB), table.getTableControl().getSelectedKeys());
+		_selected.set(null);
+		assertEquals(Set.of(), table.getTableControl().getSelectedKeys());
+		_selected.set(table.session().findRow(_stepA));
+		assertEquals(Set.of(_stepA), table.getTableControl().getSelectedKeys());
+	}
+
+	/**
 	 * Cancelling the form discards an added child: nothing is stored and its row is gone.
 	 */
 	public void testAddChildCancelled() throws Exception {
@@ -698,8 +744,12 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		TLObject row = table.addRowOfType(type(ITEM));
 		assertNotNull(row);
 		assertEquals(4 + 1, rowKeys(table).size());
+		assertNull(_selected.get());
 
 		form.executeCancel();
+
+		assertNull(_selected.get());
+		assertEquals(Set.of(), table.getTableControl().getSelectedKeys());
 
 		assertEquals(List.of(_itemA), _stepA.tValueByName(ITEMS));
 		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB), rowKeys(table));

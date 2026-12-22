@@ -1,0 +1,290 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package test.com.top_logic.layout.view.form;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+
+import junit.framework.Test;
+
+import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
+
+import com.top_logic.base.locking.handler.NoTokenHandling;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.element.model.DynamicModelService;
+import com.top_logic.gui.ThemeFactory;
+import com.top_logic.knowledge.service.I18NConstants;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.element.TableElement;
+import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.RowSetTableControl;
+import com.top_logic.layout.view.form.TLObjectOverlay;
+import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.config.SearchBuilder;
+
+/**
+ * Tests the selection channel of a flat table editing its rows in a form: it holds the stored
+ * objects of the selected rows in view and in edit mode, and no new row until it is saved.
+ *
+ * <p>
+ * A buffer equals the object it edits, so the tests compare instances.
+ * </p>
+ */
+@SuppressWarnings("javadoc")
+public class TestRowSetTableSelection extends AbstractModelAccessTest {
+
+	private static final String TABLE = "table";
+
+	private static final String SELECTED = "selected";
+
+	private DefaultViewContext _context;
+
+	private ReactContext _reactContext;
+
+	private DefaultViewChannel _selected;
+
+	private FormControl _form;
+
+	private TLObject _x;
+
+	private TLObject _y;
+
+	@Override
+	protected Person initialUser() {
+		// Bypasses the model access rights: the tests are about the selection.
+		return _root;
+	}
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		_reactContext =
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+		_context = new DefaultViewContext(_reactContext);
+		_selected = new DefaultViewChannel(SELECTED);
+		_context.registerChannel(SELECTED, _selected);
+		_form = new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE);
+		_context.setFormModel(_form);
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_x = newItem("x");
+			_y = newItem("y");
+			tx.commit();
+		}
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			for (TLObject item : items()) {
+				if (item.tValid() && item.tContainer() == null) {
+					item.tDelete();
+				}
+			}
+			tx.commit();
+		}
+		super.tearDown();
+	}
+
+	/**
+	 * A row selected in view mode stays selected in edit mode and after a cancelled edit, and the
+	 * channel holds its stored object throughout.
+	 */
+	public void testSelectedBeforeEditAndCancelled() throws Exception {
+		RowSetTableControl table = table("SELECTED", "single");
+		table.getTableControl().selectRow(_x);
+		assertSame(_x, _selected.get());
+
+		assertTrue(_form.enterEditMode());
+		assertSame(_x, _selected.get());
+		assertSelected(table, row(table, _x));
+
+		row(table, _x).tUpdateByName(NAME, "x1");
+		_form.executeCancel();
+		assertSame(_x, _selected.get());
+		assertSelected(table, _x);
+	}
+
+	/**
+	 * A row selected in edit mode is on the channel as its stored object, before and after the save.
+	 */
+	public void testSelectedDuringEditAndSaved() throws Exception {
+		RowSetTableControl table = table("SELECTED", "single");
+		assertTrue(_form.enterEditMode());
+
+		table.getTableControl().selectRow(row(table, _y));
+		assertSame(_y, _selected.get());
+
+		row(table, _y).tUpdateByName(NAME, "y1");
+		_form.executeSave();
+		assertSame(_y, _selected.get());
+		assertEquals("y1", _y.tValueByName(NAME));
+		assertSelected(table, _y);
+	}
+
+	/**
+	 * A new row is selected in the table only; saving the form puts its stored object on the
+	 * channel.
+	 */
+	public void testNewRowSaved() throws Exception {
+		RowSetTableControl table = table("SELECTED", "single");
+		assertTrue(_form.enterEditMode());
+		table.getTableControl().selectRow(row(table, _x));
+
+		TLObject added = table.addRow();
+		assertNull(_selected.get());
+		assertSelected(table, added);
+
+		added.tUpdateByName(NAME, "added");
+		_form.executeSave();
+		TLObject stored = item("added");
+		assertSame(stored, _selected.get());
+		assertSelected(table, stored);
+	}
+
+	/**
+	 * A new row discarded with the form leaves nothing selected.
+	 */
+	public void testNewRowCancelled() throws Exception {
+		RowSetTableControl table = table("SELECTED", "single");
+		assertTrue(_form.enterEditMode());
+		TLObject added = table.addRow();
+		assertSelected(table, added);
+
+		_form.executeCancel();
+		assertNull(_selected.get());
+		assertSelected(table);
+	}
+
+	/**
+	 * Of several selected rows, the channel names the stored ones; the new row joins them when it is
+	 * saved.
+	 */
+	public void testNewRowAmongSeveral() throws Exception {
+		RowSetTableControl table = table("ALL", "multi");
+		assertTrue(_form.enterEditMode());
+		TLObject added = table.addRow();
+		table.getTableControl().selectRows(List.of(row(table, _x), added));
+		assertSame(_x, _selected.get());
+		assertSelected(table, row(table, _x), added);
+
+		added.tUpdateByName(NAME, "added");
+		_form.executeSave();
+		TLObject stored = item("added");
+		assertInstances((Set<?>) _selected.get(), _x, stored);
+		assertSelected(table, _x, stored);
+	}
+
+	/**
+	 * A selection another writer makes while a new row is edited is not replaced by the new row when
+	 * the form is saved.
+	 */
+	public void testOtherSelectionKeptOnSave() throws Exception {
+		RowSetTableControl table = table("ALL", "single");
+		assertTrue(_form.enterEditMode());
+		TLObject added = table.addRow();
+		added.tUpdateByName(NAME, "added");
+		_selected.set(_y);
+		assertSelected(table, row(table, _y));
+
+		_form.executeSave();
+		assertSame(_y, _selected.get());
+		assertSelected(table, _y);
+	}
+
+	/**
+	 * While the form is edited, a stored object or a buffer written to the channel selects its row,
+	 * and clearing the channel clears the selection.
+	 */
+	public void testChannelSelectsEditedRow() throws Exception {
+		RowSetTableControl table = table("ALL", "single");
+		assertTrue(_form.enterEditMode());
+
+		_selected.set(_x);
+		assertSelected(table, row(table, _x));
+		_selected.set(null);
+		assertSelected(table);
+		_selected.set(new TLObjectOverlay(_y));
+		assertSelected(table, row(table, _y));
+	}
+
+	private static TLObject row(RowSetTableControl table, TLObject stored) {
+		TLObject result = table.session().findRow(stored);
+		assertNotNull(result);
+		return result;
+	}
+
+	private static void assertSelected(RowSetTableControl table, TLObject... rows) {
+		TableViewControl<TLObject> control = table.getTableControl();
+		assertInstances(control.getSelectedKeys(), rows);
+	}
+
+	private static void assertInstances(Set<?> actual, TLObject... expected) {
+		assertEquals(expected.length, actual.size());
+		for (TLObject object : expected) {
+			assertTrue("Missing: " + object, actual.stream().anyMatch(element -> element == object));
+		}
+	}
+
+	private static List<TLObject> items() {
+		return new ArrayList<>(MetaElementUtil.getAllInstancesOf(type(ITEM), TLObject.class));
+	}
+
+	private static TLObject item(String name) {
+		return items().stream().filter(item -> name.equals(item.tValueByName(NAME))).findFirst().orElseThrow();
+	}
+
+	private static TLObject newItem(String name) {
+		TLObject result = DynamicModelService.getFactoryFor(MODULE).createObject(type(ITEM));
+		result.tUpdateByName(NAME, name);
+		return result;
+	}
+
+	/** A table over all items in the {@link #_form}, creating items. */
+	private RowSetTableControl table(String rowEdit, String selectionMode) throws ConfigurationException {
+		String xml = "<" + TABLE + " rows='all(`" + qualified(ITEM) + "`)' types='" + qualified(ITEM) + "'"
+			+ " create-type='" + qualified(ITEM) + "' row-edit='" + rowEdit + "' selection='" + SELECTED + "'"
+			+ " selection-mode='" + selectionMode + "'>"
+			+ "<columns><column attribute='" + NAME + "'/></columns></" + TABLE + ">";
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestRowSetTableSelection.class);
+		ConfigurationReader reader = new ConfigurationReader(context,
+			Collections.singletonMap(TABLE, TypedConfiguration.getConfigurationDescriptor(TableElement.Config.class)));
+		reader.setSource(CharacterContents.newContent(xml));
+		TableElement element = (TableElement) context.getInstance((PolymorphicConfiguration<?>) reader.read());
+		context.checkErrors();
+		return (RowSetTableControl) element.createControl(_context);
+	}
+
+	/**
+	 * The test suite, starting the services building the columns of a table and their cells.
+	 */
+	public static Test suite() {
+		return suiteWith(TestRowSetTableSelection.class, ThemeFactory.Module.INSTANCE,
+			ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE,
+			ColumnProviderService.Module.INSTANCE, LabelProviderService.Module.INSTANCE,
+			SearchBuilder.Module.INSTANCE);
+	}
+
+}

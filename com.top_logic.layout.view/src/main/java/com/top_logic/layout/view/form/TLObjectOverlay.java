@@ -153,6 +153,18 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		return TypedObjectClasses.newInstance(TLObjectOverlay.class, base.tType(), CONSTRUCTOR_SIGNATURE, base);
 	}
 
+	/**
+	 * The object the given one stands for outside every edit: the object an overlay wraps - looking
+	 * through overlays over overlays -, any other object itself.
+	 */
+	public static Object originalObject(Object object) {
+		Object result = object;
+		while (result instanceof TLObjectOverlay overlay) {
+			result = overlay.getBase();
+		}
+		return result;
+	}
+
 	@Override
 	public TLStructuredType tType() {
 		return _base.tType();

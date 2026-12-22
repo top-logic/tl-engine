@@ -30,4 +30,22 @@ public interface ReferenceStorage extends StorageImplementation {
 	 */
 	Set<? extends TLObject> getReferers(TLObject self, TLReference reference);
 
+	/**
+	 * Whether {@link #getReferers(TLObject, TLReference)} can find the objects referencing an
+	 * object through the given reference.
+	 *
+	 * <p>
+	 * A storage whose backwards navigation depends on its configuration answers <code>false</code>,
+	 * if the configuration does not allow it.
+	 * </p>
+	 *
+	 * @param reference
+	 *        The reference with this storage.
+	 *
+	 * @see TLReference#supportsReferers()
+	 */
+	default boolean supportsReferers(TLReference reference) {
+		return true;
+	}
+
 }

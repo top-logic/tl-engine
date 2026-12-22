@@ -1,5 +1,5 @@
 ---
-description: Read before writing or changing CSS of a React control or view - which theme tokens a stylesheet consumes (colors by role, typography, the radius tiers, the elevation scale) and the audit test enforcing them.
+description: Read before writing or changing CSS of a React control or view - which theme tokens a stylesheet consumes (colors by role, typography, the radius tiers, the elevation scale), the two densities normal and compact (data-tl-density) with the tokens they set (size-control, size-row, font-size-body, space-cell-inset, space-chip-inset, ...), and the audit test enforcing them.
 order: 35
 ---
 
@@ -190,6 +190,46 @@ A theme that maps the typography of a customer's design system onto TopLogic set
 maps each style of the customer scale onto the role of the ten that serves the same purpose. The
 component code uses the same classes, so a theme restyles every text of a role at once - a `<text>`
 as well as the header of a table or the title of an alert.
+
+## The two densities
+
+The React UI is drawn in one of two densities, `normal` and `compact`. The `<html>` element names
+the density in effect in its attribute `data-tl-density` (`UIThemeService.DS_DENSITY_ATTRIBUTE`),
+and the design system's `tokens.css` gives the density roles a value for each of them
+(`tl-design-system` `src/tokens.json`, section `density`). The compact density is as dense as the
+classic UI:
+
+| Token | `normal` | `compact` | What it measures |
+| --- | --- | --- | --- |
+| `--tl-size-control` | 32px | 24px | a field, a button, a box with its touch area |
+| `--tl-size-control-sm` | 24px | 20px | a small control: a chip, a small button |
+| `--tl-size-row` | 36px | 24px | a row of a table, a tree, a list, a menu |
+| `--tl-size-bar` | 40px | 32px | a bar: a toolbar, a header row, a row of tabs |
+| `--tl-size-shell-bar` | 48px | 36px | the app bar and the bottom bar of the shell |
+| `--tl-space-control-x` | 12px | 4px | the distance of the content of a control from its side borders |
+| `--tl-space-control-y` | 8px | 4px | the distance of the content of a control from its top and bottom |
+| `--tl-space-control-gap` | 16px | 8px | the space between controls standing side by side |
+| `--tl-space-cell-inset` | 4px | 2px | the distance of a field in a table cell from the edges of the cell |
+| `--tl-space-chip-inset` | 2px | 1px | the gap between the remove circle of a chip and its border |
+| `--tl-font-size-body` | 14px | 13px | the body text |
+| `--tl-font-line-height-body` | 1.4286 (20px) | 1.2308 (16px) | the line of the body text |
+
+The body text roles are density roles: the variants `body`, `body-strong` and `code` of the
+[type scale](#typography-tokens), and every control drawing its text with them, are 13px on a 16px
+line in the compact density. A line height of the design system is a ratio to the font size, in
+both densities; the height of a line of body text as a length is
+`calc(var(--tl-font-size-body) * var(--tl-font-line-height-body))`.
+
+A stylesheet that is to follow the density reads these tokens and needs no rule of its own per
+density: a switch of the density changes the tokens, and the cascade does the rest. A control that
+computes with pixels (the row height the virtual scrolling of a table counts with) reads the token
+with `useTokenPx` (`tl-react-bridge`) and follows a switch without a new rendering of the server.
+A scrolled table or tree keeps its first visible row in view when the density changes.
+
+A value a theme or an application stylesheet sets for one of these tokens holds in both densities.
+Which density a user sees is the user's choice in the user menu, and the application's
+`default-density` while there is none (see
+[the density of the application](doc:view-layer/app-shell#the-density-of-the-application)).
 
 ## The page background
 

@@ -1,5 +1,5 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
-  isCompositionKey } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, valueBlocks, ValuesLead, ValuesBreak, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
+  ICON_ADD, isCompositionKey } from 'tl-react-bridge';
 import type { TLCellProps, DropdownSelectStateJson, ReorderItemProps, ReorderHandleProps, ColorRole, MarkGesture } from 'tl-react-bridge';
 import {
   ARG_OPTION,
@@ -11,6 +11,8 @@ import { chipFocusTargets } from './chip/chipFocus';
 import { fieldStateAttrs, showsValueOnly } from './form/fieldState';
 import { ClearButton, offersClearByModel } from './form/ClearButton';
 import { findTypeAheadMatch, isTypeAheadKey, useTypeAhead } from './typeAhead';
+import { optionBlocks } from './optionGroups';
+import { useButtonPresentation } from './button/useButtonPresentation';
 
 const { useState, useCallback, useRef, useEffect, useMemo } = React;
 
@@ -18,6 +20,19 @@ const { useState, useCallback, useRef, useEffect, useMemo } = React;
 
 /** The attribute marking the chip of a chosen value, by which the focus finds a chip after a removal. */
 const VALUE_CHIP_ATTR = 'data-tl-value-chip';
+
+/** The elements of the open list that take the focus on a press: the search field, buttons, the chips of the values. */
+const FOCUS_TAKING = 'input, textarea, button, a[href], [tabindex], [draggable="true"]';
+
+/**
+ * Keeps the focus where it is - in the search field, or on the field - on a press of the open list
+ * outside of an element taking the focus: an option, the heading of a group, a status line. The keys
+ * of the list (Escape, the arrow keys, Enter) are taken there, so the press must not move the focus
+ * to the page, where no key would reach the list any more.
+ */
+function keepFocus(e: React.MouseEvent): void {
+  if (!(e.target as HTMLElement).closest(FOCUS_TAKING)) e.preventDefault();
+}
 
 /** Whether the given element is a button, e.g. the remove button of a chip or the clear button. */
 function isButton(element: HTMLElement): boolean {
@@ -117,11 +132,6 @@ function OptionRow({
     (e: React.MouseEvent) => onSelect(option.value, markGestureOf(e)),
     [onSelect, option.value]
   );
-  // A press marking an option selects no text and leaves the focus where it is.
-  const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    if (markGestureOf(e) !== null) e.preventDefault();
-  }, []);
-
   const labelContent = useMemo(() => {
     // The term the filter matches (filterOptions trims it): blanks around it mark nothing.
     const term = searchTerm.trim();
@@ -145,7 +155,6 @@ function OptionRow({
       aria-selected={selected}
       data-tl-state={highlighted ? 'highlighted' : undefined}
       className="tl-select__option"
-      onMouseDown={handleMouseDown}
       onClick={handleClick}
       onMouseMove={onHover}
       {...optionTooltipProps(option)}
@@ -260,6 +269,28 @@ function EntryRow({
  * a single-valued field shows it in place of its value, a multi-valued one after its chips - in
  * little room in place of them -, and opening the list puts it into the search field for correction.
  * Leaving the emptied search field withdraws it.
+ *
+ * Grouped options (see optionBlocks) stand in the list under the headings of their groups: each
+ * group a `tl-select__group` of role `group` named by its heading `tl-select__group-label`, which
+ * is no option - the keyboard highlight, the type-ahead and the marks pass over it. The group of the
+ * options belonging to no group comes last, its options without heading and without group element.
+ * The search narrows the options and leaves out the heading of a group without a remaining option;
+ * the entry taking a typed text follows all groups.
+ * The chips of the chosen values stand group by group as well (valueBlocks), each group after its
+ * heading `tl-select__values-heading` - heading and first chip in one unit that does not break
+ * (ValuesLead) -, two groups separated by `tl-select__values-break`, as in the
+ * read-only list; options and values name their groups in one list (`groups` of the state), so a chip
+ * of an option just chosen stands in its group at once. In a field keeping the order the user gives,
+ * a chip moves within its group only, by dragging and by Alt + arrow alike. The compact field shows
+ * the values on one line in the same groups.
+ *
+ * In the shape `button` (`display`), the field is a button showing only an icon (`buttonImage`, else
+ * the icon for adding an entry), drawn by the part `Button` with the field's `label` as its tooltip and
+ * accessible name, `aria-haspopup="listbox"` and open as `aria-expanded`. It never shows the value:
+ * picking an option is the action the button stands for, which the server carries out on the value.
+ * The button opens the same list as the field, anchored at the button and as wide as its content
+ * needs, at least the minimum width of a popover (`tl-popover`); filter, keyboard, marking and free
+ * entry are those of the field. A field that is not editable or disabled disables the button.
  */
 const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<DropdownSelectStateJson>>();
@@ -276,6 +307,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const allOptions = (state.options ?? []) as OptionDescriptor[];
   const emptyOptionLabel = state.emptyOptionLabel ?? '';
   const freeEntry = state.freeEntry === true;
+  // A button that opens the list instead of a field showing the value.
+  const buttonDisplay = state.display === 'button';
   // The text of a free entry is typed into the search field, so free entry always has one.
   const noFilter = state.noFilter === true && !freeEntry;
 
@@ -283,7 +316,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const dragEnabled = customOrder && multiSelect && !disabled && editable;
 
   // In little room the chips of the chosen values stand in the open list instead of the field.
-  const chipsInList = multiSelect && state.compact === true && value.length > 0;
+  const chipsInList = multiSelect && state.compact === true && value.length > 0 && !buttonDisplay;
 
   // I18N for client-side labels
   const i18n = useI18N({
@@ -301,6 +334,10 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const Button = usePart('Button');
   const TextInput = usePart('TextInput');
   const ProgressBar = usePart('ProgressBar');
+  const buttonPresentation = useButtonPresentation({
+    image: state.buttonImage || ICON_ADD,
+    displayMode: 'icon-only',
+  });
 
   /** Format remove-chip label by replacing {0} with the option label. */
   const removeChipLabel = useCallback(
@@ -317,7 +354,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const [loadError, setLoadError] = useState(false);
 
   // Refs
-  const containerRef = useRef<HTMLDivElement>(null);
+  // The field, or the button opening the list.
+  const containerRef = useRef<HTMLElement | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const listChipsRef = useRef<HTMLDivElement>(null);
@@ -368,6 +406,10 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   // editable list marks; a single select never does.
   const markable = multiSelect && !disabled && editable;
   const listedKeys = useMemo(() => filteredOptions.map((o) => o.value), [filteredOptions]);
+
+  // The listed options in the blocks of their groups, null where the options are not grouped. A
+  // group without a listed option has no block, so the search hides its heading with its options.
+  const optionGroups = useMemo(() => optionBlocks(filteredOptions, state.groups), [filteredOptions, state.groups]);
   const marking = useListMarking(listedKeys);
 
   // Derived: the text a free entry takes, and whether the list offers the entry taking it - not for a
@@ -610,7 +652,12 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       // The keys of a composition in the filter choose in the list of the input method, not in this one.
       if (isCompositionKey(e.nativeEvent)) return;
 
-      if (noFilter && isTypeAheadKey(e, typeAhead.typing()) && !isButton(e.target as HTMLElement)) {
+      // A button within the field (chip remove, clear) takes its own keys; the button opening the list
+      // is the field itself.
+      const target = e.target as HTMLElement;
+      const childButton = isButton(target) && target !== containerRef.current;
+
+      if (noFilter && isTypeAheadKey(e, typeAhead.typing()) && !childButton) {
         e.preventDefault();
         e.stopPropagation();
         if (!disabled && editable) typeAheadKey(e.key);
@@ -619,8 +666,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
       if (!isOpen) {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
-          // Let Enter/Space activate a focused child button (chip remove, clear).
-          if (isButton(e.target as HTMLElement)) return;
+          // Let Enter/Space activate a focused child button (chip remove, clear); the button opening
+          // the list opens it with its click.
+          if (childButton || (buttonDisplay && (e.key === 'Enter' || e.key === ' '))) return;
           e.preventDefault();
           e.stopPropagation();
           openDropdown();
@@ -648,7 +696,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
           // Space types nothing, Space alone does (a Space within a type-ahead prefix is taken above).
           if (markable && (e.ctrlKey || (noFilter && !e.metaKey && !e.altKey))
             && highlightedIndex >= 0 && highlightedIndex < filteredOptions.length
-            && !isButton(e.target as HTMLElement)) {
+            && !childButton) {
             e.preventDefault();
             e.stopPropagation();
             marking.toggle(filteredOptions[highlightedIndex].value);
@@ -699,6 +747,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     [
       noFilter,
       freeEntry,
+      buttonDisplay,
       typeAhead,
       disabled,
       editable,
@@ -768,15 +817,50 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   // -- Reordering the chips: the common gesture (useListReorder), along the row of chips --
 
+  // Where the options are grouped, the chips stand group by group (valueBlocks): the reordering
+  // addresses a chip by its position among the shown chips (chipOrder maps it to its position in the
+  // value) and moves it within its group only.
+  const chipBlocks = useMemo(() => (multiSelect ? valueBlocks(value, state.groups) : null), [multiSelect, value, state.groups]);
+  const chipOrder = useMemo(
+    () => (chipBlocks ? chipBlocks.flatMap((block) => block.entries.map((entry) => entry.index)) : null),
+    [chipBlocks]
+  );
+  const chipGroup = useMemo(
+    () => (chipBlocks ? chipBlocks.flatMap((block) => block.entries.map(() => block.group)) : null),
+    [chipBlocks]
+  );
+  /** The position in the value of the chip shown at the given position. */
+  const valueIndex = (shown: number) => (chipOrder ? chipOrder[shown] : shown);
+
+  /**
+   * Moves the chip shown at position `from` to the shown position `to`, within its group: in the value
+   * it moves right before or after the chip it is moved over, the order of the chips of other groups
+   * being of no concern for the group.
+   */
+  const moveChip = useCallback((from: number, to: number) => {
+    if (!chipOrder) {
+      move(from, to);
+      return;
+    }
+    const source = chipOrder[from];
+    const target = chipOrder[to];
+    if (from === to || source === target) return;
+    // Forward, the chip lands after the one moved over, backward before it.
+    const after = to > from;
+    const position = after ? (source < target ? target : target + 1) : (source < target ? target - 1 : target);
+    move(source, position);
+  }, [chipOrder, move]);
+
   // The chips are keyed by value: after Alt + arrow the focus stays on the handle of the moved chip.
   const reorder = useListReorder({
     axis: 'horizontal',
     wraps: true,
-    onMove: move,
+    onMove: moveChip,
     enabled: dragEnabled,
     count: value.length,
-    labelOf: (i) => value[i]?.label ?? '',
-    keyOf: (i) => value[i]?.value ?? String(i),
+    accepts: chipGroup ? (from, to) => chipGroup[from] === chipGroup[to] : undefined,
+    labelOf: (i) => value[valueIndex(i)]?.label ?? '',
+    keyOf: (i) => value[valueIndex(i)]?.value ?? String(i),
   });
 
   // Scroll highlighted option into view
@@ -786,6 +870,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       `[id="${controlId}-opt-${highlightedIndex}"]`
     );
     if (optionEl) {
+      // The first option of a group brings the heading of the group along.
+      const heading = optionEl.previousElementSibling;
+      if (heading?.classList.contains('tl-select__group-label')) heading.scrollIntoView({ block: 'nearest' });
       optionEl.scrollIntoView({ block: 'nearest' });
     }
   }, [highlightedIndex, controlId]);
@@ -793,8 +880,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   // -- Read-only rendering: an empty selection renders nothing (the "empty option" label is an edit
   // affordance and would mislead in a read-only display) --
 
-  if (showsValueOnly(state)) {
-    return <OptionValues id={controlId} className={rootClassName(state)} value={value} onGoto={goto} />;
+  if (!buttonDisplay && showsValueOnly(state)) {
+    return <OptionValues id={controlId} className={rootClassName(state)} value={value} groups={state.groups} onGoto={goto} />;
   }
 
   // -- Editable or disabled rendering --
@@ -802,7 +889,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const showClearButton = offersClearByModel(state, value.length > 0 || rejectedText !== null);
   const listboxId = `${controlId}-listbox`;
 
-  const chips = multiSelect && value.map((v, idx) => (
+  /** The chip of the given value, shown at the given position among the chips. */
+  const renderChip = (v: OptionDescriptor, idx: number) => (
     <ValueChip
       key={v.value}
       option={v}
@@ -814,7 +902,21 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       handleProps={dragEnabled ? reorder.handleProps(idx) : undefined}
       dragState={dragEnabled ? reorderState(reorder.itemState(idx)) : undefined}
     />
-  ));
+  );
+
+  // Grouped, the chips of a group follow the heading of the group, as the values do in the read-only
+  // list; heading, chips and break stay children of the row of chips, which wraps.
+  let shownChips = 0;
+  const chips = multiSelect && (chipBlocks
+    ? chipBlocks.map((block, n) => (
+      <React.Fragment key={block.group}>
+        {n > 0 && <ValuesBreak />}
+        {block.entries.map(({ option }, k) => (k === 0
+          ? <ValuesLead key={option.value} label={block.label}>{renderChip(option, shownChips++)}</ValuesLead>
+          : renderChip(option, shownChips++)))}
+      </React.Fragment>
+    ))
+    : value.map(renderChip));
 
   /** The refused text of a free entry, as the field shows a single value. */
   const rejected = rejectedText === null ? null : (
@@ -823,11 +925,26 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   // The position is usePopover's (see above); layer, surface and shadow are the design system's
   // (tl-popover), the inner layout is tl-select__popup's.
+  /** Renders the option at the given position of the listed options. */
+  const renderOption = (opt: OptionDescriptor, idx: number) => (
+    <OptionRow
+      key={opt.value}
+      id={`${controlId}-opt-${idx}`}
+      option={opt}
+      selected={multiSelect ? marking.marked.has(opt.value) : selectedIds.has(opt.value)}
+      highlighted={idx === highlightedIndex}
+      searchTerm={searchTerm}
+      onSelect={handleOptionClick}
+      onHover={(e) => { if (pointerMoved(e)) setHighlightedIndex(idx); }}
+    />
+  );
+
   const dropdownContent = isOpen ? (
     <div
       ref={popupRef}
       className="tl-popover tl-select__popup"
-      style={{ ...popoverStyle, width: containerRef.current?.getBoundingClientRect().width }}
+      style={buttonDisplay ? popoverStyle : { ...popoverStyle, width: containerRef.current?.getBoundingClientRect().width }}
+      onMouseDown={keepFocus}
       {...anchoredOverlayOf(controlId)}
     >
       {/* The chosen values, where the field has no room for their chips; named like the field */}
@@ -897,19 +1014,21 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
         aria-multiselectable={multiSelect || undefined}
         className="tl-select__list tl-type-body"
       >
-        {optionsLoaded &&
-          filteredOptions.map((opt, idx) => (
-            <OptionRow
-              key={opt.value}
-              id={`${controlId}-opt-${idx}`}
-              option={opt}
-              selected={multiSelect ? marking.marked.has(opt.value) : selectedIds.has(opt.value)}
-              highlighted={idx === highlightedIndex}
-              searchTerm={searchTerm}
-              onSelect={handleOptionClick}
-              onHover={(e) => { if (pointerMoved(e)) setHighlightedIndex(idx); }}
-            />
-          ))}
+        {optionsLoaded && (optionGroups
+          ? optionGroups.map((block) => {
+            const rows = block.entries.map(({ option, index }) => renderOption(option, index));
+            if (!block.label) return <React.Fragment key={block.key}>{rows}</React.Fragment>;
+            const headingId = `${controlId}-group-${block.key}`;
+            return (
+              <div key={block.key} role="group" aria-labelledby={headingId} className="tl-select__group">
+                <div id={headingId} role="presentation" className="tl-select__group-label tl-type-label">
+                  {block.label}
+                </div>
+                {rows}
+              </div>
+            );
+          })
+          : filteredOptions.map((opt, idx) => renderOption(opt, idx)))}
         {offerEntry && (
           <EntryRow
             id={`${controlId}-opt-${entryIndex}`}
@@ -930,12 +1049,40 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     </div>
   ) : null;
 
+  if (buttonDisplay) {
+    return (
+      <>
+        <Button
+          ref={containerRef}
+          id={controlId}
+          label={state.label || undefined}
+          image={state.buttonImage || ICON_ADD}
+          display={buttonPresentation.display}
+          appearance={buttonPresentation.appearance}
+          small={state.compact === true}
+          disabled={disabled || !editable}
+          className={rootClassName(state) || undefined}
+          {...labelProps}
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? listboxId : undefined}
+          aria-activedescendant={
+            noFilter && isOpen && highlightedIndex >= 0 ? `${controlId}-opt-${highlightedIndex}` : undefined
+          }
+          onClick={handleFieldClick}
+          onKeyDown={handleKeyDown}
+        />
+        {dropdownContent && createPortal(dropdownContent, document.body)}
+      </>
+    );
+  }
+
   return (
     <>
       <div
         id={controlId}
         {...labelProps}
-        ref={containerRef}
+        ref={containerRef as React.RefObject<HTMLDivElement>}
         className={rootClassName(state, 'tl-field tl-select tl-type-body')}
         role="combobox"
         {...fieldStateAttrs(state)}
@@ -950,7 +1097,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
         onClick={handleFieldClick}
         onKeyDown={handleKeyDown}
       >
-        {chipsInList && rejectedText === null ? <OptionValues value={value} singleLine /> : (
+        {chipsInList && rejectedText === null ? <OptionValues value={value} groups={state.groups} singleLine /> : (
           <span className="tl-select__values" data-tl-axis={multiSelect ? 'horizontal' : undefined} {...reorder.containerProps}>
             {rejectedText !== null && (!multiSelect || chipsInList) ? rejected : value.length === 0 ? (
               rejected ?? <span className="tl-select__placeholder">{emptyOptionLabel}</span>

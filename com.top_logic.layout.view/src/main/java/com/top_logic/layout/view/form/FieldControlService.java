@@ -430,7 +430,9 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * A group of radio buttons takes the room of all its options and does not fit the row of a
 	 * table, so a cell offers the options of a value chosen from options in a list that opens on
 	 * demand, even where the model annotations ask for radio buttons. A display configured
-	 * explicitly for the control still wins, as for every other field.
+	 * explicitly for the control still wins, as for every other field, and lays its options out in
+	 * the direction the model annotations state: radio buttons side by side fit the row, radio
+	 * buttons one below the other open in a dialog, see the next paragraph.
 	 * </p>
 	 *
 	 * <p>
@@ -446,8 +448,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @return The given description, adapted.
 	 */
 	public static FieldSpec cellSpec(FieldSpec field) {
-		return field.setSelectDisplay(SelectDisplay.DROPDOWN).setSelectOrientation(Orientation.VERTICAL)
-			.setCompact(true);
+		return field.setSelectDisplay(SelectDisplay.DROPDOWN).setCompact(true);
 	}
 
 	/**
@@ -658,8 +659,13 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * <p>
 	 * An annotation at the attribute wins over the one of its type.
 	 * </p>
+	 *
+	 * @param annotations
+	 *        The attribute holding the value, may be {@code null}.
+	 * @param type
+	 *        The model type of the value.
 	 */
-	private static String acceptedTypes(AnnotationLookup annotations, TLType type) {
+	public static String acceptedTypes(AnnotationLookup annotations, TLType type) {
 		if (!isBinary(type)) {
 			return null;
 		}
@@ -675,8 +681,13 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * <p>
 	 * An annotation at the attribute wins over the one of its type.
 	 * </p>
+	 *
+	 * @param annotations
+	 *        The attribute holding the value, may be {@code null}.
+	 * @param type
+	 *        The model type of the value.
 	 */
-	private static long maxUploadSize(AnnotationLookup annotations, TLType type) {
+	public static long maxUploadSize(AnnotationLookup annotations, TLType type) {
 		if (!isBinary(type)) {
 			return 0;
 		}

@@ -16,7 +16,8 @@ import com.top_logic.basic.config.ExternallyNamed;
  * the option list is visible without acting, and therefore in how many options they suit. A list
  * that opens on demand takes one line whatever the number of options, while a cloud of toggles, a
  * bar of segments and a group of radio buttons show every option at all times and are read without
- * opening anything.
+ * opening anything. A button opening such a list takes even less room and shows no value at all: it
+ * offers a choice that is acted upon rather than a value to read.
  * </p>
  *
  * @see ReactDropdownSelectControl
@@ -68,7 +69,21 @@ public enum SelectDisplay implements ExternallyNamed {
 	 * for each option instead.
 	 * </p>
 	 */
-	RADIO("radio");
+	RADIO("radio"),
+
+	/**
+	 * Offer the options behind a button showing only an icon, in a list with a filter to type in
+	 * that the button opens.
+	 *
+	 * <p>
+	 * The shape for a choice that triggers something rather than for a value read in the form -
+	 * adding an entry of one of several types, inserting one of several templates: picking an option
+	 * is the action the button stands for. The button never shows the value; the field's label is
+	 * its tooltip and accessible name. Whoever listens to the value resets it after acting on a pick,
+	 * so that the same option can be picked again.
+	 * </p>
+	 */
+	BUTTON("button");
 
 	private final String _externalName;
 
@@ -92,7 +107,20 @@ public enum SelectDisplay implements ExternallyNamed {
 	 * </p>
 	 */
 	public boolean showsAllOptions() {
-		return this != DROPDOWN;
+		return !opensList();
+	}
+
+	/**
+	 * Whether this shape offers its options in a list that opens on demand, filtering them as the
+	 * user types.
+	 *
+	 * <p>
+	 * Only such a list has an input to type into, so only such a shape offers a filter and free
+	 * entry. It fetches its options when it is opened.
+	 * </p>
+	 */
+	public boolean opensList() {
+		return this == DROPDOWN || this == BUTTON;
 	}
 
 }

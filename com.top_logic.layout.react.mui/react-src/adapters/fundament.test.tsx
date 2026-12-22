@@ -497,7 +497,7 @@ describe('tooltip', () => {
 
 describe('density', () => {
   /** The row height of each density, as tokens.css gives it; jsdom does not cascade the package's rules. */
-  const ROW = { normal: '36px', compact: '28px' };
+  const ROW = { normal: '36px', compact: '24px' };
 
   /** What the page script's `density` function does: sets the attribute at once (the tokens follow by cascade). */
   function setDensity(density: keyof typeof ROW) {
@@ -512,7 +512,7 @@ describe('density', () => {
     expect(result.current).toBe(36);
 
     act(() => setDensity('compact'));
-    await waitFor(() => expect(result.current).toBe(28));
+    await waitFor(() => expect(result.current).toBe(24));
     expect(document.documentElement.getAttribute('data-tl-density')).toBe('compact');
 
     act(() => setDensity('normal'));
@@ -524,7 +524,7 @@ describe('density', () => {
     const ref = { current: document.documentElement };
     const { result } = renderHook(() => useTokenPx(ref, '--tl-size-row', 40));
 
-    expect(result.current).toBe(28);
+    expect(result.current).toBe(24);
   });
 
   it('useTokenSwitch reads again on a switch, renders nothing when the value stays, and stops after unmount', async () => {

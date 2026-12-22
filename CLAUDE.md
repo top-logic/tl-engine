@@ -337,7 +337,7 @@ A Trac MCP server (provided by the `tl-dev` Claude Code plugin, installed once p
 
 **Migration / upgrade instructions go into the ticket DESCRIPTION, not a comment.** The release changelog is generated from ticket descriptions only — comments, PR bodies, and commit messages do not reach it. Append a `== Migration ==` section to the existing description via `update_ticket` (with the full description text) and flag the ticket with the `RequiresMigration` keyword — that is the keyword the release milestones query, so a section without it never reaches the changelog.
 
-The migration guide of a release is assembled from these sections without further editing: the section is English, has one self-contained `=== <what changes> ===` step per change, and each step ends with a `'''Detect:'''` command. Follow the `tl-migration-guide` skill of the `tl-dev` plugin for the format, and check the section with `tl-release migration-check <ticket>` before requesting the review of a PR.
+Write and check the section with the `tl-migration-guide` skill of the `tl-dev` plugin before requesting the review of a PR.
 
 **Important**: Trac uses WikiFormatting syntax (not Markdown) for ticket descriptions and comments. Key syntax:
 - Headings: `= Title =`, `== Subtitle ==`

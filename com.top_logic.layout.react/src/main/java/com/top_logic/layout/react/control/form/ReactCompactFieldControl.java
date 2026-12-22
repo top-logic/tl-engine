@@ -563,7 +563,9 @@ public class ReactCompactFieldControl extends ReactStackControl {
 			_model = model;
 			_editorFactory = editorFactory;
 			_isEmpty = isEmpty;
-			_buffer = new AbstractFieldModel(copyValue(model.getValue()));
+			// A model of the kind of the field: a select control edits a buffer offering the options
+			// of the field.
+			_buffer = model.createBuffer(copyValue(model.getValue()));
 			_buffer.setMandatory(model.isMandatory());
 			_buffer.setNullable(model.isNullable());
 			_buffer.setEditable(editable);

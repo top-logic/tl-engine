@@ -37,7 +37,6 @@ import com.top_logic.layout.form.values.edit.annotation.Inline;
 import com.top_logic.layout.form.values.edit.annotation.RenderWholeLine;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.layout.LabelPosition;
@@ -71,7 +70,7 @@ import com.top_logic.util.Resources;
  * An ITEM property annotated with {@link Inline} that holds an item is rendered without a group:
  * a nested {@link ConfigEditorControl} for the item is laid out {@link #setInline(boolean) inline},
  * so that the item's fields take their places in this form among the fields of this editor. It
- * offers no type selector and no button to remove the item. An {@link Inline} property without an
+ * displays no type and offers no button to remove the item. An {@link Inline} property without an
  * item is rendered as without the annotation, so that the item can be created.
  * </p>
  *
@@ -100,9 +99,8 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 * for a LIST/ARRAY/MAP property, renders no add/remove/reorder button at all rather than a
 	 * disabled one - and into {@link PolymorphicItemControl} (via
 	 * {@link #createPolymorphicGroup(ReactContext, String, ConfigurationItem, PropertyDescriptor, boolean)})
-	 * for a polymorphic ITEM property, whose own type selector is disabled the same way a plain
-	 * field is rather than left out - the currently chosen type must stay legible even while it may
-	 * not be changed. Propagated unchanged into every nested {@link ConfigEditorControl} (via
+	 * for a polymorphic ITEM property, which then offers neither to create nor to remove its value
+	 * and still displays the type of the value. Propagated unchanged into every nested {@link ConfigEditorControl} (via
 	 * {@link #createNestedEditor(ReactContext, ConfigurationItem)}) and into every nested editor a
 	 * {@link ConfigListEditorControl} builds over its own entries, so a form built with
 	 * {@code editable = false} stays non-editable at every nesting depth. Every constructor that
@@ -358,7 +356,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 				// section rather than as a column of the surrounding grid.
 				// The button adding an entry stands next to the name of the collection, so that it is
 				// clear which collection it adds to - see ConfigListEditorControl#headerAddButton().
-				ReactButtonControl addButton = listEditor.headerAddButton();
+				ReactControl addButton = listEditor.headerAddButton();
 				ReactFormGroupControl listGroup = new ReactFormGroupControl(
 					context, null, true, false, GroupBorder.SUBTLE, true,
 					addButton == null ? List.of() : List.of(addButton), List.of(listEditor));
@@ -561,7 +559,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 * @param property
 	 *        The polymorphic ITEM property.
 	 * @param editable
-	 *        Whether the built control's type selector accepts a change.
+	 *        Whether the built control offers to create and remove the value.
 	 * @return A new polymorphic item control.
 	 */
 	protected PolymorphicItemControl createPolymorphicGroup(ReactContext context, String label,
@@ -798,7 +796,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 * Puts the given field before the fields of the properties, so that it is laid out with them.
 	 *
 	 * <p>
-	 * For a field this editor does not create itself: the type selector of an entry, which chooses
+	 * For a field this editor does not create itself: the display of the type of an item, which is
 	 * the configuration interface of the item rather than a value of one of its properties.
 	 * </p>
 	 */

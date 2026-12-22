@@ -129,9 +129,8 @@ public final class CommandErrors {
 	 */
 	public static TopLogicException invalidInput(ResKey title, List<ResKey> details, ReactControl scope) {
 		TopLogicException cause = detailChain(details);
-		String scopeId = scope == null ? null : scope.getID();
-		TopLogicException result = cause == null ? new InvalidInputException(title, scopeId)
-			: new InvalidInputException(title, cause, scopeId);
+		TopLogicException result = cause == null ? new InvalidInputException(title, scope)
+			: new InvalidInputException(title, cause, scope);
 		result.initSeverity(ErrorSeverity.ERROR);
 		return result;
 	}
@@ -283,6 +282,12 @@ public final class CommandErrors {
 	 * everything else as {@link ErrorSink#showError(HTMLFragment) error}.
 	 * </p>
 	 *
+	 * <p>
+	 * The error of a refusal whose {@link InvalidInputException#getScopeControl() scope} is a
+	 * {@link CorrectableInput} is {@link ErrorSink#showRetractableError(HTMLFragment) taken back}
+	 * as soon as the user has corrected the input.
+	 * </p>
+	 *
 	 * @param sink
 	 *        Where to display the message, <code>null</code> if the failing operation has no window
 	 *        to report to. In that case, the failure is only logged.
@@ -291,7 +296,10 @@ public final class CommandErrors {
 	 */
 	public static void show(ErrorSink sink, Throwable ex) {
 		List<ResKey> messages = messages(ex);
-		display(sink, messages.get(0), messages.subList(1, messages.size()), severity(ex));
+		InvalidInputException invalid = invalidInputCause(ex);
+		CorrectableInput correctable =
+			invalid != null && invalid.getScopeControl() instanceof CorrectableInput input ? input : null;
+		display(sink, messages.get(0), messages.subList(1, messages.size()), severity(ex), correctable);
 	}
 
 	/**
@@ -406,7 +414,12 @@ public final class CommandErrors {
 		return result.toString();
 	}
 
-	private static void display(ErrorSink sink, ResKey titleKey, List<ResKey> details, ErrorSeverity severity) {
+	/**
+	 * Displays the given message; an error about input the given control holds is taken back once
+	 * the input is corrected.
+	 */
+	private static void display(ErrorSink sink, ResKey titleKey, List<ResKey> details, ErrorSeverity severity,
+			CorrectableInput correctable) {
 		if (sink == null) {
 			Logger.warn("No ErrorSink available to show command error: " + titleKey, CommandErrors.class);
 			return;
@@ -418,7 +431,13 @@ public final class CommandErrors {
 		switch (severity) {
 			case INFO -> sink.showInfo(message);
 			case WARNING -> sink.showWarning(message);
-			case ERROR, SYSTEM_FAILURE -> sink.showError(message);
+			case ERROR, SYSTEM_FAILURE -> {
+				if (correctable != null) {
+					correctable.whenCorrected(sink.showRetractableError(message));
+				} else {
+					sink.showError(message);
+				}
+			}
 		}
 	}
 

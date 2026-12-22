@@ -250,3 +250,78 @@ describe('a segmented choice that fits its bar', () => {
     expect(scrolledTo()).toEqual([]);
   });
 });
+
+describe('a segmented choice with grouped options', () => {
+  /** Options a and b in the group "First", c and d in "Second", e in the trailing group without heading. */
+  const GROUPED = {
+    groups: [{ label: 'First' }, { label: 'Second' }, {}],
+    options: OPTIONS.map((option, index) => ({ ...option, group: index < 2 ? 0 : index < 4 ? 1 : 2 })),
+  };
+
+  function root(): HTMLElement {
+    return document.getElementById(FIELD_ID)!;
+  }
+
+  function allSegments(): HTMLButtonElement[] {
+    return [...root().querySelectorAll<HTMLButtonElement>('.tl-segmented__segment')];
+  }
+
+  it('shows one bar per group, each under its heading, the trailing group without heading', () => {
+    barWidth = 1000;
+    mountSegmented(GROUPED);
+
+    expect(root().classList.contains('tl-option-groups')).toBe(true);
+    expect(root().getAttribute('role')).toBe('radiogroup');
+    const bars = [...root().querySelectorAll('.tl-segmented')];
+    expect(bars.map((b) => b.querySelectorAll('.tl-segmented__segment').length)).toEqual([2, 2, 1]);
+    expect([...root().querySelectorAll('.tl-option-groups__label')].map((h) => h.textContent))
+      .toEqual(['First', 'Second']);
+    const named = [...root().querySelectorAll<HTMLElement>('[role="group"]')];
+    expect(named.map((g) => document.getElementById(g.getAttribute('aria-labelledby')!)!.textContent))
+      .toEqual(['First', 'Second']);
+  });
+
+  it('lays the blocks side by side where the field is laid out horizontally', () => {
+    barWidth = 1000;
+    mountSegmented({ ...GROUPED, orientation: 'horizontal' });
+
+    expect(root().classList.contains('tl-option-groups--horizontal')).toBe(true);
+  });
+
+  it('moves the selection with the arrow keys from the last segment of one bar to the first of the next', () => {
+    barWidth = 1000;
+    mountSegmented({ ...GROUPED, value: [OPTIONS[1]] });
+
+    act(() => {
+      allSegments()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    });
+
+    expect(document.activeElement).toBe(allSegments()[2]);
+  });
+
+  it('keeps the selected segment of each bar in view, as the bar without groups does', () => {
+    // The first bar holds four segments and shows two of them.
+    mountSegmented({
+      groups: [{ label: 'First' }, {}],
+      options: OPTIONS.map((option, index) => ({ ...option, group: index < 4 ? 0 : 1 })),
+      value: [OPTIONS[3]],
+    });
+
+    // Segment 3 spans 300 to 400 of the first bar: the bar shows 200 to 400.
+    expect(scrolledTo()).toEqual([200]);
+    expect(root().querySelector<HTMLElement>('.tl-segmented')!.scrollLeft).toBe(200);
+  });
+
+  it('shows a tapped segment in its own bar', () => {
+    mountSegmented({
+      groups: [{ label: 'First' }, {}],
+      options: OPTIONS.map((option, index) => ({ ...option, group: index < 4 ? 0 : 1 })),
+      value: [],
+      multiSelect: true,
+    });
+
+    act(() => allSegments()[2].click());
+
+    expect(scrolledTo()).toEqual([100]);
+  });
+});

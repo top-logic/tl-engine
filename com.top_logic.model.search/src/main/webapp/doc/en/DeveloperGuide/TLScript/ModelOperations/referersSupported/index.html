@@ -1,0 +1,39 @@
+<h2>Syntax</h2>
+
+<pre><code>$reference.referersSupported()
+</code></pre>
+
+<h2>Description</h2>
+
+<p>Checks whether <a class="tlObject" data-custom="true" href="?page=referers&amp;uuid=d65db4fb-3c0e-4a80-9c6e-76fb177a0903">referers()</a> can find the objects pointing to an object through the given reference, without searching them.</p>
+
+<p>Whether a reference can be navigated backwards depends on its storage. A computed or query-based reference cannot. For such a reference, <code class="hljs inlineCode">referers()</code> fails with an error instead of delivering an empty set. A script that walks over all references of the model, e.g. to replace an object in all references, skips these references with <code class="hljs inlineCode">referersSupported()</code>.</p>
+
+<h2>Parameters</h2>
+
+<table class="tlDocTable">
+	<thead>
+		<tr><th>Name</th><th>Type</th><th>Description</th><th>Mandatory</th><th>Default</th></tr>
+	</thead>
+	<tbody>
+		<tr><td>reference</td><td>Reference</td><td>The reference to check. A value that is not a reference is an error.</td><td>yes</td><td> </td></tr>
+	</tbody>
+</table>
+
+<h2>Return value</h2>
+
+<p><span style="color:#3498db"><strong>Type:</strong></span> Boolean</p>
+
+<p><code class="hljs inlineCode">true</code> if <code class="hljs inlineCode">referers()</code> can navigate the reference backwards, otherwise <code class="hljs inlineCode">false</code>. For <code class="hljs inlineCode">null</code> the result is <code class="hljs inlineCode">false</code>.</p>
+
+<h2>Examples</h2>
+
+<h3>Replace an object in all references</h3>
+
+<pre><code>all(`tl.model:TLReference`)
+    .filter(r -&gt; $r.get(`tl.model:TLReference#type`) == `my.module:Item`)
+    .filter(r -&gt; !$r.get(`tl.model:TLReference#multiple`))
+    .filter(r -&gt; $r.referersSupported())
+    .foreach(r -&gt; $old.referers($r).foreach(u -&gt; $u.set($r, $new)))</code></pre>
+
+<p><span style="color:#3498db"><strong>Output:</strong></span> Every single-valued reference to the type <code class="hljs inlineCode">my.module:Item</code> that holds the object <code class="hljs inlineCode">$old</code> holds the object <code class="hljs inlineCode">$new</code> instead. References that cannot be navigated backwards are skipped.</p>

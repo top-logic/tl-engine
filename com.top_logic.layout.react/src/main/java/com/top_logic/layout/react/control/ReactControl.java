@@ -1532,6 +1532,10 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			_rendered = true;
 			// The full state is serialized below; nothing is pending on the client side anymore.
 			_silentChanges = false;
+			if (_sseQueue != null) {
+				// A later patch must reach the client after the state written here.
+				_sseQueue.fullStateWritten(getID());
+			}
 			writer.beginObject();
 			writer.name(ChildControl.CONTROL_ID__PROP);
 			writer.value(getID());

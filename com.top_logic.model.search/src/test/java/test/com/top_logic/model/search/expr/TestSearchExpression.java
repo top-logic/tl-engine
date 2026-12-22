@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.zip.GZIPInputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import junit.framework.Test;
 
@@ -40,6 +42,7 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.thread.ThreadContext;
@@ -2803,6 +2806,99 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		assertEquals(set("a"), execute(search("list('a', 'a').toSet()")));
 	}
 
+	/** Files with equal content and another name are different elements of a set. */
+	public void testFilesToSet() throws ParseException {
+		assertEquals(list("one.txt", "two.txt"), fileNames("a -> b -> c -> list($a, $b, $c).toSet()"));
+
+		assertFalse(((Set<?>) execute(search("a -> $a.toSet()"), file("one.txt"))).contains(file("two.txt")));
+	}
+
+	/** Files with equal content and another name are different elements of a union. */
+	public void testFileUnion() throws ParseException {
+		// A union has no order.
+		assertEquals(set("one.txt", "two.txt"), new HashSet<>(fileNames("a -> b -> c -> union(list($a, $b), $c)")));
+		assertEquals(set("one.txt", "two.txt"),
+			new HashSet<>(fileNames("a -> b -> c -> union(list($a), list($b, $c))")));
+		assertEquals(set("one.txt", "two.txt"),
+			new HashSet<>(names(execute(search("union(" + LITERAL_ONE + ", " + LITERAL_TWO + ")")))));
+	}
+
+	/** Two binary literals are equal, if they have the same name, content type and content. */
+	public void testBinaryLiteralEquality() throws ParseException {
+		assertEquals(Boolean.TRUE, execute(search("binary(name: 'a.txt', data: 'x', encoding: 'utf-8') "
+			+ "== binary(name: 'a.txt', data: 'x', encoding: 'utf-8')")));
+		assertEquals(Boolean.FALSE, execute(search("binary(name: 'a.txt', data: 'x', encoding: 'utf-8') "
+			+ "== binary(name: 'b.txt', data: 'x', encoding: 'utf-8')")));
+	}
+
+	private static final String LITERAL_ONE = "binary(name: 'one.txt', data: 'content', encoding: 'utf-8')";
+
+	private static final String LITERAL_TWO = "binary(name: 'two.txt', data: 'content', encoding: 'utf-8')";
+
+	/** A file with equal content and another name is not common to two sets. */
+	public void testFileIntersection() throws ParseException {
+		assertEquals(list("one.txt"), fileNames("a -> b -> c -> intersection(list($a, $c), $b)"));
+		assertEquals(list(), fileNames("a -> b -> c -> intersection($a, $c)"));
+	}
+
+	/** A recursion reaching several files with equal content and another name visits each of them once. */
+	public void testFileRecursion() throws ParseException {
+		assertEquals(list("one.txt", "two.txt"),
+			fileNames("a -> b -> c -> recursion(list($a, $b), x -> list($c, $x))"));
+	}
+
+	/** The last result given to a traversal is the one of the same file. */
+	public void testFileTraversal() throws ParseException {
+		Object result = execute(search("a -> b -> c -> 'root'.traverse("
+			+ "n -> p -> $p == null ? list($a, $c, $b) : list(), "
+			+ "n -> p -> last -> $last == null ? 'first' : 'again', "
+			+ "r -> results -> n -> p -> $p == null ? $results : $r)"), file("one.txt"), file("one.txt"),
+			file("two.txt"));
+		assertEquals(list("first", "first", "again"), result);
+	}
+
+	/**
+	 * A file with another name is added to an attribute without duplicates, also if its content is
+	 * already there, the same file is not.
+	 */
+	public void testAddFile() throws ParseException {
+		TLObject object = (TLObject) execute(search("new(`TestSearchExpression:WithFiles`)"));
+		String add = "o -> f -> $o.add(`TestSearchExpression:WithFiles#files`, $f)";
+
+		execute(search(add), object, file("one.txt"));
+		execute(search(add), object, file("one.txt"));
+		assertEquals(list("one.txt"), names(value(object, "files")));
+
+		execute(search(add), object, file("two.txt"));
+		assertEquals(list("one.txt", "two.txt"), names(value(object, "files")));
+
+		execute(search(add), object, list(file("two.txt"), file("three.txt"), file("three.txt")));
+		assertEquals(list("one.txt", "two.txt", "three.txt"), names(value(object, "files")));
+
+		execute(search("o -> f -> $o.remove(`TestSearchExpression:WithFiles#files`, $f)"), object, file("two.txt"));
+		assertEquals(list("one.txt", "three.txt"), names(value(object, "files")));
+	}
+
+	/**
+	 * The names of the files the script delivers for two copies of the same file and a file with
+	 * equal content and another name.
+	 */
+	private List<String> fileNames(String script) throws ParseException {
+		return names(execute(search(script), file("one.txt"), file("one.txt"), file("two.txt")));
+	}
+
+	private static List<String> names(Object files) {
+		List<String> result = new ArrayList<>();
+		for (Object file : (Collection<?>) files) {
+			result.add(((BinaryDataSource) file).getName());
+		}
+		return result;
+	}
+
+	private static BinaryData file(String name) {
+		return BinaryDataFactory.createBinaryData(new byte[] { 1, 2 }, "text/plain", name);
+	}
+
 	public void testEquals() throws ParseException {
 		assertEquals(true, execute(search("'x' == 'x'")));
 		assertEquals(false, execute(search("'x' == 'y'")));
@@ -3153,6 +3249,29 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 
 		// A null input results in a null value.
 		assertNull(execute(search("gunzip(null)")));
+	}
+
+	/**
+	 * Test for the <code>unzip()</code> function: an entry has the content type of its name.
+	 */
+	public void testUnzipContentType() throws Exception {
+		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(buffer)) {
+			zip.putNextEntry(new ZipEntry("dir/hello.txt"));
+			zip.write("Hello world!".getBytes(StandardCharsets.UTF_8));
+			zip.closeEntry();
+		}
+		BinaryData zipData = BinaryDataFactory.createBinaryData(buffer.toByteArray(), "application/zip", "hello.zip");
+
+		List<?> entries = (List<?>) execute(search("x -> $x.unzip()"), zipData);
+		assertEquals(1, entries.size());
+		BinaryData data = (BinaryData) ((Map<?, ?>) entries.get(0)).get("data");
+		assertEquals("dir/hello.txt", data.getName());
+		assertEquals(MimeTypesModule.getInstance().getMimeType("hello.txt"), data.getContentType());
+		assertEquals("text/plain", data.getContentType());
+		try (InputStream in = data.getStream()) {
+			assertEquals("Hello world!", StreamUtilities.readAllFromStream(in, StandardCharsets.UTF_8));
+		}
 	}
 
 	@FunctionalInterface

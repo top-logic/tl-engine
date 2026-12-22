@@ -882,6 +882,13 @@ message DropdownSelectState extends FieldState {
 		 */
 		@Name("radio")
 		RADIO;
+
+		/**
+		 * A button showing only an icon, opening a list that filters as the user types. Picking an
+		 * option is the action the button stands for; the button never shows the value.
+		 */
+		@Name("button")
+		BUTTON;
 	}
 
 	/**
@@ -932,6 +939,24 @@ message DropdownSelectState extends FieldState {
 		 * Only set on the chosen options of a field that is not editable.
 		 */
 		bool link;
+
+		/**
+		 * The index of the group the option stands in, in {@link DropdownSelectState#groups}, for an
+		 * entry of {@link DropdownSelectState#options} as for a chosen value. Only set where the
+		 * options of the field are grouped.
+		 */
+		int group;
+	}
+
+	/**
+	 * A group of options shown under a common heading.
+	 */
+	message OptionGroup {
+		/**
+		 * The heading of the group. Absent for the group of the options that belong to no group,
+		 * which is always the last one and is shown without heading.
+		 */
+		string label;
 	}
 
 	/**
@@ -941,16 +966,40 @@ message DropdownSelectState extends FieldState {
 	Display display;
 
 	/**
-	 * The direction the options are laid out in. Only the shape {@link Display#RADIO} reads it.
+	 * The direction the options are laid out in. The shape {@link Display#RADIO} lays its options
+	 * out in it; where the options are grouped (see {@link #groups}), the shapes {@link Display#RADIO},
+	 * {@link Display#CHIPS} and {@link Display#SEGMENTED} lay the blocks of the groups out in it.
 	 * Absent means {@link Orientation#VERTICAL}, the options one below the other.
 	 */
 	Orientation orientation;
 
 	/**
+	 * The icon of the button the shape {@link Display#BUTTON} shows, the encoded form of a theme
+	 * image. Absent means the icon for adding an entry. The label of the field is the accessible
+	 * name and the tooltip of the button.
+	 */
+	string buttonImage;
+
+	/**
 	 * The objects that can be chosen, valid while {@link #optionsLoaded} is set. A list that opens
-	 * on demand asks for them with the command {@code loadOptions}.
+	 * on demand - the shapes {@link Display#DROPDOWN} and {@link Display#BUTTON} - asks for them
+	 * with the command {@code loadOptions}.
 	 */
 	repeated Option options;
+
+	/**
+	 * The groups the {@link #options} and the chosen values are shown in, in the order they are
+	 * shown in. One list for both: an option and a chosen value name their group by
+	 * {@link Option#group}, an index into this list, so an option copied into the value keeps its
+	 * group. The options of a group stand next to each other in {@link #options}, the groups
+	 * following each other in this order; within a group, the chosen values keep their order in the
+	 * value. The list covers the options the client holds and the chosen values, also a value that
+	 * is no option; while no options are loaded, it covers the chosen values only. The group of the
+	 * options and values that belong to no group comes last and has no label. A group may have
+	 * no option or no chosen value. Absent or empty for a field whose options are not grouped.
+	 * Sent together with the value.
+	 */
+	repeated OptionGroup groups;
 
 	/**
 	 * Whether {@link #options} is up to date.
@@ -971,7 +1020,7 @@ message DropdownSelectState extends FieldState {
 	/**
 	 * Whether the list that opens on demand offers no input to filter its options by; absent means
 	 * it does. Without the input, typing the beginning of a label moves to the option it starts.
-	 * Only the shape {@link Display#DROPDOWN} reads it.
+	 * Only the shapes opening a list, {@link Display#DROPDOWN} and {@link Display#BUTTON}, read it.
 	 */
 	bool noFilter;
 
@@ -979,8 +1028,8 @@ message DropdownSelectState extends FieldState {
 	 * Whether the user may enter a text that is no option: the text becomes the value, or a value
 	 * created from it, and is sent with the command {@code enterText} as argument {@code text}.
 	 * A text matching the label of an option or of a value entered before, ignoring case, chooses
-	 * that one instead. Absent means the user only chooses among the options. Only the shape
-	 * {@link Display#DROPDOWN} reads it.
+	 * that one instead. Absent means the user only chooses among the options. Only the shapes
+	 * opening a list, {@link Display#DROPDOWN} and {@link Display#BUTTON}, read it.
 	 */
 	bool freeEntry;
 

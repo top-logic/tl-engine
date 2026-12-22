@@ -98,6 +98,7 @@ const MODIFIERS = {
   'tl-choice-group': new Set(['vertical']), // Untereinander (TLChoiceGroup, #29654).
   'tl-segmented': new Set([]),
   'tl-chip-group': new Set([]),
+  'tl-option-groups': new Set(['horizontal']), // Gruppierte Optionen (#30929): Blöcke nebeneinander, eine Form.
   'tl-chip': new Set([]),
   'tl-select': new Set([]),
   'tl-reorder-list': new Set([]),

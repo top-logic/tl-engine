@@ -10,7 +10,6 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
-import com.top_logic.basic.util.Utils;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.control.ReactControl;
@@ -221,7 +220,7 @@ public class FallbackPlaceholder {
 		}
 
 		boolean inherits = storage.canInherit();
-		boolean explicit = !inherits || !Utils.isEmpty(storage.getExplicitValue(object, part));
+		boolean explicit = !storage.usesFallback(storage.getExplicitValue(object, part));
 
 		Object fallback = null;
 		if (inherits && _model.isEditable()) {

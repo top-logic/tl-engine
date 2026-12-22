@@ -407,7 +407,14 @@ public final class ExecutionRecorder implements AgentEventListener {
 		return _runId;
 	}
 
-	/** The terminal {@link AgentResult}, or <code>null</code> before {@code RunCompleted}. */
+	/**
+	 * The terminal {@link AgentResult}, or <code>null</code> before {@code RunCompleted}.
+	 *
+	 * <p>
+	 * Rebuilt from the events of the run, which do not tell the limit its last reply ran into: the
+	 * result states none, see {@link AgentResult#withLimitOf(AgentResult)}.
+	 * </p>
+	 */
 	public AgentResult result() {
 		return _result;
 	}

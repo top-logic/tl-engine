@@ -54,8 +54,10 @@ import com.top_logic.ai.core.provider.EffortLevels;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
+import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ToolChoice;
+import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
@@ -933,20 +935,13 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	private AgentParams buildConfig(AgentModelAssignment assignment, RunPrompt prompt) {
-		LLMProviderService llmRegistry = LLMProviderService.getInstance();
 		String model = assignment.model().model();
+		ModelInfo modelInfo = modelInfo(model);
 
-		ModelInfo modelInfo = llmRegistry.getModel(model);
-		if (modelInfo == null) {
-			Logger.warn("No catalog metadata for model '" + model + "'. "
-				+ "Using defaults — define the model in model-overrides for accurate limits.",
-				AgentFactory.class);
-			modelInfo = defaultModelInfo(model);
-		}
-
-		// maxOutputTokens: assignment override > catalog
+		// The explicit limit only: the loop combines it with the catalog's for each request, see
+		// OutputLimit.of().
 		Integer assignedMaxTokens = assignment.maxTokens();
-		int maxOutputTokens = assignedMaxTokens != null ? assignedMaxTokens : modelInfo.limits().maxOutput();
+		int maxOutputTokens = assignedMaxTokens != null ? assignedMaxTokens.intValue() : OutputLimit.NONE;
 
 		// contextWindowTokens: assignment override > catalog
 		Integer assignedContextWindow = assignment.contextWindow();
@@ -1161,18 +1156,42 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
+	 * What a run assumes about the given model: its entry in the model catalog, or for a model the
+	 * catalog does not list, the defaults of {@link #defaultModelInfo(String)}.
+	 *
+	 * <p>
+	 * A model without entry is logged, so that an operator learns to describe it in
+	 * {@code <model-overrides>}.
+	 * </p>
+	 *
+	 * @param model
+	 *        The model name, as its provider knows it.
+	 */
+	public static ModelInfo modelInfo(String model) {
+		LLMProviderService service = LLMProviderService.getInstance();
+		ModelInfo info = service == null ? null : service.getModel(model);
+		if (info != null) {
+			return info;
+		}
+		Logger.warn("No catalog metadata for model '" + model + "'. "
+			+ "Using defaults — define the model in model-overrides for accurate limits.",
+			AgentFactory.class);
+		return defaultModelInfo(model);
+	}
+
+	/**
 	 * Creates a fallback {@link ModelInfo} for models without a catalog entry.
 	 *
 	 * <p>
-	 * Assumes conservative defaults: 128k context, 16k output, tool calls and temperature
-	 * enabled, reasoning disabled.
+	 * Assumes a context window of {@value ModelCatalogEntry.OverrideConfig#DEFAULT_CONTEXT_WINDOW}
+	 * tokens, no known output limit, tool calls and temperature enabled, reasoning disabled.
 	 * </p>
 	 */
 	private static ModelInfo defaultModelInfo(String model) {
 		return new ModelInfo(
 			model,
 			null,
-			new ModelInfo.ModelLimits(128_000, 16_384, 0),
+			new ModelInfo.ModelLimits(ModelCatalogEntry.OverrideConfig.DEFAULT_CONTEXT_WINDOW, OutputLimit.NONE, 0),
 			new ModelInfo.ModelCapabilities(false, true, true, false, false, null, null),
 			null, null, false, null);
 	}

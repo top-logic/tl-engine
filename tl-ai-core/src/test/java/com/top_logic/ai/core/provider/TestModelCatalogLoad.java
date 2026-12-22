@@ -36,6 +36,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.basic.thread.LiveThreads;
 import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
@@ -351,7 +352,7 @@ public class TestModelCatalogLoad extends TestCase {
 		set(provider, PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME, AnthropicProviderConfig.class);
 		provider.setName("anthropic");
 		set(provider, LLMProviderConfig.Config.MODELS, models);
-		set(provider, AnthropicProviderConfig.Config.API_KEY, FixedSecretSource.config("test"));
+		provider.getAuthentication().add(ApiKey.config(FixedSecretSource.config("test")));
 		config.getProviders().put(provider.getName(), provider);
 
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);

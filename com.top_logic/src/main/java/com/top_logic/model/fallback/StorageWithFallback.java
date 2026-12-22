@@ -6,6 +6,7 @@
 package com.top_logic.model.fallback;
 
 import com.top_logic.basic.col.Sink;
+import com.top_logic.basic.util.Utils;
 import com.top_logic.model.StorageDetail;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -101,6 +102,23 @@ public interface StorageWithFallback extends StorageDetail {
 	default boolean canInherit() {
 		TLStructuredTypePart storageAttr = getStorageAttr();
 		return storageAttr.getStorageImplementation().canHoldNoValue(storageAttr);
+	}
+
+	/**
+	 * Whether the {@link #getFallbackValue(TLObject, TLStructuredTypePart) fallback value} is the
+	 * value of an object with the given explicit value.
+	 *
+	 * <p>
+	 * The fallback value applies, if the explicit value is empty and the attribute
+	 * {@link #canInherit() can inherit} its value.
+	 * </p>
+	 *
+	 * @param explicitValue
+	 *        The {@link #getExplicitValue(TLObject, TLStructuredTypePart) explicit value} of the
+	 *        object.
+	 */
+	default boolean usesFallback(Object explicitValue) {
+		return Utils.isEmpty(explicitValue) && canInherit();
 	}
 
 	/**

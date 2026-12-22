@@ -25,7 +25,6 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.layout.LabelPosition;
 import com.top_logic.layout.react.control.layout.ReactFormLayoutControl;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -95,7 +94,7 @@ import com.top_logic.util.Resources;
  * instead of writing anything to the knowledge base.
  * </p>
  */
-public class FormControl extends ReactControl implements FormModel, ModelListener, StateHandler {
+public class FormControl extends ReactFormLayoutControl implements FormModel, ModelListener, StateHandler {
 
 	/** State key for the current edit mode. */
 	private static final String EDIT_MODE = "editMode";
@@ -105,9 +104,6 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	/** State key for the overall form validity. */
 	private static final String VALID = "valid";
-
-	/** State key for the no-model placeholder message. */
-	private static final String NO_MODEL_MESSAGE = "noModelMessage";
 
 	/** Command entering edit mode, see {@link #handleEdit()}. */
 	public static final String CMD_EDIT = "formEdit";
@@ -254,7 +250,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 *        control alone (a handler holds the lock it acquired).
 	 */
 	public FormControl(ReactContext context, TLObject initialObject, String noModelMessage, LockHandler lockHandler) {
-		super(context, initialObject, "TLFormLayout");
+		super(context, initialObject, List.of());
 		_currentObject = initialObject;
 		_noModelMessage = noModelMessage;
 		_lockHandler = lockHandler;
@@ -262,37 +258,21 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		showEditMode(false);
 		putState(DIRTY, Boolean.FALSE);
 		updateNoModelMessage();
-		FormLayoutEditModeBinding.bind(this, readOnly -> putState(ReactFormLayoutControl.READ_ONLY, readOnly), this);
+		FormLayoutEditModeBinding.bind(this, this);
 	}
 
 	/**
 	 * Tells the client whether the form is being edited.
 	 *
 	 * <p>
-	 * Outside edit mode the form's grid is {@link ReactFormLayoutControl#READ_ONLY read-only}: its
+	 * Outside edit mode the form's grid is {@link #setReadOnly(boolean) read-only}: its
 	 * fields show their values only, without the required marker, help and messages that belong to
 	 * editing.
 	 * </p>
 	 */
 	private void showEditMode(boolean editMode) {
 		putState(EDIT_MODE, Boolean.valueOf(editMode));
-		putState(ReactFormLayoutControl.READ_ONLY, Boolean.valueOf(!editMode));
-	}
-
-	/**
-	 * Lays the fields of this form out in the given grid.
-	 *
-	 * @param maxColumns
-	 *        The greatest number of columns the fields are distributed over, written as
-	 *        {@link ReactFormLayoutControl#MAX_COLUMNS}. How many of them are actually filled
-	 *        follows the available width.
-	 * @param labelPosition
-	 *        Where the fields render their labels relative to their inputs, written as
-	 *        {@link ReactFormLayoutControl#LABEL_POSITION}.
-	 */
-	public void setLayout(int maxColumns, LabelPosition labelPosition) {
-		putState(ReactFormLayoutControl.MAX_COLUMNS, Integer.valueOf(maxColumns));
-		putState(ReactFormLayoutControl.LABEL_POSITION, labelPosition.getExternalName());
+		setReadOnly(!editMode);
 	}
 
 	@Override
@@ -926,21 +906,6 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		_currentObject = null;
 		updateNoModelMessage();
 		fireFormStateChanged();
-	}
-
-	/**
-	 * Sets the child controls of this form.
-	 *
-	 * <p>
-	 * Called by {@link com.top_logic.layout.view.element.FormElement} during control creation to
-	 * assign the child control list as React state.
-	 * </p>
-	 *
-	 * @param children
-	 *        The child controls.
-	 */
-	public void setChildren(List<ReactControl> children) {
-		putState("children", children);
 	}
 
 	/**
@@ -1969,9 +1934,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	private void updateNoModelMessage() {
 		if (_currentObject == null) {
-			putState(NO_MODEL_MESSAGE, _noModelMessage);
+			setNoModelMessage(_noModelMessage);
 		} else {
-			putState(NO_MODEL_MESSAGE, null);
+			setNoModelMessage(null);
 		}
 	}
 
@@ -2086,7 +2051,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	/**
 	 * The content of the form while it displays an object: without one, the form shows its
-	 * {@link #NO_MODEL_MESSAGE} in place of its fields.
+	 * {@link #setNoModelMessage(String) message} in place of its fields.
 	 */
 	@Override
 	public List<ReactControl> visibleChildren() {

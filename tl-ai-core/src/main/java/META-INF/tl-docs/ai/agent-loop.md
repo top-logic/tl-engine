@@ -1,5 +1,5 @@
 ---
-description: Read before changing how an agent run executes in tl-ai-core - AgentFactory.runAgent, AgentLoop (turns, tool calls, StopReason, the final turn at max-turns, the knowledge-base view of a turn, the one commit per turn and its rollback - rollbackTurn, a commit the application refuses), where the <environment> block is composed, and the event system (AgentEvent, AgentEventListener, RunObserver, ObserverQueue).
+description: Read before changing how an agent run executes in tl-ai-core - AgentFactory.runAgent, AgentLoop (turns, tool calls, StopReason, the final turn at max-turns, the end at the output limit or a full context window - OUTPUT_LIMIT, NO_ANSWER, AgentResult outputLimit and contextWindowFull and the messages of chat and aiChat -, the knowledge-base view of a turn, the one commit per turn and its rollback - rollbackTurn, a commit the application refuses), where the <environment> block is composed, and the event system (AgentEvent, AgentEventListener, RunObserver, ObserverQueue).
 order: 60
 ---
 
@@ -18,6 +18,23 @@ An installation renames a shipped agent in the service editor of *TopLogic agent
 ### A limit ends with an answer
 
 A run at its `max-turns` gets one last turn that keeps the tool list - the cached prefix stays the same - but sends `ToolChoice.NONE` and a framework notice to answer with what it has. Tool calls a provider still returns there are dropped, and a last reply without text is asked for once more in the same way. The run ends as `MAX_TURNS`, the chat appends a notice, and a delivered subagent result says "Stopped at its limit". A run limited to one turn has no turn to spare and works in it. There is no budget of tool calls: how much a research worker reads is guidance in its prompt. `TestRunLimitFinalTurn` pins it.
+
+### The end at the output limit
+
+A reply that calls no tool ends the run unless it is cut off or empty (`AgentLoop#unfinished`):
+
+- A reply the output limit of its request cut off, or the context window of the model (input and reply filled it first), ends the run as `OUTPUT_LIMIT` - with text or without. The text is kept; the loop does not ask for its rest, which would be a second answer.
+- A reply without text - only thinking, or nothing - is asked once to continue (`AgentTuning.MAX_EMPTY_REPLY_CONTINUATIONS`, a framework notice; after a cut-off reply the notice asks to keep the reasoning short). A run whose next reply is again cut off ends as `OUTPUT_LIMIT`, one without text that was not cut off as `NO_ANSWER`. A run of one turn, `aiChat` without tools, has no turn for the request.
+
+`AgentResult#outputLimit()` is the limit of the last request (`OutputLimit.NONE` for a request without limit), `AgentResult#contextWindowFull()` tells that the context window cut the reply off. Each surface says what the user can change:
+
+| Surface | Output limit | Context window |
+|---|---|---|
+| chat (notice appended to the answer) | `RUN_STOPPED_OUTPUT_LIMIT`: write "Please continue" | `RUN_STOPPED_CONTEXT_WINDOW`: start a new conversation or choose a model with a larger context window |
+| `aiChat`, `aiAgentChat` (`TopLogicException`) | `ERROR_OUTPUT_LIMIT_REACHED__TOKENS` with the limit and where it comes from (`maxTokens`, the agent's *Max. Tokens*, `max-output`); `ERROR_MODEL_OUTPUT_LIMIT_REACHED` for a request without limit | `ERROR_CONTEXT_WINDOW_FULL`: shorten the input or choose a model with a larger context window |
+| subagent result | "its last answer reached the output limit and is cut off" | the same |
+
+Where the limit of a request comes from is described in [providers](doc:ai/providers#output-limit-and-context-window). `TestReplyWithoutAnswer` pins the loop, `TestAIScriptChatOutputLimit` the messages of `aiChat`, `TestChatStopNotice` the notices of the chat.
 
 ### What a turn reads
 

@@ -21,6 +21,8 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.SelectFieldModel;
+import com.top_logic.layout.form.model.SimpleSelectFieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
@@ -34,6 +36,8 @@ import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
+import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
@@ -258,6 +262,53 @@ public class TestCompactField extends TestCase {
 
 		assertEquals("A", model.getValue());
 		assertNull("The dialog is closed", _dialogs._open);
+	}
+
+	/**
+	 * A select shown in a dialog edits a buffer offering the options of the field: OK writes the
+	 * chosen value to the field.
+	 */
+	public void testSelectDialogOffersTheOptionsAndOkWritesTheValue() {
+		SimpleSelectFieldModel model = new SimpleSelectFieldModel(List.of("a"), List.of("a", "b", "c"), true);
+		LargeSelectProvider provider = new LargeSelectProvider();
+		ReactCompactFieldControl compact = compactSelect(model, provider);
+
+		open(compact);
+
+		SelectFieldModel buffer = assertInstanceof(SelectFieldModel.class, provider._lastModel);
+		assertNotSame("The dialog edits a copy", model, buffer);
+		assertEquals(List.of("a", "b", "c"), buffer.getOptions());
+		assertTrue(buffer.isMultiple());
+		assertEquals("The select is shown in the dialog", 1,
+			descendants(_dialogs._open, ReactDropdownSelectControl.class).size());
+
+		buffer.setValue(List.of("b", "c"));
+		assertEquals("The field is unchanged while the dialog is open", List.of("a"), model.getValue());
+		dialogButtons().get(1).executeCommand(CLICK, Map.of());
+
+		assertEquals(List.of("b", "c"), model.getValue());
+		assertNull("The dialog is closed", _dialogs._open);
+	}
+
+	/**
+	 * Cancel discards the value chosen in the select of the dialog.
+	 */
+	public void testSelectDialogCancelDiscardsTheValue() {
+		SimpleSelectFieldModel model = new SimpleSelectFieldModel(List.of("a"), List.of("a", "b", "c"), true);
+		LargeSelectProvider provider = new LargeSelectProvider();
+		ReactCompactFieldControl compact = compactSelect(model, provider);
+
+		open(compact);
+		provider._lastModel.setValue(List.of("c"));
+		dialogButtons().get(0).executeCommand(CLICK, Map.of());
+
+		assertEquals(List.of("a"), model.getValue());
+		assertNull("The dialog is closed", _dialogs._open);
+	}
+
+	private ReactCompactFieldControl compactSelect(SelectFieldModel model, ReactFieldControlProvider provider) {
+		FieldSpec field = FieldSpec.of(String.class, "Letters").setMultiple(true).setCompact(true);
+		return assertInstanceof(ReactCompactFieldControl.class, createControl(field, model, provider));
 	}
 
 	/**
@@ -761,6 +812,33 @@ public class TestCompactField extends TestCase {
 		@Override
 		public boolean isLarge(FieldSpec field) {
 			return FieldControlRegistry.TEXT.isLarge(field);
+		}
+	}
+
+	/**
+	 * A provider of a select showing every option, too large for a compact display, recording the
+	 * model of the last control it created. Like every select provider, it requires a
+	 * {@link SelectFieldModel}.
+	 */
+	private static class LargeSelectProvider implements ReactFieldControlProvider {
+
+		FieldModel _lastModel;
+
+		@Override
+		public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
+			_lastModel = model;
+			return new ReactDropdownSelectControl(context, (SelectFieldModel) model, String::valueOf, null, false,
+				SelectDisplay.RADIO);
+		}
+
+		@Override
+		public boolean editsCollections() {
+			return true;
+		}
+
+		@Override
+		public boolean isLarge(FieldSpec field) {
+			return true;
 		}
 	}
 

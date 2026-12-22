@@ -7,6 +7,7 @@ package com.top_logic.ai.tool.api.registry;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +67,26 @@ public class ToolRegistryService extends ConfiguredManagedClass<ToolRegistryServ
 		@EntryTag("factory")
 		Map<String, ToolFactoryConfig> getToolFactories();
 
+		/**
+		 * Configuration property name for the factories of the endpoint tools.
+		 *
+		 * @see #getEndpointTools()
+		 */
+		String ENDPOINT_TOOLS = "endpoint-tools";
+
+		/**
+		 * The factories of the tools that only the clients of an endpoint of the application can use.
+		 *
+		 * <p>
+		 * The agents of the application cannot use such a tool. It is listed here so that the tool
+		 * access policy can name it, also while the endpoint is switched off. It is known by its
+		 * plain name.
+		 * </p>
+		 */
+		@Name(ENDPOINT_TOOLS)
+		@EntryTag("factory")
+		List<PolymorphicConfiguration<? extends ToolFactory>> getEndpointTools();
+
 	}
 
 	/**
@@ -91,8 +112,11 @@ public class ToolRegistryService extends ConfiguredManagedClass<ToolRegistryServ
 
 	private Map<String, String> _configNames;
 
+	private Map<String, Tool> _endpointTools = Map.of();
+
 	/**
-	 * The factories of the {@link #getTools() tools}, closed when this service shuts down.
+	 * The factories of the {@link #getTools() tools} and the {@link #getEndpointTools() endpoint tools},
+	 * closed when this service shuts down.
 	 */
 	private List<ToolFactory> _factories = List.of();
 
@@ -130,6 +154,20 @@ public class ToolRegistryService extends ConfiguredManagedClass<ToolRegistryServ
 				}
 			} catch (Exception ex) {
 				Logger.error("Failed to initialize tool factory '" + factoryName + "': " + ex.getMessage(), ex,
+					ToolRegistryService.class);
+			}
+		}
+
+		_endpointTools = new HashMap<>();
+		for (PolymorphicConfiguration<? extends ToolFactory> factoryConfig : getConfig().getEndpointTools()) {
+			try {
+				ToolFactory factory = _context.getInstance(factoryConfig);
+				_factories.add(factory);
+				for (Tool tool : factory.createTools()) {
+					_endpointTools.put(tool.name(), tool);
+				}
+			} catch (Exception ex) {
+				Logger.error("Failed to initialize a factory of endpoint tools: " + ex.getMessage(), ex,
 					ToolRegistryService.class);
 			}
 		}
@@ -206,6 +244,22 @@ public class ToolRegistryService extends ConfiguredManagedClass<ToolRegistryServ
 	 */
 	public Collection<Tool> getTools() {
 		return _tools.values();
+	}
+
+	/**
+	 * The tools that only the clients of an endpoint of the application can use, by their
+	 * {@link Tool#name() names}.
+	 *
+	 * <p>
+	 * They are no {@link #getTools() registered tools}: {@link #getTool(String)} does not find them,
+	 * so no agent of the application gets one. The endpoint that offers a tool creates its own
+	 * instance; the one here describes the tool where the tool access policy is written.
+	 * </p>
+	 *
+	 * @see Config#getEndpointTools()
+	 */
+	public Map<String, Tool> getEndpointTools() {
+		return Collections.unmodifiableMap(_endpointTools);
 	}
 
 	/**

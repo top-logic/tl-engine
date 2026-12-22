@@ -30,12 +30,17 @@ import javax.net.ssl.SSLContext;
  * </pre>
  *
  * <p>
+ * A consumer with an {@link AuthenticationConfig authentication} list takes the client TLS as one
+ * entry of that list instead.
+ * </p>
+ *
+ * <p>
  * The TLS settings are handed over as {@link SSLContext}, which every HTTP library accepts. A
  * consumer using <code>java.net.http</code> creates its client with
  * {@link HttpClients#newBuilder(ClientTLS)}.
  * </p>
  */
-public interface ClientTLS {
+public interface ClientTLS extends Authentication {
 
 	/**
 	 * The {@link SSLContext} the connections to the service are opened with.
@@ -61,6 +66,7 @@ public interface ClientTLS {
 	 *
 	 * @see SecretSource#isAvailable()
 	 */
+	@Override
 	default boolean isAvailable() {
 		return true;
 	}

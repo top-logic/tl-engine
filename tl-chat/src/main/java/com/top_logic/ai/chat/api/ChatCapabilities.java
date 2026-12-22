@@ -105,7 +105,7 @@ public final class ChatCapabilities {
 			entryPointOf(response.getAgents(), configuredEntryPoint()));
 
 		if (llm != null) {
-			List<String> configured = llm.getConfiguredModelNames();
+			List<String> configured = llm.getModelNames();
 			// Granted to the role, as opposed to reachable only through the agent that is assigned it:
 			// asked with no agent's own model, which is exactly the difference.
 			Set<String> granted = new LinkedHashSet<>(allowed(access, configured, Set.of(), true));

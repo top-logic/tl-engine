@@ -104,11 +104,19 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 UNKNOWN_AGENT__AGENT;
 
 	/**
+	 * Refusal shown when a request names a model no provider of this application offers.
+	 *
+	 * @en There is no model named {0}. Please choose another one.
+	 * @de Es gibt kein Modell namens {0}. Bitte wählen Sie ein anderes.
+	 */
+	public static ResKey1 UNKNOWN_MODEL__MODEL;
+
+	/**
 	 * Refusal shown when a request chooses a model although no role lets it choose one at all.
 	 *
-	 * @en The model {0} is not available to you. This request runs on the model its agent is assigned.
-	 * @de Das Modell {0} steht Ihnen nicht zur Verfügung. Diese Anfrage läuft mit dem Modell, das
-	 *     ihrem Agenten zugewiesen ist.
+	 * @en The model {0} is not available to you. Only the model assigned to the agent can be used.
+	 * @de Das Modell {0} steht Ihnen nicht zur Verfügung. Verwendet werden kann nur das Modell, das
+	 *     dem Agenten zugewiesen ist.
 	 */
 	public static ResKey1 MODEL_NOT_THE_AGENTS__MODEL;
 

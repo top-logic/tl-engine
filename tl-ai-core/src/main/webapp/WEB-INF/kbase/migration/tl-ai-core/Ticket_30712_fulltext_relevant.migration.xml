@@ -37,7 +37,7 @@
 		<dependency name="Ticket_29715_binary_inline"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_30869_conversation_prompt"
+		<dependency name="Ticket_30843_create_agent_file"
 			module="tl-ai-core"
 		/>
 	</dependencies>

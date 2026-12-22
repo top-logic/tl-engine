@@ -78,7 +78,11 @@ public class ConstantFolding {
 
 		private final Map<NamedConstant, Object> _bindings = new HashMap<>();
 
-		private final List<SearchExpression> _stack = new ArrayList<>();
+		/**
+		 * Arguments of the {@link Call}s, whose function is currently being visited. The top element
+		 * is <code>null</code>, if the argument was bound and the {@link Call} must be removed.
+		 */
+		private List<SearchExpression> _stack = new ArrayList<>();
 
 		Fold() {
 			// Singleton constructor.
@@ -381,6 +385,34 @@ public class ConstantFolding {
 		 */
 		private boolean requiresOperation(GenericMethod expr) {
 			return expr instanceof GenericMethodWithSecurity secured && secured.getRequiredOperation() != null;
+		}
+
+		/**
+		 * Only the function being called consumes the arguments on the {@link #_stack}: a
+		 * {@link Lambda} written in place, potentially wrapped in further {@link Call}s and
+		 * {@link Lambda}s. A {@link Lambda} at any other place, e.g. in an argument or in an
+		 * expression delivering the called function, must not see them.
+		 */
+		@Override
+		protected SearchExpression descendPart(SearchExpression expr, Void arg, SearchExpression part) {
+			if (_stack.isEmpty() || isCalledFunction(expr, part)) {
+				return super.descendPart(expr, arg, part);
+			}
+
+			List<SearchExpression> outerStack = _stack;
+			_stack = new ArrayList<>();
+			try {
+				return super.descendPart(expr, arg, part);
+			} finally {
+				_stack = outerStack;
+			}
+		}
+
+		private static boolean isCalledFunction(SearchExpression expr, SearchExpression part) {
+			if (!(part instanceof Lambda || part instanceof Call)) {
+				return false;
+			}
+			return expr instanceof Lambda || (expr instanceof Call call && call.getFunction() == part);
 		}
 
 		@Override

@@ -1492,6 +1492,15 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * A comparator function can be inverted before it is passed to <code>sort</code>.
+	 */
+	public void testDescendingSortWithFunctionValue() throws ParseException {
+		assertEquals(list(3.0, 2.0, 1.0), eval("{cmp = a -> b -> $a - $b; list(1, 3, 2).sort(desc($cmp))}"));
+		assertEquals(list(3.0, 2.0, 1.0), eval("{cmp = desc(comparator(x -> $x)); list(1, 3, 2).sort($cmp)}"));
+		assertEquals(list(1.0, 2.0, 3.0), eval("{cmp = desc(comparator(x -> $x)); list(1, 3, 2).sort($cmp.desc())}"));
+	}
+
+	/**
 	 * Persistent objects are sorted and compared by label.
 	 */
 	public void testSortPersistentObjects() throws ParseException {
@@ -2298,6 +2307,153 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 			search(
 				"{add = x -> y -> $x + $y; $add(6, 7); }"));
 		assertEquals(13.0, search1);
+	}
+
+	/**
+	 * <code>map</code> applies a function value in the same way as <code>flatMap</code>.
+	 */
+	public void testMapFunctionValue() throws ParseException {
+		assertEquals(list("b!", "a!"), eval("{ f = t -> $t + \"!\"; [\"b\", \"a\"].map($f); }"));
+		assertEquals(list("b", "b", "a", "a"), eval("{ f = t -> [$t, $t]; [\"b\", \"a\"].flatMap($f); }"));
+		assertEquals(list("b", "b", "a", "a"), eval("{ f = t -> [$t, $t]; [\"b\", \"a\"].map($f).flatten(); }"));
+
+		// Function from a map entry.
+		assertEquals(list(2.0, 3.0), eval("{fs = {\"x\": x -> $x + 1}; list(1, 2).map($fs[\"x\"])}"));
+		// Function from a curried call.
+		assertEquals(list(2.0, 3.0), eval("{g = n -> x -> $x + $n; list(1, 2).map($g(1))}"));
+		// Function chosen by a condition.
+		String choice = "c -> list(1, 2).map(if($c, x -> $x + 1, x -> $x * 10))";
+		assertEquals(list(2.0, 3.0), eval(choice, true));
+		assertEquals(list(10.0, 20.0), eval(choice, false));
+		// Function using a variable of its definition context.
+		assertEquals(list(11.0, 12.0), eval("n -> {f = x -> $x + $n; list(1, 2).map($f)}", 10.0));
+	}
+
+	/**
+	 * A function that is the result of the applied function is not applied to the element again.
+	 */
+	public void testMapToFunction() throws ParseException {
+		for (Object fun : (List<?>) execute(search("list(1, 2).map(x -> y -> $x + $y)"))) {
+			assertTrue("Not a function: " + fun, fun instanceof SearchExpression);
+		}
+		for (Object fun : (List<?>) execute(search("{f = x -> y -> $x + $y; list(1, 2).map($f)}"))) {
+			assertTrue("Not a function: " + fun, fun instanceof SearchExpression);
+		}
+		assertEquals(list(11.0, 12.0), eval("list(1, 2).map(x -> y -> $x + $y).map(g -> $g(10))"));
+		assertEquals(list(11.0, 12.0), eval("{f = x -> y -> $x + $y; list(1, 2).map($f).map(g -> $g(10))}"));
+	}
+
+	/**
+	 * A value that is no function is a constant function, the expression computing it is evaluated
+	 * once.
+	 */
+	public void testConstantAsFunction() throws ParseException {
+		assertEquals(list("x", "x"), eval("list(1, 2).map(\"x\")"));
+		assertEquals(list("x", "x"), eval("list(1, 2).flatMap(list(\"x\"))"));
+		assertEquals(list("x", "x"), eval("v -> list(1, 2).flatMap($v)", list("x")));
+		assertEquals(Map.of("x", list(1.0, 2.0)), eval("list(1, 2).groupBy(\"x\")"));
+		assertEquals(list(1.0, 2.0), eval("c -> list(1, 2).filter($c)", true));
+		assertEquals(list(), eval("c -> list(1, 2).filter($c)", false));
+
+		List<?> objects =
+			(List<?>) execute(search("count(1, 4).map(new(`TestSearchExpression:A`, transient: true))"));
+		assertEquals(3, objects.size());
+		assertInstanceof(objects.get(0), TLObject.class);
+		assertSame(objects.get(0), objects.get(1));
+		assertSame(objects.get(0), objects.get(2));
+	}
+
+	/**
+	 * A constant as filter of <code>copy</code> decides for all attributes.
+	 */
+	public void testCopyWithConstantFilter() throws ParseException {
+		String script = "c -> {o = new(`TestSearchExpression:A`, transient: true); "
+			+ "$o.set(`TestSearchExpression:A#name`, 'n'); "
+			+ "$o.copy(filter: $c, transient: true).get(`TestSearchExpression:A#name`);}";
+		assertEquals("n", execute(search(script), true));
+		assertEquals("n", execute(search(script), (Object) null));
+		assertNull(execute(search(script), false));
+	}
+
+	/**
+	 * A mapping function <code>null</code> means that no mapping is given.
+	 */
+	public void testGroupByWithoutMapping() throws ParseException {
+		assertEquals(Map.of("x", list(1.0, 2.0)), eval("list(1, 2).groupBy(x -> \"x\", null)"));
+	}
+
+	/**
+	 * The literal argument of a call is only bound by the function being called, not by another
+	 * function occurring in the expression that delivers the called function.
+	 */
+	public void testCallComputedFunctionWithLiteral() throws ParseException {
+		assertEquals(6.0, eval("{g = f -> n -> $f($n); $g(x -> $x + 1)(5)}"));
+		assertEquals(6.0, eval("(f -> n -> $f($n))(x -> $x + 1)(5)"));
+
+		String choice = "c -> (if($c, x -> $x + 1, y -> $y * 10))(2)";
+		assertEquals(3.0, eval(choice, true));
+		assertEquals(20.0, eval(choice, false));
+
+		String search = "fs -> ($fs.filter(k -> $k != null).firstElement())(5)";
+		assertEquals("v", eval(search, list("v")));
+		assertEquals(list(2.0, 3.0), eval("l -> (x -> $l.map(k -> $k + 1))(1)(2)", list(1.0, 2.0)));
+	}
+
+	public void testForeachFunctionValue() throws ParseException {
+		assertEquals(list(2.0, 3.0), eval("{f = x -> $x + 1; list(1, 2).foreach($f)}"));
+	}
+
+	public void testFilterFunctionValue() throws ParseException {
+		assertEquals(list(3.0, 4.0), eval("{f = x -> $x > 2; list(1, 3, 2, 4).filter($f)}"));
+		assertEquals(list(), eval("{f = x -> $x > 9; list(1, 3, 2, 4).filter($f)}"));
+	}
+
+	public void testSortFunctionValue() throws ParseException {
+		assertEquals(list(3.0, 2.0, 1.0), eval("{cmp = a -> b -> $b - $a; list(1, 3, 2).sort($cmp)}"));
+		assertEquals(list(3.0, 2.0, 1.0), eval("{f = x -> 0 - $x; list(1, 3, 2).sort(comparator($f))}"));
+	}
+
+	public void testRecursionFunctionValue() throws ParseException {
+		assertEquals(list(3.0, 2.0, 1.0, 0.0),
+			eval("{f = x -> if($x > 0, $x - 1, null); recursion(3, $f)}"));
+	}
+
+	public void testCatchFunctionValue() throws ParseException {
+		assertEquals("caught", eval("{f = msg -> 'caught'; try(throw('Error'), $f)}"));
+		assertEquals("payload",
+			eval("{f = msg -> value -> $value; try(throw('Error', 'Detail', 'payload'), $f)}"));
+	}
+
+	/**
+	 * A filter of a database query, whose function is a value, has the same result as with the
+	 * function written in place.
+	 */
+	public void testKBFilterFunctionValue() throws ParseException {
+		TLObject o1 = newObject("TestSearchExpression:A", "fv1");
+		TLObject o2 = newObject("TestSearchExpression:A", "fv2");
+		newObject("TestSearchExpression:A", "fv3");
+
+		String name = "$x.get(`TestSearchExpression:A#name`)";
+		String function = "x -> " + name + " == 'fv1' or " + name + " == 'fv2'";
+		String compiled = ".filter(x -> " + name + " == 'fv2')";
+
+		assertFilterFunctionValue(set(o1, o2), "", function, "");
+		assertFilterFunctionValue(set(o2), "", function, compiled);
+		assertFilterFunctionValue(set(o2), compiled, function, "");
+		assertFilterFunctionValue(set(o2), compiled, function, compiled);
+
+		// Function using a variable of a block.
+		String inBlock = "n -> all(`TestSearchExpression:A`).filter({ y = $n; x -> " + name + " == $y })";
+		assertEquals(set(o2), evalAsSet(inBlock, "fv2"));
+		assertEquals(set(), evalAsSet(inBlock + compiled, "fv1"));
+		assertEquals(set(o2), evalAsSet(inBlock + compiled, "fv2"));
+	}
+
+	private void assertFilterFunctionValue(Set<?> expected, String before, String function, String after)
+			throws ParseException {
+		String all = "all(`TestSearchExpression:A`)" + before;
+		assertEquals(expected, evalAsSet(all + ".filter(" + function + ")" + after));
+		assertEquals(expected, evalAsSet("{f = " + function + "; " + all + ".filter($f)" + after + "}"));
 	}
 
 	public void testReduce() throws ParseException {

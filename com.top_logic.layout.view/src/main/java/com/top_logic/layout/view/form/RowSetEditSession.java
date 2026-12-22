@@ -1559,7 +1559,19 @@ public class RowSetEditSession implements FormParticipant {
 		}
 	}
 
+	/**
+	 * Checks the right to create each new row, for a session that {@link #ownsRows() owns its rows}.
+	 *
+	 * <p>
+	 * A new object that a reference only refers to is not created in the owner: whoever creates it -
+	 * the composition holding it, or the {@link BufferSave} for an object without container - checks
+	 * that creation.
+	 * </p>
+	 */
 	private void checkCreateRights() {
+		if (!ownsRows()) {
+			return;
+		}
 		Set<TLClass> checked = new HashSet<>();
 		for (TLObject row : _fieldModel.getCurrentList()) {
 			if (!EditLevel.isNew(row)) {
@@ -1694,14 +1706,23 @@ public class RowSetEditSession implements FormParticipant {
 			return;
 		}
 		publishMembership(_fieldModel.getCurrentList());
-		save.add(storedBuffers(), _owner.base(), rowReference());
+		save.add(storedBuffers(), createContext(), createReference());
 	}
 
 	/**
-	 * The reference of the owner holding the rows, {@code null} for rows no reference holds.
+	 * The object the save creates new rows in, {@code null} for a session that does not
+	 * {@link #ownsRows() own its rows}.
 	 */
-	private TLReference rowReference() {
-		return _binding.getBoundPart() instanceof TLReference reference ? reference : null;
+	private TLObject createContext() {
+		return ownsRows() ? _owner.base() : null;
+	}
+
+	/**
+	 * The reference of the {@link #createContext()} the save creates new rows in, {@code null} for
+	 * none.
+	 */
+	private TLReference createReference() {
+		return ownsRows() && _binding.getBoundPart() instanceof TLReference reference ? reference : null;
 	}
 
 	@Override
@@ -1720,7 +1741,7 @@ public class RowSetEditSession implements FormParticipant {
 		// buffer of the owner through the same BufferSave, which writes the new rows it holds as the
 		// objects created here.
 		List<TLObject> currentList = _fieldModel.getCurrentList();
-		List<TLObject> persistedList = formSave().store(storedBuffers(), _owner.base(), rowReference())
+		List<TLObject> persistedList = formSave().store(storedBuffers(), createContext(), createReference())
 			.subList(0, currentList.size());
 
 		// The rows are saved when the outermost transaction is committed.
@@ -2512,10 +2533,11 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * An input the user was allowed to make and may not save any longer is dropped, see
-	 * {@link InputRights}, and the user is told so, see {@link RightsRecheck}; every other input stays. A session committed into the level of its owner
-	 * lets its rows be changed only while the user may write the attribute holding them. The
-	 * {@link Listener#onRightsChecked(RowSetEditSession) listeners} learn about the check, also
-	 * when no input was dropped.
+	 * {@link InputRights}, and the user is told so, see {@link RightsRecheck}; every other input
+	 * stays. A session committed into the level of its owner lets its rows be changed only while the
+	 * user may write the attribute holding them. The
+	 * {@link Listener#onRightsChecked(RowSetEditSession) listeners} learn about the check, also when
+	 * no input was dropped.
 	 * </p>
 	 *
 	 * @return Whether an input was dropped.
@@ -2584,7 +2606,8 @@ public class RowSetEditSession implements FormParticipant {
 			return false;
 		}
 		List<TLObject> permitted = _inputRights.checkMembers(_owner.object(), _binding.getBoundPart(),
-			_fieldModel.getOriginalList(), _fieldModel.getCurrentList(), this::createRefusal,
+			_fieldModel.getOriginalList(), _fieldModel.getCurrentList(),
+			ownsRows() ? this::createRefusal : type -> null,
 			_binding.getRemoveMode() == RowSetBinding.RemoveMode.DELETE);
 		if (permitted == null) {
 			return false;
@@ -2709,7 +2732,8 @@ public class RowSetEditSession implements FormParticipant {
 
 	/**
 	 * Takes the given new objects and their buffers out of the references of the buffers of this
-	 * session, so that a removed new row is not created on save as a part of another row.
+	 * session and of its owner, so that a removed new row is not created on save because another row,
+	 * or another reference of the owner, still refers to it.
 	 *
 	 * @param removed
 	 *        The new objects of removed rows and their buffers.
@@ -2717,12 +2741,17 @@ public class RowSetEditSession implements FormParticipant {
 	private void dropFromBuffers(Set<TLObject> removed) {
 		List<TLObject> buffers = new ArrayList<>(_fieldModel.getCurrentList());
 		buffers.addAll(_editedObjects);
+		TLObject owner = _owner.object();
+		if (!isNested() && !_editedObjects.contains(owner)) {
+			buffers.add(owner);
+		}
 		for (TLObject buffer : buffers) {
 			if (!(buffer instanceof TLObjectOverlay overlay)) {
 				continue;
 			}
 			for (TLStructuredTypePart part : overlay.getChangedParts()) {
-				if (!(part instanceof TLReference)) {
+				if (!(part instanceof TLReference) || (buffer == owner && isBoundPart(part))) {
+					// The rows themselves are published by membershipChanged().
 					continue;
 				}
 				Object value = overlay.tValue(part);

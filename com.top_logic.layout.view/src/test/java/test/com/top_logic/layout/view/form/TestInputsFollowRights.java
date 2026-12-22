@@ -93,6 +93,7 @@ import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.GroupSpec;
+import com.top_logic.table.SelectionMode;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.error.TopLogicException;
 
@@ -112,6 +113,12 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 	/** Like {@link #OPEN_TASKS}, but read by the responsible only. */
 	private static final String CLOSED_TASKS = "closedTasks";
+
+	/** Ordinary reference to a task. */
+	private static final String MAIN_TASK = "mainTask";
+
+	/** Ordinary reference to a category, whose value may be a new object. */
+	private static final String TOPIC = "topic";
 
 	/** Composition of categories written by the responsible of the project only. */
 	private static final String OWN_CATEGORIES = "ownCategories";
@@ -441,6 +448,141 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		assertEquals(List.of(removed), table.session().currentRows());
 		assertFalse(_form.isDirty());
 		assertFalse(table.isRemovable(table.session().findRow(removed)));
+	}
+
+	/**
+	 * Linking and unlinking an object in the table of an ordinary reference neither creates nor
+	 * deletes it: a rule refusing the creation in the owner, or the deletion of the object, does not
+	 * apply.
+	 */
+	public void testLinkNoCreationOrDeletion() {
+		TLObject task = newPart(_project, OPEN_TASKS, TASK);
+		set(_project, MAIN_TASK, task);
+		rename(task, LOCKED_TASK);
+		rename(_project, COMPLETED);
+		set(_category, READER, _responsible);
+		editProject();
+
+		RowSetTableControl categories = table(CATEGORIES);
+		assertTrue(categories.offersRowChoice());
+		assertEquals(1, categories.session().chooseRows(List.of(_category)).size());
+
+		RowSetTableControl mainTask = table(MAIN_TASK);
+		TLObject row = mainTask.session().findRow(task);
+		assertTrue(mainTask.isRemovable(row));
+		mainTask.removeRow(row);
+		assertFalse("Deleting the task is refused.", table(OPEN_TASKS).isRemovable(row));
+
+		_form.executeSave();
+		assertEquals(Set.of(_category), Set.copyOf((Collection<?>) _project.tValueByName(CATEGORIES)));
+		assertNull(_project.tValueByName(MAIN_TASK));
+		assertTrue(task.tValid());
+	}
+
+	/**
+	 * Linking and unlinking an object modifies the object holding the reference: a rule that begins
+	 * to refuse that takes back the rows, and nothing can be linked or unlinked any longer.
+	 */
+	public void testLinkVetoed() {
+		TLObject linked = newObject(qualified(CATEGORY), "linked");
+		set(linked, READER, _responsible);
+		set(_category, READER, _responsible);
+		set(_project, CATEGORIES, Set.of(linked));
+		editProject();
+		RowSetTableControl table = table(CATEGORIES);
+		table.setSelectionMode(SelectionMode.MULTI);
+		assertTrue(table.offersSelectedRowsRemoval());
+		table.session().chooseRows(List.of(_category));
+		table.removeRow(table.session().findRow(linked));
+
+		renameAndNotify(_project, FROZEN);
+		assertDiscarded(FROZEN, label(CATEGORIES), "The project is frozen.");
+		assertEquals(List.of(linked), table.session().currentRows());
+		assertFalse(_form.isDirty());
+		assertFalse(table.offersRowChoice());
+		assertFalse(table.offersSelectedRowsRemoval());
+	}
+
+	/**
+	 * The save asks the rules for the modification of the object holding the reference also when the
+	 * form did not learn about the refusal before.
+	 */
+	public void testLinkVetoedBySave() {
+		set(_category, READER, _responsible);
+		editProject();
+		table(CATEGORIES).session().chooseRows(List.of(_category));
+
+		rename(_project, FROZEN);
+		assertVetoed("The project is frozen.", _form::executeSave);
+		assertEquals(Set.of(), Set.copyOf((Collection<?>) _project.tValueByName(CATEGORIES)));
+	}
+
+	/**
+	 * A new object in an ordinary reference is not created in the object holding the reference: a
+	 * rule refusing the creation there neither takes back the row nor refuses the save.
+	 */
+	public void testNewObjectInReference() {
+		editProject();
+		// May create a category without a container.
+		becomeUser(_root);
+		RowSetTableControl table = table(TOPIC);
+		TLObject topic = TransientObjectFactory.INSTANCE.createObject(type(CATEGORY));
+		topic.tUpdateByName(NAME, ENTERED);
+		_form.getOverlay().tUpdateByName(TOPIC, topic);
+		assertEquals(1, table.session().currentRows().size());
+
+		renameAndNotify(_project, COMPLETED);
+		assertEquals(1, table.session().currentRows().size());
+		assertEquals(List.of(), _messages.shown());
+
+		_form.executeSave();
+		TLObject stored = (TLObject) _project.tValueByName(TOPIC);
+		assertEquals(ENTERED, stored.tValueByName(NAME));
+		assertNull(stored.tContainer());
+	}
+
+	/**
+	 * A new part of a composition that another reference of the object refers to as well is created
+	 * once, as the part of the composition, whichever table is displayed first.
+	 */
+	public void testNewPartInReference() {
+		editProject();
+		RowSetTableControl mainTask = table(MAIN_TASK);
+		RowSetTableControl tasks = table(OPEN_TASKS);
+		TLObject added = tasks.addRow(row -> row.tUpdateByName(NAME, ENTERED));
+		mainTask.session().chooseRows(List.of(added));
+		assertEquals(List.of(added), mainTask.session().currentRows());
+
+		_form.executeSave();
+		List<?> stored = (List<?>) _project.tValueByName(OPEN_TASKS);
+		assertEquals(1, stored.size());
+		assertSame(stored.get(0), _project.tValueByName(MAIN_TASK));
+	}
+
+	/**
+	 * A new part that is taken out of its composition, by the user or because a rule begins to refuse
+	 * its creation, also leaves the other reference of the object, and is not created by the save.
+	 */
+	public void testDroppedPartLeavesReference() {
+		editProject();
+		RowSetTableControl mainTask = table(MAIN_TASK);
+		RowSetTableControl tasks = table(OPEN_TASKS);
+
+		TLObject removed = tasks.addRow(row -> row.tUpdateByName(NAME, ENTERED));
+		mainTask.session().chooseRows(List.of(removed));
+		tasks.removeRow(removed);
+		assertEquals(List.of(), mainTask.session().currentRows());
+
+		TLObject refused = tasks.addRow(row -> row.tUpdateByName(NAME, ENTERED));
+		mainTask.session().chooseRows(List.of(refused));
+		renameAndNotify(_project, COMPLETED);
+		assertDiscarded(TASK, "The project is completed.");
+		assertEquals(List.of(), tasks.session().currentRows());
+		assertEquals(List.of(), mainTask.session().currentRows());
+
+		_form.executeSave();
+		assertEquals(List.of(), _project.tValueByName(OPEN_TASKS));
+		assertNull(_project.tValueByName(MAIN_TASK));
 	}
 
 	/**

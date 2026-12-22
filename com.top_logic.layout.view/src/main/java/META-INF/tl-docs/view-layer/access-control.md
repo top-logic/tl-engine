@@ -503,7 +503,11 @@ object by themselves; a view configures nothing for it (`ModelAccessPolicy.onAtt
 - **Adding and removing rows.** A table offers what the save accepts: the types the user may create in
   the object holding the rows, and the removal of the rows the user may delete. While one of the
   selected rows must not be deleted, *Delete selected* is disabled and gives the reason, as does the
-  add command of a `<tree-table>` for a parent in which nothing may be created.
+  add command of a `<tree-table>` for a parent in which nothing may be created. The
+  `<attribute-table>` of an ordinary reference neither creates nor deletes an object: choosing a row
+  links an existing object and removing a row unlinks it. Both modify the object holding the
+  reference and are decided by `Write` on it, including its approval rules; the `Create` and `Delete`
+  rules of the owner and of the linked object are not asked.
 - **Losing a right while editing.** A form and a table editing its rows without a form check the rights
   and approval rules again after every commit (`RightsRecheck`). An input that was made while it was
   allowed, and that the save would refuse now, is dropped: the field shows the stored value read-only,

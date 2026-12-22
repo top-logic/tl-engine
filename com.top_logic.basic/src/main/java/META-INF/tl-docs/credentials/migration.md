@@ -29,7 +29,11 @@ Put the secret into the [secret store](doc:credentials/secret-stores) of the ins
 
 <!-- After -->
 <provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig" name="openai">
-	<api-key name="my_api_key"/>
+	<authentication>
+		<api-key>
+			<secret name="my_api_key"/>
+		</api-key>
+	</authentication>
 </provider>
 ```
 
@@ -226,7 +230,11 @@ After:
 
 ```xml
 <provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig" name="anthropic">
-	<api-key name="tl_anthropic_api_key"/>
+	<authentication>
+		<api-key>
+			<secret name="tl_anthropic_api_key"/>
+		</api-key>
+	</authentication>
 </provider>
 ```
 

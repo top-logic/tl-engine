@@ -1,5 +1,5 @@
 ---
-description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, object and type labels in every language in the word search, the label in the language of the reader, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their arguments (types, filters, mode, limit; no limit answers every object found), the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_min_similarity, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, label-boost, type-boost, other-language-factor, fusion-depth, the min-similarity of an embedder, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
+description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, object and type labels in every language in the word search, the label in the language of the reader, prefix search on the last word, phrases in double quotes (QueryText), the TL-Script functions searchIndex / searchSimilar / searchStatus and their arguments (types, filters, mode, limit; no limit answers every object found), the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_min_similarity, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, label-boost, type-boost, other-language-factor, fusion-depth, the min-similarity of an embedder, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
 ---
 
 # The search index
@@ -110,6 +110,15 @@ suffices there.
   searches while the user types finds "Ticket" for "Tick" and "Dat" finds "Data Summit". Such a match
   counts half of a match of the whole word, so a text with the whole word ranks higher; a word before
   the last matches only whole, and the middle of a word never matches.
+- **Phrases.** A part of the query in double quotes is a phrase: an object is found only when one of
+  its texts holds the words of the phrase one after the other, in this order, each as a whole word -
+  `"pump housing"` finds "the pump housing leaks" but neither "housing of the pump" nor
+  "pumphousing". Every phrase of a query must occur, also by meaning: a phrase restricts the meaning
+  side to the objects holding it. The words outside quotes keep their rules (one of them suffices, the
+  last one is also a beginning of a word unless the query ends with a phrase, a label counts more
+  than a text); a phrase matches in the texts of the object, not in its labels. A quote without a
+  closing quote is ignored, so a field that searches while the user types finds the words of a phrase
+  that is not closed yet. In Java, `QueryText` splits a query into its phrases and words.
 - **Languages.** Every text is analyzed as German and as English, and both analyses remove the stop
   words of both languages. A word that is a stop word in the other language ("die", "war", "hat",
   "Not") is therefore found by meaning only. German compounds are not split; the meaning side covers
@@ -185,6 +194,8 @@ the index too:
 - **Full-text filter** of the attribute search: keeps the objects the words of the text find, by words
   only. The options of the search form decide whether all words must occur ("All words") and whether
   the last word also matches as the beginning of a word (not with "Exact match").
+
+Both accept phrases in double quotes, see [Searching](#searching).
 
 A search request (`SearchRequest`) states this with its `WordMatch`: `allWords` requires every word
 somewhere in the object - in any attribute the reader may read and, with `search-attributes`, in one of

@@ -53,12 +53,18 @@ import com.top_logic.basic.util.ResKey;
  * </p>
  *
  * <p>
+ * A consumer that accepts several kinds of authentication in one list declares it by inheriting
+ * {@link AuthenticationConfig} and instantiates it with
+ * {@link Authentications#create(InstantiationContext, String, java.util.List, String, String)}.
+ * </p>
+ *
+ * <p>
  * A consumer whose service expects a static API key in a known header may accept the key as
  * shorthand next to its credentials and instantiate both with
  * {@link #create(InstantiationContext, String, PolymorphicConfiguration, PolymorphicConfiguration, String, String)}.
  * </p>
  */
-public interface CredentialProvider {
+public interface CredentialProvider extends Authentication {
 
 	/**
 	 * Name of the standard HTTP header carrying the credentials of a request.
@@ -120,6 +126,7 @@ public interface CredentialProvider {
 	 *
 	 * @see SecretSource#isAvailable()
 	 */
+	@Override
 	default boolean isAvailable() {
 		return true;
 	}

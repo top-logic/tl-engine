@@ -13,8 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.apache.lucene.search.BooleanClause.Occur;
-import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.Query;
 
@@ -34,6 +32,7 @@ import com.top_logic.search.lucene.AllWords;
 import com.top_logic.search.lucene.HybridSearch;
 import com.top_logic.search.lucene.IndexFilter;
 import com.top_logic.search.lucene.IndexGeneration;
+import com.top_logic.search.lucene.QueryText;
 import com.top_logic.search.lucene.Rrf;
 import com.top_logic.search.lucene.StoredChunk;
 import com.top_logic.search.lucene.Vectors;
@@ -57,6 +56,10 @@ import com.top_logic.util.TLContext;
  * finds an object only when each word occurs in one of its chunks that passes these filters and
  * whose attribute the reader may read, see {@link AllWords}; the objects are ranked by the words
  * as without the requirement.</li>
+ * <li><b>Phrases per object.</b> Each {@link QueryText phrase} of the query must occur, its words
+ * one after the other in this order, in one chunk of the object that passes these filters and whose
+ * attribute the reader may read. This restricts both the word and the meaning side: meaning finds
+ * no object that lacks a phrase.</li>
  * <li><b>Each hit checked.</b> In rank order, each object is resolved under the reader's rights,
  * and the reader must be allowed to read the attribute the chunk's text comes from and every
  * attribute the search filters by. A hit that fails is dropped with its text. The checks stop when
@@ -221,17 +224,16 @@ public final class IndexSearch {
 				if (words == null && vector == null) {
 					return empty(mode, "The query has no word to search for.");
 				}
-				if (request.match().allWords()) {
-					Set<String> covering = allWords(serving.index(), request, filter, security);
+				IndexFilter found = filter;
+				List<Query> required = requiredClauses(serving.index(), request, filter);
+				if (!required.isEmpty()) {
+					Set<String> covering = covering(serving.index(), required, filter, security);
 					if (covering.isEmpty()) {
 						return empty(mode, null);
 					}
-					words = new BooleanQuery.Builder()
-						.add(words, Occur.MUST)
-						.add(AllWords.objects(covering), Occur.FILTER)
-						.build();
+					found = filter.restrictedTo(covering);
 				}
-				return page(serving.index(), words, vector, filter, request.limit(), security, mode, notice);
+				return page(serving.index(), words, vector, found, request.limit(), security, mode, notice);
 			});
 		} catch (IOException ex) {
 			throw new IllegalStateException("The index cannot be read: " + ex.getMessage(), ex);
@@ -335,19 +337,32 @@ public final class IndexSearch {
 	}
 
 	/**
-	 * The objects that hold every word of the request in a text part the reader may read, see
-	 * {@link WordMatch#allWords()}.
+	 * The words and phrases an object must hold to be found: every word and every phrase when the
+	 * request {@link WordMatch#allWords() requires all words}, otherwise every phrase.
+	 */
+	private List<Query> requiredClauses(IndexGeneration index, SearchRequest request, IndexFilter filter) {
+		if (request.match().allWords()) {
+			return HybridSearch.wordClauses(index.analyzer(), request.query(), request.match().exact(),
+				_weights, languages(), filter.restricted());
+		}
+		return HybridSearch.phraseClauses(index.analyzer(), request.query());
+	}
+
+	/**
+	 * The objects that hold each of the given words and phrases in a text part the reader may read,
+	 * see {@link WordMatch#allWords()} and {@link QueryText}.
 	 *
 	 * <p>
-	 * A word counts across all chunks of an object, but only from a chunk that passes the filter -
-	 * so with an attribute restriction only from the allowed attributes - and whose attribute the
-	 * reader may read.
+	 * A word or phrase counts across all chunks of an object, but only from a chunk that passes the
+	 * filter - so with an attribute restriction only from the allowed attributes - and whose
+	 * attribute the reader may read. Both the word and the meaning side find only these objects.
 	 * </p>
+	 *
+	 * @param clauses
+	 *        One query per word or phrase, see {@link #requiredClauses(IndexGeneration, SearchRequest, IndexFilter)}.
 	 */
-	private Set<String> allWords(IndexGeneration index, SearchRequest request, IndexFilter filter,
+	private Set<String> covering(IndexGeneration index, List<Query> clauses, IndexFilter filter,
 			SearchSecurity security) throws IOException {
-		List<Query> clauses = HybridSearch.wordClauses(index.analyzer(), request.query(), request.match().exact(),
-			_weights, languages(), filter.restricted());
 		Map<String, List<Set<String>>> candidates =
 			index.search(searcher -> AllWords.attributes(searcher, clauses, filter.toQuery()));
 		Set<String> result = new HashSet<>();

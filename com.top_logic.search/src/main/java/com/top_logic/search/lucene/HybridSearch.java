@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.index.LeafReaderContext;
@@ -165,9 +164,6 @@ public final class HybridSearch {
 	 */
 	private static final int PREFIX_EXPANSIONS = 50;
 
-	/** A word of the user's text: letters and digits. */
-	private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
-
 	/**
 	 * How much a match of a query word counts in each kind of field, relative to a match in the text
 	 * of a chunk.
@@ -240,22 +236,29 @@ public final class HybridSearch {
 	}
 
 	/**
-	 * The word query for a text the user wrote: one of its words suffices; the more of them a chunk
-	 * holds, the higher it ranks.
+	 * The word query for a text the user wrote: one of its words or {@link QueryText phrases}
+	 * suffices; the more of them a chunk holds, the higher it ranks.
 	 *
 	 * <p>
-	 * Each word is one {@link #wordClauses(Analyzer, String, boolean, WordWeights, Languages, Query)
-	 * clause}: its best match among the text of the chunk, the labels of the object and the labels
-	 * of its type. A match in the label counts more than one in the text, so an object named by the
-	 * query ranks above a long text that mentions the word; a label in the language of the reader
-	 * counts more than one in another language.
+	 * Each word and each phrase is one
+	 * {@link #wordClauses(Analyzer, String, boolean, WordWeights, Languages, Query) clause}. A word
+	 * has its best match among the text of the chunk, the labels of the object and the labels of its
+	 * type. A match in the label counts more than one in the text, so an object named by the query
+	 * ranks above a long text that mentions the word; a label in the language of the reader counts
+	 * more than one in another language. A phrase matches in the text of the chunk.
 	 * </p>
 	 *
 	 * <p>
 	 * Unless the match is exact, the last word of the text also matches as the beginning of a word,
 	 * so a search while typing finds "Ticket" from "Tick". Such a match counts {@link #PREFIX_WEIGHT}
 	 * of a match of the whole word, so a text that holds the word as a whole ranks higher. Every word
-	 * before the last matches only as a whole.
+	 * before the last and every word of a phrase matches only as a whole; a text that ends with a
+	 * phrase has no such last word.
+	 * </p>
+	 *
+	 * <p>
+	 * The query does not require a phrase: which objects hold every phrase decide
+	 * {@link #phraseClauses(Analyzer, String)} and {@link AllWords}.
 	 * </p>
 	 *
 	 * @param exact
@@ -293,7 +296,8 @@ public final class HybridSearch {
 	/**
 	 * One query per searchable word of the text, each matching the chunks that hold this word in
 	 * their text, in a label of their object or in a label of its type; the last word, unless exact,
-	 * also as the beginning of a word.
+	 * also as the beginning of a word. Then one query per {@link QueryText phrase}, see
+	 * {@link #phraseClauses(Analyzer, String)}.
 	 *
 	 * <p>
 	 * A stop word has no clause: the texts do not hold it either. The clauses decide which objects
@@ -322,13 +326,14 @@ public final class HybridSearch {
 		if (text == null) {
 			return result;
 		}
+		QueryText query = QueryText.parse(text);
 		QueryBuilder builder = new QueryBuilder(analyzer);
-		Matcher words = WORD.matcher(text);
+		Matcher words = QueryText.WORD.matcher(query.words());
 		boolean found = words.find();
 		while (found) {
 			String word = words.group();
 			found = words.find();
-			boolean prefix = !found && !exact;
+			boolean prefix = !found && !exact && query.endsWithWords();
 			List<Query> texts = new ArrayList<>();
 			addFields(texts, builder, analyzer, IndexSchema.WORD_FIELDS, word, prefix, 1);
 			List<Query> labels = new ArrayList<>();
@@ -349,6 +354,37 @@ public final class HybridSearch {
 						.add(label, Occur.MUST)
 						.add(withoutText, Occur.MUST_NOT)
 						.build());
+				}
+			}
+			if (!perField.isEmpty()) {
+				result.add(new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER));
+			}
+		}
+		result.addAll(phraseClauses(builder, query));
+		return result;
+	}
+
+	/**
+	 * One query per {@link QueryText phrase} of the text, each matching the chunks that hold the
+	 * words of the phrase one after the other in this order, on either language field.
+	 *
+	 * <p>
+	 * A phrase of stop words only has no clause. A search requires every phrase in a text of the
+	 * object, see {@link AllWords}.
+	 * </p>
+	 */
+	public static List<Query> phraseClauses(Analyzer analyzer, String text) {
+		return phraseClauses(new QueryBuilder(analyzer), QueryText.parse(text));
+	}
+
+	private static List<Query> phraseClauses(QueryBuilder builder, QueryText query) {
+		List<Query> result = new ArrayList<>();
+		for (String phrase : query.phrases()) {
+			List<Query> perField = new ArrayList<>(IndexSchema.WORD_FIELDS.length);
+			for (String field : IndexSchema.WORD_FIELDS) {
+				Query phraseQuery = builder.createPhraseQuery(field, phrase);
+				if (phraseQuery != null) {
+					perField.add(phraseQuery);
 				}
 			}
 			if (!perField.isEmpty()) {

@@ -99,6 +99,22 @@ public class TestQuickSearch extends BasicTestCase {
 	}
 
 	/**
+	 * Words in double quotes find only the objects holding them one after the other in this order,
+	 * each as a whole word.
+	 */
+	public void testPhrase() {
+		List<TLObject> projects = committed(() -> List.of(
+			create(PROJECT, Map.of("name", "Mandelblüte Kardamomzweig")),
+			create(PROJECT, Map.of("name", "Kardamomzweig Mandelblüte"))));
+		await();
+
+		assertEquals(Set.copyOf(projects), new HashSet<>(search(config(), "Mandelblüte Kardamomzweig", all())));
+		assertEquals(List.of(projects.get(0)), search(config(), "\"Mandelblüte Kardamomzweig\"", all()));
+		assertEquals(List.of(projects.get(1)), search(config(), "\"Kardamomzweig Mandelblüte\"", all()));
+		assertEquals(List.of(), search(config(), "\"blüte Kardamom\"", all()));
+	}
+
+	/**
 	 * A name with separators is found by itself, best first.
 	 */
 	public void testNameWithSeparators() {

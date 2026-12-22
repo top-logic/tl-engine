@@ -82,13 +82,15 @@ public class SearchScriptFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Answers the objects the current user may read, best first. A German query finds an English
-	 * text. The last word of the query also finds words it begins. Without a limit, it answers every
-	 * object found: by words every object whose texts hold a word of the query, by meaning every
-	 * object with a text close enough to the query (the minimum similarity of the embedder of the
-	 * index). The first objects are the same whatever the limit. An object whose name or type the
-	 * query names ranks above an object whose long text mentions a word of the query. Examples: <code>searchIndex("Grundplatte")</code>,
+	 * text. The last word of the query also finds words it begins. A part of the query in double
+	 * quotes finds only objects whose text holds its words one after the other in this order.
+	 * Without a limit, it answers every object found: by words every object whose texts hold a word
+	 * of the query, by meaning every object with a text close enough to the query (the minimum
+	 * similarity of the embedder of the index). The first objects are the same whatever the limit.
+	 * An object whose name or type the query names ranks above an object whose long text mentions a
+	 * word of the query. Examples: <code>searchIndex("Grundplatte")</code>,
 	 * <code>searchIndex("Grundplatte", types: `my:Statement`, limit: 5)</code>,
-	 * <code>searchIndex("A-4711", mode: "words")</code>.
+	 * <code>searchIndex("\"Grundplatte aus Stahl\"", mode: "words")</code>.
 	 * </p>
 	 *
 	 * @param query

@@ -13,15 +13,15 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.Authentication;
+import com.top_logic.basic.credential.Authentications;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
-import com.top_logic.basic.credential.SecretSource;
-import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
@@ -46,8 +46,7 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 	@DisplayOrder({
 		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
 		LLMProviderConfig.Config.BASE_URL,
-		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
+		LLMProviderConfig.Config.AUTHENTICATION,
 		LLMProviderConfig.Config.MODELS,
 		Config.VERSION,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
@@ -59,18 +58,21 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 	})
 	public interface Config extends LLMProviderConfig.Config, ToolLoadingConfig {
 
-		/** Configuration property name for {@link #getApiKey()}. */
-		String API_KEY = "api-key";
-
 		/** Configuration property name for {@link #getVersion()}. */
 		String VERSION = "version";
 
 		/**
-		 * The API key for Anthropic authentication.
+		 * How the requests to the Anthropic API are authenticated.
+		 *
+		 * <p>
+		 * An {@link ApiKey API key} entry is sent as the bare key in the
+		 * {@value AnthropicMessagesProvider#API_KEY_HEADER} header. The other entries define their
+		 * header themselves, e.g. a bearer token for a gateway in front of the API. If empty, the
+		 * requests are sent without authentication.
+		 * </p>
 		 */
-		@Name(API_KEY)
-		@Format(SecretSourceFormat.class)
-		PolymorphicConfiguration<? extends SecretSource> getApiKey();
+		@Override
+		List<PolymorphicConfiguration<? extends Authentication>> getAuthentication();
 
 		@Override
 		@StringDefault("https://api.anthropic.com")
@@ -101,8 +103,10 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 	@CalledByReflection
 	public AnthropicProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
-		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), AnthropicMessagesProvider.API_KEY_HEADER, null);
-		_tls = context.getInstance(config.getTls());
+		Authentications.Resolved authentication = LLMProviderConfig.createAuthentication(context, config,
+			AnthropicMessagesProvider.API_KEY_HEADER, null);
+		_credentials = authentication.credentials();
+		_tls = authentication.tls();
 	}
 
 	@Override

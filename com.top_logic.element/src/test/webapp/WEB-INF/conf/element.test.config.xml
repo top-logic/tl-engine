@@ -539,7 +539,7 @@
 					</rules>
 				</security-parents>
 
-				<!-- Rules set by TestRoleRuleContributions. -->
+				<!-- Rules set by TestRoleRuleContributions and TestFallbackRoleRules. -->
 				<role-rule-contributors>
 					<contributor class="test.com.top_logic.element.boundsec.manager.TestingRoleRuleContributor"/>
 				</role-rule-contributors>
@@ -1367,6 +1367,7 @@
 					<role name="projElement.Projektbeobachter"/>
 					<role name="TestSecurityCoverage.Reader"/>
 					<role name="TestSecurityCoverage.Ghost"/>
+					<role name="TestFallbackRoleRules.Reader"/>
 					<role name="TestSecurityCoverage.Direct"/>
 					<role name="TestSecurityCoverage.RootCreator"/>
 					<role name="TestSecurityCoverage.ContainerCreator"/>
@@ -1405,6 +1406,7 @@
 					<declaration file="/WEB-INF/model/TestXMLInstanceImporter.model.xml"/>
 					<declaration file="/WEB-INF/model/TestSecurityCoverage.model.xml"/>
 					<declaration file="/WEB-INF/model/TestPathNavigation.model.xml"/>
+					<declaration file="/WEB-INF/model/TestFallbackRoleRules.model.xml"/>
 					<declaration file="/WEB-INF/model/TestDiscoverForm.model.xml"/>
 					<declaration file="/WEB-INF/model/TestLocalTypeSecurity.model.xml"/>
 					<declaration file="/WEB-INF/model/TestAccessParentOperations.model.xml"/>

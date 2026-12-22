@@ -5,6 +5,7 @@
 <p>Ruft die Menge der Objekte ab, die <code class="hljs inlineCode">object</code> im Attribut <code class="hljs inlineCode">attr</code> referenzieren.</p>
 <p>Es entspricht der Umkehrfunktion von <a class="tlObject" data-custom="true" href="?page=get&amp;uuid=b726cba0-21fb-4b2d-b5ad-1c6e87b17077">get()</a>, wenn diese eine Liste von referenzierten Objekten zurückgibt.</p>
 <p>Bei einer Auswertung mit Sicherheit werden nur Objekte geliefert, die der aktuelle Benutzer entdecken darf.</p>
+<p>Nicht jede Referenz kann r&uuml;ckw&auml;rts navigiert werden: F&uuml;r eine berechnete oder abfragebasierte Referenz scheitert <code class="hljs inlineCode">referers()</code> mit einem Fehler. <a class="tlObject" data-custom="true" href="?page=referersSupported&amp;uuid=46acaa37-d37f-4580-8d8d-473f996b42b2">referersSupported()</a> sagt vorab, ob eine Referenz r&uuml;ckw&auml;rts navigiert werden kann. F&uuml;r eine Referenz mit Ersatzwert-Speicherung enth&auml;lt das Ergebnis die Objekte, deren expliziter Wert <code class="hljs inlineCode">object</code> enth&auml;lt, und die Objekte ohne expliziten Wert, deren Ersatzwert es enth&auml;lt.</p>
 <h2>Parameter</h2>
 <table class="tlDocTable">
  <thead>

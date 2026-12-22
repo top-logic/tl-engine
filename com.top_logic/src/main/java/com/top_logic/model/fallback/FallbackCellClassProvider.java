@@ -5,7 +5,6 @@
  */
 package com.top_logic.model.fallback;
 
-import com.top_logic.basic.util.Utils;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.table.AbstractCellClassProvider;
@@ -54,7 +53,7 @@ public class FallbackCellClassProvider extends AbstractCellClassProvider {
 			Object row = cell.getRowObject();
 			if (row instanceof TLObject obj) {
 				Object explicitValue = _fallbackStorage.getExplicitValue(obj, _attribute);
-				if (Utils.isEmpty(explicitValue)) {
+				if (_fallbackStorage.usesFallback(explicitValue)) {
 					return _fallbackStorage.getCssFallback();
 				} else {
 					return _fallbackStorage.getCssExplicit();

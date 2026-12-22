@@ -19,9 +19,11 @@ import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.ToolIdentity;
 
 /**
- * Which tools of the {@link ToolRegistryService} the MCP server publishes, and how.
+ * Which tools of the {@link ToolRegistryService} and of the MCP server itself the MCP server
+ * publishes, and how.
  *
  * <p>
  * Nothing is published that the configuration does not name: an empty {@code <exposed-tools>}
@@ -75,12 +77,27 @@ public final class McpExposure {
 	 *
 	 * @param entries
 	 *        The configured {@code <exposed-tools>}.
+	 * @see #resolve(List, List)
+	 */
+	public static List<Published> resolve(List<? extends ExposedTool> entries) {
+		return resolve(entries, List.of());
+	}
+
+	/**
+	 * The tools of the running application and of the MCP server itself that the given configuration
+	 * publishes.
+	 *
+	 * @param entries
+	 *        The configured {@code <exposed-tools>}.
+	 * @param endpointTools
+	 *        The tools that exist for the clients of the MCP server only. They belong to no factory, so
+	 *        they are configured under their {@link Tool#name() name} alone.
 	 * @return The published tools, ordered by name; empty if the {@link ToolRegistryService} is not
 	 *         running.
 	 * @throws IllegalArgumentException
 	 *         If the configuration is inconsistent - see {@link #resolve(List, Map, Function)}.
 	 */
-	public static List<Published> resolve(List<? extends ExposedTool> entries) {
+	public static List<Published> resolve(List<? extends ExposedTool> entries, List<Tool> endpointTools) {
 		if (!ToolRegistryService.Module.INSTANCE.isActive()) {
 			if (!entries.isEmpty()) {
 				Logger.warn("ToolRegistryService is not active, so the MCP server publishes none of the"
@@ -95,7 +112,10 @@ public final class McpExposure {
 			String configName = registry.getConfigName(providerName);
 			tools.put(configName != null ? configName : providerName, registry.getTool(providerName));
 		}
-		return resolve(entries, tools, McpExposure::groupOf);
+		for (Tool tool : endpointTools) {
+			tools.put(tool.name(), tool);
+		}
+		return resolve(entries, tools, configName -> groupOf(configName, tools.get(configName)));
 	}
 
 	/**
@@ -107,12 +127,12 @@ public final class McpExposure {
 	 * declares.
 	 * </p>
 	 */
-	private static String groupOf(String configName) {
+	private static String groupOf(String configName, Tool tool) {
 		if (AiToolAccessService.Module.INSTANCE.isActive()) {
-			return AiToolAccessService.getInstance().getAccess().groupOf(configName);
+			return AiToolAccessService.getInstance().getAccess()
+				.groupOf(new ToolIdentity(configName, null, tool.group()));
 		}
-		Tool tool = ToolRegistryService.getInstance().getTool(configName);
-		return tool == null ? null : StringServices.nonEmpty(tool.group());
+		return StringServices.nonEmpty(tool.group());
 	}
 
 	/**

@@ -5,6 +5,9 @@
  */
 package test.com.top_logic.layout.form.model;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import junit.framework.Test;
 import junit.framework.TestCase;
 import junit.framework.TestSuite;
@@ -12,6 +15,9 @@ import junit.framework.TestSuite;
 import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.BasicTestCase;
 
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.layout.VetoException;
 import com.top_logic.layout.form.CheckException;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.ValueListener;
@@ -86,6 +92,46 @@ public class TestDataField extends BasicTestCase {
 			// Expected
 		}
 		assertTrue("Data field must be valid, if it is in initial state!", _dataField.isValid());
+	}
+
+	/** An uploaded file with the content of the current one and another name is a change. */
+	public void testUploadRenamedFile() throws VetoException {
+		_dataField.initializeField(file("one.txt"));
+		List<Object> changes = new ArrayList<>();
+		_dataField.addValueListener((field, oldValue, newValue) -> changes.add(newValue));
+
+		_dataField.update(file("one.txt"));
+		assertFalse(_dataField.isChanged());
+		assertEquals(0, changes.size());
+
+		_dataField.update(file("renamed.txt"));
+		assertTrue(_dataField.isChanged());
+		assertEquals(1, changes.size());
+		assertEquals("renamed.txt", _dataField.getDataItem().getName());
+
+		_dataField.setValue(file("other.txt"));
+		assertEquals(2, changes.size());
+		assertEquals("other.txt", _dataField.getDataItem().getName());
+
+		_dataField.update(file("one.txt"));
+		assertFalse(_dataField.isChanged());
+	}
+
+	/** A renamed file among several ones is a change. */
+	public void testUploadRenamedFiles() throws VetoException {
+		DataField field = FormFactory.newDataField("multiple", true);
+		field.initializeField(List.of(file("one.txt"), file("two.txt")));
+
+		field.update(List.of(file("one.txt"), file("two.txt")));
+		assertFalse(field.isChanged());
+
+		field.update(List.of(file("one.txt"), file("renamed.txt")));
+		assertTrue(field.isChanged());
+		assertEquals("renamed.txt", field.getDataItems().get(1).getName());
+	}
+
+	private static BinaryData file(String name) {
+		return BinaryDataFactory.createBinaryData(new byte[] { 1, 2, 3 }, "text/plain", name);
 	}
 
 	private void assertExceptionForInvalidFilename(String fileName) {

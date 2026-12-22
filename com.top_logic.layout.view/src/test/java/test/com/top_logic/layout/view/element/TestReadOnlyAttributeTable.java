@@ -39,6 +39,7 @@ import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
 import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.control.table.CellControlFactory;
+import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -105,6 +106,11 @@ public class TestReadOnlyAttributeTable extends AbstractModelAccessTest {
 	private static final String LOCKED = "locked";
 
 	private static final String NOTE = "note";
+
+	private static final String STOP = "Stop";
+
+	/** The composition of a {@link #TRIP}. */
+	private static final String STOPS = "stops";
 
 	private static final String FORM = "form";
 
@@ -265,6 +271,86 @@ public class TestReadOnlyAttributeTable extends AbstractModelAccessTest {
 		assertEquals(Boolean.TRUE, editModeOfDetail(edit(table(TRIPS, "", NAME_COLUMN + DETAIL_DIALOG))));
 	}
 
+	/**
+	 * The dialog of a cell showing the parts of a row displays the parts only in a read-only table,
+	 * and edits them in an editable one.
+	 */
+	public void testDialogOfParts() throws Exception {
+		try (Transaction tx = kb().beginTransaction()) {
+			for (Object trip : SearchExpression.asList(_plan.tValueByName(TRIPS))) {
+				TLClass type = (TLClass) TLModelUtil.findType(model(), qualifiedType(STOP));
+				TLObject stop = DynamicModelService.getFactoryFor(MODULE_NAME).createObject(type, (TLObject) trip);
+				stop.tUpdateByName(NAME, "stop");
+				((TLObject) trip).tUpdateByName(STOPS, List.of(stop));
+			}
+			tx.commit();
+		}
+		String columns = "<" + AttributeTableElement.Config.COLUMNS + "><column attribute='" + NAME
+			+ "'/><column attribute='" + STOPS + "'/></" + AttributeTableElement.Config.COLUMNS + ">";
+
+		ReactControl display = openParts(edit(table(TRIPS, READONLY, columns)));
+		assertEquals("The dialog is closed only.", 1, dialogActions(display).size());
+		for (RowSetTableControl parts : tables(display)) {
+			assertFalse(parts.session().isEditable());
+			assertFalse(parts.getAddRowCommand().isVisible());
+			assertFalse(hasColumn(parts, RowSetTableControl.COLUMN_COPY));
+			assertFalse(hasColumn(parts, RowSetTableControl.COLUMN_DELETE));
+		}
+
+		ReactControl editor = openParts(edit(table(TRIPS, "", columns)));
+		assertEquals("The edit is confirmed or cancelled.", 2, dialogActions(editor).size());
+		RowSetTableControl parts = tables(editor).get(0);
+		assertTrue(parts.getAddRowCommand().isVisible());
+		assertTrue(hasColumn(parts, RowSetTableControl.COLUMN_COPY));
+	}
+
+	/** Opens the dialog of the {@link #STOPS} of the first row, as the button of its cell does. */
+	private ReactControl openParts(RowSetTableControl table) {
+		_dialogs._opened = null;
+		List<ReactButtonControl> buttons = dialogActions(cellControl(table, 0, STOPS));
+		assertEquals(1, buttons.size());
+		buttons.get(0).executeCommand(CLICK, Map.of());
+		assertNotNull(_dialogs._opened);
+		return _dialogs._opened;
+	}
+
+	/** The buttons below the given control, without those of the tables it shows. */
+	private static List<ReactButtonControl> dialogActions(ReactControl control) {
+		List<ReactButtonControl> result = new ArrayList<>();
+		collectActions(control, result);
+		return result;
+	}
+
+	private static void collectActions(ReactControl control, List<ReactButtonControl> result) {
+		if (control instanceof RowSetTableControl || control instanceof TableViewControl) {
+			return;
+		}
+		if (control instanceof ReactButtonControl button) {
+			result.add(button);
+			return;
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			collectActions(child, result);
+		}
+	}
+
+	/**
+	 * The column the user shows in a read-only table while the form is edited is displayed without
+	 * input, and stays displayed when the edit ends and in another display of the table.
+	 */
+	public void testColumnChoice() throws Exception {
+		FormControl form = display(table(TRIPS, READONLY, NAME_COLUMN));
+		assertTrue(form.enterEditMode());
+		RowSetTableControl table = tables(form).get(0);
+		table.getTableControl().getView().setColumnVisible(NOTE, true);
+		assertTrue(hasColumn(table, NOTE));
+		assertFalse(isInput(table, 0, NOTE));
+
+		form.executeCancel();
+		assertTrue(hasColumn(tables(form).get(0), NOTE));
+		assertTrue(hasColumn(edit(table(TRIPS, READONLY, NAME_COLUMN)), NOTE));
+	}
+
 	private Object editModeOfDetail(RowSetTableControl table) {
 		((ReactButtonControl) cellControl(table, 0, RowSetTableControl.COLUMN_DETAIL)).executeCommand(CLICK, Map.of());
 		ReactControl dialog = _dialogs._opened;
@@ -326,6 +412,14 @@ public class TestReadOnlyAttributeTable extends AbstractModelAccessTest {
 		assertShows(follower, "alpha", "gamma");
 
 		editable.session().moveRows(List.of(added), editable.session().currentRows().get(0));
+		assertShows(follower, "gamma", "alpha");
+
+		TLObject copy = editable.copyRow(added);
+		assertNotNull(copy);
+		assertShows(follower, "gamma", "gamma", "alpha");
+		assertFalse("The follower does not copy.", hasColumn(follower, RowSetTableControl.COLUMN_COPY));
+		assertNull(follower.copyRow(follower.session().currentRows().get(0)));
+		editable.removeRow(copy);
 		assertShows(follower, "gamma", "alpha");
 
 		TLObject alpha = editable.session().currentRows().get(1);
@@ -543,7 +637,12 @@ public class TestReadOnlyAttributeTable extends AbstractModelAccessTest {
 
 	/** Whether the name of the given row is entered in its cell. */
 	private boolean isInput(RowSetTableControl table, int index) {
-		ReactControl control = cellControl(table, index, NAME);
+		return isInput(table, index, NAME);
+	}
+
+	/** Whether the value of the given cell is entered in it. */
+	private boolean isInput(RowSetTableControl table, int index, String column) {
+		ReactControl control = cellControl(table, index, column);
 		if (control instanceof ReactFormFieldChromeControl chrome) {
 			control = chrome.getField();
 		}

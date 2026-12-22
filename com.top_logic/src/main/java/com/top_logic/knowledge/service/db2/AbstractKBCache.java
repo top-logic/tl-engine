@@ -111,6 +111,17 @@ public abstract class AbstractKBCache<E> {
 	private volatile SoftReference<KBCacheValue<E>> _cacheReference = uninitialized();
 
 	/**
+	 * Reference holding the value for sessions that have reached a revision, this cache is currently
+	 * being updated to.
+	 * 
+	 * <p>
+	 * The value is only used by sessions at exactly its {@link KBCacheValue#minValidity() revision},
+	 * see {@link #getValueAhead(long)}. It is dropped, when the {@link UpdateEvent} is processed.
+	 * </p>
+	 */
+	private volatile SoftReference<KBCacheValue<E>> _aheadReference = uninitialized();
+
+	/**
 	 * The {@link KnowledgeBase} this caches bases on.
 	 */
 	protected abstract DBKnowledgeBase kb();
@@ -133,7 +144,7 @@ public abstract class AbstractKBCache<E> {
 			/* The session has already reached a revision, the caches are currently being updated to.
 			 * Changes between the start of the validity of the latest value and the session revision
 			 * may be missing. */
-			return newLocalCacheValue();
+			return validate(adaptToTransaction(getValueAhead(sessionRevision).globalCacheValue()));
 		}
 		while (true) {
 			if (sessionRevision >= responsibleCache.minValidity()) {
@@ -149,6 +160,27 @@ public abstract class AbstractKBCache<E> {
 			}
 		}
 
+	}
+
+	/**
+	 * The value for the given session revision, this cache is currently being updated to.
+	 * 
+	 * <p>
+	 * The value is shared by all sessions at that revision, because a session may access the cache
+	 * many times before the update is done. Threads that miss the value at the same time compute it
+	 * independently of each other.
+	 * </p>
+	 */
+	private KBCacheValue<E> getValueAhead(long sessionRevision) {
+		KBCacheValue<E> shared = _aheadReference.get();
+		if (shared != null && shared.minValidity() == sessionRevision) {
+			return shared;
+		}
+		KBCacheValue<E> result = newCache(sessionRevision, newGlobalCacheValue());
+		if (shared == null || shared.minValidity() < sessionRevision) {
+			_aheadReference = new SoftReference<>(result);
+		}
+		return result;
 	}
 
 	/**
@@ -310,6 +342,11 @@ public abstract class AbstractKBCache<E> {
 	protected abstract E adaptToTransaction(E cacheValue);
 
 	void handleUpdateEvent(UpdateEvent event) {
+		KBCacheValue<E> valueAhead = _aheadReference.get();
+		if (valueAhead != null && valueAhead.minValidity() <= event.getCommitNumber()) {
+			_aheadReference = uninitialized();
+		}
+
 		KBCacheValue<E> currentCache = _cacheReference.get();
 		if (currentCache == null) {
 			/* Cache was removed due to memory problems, or not yet requested. No update of cache

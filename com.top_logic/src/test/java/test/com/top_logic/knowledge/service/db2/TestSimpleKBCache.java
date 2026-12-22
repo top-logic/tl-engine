@@ -214,7 +214,18 @@ public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 			updateSessionRevision();
 			Object target = _e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME);
 			assertNotNull("Commit is not published.", target);
-			assertEquals(target, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+			Map<String, KnowledgeItem> value = _allReferencedObjects.getValue();
+			assertEquals(target, value.get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+			assertSame("The value is computed for each access.", value, _allReferencedObjects.getValue());
+			assertSame("The value is not shared with other sessions.", value, valueInOtherSession());
+
+			Transaction tx = begin();
+			KnowledgeItem uncommitted = newD("d2");
+			_e1.setAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME, uncommitted);
+			assertEquals(uncommitted, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+			assertSame("Uncommitted change is visible to others.", value, valueInOtherSession());
+			tx.rollback();
+			assertSame(value, _allReferencedObjects.getValue());
 		} finally {
 			checked.countDown();
 		}
@@ -270,6 +281,12 @@ public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 		updateSessionRevision();
 		assertEquals(_e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME),
 			_allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+	}
+
+	private Map<String, KnowledgeItem> valueInOtherSession() throws Exception {
+		AtomicReference<Map<String, KnowledgeItem>> result = new AtomicReference<>();
+		inParallel(() -> result.set(_allReferencedObjects.getValue())).check();
+		return result.get();
 	}
 
 	private void setReference(String targetName) throws DataObjectException {

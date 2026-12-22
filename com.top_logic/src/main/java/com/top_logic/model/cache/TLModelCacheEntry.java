@@ -6,11 +6,9 @@
 package com.top_logic.model.cache;
 
 import static com.top_logic.basic.col.map.MultiMaps.*;
-import static com.top_logic.basic.shared.collection.factory.CollectionFactoryShared.*;
 import static java.util.Collections.*;
 
 import java.util.Collections;
-import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,29 +58,45 @@ import com.top_logic.util.model.ModelService;
 /**
  * An entry of the {@link TLModelCacheImpl}.
  * 
+ * <p>
+ * An entry is shared by all threads and is accessed whenever an attribute is read. Therefore, no
+ * method takes a lock: Results are immutable and kept in {@link ConcurrentMap}s. When several threads
+ * miss the same result, each of them computes it and the first one is kept.
+ * </p>
+ * 
  * @author <a href="mailto:jst@top-logic.com">Jan Stolzenburg</a>
  */
 public class TLModelCacheEntry extends TLModelOperations implements AbstractTLModelCacheEntry<TLModelCacheEntry> {
 
-	private final Map<TLClass, ImmutableSet<TLClass>> _superClasses = map();
+	private final ConcurrentMap<TLClass, ImmutableSet<TLClass>> _superClasses =
+		new ConcurrentHashMap<>();
 
-	private final Map<TLClass, ImmutableSet<TLClass>> _subClasses = map();
+	private final ConcurrentMap<TLClass, ImmutableSet<TLClass>> _subClasses =
+		new ConcurrentHashMap<>();
 
-	private final Map<TLClass, ImmutableMap<String, Set<TLClass>>> _potentialTables = map();
+	private final ConcurrentMap<TLClass, ImmutableMap<String, Set<TLClass>>> _potentialTables =
+		new ConcurrentHashMap<>();
 
-	private final Map<TLClass, ListOrderedMap<String, TLStructuredTypePart>> _allAttributes = map();
+	private final ConcurrentMap<TLClass, ListOrderedMap<String, TLStructuredTypePart>> _allAttributes =
+		new ConcurrentHashMap<>();
 
-	private final Map<TLClass, ImmutableSet<TLClassPart>> _attributesOfSubClasses = map();
+	private final ConcurrentMap<TLClass, ImmutableSet<TLClassPart>> _attributesOfSubClasses =
+		new ConcurrentHashMap<>();
 
-	private final Map<TLStructuredTypePart, ImmutableSet<TLStructuredTypePart>> _overridesOfPart = map();
+	private final ConcurrentMap<TLStructuredTypePart, ImmutableSet<TLStructuredTypePart>> _overridesOfPart =
+		new ConcurrentHashMap<>();
 
-	private final Map<TLStructuredType, List<TLObjectInitializer>> _initializers = map();
+	private final ConcurrentMap<TLStructuredType, List<TLObjectInitializer>> _initializers =
+		new ConcurrentHashMap<>();
 
-	private final Map<TLStructuredType, List<TLLifecycleHandler>> _lifecycleHandlers = map();
+	private final ConcurrentMap<TLStructuredType, List<TLLifecycleHandler>> _lifecycleHandlers =
+		new ConcurrentHashMap<>();
 
-	private final Map<TLStructuredTypePart, FullTextExtractor> _fullTextExtractors = map();
+	private final ConcurrentMap<TLStructuredTypePart, FullTextExtractor> _fullTextExtractors =
+		new ConcurrentHashMap<>();
 
-	private final Map<TLStructuredType, List<PartDefault>> _defaultProviders = map();
+	private final ConcurrentMap<TLStructuredType, List<PartDefault>> _defaultProviders =
+		new ConcurrentHashMap<>();
 
 	/**
 	 * <p>
@@ -106,11 +120,14 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 
 	private final ConcurrentMap<TLType, IconProvider> _iconProviderByType = new ConcurrentHashMap<>();
 
-	private final ConcurrentMap<TLType, TooltipProvider> _tooltipProviderByType = new ConcurrentHashMap<>();
+	private final ConcurrentMap<TLType, TooltipProvider> _tooltipProviderByType =
+		new ConcurrentHashMap<>();
 
-	private final ConcurrentMap<TLType, LabelProvider> _labelProviderByType = new ConcurrentHashMap<>();
+	private final ConcurrentMap<TLType, LabelProvider> _labelProviderByType =
+		new ConcurrentHashMap<>();
 
-	private final ConcurrentMap<TLType, ValueColorProvider> _colorProviderByType = new ConcurrentHashMap<>();
+	private final ConcurrentMap<TLType, ValueColorProvider> _colorProviderByType =
+		new ConcurrentHashMap<>();
 
 	private final ConcurrentMap<TLStructuredTypePart, ImmutableSet<TLStructuredTypePart>> _concreteOverridesByPart =
 		new ConcurrentHashMap<>();
@@ -138,14 +155,14 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	 * to indirect everything through a {@link Map}.
 	 * </p>
 	 */
-	private ImmutableSet<TLClass> _globalAppModelClasses;
+	private volatile ImmutableSet<TLClass> _globalAppModelClasses;
 
 	/**
 	 * This is only used when there is more than one persistent {@link TLModel}, which happens in
-	 * less than 1% of the cases. Therefore, this variable is not initialized in the constructor. It
-	 * would be wasted in 99% of the cases.
+	 * less than 1% of the cases.
 	 */
-	private Map<TLModel, ImmutableSet<TLClass>> _globalClasses;
+	private final ConcurrentMap<TLModel, ImmutableSet<TLClass>> _globalClasses =
+		new ConcurrentHashMap<>();
 
 	private final KnowledgeBase _knowledgeBase;
 
@@ -160,10 +177,8 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	 * Initializes this {@link TLModelCacheEntry} from the given one.
 	 */
 	protected void initFrom(TLModelCacheEntry otherEntry) {
-		/* The unsynchronized access to the fields of the other entry is correct here, as the caller
-		 * (the copy() method) is synchronized on the otherEntry. And just reusing the Map values of
-		 * the other entry without copying them, too, is correct, as they are immutable and can
-		 * therefore be safely shared. */
+		/* Just reusing the Map values of the other entry without copying them, too, is correct, as
+		 * they are immutable and can therefore be safely shared. */
 		_superClasses.putAll(otherEntry._superClasses);
 		_subClasses.putAll(otherEntry._subClasses);
 		_potentialTables.putAll(otherEntry._potentialTables);
@@ -174,39 +189,37 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 		_colorProviderByType.putAll(otherEntry._colorProviderByType);
 		_concreteOverridesByPart.putAll(otherEntry._concreteOverridesByPart);
 
-		Set<TLClass> otherGlobalAppModelClasses = otherEntry._globalAppModelClasses;
-		_globalAppModelClasses = otherGlobalAppModelClasses == null ? null : immutableCopy(otherGlobalAppModelClasses);
-
-		_globalClasses = (otherEntry._globalClasses == null) ? null : map(otherEntry._globalClasses);
+		_globalAppModelClasses = otherEntry._globalAppModelClasses;
+		_globalClasses.putAll(otherEntry._globalClasses);
 	}
 
 	@Override
-	public synchronized TLModelCacheEntry copy() {
+	public TLModelCacheEntry copy() {
 		TLModelCacheEntry copy = new TLModelCacheEntry(_knowledgeBase);
 		copy.initFrom(this);
 		return copy;
 	}
 
 	@Override
-	public synchronized Set<TLClass> getSuperClasses(TLClass tlClass) {
+	public Set<TLClass> getSuperClasses(TLClass tlClass) {
 		return cached(_superClasses, tlClass, this::canBeCached,
 			key -> immutableCopy(computeSuperClasses(key)), this::computeSuperClasses);
 	}
 
 	@Override
-	public synchronized Set<TLClass> getSubClasses(TLClass tlClass) {
+	public Set<TLClass> getSubClasses(TLClass tlClass) {
 		return cached(_subClasses, tlClass, this::canBeCached,
 			key -> immutableCopy(computeSubClasses(key)), this::computeSubClasses);
 	}
 
 	@Override
-	public synchronized Map<String, Set<TLClass>> getPotentialTables(TLClass tlClass) {
+	public Map<String, Set<TLClass>> getPotentialTables(TLClass tlClass) {
 		return cached(_potentialTables, tlClass, this::canBeCached,
 			key -> unmodifiableMultiMap(computePotentialTables(key)), this::computePotentialTables);
 	}
 
 	@Override
-	public synchronized TLStructuredTypePart getAttribute(TLClass tlClass, String name) {
+	public TLStructuredTypePart getAttribute(TLClass tlClass, String name) {
 		ListOrderedMap<String, TLStructuredTypePart> partMap = partMap(tlClass);
 		if (partMap == null) {
 			return super.getAttribute(tlClass, name);
@@ -215,7 +228,7 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	}
 
 	@Override
-	public synchronized List<? extends TLStructuredTypePart> getAllAttributes(TLClass tlClass) {
+	public List<? extends TLStructuredTypePart> getAllAttributes(TLClass tlClass) {
 		ListOrderedMap<String, TLStructuredTypePart> partMap = partMap(tlClass);
 		if (partMap == null) {
 			return super.getAllAttributes(tlClass);
@@ -234,7 +247,7 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	}
 
 	@Override
-	public synchronized Set<TLClassPart> getAttributesOfSubClasses(TLClass tlClass) {
+	public Set<TLClassPart> getAttributesOfSubClasses(TLClass tlClass) {
 		return cached(_attributesOfSubClasses, tlClass, this::canBeCached,
 			key -> immutableCopy(computeAttributesOfSubClasses(key)), this::computeAttributesOfSubClasses);
 	}
@@ -262,19 +275,18 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	}
 
 	@Override
-	public synchronized Set<TLClass> getGlobalClasses(TLModel tlModel) {
+	public Set<TLClass> getGlobalClasses(TLModel tlModel) {
 		if (!canModelPartBeCached(tlModel)) {
 			return computeGlobalClasses(tlModel);
 		}
 		if (tlModel.equals(_appModel)) {
 			/* Optimization for the 99% case that there is just one TLModel. */
-			if (_globalAppModelClasses == null) {
-				_globalAppModelClasses = immutableCopy(computeGlobalClasses(_appModel));
+			ImmutableSet<TLClass> result = _globalAppModelClasses;
+			if (result == null) {
+				result = immutableCopy(computeGlobalClasses(_appModel));
+				_globalAppModelClasses = result;
 			}
-			return _globalAppModelClasses;
-		}
-		if (_globalClasses == null) {
-			_globalClasses = map();
+			return result;
 		}
 		return computeIfAbsent(_globalClasses, tlModel, key -> immutableCopy(computeGlobalClasses(key)));
 	}
@@ -294,7 +306,7 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	 * 
 	 * <p>
 	 * The value computation may recursively access the cache, see
-	 * {@link #computeIfAbsent(Map, Object, Function)}.
+	 * {@link #computeIfAbsent(ConcurrentMap, Object, Function)}.
 	 * </p>
 	 * 
 	 * @param map
@@ -311,7 +323,7 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	 * @return The cached value, the computed value for a cacheable key, or the result of
 	 *         the uncached computation.
 	 */
-	private static <K, R, V extends R> R cached(Map<K, V> map, K key, Predicate<? super K> cacheable,
+	private static <K, R, V extends R> R cached(ConcurrentMap<K, V> map, K key, Predicate<? super K> cacheable,
 			Function<? super K, ? extends V> compute, Function<? super K, ? extends R> uncached) {
 		V hit = map.get(key);
 		if (hit != null) {
@@ -324,15 +336,13 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	}
 
 	/**
-	 * Alternative to {@link HashMap#computeIfAbsent(Object, Function)} that allows recursive
-	 * functions for value computation (which seems to be disallowed in certain JDK implementations
-	 * and results in a {@link ConcurrentModificationException}).
+	 * Alternative to {@link ConcurrentHashMap#computeIfAbsent(Object, Function)} that allows
+	 * recursive functions for value computation, which must not access the map there.
 	 */
-	private static <K, V> V computeIfAbsent(Map<K, V> map, K key, Function<? super K, ? extends V> fun) {
+	private static <K, V> V computeIfAbsent(ConcurrentMap<K, V> map, K key, Function<? super K, ? extends V> fun) {
 		V result = map.get(key);
 		if (result == null) {
-			result = fun.apply(key);
-			map.put(key, result);
+			result = MapUtil.putIfAbsent(map, key, fun.apply(key));
 		}
 		return result;
 	}
@@ -549,7 +559,7 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	}
 
 	@Override
-	public synchronized void clear() {
+	public void clear() {
 		_superClasses.clear();
 		_subClasses.clear();
 		_potentialTables.clear();
@@ -567,11 +577,11 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 		_fullTextExtractors.clear();
 		_defaultProviders.clear();
 		_globalAppModelClasses = null;
-		_globalClasses = null;
+		_globalClasses.clear();
 	}
 
 	@Override
-	public synchronized String toString() {
+	public String toString() {
 		return new NameBuilder(this)
 			.add("superClasses", _superClasses.size())
 			.add("subClasses", _subClasses.size())
@@ -582,7 +592,7 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 			.add("iconProviderByType", _iconProviderByType.size())
 			.add("colorProviderByType", _colorProviderByType.size())
 			.add("globalAppModelClasses", _globalAppModelClasses == null ? "null" : _globalAppModelClasses.size())
-			.add("globalClasses", _globalClasses == null ? null : _globalClasses.size())
+			.add("globalClasses", _globalClasses.size())
 			.add("initializers", _initializers.size())
 			.add("lifecycleHandlers", _lifecycleHandlers.size())
 			.add("fullTextExtractors", _fullTextExtractors.size())

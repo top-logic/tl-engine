@@ -103,14 +103,12 @@ Der Feldrahmen hat keinen Schlüssel `disabled`; inaktiv ist das Eingabe-Control
 | Abstände | `--tl-space-2xs` (Raster im Feld, Gruppen der Meldung), `--tl-space-xs`, `--tl-space-sm` (Spaltenabstand, Gruppen, Feldliste), `--tl-space-md` (Layout, Innenabstand der umrandeten Gruppe), `--tl-space-lg` (Innenabstand der Meldung ohne Modell) |
 | Höhe von Beschriftung und Kopfzeile | `--tl-size-control` (folgt der Dichte) |
 | Lesewert im Feld | Mindesthöhe `--tl-size-control`, auch die Lesewert-Liste `tl-select__values` (mittig): die Zeile springt nicht zwischen bearbeitbar und schreibgeschützt |
-| Kästchen und Schalter im Feld | ohne eigene Beschriftung, bearbeitbar wie schreibgeschützt: mittig in einer Zeile von `--tl-size-control`, auf der Mitte des Labels (nicht im kompakten Feld) |
 | Beschriftung | Text `--tl-text-secondary`; Pflichtstern `--tl-status-error-text` |
 | Geändert-Punkt | Größe `--tl-size-indicator`, Form `--tl-radius-round`, Fläche `--tl-surface-brand` |
 | Fehler / Warnung | Text `--tl-status-error-text` / `--tl-status-warning-text` |
 | Marke (kompakt) | Größe `--tl-size-icon-sm`, rund (`50%`, eine Form), Fläche `--tl-surface-field`, beim Zeigen `--tl-surface-interactive-hover`; Glyphe `--tl-status-error-text` / `--tl-status-warning-text` |
 | Meldungs-Popover (kompakt) | aus `tl-popover`; Abstand `--tl-space-2xs`, höchste Breite `--tl-size-popover-content-max`, Text `--tl-status-error-text` / `--tl-status-warning-text` |
 | Hilfeknopf, Info-Icon | `--tl-icon-secondary`, unter dem Zeiger `--tl-icon-primary`; das Info-Icon in der Fläche `--tl-size-control-sm`, Abstand zur Eingabe `--tl-space-2xs` |
-| Info-Icon der Ansicht (`span.tl-form-field__help`, `role="img"`) auf reinen Finger-Geräten | eine unsichtbare Trefffläche von `--tl-size-touch-target` um seine Mitte wie der Hilfeknopf; zur Seite nicht, wo ein Nachbar steht |
 | Hilfetext | `--tl-text-helper` |
 | Gruppe, Trennlinie | `--tl-border-separator`, Breite `--tl-border-width-sm` |
 | Gruppe, umrandet | Rand `--tl-border-control` (er begrenzt ein Bedienfeld), Ecke `--tl-radius-md` |

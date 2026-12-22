@@ -1624,11 +1624,7 @@ public class DefaultTableView<R> implements TableView<R> {
 			}
 		}
 
-		// Only a count the user chose is stored; without one the configured count stays in effect,
-		// also when the configuration changed since.
-		if (persisted.isFrozenCountPersonal()) {
-			_state.setFrozenCount(Math.min(persisted.getFrozenCount(), _state.getColumnOrder().size()));
-		}
+		_state.setFrozenCount(Math.min(persisted.getFrozenCount(), _state.getColumnOrder().size()));
 
 		List<SortColumn> sort = knownSort(persisted.getSort());
 		// An empty persisted sort means the user never sorted this table, so the configured
@@ -1717,7 +1713,6 @@ public class DefaultTableView<R> implements TableView<R> {
 	 */
 	private void persist() {
 		if (_store != null && _id != null) {
-			_state.setFrozenCountPersonal(_state.getFrozenCount() != _defaults.getFrozenCount());
 			_store.save(_id, _state, filterCodec());
 		}
 	}

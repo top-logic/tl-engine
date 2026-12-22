@@ -77,10 +77,6 @@
   color: var(--tl-icon-secondary);
 }
 
-/* Zeigt das Formular Werte an, ist die Hilfe ein Bild (role="img"), dessen Tooltip ein Tipp öffnet: dieselbe
-   Trefffläche wie der Hilfeknopf im Bearbeiten-Modus (tl-button--icon, button.css). */
-/* @tl-touch-target: span.tl-form-field__help */
-
 .tl-form-field__help:hover {
   color: var(--tl-icon-primary);
 }
@@ -145,15 +141,6 @@
 /* Der Lesewert steht so hoch wie ein Feld: eine Zeile im Formular springt nicht, wenn sie von
    bearbeitbar zu schreibgeschützt wechselt. */
 .tl-form-field__input > .tl-field-value {
-  min-height: var(--tl-size-control);
-}
-
-/* Ebenso ein Kästchen oder Schalter ohne eigene Beschriftung, bearbeitbar wie schreibgeschützt (dessen Haken oder
-   Strich): mittig in einer Zeile so hoch wie ein Feld, auf der Mitte des Labels daneben (#30940). Auf einer Textzeile
-   allein stand es 5 px über dem Label. Nicht im kompakten Feld, das so groß ist wie seine Eingabe (Tabellenzelle). */
-.tl-form-field:not(.tl-form-field--compact) > .tl-form-field__input:has(> .tl-checkbox) {
-  display: flex;
-  align-items: center;
   min-height: var(--tl-size-control);
 }
 

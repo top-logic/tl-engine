@@ -56,7 +56,6 @@ Einträge, Kopfzeilen, der Kopf mit der Identität und Trenner werden übersprun
 |---|---|
 | Fläche, Rand, Schatten, Ebene, Maße | die von `tl-popover` |
 | Eintrag, Höhe | `--tl-size-row` |
-| Eintrag, Höhe auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) | mindestens `--tl-size-touch-target` |
 | Eintrag, Abstände | `--tl-space-control-x` seitlich, `--tl-space-xs` zwischen Icon und Label |
 | Eintrag, Ecke | `--tl-radius-sm` |
 | Eintrag, Text | `--tl-text-primary`, deaktiviert `--tl-text-disabled` |

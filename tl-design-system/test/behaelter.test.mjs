@@ -302,9 +302,8 @@ test('AdaptiveDetail: Behälter des Drawers, Leiste auf size-bar mit Linie', () 
   assert.match(r, /overflow:\s*clip/);
   // Der Behälter beschneidet; der Ring der Schublade darin liegt innen (Abweichung 18, focus-clip).
   assert.match(decl('drawer', '.tl-drawer--container:focus-visible'), /outline-offset:\s*calc\(-1 \* var\(--tl-focus-offset\)\)/);
-  // Abstand und Linie der Leiste teilt sie mit der Breadcrumb in einem Inset (breadcrumb.css, #30940).
-  const b = decl('breadcrumb', '.tl-adaptive-detail__bar');
-  assert.match(b, /padding:\s*0 var\(--tl-space-md\)/);
+  const b = decl('adaptive-detail', '.tl-adaptive-detail__bar');
+  assert.match(b, /min-height:\s*var\(--tl-size-bar\)/);
   assert.match(b, /border-bottom:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
 });
 

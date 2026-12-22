@@ -94,17 +94,3 @@ for (const density of ['normal', 'compact'])
     assert.ok(m.stern <= m.titelLinks + 0.5, 'der Stern steht vor dem Titel');
     assert.ok(Math.abs(m.titel - m.zahl) < 1, `Titel endet ${(m.zahl - m.titel).toFixed(1)} px vor den Zahlen`);
   });
-
-test('Filterleiste im kompakten Bildschirm: die umgebrochene Suche beginnt bündig mit den Filtern (#30940)', async () => {
-  await browser.goto(origin + '/src/components/table/table.spec.html');
-  const m = await browser.evaluate(`(() => {
-    const bar = document.querySelector('.tl-table__filter-bar');
-    bar.parentElement.style.width = '390px';
-    bar.parentElement.setAttribute('data-tl-display', 'compact');
-    const left = (e) => e.getBoundingClientRect().left;
-    const chips = bar.querySelector('.tl-chip-group'), search = bar.querySelector('.tl-table__search');
-    return { chips: left(chips), search: left(search), chipsTop: chips.getBoundingClientRect().top, searchTop: search.getBoundingClientRect().top };
-  })()`);
-  assert.ok(m.searchTop > m.chipsTop, 'das Specimen soll die Suche unter die Filter umbrechen');
-  assert.ok(Math.abs(m.search - m.chips) < 0.5, `Suche bei ${m.search}, Filter bei ${m.chips}`);
-});

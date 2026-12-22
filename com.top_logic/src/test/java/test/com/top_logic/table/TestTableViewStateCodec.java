@@ -32,7 +32,6 @@ public class TestTableViewStateCodec extends TestCase {
 		original.getWidths().put("name", Integer.valueOf(180));
 		original.getWidths().put("salary", Integer.valueOf(120));
 		original.setFrozenCount(2);
-		original.setFrozenCountPersonal(true);
 		original.setSort(List.of(new SortColumn("salary", false), new SortColumn("name", true)));
 		original.setGrouping(new GroupSpec(List.of("department")));
 
@@ -43,7 +42,6 @@ public class TestTableViewStateCodec extends TestCase {
 		assertEquals(Integer.valueOf(180), restored.getWidths().get("name"));
 		assertEquals(Integer.valueOf(120), restored.getWidths().get("salary"));
 		assertEquals(2, restored.getFrozenCount());
-		assertTrue(restored.isFrozenCountPersonal());
 		assertEquals(List.of(new SortColumn("salary", false), new SortColumn("name", true)), restored.getSort());
 		assertEquals(List.of("department"), restored.getGrouping().columns());
 	}
@@ -104,21 +102,7 @@ public class TestTableViewStateCodec extends TestCase {
 
 		assertTrue(restored.getColumnOrder().isEmpty());
 		assertEquals(0, restored.getFrozenCount());
-		assertFalse(restored.isFrozenCountPersonal());
 		assertTrue(restored.getSort().isEmpty());
-	}
-
-	/**
-	 * A frozen count that is not the user's own choice is not written: the table keeps the count
-	 * it is configured with.
-	 */
-	public void testFrozenCountWrittenOnlyWhenPersonal() {
-		TableViewState state = new TableViewState();
-		state.setFrozenCount(1);
-		assertFalse(TableViewStateCodec.toJson(state).containsKey("frozenCount"));
-
-		state.setFrozenCountPersonal(true);
-		assertEquals(Integer.valueOf(1), TableViewStateCodec.toJson(state).get("frozenCount"));
 	}
 
 	/**

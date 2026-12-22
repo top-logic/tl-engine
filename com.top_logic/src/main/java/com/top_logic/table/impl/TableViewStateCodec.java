@@ -25,8 +25,7 @@ import com.top_logic.table.filter.TextFilterState;
  *
  * <p>
  * Persisted are the parts of the view state that are pure value data: column order, per-column
- * widths, the frozen column count where it is {@link TableViewState#isFrozenCountPersonal() the
- * user's own}, the multi-column sort, the grouping, and the term of the
+ * widths, the frozen column count, the multi-column sort, the grouping, and the term of the
  * cross-column free-text search. Column filters are persisted too, but only through a
  * caller-supplied {@link FilterCodec}: their state can carry arbitrary business-object values
  * ({@code TLObject} classifiers, row keys) whose stable cross-session serialization is the owning
@@ -99,9 +98,7 @@ public final class TableViewStateCodec {
 		}
 		json.put(WIDTHS, widths);
 
-		if (state.isFrozenCountPersonal()) {
-			json.put(FROZEN_COUNT, Integer.valueOf(state.getFrozenCount()));
-		}
+		json.put(FROZEN_COUNT, Integer.valueOf(state.getFrozenCount()));
 
 		List<Object> sort = new ArrayList<>();
 		for (SortColumn sortColumn : state.getSort()) {
@@ -172,7 +169,6 @@ public final class TableViewStateCodec {
 		Integer frozen = asInt(json.get(FROZEN_COUNT));
 		if (frozen != null) {
 			target.setFrozenCount(Math.max(0, frozen.intValue()));
-			target.setFrozenCountPersonal(true);
 		}
 
 		Object sort = json.get(SORT);

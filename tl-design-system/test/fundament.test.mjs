@@ -151,7 +151,7 @@ const compactField = () => lies('compact-field', 'compact-field.css');
 test('tooltip: Fläche surface-inverse, Schrift text-inverse, layer-tooltip, Breite size-13, Ecke radius-md', () => {
   const d = decl(tooltip(), '.tl-tooltip');
   for (const r of [/background:\s*var\(--tl-surface-inverse\)/, /(^|;)\s*color:\s*var\(--tl-text-inverse\)/,
-    /z-index:\s*var\(--tl-layer-tooltip\)/, /max-width:\s*min\(var\(--tl-size-13\), calc\(var\(--tl-size-viewport-width\) - 2 \* var\(--tl-space-xs\)\)\)/, /border-radius:\s*var\(--tl-radius-md\)/,
+    /z-index:\s*var\(--tl-layer-tooltip\)/, /max-width:\s*var\(--tl-size-13\)/, /border-radius:\s*var\(--tl-radius-md\)/,
     /animation:\s*tl-tooltip-in var\(--tl-duration-fast\) var\(--tl-easing-[a-z]+\)/]) assert.match(d, r);
   assert.match(decl(tooltip(), '.tl-tooltip[hidden]'), /display:\s*none/);
 });

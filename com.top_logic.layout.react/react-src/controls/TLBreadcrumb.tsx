@@ -11,9 +11,6 @@ const I18N_KEYS = {
 /** The glyph between two entries; ThemeIcon renders a font glyph aria-hidden, so it is decoration only. */
 const SEPARATOR_ICON = 'css:fa-solid fa-chevron-right';
 
-/** The glyph before the parent entry where the trail is reduced to it (compact display), decoration only. */
-const BACK_ICON = 'css:fa-solid fa-chevron-left';
-
 /** The command jumping back to an item, see BreadcrumbStateJson. */
 const NAVIGATE_COMMAND = 'navigate';
 
@@ -29,10 +26,6 @@ interface BreadcrumbEntry {
 /**
  * The trail itself (tl-breadcrumb): every entry before the current page is a link button that jumps back to it; the
  * current page is plain text marked `aria-current="page"` and no jump target.
- *
- * In compact display (a phone) the trail shows only the way back: the link to the parent entry, led by a back glyph
- * inside it and at least a touch target large (breadcrumb.css). The glyph is rendered in every display and shown only
- * there.
  */
 const Breadcrumb: React.FC<{
   id?: string;
@@ -45,7 +38,6 @@ const Breadcrumb: React.FC<{
     <ol className="tl-breadcrumb__list">
       {items.map((item, index) => {
         const isLast = index === items.length - 1;
-        const isParent = index === items.length - 2;
         return (
           <li key={item.id} className="tl-breadcrumb__entry">
             {index > 0 && (
@@ -59,7 +51,6 @@ const Breadcrumb: React.FC<{
                 className={buttonClassName({ appearance: 'link' })}
                 onClick={() => onNavigate(item.id)}
               >
-                {isParent && <ThemeIcon encoded={BACK_ICON} className="tl-breadcrumb__back tl-button__icon tl-icon-sm" />}
                 <span className="tl-button__label">{item.label}</span>
               </button>
             )}

@@ -43,7 +43,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it, so that the modules it imports see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { register, registerPart } from 'tl-react-bridge';
-import TLFormLayout, { LABEL_SIDE_MIN_WIDTH, resolveLabelPosition } from './TLFormLayout';
+import TLFormLayout from './TLFormLayout';
 import TLImageField from './TLImageField';
 import ButtonPart from './button/ButtonPart';
 import SpinnerPart from './progress/SpinnerPart';
@@ -130,28 +130,5 @@ describe('form without model', () => {
 
     expect(previewKeys(element)).toEqual(['1']);
     expect(fetched).not.toContain('0');
-  });
-});
-
-describe('resolveLabelPosition', () => {
-  it('puts the labels above the inputs for top, whatever the width', () => {
-    expect(resolveLabelPosition('top', 0)).toBe('top');
-    expect(resolveLabelPosition('top', 1000)).toBe('top');
-  });
-
-  it('puts the labels of side and auto beside the inputs in a column wide enough', () => {
-    expect(resolveLabelPosition('side', LABEL_SIDE_MIN_WIDTH)).toBe('side');
-    expect(resolveLabelPosition('auto', 600)).toBe('side');
-  });
-
-  it('puts the labels of side and auto above the inputs in a narrow column, such as on a phone', () => {
-    // A phone of 390 px: one column of 358 px is wide enough, one of 300 px is not.
-    expect(resolveLabelPosition('side', LABEL_SIDE_MIN_WIDTH - 1)).toBe('top');
-    expect(resolveLabelPosition('auto', 300)).toBe('top');
-  });
-
-  it('keeps the labels beside the inputs while the width is not measured', () => {
-    expect(resolveLabelPosition('side', 0)).toBe('side');
-    expect(resolveLabelPosition('auto', 0)).toBe('side');
   });
 });

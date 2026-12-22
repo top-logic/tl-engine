@@ -50,15 +50,6 @@
   border-inline: 0;
 }
 
-/* Auf reinen Finger-Geräten ist ein Eintrag des Streifens size-touch-target groß (#30940): die Einträge stehen nur
-   space-2xs auseinander, eine unsichtbare Trefffläche um einen kleineren Knopf reichte über den Nachbarn. */
-@media (hover: none) and (pointer: coarse) {
-  .tl-side-rail__strip > .tl-side-rail__strip-item {
-    width: var(--tl-size-touch-target);
-    height: var(--tl-size-touch-target);
-  }
-}
-
 .tl-side-rail__column {
   position: relative;
   display: flex;

@@ -13,8 +13,6 @@
 <style>
   .stage { background: var(--tl-surface-base); }
   #shrink { max-width: 100%; }
-  #compact { width: 390px; max-width: 100%; }
-  #jump, #jump-clipped { width: 390px; max-width: 100%; }
 </style>
 </head>
 <body>
@@ -51,114 +49,6 @@
       <header class="tl-app-bar">
         <h1 class="tl-app-bar__title tl-type-heading-sm">Ein langer Titel der Anwendung, der zuletzt kürzt</h1>
         <div class="tl-app-bar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Befehle" data-tl-overflow="trailing"><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Neu anlegen</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Exportieren</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-button__label">Drucken</span></button></div></div>
-      </header>
-    </div>
-  </section>
-  <section class="specimen__panel"><p class="tl-type-heading-sm">Kompakt (data-tl-display="compact", 390 px; app-bar-shrink.test.mjs)</p>
-    <div class="stage" id="compact" data-tl-display="compact">
-      <header class="tl-app-bar">
-        <div class="tl-app-bar__leading"><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Navigation öffnen" aria-expanded="false" data-tooltip="text:Navigation öffnen"><i class="tl-icon-md bi bi-list tl-button__icon" aria-hidden="true"></i></button></div>
-        <h1 class="tl-app-bar__title tl-type-heading-sm">TL Demo</h1>
-        <div class="tl-app-bar__children"><div class="tl-stack tl-stack--row"><span class="tl-pill"><span class="tl-pill__label">Login fails after password change</span></span><span class="tl-pill"><span class="tl-pill__label">Offen seit drei Tagen</span></span></div></div>
-        <div class="tl-app-bar__trailing"><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Hilfe" data-tooltip="text:Hilfe"><i class="tl-icon-md bi bi-question-circle tl-button__icon" aria-hidden="true"></i></button><button type="button" class="tl-button tl-button--ghost"><i class="tl-icon-md bi bi-tools tl-button__icon" aria-hidden="true"></i><span class="tl-button__label">Entwicklung</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-avatar" aria-hidden="true">RO</span><span class="tl-button__label">root</span></button></div>
-      </header>
-    </div>
-  </section>
-  <section class="specimen__panel"><p class="tl-type-heading-sm">Ein Feld in den Kindern (app-bar-shrink.test.mjs setzt die Breite): der Titel gibt bis auf sein Minimum nach, das Feld hält seins</p>
-    <div class="stage" id="jump" data-tl-display="compact">
-      <header class="tl-app-bar">
-        <div class="tl-app-bar__leading"><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Navigation öffnen" aria-expanded="false" data-tooltip="text:Navigation öffnen"><i class="tl-icon-md bi bi-list tl-button__icon" aria-hidden="true"></i></button></div>
-        <h1 class="tl-app-bar__title tl-type-heading-sm">Objektliste der offenen Aufträge</h1>
-        <div class="tl-app-bar__children"><span class="tl-field-group"><input class="tl-field tl-type-body" placeholder="Zu Ticket springen" aria-label="Zu Ticket springen"></span></div>
-        <div class="tl-app-bar__trailing"><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Hilfe" data-tooltip="text:Hilfe"><i class="tl-icon-md bi bi-question-circle tl-button__icon" aria-hidden="true"></i></button></div>
-      </header>
-    </div>
-  </section>
-  <section class="specimen__panel"><p class="tl-type-heading-sm">Kein Platz für das Feld: TLAppBar verbirgt die Kinder ganz (data-tl-state="clipped", inert)</p>
-    <div class="stage" id="jump-clipped" data-tl-display="compact">
-      <header class="tl-app-bar">
-        <div class="tl-app-bar__leading"><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Navigation öffnen" aria-expanded="false" data-tooltip="text:Navigation öffnen"><i class="tl-icon-md bi bi-list tl-button__icon" aria-hidden="true"></i></button></div>
-        <h1 class="tl-app-bar__title tl-type-heading-sm">Objektliste der offenen Aufträge</h1>
-        <div class="tl-app-bar__children" data-tl-state="clipped" inert><span class="tl-field-group"><input class="tl-field tl-type-body" placeholder="Zu Ticket springen" aria-label="Zu Ticket springen"></span></div>
-        <div class="tl-app-bar__trailing"><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Hilfe" data-tooltip="text:Hilfe"><i class="tl-icon-md bi bi-question-circle tl-button__icon" aria-hidden="true"></i></button></div>
-      </header>
-    </div>
-  </section>
-  <section class="specimen__panel"><p class="tl-type-heading-sm">Leerer Slot der Kinder auf einem Telefon (app-bar-shrink.test.mjs setzt 320 px): der Titel gibt nach, das Ende bleibt im Innenabstand</p>
-    <div class="stage" id="empty-children" data-tl-display="compact">
-      <header class="tl-app-bar">
-        <div class="tl-app-bar__leading"><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Navigation öffnen" aria-expanded="false" data-tooltip="text:Navigation öffnen"><i class="tl-icon-md bi bi-list tl-button__icon" aria-hidden="true"></i></button></div>
-        <h1 class="tl-app-bar__title tl-type-heading-sm">TopLogic React Demo</h1>
-        <div class="tl-app-bar__children"><div id="appbar-slot"></div></div>
-        <div class="tl-app-bar__trailing"><div class="tl-stack tl-stack--row tl-stack--gap-compact">
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--secondary tl-button--icon" aria-label="Hilfe" data-tooltip="text:Hilfe"><i class="tl-icon-md bi bi-question-circle tl-button__icon" aria-hidden="true"></i></button></div>
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--ghost"><i class="tl-icon-sm bi bi-tools tl-button__icon" aria-hidden="true"></i><span class="tl-button__label">Entwicklung</span></button></div>
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--ghost"><span class="tl-avatar" aria-hidden="true">RO</span><span class="tl-button__label">root</span></button></div>
-        </div></div>
-      </header>
-    </div>
-  </section>
-  <section class="specimen__panel"><p class="tl-type-heading-sm">Kachel-Breadcrumb in der Leiste eines Telefons (app-bar-shrink.test.mjs setzt 320 und 390 px): oben nimmt sie keinen Platz, eine Stufe tiefer steht der Sprung zurück; ein Titel ohne lesbaren Platz ist verborgen (data-tl-state="hidden", gesetzt von TLAppBar). Ohne Menüknopf nimmt der Anfang keinen Platz.</p>
-    <div class="stage" id="tiles-top" data-tl-display="compact">
-      <header class="tl-app-bar">
-        <div class="tl-app-bar__leading"><div><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Navigation öffnen" aria-expanded="false" data-tooltip="text:Navigation öffnen"><i class="tl-icon-md bi bi-list tl-button__icon" aria-hidden="true"></i></button></div></div>
-        <h1 class="tl-app-bar__title tl-type-heading-sm">Personen und ihre Konten</h1>
-        <div class="tl-app-bar__children"><div><nav class="tl-breadcrumb" aria-label="Pfad"><ol class="tl-breadcrumb__list"><li class="tl-breadcrumb__entry"><span class="tl-breadcrumb__current tl-type-body" aria-current="page">Personen</span></li></ol></nav></div></div>
-        <div class="tl-app-bar__trailing"><div class="tl-stack tl-stack--row tl-stack--gap-compact">
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--secondary tl-button--icon" aria-label="Hilfe" data-tooltip="text:Hilfe"><i class="tl-icon-md bi bi-question-circle tl-button__icon" aria-hidden="true"></i></button></div>
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--ghost"><i class="tl-icon-sm bi bi-tools tl-button__icon" aria-hidden="true"></i><span class="tl-button__label">Entwicklung</span></button></div>
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--ghost"><span class="tl-avatar" aria-hidden="true">RO</span><span class="tl-button__label">root</span></button></div>
-        </div></div>
-      </header>
-    </div>
-    <div class="stage" id="tiles-person" data-tl-display="compact">
-      <header class="tl-app-bar">
-        <div class="tl-app-bar__leading"><div><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Navigation öffnen" aria-expanded="false" data-tooltip="text:Navigation öffnen"><i class="tl-icon-md bi bi-list tl-button__icon" aria-hidden="true"></i></button></div></div>
-        <h1 class="tl-app-bar__title tl-type-heading-sm">Telefonnummer und Kontakt</h1>
-        <div class="tl-app-bar__children"><div><nav class="tl-breadcrumb" aria-label="Pfad"><ol class="tl-breadcrumb__list"><li class="tl-breadcrumb__entry"><button type="button" class="tl-button tl-button--link tl-type-body"><i class="bi bi-chevron-left tl-breadcrumb__back tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Personen</span></button></li><li class="tl-breadcrumb__entry"><i class="bi bi-chevron-right tl-breadcrumb__separator tl-icon-sm" aria-hidden="true"></i><button type="button" class="tl-button tl-button--link tl-type-body"><i class="bi bi-chevron-left tl-breadcrumb__back tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Konten</span></button></li><li class="tl-breadcrumb__entry"><i class="bi bi-chevron-right tl-breadcrumb__separator tl-icon-sm" aria-hidden="true"></i><span class="tl-breadcrumb__current tl-type-body" aria-current="page">Max Mustermann</span></li></ol></nav></div></div>
-        <div class="tl-app-bar__trailing"><div class="tl-stack tl-stack--row tl-stack--gap-compact">
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--secondary tl-button--icon" aria-label="Hilfe" data-tooltip="text:Hilfe"><i class="tl-icon-md bi bi-question-circle tl-button__icon" aria-hidden="true"></i></button></div>
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--ghost"><i class="tl-icon-sm bi bi-tools tl-button__icon" aria-hidden="true"></i><span class="tl-button__label">Entwicklung</span></button></div>
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--ghost"><span class="tl-avatar" aria-hidden="true">RO</span><span class="tl-button__label">root</span></button></div>
-        </div></div>
-      </header>
-    </div>
-    <div class="stage" id="tiles-person-hidden" data-tl-display="compact">
-      <header class="tl-app-bar">
-        <div class="tl-app-bar__leading"><div><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Navigation öffnen" aria-expanded="false" data-tooltip="text:Navigation öffnen"><i class="tl-icon-md bi bi-list tl-button__icon" aria-hidden="true"></i></button></div></div>
-        <h1 class="tl-app-bar__title tl-type-heading-sm" data-tl-state="hidden">Telefonnummer und Kontakt</h1>
-        <div class="tl-app-bar__children"><div><nav class="tl-breadcrumb" aria-label="Pfad"><ol class="tl-breadcrumb__list"><li class="tl-breadcrumb__entry"><button type="button" class="tl-button tl-button--link tl-type-body"><i class="bi bi-chevron-left tl-breadcrumb__back tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Personen</span></button></li><li class="tl-breadcrumb__entry"><i class="bi bi-chevron-right tl-breadcrumb__separator tl-icon-sm" aria-hidden="true"></i><button type="button" class="tl-button tl-button--link tl-type-body"><i class="bi bi-chevron-left tl-breadcrumb__back tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Konten</span></button></li><li class="tl-breadcrumb__entry"><i class="bi bi-chevron-right tl-breadcrumb__separator tl-icon-sm" aria-hidden="true"></i><span class="tl-breadcrumb__current tl-type-body" aria-current="page">Max Mustermann</span></li></ol></nav></div></div>
-        <div class="tl-app-bar__trailing"><div class="tl-stack tl-stack--row tl-stack--gap-compact">
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--secondary tl-button--icon" aria-label="Hilfe" data-tooltip="text:Hilfe"><i class="tl-icon-md bi bi-question-circle tl-button__icon" aria-hidden="true"></i></button></div>
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--ghost"><i class="tl-icon-sm bi bi-tools tl-button__icon" aria-hidden="true"></i><span class="tl-button__label">Entwicklung</span></button></div>
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--ghost"><span class="tl-avatar" aria-hidden="true">RO</span><span class="tl-button__label">root</span></button></div>
-        </div></div>
-      </header>
-    </div>
-    <div class="stage" id="no-leading">
-      <header class="tl-app-bar">
-        <div class="tl-app-bar__leading"><div></div></div>
-        <h1 class="tl-app-bar__title tl-type-heading-sm">TopLogic React Demo</h1>
-        <div class="tl-app-bar__children"><div></div></div>
-        <div class="tl-app-bar__trailing"><div class="tl-stack tl-stack--row tl-stack--gap-compact">
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--secondary tl-button--icon" aria-label="Hilfe" data-tooltip="text:Hilfe"><i class="tl-icon-md bi bi-question-circle tl-button__icon" aria-hidden="true"></i></button></div>
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--ghost"><i class="tl-icon-sm bi bi-tools tl-button__icon" aria-hidden="true"></i><span class="tl-button__label">Entwicklung</span></button></div>
-          <div class="tl-stack tl-stack--column"><button type="button" class="tl-button tl-button--ghost"><span class="tl-avatar" aria-hidden="true">RO</span><span class="tl-button__label">root</span></button></div>
-        </div></div>
-      </header>
-    </div>
-  </section>
-  <section class="specimen__panel"><p class="tl-type-heading-sm">Breadcrumb auf einem Telefon (app-bar-shrink.test.mjs setzt 390 px): nur der Sprung zurück zur Stufe davor, er bleibt in der Leiste</p>
-    <div class="stage" id="breadcrumb" data-tl-display="compact">
-      <header class="tl-app-bar">
-        <div class="tl-app-bar__leading"><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Navigation öffnen" aria-expanded="false" data-tooltip="text:Navigation öffnen"><i class="tl-icon-md bi bi-list tl-button__icon" aria-hidden="true"></i></button></div>
-        <h1 class="tl-app-bar__title tl-type-heading-sm">Projekte</h1>
-        <div class="tl-app-bar__children"><div><nav class="tl-breadcrumb" aria-label="Breadcrumb"><ol class="tl-breadcrumb__list">
-          <li class="tl-breadcrumb__entry"><button type="button" class="tl-button tl-button--link tl-type-body"><span class="tl-button__label">Projekte</span></button></li>
-          <li class="tl-breadcrumb__entry"><i class="bi bi-chevron-right tl-breadcrumb__separator tl-icon-sm" aria-hidden="true"></i><button type="button" class="tl-button tl-button--link tl-type-body"><i class="bi bi-chevron-left tl-breadcrumb__back tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Erneuerung des Kundenportals</span></button></li>
-          <li class="tl-breadcrumb__entry"><i class="bi bi-chevron-right tl-breadcrumb__separator tl-icon-sm" aria-hidden="true"></i><span class="tl-breadcrumb__current tl-type-body" aria-current="page">Liefergegenstände</span></li>
-        </ol></nav></div></div>
-        <div class="tl-app-bar__trailing"><button type="button" class="tl-button tl-button--ghost tl-button--icon" aria-label="Hilfe" data-tooltip="text:Hilfe"><i class="tl-icon-md bi bi-question-circle tl-button__icon" aria-hidden="true"></i></button><button type="button" class="tl-button tl-button--ghost"><i class="tl-icon-md bi bi-tools tl-button__icon" aria-hidden="true"></i><span class="tl-button__label">Entwicklung</span></button><button type="button" class="tl-button tl-button--ghost"><span class="tl-avatar" aria-hidden="true">RO</span><span class="tl-button__label">root</span></button></div>
       </header>
     </div>
   </section>

@@ -6,7 +6,6 @@ import {
   useDisplayClass,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
-import { ToolbarKeepsLabels } from './TLToolbar';
 
 const { useCallback, useMemo, useState } = React;
 
@@ -331,11 +330,9 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
       )}
       {!isMinimized && !!state.buttonBar && (
         <ButtonDefaults appearance="secondary">
-          <ToolbarKeepsLabels.Provider value>
-            <div className="tl-button-bar">
-              <TLChild control={state.buttonBar} />
-            </div>
-          </ToolbarKeepsLabels.Provider>
+          <div className="tl-button-bar">
+            <TLChild control={state.buttonBar} />
+          </div>
         </ButtonDefaults>
       )}
     </>

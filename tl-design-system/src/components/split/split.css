@@ -103,16 +103,6 @@
   height: var(--tl-border-width-md);
 }
 
-/* Reine Finger-Geräte (#30940): der Griff zwischen Flächen untereinander ist size-touch-target hoch, die Linie bleibt
-   in seiner Mitte. Eine unsichtbare Fläche reichte in den Inhalt der Flächen. Der Griff zwischen Flächen
-   nebeneinander behält seine Breite: TLSplitPanel rechnet mit ihr, wann die Flächen untereinander rücken, und auf
-   einem Telefon stehen alle Flächen untereinander. */
-@media (hover: none) and (pointer: coarse) {
-  .tl-split--vertical > .tl-split__handle {
-    height: var(--tl-size-touch-target);
-  }
-}
-
 /* Der Ring liegt innen: der Griff ist space-xs breit, der Ring reicht nicht über ihn hinaus. */
 .tl-split__handle:focus-visible {
   outline-offset: calc(-1 * var(--tl-focus-offset));

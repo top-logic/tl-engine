@@ -2,15 +2,7 @@ import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePo
 import type { TLCellProps } from 'tl-react-bridge';
 import { MenuSeparator, useRovingMenu } from 'tl-react-bridge';
 
-const { createContext, useCallback, useContext, useRef, useState, useEffect, useLayoutEffect, useMemo } = React;
-
-/**
- * Whether the toolbars inside keep the labels of their buttons when short of room: they then move
- * buttons into the overflow menu at once, without showing them as icons first. Set by a button bar
- * (the footer of a window, the button bar of a panel), whose buttons say what they do in words - a
- * row of bare icons there leaves the user guessing which one confirms and which one deletes.
- */
-export const ToolbarKeepsLabels = createContext(false);
+const { useCallback, useRef, useState, useEffect, useLayoutEffect, useMemo } = React;
 
 const I18N_KEYS = {
   'js.toolbar.label': 'Toolbar',
@@ -244,8 +236,7 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
  * it - the host sizes itself from that stated width - does not depend on what it currently shows.
  * Granted less, it first drops the labels of the buttons that carry an icon, then moves the units
  * that still do not fit - single items of an inline group, whole menu groups - into an overflow
- * menu at the collapsing end. In a button bar ({@link ToolbarKeepsLabels}) the buttons keep their
- * labels: the units that do not fit go into the overflow menu at once.
+ * menu at the collapsing end.
  *
  * A menu group whose entries are all hidden offers nothing: it shows no trigger and takes no place,
  * until one of its entries is shown again.
@@ -269,8 +260,6 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
   // otherwise: a window footer or a panel button bar says secondary, an app bar says ghost.
   const inherited = useButtonDefaults();
   const appearance = inherited.appearance ?? 'ghost';
-  // A button bar (a window footer, the button bar of a panel) keeps the labels of its buttons.
-  const keepLabels = useContext(ToolbarKeepsLabels);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const metricsRef = useRef<Metrics | null>(null);
@@ -376,21 +365,10 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
       return;
     }
 
-    // Whether this render has just read the widths of the current groups.
-    let measured = false;
     if (phase === 'full') {
-      const widths = readUnits(root, units.length);
-      if (keepLabels) {
-        // No compact presentation: the buttons keep their labels, so the full widths are the only ones.
-        metricsRef.current = metricsOf(root, widths, widths);
-        measuredRef.current = visibleGroups;
-        setMeasurePhase(null);
-        measured = true;
-      } else {
-        fullRef.current = { groups: visibleGroups, widths };
-        setMeasurePhase('compact');
-        return;
-      }
+      fullRef.current = { groups: visibleGroups, widths: readUnits(root, units.length) };
+      setMeasurePhase('compact');
+      return;
     }
     if (phase === 'compact') {
       const full = fullRef.current;
@@ -403,14 +381,13 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
       measuredRef.current = visibleGroups;
       fullRef.current = null;
       setMeasurePhase(null);
-      measured = true;
     }
     const metrics = metricsRef.current;
     if (!metrics) return;
 
     const natural = widthOf(metrics, metrics.full, 0, units.length, false);
     const stated = Math.ceil(natural);
-    if (measured) {
+    if (phase === 'compact') {
       // The measuring render leaves the toolbar unconstrained, so that the widths just read are
       // the natural ones. State the width the settled render gives it before asking how much is
       // granted - a stated width is what the host sizes itself from, a flex base size is not.
@@ -424,7 +401,7 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
     let nextCompact = false;
     let nextOverflow = 0;
     if (available + EPSILON < natural) {
-      nextCompact = !keepLabels;
+      nextCompact = true;
       if (available + EPSILON < widthOf(metrics, metrics.compact, 0, units.length, false)) {
         // Collapse units from the collapsing end until the rest fits beside the trigger.
         nextOverflow = units.length;
@@ -565,7 +542,7 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
   }
 
   return (
-    <ButtonDefaults appearance={appearance} iconOnly={collapsible && !keepLabels && (phase === 'compact' || compact)}>
+    <ButtonDefaults appearance={appearance} iconOnly={collapsible && (phase === 'compact' || compact)}>
       <div
         id={controlId}
         ref={rootRef}

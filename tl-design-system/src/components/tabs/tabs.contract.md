@@ -54,8 +54,7 @@ Mausrad, solange die Reiter passen. Das Mausrad wählt nie einen Reiter.
 Die Knöpfe sind eine Hilfe für Zeiger und Finger: `tabindex="-1"`, kein Tab-Halt, ein Druck lässt den Fokus, wo er
 ist. Die Tastatur erreicht jeden Reiter über die Pfeile, `Home` und `End` (oben); der Fokus wandert ohne Scrollen der
 Vorfahren (`preventScroll`). Auf reinen Finger-Geräten trägt der Knopf als `tl-button--icon` die Trefffläche von
-`--tl-size-touch-target` (Vertrag des Buttons), und seine Fläche `tl-overlay__action` misst dort so viel (Vertrag des
-Overlays). Ein Reiter ist dort mindestens `--tl-size-touch-target` hoch.
+`--tl-size-touch-target` (Vertrag des Buttons).
 
 Der gewählte Reiter wird sichtbar gehalten, sobald die Wahl wechselt (Zeiger, Tastatur, Server), beim Erscheinen,
 wenn der Überlauf beginnt oder endet und wenn sich der Platz der Leiste oder ihr Inhalt ändert (Behälter schmaler

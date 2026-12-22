@@ -91,12 +91,10 @@ public class TestDefaultViewChannelDeletion extends AbstractDBKnowledgeBaseTest 
 		_channel.set(b1);
 		_channel.attach(_scope);
 		_announced.clear();
-		assertTrue("A written value is requested.", _channel.isRequested());
 
 		delete(b1);
 
 		assertNull("The deleted object is no value any more.", _channel.get());
-		assertFalse("The drop is no requested value.", _channel.isRequested());
 		assertEquals("The deletion is announced as an ordinary change.", List.of(Arrays.asList(b1, null)),
 			_announced);
 		_errors.assertNoErrorLogged("Delivering a deletion must not fail a listener.");

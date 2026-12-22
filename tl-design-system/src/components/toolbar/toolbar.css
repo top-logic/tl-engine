@@ -15,32 +15,11 @@
 }
 .tl-toolbar[hidden] { display: none; }
 
-/* Auf reinen Finger-Geräten ist die Leiste size-touch-target hoch (#30940), und die Trefffläche eines Icon-Knopfs reicht
-   über ihre ganze Höhe, nicht in den Inhalt darunter oder darüber (Review !2588). Zur Seite reicht sie nicht über den
-   Knopf hinaus, wo ein Nachbar steht: die Knöpfe stehen space-2xs auseinander. In einer umbrechenden Leiste reicht sie
-   nur in den halben Abstand der Zeilen. */
-@media (hover: none) and (pointer: coarse) {
-  .tl-toolbar {
-    min-height: var(--tl-size-touch-target);
-    padding-block: 0;
-  }
-}
-/* @tl-touch-target: .tl-toolbar .tl-button--icon within calc((var(--tl-size-touch-target) - 100%) / 2) none */
+/* Auf reinen Finger-Geräten bleibt die Trefffläche eines Icon-Knopfs in der Leiste (size-bar, Review !2588): sie reicht
+   nicht in den Inhalt darunter oder darüber. In einer umbrechenden Leiste reicht sie nur in den halben Abstand der
+   Zeilen. */
+/* @tl-touch-target: .tl-toolbar .tl-button--icon within calc((var(--tl-size-bar) - 100%) / 2) none */
 /* @tl-touch-target: .tl-toolbar--wrap .tl-button--icon within calc(var(--tl-space-xs) / 2) none */
-
-/* Eine umbrechende Leiste (die des Rich-Text-Editors) hat zwischen ihren Zeilen keinen Platz für eine unsichtbare
-   Trefffläche: auf reinen Finger-Geräten ist dort jeder Knopf selbst size-touch-target hoch, ein Icon-Knopf auch so
-   breit, und die Leiste bricht um, wo die Zeile nicht reicht (#30940). */
-@media (hover: none) and (pointer: coarse) {
-  .tl-toolbar--wrap .tl-button {
-    min-height: var(--tl-size-touch-target);
-  }
-
-  .tl-toolbar--wrap .tl-button.tl-button--icon {
-    width: var(--tl-size-touch-target);
-    height: var(--tl-size-touch-target);
-  }
-}
 
 /* Eine kollabierende Toolbar nennt ihre natürliche Breite (Inline-Stil aus TLToolbar) und gibt sie bis
    zum Überlauf-Trigger wieder her; ihr Inhalt sitzt am Ende, zu dem sie kollabiert. */

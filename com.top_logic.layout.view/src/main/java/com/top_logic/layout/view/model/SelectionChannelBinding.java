@@ -73,9 +73,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
  * selection without the deleted keys - <code>null</code> where nothing else was selected. That value
  * announces the deletion, it asks for no selection: the selector keeps its selection and the
  * memory of the keys it displayed (see {@link DeletedObjects#dropsDeletedOnly(Collection, Object)}),
- * and the {@link #refreshed() refresh} removing the deleted elements writes what survives. The same
- * value written by another writer asks for it (see {@link ViewChannel#isRequested()}) and is
- * displayed.
+ * and the {@link #refreshed() refresh} removing the deleted elements writes what survives.
  * </p>
  *
  * <p>
@@ -328,7 +326,7 @@ public abstract class SelectionChannelBinding {
 	 */
 	private void applyChannelValue() {
 		Object value = _channel.get();
-		if (!_channel.isRequested() && DeletedObjects.dropsDeletedOnly(_displayedKeys, value)) {
+		if (DeletedObjects.dropsDeletedOnly(_displayedKeys, value)) {
 			// The channel announces the deletion of displayed elements. The refresh removing them
 			// writes what is left of the selection; until then, the selector keeps showing it.
 			return;

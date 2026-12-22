@@ -10,9 +10,6 @@
 <link rel="stylesheet" href="/dist/base.css">
 <link rel="stylesheet" href="/dist/components.css">
 <link rel="stylesheet" href="/specimen/specimen.css">
-<style>
-  .back-row { width: 390px; height: 16rem; }
-</style>
 </head>
 <body>
 <main class="specimen">
@@ -40,22 +37,6 @@
   <section class="specimen__panel" id="on-layer"><p class="tl-type-heading-sm">Auf surface-layer</p></section>
   <section class="specimen__base" id="on-base"><p class="tl-type-heading-sm">Auf surface-base</p></section>
   <section class="specimen__overlay" id="on-overlay"><p class="tl-type-heading-sm">Auf surface-overlay</p></section>
-  <section class="specimen__base"><p class="tl-type-heading-sm">Zeile mit dem Sprung zurück auf einem Telefon (back-row.test.mjs vergleicht bei 390 px): Leiste von AdaptiveDetail und Kachel-Breadcrumb in einem Inset sehen gleich aus</p>
-    <div class="stage back-row" id="back-row-detail" data-tl-display="compact">
-      <div class="tl-adaptive-detail">
-        <div class="tl-adaptive-detail__bar">
-          <button type="button" class="tl-button tl-button--link tl-type-body tl-adaptive-detail__back" aria-label="Zurück zu Dokumente"><i class="bi bi-chevron-left tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Dokumente</span></button>
-        </div>
-        <div class="tl-adaptive-detail__content tl-region"><div class="tl-adaptive-detail__pane tl-region"><div class="tl-panel"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Rechnung</h2></div><div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Inhalt des Details.</p></div></div></div></div></div>
-      </div>
-    </div>
-    <div class="stage back-row" id="back-row-tiles" data-tl-display="compact">
-      <div class="tl-stack tl-stack--column tl-stack--gap-default">
-        <div class="tl-inset"><nav class="tl-breadcrumb" aria-label="Pfad"><ol class="tl-breadcrumb__list"><li class="tl-breadcrumb__entry"><button type="button" class="tl-button tl-button--link tl-type-body"><i class="bi bi-chevron-left tl-breadcrumb__back tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Dokumente</span></button></li><li class="tl-breadcrumb__entry"><i class="bi bi-chevron-right tl-breadcrumb__separator tl-icon-sm" aria-hidden="true"></i><span class="tl-breadcrumb__current tl-type-body" aria-current="page">Rechnung</span></li></ol></nav></div>
-        <div class="tl-panel"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Rechnung</h2></div><div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Inhalt des Details.</p></div></div></div>
-      </div>
-    </div>
-  </section>
 </main>
 <script>
   const tpl = document.getElementById('rows');

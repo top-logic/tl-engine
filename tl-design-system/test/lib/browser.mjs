@@ -87,11 +87,6 @@ export async function launch() {
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
       return result.value;
     },
-    /** Setzt die Größe des Fensters in CSS-Pixeln (ohne Argumente: zurück auf die des Fensters). */
-    async viewport(width, height) {
-      if (width == null) await send('Emulation.clearDeviceMetricsOverride', {}, sessionId);
-      else await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
-    },
     /** Schaltet Touch statt Maus ein (an = true) oder zurück: (hover: none), (pointer: coarse), Touch-Ereignisse. */
     async emulateTouch(on) {
       await send('Emulation.setTouchEmulationEnabled', { enabled: on }, sessionId);

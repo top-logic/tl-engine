@@ -28,13 +28,6 @@
 .tl-checkbox[hidden] { display: none; }
 .tl-radio[hidden] { display: none; }
 
-/* Auf reinen Finger-Geräten trägt das Kästchen eine unsichtbare Trefffläche um seine Mitte (#30940); das ::after ist
-   der Haken. Nach oben und unten reicht sie bis zur Höhe eines Controls (size-control): Kästchen und Schalter stehen in
-   Listen dichter als size-touch-target untereinander, und die Fläche des einen reichte sonst in das nächste. Zur Seite
-   reicht sie size-touch-target weit, wo kein Nachbar steht. In der Auswahlspalte einer Tabelle ist die Fläche die
-   Zelle (table.css). */
-/* @tl-touch-target: input.tl-checkbox ::before within calc((var(--tl-size-control) - 100%) / 2) none */
-
 /* Nie runder als die Felder (ein eckiges Theme bleibt eckig) und nie runder als die eigene Kappe (ein weiches
    Theme macht das Kästchen nicht zum Kreis, docs/skalen.md „Radius“). Liefert ein Theme `0` ohne Einheit, ist min()
    ungültig und der Rand fällt auf den Anfangswert 0 zurück: dasselbe Ergebnis. */
@@ -366,11 +359,8 @@
     overscroll-behavior-x: contain;
   }
 
-  /* Die Leiste schneidet an der Innenkante ihres Rahmens, eine unsichtbare Trefffläche über das Segment hinaus fiele
-     weg: das Segment ist selbst size-touch-target hoch, die Leiste mit ihrem Rahmen etwas höher (#30940). */
   .tl-segmented__segment {
     flex-shrink: 0;
-    min-height: var(--tl-size-touch-target);
   }
 
   /* Die Leiste scrollt und schneidet: der Ring liegt innen, wie in der Reiterreihe. */

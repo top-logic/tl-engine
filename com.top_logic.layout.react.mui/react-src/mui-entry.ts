@@ -13,3 +13,5 @@ export * from '@mui/material';
 export * from '@mui/x-date-pickers';
 export { installMui, COMPONENT_NAMES, ALL_COMPONENTS } from './install';
 export type { ComponentName, MuiOptions } from './install';
+// The selector a theme's style override for the compact density names (density.ts).
+export { COMPACT_SELECTOR } from './density';

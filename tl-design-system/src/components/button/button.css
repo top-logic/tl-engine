@@ -230,3 +230,11 @@
   from { opacity: 1; }
   to { opacity: 0.4; }
 }
+
+/* Ein Avatar im Button (Menüauslöser des Kontos, avatar.contract.md) ist ein kleines Bedienelement, size-control-sm
+   groß, in jeder Größe des Avatars: der Button bleibt so hoch wie seine Nachbarn (size-control), und die Fläche beim
+   Zeigen umgibt den Kreis (#30935). */
+.tl-button .tl-avatar {
+  width: var(--tl-size-control-sm);
+  height: var(--tl-size-control-sm);
+}

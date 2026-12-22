@@ -67,6 +67,7 @@ import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.TypeChoice;
 import com.top_logic.layout.view.element.CompositionTableElement;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.model.TableFilterBinding;
@@ -803,7 +804,8 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	/**
 	 * Publishes the row objects the table displays, in display order, on the given channel
-	 * through a {@link DisplayedRowsBinding}.
+	 * through a {@link DisplayedRowsBinding}: the stored objects of the rows, also while they are
+	 * edited, see {@link RowArrangement#channelObjects()}.
 	 *
 	 * <p>
 	 * To be called before {@link #init()}: the binding is established for each
@@ -1829,7 +1831,8 @@ public class RowSetTableControl extends ReactPanelControl {
 				new TableFilterBinding(_tableControl, _activePresetChannel, _searchTermChannel);
 		}
 		if (_displayedRowsChannel != null) {
-			_displayedRowsBinding = new DisplayedRowsBinding(view, _displayedRowsChannel);
+			_displayedRowsBinding =
+				new DisplayedRowsBinding(view, _displayedRowsChannel, _arrangement.channelObjects());
 		}
 
 		// Let each column contribute any per-session UI (e.g. a custom filter dialog).
@@ -2038,9 +2041,34 @@ public class RowSetTableControl extends ReactPanelControl {
 			_columnRefresh.run();
 			clearRecords();
 			_tableControl.refreshData();
+			// The table gives up the selection of removed rows without reporting it.
+			_selectedKeys.retainAll(_tableControl.getSelectedKeys());
 		}
 		// A row set taking a limited number of rows offers a new row depending on the rows it holds.
 		_addRowCommand.fireStateChanged();
+		_removeSelectedRowsCommand.fireStateChanged();
+		if (_valueTransfer) {
+			dropRemovedBeforeTransfer();
+		} else {
+			_arrangement.rowsRefreshed();
+		}
+	}
+
+	/**
+	 * Drops the rows that are gone from the {@link #_selectionBeforeTransfer}, which the selection
+	 * channel names while values are transferred, and lets the channel follow.
+	 */
+	private void dropRemovedBeforeTransfer() {
+		if (_tableControl == null) {
+			return;
+		}
+		ChannelObjects channelObjects = _arrangement.channelObjects();
+		boolean onChannel = _selectionChannel != null
+			&& channelObjects.isDisplayed(_selectionBeforeTransfer, _selectionChannel.get());
+		if (_selectionBeforeTransfer.retainAll(_tableControl.getView().containedKeys(_selectionBeforeTransfer))
+			&& onChannel) {
+			_selectionChannel.set(channelObjects.toValue(_selectionBeforeTransfer));
+		}
 	}
 
 	/**

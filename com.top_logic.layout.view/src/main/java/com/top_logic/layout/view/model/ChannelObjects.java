@@ -13,8 +13,9 @@ import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ViewChannel;
 
 /**
- * How the keys of the selected elements of a selector are represented on its selection
- * {@link ViewChannel}.
+ * How the keys of the elements of a selector are represented on the {@link ViewChannel}s it
+ * publishes them on: the channel of its selection and the one of its
+ * {@link DisplayedRowsBinding displayed rows}.
  *
  * <p>
  * A selector knows its elements by their keys: the row keys of a table, the business objects of the
@@ -32,6 +33,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
  *
  * @see SelectionChannelBinding
  * @see TreeSelectionBinding
+ * @see DisplayedRowsBinding
  */
 public interface ChannelObjects {
 

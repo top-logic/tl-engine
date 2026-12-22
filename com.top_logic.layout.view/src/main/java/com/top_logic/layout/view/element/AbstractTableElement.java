@@ -643,6 +643,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * </p>
 		 *
 		 * <p>
+		 * While the table edits its rows, the list holds their stored objects, as the
+		 * {@link #getSelection() selection} does. A row being added is left out until it is saved.
+		 * </p>
+		 *
+		 * <p>
 		 * A command reads it to act on what the user sees, for example on the
 		 * {@link #getSelection() selection} in display order. The table never reads it. The rows
 		 * of an export are different: it includes the members of collapsed nodes and groups.

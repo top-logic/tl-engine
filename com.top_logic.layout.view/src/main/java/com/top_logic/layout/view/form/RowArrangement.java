@@ -10,6 +10,7 @@ import java.util.List;
 
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.table.Column;
@@ -65,6 +66,18 @@ public interface RowArrangement {
 	 */
 	RowSource<TLObject> createSource(List<? extends TLObject> rows, RowSetEditSession session,
 			List<Column<TLObject, ?>> columns);
+
+	/**
+	 * How the rows of the source {@link #createSource(List, RowSetEditSession, List) created} last
+	 * are represented on the channels of the table: its
+	 * {@link #bindSelection(TableViewControl, ViewChannel) selection} and its displayed rows.
+	 *
+	 * <p>
+	 * Both the {@link Row#key() key} and the row object of a row can be
+	 * {@link ChannelObjects#toChannel(Object) converted}.
+	 * </p>
+	 */
+	ChannelObjects channelObjects();
 
 	/**
 	 * Binds the selection of the given table, built over the source
@@ -182,6 +195,19 @@ public interface RowArrangement {
 	 *        The row objects of the session.
 	 */
 	void setRows(List<? extends TLObject> rows);
+
+	/**
+	 * Lets the {@link #bindSelection(TableViewControl, ViewChannel) selection channel} follow after
+	 * the table displays the rows {@link #setRows(List) set} last: when a selected row is gone, the
+	 * channel names what is left of the selection.
+	 *
+	 * <p>
+	 * An arrangement whose selection binding observes the rows itself has nothing to do.
+	 * </p>
+	 */
+	default void rowsRefreshed() {
+		// The selection binding observes the rows.
+	}
 
 	/**
 	 * The {@link Row#key() key} of the row displaying the given row object.

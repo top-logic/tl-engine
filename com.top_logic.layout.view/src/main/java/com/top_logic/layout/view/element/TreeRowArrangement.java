@@ -25,6 +25,7 @@ import com.top_logic.layout.view.form.RowChannelObjects;
 import com.top_logic.layout.view.form.RowSetEditSession;
 import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLObjectOverlay;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.TreeSelectionBinding;
 import com.top_logic.model.TLObject;
@@ -95,6 +96,9 @@ public class TreeRowArrangement implements RowArrangement {
 
 	/** The edit session the rows of {@link #_source} are edited in, {@code null} outside one. */
 	private RowSetEditSession _session;
+
+	/** The channel representation of the rows of {@link #_source}. */
+	private final ChannelObjects _channelObjects = new RowChannelObjects(this, () -> _session);
 
 	/** What the tree reports its changes to, {@code null} while it is not observed for a table. */
 	private Display _display;
@@ -363,11 +367,16 @@ public class TreeRowArrangement implements RowArrangement {
 	}
 
 	@Override
+	public ChannelObjects channelObjects() {
+		return _channelObjects;
+	}
+
+	@Override
 	public void bindSelection(TableViewControl<TLObject> table, ViewChannel channel) {
 		if (channel == null) {
 			return;
 		}
-		_tree.bindSelection(table, channel, new RowChannelObjects(this, () -> _session));
+		_tree.bindSelection(table, channel, _channelObjects);
 	}
 
 	@Override

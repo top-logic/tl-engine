@@ -108,6 +108,9 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	/** The channel holding the selection of a {@link #selectionTable(String)}. */
 	private static final String SELECTION_CHANNEL = "selected";
 
+	/** Channel a table publishes its displayed rows on. */
+	private static final String DISPLAYED_CHANNEL = "displayed";
+
 	/** The message configured for the {@link #messageTable()}. */
 	private static final ResKey1 MESSAGE =
 		com.top_logic.layout.form.component.I18NConstants.PERFORMED__OPERATION;
@@ -860,6 +863,67 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 		w1.interaction(() -> selection.set(null));
 		assertSelected(w1);
+	}
+
+	/**
+	 * The displayed rows are on their channel as the stored objects; a new row joins them when it is
+	 * saved, not before.
+	 */
+	public void testDisplayedRows() throws Exception {
+		DefaultViewChannel displayed = new DefaultViewChannel(DISPLAYED_CHANNEL);
+		Window w1 = new Window(table("all(`" + qualified(ITEM) + "`)", qualified(ITEM), "SELECTED",
+			"<column attribute='" + NAME + "'/>", null, null, " displayed-rows='" + DISPLAYED_CHANNEL + "'"),
+			displayed);
+		assertDisplayed(displayed, _x, _y, _z);
+
+		w1.click(_x);
+		w1.type(_x, "x1");
+		w1.commit(_x);
+		assertDisplayed(displayed, _x, _y, _z);
+
+		TLObject added = w1.add();
+		assertTrue(w1.rowIndex(added) >= 0);
+		assertDisplayed(displayed, _x, _y, _z);
+		w1.type(added, "added");
+		assertDisplayed(displayed, _x, _y, _z);
+
+		w1.commit(added);
+		assertDisplayed(displayed, _x, _y, _z, storedItem("added"));
+	}
+
+	/**
+	 * Deleting a row takes it out of the displayed rows, and out of the selection when it was
+	 * selected.
+	 */
+	public void testDeletedRowLeavesChannels() throws Exception {
+		DefaultViewChannel selection = new DefaultViewChannel(SELECTION_CHANNEL);
+		DefaultViewChannel displayed = new DefaultViewChannel(DISPLAYED_CHANNEL);
+		Window w1 = new Window(table("all(`" + qualified(ITEM) + "`)", qualified(ITEM), "SELECTED",
+			"<column attribute='" + NAME + "'/>", null, null,
+			" selection='" + SELECTION_CHANNEL + "' displayed-rows='" + DISPLAYED_CHANNEL + "'"),
+			selection, displayed);
+		w1.click(_y);
+
+		w1.interaction(() -> w1._table.removeRow(w1.row(_x)));
+		w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
+		assertSame("Another row was deleted.", _y, selection.get());
+		assertDisplayed(displayed, _y, _z);
+
+		w1.interaction(() -> w1._table.removeRow(w1.row(_y)));
+		w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
+		assertNull(selection.get());
+		assertSelected(w1);
+		assertDisplayed(displayed, _z);
+	}
+
+	/**
+	 * Asserts that the given channel holds a list of exactly the given objects, these instances, in
+	 * any order: the order of the rows is that of the query.
+	 */
+	private static void assertDisplayed(DefaultViewChannel channel, TLObject... objects) {
+		List<?> displayed = (List<?>) channel.get();
+		assertEquals(objects.length, displayed.size());
+		assertInstances(Set.copyOf(displayed), objects);
 	}
 
 	/** The stored item with the given name. */

@@ -44,10 +44,13 @@ import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.table.SortColumn;
+import com.top_logic.table.SortSpec;
 
 /**
- * Tests the selection channel of a flat table editing its rows in a form: it holds the stored
- * objects of the selected rows in view and in edit mode, and no new row until it is saved.
+ * Tests the channels of the selection and of the displayed rows of a flat table editing its rows in
+ * a form: they hold the stored objects of the rows in view and in edit mode, and no new row until
+ * it is saved.
  *
  * <p>
  * A buffer equals the object it edits, so the tests compare instances.
@@ -60,11 +63,15 @@ public class TestRowSetTableSelection extends AbstractModelAccessTest {
 
 	private static final String SELECTED = "selected";
 
+	private static final String DISPLAYED = "displayed";
+
 	private DefaultViewContext _context;
 
 	private ReactContext _reactContext;
 
 	private DefaultViewChannel _selected;
+
+	private DefaultViewChannel _displayed;
 
 	private FormControl _form;
 
@@ -86,6 +93,8 @@ public class TestRowSetTableSelection extends AbstractModelAccessTest {
 		_context = new DefaultViewContext(_reactContext);
 		_selected = new DefaultViewChannel(SELECTED);
 		_context.registerChannel(SELECTED, _selected);
+		_displayed = new DefaultViewChannel(DISPLAYED);
+		_context.registerChannel(DISPLAYED, _displayed);
 		_form = new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE);
 		_context.setFormModel(_form);
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
@@ -230,6 +239,159 @@ public class TestRowSetTableSelection extends AbstractModelAccessTest {
 		assertSelected(table, row(table, _y));
 	}
 
+	/**
+	 * The displayed rows are on their channel as the stored objects, in display order, in view and
+	 * in edit mode; a new row joins them when it is saved.
+	 */
+	public void testDisplayedRows() throws Exception {
+		RowSetTableControl table = table("ALL", "single");
+		assertDisplayed(_x, _y);
+
+		assertTrue(_form.enterEditMode());
+		assertDisplayed(_x, _y);
+		sortDescending(table);
+		assertDisplayed(_y, _x);
+
+		TLObject added = table.addRow();
+		added.tUpdateByName(NAME, "z");
+		assertEquals(3, table.getTableControl().getView().rowCount());
+		sortDescending(table);
+		assertDisplayed(_y, _x);
+
+		_form.executeSave();
+		sortDescending(table);
+		assertDisplayed(item("z"), _y, _x);
+	}
+
+	/**
+	 * A removed row leaves the displayed rows at once, and is back when the form is cancelled; a
+	 * new row that is discarded never was among them.
+	 */
+	public void testDisplayedRowsCancelled() throws Exception {
+		RowSetTableControl table = table("ALL", "single");
+		assertTrue(_form.enterEditMode());
+		table.addRow();
+		table.removeRow(row(table, _x));
+		assertDisplayed(_y);
+
+		_form.executeCancel();
+		assertDisplayed(_x, _y);
+	}
+
+	/**
+	 * A removed selected row leaves the selection channel at once, and stays off it when the form is
+	 * cancelled and the row is back.
+	 */
+	public void testSelectedRowRemovedAndCancelled() throws Exception {
+		for (String policy : List.of("ALL", "SELECTED")) {
+			RowSetTableControl table = table(policy, "single");
+			assertTrue(_form.enterEditMode());
+			table.getTableControl().selectRow(row(table, _x));
+			assertSame(_x, _selected.get());
+
+			table.removeRow(row(table, _x));
+			assertNull(_selected.get());
+			assertSelected(table);
+
+			_form.executeCancel();
+			assertNull(_selected.get());
+			assertSelected(table);
+			assertDisplayed(_x, _y);
+		}
+	}
+
+	/**
+	 * A removed selected row stays off the selection channel when the form is saved.
+	 */
+	public void testSelectedRowRemovedAndSaved() throws Exception {
+		RowSetTableControl table = table("ALL", "single");
+		assertTrue(_form.enterEditMode());
+		table.getTableControl().selectRow(row(table, _x));
+
+		table.removeRow(row(table, _x));
+		assertNull(_selected.get());
+
+		_form.executeSave();
+		assertFalse(_x.tValid());
+		assertNull(_selected.get());
+		assertSelected(table);
+		assertDisplayed(_y);
+	}
+
+	/**
+	 * When one of several selected rows is removed, the channel names the other stored ones, and a
+	 * new row stays selected; without any selected row left, there is nothing to remove.
+	 */
+	public void testOneOfSeveralRemoved() throws Exception {
+		RowSetTableControl table = table("ALL", "multi");
+		assertTrue(_form.enterEditMode());
+		TLObject added = table.addRow();
+		table.getTableControl().selectRows(List.of(row(table, _x), row(table, _y), added));
+		assertInstances((Set<?>) _selected.get(), _x, _y);
+
+		table.removeRow(row(table, _x));
+		assertSame(_y, _selected.get());
+		assertSelected(table, row(table, _y), added);
+
+		table.removeRow(added);
+		assertSame(_y, _selected.get());
+		assertSelected(table, row(table, _y));
+
+		assertTrue(table.getRemoveSelectedRowsCommand().isExecutable());
+		table.getRemoveSelectedRowsCommand().executeCommand(_reactContext);
+		assertNull(_selected.get());
+		assertSelected(table);
+		assertFalse(table.getRemoveSelectedRowsCommand().isExecutable());
+	}
+
+	/**
+	 * Removing a row that is not selected leaves the selection alone.
+	 */
+	public void testUnselectedRowRemoved() throws Exception {
+		RowSetTableControl table = table("ALL", "single");
+		assertTrue(_form.enterEditMode());
+		table.getTableControl().selectRow(row(table, _y));
+		int[] notifications = { 0 };
+		_selected.addListener((sender, oldValue, newValue) -> notifications[0]++);
+
+		table.removeRow(row(table, _x));
+		assertSame(_y, _selected.get());
+		assertSelected(table, row(table, _y));
+		assertEquals(0, notifications[0]);
+	}
+
+	/**
+	 * A removed row the channel names while values are transferred leaves the channel at once; the
+	 * rows selected for the transfer are not published.
+	 */
+	public void testSelectedRowRemovedDuringValueTransfer() throws Exception {
+		RowSetTableControl table = table("ALL", "multi");
+		assertTrue(_form.enterEditMode());
+		table.getTableControl().selectRows(List.of(row(table, _x), row(table, _y)));
+		table.getTransferValuesCommand().executeCommand(_reactContext);
+		assertTrue(table.getTransferValuesCommand().isActive());
+
+		table.removeRow(row(table, _x));
+		assertSame(_y, _selected.get());
+
+		table.getTransferValuesCommand().executeCommand(_reactContext);
+		assertSame(_y, _selected.get());
+		assertSelected(table, row(table, _y));
+	}
+
+	private static void sortDescending(RowSetTableControl table) {
+		table.getTableControl().getView().sort(new SortSpec(List.of(new SortColumn(NAME, false))));
+	}
+
+	/** Asserts that exactly the given objects are on the channel of the displayed rows: these instances. */
+	private void assertDisplayed(TLObject... rows) {
+		List<?> displayed = (List<?>) _displayed.get();
+		assertEquals(List.of(rows), displayed);
+		for (int n = 0; n < rows.length; n++) {
+			assertSame(rows[n], displayed.get(n));
+		}
+	}
+
 	private static TLObject row(RowSetTableControl table, TLObject stored) {
 		TLObject result = table.session().findRow(stored);
 		assertNotNull(result);
@@ -265,7 +427,8 @@ public class TestRowSetTableSelection extends AbstractModelAccessTest {
 	/** A table over all items in the {@link #_form}, creating items. */
 	private RowSetTableControl table(String rowEdit, String selectionMode) throws ConfigurationException {
 		String xml = "<" + TABLE + " rows='all(`" + qualified(ITEM) + "`)' types='" + qualified(ITEM) + "'"
-			+ " create-type='" + qualified(ITEM) + "' row-edit='" + rowEdit + "' selection='" + SELECTED + "'"
+			+ " create-type='" + qualified(ITEM) + "' on-remove='DELETE' row-edit='" + rowEdit + "'"
+			+ " selection='" + SELECTED + "' displayed-rows='" + DISPLAYED + "'"
 			+ " selection-mode='" + selectionMode + "'>"
 			+ "<columns><column attribute='" + NAME + "'/></columns></" + TABLE + ">";
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestRowSetTableSelection.class);

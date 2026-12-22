@@ -95,6 +95,9 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	/** Name of the selection channel. */
 	private static final String SELECTED = "selected";
 
+	/** Name of the channel of the displayed rows. */
+	private static final String DISPLAYED = "displayed";
+
 	/** Name of an attribute of a {@link #STEP} that an {@link #ITEM} lacks. */
 	private static final String NOTE = "note";
 
@@ -865,6 +868,46 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		assertEquals(List.of(_stepB), _project.tValueByName(STEPS));
 		assertEquals("The removed new row is not stored.", List.of(), _stepB.tValueByName(ITEMS));
 		assertEquals(List.of(_stepB), rowKeys(table));
+	}
+
+	/**
+	 * The displayed rows are on their channel as the stored objects, in tree order, in view and in
+	 * edit mode; a new child joins them when it is saved, a removed row leaves them at once.
+	 */
+	public void testDisplayedRows() throws Exception {
+		becomeUser(_root);
+		DefaultViewChannel displayed = new DefaultViewChannel(DISPLAYED);
+		_context.registerChannel(DISPLAYED, displayed);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL,
+			" on-remove='DELETE' displayed-rows='" + DISPLAYED + "'", ADD_CHILD);
+		assertDisplayed(displayed, _stepA, _stepB);
+
+		assertTrue(form.enterEditMode());
+		assertDisplayed(displayed, _stepA, _stepB);
+		expand(table, _stepA);
+		assertDisplayed(displayed, _stepA, _substepA1, _itemA, _stepB);
+
+		table.getTableControl().selectRow(_stepA);
+		TLObject row = table.addRowOfType(type(ITEM));
+		assertEquals(4 + 1, rowKeys(table).size());
+		assertDisplayed(displayed, _stepA, _substepA1, _itemA, _stepB);
+		table.removeRow(table.session().findRow(_itemA));
+		assertDisplayed(displayed, _stepA, _substepA1, _stepB);
+
+		row.tUpdateByName(NAME, "new item");
+		form.executeSave();
+		TLObject stored = (TLObject) ((List<?>) _stepA.tValueByName(ITEMS)).get(0);
+		assertDisplayed(displayed, _stepA, _substepA1, stored, _stepB);
+	}
+
+	/** Asserts that the given channel holds a list of exactly the given objects: these instances. */
+	private static void assertDisplayed(DefaultViewChannel channel, TLObject... objects) {
+		List<?> displayed = (List<?>) channel.get();
+		assertEquals(List.of(objects), displayed);
+		for (int n = 0; n < objects.length; n++) {
+			assertSame(objects[n], displayed.get(n));
+		}
 	}
 
 	/**

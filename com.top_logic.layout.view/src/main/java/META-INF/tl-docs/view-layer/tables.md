@@ -175,6 +175,7 @@ The `selection` channel says which objects are selected, not which rows the user
 ```
 
 - **The channel holds a list of exactly the rows the user sees**, as their row objects, in display order: the rows the column filters, the search and the active preset let pass, sorted as the table is sorted. Of a `<tree-table>` or a grouped table it holds the rows below an expanded node or group and none below a collapsed one; a group header stands for no object and is left out.
+- **A table editing its rows publishes their stored objects**, as on the [selection channel](#the-selection-of-a-table-editing-its-rows), so both channels name a row by the same object. A row being added is displayed but not on the list; it joins the list once it is saved.
 - **It follows every change of the table** — filtering, searching, applying a preset, sorting, expanding, collapsing, and a refresh of the rows after an input or the model changed. Every such change reaches the table as a change of its rows, after which the list is computed again; the channel notifies its listeners only when the displayed objects or their order differ from what it holds.
 - **It is output only**: the table never reads it, and a table without `displayed-rows` computes nothing.
 - **The selection in display order** is the displayed rows filtered by the selection: `$rows.filter(r -> $selection.containsElement($r))`. `containsElement` takes a single selected object as well as a set of them, and nothing as no selection at all. A selected row the table does not display — hidden by a filter or below a collapsed node — drops out, so the command acts on what the user sees selected.
@@ -440,6 +441,7 @@ The `selection` channel of a table with `row-edit` holds the stored objects of t
 
 - **A display on the channel shows the stored values.** A detail or a chart bound to the selection does not see the unsaved input of the row; it follows the save.
 - **A new row is not on the channel until it is saved.** The table selects and edits the row, but there is no object yet that a display or a command could work with: the channel is `null` while only the new row is selected, and names the other rows of a multiple selection. Once the row is saved, the channel holds its stored object; discarding the row leaves the channel without it.
+- **A removed row leaves the channel at once**, before the form is saved: the channel names what is left of the selection, or is `null`; in a tree the row above takes over the selection. Cancelling the form brings the row back, but does not select it again.
 - **A stored object written to the channel selects its row**, whether the row is being edited or not, and clearing the channel clears the selection.
 
 **The table is the only editor of its objects.** Commands, dialogs and read-only displays hang on the selection of a table that edits its rows. An editable form on the same selection is a second editor of the same object, and the two lock each other out. For a list on the left and a form on the right, leave `row-edit` out: the table is read-only and the form edits the selected object.

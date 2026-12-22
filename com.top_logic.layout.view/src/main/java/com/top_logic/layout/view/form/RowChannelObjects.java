@@ -12,11 +12,11 @@ import com.top_logic.model.TLObject;
 
 /**
  * {@link ChannelObjects} of a table that edits its rows in a {@link RowSetEditSession}: the
- * selection channel holds the stored objects of the selected rows, never the buffers they are
- * edited in.
+ * channels of the selection and of the displayed rows hold the stored objects of the rows, never
+ * the buffers they are edited in.
  *
  * <p>
- * A row added in the running session has no stored object yet, so it is not named by the channel
+ * A row added in the running session has no stored object yet, so it is on none of the channels
  * until it is saved. An object on the channel - a stored object, whoever wrote it, or a buffer -
  * names the row the {@link RowArrangement#currentKey(Object) arrangement displays} for it.
  * </p>

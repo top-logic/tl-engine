@@ -13,6 +13,7 @@ import java.util.function.Function;
 
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.model.TLObject;
@@ -55,6 +56,9 @@ public class ListRowArrangement implements RowArrangement {
 
 	/** The edit session the rows of {@link #_source} are edited in, {@code null} outside one. */
 	private RowSetEditSession _session;
+
+	/** The channel representation of the rows of {@link #_source}. */
+	private final ChannelObjects _channelObjects = new RowChannelObjects(this, () -> _session);
 
 	/**
 	 * The session before {@link #_session}, which may know the stored objects of its new rows, see
@@ -125,9 +129,14 @@ public class ListRowArrangement implements RowArrangement {
 	}
 
 	@Override
+	public ChannelObjects channelObjects() {
+		return _channelObjects;
+	}
+
+	@Override
 	public void bindSelection(TableViewControl<TLObject> table, ViewChannel channel) {
 		if (channel != null) {
-			_selectionBinding = new TableSelectionBinding(table, channel, new RowChannelObjects(this, () -> _session));
+			_selectionBinding = new TableSelectionBinding(table, channel, _channelObjects);
 		}
 	}
 
@@ -139,9 +148,7 @@ public class ListRowArrangement implements RowArrangement {
 		_observer = new RowSourceObserver<>(_source, _rowFunction, _observedTypes, _inputChannels,
 			() -> {
 				display.rowsReplaced();
-				if (_selectionBinding != null) {
-					_selectionBinding.rowsRefreshed();
-				}
+				rowsRefreshed();
 			})
 				.withRowIndependentInputs(_rowIndependentInputs)
 				.withCellInputs(_cellInputs)
@@ -202,6 +209,13 @@ public class ListRowArrangement implements RowArrangement {
 	public void setRows(List<? extends TLObject> rows) {
 		if (_source != null) {
 			_source.setElements(new ArrayList<>(rows));
+		}
+	}
+
+	@Override
+	public void rowsRefreshed() {
+		if (_selectionBinding != null) {
+			_selectionBinding.rowsRefreshed();
 		}
 	}
 

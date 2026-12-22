@@ -198,15 +198,16 @@ public abstract class SelectionChannelBinding {
 			}
 		}
 
-		applyChannelValue();
-
 		if (displayedElementGone || deletedKept) {
 			// The value names elements nobody can see any more, so it is replaced by what is left
 			// of the selection - which is no selection at all when every displayed element
-			// vanished.
+			// vanished. It is replaced before it is applied: applying it would drop the surviving
+			// elements it cannot name.
 			undisplayed.addAll(survivors);
 			writeSelection(undisplayed);
 		}
+
+		applyChannelValue();
 	}
 
 	/**
@@ -287,8 +288,9 @@ public abstract class SelectionChannelBinding {
 	 * selection the user made in the selector, after the keys of the channel value the selector
 	 * has no element for are kept or dropped: when no key is left, this value is written instead of
 	 * <code>null</code>. It is not used for a selection of elements that have no representation on
-	 * the channel, which is written as <code>null</code>, not for the echo of an applied channel value, and not by
-	 * {@link #refreshed()}: a refresh dropping every displayed element writes <code>null</code>.
+	 * the channel, which is written as <code>null</code>, not for the echo of an applied channel
+	 * value, and not by {@link #refreshed()}: a refresh dropping every displayed element writes
+	 * <code>null</code>.
 	 * </p>
 	 *
 	 * <p>

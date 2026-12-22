@@ -732,6 +732,11 @@ interface ElementLink {
   upload?: ChatUpload
 }
 
+/** The agent a conversation starts with when none is chosen: the entry point, else the first offered; empty for none. */
+function defaultAgent(caps: Capabilities): string {
+  return (caps.agents.find((item) => item.name === caps.entryPointAgent) ?? caps.agents[0])?.name ?? ''
+}
+
 /**
  * The state of the conversation one chat element shows, and the only thing that changes it.
  *
@@ -1076,7 +1081,8 @@ export class ChatStore {
    * `agent` channel may have named one before they arrived, and so may the user. Re-applying it
    * against the catalogue is what gives it its model and its servers, which it could not have had
    * until now. The agent and the model an opened chat brought are kept even when the catalogue does
-   * not offer them. Later ones - a render in another language - leave the turn settings alone.
+   * not offer them; a new conversation takes only what it can be sent with ({@link selectOffered}).
+   * Later ones - a render in another language - leave the turn settings alone.
    */
   takeLists = (capabilities: unknown, sessions: unknown): void => {
     const caps = readCapabilities(capabilities)
@@ -1086,11 +1092,11 @@ export class ChatStore {
         this.capsTaken = true
         const { agent, model } = this.restored
         const chosen = agent || caps.agents.find((a) => a.name === this.state.agent)?.name
-        const initial =
-          chosen ?? caps.agents.find((a) => a.name === caps.entryPointAgent)?.name ?? caps.agents[0]?.name ?? ''
+        const initial = chosen ?? defaultAgent(caps)
         if (initial) this.applyAgent(initial, caps.agents, model)
         else if (model) this.patch({ model })
         else if (caps.models[0]) this.patch({ model: caps.models[0].id })
+        if (this.state.sessionId === null) this.selectOffered()
       }
     }
     const list = readSessions(sessions)
@@ -1177,6 +1183,7 @@ export class ChatStore {
     // The window of the selected model survives; only what the previous conversation measured is
     // dropped. A chat that brings a model of its own brings the window with it.
     this.setRun((s) => ({ ...EMPTY_RUN, busy: adopted && s.busy, model: s.model, contextWindow: s.contextWindow }))
+    if (id === null) this.selectOffered()
     if (this.measuredFigures) {
       this.measuredFigures = false
       this.resetWindow()
@@ -2047,6 +2054,27 @@ export class ChatStore {
       else if (lastModel) this.restored = { ...this.restored, model: lastModel }
     }
     this.resetWindow()
+  }
+
+  /**
+   * Replaces a selection a new conversation could not be sent with: the default agent takes the place
+   * of an agent that is not offered, the agent's own model that of a model that is not offered.
+   *
+   * An opened chat may have selected such an agent or model ({@link restoreSettings}). There it says
+   * what the chat ran with; a new conversation has run with nothing, and where the page hides the
+   * pickers the user could not get rid of it. Without a catalogue nothing can be said yet:
+   * {@link takeLists} asks again.
+   */
+  private selectOffered(): void {
+    if (!this.capsTaken) return
+    const { caps, agent, model, offeredModels } = this.state
+    const selected = caps.agents.find((item) => item.name === agent)
+    if (!selected) {
+      const initial = defaultAgent(caps)
+      if (initial) this.applyAgent(initial, caps.agents)
+    } else if (selected.model && !offeredModels.some((item) => item.id === model)) {
+      this.patch({ model: selected.model })
+    }
   }
 
   /** Shows the window of the selected model in the context ring, none when the catalogue does not know it. */

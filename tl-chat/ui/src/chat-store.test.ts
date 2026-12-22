@@ -2694,6 +2694,53 @@ describe('the turn settings of an opened chat', () => {
     release()
   })
 
+  it('starts a new chat with the default agent when the selected one is not offered', async () => {
+    const { store, release } = await mounted()
+
+    await show(store, 'a', ranWith('Gone', 'gone-model', 'high'))
+    await showNew(store)
+    expect(settings(store).slice(0, 2)).toEqual(['Albert', 'm1'])
+    expect(store.getState().mcp).toEqual(['files'])
+
+    // The chat itself still shows what it ran with.
+    await show(store, 'a', ranWith('Gone', 'gone-model', 'high'))
+    expect(settings(store)).toEqual(['Gone', 'gone-model', 'high'])
+
+    release()
+  })
+
+  it("starts a new chat with the agent's own model when the selected one is not offered", async () => {
+    const { store, release } = await mounted()
+
+    await show(store, 'a', ranWith('Berta', 'gone-model'))
+    await showNew(store)
+    expect(settings(store).slice(0, 2)).toEqual(['Berta', 'm2'])
+
+    release()
+  })
+
+  it('starts a new chat with what is offered when the catalogue arrives after it', async () => {
+    const { store, release } = await mounted(BOOT)
+    await show(store, 'a', ranWith('Gone', 'gone-model'))
+    await showNew(store)
+    store.takeLists(CAPABILITIES, undefined)
+    await settle()
+    expect(settings(store).slice(0, 2)).toEqual(['Albert', 'm1'])
+
+    release()
+  })
+
+  it('keeps an offered selection in a new chat when the catalogue arrives after it', async () => {
+    const { store, release } = await mounted(BOOT)
+    await show(store, 'a', ranWith('Berta', 'm3'))
+    await showNew(store)
+    store.takeLists(CAPABILITIES, undefined)
+    await settle()
+    expect(settings(store).slice(0, 2)).toEqual(['Berta', 'm3'])
+
+    release()
+  })
+
   it('keeps a choice not sent yet when the open chat is read again', async () => {
     const { store, release } = await mounted()
     const transcript = ranWith('Berta', 'm3', 'high')

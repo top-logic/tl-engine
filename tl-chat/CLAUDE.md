@@ -640,7 +640,9 @@ nothing is compared with the capabilities and nothing is substituted, so the com
 a model that is not offered by its identifier, the next send is refused, and the user picks another. The
 MCP servers are the ones of the agent. Only an opening does this - reading the open chat again
 (`resync`, a snapshot after a reconnect) and the snapshot of the chat the first send created keep the
-selection, and a new conversation starts with what the element has selected. Capabilities that arrive
+selection. A new conversation starts with what the element has selected, except for what it could not
+be sent with (`ChatStore.selectOffered`): the default agent takes the place of an agent that is not
+offered, the agent's own model that of a model that is not offered. Capabilities that arrive
 after the opening do not replace the restored agent and model. The context ring shows the measured
 figures with the window of `promptModel` until another model is selected.
 

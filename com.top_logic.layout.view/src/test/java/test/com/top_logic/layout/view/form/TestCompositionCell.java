@@ -641,7 +641,9 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 
 	private static void assertOffersFurtherColumns(TableView<?> view) {
 		List<String> shown = view.columns().stream().map(ColumnView::name)
-			.filter(name -> !RowSetTableControl.COLUMN_DELETE.equals(name)).toList();
+			.filter(name -> !RowSetTableControl.COLUMN_COPY.equals(name)
+				&& !RowSetTableControl.COLUMN_DELETE.equals(name))
+			.toList();
 		assertEquals("The main columns are shown.", List.of(NAME), shown);
 		List<String> options = view.columnOptions().stream().map(ColumnOption::name).toList();
 		assertTrue("The other attributes are offered: " + options, options.contains(STATE));

@@ -318,6 +318,29 @@ public class ReactSnackbarControl extends ReactControl {
 	}
 
 	/**
+	 * Takes the message off the snackbar, together with the messages waiting for their turn, when
+	 * the snackbar is no longer displayed.
+	 *
+	 * <p>
+	 * A message goes off screen when the client reports its display time over or the user dismisses
+	 * it. A page that is left before - reloaded, or replaced by another page of the application -
+	 * reports nothing, and the control tree of its window is detached instead (see
+	 * {@link com.top_logic.layout.react.window.ReactWindowRegistry#windowUnloaded(String, String)}).
+	 * A message kept visible then would be shown again by the next page displaying the tree,
+	 * although it belongs to an action of the page that is gone. Messages given while the tree is
+	 * detached are shown by the next page.
+	 * </p>
+	 */
+	@Override
+	protected void onDetach() {
+		super.onDetach();
+		if (isVisible()) {
+			hide();
+			_dismissHandler.run();
+		}
+	}
+
+	/**
 	 * Rendering-only state keys, omitted from the headless projection.
 	 */
 	@Override

@@ -750,7 +750,10 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		deregisterModelListener();
 		_rightsObserver.detach();
 		_suspended = true;
-		if (_editMode && !isDirty()) {
+		if (_editMode && !_currentObject.tTransient() && !_currentObject.tValid()) {
+			// Deleted in the current interaction, before the event told this form.
+			onCurrentObjectDeleted();
+		} else if (_editMode && !isDirty()) {
 			_resumeEditMode = true;
 			exitEditMode();
 		}
@@ -907,7 +910,22 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		fireValidityChanged();
 	}
 
+	/**
+	 * Ends the edit session and displays no object any more, because the current one was deleted.
+	 * The user is told when input is lost.
+	 */
 	private void onCurrentObjectDeleted() {
+		boolean inputLost = losesInput();
+		dropCurrentObject();
+		if (inputLost) {
+			inputLost();
+		}
+	}
+
+	/**
+	 * Ends the edit session, dropping its input, and displays no object any more.
+	 */
+	private void dropCurrentObject() {
 		if (_editMode) {
 			discardEditSession();
 		}
@@ -1292,7 +1310,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 	/**
 	 * Ends the edit session when the edited object was deleted: there is nothing left to store, so
-	 * storing neither fails nor looks like a success. The user is told when input is lost.
+	 * storing neither fails nor looks like a success, see {@link #onCurrentObjectDeleted()}.
 	 *
 	 * <p>
 	 * A transaction still open may be the one deleting the object: the session ends when the
@@ -1311,21 +1329,28 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			return true;
 		}
 		_ending = overlay;
-		// An input not committed yet is lost as well, also one that cannot be committed.
-		boolean refused = tryCommitPendingInput() != null;
-		boolean inputLost = fetchInputLost() | refused | holdsInput();
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			tx.afterCommit(changes -> {
 				if (_overlay == overlay) {
 					onCurrentObjectDeleted();
 				}
-				if (inputLost) {
-					inputLost();
-				}
 			});
 			tx.commit();
 		}
 		return true;
+	}
+
+	/**
+	 * Whether input is lost when the edit session ends now, because its object was deleted. To be
+	 * asked before the session is {@link #discardEditSession() discarded}.
+	 */
+	private boolean losesInput() {
+		if (_overlay == null) {
+			return false;
+		}
+		// An input not committed yet is lost as well, also one that cannot be committed.
+		boolean refused = tryCommitPendingInput() != null;
+		return fetchInputLost() | refused | holdsInput();
 	}
 
 	/**
@@ -1466,6 +1491,11 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * Continues the edit session of the given store after its input is stored and - when stored in
 	 * a transaction - the outermost transaction is committed: the base object holds all values, so
 	 * the overlay has no unsaved changes anymore.
+	 *
+	 * <p>
+	 * A transaction that also deleted the object leaves nothing to edit: the edit session ends. The
+	 * input was stored, so none is lost.
+	 * </p>
 	 */
 	private void onStored(Store store) {
 		TLObjectOverlay overlay = store.stored();
@@ -1475,6 +1505,10 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			if (_editMode) {
 				updateDirtyState();
 			}
+			return;
+		}
+		if (!overlay.tValid()) {
+			dropCurrentObject();
 			return;
 		}
 		switch (store.afterStore()) {
@@ -2070,6 +2104,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	}
 
 	private void handleInputChanged(ViewChannel sender, Object oldValue, Object newValue) {
+		// The selection may leave a deleted object before the event of its deletion arrives here.
+		boolean inputLost = _overlay != null && !_overlay.tValid() && losesInput();
 		if (_editMode) {
 			discardEditSession();
 		}
@@ -2079,6 +2115,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		updateNoModelMessage();
 
 		fireFormStateChanged();
+		if (inputLost) {
+			inputLost();
+		}
 
 		if (_autoEditMode) {
 			// The form is configured to be editable whenever an object is available, so the

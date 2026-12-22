@@ -83,6 +83,7 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowByRowEdit;
 import com.top_logic.layout.view.form.RowEditPolicy;
+import com.top_logic.layout.view.form.ObjectFieldsControl;
 import com.top_logic.layout.view.form.RowSetEditSession;
 import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLObjectOverlay;
@@ -699,6 +700,68 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
 			w1.nextInteraction();
 			assertInputLost(w1, step);
+		}
+	}
+
+	/**
+	 * A table in a form keeps a row deleted elsewhere with its input until the form is saved, or
+	 * its own object is deleted. The user is told once.
+	 */
+	public void testRowInFormDeleted() throws Exception {
+		for (boolean formObjectDeleted : new boolean[] { false, true }) {
+			for (boolean together : new boolean[] { false, true }) {
+				TLObject holder = newObject("TestViewObjectFields:Holder", "holder");
+				TLObject detail = newObject("TestViewObjectFields:Detail", "detail");
+				TLObject step = newObject(qualified(STEP), "step");
+				try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+					holder.tUpdateByName("detail", detail);
+					tx.commit();
+				}
+				TableElement table = table("all(`" + qualified(STEP) + "`)", qualified(STEP), "ALL",
+					"<column attribute='" + NAME + "'/>");
+				Window w1 = new Window(holder, context -> (RowSetTableControl) table.createControl(context));
+				w1._form.setModelScope(w1._scope);
+				ObjectFieldsControl fields =
+					new ObjectFieldsControl(w1._context, w1._form, "detail", false, w1._scope);
+				_controls.add(fields);
+				w1._form.attach();
+				w1._table.attach();
+				fields.attach();
+				assertTrue(w1._form.enterEditMode());
+				w1.type(step, "lost");
+				w1._form.getOverlay().tUpdateByName(NAME, "changed");
+				fields.getCurrentObject().tUpdateByName(NAME, "changed");
+
+				if (!together) {
+					delete(step);
+					w1.nextInteraction();
+					assertTrue(w1._form.isEditMode());
+					assertEquals("Told when the form is saved.", List.of(), w1._messages.shown());
+				}
+				if (formObjectDeleted) {
+					try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+						if (together) {
+							step.tDelete();
+						}
+						detail.tDelete();
+						holder.tDelete();
+						tx.commit();
+					}
+					w1.nextInteraction();
+					assertEquals(List.of(inputLost()), w1._messages.shown());
+				} else if (together) {
+					delete(step);
+				}
+				w1.interaction(w1._form::executeSave);
+				w1.nextInteraction();
+				assertFalse(w1._form.isEditMode());
+				assertEquals(List.of(inputLost()), w1._messages.shown());
+				if (!formObjectDeleted) {
+					assertEquals("changed", name(holder));
+					assertEquals("changed", name(detail));
+				}
+				_log.assertNoErrorLogged("Form with rows and referenced object.");
+			}
 		}
 	}
 

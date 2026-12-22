@@ -246,9 +246,18 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	/**
 	 * Binds this control to the object the reference currently points to, in the mode the parent
 	 * form and the reference allow, and announces the result to the nested fields.
+	 *
+	 * <p>
+	 * When the edited object was deleted, the user is told if input for it is lost.
+	 * </p>
 	 */
 	private void update() {
 		TLObject owner = _parent.getCurrentObject();
+		if (isEditing() && owner != null && !owner.tValid()) {
+			// The parent ends the edit of its deleted object and then notifies this control. It asks
+			// whether input is lost, so the input is kept until then.
+			return;
+		}
 		TLStructuredTypePart reference = owner == null || !owner.tValid() ? null : owner.tType().getPart(_attribute);
 		FormVisibility mode;
 		if (reference == null) {
@@ -266,6 +275,9 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			&& mode != FormVisibility.READ_ONLY;
 
 		if (_overlay == null || target != _base || session != _session) {
+			if (isEditing() && owner != null && !_overlay.tValid() && holdsInput()) {
+				_form.inputLost();
+			}
 			dropOverlay();
 			_base = hidden ? null : target;
 			if (editing) {
@@ -344,8 +356,13 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		return null;
 	}
 
+	/** Whether the referenced object is edited in the current edit session of the form. */
+	private boolean isEditing() {
+		return _overlay != null && _session != null && _session == _form.getValidationModel();
+	}
+
 	private void dropOverlay() {
-		if (_overlay != null && _session != null && _session == _form.getValidationModel()) {
+		if (isEditing()) {
 			_session.removeOverlay(_overlay);
 			EditLevel level = _form.editLevel();
 			if (level != null) {
@@ -449,9 +466,6 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 				_form.inputLost();
 			}
 			return;
-		}
-		if (holdsInput()) {
-			_form.inputLost();
 		}
 		update();
 	}

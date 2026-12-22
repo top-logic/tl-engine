@@ -85,8 +85,8 @@ public interface FormParticipant {
 	 * <p>
 	 * Asked by {@link FormControl} when its object was deleted, to tell the user that the input is
 	 * lost. A participant whose own objects can be deleted reports input lost with them to
-	 * {@link FormControl#inputLost()} in {@link #commitPendingInput()}, before the form decides
-	 * whether anything changed.
+	 * {@link FormControl#inputLost()} when it drops the input, at the latest in
+	 * {@link #commitPendingInput()}, before the form decides whether anything changed.
 	 * </p>
 	 */
 	default boolean holdsInput() {

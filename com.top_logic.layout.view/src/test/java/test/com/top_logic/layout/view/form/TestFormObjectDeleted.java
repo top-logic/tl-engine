@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 
 import junit.framework.Test;
 
+import test.com.top_logic.basic.AssertNoErrorLogListener;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
@@ -27,12 +28,14 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.ObjectFieldsControl;
 import com.top_logic.layout.view.form.TLObjectOverlay;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.util.Resources;
@@ -59,13 +62,38 @@ public class TestFormObjectDeleted extends AbstractModelAccessTest {
 
 	private ReactContext _reactContext;
 
+	/** Delivers the changes committed to the knowledge base to the displayed controls. */
+	private GlobalModelEventForwarder _scope;
+
 	private TLObject _holder;
 
 	private TLObject _detail;
 
+	private AssertNoErrorLogListener _log;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		// What fails after a commit or an interaction is logged only.
+		_log = new AssertNoErrorLogListener(false);
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		_log.deactivate();
+		super.tearDown();
+	}
+
+	@Override
+	protected void runTest() throws Throwable {
+		super.runTest();
+		_log.assertNoErrorLogged("Following the deletion.");
+	}
+
 	/** Creates the objects and the context of one form. */
 	private void init() {
 		_messages = new RecordingErrorSink();
+		_scope = GlobalModelEventForwarder.createForWindow();
 		_reactContext = new DefaultViewContext(
 			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")))
 				.withErrorSink(_messages);
@@ -267,6 +295,330 @@ public class TestFormObjectDeleted extends AbstractModelAccessTest {
 				assertEquals(changed ? List.of(inputLost()) : List.of(), _messages.shown());
 			}
 		}
+	}
+
+	/** What the user enters into a field. */
+	private enum Input {
+		/** Nothing. */
+		NONE,
+
+		/** A value. */
+		CHANGED,
+
+		/** An input the field rejects, with no value changed. */
+		REJECTED;
+
+		void enter(AttributeFieldControl field) {
+			switch (this) {
+				case NONE:
+					break;
+				case CHANGED:
+					fieldModel(field).setValue("changed");
+					break;
+				case REJECTED:
+					fieldModel(field).setError(TestFormObjectDeleted.REJECTED);
+					break;
+			}
+		}
+
+		List<String> messages() {
+			return this == NONE ? List.of() : List.of(inputLost());
+		}
+	}
+
+	/**
+	 * The form learns about the deletion by the model event: input is lost, which is told once, also
+	 * when a save follows.
+	 */
+	public void testEvent() {
+		for (Input input : Input.values()) {
+			init();
+			FormControl form = displayedForm();
+			AttributeFieldControl name = field(form, NAME);
+			assertTrue(form.enterEditMode());
+			input.enter(name);
+			delete(_holder);
+			assertTrue(form.isEditMode());
+
+			_scope.synthesizeModelEvents();
+			assertEnded(form, input.messages());
+			form.executeSave();
+			_scope.synthesizeModelEvents();
+			assertEnded(form, input.messages());
+		}
+	}
+
+	/** The event reaching the form after a save that found the object deleted adds no message. */
+	public void testEventAfterSave() {
+		init();
+		FormControl form = displayedForm();
+		AttributeFieldControl name = field(form, NAME);
+		assertTrue(form.enterEditMode());
+		Input.CHANGED.enter(name);
+		delete(_holder);
+
+		form.executeSave();
+		_scope.synthesizeModelEvents();
+		assertEnded(form, List.of(inputLost()));
+	}
+
+	public void testEventInViewMode() {
+		init();
+		FormControl form = displayedForm();
+		field(form, NAME);
+		delete(_holder);
+
+		_scope.synthesizeModelEvents();
+		assertEnded(form, List.of());
+	}
+
+	/** A form hidden with its input is told about the deletion when it is displayed again. */
+	public void testCatchUp() {
+		for (Input input : Input.values()) {
+			init();
+			FormControl form = displayedForm();
+			AttributeFieldControl name = field(form, NAME);
+			assertTrue(form.enterEditMode());
+			input.enter(name);
+			form.detach();
+			delete(_holder);
+			_scope.synthesizeModelEvents();
+			assertEquals(List.of(), _messages.shown());
+
+			form.attach();
+			assertEnded(form, input.messages());
+		}
+	}
+
+	/** A form that is hidden in the interaction that deleted its object. */
+	public void testHiddenAfterDeletion() {
+		for (Input input : Input.values()) {
+			init();
+			FormControl form = displayedForm();
+			AttributeFieldControl name = field(form, NAME);
+			assertTrue(form.enterEditMode());
+			input.enter(name);
+			delete(_holder);
+
+			form.detach();
+			assertFalse(form.isEditMode());
+			assertEquals(input.messages(), _messages.shown());
+			form.attach();
+			assertEnded(form, input.messages());
+		}
+	}
+
+	/**
+	 * The input of the form changes to another object, or none, before the event arrives - e.g.
+	 * because the selection of a table leaves the deleted object.
+	 */
+	public void testObjectSwitchedAfterDeletion() {
+		for (Input input : Input.values()) {
+			for (boolean other : new boolean[] { false, true }) {
+				init();
+				DefaultViewChannel channel = new DefaultViewChannel("input");
+				channel.set(_holder);
+				FormControl form = displayedForm();
+				form.setInputChannel(channel);
+				AttributeFieldControl name = field(form, NAME);
+				assertTrue(form.enterEditMode());
+				input.enter(name);
+				TLObject next = other ? newObject(OBJECT_FIELDS_MODULE + ":Holder", "other") : null;
+				delete(_holder);
+
+				channel.set(next);
+				_scope.synthesizeModelEvents();
+				assertEquals(next, form.getCurrentObject());
+				assertEquals(input.messages(), _messages.shown());
+			}
+		}
+	}
+
+	/** Who cancels the edit is not told about the input, also when the object is deleted. */
+	public void testDiscarded() {
+		for (boolean deleted : new boolean[] { false, true }) {
+			init();
+			FormControl form = displayedForm();
+			AttributeFieldControl name = field(form, NAME);
+			assertTrue(form.enterEditMode());
+			Input.CHANGED.enter(name);
+			if (deleted) {
+				delete(_holder);
+			}
+			form.executeCancel();
+			_scope.synthesizeModelEvents();
+			assertEquals(List.of(), _messages.shown());
+		}
+	}
+
+	/** Input stored by the transaction that deletes the object is not lost, e.g. of a task finished. */
+	public void testStoredBeforeDeletion() {
+		for (boolean detach : new boolean[] { false, true }) {
+			init();
+			FormControl form = displayedForm();
+			AttributeFieldControl name = field(form, NAME);
+			assertTrue(form.enterEditMode());
+			Input.CHANGED.enter(name);
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				assertNotNull(form.executeStoreState());
+				_holder.tDelete();
+				tx.commit();
+			}
+
+			if (detach) {
+				form.detach();
+				form.attach();
+			}
+			_scope.synthesizeModelEvents();
+			assertEnded(form, List.of());
+		}
+	}
+
+	/** A rolled back deletion reaches no form. */
+	public void testEventAfterRollback() {
+		init();
+		FormControl form = displayedForm();
+		AttributeFieldControl name = field(form, NAME);
+		assertTrue(form.enterEditMode());
+		Input.CHANGED.enter(name);
+		Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE);
+		_holder.tDelete();
+		tx.rollback();
+
+		_scope.synthesizeModelEvents();
+		assertTrue(form.isDirty());
+		assertEquals(List.of(), _messages.shown());
+	}
+
+	/**
+	 * The object edited along with the object of the form is deleted: input for it is lost, the
+	 * form goes on with the rest.
+	 */
+	public void testEventForReferencedObject() {
+		for (Input input : Input.values()) {
+			for (boolean formFirst : new boolean[] { false, true }) {
+				init();
+				FormControl form = newForm();
+				form.setModelScope(_scope);
+				AttributeFieldControl name = field(form, NAME);
+				ObjectFieldsControl nested = new ObjectFieldsControl(_reactContext, form, DETAIL, false, _scope);
+				AttributeFieldControl detailName = field(nested, NAME);
+				display(form, nested, formFirst);
+				assertTrue(form.enterEditMode());
+				Input.CHANGED.enter(name);
+				input.enter(detailName);
+				delete(_detail);
+
+				_scope.synthesizeModelEvents();
+				assertTrue(form.isDirty());
+				assertNull(nested.getReferencedObject());
+				assertEquals(input.messages(), _messages.shown());
+
+				form.executeSave();
+				assertFalse(form.isEditMode());
+				assertEquals("changed", _holder.tValueByName(NAME));
+				assertEquals(input.messages(), _messages.shown());
+			}
+		}
+	}
+
+	/** The fields are hidden while their object is deleted, and displayed again. */
+	public void testCatchUpForReferencedObject() {
+		for (Input input : Input.values()) {
+			init();
+			FormControl form = newForm();
+			form.setModelScope(_scope);
+			ObjectFieldsControl nested = new ObjectFieldsControl(_reactContext, form, DETAIL, false, _scope);
+			AttributeFieldControl detailName = field(nested, NAME);
+			display(form, nested, true);
+			assertTrue(form.enterEditMode());
+			input.enter(detailName);
+			nested.detach();
+			delete(_detail);
+
+			nested.attach();
+			_scope.synthesizeModelEvents();
+			assertTrue(form.isEditMode());
+			assertEquals(input.messages(), _messages.shown());
+		}
+	}
+
+	/** The reference pointing to another object is no deletion. */
+	public void testReferenceChanged() {
+		init();
+		FormControl form = newForm();
+		form.setModelScope(_scope);
+		ObjectFieldsControl nested = new ObjectFieldsControl(_reactContext, form, DETAIL, false, _scope);
+		AttributeFieldControl detailName = field(nested, NAME);
+		display(form, nested, true);
+		assertTrue(form.enterEditMode());
+		Input.CHANGED.enter(detailName);
+		TLObject other = newObject(OBJECT_FIELDS_MODULE + ":Detail", "other");
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_holder.tUpdateByName(DETAIL, other);
+			tx.commit();
+		}
+
+		_scope.synthesizeModelEvents();
+		assertEquals(other, nested.getReferencedObject());
+		assertEquals(List.of(), _messages.shown());
+	}
+
+	/**
+	 * The object of the form is deleted together with the one edited along: one message, wherever
+	 * the input was, and in whatever order the controls learn about it.
+	 */
+	public void testAllDeleted() {
+		for (boolean formFirst : new boolean[] { false, true }) {
+			for (Input input : Input.values()) {
+				for (Input detailInput : Input.values()) {
+					for (boolean event : new boolean[] { false, true }) {
+						init();
+						FormControl form = newForm();
+						form.setModelScope(_scope);
+						AttributeFieldControl name = field(form, NAME);
+						ObjectFieldsControl nested =
+							new ObjectFieldsControl(_reactContext, form, DETAIL, false, _scope);
+						AttributeFieldControl detailName = field(nested, NAME);
+						display(form, nested, formFirst);
+						assertTrue(form.enterEditMode());
+						input.enter(name);
+						detailInput.enter(detailName);
+						try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+							_detail.tDelete();
+							_holder.tDelete();
+							tx.commit();
+						}
+
+						if (event) {
+							_scope.synthesizeModelEvents();
+						}
+						form.executeSave();
+						_scope.synthesizeModelEvents();
+						assertEnded(form, input == Input.NONE ? detailInput.messages() : input.messages());
+						assertNull(nested.getReferencedObject());
+					}
+				}
+			}
+		}
+	}
+
+	private static void display(FormControl form, ObjectFieldsControl nested, boolean formFirst) {
+		if (formFirst) {
+			form.attach();
+			nested.attach();
+		} else {
+			nested.attach();
+			form.attach();
+		}
+	}
+
+	/** A form that is displayed and observes its object. */
+	private FormControl displayedForm() {
+		FormControl form = newForm();
+		form.setModelScope(_scope);
+		form.attach();
+		return form;
 	}
 
 	private FormControl newForm() {

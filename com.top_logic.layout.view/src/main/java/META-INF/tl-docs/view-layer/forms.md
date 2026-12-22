@@ -794,9 +794,18 @@ A form with unsaved input - be it an input its field rejected, such as a text th
 
 ## The edited object is deleted elsewhere
 
-A script or another session may delete the object a `<form>` edits. Nothing of the input can be saved then, so the form holds no unsaved changes any more, and no container asks about it. Saving the form - its *Save* command, applying, `<store-form-state>` - never looks like a success: the edit session ends, the lock is released, the form displays no object any more, and when it held input, the user is told that the unsaved input is lost. A form without input just ends its edit. Within a transaction that deletes the object itself, the edit session ends at the commit; after a rollback, the form still holds its input.
+A script or another session may delete the object a `<form>` edits. Nothing of the input can be saved then, so the form holds no unsaved changes any more, and no container asks about it. The form ends its edit session, releases the lock and displays no object any more. When it held input - a changed value, or an input a field rejected - the user is told once that the unsaved input is lost; a form without input just ends its edit.
 
-Input in the fields of a referenced object (`<object-fields>`) and in the rows of a table is lost in the same way when that object is deleted: the form saves everything else and tells the user once per save, see [editing rows](doc:view-layer/tables#without-a-form-row-by-row).
+The form reacts as soon as it learns about the deletion:
+
+- by the change of the model, while it is displayed,
+- when it is displayed again, if it was hidden with its input,
+- when it is saved - by its *Save* command, applying, `<store-form-state>` -, which never looks like a success,
+- when its input channel leaves the deleted object, e.g. because the table selecting it lost the row.
+
+Cancelling the edit shows no message. A command of the same view that deletes the object while the form holds unsaved input shows it, whereas input the command stores before it deletes the object is not lost. Within a transaction that deletes the object itself, the edit session ends at the commit; after a rollback, the form still holds its input.
+
+The object edited in the fields of a reference (`<object-fields>`) may be deleted as well: the user is told at once when input for it is lost, and the form goes on with everything else. A reference pointing to another object is no deletion. A row-editing table in the form keeps a deleted row with its input until the form is saved: the save stores everything else and tells the user, see [editing rows](doc:view-layer/tables#without-a-form-row-by-row). When these objects are deleted together with the object of the form, there is a single message.
 
 ## Validation
 

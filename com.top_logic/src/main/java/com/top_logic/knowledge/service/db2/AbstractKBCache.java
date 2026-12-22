@@ -361,7 +361,15 @@ public abstract class AbstractKBCache<E> {
 			 * case the cache is already up to date and must not be updated. */
 			return;
 		}
-		KBCacheValue<E> newCache = newCache(event, currentCache);
+		KBCacheValue<E> newCache;
+		try {
+			newCache = newCache(event, currentCache);
+		} catch (Throwable ex) {
+			/* The current value lacks the changes of the event. The next access computes a new
+			 * value. */
+			_cacheReference = uninitialized();
+			throw ex;
+		}
 		if (newCache == null) {
 			return;
 		}

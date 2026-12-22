@@ -5,7 +5,6 @@
  */
 package test.com.top_logic.knowledge.service.db2;
 
-
 import java.util.Map;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CountDownLatch;
@@ -281,6 +280,45 @@ public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 		updateSessionRevision();
 		assertEquals(_e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME),
 			_allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+	}
+
+	/**
+	 * Tests that a cache that fails to process a commit does not keep its outdated value, and that
+	 * the other caches process the commit nevertheless.
+	 */
+	public void testFailingCacheUpdate() throws Exception {
+		AtomicBoolean failOnce = new AtomicBoolean(true);
+
+		// Registered first, therefore updated before the other cache.
+		AllReferencedObjects failing = new AllReferencedObjects(_e1) {
+			@Override
+			protected Map<String, KnowledgeItem> handleEvent(Map<String, KnowledgeItem> cacheValue,
+					UpdateEvent event, boolean copyOnChange) throws InvalidCacheException {
+				if (copyOnChange && failOnce.getAndSet(false)) {
+					throw new IllegalStateException("Expected failure.");
+				}
+				return super.handleEvent(cacheValue, event, copyOnChange);
+			}
+		};
+		assertTrue(failing.getValue().isEmpty());
+		assertTrue(_allReferencedObjects.getValue().isEmpty());
+
+		inParallel(() -> setReference("d1")).check();
+		assertFalse("The update did not fail.", failOnce.get());
+
+		assertTrue("Old session must see the old value.", failing.getValue().isEmpty());
+		assertTrue("Old session must see the old value.", _allReferencedObjects.getValue().isEmpty());
+
+		updateSessionRevision();
+		Object target = _e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME);
+		assertNotNull(target);
+		assertEquals(target, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+		assertEquals(target, failing.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+
+		setReference("d2");
+		target = _e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME);
+		assertEquals(target, _allReferencedObjects.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+		assertEquals(target, failing.getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
 	}
 
 	private Map<String, KnowledgeItem> valueInOtherSession() throws Exception {

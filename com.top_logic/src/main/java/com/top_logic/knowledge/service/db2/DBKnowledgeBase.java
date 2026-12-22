@@ -362,6 +362,11 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	 * Commit number of the last {@link UpdateEvent} all {@link AbstractKBCache}s have processed.
 	 * 
 	 * <p>
+	 * A cache that fails to process an event drops its value. Therefore, no cache has a value that
+	 * lacks a commit up to this revision.
+	 * </p>
+	 * 
+	 * <p>
 	 * Read without lock. Must be modified from within a context synchronized at
 	 * {@link #_cacheUpdateLock}.
 	 * </p>
@@ -3203,9 +3208,30 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		}
 	}
 
+	/**
+	 * Informs all caches about the given event, even if some of them fail.
+	 * 
+	 * <p>
+	 * The first failure is thrown after all caches have been informed.
+	 * </p>
+	 */
 	private void fireUpdateHighPrio(UpdateEvent event) {
+		Throwable failure = null;
 		for (UpdateListener updateListener : _updateListenersHighPrio) {
-			updateListener.notifyUpdate(this, event);
+			try {
+				updateListener.notifyUpdate(this, event);
+			} catch (RuntimeException | Error ex) {
+				if (failure == null) {
+					failure = ex;
+				} else if (failure != ex) {
+					failure.addSuppressed(ex);
+				}
+			}
+		}
+		if (failure instanceof RuntimeException) {
+			throw (RuntimeException) failure;
+		} else if (failure != null) {
+			throw (Error) failure;
 		}
 	}
 

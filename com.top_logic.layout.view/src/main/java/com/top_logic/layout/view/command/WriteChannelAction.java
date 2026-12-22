@@ -62,6 +62,11 @@ public class WriteChannelAction extends InterruptibleViewAction {
 
 		/**
 		 * Name of the channel to write to.
+		 *
+		 * <p>
+		 * A channel of the view, or a window channel written with the prefix
+		 * {@link ChannelRef#WINDOW_PREFIX}.
+		 * </p>
 		 */
 		@Name(NAME)
 		@Mandatory
@@ -79,7 +84,7 @@ public class WriteChannelAction extends InterruptibleViewAction {
 		boolean isClear();
 	}
 
-	private final String _channelName;
+	private final ChannelRef _channel;
 
 	private final boolean _clear;
 
@@ -88,7 +93,7 @@ public class WriteChannelAction extends InterruptibleViewAction {
 	 */
 	@CalledByReflection
 	public WriteChannelAction(InstantiationContext context, Config config) {
-		_channelName = config.getName();
+		_channel = ChannelRef.parse(config.getName());
 		_clear = config.isClear();
 		String value = config.getValue();
 		if (_clear && value != null && !value.isBlank()) {
@@ -137,8 +142,8 @@ public class WriteChannelAction extends InterruptibleViewAction {
 	}
 
 	private ViewChannel resolveChannel(ReactContext context) {
-		if (context instanceof ViewContext viewContext && viewContext.hasChannel(_channelName)) {
-			return viewContext.resolveChannel(new ChannelRef(_channelName));
+		if (context instanceof ViewContext viewContext && viewContext.hasChannel(_channel)) {
+			return viewContext.resolveChannel(_channel);
 		}
 		return null;
 	}

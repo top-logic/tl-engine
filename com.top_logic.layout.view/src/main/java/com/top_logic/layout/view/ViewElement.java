@@ -17,6 +17,7 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
@@ -37,12 +38,15 @@ import com.top_logic.layout.view.channel.ChannelFactory;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.channel.WindowChannelDeclarations;
+import com.top_logic.layout.view.channel.WindowChannels;
 import com.top_logic.layout.view.command.FocusAction;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
 import com.top_logic.layout.view.routing.ParamBindingConfig;
 import com.top_logic.layout.view.routing.ParamBindingParticipant;
 import com.top_logic.layout.view.tiles.TileLabelProvider;
+import com.top_logic.util.TLContextManager;
 import com.top_logic.layout.view.routing.QueryBindingConfig;
 import com.top_logic.layout.view.routing.QueryBindingParticipant;
 
@@ -173,6 +177,11 @@ public class ViewElement implements UIElement {
 
 	private final List<Map.Entry<String, ChannelFactory>> _channelEntries;
 
+	/**
+	 * The window channels the elements of this view declare, see {@link WindowChannelDeclarations}.
+	 */
+	private final List<Map.Entry<String, ChannelFactory>> _windowChannelEntries;
+
 	private final List<ParamBinding> _paramBindings;
 
 	private final List<QueryBindingConfig> _queryBindings;
@@ -209,6 +218,7 @@ public class ViewElement implements UIElement {
 		} else {
 			_content = context.getInstance(contentConfig);
 		}
+		_windowChannelEntries = windowChannelEntries(context, _content);
 		_cssClass = config.getCssClass();
 		_help = StringServices.nonEmpty(config.getHelp());
 		FocusAction.checkTargets(context, config);
@@ -217,6 +227,39 @@ public class ViewElement implements UIElement {
 	@Override
 	public List<ChildGroup> getChildGroups() {
 		return List.of(ChildGroup.elements(_content));
+	}
+
+	/**
+	 * The window channels the elements of this view declare, without the ones of views embedded
+	 * in it, which declare their own.
+	 */
+	private static List<Map.Entry<String, ChannelFactory>> windowChannelEntries(InstantiationContext context,
+			UIElement content) {
+		List<Map.Entry<String, ChannelFactory>> result = new ArrayList<>();
+		collectWindowChannels(content, result);
+		Set<String> names = new LinkedHashSet<>();
+		for (Map.Entry<String, ChannelFactory> entry : result) {
+			if (!names.add(entry.getKey())) {
+				context.error("The window channel '" + entry.getKey() + "' is declared twice in one view.");
+			}
+		}
+		return result;
+	}
+
+	private static void collectWindowChannels(UIElement element, List<Map.Entry<String, ChannelFactory>> result) {
+		if (element == null) {
+			return;
+		}
+		if (element instanceof WindowChannelDeclarations declarations) {
+			result.addAll(declarations.getWindowChannels());
+		}
+		for (ChildGroup group : element.getChildGroups()) {
+			if (group instanceof ChildGroup.Elements elements) {
+				for (UIElement child : elements.children()) {
+					collectWindowChannels(child, result);
+				}
+			}
+		}
 	}
 
 	/**
@@ -304,6 +347,10 @@ public class ViewElement implements UIElement {
 			bindings.add(() -> factory.bindChannel(context, channel));
 		}
 
+		// Phase 2a, window channels: Created and registered in the window before any channel is bound,
+		// so that the channels of this view may read them, and they may read the channels of this view.
+		Map<String, ViewChannel> windowChannels = createWindowChannels(context, bindings);
+
 		// Phase 2a, second step: Bind the channels in declaration order. All channels of the view
 		// are registered now, so that a channel may read a channel declared after it, and channels
 		// may read each other.
@@ -326,6 +373,7 @@ public class ViewElement implements UIElement {
 
 		// Phase 3c: Release the channels of this instance together with its control.
 		releaseChannelsWith(context, rootControl, ownChannels);
+		releaseWindowChannelsWith(rootControl, windowChannels);
 
 		// Phase 4: Anchor the participants and the observing channels in the display and wire
 		// attach/detach — the participants register/unregister with the RouteManager, the channels
@@ -365,7 +413,9 @@ public class ViewElement implements UIElement {
 				});
 			}
 		}
-		ObservingChannels.observeWhileDisplayed(rootControl, ownChannels.values(), context);
+		List<ViewChannel> observed = new ArrayList<>(ownChannels.values());
+		observed.addAll(windowChannels.values());
+		ObservingChannels.observeWhileDisplayed(rootControl, observed, context);
 
 		return rootControl;
 	}
@@ -391,6 +441,52 @@ public class ViewElement implements UIElement {
 				ViewChannel channel = entry.getValue();
 				channel.release();
 				context.unregisterChannel(entry.getKey(), channel);
+			}
+		});
+	}
+
+	/**
+	 * Creates the window channels the elements of this view declare and registers them in the
+	 * {@link WindowChannels} of the current browser window.
+	 *
+	 * @param bindings
+	 *        The bindings of the channels of this view, which the bindings of the window channels are
+	 *        added to.
+	 */
+	private Map<String, ViewChannel> createWindowChannels(ViewContext context, List<Runnable> bindings) {
+		Map<String, ViewChannel> result = new LinkedHashMap<>();
+		if (_windowChannelEntries.isEmpty()) {
+			return result;
+		}
+		TypedAnnotatable window = TLContextManager.getSubSession();
+		for (Map.Entry<String, ChannelFactory> entry : _windowChannelEntries) {
+			ChannelFactory factory = entry.getValue();
+			ViewChannel channel = factory.createChannel(context);
+			result.put(entry.getKey(), channel);
+			if (window != null) {
+				WindowChannels.register(window, entry.getKey(), channel);
+			}
+			bindings.add(() -> factory.bindChannel(context, channel));
+		}
+		return result;
+	}
+
+	/**
+	 * Withdraws the given window channels from the window and releases them when the control of this
+	 * instance is disposed.
+	 */
+	private static void releaseWindowChannelsWith(IReactControl rootControl, Map<String, ViewChannel> channels) {
+		if (channels.isEmpty() || !(rootControl instanceof ReactControl control)) {
+			return;
+		}
+		TypedAnnotatable window = TLContextManager.getSubSession();
+		control.addCleanupAction(() -> {
+			for (Map.Entry<String, ViewChannel> entry : channels.entrySet()) {
+				ViewChannel channel = entry.getValue();
+				if (window != null) {
+					WindowChannels.withdraw(window, entry.getKey(), channel);
+				}
+				channel.release();
 			}
 		});
 	}
@@ -447,10 +543,11 @@ public class ViewElement implements UIElement {
 	}
 
 	/**
-	 * The channel of the given name in the given context.
+	 * The channel of the given name in the given context, a window channel for a name with the
+	 * prefix {@link ChannelRef#WINDOW_PREFIX}.
 	 */
 	private static ViewChannel channel(ViewContext context, String name) {
-		return context.resolveChannel(new ChannelRef(name));
+		return context.resolveChannel(ChannelRef.parse(name));
 	}
 
 	/**

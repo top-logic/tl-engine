@@ -490,14 +490,20 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
     setFocusedId(id);
   }, []);
 
-  // Move DOM focus when focusedId changes programmatically (keyboard navigation).
+  // Move DOM focus when the keyboard navigation moves the roving tabindex - and only then: the
+  // initial entry of the roving tabindex is where Tab enters the rail, not a request for the focus,
+  // so mounting the sidebar leaves the focus where it is.
   const focusTrigger = useRef(0);
+  const focusRequested = useRef(false);
   const moveFocus = useCallback((id: string) => {
     setFocusedId(id);
+    focusRequested.current = true;
     focusTrigger.current++;
   }, []);
 
   useEffect(() => {
+    if (!focusRequested.current) return;
+    focusRequested.current = false;
     const el = itemRefs.current.get(focusedId);
     if (el && document.activeElement !== el) {
       el.focus();

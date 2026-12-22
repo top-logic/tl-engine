@@ -13,7 +13,6 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.ai.chat.view.ChatConversationElement;
 import com.top_logic.ai.chat.view.ChatDockElement;
-import com.top_logic.ai.chat.view.ChatScopeElement;
 import com.top_logic.ai.chat.view.ChatSectionElement;
 import com.top_logic.ai.chat.view.ChatSourcesElement;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -46,29 +45,17 @@ public class TestHiddenElementOptions extends TestCase {
 
 		assertVisible(ChatConversationElement.Config.class, ChatConversationElement.Config.TRACE);
 		assertVisible(ChatConversationElement.Config.class, ChatConversationElement.Config.CITATIONS);
-		assertVisible(ChatConversationElement.Config.class, ChatConversationElement.Config.CHAT_ID);
+		assertVisible(ChatConversationElement.Config.class, ChatConversationElement.Config.INPUT);
 		assertVisible(ChatConversationElement.Config.class, ChatConversationElement.Config.AGENT);
 		assertVisible(ChatConversationElement.Config.class, ChatConversationElement.Config.MODEL);
 		assertVisible(ChatConversationElement.Config.class, ChatConversationElement.Config.EFFORT);
 		assertVisible(ChatConversationElement.Config.class, ChatConversationElement.Config.MCP_SERVERS);
-		// Wiring a designer does, not a TypeScript name: which channel carries the composer's unsent
-		// text, and which one puts a model object into it as a reference token.
-		assertVisible(ChatConversationElement.Config.class, ChatConversationElement.Config.DRAFT);
+		// Wiring a designer does, not a TypeScript name: which channel puts a model object into the
+		// unsent text as a reference token.
 		assertVisible(ChatConversationElement.Config.class, ChatConversationElement.Config.REFERENCE);
 		assertVisible(ChatConversationElement.Actions.class, ChatConversationElement.Actions.COPY);
 		// The composer's invitation is words an administration writes, not a TypeScript name (#420).
 		assertVisible(ChatConversationElement.Config.class, ChatConversationElement.Config.PLACEHOLDER);
-	}
-
-	/**
-	 * {@code <chat>} hides the two engine-inherited options and its CSS class, which has no element
-	 * of its own to go on; the id it hands down is visible.
-	 */
-	public void testChatScopeHiddenOptions() {
-		assertEngineOptionsHidden(ChatScopeElement.Config.class);
-		assertHidden(ChatScopeElement.Config.class, UIElement.Config.CSS_CLASS);
-
-		assertVisible(ChatScopeElement.Config.class, ChatScopeElement.Config.CHAT_ID);
 	}
 
 	/** {@code <chat-dock>} hides only its React binding, plus the two engine-inherited options. */
@@ -76,7 +63,7 @@ public class TestHiddenElementOptions extends TestCase {
 		assertHidden(ChatDockElement.Config.class, ChatDockElement.Config.REACT_ELEMENT);
 		assertEngineOptionsHidden(ChatDockElement.Config.class);
 
-		assertVisible(ChatDockElement.Config.class, ChatDockElement.Config.CHAT_ID);
+		assertVisible(ChatDockElement.Config.class, ChatDockElement.Config.INPUT);
 		assertVisible(ChatDockElement.Config.class, ChatDockElement.Config.CONTENT);
 		assertVisible(ChatDockElement.Config.class, ChatDockElement.Config.ICON);
 		assertVisible(ChatDockElement.Config.class, ChatDockElement.Config.LABEL);
@@ -89,7 +76,7 @@ public class TestHiddenElementOptions extends TestCase {
 		assertHidden(ChatSourcesElement.Config.class, ChatSectionElement.Config.REACT_ELEMENT);
 		assertEngineOptionsHidden(ChatSourcesElement.Config.class);
 
-		assertVisible(ChatSourcesElement.Config.class, ChatSectionElement.Config.CHAT_ID);
+		assertVisible(ChatSourcesElement.Config.class, ChatSectionElement.Config.INPUT);
 		assertVisible(ChatSourcesElement.Config.class, ChatSectionElement.Config.BADGE);
 	}
 

@@ -9,5 +9,3 @@ register('TLChatConversation', TLChatConversation)
 register('TLChatDock', TLChatDock)
 register('TLChatSources', TLChatSources)
 register('TLPresentationPane', TLPresentationPane)
-// Draws nothing: <chat-channels> and <page-selection> exist on the server only.
-register('TLChatInvisible', () => null)

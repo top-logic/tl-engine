@@ -653,5 +653,3 @@ export interface RunSnapshot {
   composition?: ContextComposition
 }
 
-/** Health of the SSE connection, derived from heartbeats and stream errors. */
-export type ConnectionState = 'connecting' | 'live' | 'reconnecting'

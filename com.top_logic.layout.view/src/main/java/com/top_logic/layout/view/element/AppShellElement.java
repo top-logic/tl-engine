@@ -6,7 +6,7 @@
 package com.top_logic.layout.view.element;
 
 import java.util.List;
-
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.top_logic.layout.form.values.edit.annotation.Options;
@@ -29,6 +29,11 @@ import com.top_logic.layout.react.control.overlay.ReactSnackbarControl;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelConfig;
+import com.top_logic.layout.view.channel.ChannelFactory;
+import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.WindowChannelDeclarations;
+import com.top_logic.layout.view.channel.WindowChannels;
 import com.top_logic.layout.view.command.CommandScope;
 
 /**
@@ -58,11 +63,15 @@ import com.top_logic.layout.view.command.CommandScope;
  * {@link DetachedPanels detached panels}.
  * </p>
  *
+ * <p>
+ * The shell declares the window channels of its browser window, see {@link WindowChannels}.
+ * </p>
+ *
  * @implNote The slot lists are keyed by the configuration interface of their entries, which makes
  *           an entry of an overlay an update of the base's entry of the same kind.
  */
 @InApp
-public class AppShellElement implements UIElement {
+public class AppShellElement implements UIElement, WindowChannelDeclarations {
 
 	/**
 	 * Configuration for {@link AppShellElement}.
@@ -86,6 +95,27 @@ public class AppShellElement implements UIElement {
 
 		/** Configuration name for {@link #getFooter()}. */
 		String FOOTER = "footer";
+
+		/** Configuration name for {@link #getWindowChannels()}. */
+		String WINDOW_CHANNELS = "window-channels";
+
+		/**
+		 * Channels of the browser window, declared like the channels of a view.
+		 *
+		 * <p>
+		 * Every view of the window - the content of the shell, a page reached through a
+		 * {@code <view-ref>}, a tile-stack frame, a dialog - references such a channel by its name
+		 * with the prefix {@link ChannelRef#WINDOW_PREFIX}, also the shell itself. Local channels
+		 * and window channels are separate namespaces, so a view may declare a channel of the same
+		 * name. The view containing the shell creates them together with its own channels: the
+		 * inputs of a derived window channel name channels of that view or other window channels,
+		 * and the channels of that view may read window channels. They are withdrawn when the view
+		 * goes away.
+		 * </p>
+		 */
+		@Name(WINDOW_CHANNELS)
+		@Key(ChannelConfig.NAME)
+		List<ChannelConfig> getWindowChannels();
 
 		/**
 		 * Optional header element (e.g. an app bar).
@@ -151,6 +181,8 @@ public class AppShellElement implements UIElement {
 
 	private final String _cssClass;
 
+	private final List<Map.Entry<String, ChannelFactory>> _windowChannels;
+
 	/**
 	 * Creates a new {@link AppShellElement} from configuration.
 	 */
@@ -165,6 +197,9 @@ public class AppShellElement implements UIElement {
 			context.error("AppShell element must have a content element.");
 		}
 		_cssClass = config.getCssClass();
+		_windowChannels = config.getWindowChannels().stream()
+			.map(channel -> Map.entry(channel.getName(), context.getInstance(channel)))
+			.collect(Collectors.toList());
 	}
 
 	@Override
@@ -218,6 +253,11 @@ public class AppShellElement implements UIElement {
 		shellControl.setCssClass(_cssClass);
 		shellControl.attach();
 		return shellControl;
+	}
+
+	@Override
+	public List<Map.Entry<String, ChannelFactory>> getWindowChannels() {
+		return _windowChannels;
 	}
 
 	/**

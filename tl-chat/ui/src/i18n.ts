@@ -115,7 +115,6 @@ const EN = {
   improveNoChanges: 'Nothing to improve — the draft is fine as it is.',
   undoImprovement: 'Undo improvement',
   retry: 'Retry',
-  reconnecting: 'Reconnecting…',
   dropHint: 'Drop files to attach',
   /** Stands in for the message text of a send that is nothing but an attachment. */
   attachmentOnly: 'Attachment',
@@ -472,7 +471,6 @@ const DE: Bundle = {
   improveNoChanges: 'Nichts zu verbessern — der Entwurf passt so.',
   undoImprovement: 'Verbesserung rückgängig',
   retry: 'Erneut',
-  reconnecting: 'Verbindung wird wiederhergestellt …',
   dropHint: 'Dateien zum Anhängen hier ablegen',
   attachmentOnly: 'Anhang',
   dismiss: 'Schließen',

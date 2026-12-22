@@ -246,6 +246,12 @@ public class SummarizingStrategy implements CompactionStrategy {
 				.compact(messages, targetTokens, estimator, tokensBefore, usage);
 		}
 
+		if (!usage.mayRequest(_providerId, _model)) {
+			Logger.info("The summarizer may not be asked; truncating instead.", SummarizingStrategy.class);
+			return new TruncatingStrategy(_minPreserve)
+				.compact(messages, targetTokens, estimator, tokensBefore, usage);
+		}
+
 		String summaryText;
 		try {
 			summaryText = callSummarizer(summarizeZone, usage);

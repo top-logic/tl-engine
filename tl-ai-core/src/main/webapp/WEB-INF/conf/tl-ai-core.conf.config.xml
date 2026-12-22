@@ -606,9 +606,20 @@
 					      </role-budgets>
 					  </budget>
 
+					Further limits apply to a role, an agent, a model or the whole installation, over hours, a
+					day or a month, and an application adds limits of its own class:
+
+					  <budget>
+					      <limits>
+					          <usage-limit per="account" window="day" tokens="2000000"/>
+					          <usage-limit agent="TL_SingleAgent" window="month" money="100"/>
+					          <usage-limit window="month" money="500"/>
+					      </limits>
+					  </budget>
+
 					The budget counts the usage records of the account (tl.ai.execution:UsageRecord), which
 					stay when a chat is deleted. How long they are kept is configured at the
-					AgentExecutionStore, but never shorter than the window of the budget.
+					AgentExecutionStore, but never shorter than what the budget and the limits count.
 					See the developer article ai/limits-and-caching (run limits).
 				-->
 				<budget/>

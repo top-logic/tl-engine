@@ -12,7 +12,7 @@ import com.top_logic.ai.core.message.TokenUsage;
  *
  * <p>
  * A conversation is compacted for the run that needs the room. The strategy does not know that run,
- * so whoever asks for the compaction accounts for its requests.
+ * so whoever asks for the compaction accounts for its requests, and may refuse them.
  * </p>
  */
 @FunctionalInterface
@@ -22,6 +22,19 @@ public interface RequestUsageListener {
 	RequestUsageListener NONE = (provider, model, usage) -> {
 		// Nobody to tell.
 	};
+
+	/**
+	 * Whether a request to the given model may be sent. A strategy that is refused shortens the
+	 * conversation without a model.
+	 *
+	 * @param provider
+	 *        The id of the provider that serves the model, or <code>null</code> when it is not known.
+	 * @param model
+	 *        The model that would be asked.
+	 */
+	default boolean mayRequest(String provider, String model) {
+		return true;
+	}
 
 	/**
 	 * Called once for each answered request, as soon as its answer is complete and whether or not the

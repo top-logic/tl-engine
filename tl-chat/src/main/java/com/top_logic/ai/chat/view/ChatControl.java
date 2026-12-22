@@ -1357,7 +1357,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (refusal != null) {
 			return refused(refusal);
 		}
-		String noRoom = ChatProcessor.noRoomReason(person, spendReading);
+		String noRoom = ChatProcessor.noRoomReason(person, spendReading, features == null ? options : null);
 		if (noRoom != null) {
 			return status(STATUS_REJECTED).setReason(noRoom);
 		}
@@ -1419,7 +1419,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (fromTurn != null) {
 			// Before the turns are dropped: an edit refused afterwards would have removed what the
 			// user still has and given them nothing in its place.
-			String noRoom = ChatProcessor.noRoomReason(person, spendReading);
+			String noRoom = ChatProcessor.noRoomReason(person, spendReading, backend == null ? options : null);
 			if (noRoom != null) {
 				return status(STATUS_REJECTED).setReason(noRoom);
 			}
@@ -1491,7 +1491,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 		// One reading of the account's spend for the pre-check here, the send's and the run's (#835).
 		RunLimits.SpendReading spendReading = RunLimits.spendReading(person);
-		String noRoom = ChatProcessor.noRoomReason(person, spendReading);
+		String noRoom = ChatProcessor.noRoomReason(person, spendReading, backend == null ? options : null);
 		if (noRoom != null) {
 			return status(STATUS_REJECTED).setReason(noRoom);
 		}

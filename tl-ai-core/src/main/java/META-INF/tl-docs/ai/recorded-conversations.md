@@ -65,6 +65,8 @@ The task list an agent keeps with its task tools is stored as `tl.ai.execution:A
 
 ## Evaluating runs
 
+A deleted conversation takes its runs with it. What the accounts consumed in total, for a billing or a limit, is read from [the usage ledger](doc:ai/limits-and-caching#the-usage-ledger) instead.
+
 The TL-Script functions `aiActivity...` (`AgentActivityFunctions`, module `tl-ai-core`) evaluate the recorded runs of a period: the runs, sessions and questions of the period, the key figures with tokens and cost (`aiActivityPeriodFigures`), and charts as Chart.js configurations for a classic `<chartjs>` as well as a React `<chart>`. In a script with access checks, the access rights on the runs, sessions and questions decide: a list contains only those the acting account may read, and figures and charts leave out every run the account may not read all values the result is computed from. An administrator and a script without access checks see all. The number of failed runs of the last 7 days:
 
 ```

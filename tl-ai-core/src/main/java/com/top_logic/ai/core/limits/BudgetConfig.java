@@ -5,9 +5,11 @@
  */
 package com.top_logic.ai.core.limits;
 
+import java.util.List;
 import java.util.Map;
 
 import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
@@ -21,7 +23,8 @@ import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.order.DisplayOrder;
 
 /**
- * How many tokens, and how much money, one account may spend in a rolling window.
+ * How many tokens, and how much money, one account may spend in a rolling window, and further limits
+ * on the usage of the models.
  *
  * <p>
  * The agent runs against metered provider APIs. With nothing configured here, no run is ever told to
@@ -43,6 +46,7 @@ import com.top_logic.basic.config.order.DisplayOrder;
 	BudgetConfig.MONEY_BUDGET,
 	BudgetConfig.BUDGET_WINDOW_HOURS,
 	BudgetConfig.ROLE_BUDGETS,
+	BudgetConfig.LIMITS,
 })
 public interface BudgetConfig extends ConfigPart {
 
@@ -57,6 +61,9 @@ public interface BudgetConfig extends ConfigPart {
 
 	/** Configuration property name for {@link #getRoleBudgets()}. */
 	String ROLE_BUDGETS = "role-budgets";
+
+	/** Configuration property name for {@link #getLimits()}. */
+	String LIMITS = "limits";
 
 	/**
 	 * How many tokens one account may spend within {@link #getBudgetWindowHours() the window}.
@@ -150,8 +157,8 @@ public interface BudgetConfig extends ConfigPart {
 	 * </p>
 	 *
 	 * <p>
-	 * Deliberately this small. It is a table of numbers, not a place to express when a budget
-	 * applies; a rule that needs more than "who gets how much" belongs in the roles themselves.
+	 * It is a table of numbers. A rule that needs more than "who gets how much" is one of the
+	 * {@link #getLimits() limits}.
 	 * </p>
 	 *
 	 * @see #ROLE_BUDGETS
@@ -161,6 +168,27 @@ public interface BudgetConfig extends ConfigPart {
 	@EntryTag("role-budget")
 	@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
 	Map<String, RoleBudget> getRoleBudgets();
+
+	/**
+	 * Further limits on what is consumed: for one role, agent or model, for the whole installation, or
+	 * over a calendar day or month.
+	 *
+	 * <p>
+	 * Each limit applies on its own, beside the budgets above. The first one that is spent refuses or
+	 * stops the run. The usage records are kept as long as one of the limits counts them.
+	 * </p>
+	 *
+	 * <p>
+	 * Several runs that start at the same time each see what was left at their start, so that together
+	 * they may exceed a limit.
+	 * </p>
+	 *
+	 * @see #LIMITS
+	 * @see ScopedUsageLimit
+	 */
+	@Name(LIMITS)
+	@Label("Further limits")
+	List<PolymorphicConfiguration<? extends UsageLimit>> getLimits();
 
 	/**
 	 * What the holders of one role may spend.

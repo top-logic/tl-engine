@@ -5,11 +5,17 @@
  */
 package com.top_logic.ai.core.execution;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntConsumer;
@@ -24,6 +30,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
+import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.PermissionDecision;
 import com.top_logic.ai.core.agent.SecurityContext;
@@ -44,9 +51,14 @@ import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UsagePurpose;
 import com.top_logic.ai.core.execution.model.UsageRecord;
+import com.top_logic.ai.core.limits.AbstractUsageLimit;
 import com.top_logic.ai.core.limits.BudgetAllowance;
 import com.top_logic.ai.core.limits.RunLimitSettings;
+import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.limits.RunLimitsConfig;
+import com.top_logic.ai.core.limits.UsageLimitFixture;
+import com.top_logic.ai.core.limits.UsageRequest;
+import com.top_logic.ai.core.limits.UsageWindow;
 import com.top_logic.ai.core.memory.ByteBasedTokenEstimator;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.memory.SummarizingStrategy;
@@ -67,6 +79,10 @@ import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolSchema;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.time.TimeZones;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -74,6 +90,8 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.config.ExprFormat;
+import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -115,6 +133,7 @@ public class TestUsageLedger extends BasicTestCase {
 	public static Test suite() {
 		Test test = new TestSuite(TestUsageLedger.class);
 		test = ServiceTestSetup.createSetup(test,
+			TimeZones.Module.INSTANCE,
 			ModelService.Module.INSTANCE,
 			AgentExecutionStore.Module.INSTANCE);
 		return PersonManagerSetup.createPersonManagerSetup(test);
@@ -385,6 +404,170 @@ public class TestUsageLedger extends BasicTestCase {
 		assertEquals("The default window is a day.", 0, records(account).size());
 	}
 
+	/** A record a limit still counts is kept: here one of the first day of the month, on its last. */
+	public void testTheCleanupKeepsTheMonthOfALimit() throws Exception {
+		Person account = freshAccount();
+		Date firstDay = at(2026, 7, 1, 0, 30);
+		Date monthBefore = at(2026, 6, 30, 22, 30);
+		Date lastDay = at(2026, 7, 31, 23, 59);
+		AgentSession session = newSession(account);
+		book(attribution(session), firstDay);
+		book(attribution(session), monthBefore);
+
+		try (var limits = UsageLimitFixture.limits("<usage-limit window='month' tokens='1000'/>")) {
+			new UsageLedger(_store, 1).deleteExpired(lastDay);
+			assertEquals(UsageLedger.startOfHour(firstDay), onlyRecord(account).getStartOfHour());
+
+			new UsageLedger(_store, 1).deleteExpired(new Date(at(2026, 8, 1, 0, 0).getTime() + DAY + 2 * HOUR));
+			assertEquals("In the next month it does not count any more.", 0, records(account).size());
+		}
+	}
+
+	/** The time a limit of an application counts is respected as well, up to all there is. */
+	public void testTheCleanupAsksTheLimitsOfAnApplication() throws Exception {
+		Person account = freshAccount();
+		Date now = new Date();
+		book(attribution(newSession(account)), new Date(now.getTime() - 100 * DAY));
+
+		String limit = "<limit class='" + LongLimit.class.getName() + "' tokens='1' days='";
+		try (var limits = UsageLimitFixture.limits(limit + "0'/>")) {
+			assertEquals("Everything counts.", 0, new UsageLedger(_store, 1).deleteExpired(now));
+		}
+		try (var limits = UsageLimitFixture.limits(limit + "100'/>")) {
+			new UsageLedger(_store, 1).deleteExpired(now);
+			assertEquals(1, records(account).size());
+		}
+		try (var limits = UsageLimitFixture.limits(limit + "99'/>")) {
+			new UsageLedger(_store, 1).deleteExpired(now);
+			assertEquals(0, records(account).size());
+		}
+	}
+
+	/** While the service with the limits is down, it is not known what they count: nothing is deleted. */
+	public void testThePeriodicCleanupWaitsForTheLimits() {
+		assertFalse(AgentPolicyService.isRunning());
+		Person account = freshAccount();
+		book(attribution(newSession(account)), new Date(System.currentTimeMillis() - 50 * DAY));
+
+		new UsageLedger(_store, 1).deleteExpiredQuietly();
+
+		assertEquals(1, records(account).size());
+	}
+
+	/** A selection sums the records that match all it names, whoever they belong to. */
+	public void testASelectionIsSummed() {
+		Person anna = freshAccount();
+		Person ben = freshAccount();
+		String agent = "selected-agent-" + _accounts;
+		String model = "selected-model-" + _accounts;
+		Date now = new Date();
+		book(new UsageAttribution(anna, null, agent, PROVIDER, model, Purpose.ANSWER), now);
+		book(new UsageAttribution(ben, null, agent, PROVIDER, model, Purpose.SUMMARY), new Date(now.getTime() - HOUR));
+		book(new UsageAttribution(ben, null, agent, "other", model, Purpose.ANSWER), now);
+		book(new UsageAttribution(ben, null, "other", PROVIDER, model, Purpose.ANSWER), now);
+		book(new UsageAttribution(null, null, agent, PROVIDER, "other", Purpose.ANSWER), now);
+
+		assertEquals(4 * TOKENS, tokens(new UsageSelection(null, agent, null, null)));
+		assertEquals(4 * TOKENS, tokens(new UsageSelection(null, null, null, model)));
+		assertEquals(3 * TOKENS, tokens(new UsageSelection(null, agent, null, model)));
+		assertEquals(2 * TOKENS, tokens(new UsageSelection(null, agent, PROVIDER, model)));
+		assertEquals(2 * TOKENS, tokens(new UsageSelection(ben, agent, null, null)));
+		assertEquals(3 * TOKENS, tokens(UsageSelection.ofAccount(ben)));
+		assertTrue(tokens(UsageSelection.ALL) >= 5 * TOKENS);
+	}
+
+	/** A name longer than its column is found under the name it was recorded with. */
+	public void testALongNameIsFound() {
+		String model = "n".repeat(300);
+		book(new UsageAttribution(null, null, AGENT, PROVIDER, model, Purpose.ANSWER), new Date());
+
+		assertEquals(TOKENS, tokens(new UsageSelection(null, null, null, model)));
+	}
+
+	/** The calendar windows count from midnight in the time zone of the system. */
+	public void testTheCalendarWindowsAreCounted() {
+		executeInSystemTimeZone(TimeZone.getTimeZone("Europe/Berlin"), () -> {
+			Person account = freshAccount();
+			AgentSession session = newSession(account);
+			book(attribution(session), at(2026, 4, 30, 23, 30));
+			book(attribution(session), at(2026, 5, 1, 0, 30));
+			book(attribution(session), at(2026, 5, 30, 23, 59));
+			book(attribution(session), at(2026, 5, 31, 0, 0));
+
+			Date monthEnd = at(2026, 5, 31, 23, 59);
+			assertEquals(3 * TOKENS, tokens(account, UsageWindow.MONTH.since(monthEnd, 0)));
+			assertEquals(TOKENS, tokens(account, UsageWindow.DAY.since(monthEnd, 0)));
+			assertEquals("The hours of 23:59 and 0:00.", 2 * TOKENS,
+				tokens(account, UsageWindow.ROLLING.since(monthEnd, 24)));
+
+			Date monthStart = at(2026, 6, 1, 0, 0);
+			assertEquals(0, tokens(account, UsageWindow.MONTH.since(monthStart, 0)));
+			assertEquals(0, tokens(account, UsageWindow.DAY.since(monthStart, 0)));
+			return null;
+		});
+	}
+
+	/** The script of the developer article sums the usage of a month for each account. */
+	public void testTheBillingScriptOfTheArticle() throws Exception {
+		Person account = freshAccount();
+		AgentSession session = newSession(account);
+		TimeZone zone = ThreadContext.getThreadContext().getCurrentTimeZone();
+		book(attribution(session), at(zone, 2026, 3, 1, 0, 0));
+		book(attribution(session), at(zone, 2026, 3, 31, 23, 0));
+		book(attribution(session), at(zone, 2026, 4, 1, 0, 0));
+		book(attribution(session), at(zone, 2026, 2, 28, 23, 0));
+		_store.onWriterThread(() -> null);
+		HistoryUtils.updateSessionRevision();
+
+		Map<?, ?> bill = (Map<?, ?>) QueryExecutor.compile(ExprFormat.INSTANCE.getValue("script", billingScript()))
+			.execute();
+
+		Map<?, ?> entry = (Map<?, ?>) bill.get(account.getName());
+		assertEquals(2.0 * TOKENS, ((Number) entry.get("tokens")).doubleValue(), 0);
+		assertEquals(4.0, ((Number) entry.get("usd")).doubleValue(), 1e-9);
+	}
+
+	private static String billingScript() throws IOException {
+		try (InputStream in =
+			UsageLedger.class.getResourceAsStream("/META-INF/tl-docs/ai/limits-and-caching.md")) {
+			String article = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+			String begin = "```tl-script\n";
+			int start = article.indexOf(begin) + begin.length();
+			return article.substring(start, article.indexOf("```", start));
+		}
+	}
+
+	/** A limit of an application over a number of days, or over all there is for 0. */
+	public static class LongLimit extends AbstractUsageLimit<LongLimit.Config> {
+
+		/** Configuration options for {@link LongLimit}. */
+		public interface Config extends AbstractUsageLimit.Config<LongLimit> {
+			/** The number of days. */
+			int getDays();
+		}
+
+		/** Creates a {@link LongLimit} from configuration. */
+		public LongLimit(InstantiationContext context, Config config) {
+			super(context, config);
+		}
+
+		@Override
+		public UsageSelection selection(UsageRequest request) {
+			return UsageSelection.ALL;
+		}
+
+		@Override
+		public Date since(Date now) {
+			int days = getConfig().getDays();
+			return days == 0 ? null : new Date(now.getTime() - days * DAY);
+		}
+
+		@Override
+		public ResKey window() {
+			return UsageWindow.ROLLING.label(24 * getConfig().getDays());
+		}
+	}
+
 	/** Without the environment variable, records are kept for a year. */
 	public void testTheRetentionTimeIsConfigured() {
 		AgentExecutionStore.Config<?> config = (AgentExecutionStore.Config<?>) _store.getConfig();
@@ -528,6 +711,34 @@ public class TestUsageLedger extends BasicTestCase {
 		assertEquals(TOKENS + SUMMARY_TOKENS, allowance.spentTokens());
 	}
 
+	/**
+	 * A summary is not requested from a model whose limit is spent: the conversation is shortened
+	 * without a model, and the run goes on.
+	 */
+	public void testASpentLimitOfTheSummaryModel() throws Exception {
+		String limit = "<usage-limit per='account' model='" + SUMMARY_MODEL + "' window='day' tokens='50'/>";
+		try (var limits = UsageLimitFixture.limits(limit)) {
+			Person fresh = freshAccount();
+			assertEquals(1, summariesOf(fresh));
+			assertEquals("The answer of the other model does not count.", SUMMARY_TOKENS,
+				tokens(new UsageSelection(fresh, null, null, SUMMARY_MODEL)));
+
+			assertEquals("60 of 50 tokens are spent.", 0, summariesOf(fresh));
+			assertEquals(1, summariesOf(freshAccount()));
+		}
+	}
+
+	/** Runs a conversation that needs a summary, and answers how many were requested. */
+	private int summariesOf(Person account) {
+		ToolContext context = contextOf(account, newSession(account), RunEntryPoint.CHAT);
+		try (RunLimits.Admission admission = RunLimits.admit(context)) {
+			ScriptedModel summarizer = summarizer("Read.");
+			RunCompleted end = runCompacting(context.withBudgetAllowance(admission.allowance()), 1, summarizer);
+			assertEquals(StopReason.MAX_TURNS, end.reason());
+			return summarizer.requests().size();
+		}
+	}
+
 	/** A change of the record that is committed meanwhile makes the ledger book in a record of its own. */
 	public void testAConflictingChangeLosesNothing() {
 		Person account = freshAccount();
@@ -561,8 +772,18 @@ public class TestUsageLedger extends BasicTestCase {
 
 	/** Runs a conversation that outgrew its model, so that the run starts with a summary. */
 	private static RunCompleted runCompacting(ToolContext context, int turns, String summary) {
-		ScriptedModel summarizer = new ScriptedModel(
+		ScriptedModel summarizer = summarizer(summary);
+		RunCompleted result = runCompacting(context, turns, summarizer);
+		assertEquals("One summary makes room for the whole run.", 1, summarizer.requests().size());
+		return result;
+	}
+
+	private static ScriptedModel summarizer(String summary) {
+		return new ScriptedModel(
 			(request, turn) -> Reply.text(summary).withUsage(new TokenUsage(50, 10, 0, 0, 0)));
+	}
+
+	private static RunCompleted runCompacting(ToolContext context, int turns, ScriptedModel summarizer) {
 		ConversationMemory memory = new ConversationMemory(new Conversation(), new ByteBasedTokenEstimator(),
 			new SummarizingStrategy(summarizer, PROVIDER, SUMMARY_MODEL, 512), 100_000, 50_000);
 		memory.add(userMessage("x".repeat(400_000)));
@@ -579,7 +800,6 @@ public class TestUsageLedger extends BasicTestCase {
 				}
 			});
 		}
-		assertEquals("One summary makes room for the whole run.", 1, summarizer.requests().size());
 		return end.get();
 	}
 
@@ -703,6 +923,19 @@ public class TestUsageLedger extends BasicTestCase {
 
 	private long tokens(Person account, Date since) {
 		return _ledger.spentSince(account, since).tokens();
+	}
+
+	private long tokens(UsageSelection selection) {
+		return _ledger.spent(selection, null).tokens();
+	}
+
+	/** A time in the time zone of the system. */
+	private static Date at(int year, int month, int day, int hour, int minute) {
+		return at(TimeZones.systemTimeZone(), year, month, day, hour, minute);
+	}
+
+	private static Date at(TimeZone zone, int year, int month, int day, int hour, int minute) {
+		return Date.from(LocalDateTime.of(year, month, day, hour, minute).atZone(zone.toZoneId()).toInstant());
 	}
 
 	private void assertSpendWithoutSession(Person account, long tokens) {

@@ -13,6 +13,8 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.OutputLimit;
 
+import com.top_logic.basic.util.ResKey;
+
 /**
  * The notice the chat appends to the answer of a run that ended at a limit, see
  * {@link ChatProcessor#stopNotice(AgentResult, com.top_logic.ai.core.agent.ToolContext)}.
@@ -46,6 +48,13 @@ public class TestChatStopNotice extends TestCase {
 	public void testNoAnswer() {
 		assertEquals(I18NConstants.RUN_STOPPED_NO_ANSWER,
 			ChatProcessor.stopNotice(new AgentResult(StopReason.NO_ANSWER, 2, TokenUsage.EMPTY), null));
+	}
+
+	/** A run that spent a usage limit gets the notice of that limit, not the one of the account's budget. */
+	public void testUsageLimit() {
+		ResKey notice = com.top_logic.ai.core.limits.I18NConstants.SCOPE_AGENT;
+		assertEquals(notice, ChatProcessor.stopNotice(new AgentResult(StopReason.BUDGET_EXHAUSTED, 1,
+			TokenUsage.EMPTY, null, null, OutputLimit.NONE, false, notice), null));
 	}
 
 	/** A complete run, and a call that ran no loop, get no notice. */

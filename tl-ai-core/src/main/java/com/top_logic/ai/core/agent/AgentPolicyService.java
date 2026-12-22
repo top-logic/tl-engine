@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.agent;
 
+import java.util.List;
+
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
@@ -21,6 +23,8 @@ import com.top_logic.ai.core.agent.environment.EnvironmentSettings;
 import com.top_logic.ai.core.agent.environment.UserMemoryConfig;
 import com.top_logic.ai.core.limits.BudgetConfig;
 import com.top_logic.ai.core.limits.BudgetConfig.RoleBudget;
+import com.top_logic.ai.core.limits.RunLimitSettings;
+import com.top_logic.ai.core.limits.UsageLimit;
 
 /**
  * What an agent run may cost and what an agent may keep about a person: the token and money budget
@@ -65,8 +69,8 @@ public class AgentPolicyService extends ConfiguredManagedClass<AgentPolicyServic
 		String MAX_PREFERENCES_LENGTH = "max-preferences-length";
 
 		/**
-		 * How many tokens and how much money one account may spend in a rolling window, and the
-		 * currency this installation states the cost of a run in.
+		 * How many tokens and how much money one account may spend in a rolling window, and further
+		 * limits for a role, an agent, a model or the whole installation.
 		 *
 		 * @see #BUDGET
 		 */
@@ -117,6 +121,8 @@ public class AgentPolicyService extends ConfiguredManagedClass<AgentPolicyServic
 
 	private static volatile AgentPolicyService _instance;
 
+	private List<UsageLimit> _limits = List.of();
+
 	/**
 	 * Creates a new {@link AgentPolicyService} from configuration.
 	 *
@@ -148,7 +154,9 @@ public class AgentPolicyService extends ConfiguredManagedClass<AgentPolicyServic
 	@Override
 	protected void startUp() {
 		super.startUp();
-		refuseEmptyRoleBudgets(getConfig().getBudget());
+		BudgetConfig budget = getConfig().getBudget();
+		refuseEmptyRoleBudgets(budget);
+		_limits = budget == null ? List.of() : RunLimitSettings.createLimits(budget);
 		_instance = this;
 	}
 
@@ -190,6 +198,13 @@ public class AgentPolicyService extends ConfiguredManagedClass<AgentPolicyServic
 	 */
 	public BudgetConfig getBudget() {
 		return getConfig().getBudget();
+	}
+
+	/**
+	 * The {@link BudgetConfig#getLimits() limits} of the budget section, never <code>null</code>.
+	 */
+	public List<UsageLimit> getLimits() {
+		return _limits;
 	}
 
 	/**

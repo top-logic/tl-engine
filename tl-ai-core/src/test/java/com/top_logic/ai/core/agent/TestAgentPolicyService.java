@@ -22,6 +22,7 @@ import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.ai.core.agent.environment.EnvironmentSettings;
 import com.top_logic.ai.core.cost.CostConversion;
+import com.top_logic.ai.core.limits.RunLimitSettings;
 
 /**
  * Tests that {@link AgentPolicyService} holds what a run may cost and what an agent may keep about a
@@ -109,6 +110,53 @@ public class TestAgentPolicyService extends TestCase {
 			assertTrue(expected.getMessage(), expected.getMessage().contains("tokens=\"0\""));
 		}
 		assertNull("A service that refused to start is not the running one.", AgentPolicyService.getInstance());
+	}
+
+	/** The limits are created when the service starts, and are gone when it stops. */
+	public void testTheLimitsAreInEffectWhileTheServiceRuns() throws Exception {
+		start(limit("window=\"month\" money=\"500\""));
+
+		assertEquals("[<usage-limit window=\"month\" money=\"500.0\"/>]", _service.getLimits().toString());
+		assertEquals(_service.getLimits(), RunLimitSettings.limits());
+		assertTrue(RunLimitSettings.anyBudget());
+		assertTrue(RunLimitSettings.anyMoneyBudget());
+
+		_service.shutDown();
+		_service = null;
+		assertEquals(List.of(), RunLimitSettings.limits());
+	}
+
+	/** A limit without a ceiling stops the start. */
+	public void testALimitWithoutACeilingStopsTheStart() throws Exception {
+		try {
+			start(limit("per=\"account\" window=\"day\""));
+			fail("A limit without tokens and money must stop the start.");
+		} catch (RuntimeException expected) {
+			assertTrue(expected.toString(), String.valueOf(expected.getCause()).contains("has no ceiling")
+				|| expected.getMessage().contains("has no ceiling"));
+		}
+		assertNull(AgentPolicyService.getInstance());
+	}
+
+	/** A limit on money misses the rate like the money budget. */
+	public void testAMoneyLimitWithoutARateIsLogged() throws Exception {
+		start(limit("window=\"month\" money=\"500\""));
+		assertEquals(1, rateCheck(OptionalDouble.empty()).size());
+
+		_service.shutDown();
+		start(limit("window=\"month\" tokens=\"500\""));
+		assertEquals(List.of(), rateCheck(OptionalDouble.empty()));
+	}
+
+	private static String limit(String attributes) {
+		return ServiceConfigFixture.file(AgentPolicyService.class.getName(), """
+			<instance class="com.top_logic.ai.core.agent.AgentPolicyService">
+				<budget>
+					<limits>
+						<usage-limit %s/>
+					</limits>
+				</budget>
+			</instance>""".formatted(attributes));
 	}
 
 	/** A money budget without a rate of USD is not checked, which the log says at the start. */

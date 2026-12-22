@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.TimeZone;
 
+import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.model.AgentSession;
@@ -335,9 +336,9 @@ public final class UsageLedger {
 	 * </p>
 	 *
 	 * <p>
-	 * Only the account's records of the window are read, through an index, so the cost does not grow
-	 * with the history of the account; and the currencies the cost is converted with are
-	 * {@link CostConversion#usdRates() looked up once} for the whole sum.
+	 * Only the account's records of the window are read, so the cost does not grow with the history of
+	 * the account; and the currencies the cost is converted with are {@link CostConversion#usdRates()
+	 * looked up once} for the whole sum.
 	 * </p>
 	 *
 	 * <p>
@@ -356,24 +357,40 @@ public final class UsageLedger {
 		if (account == null) {
 			return AccountSpend.NOTHING;
 		}
+		return spent(UsageSelection.ofAccount(account), since);
+	}
+
+	/**
+	 * What was consumed of the selected usage since the given point in time, counted like
+	 * {@link #spentSince(Person, Date)}.
+	 *
+	 * <p>
+	 * The database sums the records of each hour, so at most one row per hour of the window is read,
+	 * however many accounts and conversations there are. The records are found through the index on
+	 * account and hour, or the one on the hour for a selection without an account.
+	 * </p>
+	 *
+	 * @param selection
+	 *        Which usage is counted.
+	 * @param since
+	 *        The start of the window; <code>null</code> counts every record.
+	 * @return What was spent; never <code>null</code>.
+	 */
+	public AccountSpend spent(UsageSelection selection, Date since) {
+		UsageSelection stored = new UsageSelection(selection.account(), name(selection.agent()),
+			name(selection.provider()), name(selection.model()));
 		return _store.onWriterThread(() -> {
-			Expression condition = ofAccount(account);
-			if (since != null) {
-				condition = and(condition, gt(attribute(UsageRecord.TABLE_NAME, UsageRecord.START_OF_HOUR_ATTR),
-					literal(new Date(since.getTime() - HOUR_MILLIS))));
-			}
 			long tokens = 0;
 			double cost = 0;
 			boolean complete = true;
 			CostConversion.Rates rates = CostConversion.usdRates();
-			for (UsageRecord record : search(condition)) {
-				tokens += record.getInputTokens() + record.getOutputTokens() + record.getCacheReadTokens()
-					+ record.getCacheWriteTokens();
-				double usd = record.getCost();
-				if (usd > 0) {
-					OptionalDouble rate = rates.usdRate(record.getStartOfHour());
+			for (HourlyUsage hour : HourlyUsage.read(kb(), stored,
+				since == null ? null : new Date(since.getTime() - HOUR_MILLIS))) {
+				tokens += hour.tokens();
+				if (hour.usd() > 0) {
+					OptionalDouble rate = rates.usdRate(hour.startOfHour());
 					if (rate.isPresent()) {
-						cost += usd * rate.getAsDouble();
+						cost += hour.usd() * rate.getAsDouble();
 					} else {
 						complete = false;
 					}
@@ -384,7 +401,7 @@ public final class UsageLedger {
 	}
 
 	/**
-	 * What an account consumed in a window.
+	 * What was consumed in a window, by an account or in another {@link UsageSelection selection}.
 	 *
 	 * @param tokens
 	 *        The tokens, never negative.
@@ -395,10 +412,11 @@ public final class UsageLedger {
 	 *        no exchange rate for its day.
 	 *
 	 * @see UsageLedger#spentSince(Person, Date)
+	 * @see UsageLedger#spent(UsageSelection, Date)
 	 */
 	public record AccountSpend(long tokens, double cost, boolean complete) {
 
-		/** The spend of an account that consumed nothing. */
+		/** The spend where nothing was consumed. */
 		public static final AccountSpend NOTHING = new AccountSpend(0, 0, true);
 	}
 
@@ -406,7 +424,7 @@ public final class UsageLedger {
 	 * Deletes the records that are older than the retention time.
 	 *
 	 * <p>
-	 * A record the budgets still count is kept, however short the configured time is.
+	 * A record the budgets or a limit still count is kept, however short the configured time is.
 	 * </p>
 	 *
 	 * @param now
@@ -419,9 +437,13 @@ public final class UsageLedger {
 		if (_retentionDays <= 0) {
 			return 0;
 		}
-		long hours = Math.max(Duration.ofDays(_retentionDays).toHours(), RunLimitSettings.budgetWindowHours());
+		Date counted = RunLimitSettings.countedSince(now);
+		if (counted == null) {
+			return 0;
+		}
+		long kept = Math.min(now.getTime() - Duration.ofDays(_retentionDays).toMillis(), counted.getTime());
 		// The hour of a record has passed entirely one hour after its start.
-		Date limit = new Date(now.getTime() - Duration.ofHours(hours + 1).toMillis());
+		Date limit = new Date(kept - HOUR_MILLIS);
 		int deleted = 0;
 		while (true) {
 			int batch = _store.onWriterThread(() -> deleteUpTo(limit)).intValue();
@@ -449,8 +471,18 @@ public final class UsageLedger {
 		}
 	}
 
-	/** {@link #deleteExpired(Date)} as a periodic task: a failure is logged. */
+	/**
+	 * {@link #deleteExpired(Date)} as a periodic task: a failure is logged.
+	 *
+	 * <p>
+	 * Nothing is deleted while the service that configures the limits is down or restarting, because
+	 * what they count is not known then. The next period deletes it.
+	 * </p>
+	 */
 	void deleteExpiredQuietly() {
+		if (!AgentPolicyService.isRunning()) {
+			return;
+		}
 		try {
 			int deleted = deleteExpired(new Date());
 			if (deleted > 0) {

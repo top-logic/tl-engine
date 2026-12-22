@@ -21,6 +21,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.TLID;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.TLContext;
@@ -36,6 +37,7 @@ import com.top_logic.ai.core.agent.environment.UserMemorySettings;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.agent.skills.Skill;
+import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.mcp.McpSignInTool;
@@ -59,6 +61,7 @@ import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
+import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
@@ -543,6 +546,51 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Why the budget of the account or a usage limit refuses this run, without starting anything.
+	 *
+	 * <p>
+	 * A limit may apply to one agent or model, so the agent and the model of the run are resolved as
+	 * the run would. Where that fails, only what applies to every run of the account is asked; the run
+	 * is checked again where it starts.
+	 * </p>
+	 *
+	 * @param principal
+	 *        The acting account, or <code>null</code> if the request has none.
+	 * @param reading
+	 *        The reading the checks of the request share, see {@link RunLimits#spendReading(Person)}.
+	 * @param agentName
+	 *        The requested agent; empty for the {@link #defaultAgentFor default} of the account.
+	 * @param chosenModel
+	 *        The requested model; empty for the one of the agent.
+	 * @return The refusal in the user's language, or <code>null</code> if nothing refuses.
+	 *
+	 * @see RunLimits#budgetRefusal(Person, RunLimits.SpendReading, String, ModelRef)
+	 */
+	public static ResKey budgetRefusal(Person principal, RunLimits.SpendReading reading, String agentName,
+			String chosenModel) {
+		if (principal == null || RunLimitSettings.limits().isEmpty()) {
+			return RunLimits.budgetRefusal(principal, reading);
+		}
+		String agent = null;
+		ModelRef model = null;
+		try {
+			agent = agentName != null && !agentName.isBlank() ? agentName.trim()
+				: defaultAgentFor(AiToolAccessService.effectiveRunAccessFor(principal),
+					ModelSecurity.forAccount(principal));
+			if (agent != null) {
+				model = AgentRuntimeService.getInstance().resolveModelAssignment(agent).model();
+				if (chosenModel != null && !chosenModel.isBlank()) {
+					model = chosenModel(model, chosenModel.trim());
+				}
+			}
+		} catch (RuntimeException ex) {
+			// A pre-check is a courtesy; a failure in it must not stop a request the run would accept.
+			Logger.warn("Could not pre-check the usage limits of agent '" + agent + "'.", ex, AgentFactory.class);
+		}
+		return RunLimits.budgetRefusal(principal, reading, agent, model);
 	}
 
 	/** The model the given agent is assigned, or <code>null</code> while that cannot be resolved. */

@@ -68,6 +68,7 @@ import com.top_logic.ai.core.execution.RunFailure;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.limits.I18NConstants;
 import com.top_logic.ai.core.limits.RunLimitExceededException;
+import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.ContentPart;
@@ -637,7 +638,7 @@ public class ChatProcessor {
 
 	/**
 	 * {@link #sendMessage(ConversationRuntime, RunOrigin, String, String, List, ChatRunOptions, List)}
-	 * for a caller that asked {@link #noRoomReason(Person, RunLimits.SpendReading)}
+	 * for a caller that asked {@link #noRoomReason(Person, RunLimits.SpendReading, ChatRunOptions)}
 	 * itself: the send and its run go on with the caller's reading of the account's spend.
 	 *
 	 * @param spendReading
@@ -658,7 +659,9 @@ public class ChatProcessor {
 		String taskId;
 		ChatState chat;
 		String sessionId;
-		readSpendOutsideTheLock(account, spendReading);
+		ChatRunOptions runOptions = options != null ? options : ChatRunOptions.DEFAULT;
+		ChatRunOptions agentOptions = answeredByBackend(runtime.sessionId(), account) ? null : runOptions;
+		readSpendOutsideTheLock(account, spendReading, agentOptions);
 		// Everything below and the whole run go to the given conversation, also when the window
 		// switches to another one meanwhile (#844).
 		// Taken with every other send into the conversation, from whatever window, and with the lead
@@ -674,7 +677,7 @@ public class ChatProcessor {
 				return SendResult.busy();
 			}
 
-			ResKey noRoom = noRoomKey(account, spendReading);
+			ResKey noRoom = noRoomKey(account, spendReading, agentOptions);
 			if (noRoom != null) {
 				return SendResult.rejected(noRoom);
 			}
@@ -702,7 +705,6 @@ public class ChatProcessor {
 			taskId = state.getCurrentTaskId();
 		}
 
-		ChatRunOptions runOptions = options != null ? options : ChatRunOptions.DEFAULT;
 		// Read here, on the thread of the send, and handed to the run as a value: the run's thread may
 		// see an older state of a session that was created just before the send.
 		TLObject subject = runOptions.subject() != null ? runOptions.subject()
@@ -816,10 +818,10 @@ public class ChatProcessor {
 		AIProcessingState state;
 		String taskId;
 		RunLimits.SpendReading spendReading = RunLimits.spendReading(account);
-		RunLimits.budgetRefusal(account, spendReading);
+		readSpendOutsideTheLock(account, spendReading, last.options());
 		ChatState chat;
 		synchronized (runtime.sendLock()) {
-			if (runtime.isBusy() || noRoomReason(account, spendReading) != null) {
+			if (runtime.isBusy() || noRoomReason(account, spendReading, last.options()) != null) {
 				return false;
 			}
 			chat = runtime.chatState(account);
@@ -852,15 +854,40 @@ public class ChatProcessor {
 	 * {@link ConversationRuntime#sendLock()}.
 	 *
 	 * <p>
-	 * The reading is a pass over the account's usage records on the store's writer thread, and
-	 * {@link #noRoomReason(Person, RunLimits.SpendReading)} asks it under the lock. The
+	 * The reading sums usage records on the store's writer thread, and
+	 * {@link #noRoomReason(Person, RunLimits.SpendReading, ChatRunOptions)} asks it under the lock. The
 	 * lock orders a send against a wake of the same chat; it does not guard the spend, which runs
 	 * change without it. Read here, the check under the lock finds the reading taken and the other
 	 * side of the lock does not wait on the writer thread. Reads nothing where no budget applies.
 	 * </p>
 	 */
-	private static void readSpendOutsideTheLock(Person account, RunLimits.SpendReading reading) {
-		RunLimits.budgetRefusal(account, reading);
+	private static void readSpendOutsideTheLock(Person account, RunLimits.SpendReading reading,
+			ChatRunOptions options) {
+		budgetRefusal(account, reading, options);
+	}
+
+	/**
+	 * Why a budget or a usage limit refuses the run, or <code>null</code>.
+	 *
+	 * @param options
+	 *        The agent and the model of the run, or <code>null</code> when a {@link ConversationBackend}
+	 *        answers instead of an agent.
+	 */
+	private static ResKey budgetRefusal(Person account, RunLimits.SpendReading reading, ChatRunOptions options) {
+		return options == null ? RunLimits.budgetRefusal(account, reading)
+			: AgentFactory.budgetRefusal(account, reading, options.agent(), options.model());
+	}
+
+	/**
+	 * Whether a {@link ConversationBackend} answers the given conversation; <code>false</code> without
+	 * looking while no limit is configured, which is all that depends on it.
+	 */
+	private static boolean answeredByBackend(String sessionId, Person account) {
+		if (RunLimitSettings.limits().isEmpty()) {
+			return false;
+		}
+		TLObject subject = sessionId == null ? null : sessionSubject(sessionId, account);
+		return subject != null && ConversationBackendService.backendFor(subject) != null;
 	}
 
 	/**
@@ -971,7 +998,7 @@ public class ChatProcessor {
 	 * <b>Usually <code>null</code>.</b> An installation that configured no ceiling has room for
 	 * every send, and one that configured a ceiling queues behind it; this answers a reason only
 	 * where the {@code <capacity>} section asked for a refusal - a bounded chat queue, or a
-	 * per-account cap - or where the account has spent a budget of the {@code <budget>} section.
+	 * per-account cap - or where the account has spent a budget or a limit of the {@code <budget>} section.
 	 * </p>
 	 *
 	 * <p>
@@ -981,7 +1008,7 @@ public class ChatProcessor {
 	 * </p>
 	 */
 	public static String noRoomReason(Person account) {
-		return noRoomReason(account, RunLimits.spendReading(account));
+		return noRoomReason(account, RunLimits.spendReading(account), ChatRunOptions.DEFAULT);
 	}
 
 	/**
@@ -990,17 +1017,21 @@ public class ChatProcessor {
 	 *
 	 * @param spendReading
 	 *        The send's reading, see {@link RunLimits#spendReading}.
+	 * @param options
+	 *        The agent and the model of the run, which the usage limits may apply to; <code>null</code>
+	 *        when a {@link ConversationBackend} answers instead of an agent.
 	 */
-	public static String noRoomReason(Person account, RunLimits.SpendReading spendReading) {
-		ResKey noRoom = noRoomKey(account, spendReading);
+	public static String noRoomReason(Person account, RunLimits.SpendReading spendReading,
+			ChatRunOptions options) {
+		ResKey noRoom = noRoomKey(account, spendReading, options);
 		return noRoom == null ? null : Resources.getInstance().getString(noRoom);
 	}
 
 	/**
-	 * {@link #noRoomReason(Person, RunLimits.SpendReading)} as a key, for a
+	 * {@link #noRoomReason(Person, RunLimits.SpendReading, ChatRunOptions)} as a key, for a
 	 * {@link SendResult#rejected(ResKey) rejected send}.
 	 */
-	private static ResKey noRoomKey(Person account, RunLimits.SpendReading spendReading) {
+	private static ResKey noRoomKey(Person account, RunLimits.SpendReading spendReading, ChatRunOptions options) {
 		if (!ChatRunExecutor.hasRoom()) {
 			Logger.info("Chat run refused: " + ChatRunExecutor.noRoomDescription(), ChatProcessor.class);
 			return I18NConstants.TOO_MANY_RUNS_IN_PROGRESS;
@@ -1009,7 +1040,7 @@ public class ChatProcessor {
 		if (capRefusal == null) {
 			// A budget that is spent refuses the run where it starts too, but there no answer is
 			// written under which the chat could show the sentence (#722).
-			capRefusal = RunLimits.budgetRefusal(account, spendReading);
+			capRefusal = budgetRefusal(account, spendReading, options);
 		}
 		return capRefusal;
 	}
@@ -1460,7 +1491,8 @@ public class ChatProcessor {
 			return null;
 		}
 		return switch (result.stopReason()) {
-			case BUDGET_EXHAUSTED -> RunLimits.budgetStopNotice(context.security());
+			case BUDGET_EXHAUSTED -> result.limitNotice() != null ? result.limitNotice()
+				: RunLimits.budgetStopNotice(context.security());
 			case NO_ANSWER -> com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_NO_ANSWER;
 			case OUTPUT_LIMIT -> result.contextWindowFull()
 				? com.top_logic.ai.core.agent.I18NConstants.RUN_STOPPED_CONTEXT_WINDOW

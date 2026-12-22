@@ -9,10 +9,10 @@ const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url)
 const decl = (dir, sel) => declarationsOf(readGenerated(dir, `${dir}.css`), sel) ?? '';
 const ohneKommentar = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('Maße der Navigation: size-sidebar fest, size-shell-bar folgt der Dichte (48/40 px)', () => {
+test('Maße der Navigation: size-sidebar fest, size-shell-bar folgt der Dichte (48/36 px)', () => {
   assert.equal(T.measure['size-sidebar'], '{size-12}');
   assert.equal(T.density.normal['size-shell-bar'], '{size-8}');
-  assert.equal(T.density.compact['size-shell-bar'], '{height-5}');
+  assert.equal(T.density.compact['size-shell-bar'], '{height-4}');
 });
 
 test('keine Komponentendatei kennt einen Breakpoint: kein @media auf Breite oder Höhe', () => {

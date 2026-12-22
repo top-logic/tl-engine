@@ -38,7 +38,7 @@ import com.top_logic.ai.core.provider.anthropic.ToolLoadingConfig;
 import com.top_logic.ai.core.provider.bedrock.BedrockConverseProviderConfig;
 import com.top_logic.ai.core.provider.bedrock.BedrockConverseRequestBuilder;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsRequestBuilder;
-import com.top_logic.ai.core.provider.local.LocalProviderConfig;
+import com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig;
 import com.top_logic.ai.core.provider.openai.OpenAIResponsesRequestBuilder;
 import com.top_logic.ai.core.provider.vertex.VertexProviderConfig;
 import com.top_logic.ai.core.tools.SkillCatalogs;
@@ -266,7 +266,7 @@ public class TestToolLoading extends TestCase {
 	}
 
 	private static LLMProviderConfig.Config local() throws Exception {
-		return provider(LocalProviderConfig.Config.class, LocalProviderConfig.class, "local", OTHER,
+		return provider(ChatCompletionsProviderConfig.Config.class, ChatCompletionsProviderConfig.class, "local", OTHER,
 			"base-url='http://localhost:1'", "");
 	}
 

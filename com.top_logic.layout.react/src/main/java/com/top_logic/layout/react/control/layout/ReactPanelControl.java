@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
@@ -43,6 +44,9 @@ import com.top_logic.layout.react.control.ToolbarControl;
  * shown, see {@link #setPopOutHandler(PopOutHandler)}</li>
  * <li>{@code showDock} - whether the button bringing the panel back from a browser window of its own
  * is shown, see {@link #setDockHandler(Runnable)}</li>
+ * <li>{@code errorMessage}, {@code errorIcon} - an error of the content as a whole and the icon
+ * shown in front of it, see {@link #setErrorMessage(String)}</li>
+ * <li>{@code fullLine} - whether the panel spans all columns of the surrounding form grid</li>
  * <li>{@code fill} - whether the panel fills its container's bounded height instead of growing
  * with its content</li>
  * <li>{@code width} - a width of the panel's own (optional), instead of the width its container
@@ -78,6 +82,15 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 * head of the panel.
 	 */
 	public static final String EXPLANATION_HELP = "explanationHelp";
+
+	/** @see #setErrorMessage(String) */
+	private static final String ERROR_MESSAGE = "errorMessage";
+
+	/** @see #setErrorMessage(String) */
+	private static final String ERROR_ICON = "errorIcon";
+
+	/** @see #setFullLine(boolean) */
+	private static final String FULL_LINE = "fullLine";
 
 	/** @see #setExpansionState(ExpansionState) */
 	private static final String EXPANSION_STATE = "expansionState";
@@ -460,6 +473,52 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 */
 	public void setFill(Boolean fill) {
 		putState(FILL, fill);
+	}
+
+	/**
+	 * Sets the explanation of what the panel shows, see {@link #EXPLANATION}.
+	 *
+	 * @param explanation
+	 *        The explanation, {@code null} for none.
+	 * @param help
+	 *        Whether the explanation is offered as help text as well, see
+	 *        {@link #EXPLANATION_HELP}, e.g. while the content is edited. Without an explanation,
+	 *        there is no help text either.
+	 */
+	public void setExplanation(String explanation, boolean help) {
+		putState(EXPLANATION, explanation);
+		putState(EXPLANATION_HELP, Boolean.valueOf(explanation != null && help));
+	}
+
+	/**
+	 * Shows the given error message below the content, behind the icon of a validation error.
+	 *
+	 * <p>
+	 * Use for an error of the content as a whole, e.g. a table whose rows violate a constraint of
+	 * the attribute they are the values of.
+	 * </p>
+	 *
+	 * @param message
+	 *        The message, {@code null} for no error.
+	 */
+	public void setErrorMessage(String message) {
+		if (message != null && getState(ERROR_ICON) == null) {
+			putState(ERROR_ICON, ReactImages.encode(getReactContext(), Icons.VALIDATION_ERROR));
+		}
+		putState(ERROR_MESSAGE, message);
+	}
+
+	/**
+	 * Lets the panel span all columns of the surrounding form grid, instead of taking one cell of
+	 * it.
+	 *
+	 * <p>
+	 * Use for a panel standing among the fields of a form whose content needs the whole width, e.g.
+	 * a table.
+	 * </p>
+	 */
+	public void setFullLine(boolean fullLine) {
+		putState(FULL_LINE, Boolean.valueOf(fullLine));
 	}
 
 	/**

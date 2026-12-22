@@ -242,7 +242,9 @@ public class SSEUpdateQueue {
 
 	/**
 	 * The patches in {@link #_pendingEvents} that later patches of their control are merged into, by
-	 * the control's id. A patch leaves this map when it is written, see {@link #enqueue(SSEEvent)}.
+	 * the control's id. A patch leaves this map when it is written, see {@link #enqueue(SSEEvent)},
+	 * and when the full state of its control is written into another event, see
+	 * {@link #fullStateWritten(String)}.
 	 * Guarded by {@link #_mergeLock}.
 	 */
 	private final Map<String, MergedPatch> _mergedPatches = new HashMap<>();
@@ -1246,6 +1248,29 @@ public class SSEUpdateQueue {
 			_mergedPatches.remove(controlId);
 		}
 		enqueue(event);
+		synchronized (_mergeLock) {
+			_mergedPatches.remove(controlId);
+		}
+	}
+
+	/**
+	 * Ends the merging into the waiting patch of the given control, because its full state is being
+	 * written into an event of another control - the descriptor of a child in the state its parent
+	 * sends.
+	 *
+	 * <p>
+	 * The client applies such a descriptor to the child, replacing what it holds of the child's
+	 * state. A later patch of the child merged into a patch waiting from before would reach the
+	 * client ahead of the descriptor and be overwritten by the older state the descriptor carries:
+	 * a toolbar emptied and filled again within one interaction would be left showing buttons the
+	 * server has disposed of. A patch after this call is therefore enqueued after the event the
+	 * descriptor is written into.
+	 * </p>
+	 *
+	 * @param controlId
+	 *        The id of the control whose full state is written.
+	 */
+	public void fullStateWritten(String controlId) {
 		synchronized (_mergeLock) {
 			_mergedPatches.remove(controlId);
 		}

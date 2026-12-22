@@ -19,6 +19,7 @@ import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
 import com.top_logic.ai.core.agent.TopLogicSecurityContext;
 import com.top_logic.ai.core.security.report.AccessNote;
 import com.top_logic.ai.core.security.report.AccessSubject;
+import com.top_logic.ai.core.security.report.AdminToolDescriptions;
 import com.top_logic.ai.core.security.report.CapabilityRisk;
 import com.top_logic.ai.core.security.report.EffectiveAccessReport;
 import com.top_logic.ai.core.security.report.EffectiveAccessRow;
@@ -30,6 +31,7 @@ import com.top_logic.ai.core.security.report.RunMode;
 import com.top_logic.ai.core.security.report.ToolAccessReportFunctions;
 import com.top_logic.ai.core.security.report.ToolCatalogEntry;
 import com.top_logic.ai.core.security.report.ToolReachability;
+import com.top_logic.ai.mcp.server.upload.FileUploadTool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.util.ResKey;
@@ -51,11 +53,13 @@ public class SecDemoAccessReportTest extends SecDemoPersonaTest {
 	private static final String PARTNER = "projectPartner";
 
 	/**
-	 * Every registered tool is listed, the ones nobody classified first and the others by their group.
+	 * Every registered tool and every tool of an endpoint is listed, the ones nobody classified first
+	 * and the others by their group.
 	 */
 	public void testCatalogOrder() {
 		List<ToolCatalogEntry> rows = catalog();
-		assertEquals(ToolRegistryService.getInstance().getTools().size(), rows.size());
+		ToolRegistryService registry = ToolRegistryService.getInstance();
+		assertEquals(registry.getTools().size() + registry.getEndpointTools().size(), rows.size());
 
 		assertTrue("The unclassified tool needs an administrator, so it comes first.", toolUnclassified(rows.get(0)));
 		String lastGroup = "";
@@ -94,6 +98,22 @@ public class SecDemoAccessReportTest extends SecDemoPersonaTest {
 		assertEquals(string(I18NConstants.GROUP_NONE), toolGroup(unclassified));
 		assertEquals(string(I18NConstants.GROUP_SOURCE_NONE), toolGroupSource(unclassified));
 		assertEquals(string(I18NConstants.REACHABLE_NOBODY), toolReachableFor(unclassified));
+	}
+
+	/**
+	 * The catalog explains the tool of the MCP endpoint, which no agent of the application has, so it is
+	 * not among the rights of an agent.
+	 */
+	public void testToolOfAnEndpoint() {
+		ToolCatalogEntry upload = entry(FileUploadTool.PREPARE_UPLOAD);
+		assertEquals(ToolGroups.DATA_WRITE, upload.group());
+		assertEquals(string(I18NConstants.GROUP_SOURCE_DECLARED), toolGroupSource(upload));
+		assertEquals(Set.of(PARTNER), upload.reachingRoles());
+		assertEquals(AdminToolDescriptions.description(FileUploadTool.PREPARE_UPLOAD), toolDescription(upload));
+
+		Capability write = capability(report(ofAccount(ANNA), RunMode.INTERACTIVE), ToolGroups.DATA_WRITE);
+		assertFalse(children(write).stream()
+			.anyMatch(row -> FileUploadTool.PREPARE_UPLOAD.equals(rowLabel(row))));
 	}
 
 	/**

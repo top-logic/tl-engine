@@ -23,6 +23,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.Settings;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.StreamUtilities;
+import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
@@ -64,7 +65,8 @@ public class TestFileBasedBinaryData extends BasicTestCase {
         long thisLen = thisFile.length();
         assertEquals(thisLen     , thisFbbd.getSize());
         assertEquals(thisFbbd, thisFbbd);
-        assertEquals(thisFbbd, sameFbbd);
+        assertTrue(AbstractBinaryData.equalsContent(thisFbbd, sameFbbd));
+        assertFalse(thisFbbd.equals(sameFbbd));
         assertFalse(thisFbbd.equals(otherFbbd));
         assertFalse(otherSameBd.equals(sameFbbd));
         assertTrue(thisFbbd.toString().indexOf(thisFile.getName()) > 0);

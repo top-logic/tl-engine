@@ -588,6 +588,49 @@
 						multiple="true"
 						type="Phase"
 					/>
+					<!--
+						Classifiers of several enumerations, offered from the enumerations chosen in
+						"classifierSources" and shown in one block per enumeration: the groups follow the
+						choice of the enumerations while the form is edited, and a value listener removes the
+						chosen classifiers of an enumeration that is no longer chosen.
+					-->
+					<reference name="classifierSources"
+						kind="forwards"
+						multiple="true"
+						type="tl.model:TLEnumeration"
+					>
+						<annotations>
+							<options>
+								<options-by-expression function="x -> [`demo.react:Priority`, `demo.react:Phase`]"/>
+							</options>
+							<value-listeners>
+								<listener>
+									<value-changed><![CDATA[demo -> attribute -> oldValue -> newValue ->
+  $demo.set(`demo.react:Demo#classifiers`,
+    $demo.get(`demo.react:Demo#classifiers`)
+      .filter(c -> $newValue.containsElement($c.get(`tl.model:TLClassifier#owner`))))]]></value-changed>
+								</listener>
+							</value-listeners>
+						</annotations>
+					</reference>
+					<reference name="classifiers"
+						kind="forwards"
+						multiple="true"
+						type="tl.model:TLClassifier"
+					>
+						<annotations>
+							<options>
+								<options-by-expression function="self -> $self.get(`demo.react:Demo#classifierSources`).flatMap(e -> $e.get(`tl.model:TLEnumeration#classifiers`))"/>
+							</options>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.SelectControlProvider"
+									display="radio"
+									group-by="option -> $option.get(`tl.model:TLClassifier#owner`)"
+									orientation="horizontal"
+								/>
+							</input-control>
+						</annotations>
+					</reference>
 					<reference name="priorityRadio"
 						kind="forwards"
 						type="Priority"
@@ -641,6 +684,23 @@
 						ordered="true"
 						type="Demo"
 					/>
+					<!-- Several demo objects, offered in one group per priority. -->
+					<reference name="followUps"
+						kind="forwards"
+						multiple="true"
+						type="Demo"
+					>
+						<annotations>
+							<options>
+								<options-by-expression function="self -> all(`demo.react:Demo`).filter(other -> $other != $self)"/>
+							</options>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.SelectControlProvider"
+									group-by="option -> $option.get(`demo.react:Demo#priority`)"
+								/>
+							</input-control>
+						</annotations>
+					</reference>
 
 					<!-- Composition without an order of its parts, and the parts of it selected by a script. -->
 					<reference name="checks"
@@ -935,6 +995,126 @@
 						ordered="true"
 						type="Trip"
 					/>
+				</attributes>
+			</class>
+			<!--
+				Categories of the demo of an own presentation of a composition: each enumeration is a
+				category a product may offer, its classifiers are the options of that category.
+			-->
+			<enum name="ProductColor">
+				<classifier name="red"/>
+				<classifier name="blue"/>
+				<classifier name="green"/>
+				<classifier name="black"/>
+			</enum>
+			<enum name="ProductSteering">
+				<classifier name="left"/>
+				<classifier name="right"/>
+			</enum>
+			<enum name="ProductDrive">
+				<classifier name="petrol"/>
+				<classifier name="diesel"/>
+				<classifier name="electric"/>
+				<classifier name="hybrid"/>
+			</enum>
+			<!--
+				Product of the demo of an own presentation of a composition. Its features are parts, one
+				per category, holding the options chosen in that category. The view their <attribute-view>
+				annotation names shows them as one multi-selection per offered category instead of a table
+				of the parts. A category without a part offers all of its options. A feature of a category
+				the product does not offer is an error of the composition, diesel and electric chosen
+				together an error of the selection of a feature.
+			-->
+			<class name="Product">
+				<annotations>
+					<instance-presentation icon="css:bi bi-box-seam"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<reference name="categories"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="tl.model:TLEnumeration"
+					>
+						<annotations>
+							<options>
+								<options-by-expression function="product -> list(`demo.react:ProductColor`, `demo.react:ProductSteering`, `demo.react:ProductDrive`)"/>
+							</options>
+							<value-listeners>
+								<listener>
+									<value-changed><![CDATA[product -> attribute -> oldValue -> newValue -> $product.set(`demo.react:Product#features`,
+	$product.get(`demo.react:Product#features`)
+		.filter(feature -> $newValue.containsElement($feature.get(`demo.react:ProductFeature#category`))))]]></value-changed>
+								</listener>
+							</value-listeners>
+						</annotations>
+					</reference>
+					<reference name="features"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						type="ProductFeature"
+					>
+						<annotations>
+							<attribute-view view="demo/attribute-view/product-features.view.xml"/>
+							<constraints>
+								<constraint>
+									<check><![CDATA[product -> attribute -> {
+	offered = $product.get(`demo.react:Product#categories`);
+	foreign = $product.get($attribute)
+		.filter(feature -> !$offered.containsElement($feature.get(`demo.react:ProductFeature#category`)));
+	if ($foreign.isEmpty(), null, #"demo.ownPresentation.error.categoryNotOffered".fill($foreign.map(feature -> $feature.label()).join(", ")))
+}]]></check>
+								</constraint>
+							</constraints>
+						</annotations>
+					</reference>
+				</attributes>
+			</class>
+			<class name="ProductFeature">
+				<annotations>
+					<label>
+						<label-provider
+							get-label="feature -> $feature.get(`demo.react:ProductFeature#category`).label()"
+							without-security="true"
+						/>
+					</label>
+				</annotations>
+				<attributes>
+					<reference name="category"
+						kind="forwards"
+						mandatory="true"
+						type="tl.model:TLEnumeration"
+					/>
+					<reference name="selection"
+						kind="forwards"
+						multiple="true"
+						type="tl.model:TLClassifier"
+					>
+						<annotations>
+							<reference-display value="radio"/>
+							<options>
+								<options-by-expression function="feature -> {
+	category = $feature.get(`demo.react:ProductFeature#category`);
+	if ($category == null, list(), all($category))
+}"/>
+							</options>
+							<constraints>
+								<constraint>
+									<check><![CDATA[feature -> attribute -> {
+	chosen = $feature.get($attribute);
+	if ($chosen.containsElement(`demo.react:ProductDrive#diesel`) and $chosen.containsElement(`demo.react:ProductDrive#electric`),
+		#"demo.ownPresentation.error.dieselAndElectric",
+		null)
+}]]></check>
+								</constraint>
+							</constraints>
+						</annotations>
+					</reference>
 				</attributes>
 			</class>
 		</module>

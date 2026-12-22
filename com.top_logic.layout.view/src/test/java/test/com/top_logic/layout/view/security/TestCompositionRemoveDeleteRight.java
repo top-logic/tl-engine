@@ -13,6 +13,8 @@ import java.util.List;
 
 import junit.framework.Test;
 
+import test.com.top_logic.layout.view.form.RowSetProbe;
+
 import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
@@ -35,7 +37,6 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.element.TreeTableElement;
-import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowSetTableControl;
@@ -446,23 +447,13 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * {@link AbstractCompositionControl} over a composition of the form object, without a
+	 * {@link RowSetProbe} over a composition of the form object, without a
 	 * presentation.
 	 */
-	private class CompositionControl extends AbstractCompositionControl {
+	private class CompositionControl extends RowSetProbe {
 
 		CompositionControl(FormControl form, String attribute) {
-			super(_reactContext, form, attribute, "TLPanel");
-		}
-
-		@Override
-		protected void buildContent(List<? extends TLObject> rows, boolean editMode) {
-			// No presentation.
-		}
-
-		@Override
-		protected void refreshRows() {
-			// No presentation.
+			super(_reactContext, form, attribute);
 		}
 	}
 

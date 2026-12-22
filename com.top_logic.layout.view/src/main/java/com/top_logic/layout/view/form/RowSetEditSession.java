@@ -28,9 +28,11 @@ import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.view.command.I18NConstants;
 import com.top_logic.layout.view.command.ViewCommitMessage;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
+import com.top_logic.layout.view.table.AttributeCellEditing;
 import com.top_logic.layout.view.table.CellEditing;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.model.TLClass;
@@ -43,6 +45,7 @@ import com.top_logic.model.form.ValidationResult;
 import com.top_logic.model.security.DeleteRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
@@ -248,13 +251,6 @@ public class RowSetEditSession implements FormParticipant {
 	 */
 	private boolean _followsOwner;
 
-	/**
-	 * Whether this session writes its rows into the editing buffer of the {@link #owner()}: a
-	 * value written meanwhile, by this session or by another editor following it, is the one of
-	 * this session and is not followed, see {@link #followOwner()}.
-	 */
-	private boolean _writingOwner;
-
 	/** The rights of the user on the inputs of this session, see {@link #recheckRights()}. */
 	private final InputRights _inputRights = new InputRights();
 
@@ -302,6 +298,21 @@ public class RowSetEditSession implements FormParticipant {
 	 * {@link Listener#onValueWritten(RowSetEditSession, TLObject, TLStructuredTypePart)}.
 	 */
 	private TLObjectOverlay _observedOwner;
+
+	/**
+	 * Whether the session writes the editing buffer of the owner, see
+	 * {@link #publishMembership(List)}: a value written meanwhile, by this session or by another
+	 * editor following it, is the one of this session, no write of someone else the session follows,
+	 * see {@link #followOwnerRows()}.
+	 */
+	private boolean _publishing;
+
+	/**
+	 * The rows {@link #adoptRows(Collection) adopted} since the rows were last written into the
+	 * editing buffer of the owner, see {@link #publishMembership(List)}: the owner does not hold
+	 * them yet, so a value written by someone else does not drop them.
+	 */
+	private final Set<TLObject> _unpublished = Collections.newSetFromMap(new IdentityHashMap<>());
 
 	/**
 	 * The persistent object each new row was stored as by the last save, see
@@ -600,13 +611,13 @@ public class RowSetEditSession implements FormParticipant {
 
 		if (!isNested()) {
 			// Publish the overlay list to the owner through the binding.
-			_binding.updateMembership(_owner.object(), new ArrayList<>(overlayList));
+			publishMembership(new ArrayList<>(overlayList));
 		}
 
 		_validationModel = _owner.validationModel();
 		_fieldModel = new CompositionFieldModel(new ArrayList<>(overlayList), _binding.getBoundPart());
 		for (TLObjectOverlay rowOverlay : overlayList) {
-			_rowModels.add(adoptBuffer(rowOverlay));
+			_rowModels.add(observeRow(rowOverlay));
 		}
 
 		if (!isNested()) {
@@ -680,6 +691,9 @@ public class RowSetEditSession implements FormParticipant {
 		}
 		// The rows are in the order of their models, see removeRows().
 		_fieldModel.addOriginalRows(adopted);
+		if (!isNested()) {
+			_unpublished.addAll(adopted);
+		}
 		return result;
 	}
 
@@ -880,28 +894,10 @@ public class RowSetEditSession implements FormParticipant {
 	/**
 	 * Whether the session reads its rows from the {@link RowSetOwner#object() editing buffer} of
 	 * the owner, which other editors of the attribute holding the rows write as well, see
-	 * {@link #followOwner()}.
+	 * {@link #followOwnerRows()}.
 	 */
 	private boolean followsOwnerBuffer() {
 		return _binding.getBoundPart() != null && _owner.object() instanceof TLObjectOverlay;
-	}
-
-	/**
-	 * Makes the given buffer of the session's level a row: a buffer of a stored object like a row
-	 * read from the owner, a buffer of a new object, which another editor of the attribute
-	 * created, like a row created in this session.
-	 *
-	 * <p>
-	 * The row is not appended to the rows of the {@link #fieldModel()}.
-	 * </p>
-	 */
-	private CompositionRowModel adoptBuffer(TLObjectOverlay row) {
-		if (EditLevel.isNew(row)) {
-			watchValidation(row, row.getBase());
-			row.addValueChangeListener(_rowListener);
-			return CompositionRowModel.forNew(row);
-		}
-		return observeRow(row);
 	}
 
 	/**
@@ -935,14 +931,22 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
-	 * Makes the session follow the changes of the buffer of a stored row, the counterpart of
-	 * {@link #dropRowModel(CompositionRowModel)}.
+	 * Makes the session follow the changes of the given buffer of its level, which becomes a row:
+	 * the buffer of a stored object, or the one of a new object another editor of the attribute
+	 * created. The counterpart of {@link #dropRowModel(CompositionRowModel)}.
+	 *
+	 * <p>
+	 * The row is not appended to the rows of the {@link #fieldModel()}.
+	 * </p>
 	 */
-	private CompositionRowModel observeRow(TLObjectOverlay rowOverlay) {
-		rowOverlay.addValueChangeListener(_rowListener);
-		_fieldModel.addRowOverlay(rowOverlay);
-		watchValidation(rowOverlay, rowOverlay.getBase());
-		return CompositionRowModel.forExisting(rowOverlay);
+	private CompositionRowModel observeRow(TLObjectOverlay row) {
+		row.addValueChangeListener(_rowListener);
+		watchValidation(row, row.getBase());
+		if (EditLevel.isNew(row)) {
+			return CompositionRowModel.forNew(row);
+		}
+		_fieldModel.addRowOverlay(row);
+		return CompositionRowModel.forExisting(row);
 	}
 
 	/**
@@ -1048,6 +1052,7 @@ public class RowSetEditSession implements FormParticipant {
 			_observedOwner = null;
 		}
 		_originalPersistentObjects = null;
+		_unpublished.clear();
 		_removedObjects.clear();
 		_removedNewObjects.clear();
 		if (_level != null) {
@@ -1104,9 +1109,6 @@ public class RowSetEditSession implements FormParticipant {
 	 */
 	private void onEditedValueWritten(TLObjectOverlay buffer, TLStructuredTypePart part, Object oldValue,
 			Object newValue) {
-		if (buffer == _observedOwner && part == _binding.getBoundPart() && !_writingOwner) {
-			followOwner();
-		}
 		if (isOwnEditedObject(buffer)) {
 			_owner.updateDirtyState();
 			FormValidationModel validationModel = _validationModel;
@@ -1115,140 +1117,168 @@ public class RowSetEditSession implements FormParticipant {
 			}
 			announceToForm(part);
 			_owner.valueListenerDispatch().valueChanged(buffer, part, oldValue, newValue);
+		} else if (buffer == _observedOwner && !_publishing && isBoundPart(part)) {
+			followOwnerRows();
 		}
 		fireValueWritten(buffer, part);
 	}
 
 	/**
-	 * Takes the value another editor of the form - a field of the same attribute, say - wrote into
-	 * the attribute holding the rows as the rows of this session.
+	 * Whether the given attribute shares its value with the {@link RowSetBinding#getBoundPart()
+	 * bound attribute}.
+	 */
+	private boolean isBoundPart(TLStructuredTypePart part) {
+		TLStructuredTypePart boundPart = _binding.getBoundPart();
+		return boundPart != null && boundPart.getDefinition() == part.getDefinition();
+	}
+
+	/**
+	 * Writes the given rows into the {@link RowSetBinding#getBoundPart() bound attribute} of the
+	 * editing buffer of the owner, see {@link RowSetBinding#updateMembership(TLObject, List)}.
+	 */
+	private void publishMembership(List<TLObject> rows) {
+		boolean before = _publishing;
+		_publishing = true;
+		try {
+			_binding.updateMembership(_owner.object(), rows);
+		} finally {
+			_publishing = before;
+		}
+		_unpublished.clear();
+	}
+
+	/**
+	 * Makes the rows the editing buffer of the owner holds in the
+	 * {@link RowSetBinding#getBoundPart() bound attribute} the rows of this session, after someone
+	 * else - a field of the form, another table of the same attribute, an
+	 * {@link com.top_logic.model.annotate.AttributeValueListener}, a script - wrote the attribute.
 	 *
 	 * <p>
-	 * The rows and the value of the attribute in the editing buffer of the owner are one value:
-	 * this session writes every change of its rows into that buffer, see
-	 * {@link #membershipChanged(List)}, and follows a change written there by someone else. The
-	 * rows of objects no longer in the value are removed, the objects new in it become rows, and
-	 * the rows of an {@link TLStructuredTypePart#isOrdered() ordered} reference take the order of
-	 * the value. A value equal to the rows, such as the one this session has just written, changes
-	 * nothing.
+	 * A row no longer held is removed, as by {@link #removeRows(Collection)}: the save applies the
+	 * remove semantics of the binding to it, a composition deletes its part. An object held that is
+	 * no row becomes one: a stored object is edited through a buffer of the session, a row removed
+	 * before comes back as it was edited, a new object is created on save. The rows stand in the
+	 * order the attribute holds them in, if it is {@link TLStructuredTypePart#isOrdered() ordered};
+	 * otherwise they keep their order, and the rows that are new to the session follow. The change
+	 * is an input in the row set, as the one of the user: from then on, the {@link #fieldModel()
+	 * field model of the row set} shows its errors.
 	 * </p>
 	 *
 	 * <p>
-	 * Another editor of a composition is a table of its own - the field of a composition is one -,
-	 * whose session creates its new rows in the level of the form this session edits in as well:
-	 * such a new row becomes a row here too, and the save of the form stores it once.
+	 * Another table of a composition creates its new rows in the level of the form this session
+	 * edits in as well: such a new row becomes a row here too, and the save of the form stores it
+	 * once. An attribute holding its stored value again gives the {@link #followStored() stored
+	 * rows}, which are no change.
 	 * </p>
 	 */
-	private void followOwner() {
-		TLStructuredTypePart part = _binding.getBoundPart();
-		if (_fieldModel == null || part == null || _inputRights.isRechecking()) {
+	private void followOwnerRows() {
+		if (_fieldModel == null || _inputRights.isRechecking()) {
 			// The rows dropped for the rights of the user are taken out of the value by this session.
 			return;
 		}
-		if (!_observedOwner.isChanged(part)) {
+		TLStructuredTypePart boundPart = _binding.getBoundPart();
+		if (!_observedOwner.isChanged(boundPart)) {
 			// The value is the stored one again, see onObjectChanged().
 			followStored();
 			return;
 		}
+		Set<TLObject> held = Collections.newSetFromMap(new IdentityHashMap<>());
+		List<TLObject> written = new ArrayList<>();
+		for (TLObject element : ownerValues(boundPart)) {
+			TLObject row = followedRow(element);
+			if (held.add(row)) {
+				written.add(row);
+			}
+		}
 		List<TLObject> current = _fieldModel.getCurrentList();
-		List<TLObject> values = ownerValues(part);
-		List<TLObject> target = new ArrayList<>();
-		List<TLObject> added = new ArrayList<>();
-		for (TLObject value : values) {
-			TLObject row = findRow(value);
-			if (row == null) {
-				added.add(value);
-			} else {
-				target.add(row);
+		held.addAll(_unpublished);
+		Set<TLObject> taken = Collections.newSetFromMap(new IdentityHashMap<>());
+		List<TLObject> rows = new ArrayList<>();
+		if (boundPart.isOrdered()) {
+			for (TLObject row : written) {
+				if (taken.add(row)) {
+					rows.add(row);
+				}
 			}
 		}
-		Set<TLObject> kept = Collections.newSetFromMap(new IdentityHashMap<>());
-		kept.addAll(target);
-		List<TLObject> removed = new ArrayList<>();
+		// The rows stay in their order, where the attribute defines none.
 		for (TLObject row : current) {
-			if (!kept.contains(row)) {
-				removed.add(row);
+			if (held.contains(row) && taken.add(row)) {
+				rows.add(row);
 			}
 		}
-		if (!removed.isEmpty()) {
-			removeRows(removed);
+		for (TLObject row : written) {
+			if (taken.add(row)) {
+				rows.add(row);
+			}
 		}
-		if (!added.isEmpty()) {
-			addFollowedRows(added);
+		if (sameRows(rows, current)) {
+			return;
 		}
-		if (part.isOrdered()) {
-			orderRows(values);
+		setRows(rows);
+		// A change of the rows is an input in the row set: its errors are shown from now on.
+		_fieldModel.setRevealed(true);
+	}
+
+	/**
+	 * The row of the session the given value of the bound attribute stands for, a buffer of the
+	 * session's level for an object that is no row.
+	 */
+	private TLObject followedRow(TLObject element) {
+		if (findRowModel(element) != null) {
+			return element;
 		}
+		TLObject object = baseObject(element);
+		TLObject row = findRow(object);
+		if (row != null) {
+			return row;
+		}
+		return _level.buffer(object);
+	}
+
+	/**
+	 * Whether the given lists hold the same rows in the same order.
+	 */
+	private static boolean sameRows(List<TLObject> rows, List<TLObject> other) {
+		if (rows.size() != other.size()) {
+			return false;
+		}
+		for (int n = 0, cnt = rows.size(); n < cnt; n++) {
+			if (rows.get(n) != other.get(n)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
 	 * The objects the editing buffer of the owner holds in the given attribute, without the stored
 	 * objects the user may not discover, which are no rows (see
-	 * {@link RowSetBinding#updateMembership(TLObject, List)}).
+	 * {@link RowSetBinding#updateMembership(TLObject, List)}), in the order the values of the
+	 * attribute are displayed in.
 	 *
 	 * <p>
 	 * A new object is never left out: it is a row of an editor of this form.
 	 * </p>
 	 */
 	private List<TLObject> ownerValues(TLStructuredTypePart part) {
-		List<TLObject> result = new ArrayList<>();
-		for (Object entry : SearchExpression.asList(_owner.object().tValue(part))) {
+		List<TLObject> values = new ArrayList<>();
+		for (Object entry : SearchExpression.asList(_observedOwner.tValue(part))) {
 			if (entry instanceof TLObject value) {
 				TLObject stored = storedObject(value);
 				if (stored == null || !CompositionEditing.visibleParts(stored).isEmpty()) {
-					result.add(value);
+					values.add(value);
 				}
 			}
 		}
+		if (part.isOrdered()) {
+			return values;
+		}
+		List<TLObject> result = new ArrayList<>(values.size());
+		for (Object value : ValueOrder.sorted(values, AttributeOptions.valueOrderFor(part))) {
+			result.add((TLObject) value);
+		}
 		return result;
-	}
-
-	/**
-	 * Adds the given values another editor wrote into the attribute holding the rows as rows.
-	 *
-	 * @param values
-	 *        Stored objects, or buffers of the level of this session - those of new objects
-	 *        another session created.
-	 */
-	private void addFollowedRows(List<TLObject> values) {
-		List<TLObject> currentList = new ArrayList<>(_fieldModel.getCurrentList());
-		for (TLObject value : values) {
-			TLObjectOverlay row = (TLObjectOverlay) _level.buffer(value);
-			_rowModels.add(adoptBuffer(row));
-			_removedObjects.remove(row.getBase());
-			_removedNewObjects.remove(row.getBase());
-			currentList.add(row);
-		}
-		// Replace the list instead of mutating it in place, see createRow().
-		_fieldModel.setValue(currentList);
-		membershipChanged(currentList);
-	}
-
-	/**
-	 * Brings the rows into the order of the given objects.
-	 */
-	private void orderRows(List<TLObject> order) {
-		List<TLObject> current = _fieldModel.getCurrentList();
-		List<TLObject> ordered = new ArrayList<>();
-		for (TLObject value : order) {
-			TLObject row = findRow(value);
-			if (row != null && !ordered.contains(row)) {
-				ordered.add(row);
-			}
-		}
-		if (ordered.size() != current.size() || ordered.equals(current)) {
-			return;
-		}
-		Map<TLObject, CompositionRowModel> models = new IdentityHashMap<>();
-		for (CompositionRowModel rowModel : _rowModels) {
-			models.put(rowModel.getRowObject(), rowModel);
-		}
-		_rowModels.clear();
-		for (TLObject row : ordered) {
-			_rowModels.add(models.get(row));
-		}
-		_fieldModel.setValue(ordered);
-		membershipChanged(ordered);
 	}
 
 	/**
@@ -1602,7 +1632,7 @@ public class RowSetEditSession implements FormParticipant {
 				bases.add(row);
 			}
 		}
-		_binding.updateMembership(_owner.object(), bases);
+		publishMembership(bases);
 		for (TLObjectOverlay edited : _editedObjects) {
 			if (isOwnEditedObject(edited)) {
 				_owner.form().storeAlong(edited);
@@ -1634,7 +1664,7 @@ public class RowSetEditSession implements FormParticipant {
 		if (_fieldModel == null || _owner.isTransient()) {
 			return;
 		}
-		_binding.updateMembership(_owner.object(), _fieldModel.getCurrentList());
+		publishMembership(_fieldModel.getCurrentList());
 		save.add(storedBuffers(), _owner.base(), rowReference());
 	}
 
@@ -1717,7 +1747,7 @@ public class RowSetEditSession implements FormParticipant {
 	 * Another edit session - the form of a dialog over the same object, say - stored a change of
 	 * the rows. A session without changes shows the stored rows: it lets go of the value it wrote
 	 * into the editing buffer of the owner, so that the save of the form writes the stored rows,
-	 * and the other editors of the attribute show them as well, see {@link #followOwner()}. A
+	 * and the other editors of the attribute show them as well, see {@link #followOwnerRows()}. A
 	 * session with changes keeps its rows, which the next save writes.
 	 * </p>
 	 */
@@ -1727,12 +1757,12 @@ public class RowSetEditSession implements FormParticipant {
 		if (_fieldModel == null || _observedOwner == null || part == null || isDirty()) {
 			return;
 		}
-		boolean writing = _writingOwner;
-		_writingOwner = true;
+		boolean before = _publishing;
+		_publishing = true;
 		try {
 			_observedOwner.revert(part);
 		} finally {
-			_writingOwner = writing;
+			_publishing = before;
 		}
 		followStored();
 	}
@@ -1764,7 +1794,7 @@ public class RowSetEditSession implements FormParticipant {
 			if (row != null) {
 				model = findRowModel(row);
 			} else if (visible.contains(object)) {
-				model = adoptBuffer((TLObjectOverlay) _level.buffer(object));
+				model = observeRow((TLObjectOverlay) _level.buffer(object));
 			} else {
 				continue;
 			}
@@ -1783,7 +1813,10 @@ public class RowSetEditSession implements FormParticipant {
 			dropRowModel(model);
 		}
 		_originalPersistentObjects = originals;
+		_removedObjects.clear();
+		_unpublished.clear();
 		_fieldModel.resetOriginalRows(rows);
+		dropNewObjects(dropped);
 		rowsChanged();
 	}
 
@@ -2074,6 +2107,12 @@ public class RowSetEditSession implements FormParticipant {
 	 * owner is created within the owner; the object of a row of a query has no container.
 	 * </p>
 	 *
+	 * <p>
+	 * Adding a row is an input in the row set: from then on, the {@link #fieldModel() field model of
+	 * the row set} shows the errors of the constraints of the row set, e.g. a maximum number of rows,
+	 * without waiting for the save, see {@link #removeRows(Collection)}.
+	 * </p>
+	 *
 	 * @param type
 	 *        The type of the new row, one of the {@link #createTypes() types offered for new rows}.
 	 * @param initializer
@@ -2221,6 +2260,8 @@ public class RowSetEditSession implements FormParticipant {
 		}
 		// Replace the list instead of mutating it in place, see createRow().
 		_fieldModel.setValue(currentList);
+		// A change of the rows is an input in the row set: its errors are shown from now on.
+		_fieldModel.setRevealed(true);
 		membershipChanged(currentList);
 		return added;
 	}
@@ -2253,6 +2294,8 @@ public class RowSetEditSession implements FormParticipant {
 		List<TLObject> currentList = new ArrayList<>(_fieldModel.getCurrentList());
 		currentList.add(row);
 		_fieldModel.setValue(currentList);
+		// A change of the rows is an input in the row set: its errors are shown from now on.
+		_fieldModel.setRevealed(true);
 
 		membershipChanged(currentList);
 		return row;
@@ -2325,7 +2368,7 @@ public class RowSetEditSession implements FormParticipant {
 		if (order.equals(current)) {
 			return false;
 		}
-		orderRows(order);
+		setRows(order);
 		return true;
 	}
 
@@ -2372,6 +2415,12 @@ public class RowSetEditSession implements FormParticipant {
 	 * than stored into objects the same save deletes.
 	 * </p>
 	 *
+	 * <p>
+	 * Removing rows is an input in the row set, as adding one is: from then on, the
+	 * {@link #fieldModel() field model of the row set} shows the errors of the constraints of the
+	 * row set, e.g. a minimum number of rows, without waiting for the save.
+	 * </p>
+	 *
 	 * @param rowObjects
 	 *        The row objects (the overlays they are edited in) to remove; objects that are no rows are
 	 *        skipped.
@@ -2403,6 +2452,8 @@ public class RowSetEditSession implements FormParticipant {
 			return;
 		}
 		_fieldModel.setValue(currentList);
+		// A change of the rows is an input in the row set: its errors are shown from now on.
+		_fieldModel.setRevealed(true);
 		for (CompositionRowModel removedModel : removedModels) {
 			dropRowModel(removedModel);
 		}
@@ -2563,8 +2614,14 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
-	 * Makes the given rows the rows of this session: rows it has now, and rows it had at the start,
-	 * which come back as they were edited.
+	 * Makes the given rows the rows of this session: rows it has now, rows it had before, which
+	 * come back as they were edited, and buffers of the session's level of objects that were no
+	 * rows.
+	 *
+	 * <p>
+	 * A row left out is removed: a stored object is taken out of the row set, to which the save
+	 * applies the remove semantics of the binding, a new object is not created.
+	 * </p>
 	 */
 	private void setRows(List<TLObject> rows) {
 		Map<TLObject, CompositionRowModel> models = new IdentityHashMap<>();
@@ -2582,18 +2639,35 @@ public class RowSetEditSession implements FormParticipant {
 			_rowModels.add(rowModel);
 		}
 		_fieldModel.setValue(rows);
-		Set<TLObject> added = Collections.newSetFromMap(new IdentityHashMap<>());
-		for (CompositionRowModel addedRow : models.values()) {
-			dropRowModel(addedRow);
-			TLObject newObject = baseObject(addedRow.getRowObject());
-			_removedNewObjects.add(newObject);
-			added.add(newObject);
-			added.add(addedRow.getRowObject());
+		for (CompositionRowModel removedRow : models.values()) {
+			dropRowModel(removedRow);
+			TLObject stored = storedObject(removedRow.getRowObject());
+			if (stored != null) {
+				_removedObjects.add(stored);
+			}
 		}
-		if (!added.isEmpty()) {
-			dropFromBuffers(added);
-		}
+		dropNewObjects(models.values());
 		membershipChanged(rows);
+	}
+
+	/**
+	 * Takes the new objects among the given removed rows out of the session, so that the save does
+	 * not create them.
+	 */
+	private void dropNewObjects(Collection<CompositionRowModel> removedRows) {
+		Set<TLObject> removedNew = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (CompositionRowModel removedRow : removedRows) {
+			TLObject row = removedRow.getRowObject();
+			if (storedObject(row) == null) {
+				TLObject newObject = baseObject(row);
+				_removedNewObjects.add(newObject);
+				removedNew.add(newObject);
+				removedNew.add(row);
+			}
+		}
+		if (!removedNew.isEmpty()) {
+			dropFromBuffers(removedNew);
+		}
 	}
 
 	/**
@@ -2717,13 +2791,7 @@ public class RowSetEditSession implements FormParticipant {
 	 */
 	private void membershipChanged(List<TLObject> currentList) {
 		if (!isNested()) {
-			boolean writing = _writingOwner;
-			_writingOwner = true;
-			try {
-				_binding.updateMembership(_owner.object(), currentList);
-			} finally {
-				_writingOwner = writing;
-			}
+			publishMembership(currentList);
 		}
 		rowsChanged();
 	}
@@ -2770,7 +2838,49 @@ public class RowSetEditSession implements FormParticipant {
 	 *         offers no edit on this row, or the row is not part of the session).
 	 */
 	public BoundFieldModel cellModel(TLObject row, ColumnSetup column) {
-		CellEditing editing = column.editing();
+		return editedModel(row, column.name(), column.label(), column.editing());
+	}
+
+	/**
+	 * The field model holding the edited value of an attribute of a row, for a presentation of the
+	 * rows that shows the attribute in a field of its own instead of a table cell.
+	 *
+	 * <p>
+	 * The model is the one the cell of a table column of the attribute has, see
+	 * {@link AttributeCellEditing}: it writes an input into the buffer of the row, shows the errors
+	 * of the constraints of the attribute (and its mandatory state), follows the mode of the
+	 * attribute on the row, makes the session dirty, and is named by the row and the label of the
+	 * attribute in the errors the session reports when the form is saved. It is created once per row
+	 * and attribute, shared with a table column named like the attribute, and disposed when the row
+	 * is removed or the session ends.
+	 * </p>
+	 *
+	 * @param row
+	 *        The row object (the overlay it is edited in).
+	 * @param part
+	 *        The attribute of the row whose value is edited. It is resolved by its name at the type
+	 *        of the row.
+	 * @return The field model of the attribute, or {@code null} if it cannot be edited (the rows may
+	 *         not be changed, the session does not {@link #ownsRows() own its rows}, the row does
+	 *         not hold the attribute, the user may not read or change it there, or the row is not
+	 *         part of the session).
+	 */
+	public BoundFieldModel attributeModel(TLObject row, TLStructuredTypePart part) {
+		String name = part.getName();
+		return editedModel(row, name, TLModelI18N.getI18NKey(part),
+			new AttributeCellEditing(name, part.isMandatory()));
+	}
+
+	/**
+	 * The field model of the value of a row the given {@link CellEditing} edits.
+	 *
+	 * @param columnName
+	 *        The name the model is registered under in the row, the name of the column showing it.
+	 * @param label
+	 *        The label naming the value in an error.
+	 * @see #cellModel(TLObject, ColumnSetup)
+	 */
+	private BoundFieldModel editedModel(TLObject row, String columnName, ResKey label, CellEditing editing) {
 		if (!_editable || !ownsRows() || editing == null || !editing.canEdit(row)) {
 			return null;
 		}
@@ -2778,8 +2888,7 @@ public class RowSetEditSession implements FormParticipant {
 		if (rowModel == null) {
 			return null;
 		}
-		String columnName = column.name();
-		_columnLabels.put(columnName, column.label());
+		_columnLabels.put(columnName, label);
 		BoundFieldModel cellFieldModel = rowModel.getColumnModel(columnName);
 		_cellEditings.put(columnName, editing);
 		if (cellFieldModel != null) {

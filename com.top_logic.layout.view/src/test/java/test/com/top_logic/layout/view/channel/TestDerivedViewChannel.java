@@ -11,6 +11,8 @@ import java.util.function.Function;
 
 import junit.framework.TestCase;
 
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.DerivedViewChannel;
@@ -20,6 +22,29 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  * Tests for {@link DerivedViewChannel}.
  */
 public class TestDerivedViewChannel extends TestCase {
+
+	/**
+	 * A computed file with equal content and another name is another value, the same file is not.
+	 */
+	public void testRenamedFile() {
+		DefaultViewChannel input = new DefaultViewChannel("input");
+		input.set("one.txt");
+		DerivedViewChannel derived = new DerivedViewChannel("derived");
+		derived.bind(List.of(input), args -> file(((String) args[0]).trim()));
+		List<String> reported = new ArrayList<>();
+		derived.addListener((sender, oldValue, newValue) -> reported.add(((BinaryData) newValue).getName()));
+
+		input.set("one.txt ");
+		assertEquals(List.of(), reported);
+
+		input.set("renamed.txt");
+		assertEquals("renamed.txt", ((BinaryData) derived.get()).getName());
+		assertEquals(List.of("renamed.txt"), reported);
+	}
+
+	private static BinaryData file(String name) {
+		return BinaryDataFactory.createBinaryData(new byte[] { 1 }, "text/plain", name);
+	}
 
 	/**
 	 * Tests that the derived channel computes its initial value eagerly.

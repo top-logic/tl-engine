@@ -344,19 +344,7 @@ public abstract class ThreadContextManager extends ManagedClass {
 		ComputationEx2<T, E1, E2> securedJob = () -> ThreadContext.withSecurityChecks(securityChecks, job);
 		InteractionContext interaction = getInteractionInternal();
 		if (interaction == null) {
-			InteractionContext freshInteraction = newInteractionInternal();
-			registerSubSessionInSessionForInteraction(freshInteraction);
-			setInteraction(freshInteraction);
-			try {
-				ThreadContext freshSubSession = (ThreadContext) freshInteraction.getSubSessionContext();
-				return ThreadContextManager.<T, E1, E2> runInSyntheticSession(freshInteraction.getSessionContext(),
-					() -> {
-						applyIdentity.accept(freshSubSession);
-						return securedJob.run();
-					});
-			} finally {
-				removeInteraction();
-			}
+			return this.<T, E1, E2> inFreshInteraction(newInteractionInternal(), applyIdentity, securedJob);
 		}
 
 		ThreadContext subSession = (ThreadContext) interaction.getSubSessionContext();
@@ -382,6 +370,71 @@ public abstract class ThreadContextManager extends ManagedClass {
 			return securedJob.run();
 		} finally {
 			restore.run();
+		}
+	}
+
+	/**
+	 * Computes the given job for an HTTP request with the identity established by the given
+	 * function.
+	 *
+	 * <p>
+	 * As {@link #inIdentity(Consumer, boolean, ComputationEx2)} without an active interaction, but
+	 * the interaction created for the job is the one of the given request: the job finds it in
+	 * {@link InteractionContext#asRequest()}. The {@link SessionContext} is synthetic, no
+	 * {@link HttpSession} is looked up or created.
+	 * </p>
+	 *
+	 * <p>
+	 * The call is refused, if an interaction is already active: an interaction belongs to one
+	 * request for its whole life, so the given one could not be made visible to the job.
+	 * </p>
+	 *
+	 * @param servletContext
+	 *        See {@link InteractionContext#asServletContext()}.
+	 * @param request
+	 *        See {@link InteractionContext#asRequest()}.
+	 * @param response
+	 *        See {@link InteractionContext#asResponse()}.
+	 * @param applyIdentity
+	 *        Establishes the identity on the {@link SubSessionContext} the job runs in.
+	 * @param securityChecks
+	 *        Whether access checks are performed during the job, see
+	 *        {@link ThreadContext#withSecurityChecks(boolean, ComputationEx2)}.
+	 * @param job
+	 *        Callback to execute
+	 * @return The result of the given job.
+	 * @throws IllegalStateException
+	 *         If the current thread already has an interaction.
+	 */
+	protected final <T, E1 extends Throwable, E2 extends Throwable> T inRequestIdentity(ServletContext servletContext,
+			HttpServletRequest request, HttpServletResponse response, Consumer<? super ThreadContext> applyIdentity,
+			boolean securityChecks, ComputationEx2<T, E1, E2> job) throws E1, E2 {
+		if (getInteractionInternal() != null) {
+			throw new IllegalStateException("The current thread already has an interaction, which belongs to another"
+				+ " request or to none. A job for a request needs an interaction of its own.");
+		}
+		return this.<T, E1, E2> inFreshInteraction(
+			installNewSession(newInteraction(servletContext, request, response)), applyIdentity,
+			() -> ThreadContext.withSecurityChecks(securityChecks, job));
+	}
+
+	/**
+	 * Runs the given job in the given interaction, which was created for it, and removes the
+	 * interaction and its synthetic session afterwards.
+	 */
+	private <T, E1 extends Throwable, E2 extends Throwable> T inFreshInteraction(InteractionContext freshInteraction,
+			Consumer<? super ThreadContext> applyIdentity, ComputationEx2<T, E1, E2> job) throws E1, E2 {
+		registerSubSessionInSessionForInteraction(freshInteraction);
+		setInteraction(freshInteraction);
+		try {
+			ThreadContext freshSubSession = (ThreadContext) freshInteraction.getSubSessionContext();
+			return ThreadContextManager.<T, E1, E2> runInSyntheticSession(freshInteraction.getSessionContext(),
+				() -> {
+					applyIdentity.accept(freshSubSession);
+					return job.run();
+				});
+		} finally {
+			removeInteraction();
 		}
 	}
 
@@ -709,7 +762,14 @@ public abstract class ThreadContextManager extends ManagedClass {
 	 * {@link SessionContext}.
 	 */
 	protected InteractionContext newInteractionInternal() {
-		InteractionContext interaction = createInteraction();
+		return installNewSession(createInteraction());
+	}
+
+	/**
+	 * Installs a new {@link SubSessionContext} and a new synthetic {@link SessionContext} in the
+	 * given interaction.
+	 */
+	private InteractionContext installNewSession(InteractionContext interaction) {
 		ThreadContext subsession = newSubSessionContext();
 		SessionContext session = newSessionContext();
 

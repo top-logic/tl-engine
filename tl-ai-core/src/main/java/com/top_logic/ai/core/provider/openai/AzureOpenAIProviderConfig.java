@@ -22,16 +22,14 @@ import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.basic.credential.Authentication;
-import com.top_logic.basic.credential.Authentications;
-import com.top_logic.basic.credential.ClientTLS;
-import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.AuthScheme;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
-import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 import com.top_logic.ai.core.provider.chatcompletions.TokenLimitParam;
+import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} preset for Azure <code>OpenAI</code> Chat Completions deployment endpoints.
@@ -47,8 +45,9 @@ import com.top_logic.ai.core.provider.chatcompletions.TokenLimitParam;
  * </p>
  */
 @Label("Azure OpenAI")
+@CatalogApi(npm = "@ai-sdk/azure")
 @InApp
-public class AzureOpenAIProviderConfig implements LLMProviderConfig {
+public class AzureOpenAIProviderConfig extends AbstractLLMProviderConfig<AzureOpenAIProviderConfig.Config> {
 
 	/**
 	 * {@link EnumDefaultValue} providing {@link AuthScheme#BEARER} as the default auth scheme.
@@ -76,7 +75,7 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
-	public interface Config extends LLMProviderConfig.Config {
+	public interface Config extends AbstractLLMProviderConfig.Config {
 
 		/** Configuration property name for {@link #getApiVersion()}. */
 		String API_VERSION = "api-version";
@@ -137,35 +136,10 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 		void setAuthScheme(AuthScheme value);
 	}
 
-	private final Config _config;
-
-	private final CredentialProvider _credentials;
-
-	private final ClientTLS _tls;
-
 	/** */
 	@CalledByReflection
 	public AzureOpenAIProviderConfig(InstantiationContext context, Config config) {
-		_config = config;
-		Authentications.Resolved authentication = LLMProviderConfig.createAuthentication(context, config,
-			config.getAuthScheme().getHeader(), config.getAuthScheme().getScheme());
-		_credentials = authentication.credentials();
-		_tls = authentication.tls();
-	}
-
-	@Override
-	public CredentialProvider getCredentials() {
-		return _credentials;
-	}
-
-	@Override
-	public ClientTLS getClientTLS() {
-		return _tls;
-	}
-
-	@Override
-	public Config getConfig() {
-		return _config;
+		super(context, config, config.getAuthScheme().getHeader(), config.getAuthScheme().getScheme());
 	}
 
 	/**
@@ -179,14 +153,14 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 
 	@Override
 	public LLMProvider newProvider() {
-		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
-		int connectTimeout = _config.getConnectTimeout();
-		int requestTimeout = _config.getRequestTimeout();
-		Map<String, String> customHeaders = _config.getCustomHeaders();
-		String apiVersion = _config.getApiVersion();
+		Config config = getConfig();
+		int connectTimeout = config.getConnectTimeout();
+		int requestTimeout = config.getRequestTimeout();
+		Map<String, String> customHeaders = config.getCustomHeaders();
+		String apiVersion = config.getApiVersion();
 
 		return new ChatCompletionsProvider(
-			_credentials, _tls, baseUrl, connectTimeout, requestTimeout, customHeaders,
+			getCredentials(), getClientTLS(), normalizedBaseUrl(), connectTimeout, requestTimeout, customHeaders,
 			"/openai/deployments/{model}/chat/completions",
 			Map.of("api-version", apiVersion),
 			TokenLimitParam.MAX_COMPLETION_TOKENS);
@@ -196,16 +170,5 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 	public List<String> discoverModels() {
 		// Azure OpenAI has no model-listing endpoint; models must be configured manually.
 		return List.of();
-	}
-
-	@Override
-	public List<String> getConfiguredModels() {
-		List<String> models = _config.getModels();
-		return models != null ? models : List.of();
-	}
-
-	@Override
-	public String getCatalogProviderId() {
-		return _config.getCatalogProviderId();
 	}
 }

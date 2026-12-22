@@ -170,6 +170,14 @@ public class TLReferenceImpl extends AbstractStructuredTypePart<TLClass> impleme
 		throw new TopLogicException(I18NConstants.ERROR_NO_REFERERS_AVAILABLE__REFERENCE.fill(this));
 	}
 
+	/**
+	 * A reference of a transient model has no backwards navigation.
+	 */
+	@Override
+	public boolean supportsReferers() {
+		return false;
+	}
+
 	@Override
 	public AccessChecker getAccessChecker() {
 		return getEnd().getAccessChecker();

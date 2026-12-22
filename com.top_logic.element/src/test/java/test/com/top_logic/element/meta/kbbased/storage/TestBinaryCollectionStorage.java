@@ -38,6 +38,7 @@ import com.top_logic.element.meta.kbbased.storage.AssociationQueryBasedStorage;
 import com.top_logic.element.meta.kbbased.storage.BinaryCollectionStorage;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
@@ -70,6 +71,12 @@ public class TestBinaryCollectionStorage extends BasicTestCase {
 	private static final BinaryData B = file(new byte[] { 4, 5 }, "image/png", "b.png");
 
 	private static final BinaryData C = file(new byte[] { 6 }, "application/pdf", "c.pdf");
+
+	private static final BinaryData A_COPY = file(new byte[] { 1, 2, 3 }, "text/plain", "a.txt");
+
+	private static final BinaryData A_RENAMED = file(new byte[] { 1, 2, 3 }, "text/plain", "renamed.txt");
+
+	private static final BinaryData A_OTHER_TYPE = file(new byte[] { 1, 2, 3 }, "text/csv", "a.txt");
 
 	private TLObject _node;
 
@@ -189,6 +196,78 @@ public class TestBinaryCollectionStorage extends BasicTestCase {
 		Object value = _node.tValueByName(FILE_SET_ATTRIBUTE);
 		assertInstanceof(value, Set.class);
 		assertFiles(asList(A, B), new ArrayList<>((Collection<?>) value));
+	}
+
+	/** Setting the same files again, given as other instances, changes nothing. */
+	public void testSameFilesAreNoChange() {
+		for (String attribute : asList(FILES_ATTRIBUTE, FILE_SET_ATTRIBUTE)) {
+			store(attribute, asList(A, A_RENAMED, A, B));
+			List<Object> before = identities(rows());
+			long revision = HistoryUtils.getLastRevision().getCommitNumber();
+
+			store(attribute, asList(A_COPY, A_RENAMED, A_COPY, B));
+
+			assertEquals(revision, HistoryUtils.getLastRevision().getCommitNumber());
+			assertEquals(before, identities(rows()));
+
+			store(attribute, null);
+		}
+	}
+
+	/** Files with equal content and another name or content type are different elements of a set. */
+	public void testUnorderedKeepsFilesWithEqualContent() throws IOException {
+		store(FILE_SET_ATTRIBUTE, asList(A, A_RENAMED, A_OTHER_TYPE));
+		assertEquals(3, rows().size());
+
+		Collection<?> value = (Collection<?>) _node.tValueByName(FILE_SET_ATTRIBUTE);
+		assertInstanceof(value, Set.class);
+		assertFiles(asList(A, A_RENAMED, A_OTHER_TYPE), new ArrayList<>(value));
+	}
+
+	/** Setting the value just read again keeps all rows, also those of files with equal content. */
+	public void testUnorderedStoreLoadedValue() throws IOException {
+		store(FILE_SET_ATTRIBUTE, asList(A, A_RENAMED));
+		List<Object> before = identities(rows());
+
+		store(FILE_SET_ATTRIBUTE, new ArrayList<>((Collection<?>) _node.tValueByName(FILE_SET_ATTRIBUTE)));
+
+		assertEquals(before, identities(rows()));
+	}
+
+	/** An unordered attribute holds the same file only once. */
+	public void testUnorderedDropsSameFile() throws IOException {
+		store(FILE_SET_ATTRIBUTE, asList(A, A_COPY, B));
+		assertEquals(2, rows().size());
+
+		inTransaction(() -> _node.tAddByName(FILE_SET_ATTRIBUTE, A_COPY));
+		assertEquals(2, rows().size());
+
+		inTransaction(() -> _node.tAddByName(FILE_SET_ATTRIBUTE, A_RENAMED));
+		assertFiles(asList(A, B, A_RENAMED), new ArrayList<>((Collection<?>) _node.tValueByName(FILE_SET_ATTRIBUTE)));
+	}
+
+	/** The row of a loaded file is kept, even if an equal file precedes it in the stored value. */
+	public void testUnorderedPrefersStoredRow() {
+		store(FILE_SET_ATTRIBUTE, asList(A));
+		List<Object> before = identities(rows());
+
+		Object loaded = ((Collection<?>) _node.tValueByName(FILE_SET_ATTRIBUTE)).iterator().next();
+		store(FILE_SET_ATTRIBUTE, asList(A_COPY, loaded));
+
+		assertEquals(before, identities(rows()));
+	}
+
+	/** Removing a file does not remove another one with equal content. */
+	public void testRemoveDistinguishesFilesWithEqualContent() throws IOException {
+		for (String attribute : asList(FILES_ATTRIBUTE, FILE_SET_ATTRIBUTE)) {
+			store(attribute, asList(A, A_RENAMED));
+
+			inTransaction(() -> _node.tRemoveByName(attribute, A_OTHER_TYPE));
+			assertFiles(asList(A, A_RENAMED), new ArrayList<>((Collection<?>) _node.tValueByName(attribute)));
+
+			inTransaction(() -> _node.tRemoveByName(attribute, A_RENAMED));
+			assertFiles(asList(A), new ArrayList<>((Collection<?>) _node.tValueByName(attribute)));
+		}
 	}
 
 	public void testClear() {

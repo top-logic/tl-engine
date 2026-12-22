@@ -197,7 +197,7 @@ The gateway speaks plain HTTP; in production it runs behind a TLS-terminating in
 
 ## The application side
 
-The provider of the application gets the gateway route as `base-url` and, in its `<authentication>`, credentials for the gateway instead of an `<api-key>` entry. The provider appends its API path (`/v1/messages`, `/v1/responses`, ...) to the `base-url`, so the route prefix is all the gateway needs.
+The provider of the application gets the gateway route as `base-url` and, in its `<authentication>`, credentials for the gateway instead of an `<api-key>` entry. The provider appends its API path to the `base-url`, so the route prefix is all the gateway needs: the Anthropic provider appends `/v1/messages`; the OpenAI-style providers append `/responses` or `/chat/completions` to the API root including its version, so their route ends with the version (`/openai/v1`).
 
 The OAuth credential providers come from the module `tl-credential-oauth`, which the application adds as dependency. An application in Kubernetes authenticates with its service account token (no secret in the application at all):
 
@@ -225,9 +225,9 @@ An application outside Kubernetes uses a client secret instead (`ClientSecretAut
 A developer's application uses the device login; the developer confirms one login in the browser, and every application of the developer shares the refresh token:
 
 ```xml
-<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig"
+<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
 	name="openai"
-	base-url="https://llm-gateway.example.com/openai"
+	base-url="https://llm-gateway.example.com/openai/v1"
 >
 	<authentication>
 		<device-login

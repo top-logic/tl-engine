@@ -7,6 +7,7 @@ package com.top_logic.layout.react.control.layout;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -174,12 +175,23 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 	}
 
 	/**
+	 * The displayed children in display order.
+	 *
+	 * @return An unmodifiable view of the children; it follows later replacements.
+	 */
+	public List<ReactControl> getChildren() {
+		return Collections.unmodifiableList(_children);
+	}
+
+	/**
 	 * Replaces the displayed children.
 	 *
 	 * <p>
-	 * A dropped child is not cleaned up automatically, since callers may re-add it later (e.g. an
-	 * unchanged item in a refreshed list). Callers that remove a child for good must call
-	 * {@link #cleanupTree()} on it themselves.
+	 * A dropped child is {@link ReactControl#detach() detached}, a new one is
+	 * {@link ReactControl#attach() attached} if this container is displayed; a child contained in
+	 * both lists keeps its display state. A dropped child is not cleaned up automatically, since
+	 * callers may re-add it later (e.g. an unchanged item in a refreshed list). Callers that remove
+	 * a child for good must call {@link #cleanupTree()} on it themselves.
 	 * </p>
 	 *
 	 * <p>
@@ -201,9 +213,23 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 	}
 
 	private void replaceChildren(List<? extends ReactControl> children) {
+		List<ReactControl> removed = new ArrayList<>(_children);
+		removed.removeAll(children);
+
 		_children.clear();
 		_children.addAll(children);
 		putState(CHILDREN, new ArrayList<>(_children));
+
+		// Hand over the display: everything keyed on the display state - e.g. the commands a form
+		// contributes to the enclosing toolbar while displayed - follows the exchange.
+		for (ReactControl child : removed) {
+			child.detach();
+		}
+		if (isAttached()) {
+			for (ReactControl child : _children) {
+				child.attach();
+			}
+		}
 	}
 
 	/**

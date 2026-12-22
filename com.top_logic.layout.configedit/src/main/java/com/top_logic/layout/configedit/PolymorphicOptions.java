@@ -5,23 +5,17 @@
  */
 package com.top_logic.layout.configedit;
 
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
-import com.top_logic.basic.config.copy.ConfigCopier;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.AbstractResourceProvider;
-import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
-import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.DerivedProperty;
@@ -29,7 +23,6 @@ import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.ScriptImplOptionMapping;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.provider.label.ClassLabelProvider;
-import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.util.Resources;
 
 /**
@@ -58,38 +51,146 @@ public class PolymorphicOptions {
 	 * @param mapping
 	 *        The {@link OptionMapping} translating between an option and the stored configuration
 	 *        value.
+	 * @param optionLabels
+	 *        The labels of the options the property declares, see
+	 *        {@link com.top_logic.layout.form.values.edit.annotation.OptionLabels}, {@code null}
+	 *        for the default labels - see {@link #labelOf(Object)}.
 	 * @param defaultOption
-	 *        The option a new value is created as, {@code null} if the options name none - see
-	 *        {@link #newOption()}.
+	 *        The option a value is created as where the user has no choice to make, {@code null}
+	 *        if the options name none - see {@link #validDefault()}.
 	 */
-	public record Choices(List<Object> options, OptionMapping mapping, Object defaultOption) {
+	public record Choices(List<Object> options, OptionMapping mapping, LabelProvider optionLabels,
+			Object defaultOption) {
 
 		/** Empty {@link Choices} (no options, {@code null} mapping). */
 		public static final Choices NONE = new Choices(List.of(), null);
 
 		/**
-		 * Creates {@link Choices} whose options name no default.
+		 * Creates {@link Choices} whose options are labelled as by default and name no default.
 		 */
 		public Choices(List<Object> options, OptionMapping mapping) {
-			this(options, mapping, null);
+			this(options, mapping, null, null);
 		}
 
 		/**
-		 * The option a new value is created as: the {@link #defaultOption()} if it is one of the
-		 * {@link #options()}, the first option otherwise.
+		 * The {@link #defaultOption()}, if it is one of the {@link #options()}.
 		 *
-		 * @return The option, {@code null} if there is none.
+		 * <p>
+		 * A declared default that is not offered, e.g. because it is hidden, is no default: a value
+		 * is not created as a type the user is not offered.
+		 * </p>
+		 *
+		 * @return The default option, {@code null} if there is none among the options.
+		 *
+		 * @see PolymorphicOptions#withDefaults(ConfigurationItem)
 		 */
-		public Object newOption() {
-			if (defaultOption != null && options.contains(defaultOption)) {
-				return defaultOption;
+		public Object validDefault() {
+			if (!hasOptions() || defaultOption == null || !options.contains(defaultOption)) {
+				return null;
 			}
-			return options.isEmpty() ? null : options.get(0);
+			return defaultOption;
 		}
 
 		/** Whether the property has polymorphic options at all. */
 		public boolean hasOptions() {
 			return mapping != null;
+		}
+
+		/**
+		 * Whether there is something to choose: more than one option.
+		 */
+		public boolean offersChoice() {
+			return hasOptions() && options.size() > 1;
+		}
+
+		/**
+		 * Whether a value shows the type it was created as.
+		 *
+		 * <p>
+		 * Where there is a choice, and where the options choose between a Java implementation, a
+		 * static method and a script, also where that is the only option: the type says how the
+		 * value is implemented.
+		 * </p>
+		 */
+		public boolean showsType() {
+			return offersChoice() || (hasOptions() && mapping instanceof ScriptImplOptionMapping);
+		}
+
+		/**
+		 * The label of the given option: by the {@link #optionLabels() labels} the property
+		 * declares, if any, by {@link PolymorphicOptions#labelFor(Object, OptionMapping)}
+		 * otherwise.
+		 */
+		public String labelOf(Object option) {
+			if (optionLabels != null) {
+				return optionLabels.getLabel(option);
+			}
+			return labelFor(option, mapping);
+		}
+
+		/**
+		 * The configuration created for the given option, a copy of what the {@link #mapping()}
+		 * creates for it.
+		 *
+		 * <p>
+		 * Always a copy: an option may stand for a configuration that serves as template - an entry
+		 * of a catalog, say - and is handed out by the mapping as it is. Picking it twice must
+		 * create two independent values.
+		 * </p>
+		 */
+		public ConfigurationItem create(Object option) {
+			ConfigurationItem template = (ConfigurationItem) mapping.toSelection(option);
+			return template == null ? null : TypedConfiguration.copy(template);
+		}
+
+		/**
+		 * The configuration the given option stands for, as far as it is known without the effort
+		 * of {@link #create(Object) creating} it, see {@link OptionMapping#previewSelection(Object)}.
+		 *
+		 * <p>
+		 * For inspecting the value of an option that is not picked, e.g. its key. Not to be inserted
+		 * anywhere: it may be shared, and it may lack what {@link #create(Object)} fills in.
+		 * </p>
+		 */
+		public ConfigurationItem preview(Object option) {
+			return (ConfigurationItem) mapping.previewSelection(option);
+		}
+
+		/**
+		 * The label of the type of the given value.
+		 *
+		 * <p>
+		 * A value whose type is a class among the options is labelled as that class by the
+		 * {@link #mapping()}, so that a value implemented by a script or a static method is labelled
+		 * as such. The {@link #optionLabels() labels} the property declares for its options are not
+		 * used: they label the choice of a value to create, not the type of a value. Any other value
+		 * is labelled by its implementation class, see
+		 * {@link PolymorphicOptions#typeLabel(ConfigurationItem)}: also a value created from an
+		 * option that stands for a template rather than for a type.
+		 * </p>
+		 */
+		public String typeLabel(ConfigurationItem value) {
+			Class<?> type = typeOption(value);
+			if (type != null) {
+				return labelFor(type, mapping);
+			}
+			return PolymorphicOptions.typeLabel(value);
+		}
+
+		/**
+		 * The tooltip of the type of the given value, see {@link #typeLabel(ConfigurationItem)} and
+		 * {@link PolymorphicOptions#typeTooltip(Object)}.
+		 */
+		public String typeTooltip(ConfigurationItem value) {
+			Class<?> type = typeOption(value);
+			return PolymorphicOptions.typeTooltip(type != null ? type : typeOf(value));
+		}
+
+		private Class<?> typeOption(ConfigurationItem value) {
+			if (hasOptions() && mapping.asOption(options, value) instanceof Class<?> type) {
+				return type;
+			}
+			return null;
 		}
 	}
 
@@ -111,14 +212,15 @@ public class PolymorphicOptions {
 		Iterable<?> computed = provider.get(parentConfig);
 		List<Object> options = ConfigPropertyOptions.toList(computed);
 		OptionMapping mapping = Fields.optionMapping(provider);
-		return new Choices(options, mapping, defaultOf(computed));
+		return new Choices(options, mapping, ConfigPropertyOptions.optionLabels(parentConfig, property),
+			defaultOf(computed));
 	}
 
 	/**
-	 * The default the given options name, as an {@link OptionModel} does, e.g. the one of the
-	 * highest {@link com.top_logic.basic.annotation.InApp#priority()} that
-	 * {@link com.top_logic.layout.form.values.edit.AllInAppImplementations} offers; {@code null}
-	 * for plain options.
+	 * The default the given options name, as an {@link OptionModel} does, e.g. the
+	 * {@link com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault} of the
+	 * property, see {@link Fields#optionProvider(DeclarativeFormOptions)}; {@code null} for plain
+	 * options.
 	 */
 	private static Object defaultOf(Iterable<?> options) {
 		return options instanceof OptionModel<?> model ? model.getDefaultValue() : null;
@@ -128,14 +230,15 @@ public class PolymorphicOptions {
 	 * Renders a human-readable label for an option value.
 	 *
 	 * <p>
-	 * Used by the type-selector select field. Handles the common option types produced by
+	 * The default label of an option, see {@link Choices#labelOf(Object)}. Handles the common option types produced by
 	 * {@link Fields#optionProvider(DeclarativeFormOptions)}: {@link Class} (default for polymorphic
 	 * properties without {@code @Options}), {@link PolymorphicConfiguration} (default instances
 	 * carrying an implementation class), or any other object (falls back to {@code toString()}).
 	 * </p>
 	 *
 	 * <p>
-	 * A class is labelled with its label and its name. The
+	 * A class is labelled with its label only, see {@link ClassLabelProvider#plainLabel(Class)}; its
+	 * name is part of its tooltip, see {@link #typeTooltip(Object)}. The
 	 * {@link ScriptImplOptionMapping#getAdditionalOptions() method and script option} of a
 	 * {@link ScriptImplOptionMapping} are the exception: each is a class technically, but for the
 	 * user it is the choice of a static method or a script, and it is labelled with its
@@ -169,146 +272,53 @@ public class PolymorphicOptions {
 			return "";
 		}
 		if (option instanceof Class<?> cls) {
-			return CLASS_LABELS.getLabel(cls);
+			return ClassLabelProvider.plainLabel(cls);
 		}
 		if (option instanceof PolymorphicConfiguration<?> cfg) {
 			Class<?> impl = cfg.getImplementationClass();
 			if (impl != null) {
-				return CLASS_LABELS.getLabel(impl);
+				return ClassLabelProvider.plainLabel(impl);
 			}
 		}
 		return option.toString();
 	}
 
 	/**
-	 * A {@link LabelProvider} resolving option keys to their {@link #labelFor(Object) labels}.
-	 *
-	 * <p>
-	 * A key the given options do not name is labelled from the key itself, not left blank: the key
-	 * is a type name, and a selector is given the type an entry actually has even where that type
-	 * is no longer offered (see {@link ReactDropdownSelectControl}).
-	 * </p>
-	 *
-	 * @see #keyLabelProvider(List, OptionMapping)
+	 * The label of the type of the given configuration: of its
+	 * {@link PolymorphicConfiguration#getImplementationClass() implementation class}, or of its
+	 * configuration interface where it names none.
 	 */
-	public static ResourceProvider keyLabelProvider(List<?> options) {
-		return keyLabelProvider(options, null);
+	public static String typeLabel(ConfigurationItem item) {
+		return ClassLabelProvider.plainLabel(typeOf(item));
 	}
 
 	/**
-	 * A {@link ResourceProvider} resolving option keys to their
-	 * {@link #labelFor(Object, OptionMapping) labels}, given the {@link OptionMapping} of the
-	 * options.
-	 *
-	 * <p>
-	 * An option key is explained by the {@link ClassLabelProvider#getTooltip(Object) tooltip} of
-	 * the type it names, the documentation of the implementation class, which a selector of the
-	 * type shows as tooltip of the option.
-	 * </p>
-	 *
-	 * @see #keyLabelProvider(List)
+	 * The tooltip of the type of the given option: the documentation of the class it stands for,
+	 * followed by the qualified name of the class, which its label leaves out; {@code null} for an
+	 * option that stands for no class.
 	 */
-	public static ResourceProvider keyLabelProvider(List<?> options, OptionMapping mapping) {
-		return new KeyResourceProvider(options, mapping);
-	}
-
-	/**
-	 * {@link ResourceProvider} of {@link PolymorphicOptions#keyLabelProvider(List, OptionMapping)}.
-	 */
-	private static final class KeyResourceProvider extends AbstractResourceProvider {
-
-		private final List<?> _options;
-
-		private final OptionMapping _mapping;
-
-		KeyResourceProvider(List<?> options, OptionMapping mapping) {
-			_options = options;
-			_mapping = mapping;
-		}
-
-		@Override
-		public String getLabel(Object value) {
-			if (!(value instanceof String key) || key.isEmpty()) {
-				return "";
-			}
-			Object option = optionForKey(_options, key);
-			if (option != null) {
-				return labelFor(option, _mapping);
-			}
-			return labelForTypeName(key);
-		}
-
-		@Override
-		public String getTooltip(Object value) {
-			if (!(value instanceof String key) || key.isEmpty()) {
-				return null;
-			}
-			Class<?> type = typeOf(optionForKey(_options, key));
-			if (type == null) {
-				type = typeForName(key);
-			}
-			return type == null ? null : CLASS_LABELS.getTooltip(type);
-		}
-	}
-
-	/**
-	 * The key addressing the given option: the name of the type behind it.
-	 *
-	 * <p>
-	 * A name rather than a position in the option list. A position means something only together
-	 * with the list it indexes, so it changes when the list does - between two entries of the same
-	 * collection, or between two renderings of the same entry - while a key is quoted in recorded
-	 * scripts, sent back by the client, and must mean the same thing every time. A name also exists
-	 * for a type the list does not offer at all, which is what lets a selector show the type an
-	 * entry actually has.
-	 * </p>
-	 *
-	 * @return The key, or {@code null} for an option that names no type.
-	 */
-	public static String keyFor(Object option) {
-		Class<?> type = typeOf(option);
-		return type == null ? null : type.getName();
-	}
-
-	/**
-	 * Resolves a key back to the option it addresses, or {@code null} if none of the given options
-	 * does.
-	 */
-	public static Object optionForKey(List<?> options, String key) {
-		if (key == null) {
+	public static String typeTooltip(Object option) {
+		Class<?> type = optionType(option);
+		if (type == null) {
 			return null;
 		}
-		for (Object option : options) {
-			if (key.equals(keyFor(option))) {
-				return option;
-			}
-		}
-		return null;
+		String name = "<code>" + type.getName().replace('$', '.') + "</code>";
+		String documentation = CLASS_LABELS.getTooltip(type);
+		return documentation == null ? name : documentation + "<p>" + name + "</p>";
 	}
 
 	/**
-	 * The order a type selector offers the {@link #keyFor(Object) keys} of the given options in: by
-	 * label, the {@link ScriptImplOptionMapping#getAdditionalOptions() method and script option}
-	 * after the implementation classes, see
-	 * {@link ScriptImplOptionMapping#additionalOptionsLast(Comparator)}.
-	 *
-	 * @param options
-	 *        The options the keys address.
-	 * @param mapping
-	 *        The {@link OptionMapping} of the options, {@code null} if unknown.
-	 * @param labels
-	 *        The labels of the keys, see {@link #keyLabelProvider(List, OptionMapping)}.
+	 * The class the type of the given configuration is named after, see
+	 * {@link #typeLabel(ConfigurationItem)}.
 	 */
-	public static Comparator<Object> keyOrder(List<?> options, OptionMapping mapping, LabelProvider labels) {
-		Comparator<Object> byLabel = LabelComparator.newCachingInstance(labels);
-		if (mapping instanceof ScriptImplOptionMapping script) {
-			Comparator<Object> optionOrder = script.additionalOptionsLast((left, right) -> 0);
-			return Comparator
-				.<Object, Object> comparing(key -> key instanceof String name ? optionForKey(options, name) : null,
-					optionOrder)
-				.thenComparing(byLabel);
+	static Class<?> typeOf(ConfigurationItem item) {
+		if (item instanceof PolymorphicConfiguration<?> polymorphic) {
+			Class<?> implementation = polymorphic.getImplementationClass();
+			if (implementation != null) {
+				return implementation;
+			}
 		}
-		return byLabel;
+		return item.descriptor().getConfigurationInterface();
 	}
 
 	/**
@@ -322,7 +332,8 @@ public class PolymorphicOptions {
 	 * given its own defaults in the same way. So the usual case needs no type picked by hand, while
 	 * what the default type still requires, e.g. the name of the secret, is reported as missing
 	 * like any other mandatory value. A property that already has a value, an optional property,
-	 * and a property whose options name no default stay as they are.
+	 * and a property whose options name no default stay as they are: its editor offers the choice
+	 * of the type.
 	 * </p>
 	 *
 	 * @param item
@@ -344,11 +355,11 @@ public class PolymorphicOptions {
 				continue;
 			}
 			Choices choices = compute(item, property);
-			Object option = choices.defaultOption();
-			if (!choices.hasOptions() || option == null || !choices.options().contains(option)) {
+			Object option = choices.validDefault();
+			if (option == null) {
 				continue;
 			}
-			ConfigurationItem value = (ConfigurationItem) choices.mapping().toSelection(option);
+			ConfigurationItem value = choices.create(option);
 			fillDefaults(value, path);
 			item.update(property, value);
 		}
@@ -356,54 +367,9 @@ public class PolymorphicOptions {
 	}
 
 	/**
-	 * Fills the configuration created for a newly selected option with what was entered into the
-	 * configuration it replaces.
-	 *
-	 * <p>
-	 * Every property both configurations have is carried over, unless the new configuration sets
-	 * it itself. The {@link PolymorphicConfiguration#getImplementationClass() implementation class}
-	 * is never carried over: it is what the selected option decides. A configuration that takes its
-	 * class from a default, as the one of a static method or a script does, would otherwise keep
-	 * the class of the replaced configuration.
-	 * </p>
-	 *
-	 * @param replaced
-	 *        The configuration being replaced.
-	 * @param replacement
-	 *        The configuration {@link OptionMapping#toSelection(Object) created} for the selected
-	 *        option.
+	 * The class an option stands for, or {@code null} for an option that stands for none.
 	 */
-	public static void carryOver(ConfigurationItem replaced, ConfigurationItem replacement) {
-		List<PropertyDescriptor> properties = new ArrayList<>();
-		for (PropertyDescriptor property : replaced.descriptor().getProperties()) {
-			if (!PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME.equals(property.getPropertyName())) {
-				properties.add(property);
-			}
-		}
-		ConfigCopier.copyContent(new DefaultInstantiationContext(PolymorphicOptions.class), properties, replaced,
-			replacement, true);
-	}
-
-	/**
-	 * The key for the type the given configuration item currently has, using the
-	 * {@link OptionMapping} to invert the mapping.
-	 *
-	 * <p>
-	 * Answers even where the item's type is not among {@code options}: the key is the type's name,
-	 * which does not depend on what is offered.
-	 * </p>
-	 */
-	public static String keyForItem(List<?> options, OptionMapping mapping, Object item) {
-		if (item == null || mapping == null) {
-			return null;
-		}
-		return keyFor(mapping.asOption(options, item));
-	}
-
-	/**
-	 * The type an option stands for, or {@code null} for an option that stands for none.
-	 */
-	private static Class<?> typeOf(Object option) {
+	private static Class<?> optionType(Object option) {
 		if (option instanceof Class<?> cls) {
 			return cls;
 		}
@@ -411,28 +377,6 @@ public class PolymorphicOptions {
 			return cfg.getImplementationClass();
 		}
 		return null;
-	}
-
-	/**
-	 * The label for a type named by a key, resolved through the class where that is possible and
-	 * left as the bare name where it is not.
-	 */
-	private static String labelForTypeName(String key) {
-		Class<?> type = typeForName(key);
-		// A key naming a type this application does not have: nothing better than the name itself
-		// to say, and saying it beats saying nothing.
-		return type == null ? key : CLASS_LABELS.getLabel(type);
-	}
-
-	/**
-	 * The type a key names, {@code null} if this application has no such type.
-	 */
-	private static Class<?> typeForName(String key) {
-		try {
-			return Class.forName(key);
-		} catch (ClassNotFoundException | LinkageError ex) {
-			return null;
-		}
 	}
 
 }

@@ -48,6 +48,7 @@ import de.haumacher.msgbuf.server.io.ReaderAdapter;
  *
  * @see #store(Path, String, Instant, Map)
  * @see #read(Map)
+ * @see #readProviders()
  * @see #clear()
  */
 public final class ModelCatalogStore {
@@ -121,6 +122,55 @@ public final class ModelCatalogStore {
 				}
 			}
 			return new StoredCatalog(meta.updatedAt(), meta.url(), models);
+		} finally {
+			_pool.releaseReadConnection(connection);
+		}
+	}
+
+	/**
+	 * Reads the providers of the stored catalog.
+	 *
+	 * <p>
+	 * A provider entry that cannot be read is reported and left out.
+	 * </p>
+	 *
+	 * @return The providers of the stored catalog, in the order of the catalog; <code>null</code>
+	 *         if no catalog is stored.
+	 * @throws SQLException
+	 *         If the database cannot be read.
+	 * @throws IOException
+	 *         If the description of the stored catalog cannot be read.
+	 */
+	public List<CatalogProvider> readProviders() throws SQLException, IOException {
+		PooledConnection connection = _pool.borrowReadConnection();
+		try {
+			String metaJson = DBProperties.getProperty(connection, DBProperties.GLOBAL_PROPERTY, META_KEY);
+			if (metaJson == null) {
+				return null;
+			}
+			Meta meta = Meta.parse(metaJson);
+			List<String> keys = new ArrayList<>();
+			for (String providerId : meta.providers()) {
+				if (fitsKey(providerId)) {
+					keys.add(providerKey(providerId));
+				}
+			}
+			Map<String, String> entries = DBProperties.getProperties(connection, DBProperties.GLOBAL_PROPERTY,
+				keys.toArray(new String[keys.size()]));
+			List<CatalogProvider> result = new ArrayList<>();
+			for (String providerId : meta.providers()) {
+				String providerJson = entries.get(providerKey(providerId));
+				if (providerJson == null) {
+					continue;
+				}
+				try {
+					result.add(ModelsDevFetcher.parseCatalogProvider(providerId, providerJson));
+				} catch (IOException ex) {
+					Logger.warn("The stored entry of the model catalog provider '" + providerId
+						+ "' cannot be read: " + ex.getMessage(), ModelCatalogStore.class);
+				}
+			}
+			return result;
 		} finally {
 			_pool.releaseReadConnection(connection);
 		}

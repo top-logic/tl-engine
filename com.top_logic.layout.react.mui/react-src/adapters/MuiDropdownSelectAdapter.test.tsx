@@ -11,10 +11,13 @@ import type { MountOptions } from './wire-test-support';
 import MuiChipAdapter from './MuiChipAdapter';
 import { clearI18NCache } from '../../../com.top_logic.layout.react/react-src/bridge/i18n';
 import MuiFieldValueAdapter from './MuiFieldValueAdapter';
+import MuiButtonAdapter from './MuiButtonAdapter';
 
 // The chosen options, the options with a color role and the chosen values of a field that is not editable.
 replacePart('Chip', MuiChipAdapter);
 replacePart('FieldValue', MuiFieldValueAdapter);
+// The button of the shape `button`.
+replacePart('Button', MuiButtonAdapter);
 
 /** Command asking the server for the options. */
 const CMD_LOAD_OPTIONS = 'loadOptions';
@@ -772,11 +775,77 @@ describe('The highlight of the list of the MUI Autocomplete', () => {
   });
 });
 
-describe('A field drawn as a button opening its list', () => {
-  it('is rendered by the TopLogic component registered for the module', () => {
-    register('TLDropdownSelect', ({ controlId }) => <span data-testid="registered">{controlId}</span>);
-    mountDropdown({ value: [], options: OPTIONS, optionsLoaded: true, multiSelect: true, triggerLabel: 'Add' });
-    expect(screen.getByTestId('registered').textContent).toBe(CONTROL_ID);
+describe('TLDropdownSelect in the shape of a button, as MUI', () => {
+  const BUTTON = { display: 'button', label: 'Add entry' };
+
+  it('is a button named by the label of the field, showing the icon for adding and no value', () => {
+    mountDropdown({ ...BUTTON, value: [ALPHA] });
+
+    const button = screen.getByRole('button', { name: 'Add entry' });
+    expect(button.getAttribute('aria-haspopup')).toBe('listbox');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.querySelector('.fa-plus')).not.toBeNull();
+    expect(button.textContent).not.toContain('Alpha');
     expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('shows the icon the server sends', () => {
+    mountDropdown({ ...BUTTON, buttonImage: 'css:fa-solid fa-file-circle-plus' });
+
+    expect(screen.getByRole('button', { name: 'Add entry' }).querySelector('.fa-file-circle-plus')).not.toBeNull();
+  });
+
+  it('asks for its options when opened, then picks one by typing and Enter', async () => {
+    const sent = mountDropdown(BUTTON);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+    await settle();
+    expect(sent.mock.calls).toEqual([[CMD_LOAD_OPTIONS, {}]]);
+
+    patchState({ optionsLoaded: true, options: OPTIONS });
+    const list = await screen.findByRole('listbox');
+    expect(within(list).getAllByRole('option').map(option => option.textContent)).toEqual(['Alpha', 'Beta', 'Gamma']);
+    expect(list.closest(`[${ANCHORED_OVERLAY_ATTR}]`)!.getAttribute(ANCHORED_OVERLAY_ATTR)).toBe(CONTROL_ID);
+    const input = screen.getByRole('combobox');
+    expect(document.activeElement).toBe(input);
+
+    await userEvent.keyboard('Gam');
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    await settle();
+    expect(sent.mock.calls.slice(1)).toEqual([changedTo('c')]);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add entry' }));
+  });
+
+  it('closes with Escape, returning the focus to the button', async () => {
+    mountDropdown({ ...BUTTON, optionsLoaded: true, options: OPTIONS });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+    await screen.findByRole('listbox');
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add entry' }));
+  });
+
+  it('is disabled while the field is not editable', () => {
+    mountDropdown({ ...BUTTON, editable: false, value: [ALPHA] });
+
+    expect((screen.getByRole('button', { name: 'Add entry' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows its label beside the icon where the server asks for it', () => {
+    mountDropdown({ ...BUTTON, buttonLabelShown: true });
+
+    const button = screen.getByRole('button', { name: 'Add entry' });
+    expect(button.textContent).toContain('Add entry');
+    expect(button.querySelector('.fa-plus')).not.toBeNull();
+  });
+
+  it('is rendered by the TopLogic component registered for the module where it chooses several options', () => {
+    register('TLDropdownSelect', ({ controlId }) => <span data-testid="registered">{controlId}</span>);
+    mountDropdown({ ...BUTTON, value: [], options: OPTIONS, optionsLoaded: true, multiSelect: true });
+    expect(screen.getByTestId('registered').textContent).toBe(CONTROL_ID);
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

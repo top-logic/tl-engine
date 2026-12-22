@@ -13,6 +13,8 @@ import junit.framework.Test;
 
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import test.com.top_logic.layout.view.form.RowSetProbe;
+
 import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.model.copy.I18NConstants;
@@ -229,27 +231,17 @@ public class TestSaveCompositionContext extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * {@link AbstractCompositionControl} over the tasks of the form object, without a
+	 * {@link RowSetProbe} over the tasks of the form object, without a
 	 * presentation.
 	 */
-	private static class TasksControl extends AbstractCompositionControl {
+	private static class TasksControl extends RowSetProbe {
 
 		TasksControl(FormControl form) {
 			this(form, new AttributeRowSetBinding(TASKS));
 		}
 
 		TasksControl(FormControl form, RowSetBinding binding) {
-			super(reactContext(), form, binding, "TLPanel");
-		}
-
-		@Override
-		protected void buildContent(List<? extends TLObject> rows, boolean editMode) {
-			// No presentation.
-		}
-
-		@Override
-		protected void refreshRows() {
-			// No presentation.
+			super(reactContext(), form, binding);
 		}
 	}
 

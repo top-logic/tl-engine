@@ -5,6 +5,7 @@
 <p>Gets the set of objects that reference <code class="hljs inlineCode">object</code> in the attribute <code class="hljs inlineCode">attr</code>.</p>
 <p>It is equivalent to the inverse function of <a class="tlObject" data-custom="true" href="?page=get&amp;uuid=b726cba0-21fb-4b2d-b5ad-1c6e87b17077">get()</a> when it returns a list of referenced objects.</p>
 <p>In a secured evaluation only objects the current user may discover are delivered.</p>
+<p>Not every reference can be navigated backwards: for a computed or query-based reference, <code class="hljs inlineCode">referers()</code> fails with an error. <a class="tlObject" data-custom="true" href="?page=referersSupported&amp;uuid=46acaa37-d37f-4580-8d8d-473f996b42b2">referersSupported()</a> tells in advance whether a reference can be navigated backwards. For a reference with fallback storage, the result contains the objects whose explicit value contains <code class="hljs inlineCode">object</code> and the objects without explicit value whose fallback value contains it.</p>
 <h2>Parameters</h2>
 <table class="tlDocTable">
  <thead>

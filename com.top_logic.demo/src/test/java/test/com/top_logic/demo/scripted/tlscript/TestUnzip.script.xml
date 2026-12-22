@@ -184,7 +184,7 @@
 .unzip()
 .filter(entry -> $entry["name"] == "my-file.txt")
 .singleElement()
-["data"] == binary(name:"my-file.txt", contentType: "application/binary", data:"Hello world!\n")
+["data"] == binary(name:"my-file.txt", contentType: "text/plain", data: binary(name:"my-file.txt", data:"Hello world!\n"))
 ) || throw("Expected content not found.")]]></value>
 					</value>
 				</action>

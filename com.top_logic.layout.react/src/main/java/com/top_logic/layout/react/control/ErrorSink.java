@@ -27,6 +27,26 @@ public interface ErrorSink {
 	void showError(HTMLFragment content);
 
 	/**
+	 * Shows an error message to the user that is taken back with the returned action, e.g. once
+	 * the user has corrected what it is about.
+	 *
+	 * <p>
+	 * A sink that cannot take a message back shows it as {@link #showError(HTMLFragment)} does; the
+	 * returned action then does nothing.
+	 * </p>
+	 *
+	 * @param content
+	 *        The error message content.
+	 * @return The action taking the message back.
+	 */
+	default Runnable showRetractableError(HTMLFragment content) {
+		showError(content);
+		return () -> {
+			// Cannot be taken back.
+		};
+	}
+
+	/**
 	 * Shows a warning message to the user.
 	 *
 	 * @param content

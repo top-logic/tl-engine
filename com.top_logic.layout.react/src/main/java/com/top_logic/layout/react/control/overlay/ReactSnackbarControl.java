@@ -126,6 +126,11 @@ public class ReactSnackbarControl extends ReactControl {
 	private final Deque<Message> _pending = new ArrayDeque<>();
 
 	/**
+	 * The message on screen, {@code null} while none is.
+	 */
+	private Message _current;
+
+	/**
 	 * Creates a snackbar control.
 	 *
 	 * @param message
@@ -209,6 +214,31 @@ public class ReactSnackbarControl extends ReactControl {
 	}
 
 	/**
+	 * Shows the given HTML content like {@link #showHtml(String, Variant)}, and returns the action
+	 * taking it back.
+	 *
+	 * <p>
+	 * Taking back a message on screen dismisses it, so that the next waiting message takes its
+	 * place; a waiting message is dropped from the queue; a message already gone is left alone.
+	 * </p>
+	 *
+	 * @return The action taking the message back.
+	 */
+	public Runnable showRetractableHtml(String htmlContent, Variant variant) {
+		Message message = new Message(currentMessage(), htmlContent, variant);
+		enqueue(message);
+		return () -> retract(message);
+	}
+
+	private void retract(Message message) {
+		if (_current == message) {
+			dismissCurrent();
+		} else {
+			_pending.removeIf(waiting -> waiting == message);
+		}
+	}
+
+	/**
 	 * Displays the given message, or appends it to the queue while another one is on screen.
 	 */
 	private void enqueue(Message message) {
@@ -223,6 +253,7 @@ public class ReactSnackbarControl extends ReactControl {
 	 * Puts the given message on screen under a {@link SnackbarState#GENERATION__PROP} of its own.
 	 */
 	private void display(Message message) {
+		_current = message;
 		_generation++;
 		Object tx = beginUpdate();
 		putState(SnackbarState.MESSAGE_TEXT__PROP, message.message());
@@ -283,6 +314,7 @@ public class ReactSnackbarControl extends ReactControl {
 	 */
 	public void hide() {
 		_pending.clear();
+		_current = null;
 		setVisible(false);
 	}
 
@@ -308,6 +340,14 @@ public class ReactSnackbarControl extends ReactControl {
 		if (dismissGeneration != _generation) {
 			return;
 		}
+		dismissCurrent();
+	}
+
+	/**
+	 * Takes the message on screen away: the message waiting next takes its place, or the snackbar
+	 * goes off screen.
+	 */
+	private void dismissCurrent() {
 		Message next = _pending.pollFirst();
 		if (next != null) {
 			display(next);
@@ -358,6 +398,11 @@ public class ReactSnackbarControl extends ReactControl {
 			@Override
 			public void showError(HTMLFragment content) {
 				showHtml(renderToHtml(content), Variant.ERROR);
+			}
+
+			@Override
+			public Runnable showRetractableError(HTMLFragment content) {
+				return showRetractableHtml(renderToHtml(content), Variant.ERROR);
 			}
 
 			@Override

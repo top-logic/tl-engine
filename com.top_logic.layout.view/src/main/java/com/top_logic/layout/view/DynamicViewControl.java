@@ -16,6 +16,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
 import com.top_logic.layout.view.channel.ChannelBindingConfig;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -40,16 +41,12 @@ import com.top_logic.model.TLStructuredType;
  * </p>
  *
  * <p>
- * The React component {@code TLDeckPane} renders the single {@code activeChild}. While the
- * expression yields {@code null}, the control is {@link #setHidden(boolean) hidden}, so that it
- * takes no place in its container.
+ * The view is the {@link #showContent(ReactControl) content} of a {@link ReactDeckPaneControl}
+ * without cards. While the expression yields {@code null}, the control is
+ * {@link #setHidden(boolean) hidden}, so that it takes no place in its container.
  * </p>
  */
-public class DynamicViewControl extends ReactControl {
-
-	private static final String REACT_MODULE = "TLDeckPane";
-
-	private static final String ACTIVE_CHILD = "activeChild";
+public class DynamicViewControl extends ReactDeckPaneControl {
 
 	private final ViewContext _context;
 
@@ -88,7 +85,7 @@ public class DynamicViewControl extends ReactControl {
 	 */
 	public DynamicViewControl(ViewContext context, List<ViewChannel> inputs, Supplier<Object> view,
 			List<ChannelBindingConfig> bindings, Set<TLStructuredType> observedTypes, String source) {
-		super(context, null, REACT_MODULE);
+		super(context);
 		_context = context;
 		_inputs = inputs;
 		_view = view;
@@ -125,13 +122,10 @@ public class DynamicViewControl extends ReactControl {
 		_current = built;
 
 		Object token = beginUpdate();
-		putState(ACTIVE_CHILD, built);
+		showContent(built);
 		setHidden(view == null);
 		commitUpdate(token);
 
-		if (isAttached()) {
-			built.attach();
-		}
 		if (old != null) {
 			ContentControls.retire(old);
 		}

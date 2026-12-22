@@ -55,6 +55,8 @@ What the user chose for a conversation in the chat is stored as typed attributes
 | `newsSeen` | when a window of the owner last showed the conversation while a background subagent of it had ended; a subagent run that ended later makes the activity of the conversation `news` (`ChatScriptFunctions.activity`) |
 | `lastTaskId` | the highest ID a task of the plan was given, so that a new task never reuses the ID of a deleted one |
 
+The agent and the model are no settings of the session: the chat reads them from its last top-level run, the agent from `AgentExecution#agentName`, the model from the last turn. That is the model chosen for the run; `AgentExecution#model` names the one a failover switched to.
+
 The chat writes a setting only when it changed (`AgentExecutionStore.saveSettings`), and none of them moves `lastUpdated`: opening a conversation is no activity in it. `newsSeen` moves only when there is news to see (`AgentExecutionStore.markNewsSeen`).
 
 ## The task list

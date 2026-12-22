@@ -305,6 +305,27 @@ public class TestCommandReply extends BasicTestCase {
 	}
 
 	/**
+	 * The report of a copied text is taken up by its window, and refused with a missing argument and
+	 * for an unknown window.
+	 */
+	public void testCopyTextOutcome() throws Exception {
+		displayWindow(arguments -> null);
+		_client.setExceptionsThrownOnErrorStatus(false);
+		String command = "copyTextOutcome";
+		Map<String, Object> outcome = Map.of("key", "k", "copied", Boolean.TRUE);
+
+		InvocationContext accepted = postCommand(WINDOW, "", command, outcome, false);
+		assertEquals(HttpServletResponse.SC_OK, accepted.getResponse().getStatus());
+		assertEquals("{\"success\":true}", accepted.getServletResponse().getText());
+
+		InvocationContext incomplete = postCommand(WINDOW, "", command, Map.of("key", "k"), false);
+		assertEquals(HttpServletResponse.SC_BAD_REQUEST, incomplete.getResponse().getStatus());
+
+		InvocationContext unknown = postCommand(UNKNOWN_WINDOW, "", command, outcome, false);
+		assertEquals(HttpServletResponse.SC_BAD_REQUEST, unknown.getResponse().getStatus());
+	}
+
+	/**
 	 * A command that fails is answered without error status, with the message the window shows.
 	 */
 	public void testFailureInAnswer() throws Exception {

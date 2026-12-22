@@ -150,6 +150,10 @@
    (WCAG 2.5.5, Ticket 30630); Maße und Layout bleiben. */
 /* @tl-touch-target: .tl-button--icon */
 
+/* Ein Knopf mit Beschriftung ist breit genug; auf reinen Finger-Geräten wächst seine Trefffläche nach oben und unten
+   auf size-touch-target, zur Seite nicht (#30940). Ein Link-Knopf steht im Text und wächst nicht in dessen Zeilen. */
+/* @tl-touch-target: .tl-button:not(.tl-button--icon, .tl-button--link) within none 0 */
+
 /* --- Zustände als Attribute --------------------------------------------- */
 
 .tl-button[aria-pressed="true"] {

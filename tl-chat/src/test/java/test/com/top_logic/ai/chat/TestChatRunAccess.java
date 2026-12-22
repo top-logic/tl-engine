@@ -35,6 +35,9 @@ import com.top_logic.basic.json.JSON;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
@@ -470,6 +473,68 @@ public class TestChatRunAccess extends BasicTestCase {
 		assertEquals(ChatControl.STATUS_NOT_FOUND, response.status());
 		assertTrue("The client shows this to the user: " + response.body(),
 			response.body().contains("NoSuchAgent"));
+	}
+
+	/**
+	 * A model no provider offers is refused before anything runs, also for an account that may choose
+	 * every model.
+	 */
+	public void testSendWithAnUnknownModelIsNotFound() throws Exception {
+		Reply response = send(PersonManager.getManager().getRoot(),
+			"{\"text\":\"Unbekannt " + getName() + "\",\"agent\":\"" + FRAMEWORK_AGENT
+				+ "\",\"model\":\"no-such-model\"}");
+
+		assertEquals(response.body(), ChatControl.STATUS_NOT_FOUND, response.status());
+		assertTrue("The client shows this to the user: " + response.body(),
+			response.body().contains("no-such-model"));
+	}
+
+	/** An account that may not choose a model is told so for one that does not exist, too. */
+	public void testSendWithAnUnknownModelIsRefusedByThePolicy() throws Exception {
+		Reply response = send(anna, "{\"text\":\"hallo\",\"agent\":\"" + FRAMEWORK_AGENT
+			+ "\",\"model\":\"no-such-model\"}");
+
+		assertEquals(response.body(), ChatControl.STATUS_FORBIDDEN, response.status());
+		assertTrue(response.body(), response.body().contains("no-such-model"));
+	}
+
+	/** Answering again with an agent or a model that does not exist is refused with the same words. */
+	public void testRegenerateWithUnknownSettingsIsNotFound() throws Exception {
+		Reply unknownAgent = regenerate(anna, "{\"sessionId\":\"" + id() + "\",\"agent\":\"NoSuchAgent\"}");
+		assertEquals(unknownAgent.body(), ChatControl.STATUS_NOT_FOUND, unknownAgent.status());
+		assertTrue(unknownAgent.body(), unknownAgent.body().contains("NoSuchAgent"));
+
+		Reply unknownModel = regenerate(PersonManager.getManager().getRoot(), "{\"sessionId\":\"" + id()
+			+ "\",\"agent\":\"" + FRAMEWORK_AGENT + "\",\"model\":\"no-such-model\"}");
+		assertEquals(unknownModel.body(), ChatControl.STATUS_NOT_FOUND, unknownModel.status());
+		assertTrue(unknownModel.body(), unknownModel.body().contains("no-such-model"));
+	}
+
+	/**
+	 * A composer that shows an agent the account may not be given - an opened chat last ran with it -
+	 * states it on the channel; writing the agent that stood there before is a write the composer
+	 * follows.
+	 */
+	public void testAWriteAfterAnAgentThatIsNotOfferedIsFollowed() throws Exception {
+		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow");
+		ViewChannel agent = new DefaultViewChannel("agent");
+		agent.set(FRAMEWORK_AGENT);
+		driver.registerChannel("agent", agent);
+		ChatCommandDriver.Conversation conversation = driver.conversation(anna, "agent='agent'", "");
+		try {
+			assertEquals(FRAMEWORK_AGENT, conversation.state(ChatConversationControl.STATE_AGENT_SELECTED));
+
+			driver.command(conversation, "publishTurnSettings",
+				Map.of("agent", "NoSuchAgent", "model", ASSIGNED_MODEL, "effort", "", "mcpServers", List.of()));
+			assertEquals("The channel says what the composer shows.", "NoSuchAgent", agent.get());
+			assertNull("There is nothing to follow.", conversation.state(ChatConversationControl.STATE_AGENT_SELECTED));
+
+			agent.set(FRAMEWORK_AGENT);
+			assertEquals(FRAMEWORK_AGENT, conversation.state(ChatConversationControl.STATE_AGENT_SELECTED));
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
 	}
 
 	/**

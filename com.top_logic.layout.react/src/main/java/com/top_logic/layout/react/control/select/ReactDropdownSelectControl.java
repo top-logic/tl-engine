@@ -362,14 +362,14 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	public ReactDropdownSelectControl(ReactContext context, SelectFieldModel model,
 			LabelProvider labelProvider, Comparator<?> optionComparator, Comparator<?> valueComparator,
 			boolean customOrder, SelectDisplay display, Orientation orientation) {
-		super(context, model, module(display));
+		super(context, model, module(display.controlShape()));
 		_optionIds = new ObjectIdIndex(context::allocateId);
 		_selectModel = model;
 		_labelProvider = labelProvider;
 		_optionComparator = optionComparator;
 		_valueComparator = valueComparator;
 		_customOrder = customOrder;
-		_display = display;
+		_display = display.controlShape();
 		_orientation = orientation;
 		_optionsRequested = display.showsAllOptions();
 		bindDisplay(ModelDisplay.ofField(model));
@@ -426,7 +426,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	}
 
 	/**
-	 * The shape the options are offered in.
+	 * The shape the options are offered in, the {@link SelectDisplay#controlShape() shape of a
+	 * select control} for the one given.
 	 */
 	public SelectDisplay getDisplay() {
 		return _display;
@@ -527,6 +528,20 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 */
 	public void setButtonImage(ThemeImage image) {
 		putState(DropdownSelectState.BUTTON_IMAGE__PROP, ReactImages.encode(getReactContext(), image));
+	}
+
+	/**
+	 * Sets whether the button the shape {@link SelectDisplay#BUTTON} shows carries the label of the
+	 * field (see {@link #setLabel(String)}) beside its icon.
+	 *
+	 * <p>
+	 * A button standing among the command buttons of a toolbar - the one adding rows to a table, say -
+	 * is drawn like the buttons beside it. By default, the button shows its icon only. The other
+	 * shapes show no button and ignore the setting.
+	 * </p>
+	 */
+	public void setButtonLabelShown(boolean shown) {
+		putState(DropdownSelectState.BUTTON_LABEL_SHOWN__PROP, Boolean.valueOf(shown));
 	}
 
 	/**
@@ -1018,7 +1033,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	protected Set<String> scriptingPresentationKeys() {
 		return presentationKeys(super.scriptingPresentationKeys(), DropdownSelectState.DISPLAY__PROP,
 			DropdownSelectState.ORIENTATION__PROP, DropdownSelectState.NO_FILTER__PROP,
-			DropdownSelectState.BUTTON_IMAGE__PROP);
+			DropdownSelectState.BUTTON_IMAGE__PROP, DropdownSelectState.BUTTON_LABEL_SHOWN__PROP);
 	}
 
 	private void setOptionsLoaded(boolean loaded) {

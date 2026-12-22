@@ -30,14 +30,14 @@
 			<field attribute="taxRate"/>
 			<field attribute="netAmount"/>
 			<field attribute="grossAmount"/>
-			<composition-table attribute="lines">
+			<attribute-table attribute="lines">
 				<columns>
 					<column attribute="description"/>
 					<column attribute="quantity"/>
 					<column attribute="unitPrice"/>
 					<column attribute="lineTotal"/>
 				</columns>
-			</composition-table>
+			</attribute-table>
 			<field attribute="scan"/>
 			<commands>
 				<generic-command placement="BUTTON_BAR">

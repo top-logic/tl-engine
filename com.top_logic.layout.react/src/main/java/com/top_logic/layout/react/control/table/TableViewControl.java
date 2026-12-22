@@ -642,6 +642,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	private static final String FILTER_BAR = "filterBar";
 
 	/**
+	 * State key telling the client that the table is as high as all its rows instead of filling
+	 * its container, see {@link #setNaturalHeight(boolean)}.
+	 */
+	private static final String NATURAL_HEIGHT = "naturalHeight";
+
+	/**
 	 * State key telling the client whether the focus of a control in a cell selects the row the
 	 * control stands in.
 	 *
@@ -785,6 +791,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/** The command the client sends for the keyboard navigation of the rows. */
 	public static final String CMD_MOVE_SELECTION = "moveSelection";
 
+	/**
+	 * The command the client sends to move the cursor row one step by the keyboard, see
+	 * {@link #handleMoveRow(MoveRowArguments)}.
+	 */
+	public static final String CMD_MOVE_ROW = "moveRow";
+
 	/** The command the client sends for the header select-all checkbox and {@code Ctrl+A}. */
 	public static final String CMD_SELECT_ALL = "selectAll";
 
@@ -854,7 +866,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	private static final String SORT_DESC = "desc";
 
-	private static final String SORT_MODE_ADD = "add";
+	private static final String SORT_MODE_ADD = SortArguments.MODE_ADD;
+
+	private static final String SORT_MODE_REMOVE = SortArguments.MODE_REMOVE;
 
 	private final TableView<R> _view;
 
@@ -960,6 +974,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/** Whether the table tells below its rows how many it has. */
 	private boolean _rowCount = true;
+
+	/** @see #setNaturalHeight(boolean) */
+	private boolean _naturalHeight;
 
 	/** Whether rows may be dragged at all. */
 	private boolean _dragEnabled;
@@ -1182,6 +1199,29 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void setSelectOnEditorFocus(boolean selectOnEditorFocus) {
 		putState(SELECT_ON_EDITOR_FOCUS, Boolean.valueOf(selectOnEditorFocus));
+	}
+
+	/**
+	 * Whether the table is as high as all its rows instead of filling the height its container
+	 * offers.
+	 *
+	 * <p>
+	 * For a table standing among the fields of a form: it shows all its rows - an empty table its
+	 * empty-state text - and the form around it scrolls, as a table does in a flow region of the
+	 * client. A filling table keeps a minimum height of a few rows, which leaves a short table with
+	 * blank space below its rows.
+	 * </p>
+	 */
+	public void setNaturalHeight(boolean naturalHeight) {
+		_naturalHeight = naturalHeight;
+		putState(NATURAL_HEIGHT, Boolean.valueOf(naturalHeight));
+	}
+
+	/**
+	 * @see #setNaturalHeight(boolean)
+	 */
+	public boolean isNaturalHeight() {
+		return _naturalHeight;
 	}
 
 	/**
@@ -2807,11 +2847,19 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * Handles a sort request (single click replaces, shift-click adds/toggles).
+	 * Handles a sort request (single click replaces, shift-click adds/toggles, the header menu
+	 * removes a column from the sort).
 	 */
 	@ReactCommandHandler(CMD_SORT)
 	void handleSort(SortArguments args) {
 		String column = args.getColumn();
+		if (SORT_MODE_REMOVE.equals(args.getMode())) {
+			List<SortColumn> sort = new ArrayList<>(_view.state().getSort());
+			sort.removeIf(sortColumn -> sortColumn.column().equals(column));
+			_view.sort(sort.isEmpty() ? _view.defaultSort() : new SortSpec(sort));
+			rebuildAfterRowChange();
+			return;
+		}
 		boolean ascending = !SORT_DESC.equals(args.getDirection());
 		boolean add = SORT_MODE_ADD.equals(args.getMode());
 
@@ -3685,6 +3733,34 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * drops.
 	 * </p>
 	 */
+	/**
+	 * Moves the cursor row before the row above it or behind the row below it - the keyboard
+	 * alternative to dragging it there.
+	 *
+	 * <p>
+	 * The move is a drop of the row onto the upper half of the row above or the lower half of the
+	 * row below, applied like one made by the mouse (see
+	 * {@link DropSupport#dropOwn(List, String, DropZone, DropPlace.Resolver)}): only a table that
+	 * drags its rows and takes them back in an {@link DropMode#ORDERED ordered} drop moves them, and
+	 * the {@link #setDropTarget(DropTarget) drop target} may refuse it with its reason. The cursor
+	 * follows the row. At the first or last row nothing happens.
+	 * </p>
+	 */
+	@ReactCommandHandler(CMD_MOVE_ROW)
+	void handleMoveRow(MoveRowArguments args) {
+		Row<R> row = rowAt(_cursorIndex);
+		if (row == null || !isDataRow(row)) {
+			return;
+		}
+		boolean up = MoveRowArguments.UP.equals(args.getDirection());
+		String target = rowIdAt(_cursorIndex + (up ? -1 : 1));
+		if (target == null) {
+			return;
+		}
+		_dropSupport.dropOwn(List.of(rowId(row)), target, up ? DropZone.UPPER : DropZone.LOWER, this::dropPlace);
+		focusRow(row.data(), false, null);
+	}
+
 	@ReactCommandHandler(CMD_DROP)
 	void handleDrop(DropArguments args) {
 		_dropSupport.drop(args, this::dropPlace);
@@ -4182,7 +4258,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, CURSOR_INDEX, CURSOR_ID);
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, CURSOR_INDEX, CURSOR_ID,
+			NATURAL_HEIGHT);
 	}
 
 }

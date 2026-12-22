@@ -673,6 +673,27 @@ describe('the menu of a column header', () => {
     expect(entries).not.toContain('Group by this column');
   });
 
+  it('removes the sort by a sorted column, and offers nothing of the kind at an unsorted one', async () => {
+    mountTable({
+      columns: [
+        { name: COL_NAME, label: 'Name', width: 100, sortable: true, sortDirection: 'desc', sortPriority: 1 },
+        { name: COL_INFO, label: 'Info', width: 100, sortable: true },
+      ],
+    });
+
+    expect(menuOf(COL_INFO)).not.toContain('Remove sorting by this column');
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(menuOf(COL_NAME)).toContain('Remove sorting by this column');
+    const entry = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
+      .find(item => item.textContent === 'Remove sorting by this column')!;
+    act(() => entry.click());
+    await settle();
+
+    expect(sent.filter(({ command }) => command === 'sort').map(({ args }) => args))
+      .toEqual([{ column: COL_NAME, mode: 'remove' }]);
+    expect(document.querySelector('[role=menuitem]')).toBeNull();
+  });
+
   it('keeps the grouping by one column when another one is added before the server has answered', async () => {
     mountTable({
       columns: [COL_NAME, COL_INFO]
@@ -962,6 +983,65 @@ describe('an input kept in its cell while the table is updated', () => {
   });
 });
 
+describe('a table as high as its rows', () => {
+  function table(): HTMLElement {
+    return document.querySelector<HTMLElement>('.tl-table')!;
+  }
+
+  it('fills its container where the server asks for nothing', () => {
+    mountTable({});
+    expect(table().classList.contains('tl-fill')).toBe(true);
+    expect(table().getAttribute('data-tl-state') ?? '').not.toContain('flowing');
+  });
+
+  it('takes the height of its rows instead of filling, as in a flow region', () => {
+    mountTable({ naturalHeight: true });
+    expect(table().classList.contains('tl-fill')).toBe(false);
+    expect(table().getAttribute('data-tl-state')).toContain('flowing');
+  });
+});
+
+describe('the keyboard move of a row', () => {
+  /** Presses Alt and the given arrow key on the focused grid. */
+  function altArrow(key: 'ArrowUp' | 'ArrowDown'): void {
+    const grid = document.querySelector<HTMLElement>('.tl-table__grid')!;
+    act(() => grid.focus());
+    act(() => {
+      grid.dispatchEvent(new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true }));
+    });
+  }
+
+  /** The state of a table dragging its rows as the given kind and taking them back in the given drop modes. */
+  function dragging(modes: string[]): Record<string, unknown> {
+    return {
+      cursorIndex: 1, selectedRows: [1],
+      dragEnabled: true, dragKind: 'own', dropAccepts: ['own'], dropModes: modes, dropModesByKind: { own: modes },
+    };
+  }
+
+  it('moves the cursor row in a table taking its own rows back in an ordered drop', async () => {
+    mountTable(dragging(['ordered']));
+    await settle();
+
+    altArrow('ArrowDown');
+    altArrow('ArrowUp');
+    await settle();
+
+    expect(sent.filter(({ command }) => command === 'moveRow').map(({ args }) => args))
+      .toEqual([{ direction: 'down' }, { direction: 'up' }]);
+  });
+
+  it('moves no row in a table that takes its rows only onto a row', async () => {
+    mountTable(dragging(['onto']));
+    await settle();
+
+    altArrow('ArrowDown');
+    await settle();
+
+    expect(sent.filter(({ command }) => command === 'moveRow')).toEqual([]);
+  });
+});
+
 describe('the density switch of a table scrolling its body', () => {
   /** The row height of each density, as the token gives it below the page root. */
   const ROW = { normal: 36, compact: 24 };
@@ -1041,5 +1121,80 @@ describe('the keys of a table in the overview of the keyboard shortcuts', () => 
       'Ctrl+ArrowUp,Ctrl+ArrowDown',
       'Ctrl+A',
     ]));
+  });
+
+  it('include the keys moving a row only in a table whose rows are put into another order', () => {
+    mountTable({
+      cursorIndex: 1, selectedRows: [1],
+      dragEnabled: true, dragKind: 'own', dropAccepts: ['own'], dropModes: ['ordered'], dropModesByKind: { own: ['ordered'] },
+    });
+
+    act(() => document.querySelector<HTMLElement>(`#${TABLE_ID} [role="grid"]`)!.focus());
+
+    expect(tableShortcuts()).toEqual(expect.arrayContaining(['Alt+ArrowUp,Alt+ArrowDown']));
+  });
+});
+
+describe('the grip of a column width under a finger', () => {
+  /** The command resizing a column (TableViewControl), sent when the drag of the grip ends. */
+  const CMD_COLUMN_RESIZE = 'columnResize';
+
+  /** Dispatches a pointer event of a finger, as a touch screen reports it. */
+  function touch(target: Element, type: string, clientX: number): void {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY: 10 });
+    Object.assign(event, { pointerId: 7, pointerType: 'touch', isPrimary: true });
+    act(() => { target.dispatchEvent(event); });
+  }
+
+  /**
+   * Drags the handle found by the given selector in the heading of the given column with a finger from 100 to 160 px
+   * and returns the resize commands sent; the heading of the first column is 100 px wide.
+   */
+  async function dragGrip(column: string, selector: string): Promise<Array<{ command: string; args: unknown }>> {
+    // jsdom has no pointer capture and lays nothing out.
+    const captured = new Set<number>();
+    const proto = Element.prototype as unknown as Record<string, unknown>;
+    const capture = {
+      setPointerCapture: (id: number) => { captured.add(id); },
+      hasPointerCapture: (id: number) => captured.has(id),
+      releasePointerCapture: (id: number) => { captured.delete(id); },
+    };
+    const before = Object.fromEntries(Object.keys(capture).map(key => [key, proto[key]]));
+    Object.assign(proto, capture);
+    try {
+      mountTable({});
+      const first = document.querySelector<HTMLElement>(`.tl-table__header-cell[data-col="${COL_NAME}"]`)!;
+      vi.spyOn(first, 'getBoundingClientRect').mockReturnValue(
+        { x: 0, y: 0, left: 0, top: 0, right: 100, bottom: 44, width: 100, height: 44, toJSON: () => ({}) } as DOMRect);
+      const grip = document.querySelector(`.tl-table__header-cell[data-col="${column}"] > ${selector}`)!;
+
+      touch(grip, 'pointerdown', 100);
+      expect(captured.has(7)).toBe(true);
+      touch(grip, 'pointermove', 130);
+      touch(grip, 'pointermove', 160);
+      touch(grip, 'pointerup', 160);
+      await settle();
+      return sent.filter(command => command.command === CMD_COLUMN_RESIZE);
+    } finally {
+      Object.assign(proto, before);
+      vi.restoreAllMocks();
+    }
+  }
+
+  it('resizes the column by a touch drag of pointer events', async () => {
+    expect(await dragGrip(COL_NAME, '.tl-table__resize'))
+      .toEqual([{ command: CMD_COLUMN_RESIZE, args: { column: COL_NAME, width: 160 } }]);
+  });
+
+  it('resizes the column before by the start of its grip in the following heading', async () => {
+    expect(await dragGrip(COL_INFO, '.tl-table__resize-lead'))
+      .toEqual([{ command: CMD_COLUMN_RESIZE, args: { column: COL_NAME, width: 160 } }]);
+  });
+
+  it('starts no grip in the first heading, which has no column before', () => {
+    mountTable({});
+    expect(document.querySelector(`.tl-table__header-cell[data-col="${COL_NAME}"] > .tl-table__resize-lead`)).toBeNull();
+    expect(document.querySelector(`.tl-table__header-cell[data-col="${COL_INFO}"] > .tl-table__resize-lead`)
+      ?.getAttribute('aria-hidden')).toBe('true');
   });
 });

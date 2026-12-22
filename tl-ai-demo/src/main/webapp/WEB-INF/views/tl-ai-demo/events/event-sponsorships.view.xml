@@ -8,7 +8,7 @@
 	which the <view-ref> hands on, so the event is still edited and saved as one.
 -->
 <view>
-	<composition-table attribute="sponsorships">
+	<attribute-table attribute="sponsorships">
 		<columns>
 			<column attribute="sponsor"/>
 			<column attribute="level"/>
@@ -16,5 +16,5 @@
 			<column attribute="contractSigned"/>
 			<column attribute="invoice"/>
 		</columns>
-	</composition-table>
+	</attribute-table>
 </view>

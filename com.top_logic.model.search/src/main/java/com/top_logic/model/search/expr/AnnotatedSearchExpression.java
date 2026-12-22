@@ -47,6 +47,11 @@ public class AnnotatedSearchExpression extends SearchExpression {
 	}
 
 	@Override
+	public SearchExpression evalFunction(EvalContext definitions) {
+		return _code.evalFunction(definitions);
+	}
+
+	@Override
 	protected Object internalEval(EvalContext definitions, Args args) {
 		return _code.evalWith(definitions, args);
 	}

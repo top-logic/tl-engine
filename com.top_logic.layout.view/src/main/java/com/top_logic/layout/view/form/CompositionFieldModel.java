@@ -116,6 +116,24 @@ public class CompositionFieldModel extends AbstractFieldModel {
 	}
 
 	/**
+	 * Replaces the rows the list held from the start, and the current list, with the given rows.
+	 *
+	 * <p>
+	 * The rows are no change of the membership of the list: afterwards the list is not
+	 * {@link #isDirty() dirty} by its membership, and no value change is announced. Rows new in
+	 * the list are registered for dirty tracking by {@link #addRowOverlay(TLObjectOverlay)}.
+	 * </p>
+	 *
+	 * @param rows
+	 *        The buffers of the rows.
+	 */
+	public void resetOriginalRows(List<? extends TLObject> rows) {
+		_originalList.clear();
+		_originalList.addAll(rows);
+		setValueInternal(new ArrayList<>(rows));
+	}
+
+	/**
 	 * The rows the list is compared with to find out whether it {@link #isDirty() changed}.
 	 */
 	List<TLObject> getOriginalList() {

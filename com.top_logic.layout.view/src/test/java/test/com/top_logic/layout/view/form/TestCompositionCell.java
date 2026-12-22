@@ -17,6 +17,7 @@ import junit.framework.Test;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.model.DynamicModelService;
@@ -53,9 +54,14 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnResolution;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.layout.view.table.ColumnType;
+import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.table.CellContent;
+import com.top_logic.table.ColumnOption;
+import com.top_logic.table.ColumnView;
+import com.top_logic.table.TableView;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
@@ -586,6 +592,60 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 		ReactCompactFieldControl empty = displayCell(singleObject(_substep.tValueByName(SUBSTEPS)));
 		assertEquals("", empty.getPreviewText());
 		assertFalse("An empty composition offers nothing to view.", empty.isOpenerShown());
+	}
+
+	/**
+	 * The table in the dialog of a composition cell offers the attributes of the parts beyond the
+	 * main columns in its column selection, in the dialog editing the parts and in the read-only one.
+	 */
+	public void testDialogOffersFurtherColumns() {
+		checkDialogColumns(type(STEP));
+	}
+
+	/**
+	 * The main properties the composition names are the columns of the table in the dialog of its
+	 * cell, in the dialog editing the parts and in the read-only one.
+	 */
+	public void testDialogShowsMainPropertiesOfComposition() {
+		checkDialogColumns(type(STEP).getPartOrFail(SUBSTEPS));
+	}
+
+	/**
+	 * Checks the columns of both dialogs while the given type or composition names {@link #NAME} as
+	 * its only main property.
+	 */
+	private void checkDialogColumns(TLModelPart annotated) {
+		MainProperties mainProperties = TypedConfiguration.newConfigItem(MainProperties.class);
+		mainProperties.update(mainProperties.descriptor().getProperty(MainProperties.PROPERTIES), List.of(NAME));
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			annotated.setAnnotation(mainProperties);
+			tx.commit();
+		}
+		try {
+			open(cell(SUBSTEPS));
+			assertOffersFurtherColumns(
+				single(descendants(_dialogs._open.peek(), RowSetTableControl.class)).getTableControl().getView());
+			press(dialogActions().get(0));
+
+			open(displayCell(_step));
+			assertOffersFurtherColumns(
+				single(descendants(_dialogs._open.peek(), TableViewControl.class)).getView());
+			press(dialogActions().get(0));
+		} finally {
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				annotated.removeAnnotation(MainProperties.class);
+				tx.commit();
+			}
+		}
+	}
+
+	private static void assertOffersFurtherColumns(TableView<?> view) {
+		List<String> shown = view.columns().stream().map(ColumnView::name)
+			.filter(name -> !RowSetTableControl.COLUMN_DELETE.equals(name)).toList();
+		assertEquals("The main columns are shown.", List.of(NAME), shown);
+		List<String> options = view.columnOptions().stream().map(ColumnOption::name).toList();
+		assertTrue("The other attributes are offered: " + options, options.contains(STATE));
+		assertFalse("All steps are of one type.", options.contains(TLObject.T_TYPE_ATTR));
 	}
 
 	/**

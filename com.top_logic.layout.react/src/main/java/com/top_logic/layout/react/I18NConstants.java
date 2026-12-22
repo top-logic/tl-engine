@@ -1181,6 +1181,12 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.table.key.open")
 	public static ResKey JS_TABLE_KEY_OPEN;
 
+	/**
+	 * @en Move the row
+	 */
+	@CustomKey("js.table.key.moveRow")
+	public static ResKey JS_TABLE_KEY_MOVE_ROW;
+
 	// -- Table client-side i18n keys --
 
 	/**
@@ -1412,6 +1418,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_UNGROUP_COLUMN;
 
 	/**
+	 * @en Remove sorting by this column
+	 */
+	@CustomKey("js.table.unsortColumn")
+	public static ResKey JS_TABLE_UNSORT_COLUMN;
+
+	/**
 	 * @en The rows are grouped by this column
 	 */
 	@CustomKey("js.table.grouped")
@@ -1577,6 +1589,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.dropdownSelect.filterPlaceholder")
 	public static ResKey JS_DROPDOWN_SELECT_FILTER_PLACEHOLDER;
+
+	/**
+	 * @en Filter options
+	 */
+	@CustomKey("js.dropdownSelect.filterLabel")
+	public static ResKey JS_DROPDOWN_SELECT_FILTER_LABEL;
 
 	/**
 	 * @en Remove {0}

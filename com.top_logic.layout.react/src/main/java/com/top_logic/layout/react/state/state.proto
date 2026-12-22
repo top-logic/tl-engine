@@ -884,8 +884,9 @@ message DropdownSelectState extends FieldState {
 		RADIO;
 
 		/**
-		 * A button showing only an icon, opening a list that filters as the user types. Picking an
-		 * option is the action the button stands for; the button never shows the value.
+		 * A button opening a list that filters as the user types, showing an icon, and the label of
+		 * the field where the state asks for it. Picking an option is the action the button stands
+		 * for: it closes the list, and the button never shows the value.
 		 */
 		@Name("button")
 		BUTTON;
@@ -979,6 +980,12 @@ message DropdownSelectState extends FieldState {
 	 * name and the tooltip of the button.
 	 */
 	string buttonImage;
+
+	/**
+	 * Whether the button the shape {@link Display#BUTTON} shows carries the label of the field beside
+	 * its icon, like a command button of a toolbar. Absent means the button shows its icon only.
+	 */
+	bool buttonLabelShown;
 
 	/**
 	 * The objects that can be chosen, valid while {@link #optionsLoaded} is set. A list that opens

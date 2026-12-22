@@ -673,6 +673,27 @@ describe('the menu of a column header', () => {
     expect(entries).not.toContain('Group by this column');
   });
 
+  it('removes the sort by a sorted column, and offers nothing of the kind at an unsorted one', async () => {
+    mountTable({
+      columns: [
+        { name: COL_NAME, label: 'Name', width: 100, sortable: true, sortDirection: 'desc', sortPriority: 1 },
+        { name: COL_INFO, label: 'Info', width: 100, sortable: true },
+      ],
+    });
+
+    expect(menuOf(COL_INFO)).not.toContain('Remove sorting by this column');
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(menuOf(COL_NAME)).toContain('Remove sorting by this column');
+    const entry = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
+      .find(item => item.textContent === 'Remove sorting by this column')!;
+    act(() => entry.click());
+    await settle();
+
+    expect(sent.filter(({ command }) => command === 'sort').map(({ args }) => args))
+      .toEqual([{ column: COL_NAME, mode: 'remove' }]);
+    expect(document.querySelector('[role=menuitem]')).toBeNull();
+  });
+
   it('keeps the grouping by one column when another one is added before the server has answered', async () => {
     mountTable({
       columns: [COL_NAME, COL_INFO]
@@ -962,6 +983,65 @@ describe('an input kept in its cell while the table is updated', () => {
   });
 });
 
+describe('a table as high as its rows', () => {
+  function table(): HTMLElement {
+    return document.querySelector<HTMLElement>('.tl-table')!;
+  }
+
+  it('fills its container where the server asks for nothing', () => {
+    mountTable({});
+    expect(table().classList.contains('tl-fill')).toBe(true);
+    expect(table().getAttribute('data-tl-state') ?? '').not.toContain('flowing');
+  });
+
+  it('takes the height of its rows instead of filling, as in a flow region', () => {
+    mountTable({ naturalHeight: true });
+    expect(table().classList.contains('tl-fill')).toBe(false);
+    expect(table().getAttribute('data-tl-state')).toContain('flowing');
+  });
+});
+
+describe('the keyboard move of a row', () => {
+  /** Presses Alt and the given arrow key on the focused grid. */
+  function altArrow(key: 'ArrowUp' | 'ArrowDown'): void {
+    const grid = document.querySelector<HTMLElement>('.tl-table__grid')!;
+    act(() => grid.focus());
+    act(() => {
+      grid.dispatchEvent(new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true }));
+    });
+  }
+
+  /** The state of a table dragging its rows as the given kind and taking them back in the given drop modes. */
+  function dragging(modes: string[]): Record<string, unknown> {
+    return {
+      cursorIndex: 1, selectedRows: [1],
+      dragEnabled: true, dragKind: 'own', dropAccepts: ['own'], dropModes: modes, dropModesByKind: { own: modes },
+    };
+  }
+
+  it('moves the cursor row in a table taking its own rows back in an ordered drop', async () => {
+    mountTable(dragging(['ordered']));
+    await settle();
+
+    altArrow('ArrowDown');
+    altArrow('ArrowUp');
+    await settle();
+
+    expect(sent.filter(({ command }) => command === 'moveRow').map(({ args }) => args))
+      .toEqual([{ direction: 'down' }, { direction: 'up' }]);
+  });
+
+  it('moves no row in a table that takes its rows only onto a row', async () => {
+    mountTable(dragging(['onto']));
+    await settle();
+
+    altArrow('ArrowDown');
+    await settle();
+
+    expect(sent.filter(({ command }) => command === 'moveRow')).toEqual([]);
+  });
+});
+
 describe('the density switch of a table scrolling its body', () => {
   /** The row height of each density, as the token gives it below the page root. */
   const ROW = { normal: 36, compact: 24 };
@@ -1041,6 +1121,17 @@ describe('the keys of a table in the overview of the keyboard shortcuts', () => 
       'Ctrl+ArrowUp,Ctrl+ArrowDown',
       'Ctrl+A',
     ]));
+  });
+
+  it('include the keys moving a row only in a table whose rows are put into another order', () => {
+    mountTable({
+      cursorIndex: 1, selectedRows: [1],
+      dragEnabled: true, dragKind: 'own', dropAccepts: ['own'], dropModes: ['ordered'], dropModesByKind: { own: ['ordered'] },
+    });
+
+    act(() => document.querySelector<HTMLElement>(`#${TABLE_ID} [role="grid"]`)!.focus());
+
+    expect(tableShortcuts()).toEqual(expect.arrayContaining(['Alt+ArrowUp,Alt+ArrowDown']));
   });
 });
 

@@ -54,6 +54,7 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnResolution;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.layout.view.table.ColumnType;
+import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.util.TLModelNamingConvention;
@@ -598,10 +599,26 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 	 * main columns in its column selection, in the dialog editing the parts and in the read-only one.
 	 */
 	public void testDialogOffersFurtherColumns() {
+		checkDialogColumns(type(STEP));
+	}
+
+	/**
+	 * The main properties the composition names are the columns of the table in the dialog of its
+	 * cell, in the dialog editing the parts and in the read-only one.
+	 */
+	public void testDialogShowsMainPropertiesOfComposition() {
+		checkDialogColumns(type(STEP).getPartOrFail(SUBSTEPS));
+	}
+
+	/**
+	 * Checks the columns of both dialogs while the given type or composition names {@link #NAME} as
+	 * its only main property.
+	 */
+	private void checkDialogColumns(TLModelPart annotated) {
 		MainProperties mainProperties = TypedConfiguration.newConfigItem(MainProperties.class);
 		mainProperties.update(mainProperties.descriptor().getProperty(MainProperties.PROPERTIES), List.of(NAME));
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			type(STEP).setAnnotation(mainProperties);
+			annotated.setAnnotation(mainProperties);
 			tx.commit();
 		}
 		try {
@@ -616,7 +633,7 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 			press(dialogActions().get(0));
 		} finally {
 			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-				type(STEP).removeAnnotation(MainProperties.class);
+				annotated.removeAnnotation(MainProperties.class);
 				tx.commit();
 			}
 		}

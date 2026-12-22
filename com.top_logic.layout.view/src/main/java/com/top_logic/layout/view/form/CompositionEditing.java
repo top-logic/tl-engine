@@ -19,6 +19,7 @@ import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSe
 import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.command.I18NConstants;
+import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ReadOnlyObjectTable;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -87,10 +88,11 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	 *
 	 * <p>
 	 * The parts stand in the order of the {@link #previewText(TLStructuredTypePart, Object)
-	 * preview}. The table shows the main columns of the parts and offers the further ones in its
-	 * column selection. A composition of a part is displayed the same way, so the parts can be
-	 * viewed as deep as the compositions nest. Nothing is buffered: the dialog displays the given
-	 * parts as they are.
+	 * preview}. The table shows the columns the dialog editing the parts shows - the
+	 * {@link ColumnDeclarations#defaultColumns(TLStructuredTypePart, TLStructuredType) default
+	 * columns} of the composition - and offers the further ones in its column selection. A
+	 * composition of a part is displayed the same way, so the parts can be viewed as deep as the
+	 * compositions nest. Nothing is buffered: the dialog displays the given parts as they are.
 	 * </p>
 	 *
 	 * @param context
@@ -104,8 +106,7 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 		AbstractFieldModel model = new AbstractFieldModel(value);
 		model.setEditable(false);
 		ReactCompactFieldControl.Editing display =
-			(field, editable) -> new DisplaySession((TLStructuredType) part.getType(),
-				displayedParts(part, field.getValue()));
+			(field, editable) -> new DisplaySession(part, displayedParts(part, field.getValue()));
 		return new ReactCompactFieldControl(context, model, MetaLabelProvider.INSTANCE.getLabel(part),
 			parts -> previewText(part, parts), parts -> visibleParts(parts).isEmpty(), display);
 	}
@@ -211,18 +212,19 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	 */
 	private static final class DisplaySession implements EditorSession {
 
-		private final TLStructuredType _type;
+		private final TLStructuredTypePart _composition;
 
 		private final List<?> _parts;
 
-		DisplaySession(TLStructuredType type, List<?> parts) {
-			_type = type;
+		DisplaySession(TLStructuredTypePart composition, List<?> parts) {
+			_composition = composition;
 			_parts = parts;
 		}
 
 		@Override
 		public ReactControl createEditor(ReactContext context, Runnable closeDialog) {
-			return ReadOnlyObjectTable.create(context, _type, _parts);
+			return ReadOnlyObjectTable.create(context, _composition,
+				(TLStructuredType) _composition.getType(), _parts);
 		}
 
 		@Override

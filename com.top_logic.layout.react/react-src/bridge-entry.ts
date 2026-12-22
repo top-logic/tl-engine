@@ -1,5 +1,5 @@
 // Bridge API
-export { register, replace, getComponent } from './bridge/registry';
+export { register, replace, getComponent, getRegisteredComponent } from './bridge/registry';
 export { registerRootWrapper, DEFAULT_ROOT_WRAPPER_ORDER } from './bridge/root-wrapper';
 export type { RootWrapper, RootWrapperOptions } from './bridge/root-wrapper';
 export { connect, expectEvents, subscribe, unsubscribe } from './bridge/sse-client';

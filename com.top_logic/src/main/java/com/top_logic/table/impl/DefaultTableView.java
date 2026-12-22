@@ -1483,6 +1483,11 @@ public class DefaultTableView<R> implements TableView<R> {
 	}
 
 	@Override
+	public SortSpec defaultSort() {
+		return new SortSpec(List.copyOf(_defaults.getSort()));
+	}
+
+	@Override
 	public void resetToDefaults() {
 		TableViewState defaults = _defaults.copy();
 		_state.setColumnOrder(defaults.getColumnOrder());

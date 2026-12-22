@@ -56,7 +56,7 @@ import com.top_logic.table.TableView;
  * visibility, and the access rights of the user.
  */
 @SuppressWarnings("javadoc")
-public class TestCompositionTableVisibility extends AbstractModelAccessTest {
+public class TestAttributeTableVisibility extends AbstractModelAccessTest {
 
 	/** Name of the {@link #PROJECT} composition hidden by its visibility. */
 	private static final String HIDDEN_MILESTONES = "hiddenMilestones";
@@ -433,7 +433,7 @@ public class TestCompositionTableVisibility extends AbstractModelAccessTest {
 		context.setFormModel(form);
 		AttributeViewControl field = new AttributeViewControl(context, form, MILESTONES, x -> {
 			throw new AssertionError("The composition is shown by a table.");
-		}, false, null, true, null, false, true);
+		}, false, null, true, null, false, null);
 		form.attach();
 		field.attach();
 		assertTrue(form.enterEditMode());
@@ -593,7 +593,7 @@ public class TestCompositionTableVisibility extends AbstractModelAccessTest {
 	 * with.
 	 */
 	public static Test suite() {
-		return suiteWith(TestCompositionTableVisibility.class, TypeIndex.Module.INSTANCE,
+		return suiteWith(TestAttributeTableVisibility.class, TypeIndex.Module.INSTANCE,
 			ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE,
 			ColumnProviderService.Module.INSTANCE, LabelProviderService.Module.INSTANCE,
 			SearchBuilder.Module.INSTANCE);

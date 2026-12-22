@@ -57,7 +57,9 @@ import com.top_logic.ai.chat.api.messages.ChatStatusReply;
 import com.top_logic.ai.chat.api.messages.SignInStartReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
+import com.top_logic.ai.chat.layout.ChatRuns;
 import com.top_logic.ai.chat.layout.ChatWindowsInteractionListener;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.I18NConstants;
@@ -256,21 +258,22 @@ public class TestChatSignIn extends BasicTestCase {
 
 		_windowA = newWindow(anna);
 		_store = new UserInteractionStore();
-		_store.addListener(new ChatWindowsInteractionListener(anna));
+		_store.addListener(new ChatWindowsInteractionListener(anna, ConversationRuntimes.of(chatId())));
 		AIProcessingState run = new AIProcessingState();
 		_taskId = UUID.randomUUID().toString();
 		run.setCurrentTaskId(_taskId);
 		run.setSessionId(chatId());
 		run.setUserInteractionStore(_store);
-		_windowA.tracker().addProcessingState(_taskId, run);
+		ChatRuns.add(ConversationRuntimes.of(chatId()), run);
 		_card = _store.createSignInRequest(new SignInRequest(SERVER, ResKey.text("Test service"), null,
 			SignInRequest.METHOD_TOKEN, ResKey.text("Assistant")), "Assistant wants to use Test service.", "Sign-in");
-		PendingInteractionRegistry.register(_taskId, anna, _windowA.tracker(), run);
+		PendingInteractionRegistry.register(_taskId, anna, ConversationRuntimes.of(run.getSessionId()), run);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
 		PendingInteractionRegistry.unregister(_taskId);
+		ConversationRuntimes.of(chatId()).removeRun(_taskId);
 		for (Watching watching : _watching) {
 			watching.close();
 		}
@@ -293,8 +296,8 @@ public class TestChatSignIn extends BasicTestCase {
 
 	/**
 	 * A token the service accepts is stored, and the card is answered: the run goes on. Another
-	 * window of the account than the one of the run may send it. Every window of the account is
-	 * then told, the run's own and the sending one.
+	 * window of the account than the one of the run may send it. Every window of the account showing
+	 * the chat is then told, the run's own and the sending one.
 	 */
 	public void testAcceptedTokenAnswersTheCard() throws Exception {
 		Window sending = newWindow(anna);
@@ -462,8 +465,8 @@ public class TestChatSignIn extends BasicTestCase {
 	/**
 	 * The start of a sign-in with OAuth answers the address of the page of the service and answers
 	 * nothing yet. When the service sends the browser of the person back, the sign-in is stored and
-	 * the card is answered: the run goes on, and every window of the account is told, the run's own
-	 * window among them.
+	 * the card is answered: the run goes on, and every window of the account showing the chat is told,
+	 * the run's own window among them.
 	 */
 	public void testReturnFromThePageOfTheServiceAnswersTheCard() throws Exception {
 		UserInteractionRequest card = oauthCard();
@@ -1020,7 +1023,7 @@ public class TestChatSignIn extends BasicTestCase {
 
 	/** A chat UI of Anna in the given window that records which requests it was told are answered. */
 	private Watching watching(Window window) {
-		Watching watching = TestChatPendingInteraction.watch(window.tracker(), anna);
+		Watching watching = TestChatPendingInteraction.watch(anna, chatId());
 		_watching.add(watching);
 		return watching;
 	}
@@ -1050,6 +1053,7 @@ public class TestChatSignIn extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,

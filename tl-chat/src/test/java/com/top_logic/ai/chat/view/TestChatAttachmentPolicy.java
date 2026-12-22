@@ -18,6 +18,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
+import com.top_logic.ai.chat.layout.ChatAttachments;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.SimpleInstantiationContext;

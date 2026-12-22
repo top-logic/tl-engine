@@ -3,37 +3,52 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { TLChatConversation } from './chat-conversation'
-import { chatStore, readBootstrap } from './chat-store'
-import { answerCommands, resetTLBridge, setTLState, tlCommands } from '../test/tl-react-bridge'
+import { CMD_SET_DRAFT, FRAME_DRAFT, FRAME_DRAFT_FILES } from './api'
+import { STATE_CONVERSATION, STATE_FRAMES } from './conversation-frames'
+import { DRAFT_PAUSE } from './draft'
+import { storeOf } from '../test/chat-handles'
+import { answerCommands, BACKGROUND_REPORT, emitPatch, resetTLBridge, setTLState, tlCommands } from '../test/tl-react-bridge'
 import { eventually } from '../test/eventually'
 
+vi.mock('./chat-store', async (original) =>
+  (await import('../test/chat-handles')).recordHandles(await original()),
+)
+
 /**
- * The `draft` of a `<chat-conversation>` belongs to the chat it shows (#30552): switching the
- * element to another chat puts that chat's text into the composer and onto the `draft` channel, and
- * switching back brings the first chat's text back - without taking the focus.
+ * The unsent text of a `<chat-conversation>` is the server's, one per account and conversation: the
+ * composer reports it ({@link CMD_SET_DRAFT}), shows what the snapshot of a conversation switched to
+ * carries, and what the account wrote in another place ({@link FRAME_DRAFT}) - without taking the
+ * focus. A change of the files alone ({@link FRAME_DRAFT_FILES}) leaves the text alone.
  *
  * Mounted in a live DOM, because what is asserted is the editor's text, the focus and what the
- * element reports onto the channel.
+ * element sends.
  */
 
 let root: Root | null = null
 let container: HTMLElement | null = null
 let serial = 0
-let chatId = ''
+let controlId = ''
 
-/** Somewhere else on the page the user is working while the chat switches. */
+/** The number of the last batch of frames delivered to the element. */
+let seq = 0
+
+/** Somewhere else on the page the user is working while the text changes. */
 let elsewhere: HTMLInputElement | null = null
 
-function render(extra: Record<string, unknown>): void {
-  setTLState({ chatId, authenticated: true, language: 'de', ...extra })
-  root!.render(React.createElement(TLChatConversation, { controlId: 'c1', state: {} }))
+/** A file the account attached, as a draft event lists it. */
+const FILE = { id: 'f1', fileName: 'plan.pdf', mimeType: 'application/pdf', size: 1200 }
+
+/** Mounts the element on a control whose state carries the given snapshot. */
+async function render(conversation: Record<string, unknown>): Promise<void> {
+  setTLState({ authenticated: true, language: 'de', [STATE_CONVERSATION]: conversation })
+  root!.render(React.createElement(TLChatConversation, { controlId, state: {} }))
+  await eventually(() => expect(field()).toBeTruthy())
 }
 
-/** Shows the given chat, and waits until it is open: text typed before belongs to the chat left. */
-async function show(sessionId: string, extra: Record<string, unknown> = {}): Promise<void> {
-  render({ selected: sessionId, ...extra })
-  await eventually(() => expect(chatStore(chatId, readBootstrap({ chatId })).getState().sessionId).toBe(sessionId))
-  await eventually(() => expect(field()).toBeTruthy())
+/** Delivers one frame to the element, as the control's next batch. */
+function frame(event: string, data: Record<string, unknown>): void {
+  seq += 1
+  emitPatch(controlId, { [STATE_FRAMES]: { seq, frames: [{ event, data }] } })
 }
 
 function field(): HTMLElement {
@@ -45,7 +60,7 @@ function shown(): string {
   return (field().textContent ?? '').replace(/​/g, '')
 }
 
-/** The user types `text` into the empty editor. */
+/** The user types `text` behind what the editor shows. */
 function type(text: string): void {
   const el = field()
   el.focus()
@@ -53,27 +68,24 @@ function type(text: string): void {
   el.dispatchEvent(new window.InputEvent('input', { bubbles: true, data: text }))
 }
 
-/** The texts the element reported onto the `draft` channel, in order. */
+/** The texts the element reported to the server, in order. */
 function draftReports(): unknown[] {
   return tlCommands()
-    .filter((command) => command.name === 'publishDraft')
+    .filter((command) => command.name === CMD_SET_DRAFT)
     .map((command) => command.args?.text)
 }
 
-/** The text the element reported last onto the `draft` channel. */
-function lastDraftReport(): unknown {
-  const reports = draftReports()
-  return reports[reports.length - 1]
+/** Waits clearly longer than the typing pause after which a report goes out. */
+function afterPause(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, DRAFT_PAUSE + 100))
 }
 
 beforeEach(() => {
   resetTLBridge()
-  chatId = `draft-${++serial}`
-  answerCommands(async (name) => (name === 'selectSession' ? { success: true, opened: true } : { success: true }))
-  globalThis.fetch = vi.fn(async (url: string) => {
-    const id = /key=session%2F([^&]+)/.exec(url)?.[1]
-    return { ok: true, status: 200, json: async () => (id ? { id, turnsJson: '', title: id } : {}) }
-  }) as unknown as typeof fetch
+  controlId = `draft-${++serial}`
+  seq = 0
+  answerCommands(async () => ({ success: true }))
+  globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })) as unknown as typeof fetch
   container = document.createElement('div')
   document.body.appendChild(container)
   elsewhere = document.createElement('input')
@@ -90,37 +102,64 @@ afterEach(() => {
   elsewhere = null
 })
 
-describe('the draft of a conversation', () => {
-  it('shows the text of the chat on screen, reports it, and leaves the focus where it is', async () => {
-    await show('a')
-    type('Frage zu A')
-    await eventually(() => expect(lastDraftReport()).toBe('Frage zu A'))
+describe('the unsent text of a conversation', () => {
+  it('is reported after a typing pause, and at once when the field loses the focus', async () => {
+    await render({ key: 'a', sessionId: 'a', seq: 0, transcript: { id: 'a', turnsJson: '' } })
 
+    type('Fra')
+    expect(draftReports()).toEqual([])
+    await eventually(() => expect(draftReports()).toEqual(['Fra']))
+
+    type('ge')
+    // The field loses the focus once the composer has rendered the text.
+    await new Promise((resolve) => setTimeout(resolve, 0))
     elsewhere!.focus()
-    await show('b')
-    expect(shown()).toBe('')
-    await eventually(() => expect(lastDraftReport()).toBe(''))
-    expect(document.activeElement).toBe(elsewhere)
-
-    await show('a')
-    expect(shown()).toBe('Frage zu A')
-    await eventually(() => expect(lastDraftReport()).toBe('Frage zu A'))
-    expect(document.activeElement).toBe(elsewhere)
+    expect(draftReports()).toEqual(['Fra', 'Frage'])
+    for (const command of tlCommands().filter((sent) => sent.name === CMD_SET_DRAFT)) {
+      expect(command.options).toEqual(BACKGROUND_REPORT)
+    }
   })
 
-  it('applies a write of the channel to the chat on screen only', async () => {
-    await show('a')
-    type('Frage zu A')
-    await eventually(() => expect(lastDraftReport()).toBe('Frage zu A'))
+  it('shows the text of the conversation switched to, leaves the focus where it is, and does not report it back', async () => {
+    await render({ key: 'a', sessionId: 'a', seq: 0, draft: 'Zu A', transcript: { id: 'a', turnsJson: '' } })
+    expect(shown()).toBe('Zu A')
 
-    await show('b')
-    expect(shown()).toBe('')
-    render({ selected: 'b', draftText: 'Bitte erkläre B.' })
-    await eventually(() => expect(shown()).toBe('Bitte erkläre B.'))
+    elsewhere!.focus()
+    emitPatch(controlId, {
+      [STATE_CONVERSATION]: { key: 'b', sessionId: 'b', seq: 0, draft: 'Zu B', draftAttachments: [FILE], transcript: { id: 'b', turnsJson: '' } },
+    })
 
-    await show('a', { draftText: 'Bitte erkläre B.' })
-    expect(shown()).toBe('Frage zu A')
-    await show('b', { draftText: 'Bitte erkläre B.' })
-    expect(shown()).toBe('Bitte erkläre B.')
+    await eventually(() => expect(shown()).toBe('Zu B'))
+    expect(storeOf(controlId).getState().draftAttachments.map((file) => file.id)).toEqual(['f1'])
+    expect(document.activeElement).toBe(elsewhere)
+    await afterPause()
+    expect(draftReports()).toEqual([])
+  })
+
+  it('shows what the account wrote in another place, without the focus, and does not report it back', async () => {
+    await render({ key: 't:neu', sessionId: '', seq: 0 })
+    type('Hier')
+    await eventually(() => expect(draftReports()).toEqual(['Hier']))
+
+    elsewhere!.focus()
+    frame(FRAME_DRAFT, { text: 'Von dort', attachments: [FILE] })
+
+    await eventually(() => expect(shown()).toBe('Von dort'))
+    expect(storeOf(controlId).getState().draftAttachments.map((file) => file.id)).toEqual(['f1'])
+    expect(document.activeElement).toBe(elsewhere)
+    await afterPause()
+    expect(draftReports()).toEqual(['Hier'])
+  })
+
+  it('takes a change of the files without touching the text the composer holds', async () => {
+    await render({ key: 'a', sessionId: 'a', seq: 0, draft: 'Alt', transcript: { id: 'a', turnsJson: '' } })
+    type(' und neu')
+    await eventually(() => expect(shown()).toBe('Alt und neu'))
+
+    // The server's text lags behind what is typed here: only the files of the frame count.
+    frame(FRAME_DRAFT_FILES, { text: 'Alt', attachments: [FILE] })
+
+    await eventually(() => expect(storeOf(controlId).getState().draftAttachments.map((file) => file.id)).toEqual(['f1']))
+    expect(shown()).toBe('Alt und neu')
   })
 })

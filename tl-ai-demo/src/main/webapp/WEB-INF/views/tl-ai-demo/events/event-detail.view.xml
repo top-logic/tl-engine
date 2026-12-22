@@ -29,13 +29,12 @@
 		</title>
 		<!--
 			What this page has open, for the chat (Issue #928). It draws nothing, and the chat states
-			"none" again when the page leaves the screen. See app.view.xml, <chat-channels>.
+			"none" again when the page leaves the screen. See app.view.xml, <window-channels>.
 		-->
-		<page-selection to="pageSelection">
-			<inputs>
-				<input channel="event"/>
-			</inputs>
-		</page-selection>
+		<feed-channel
+			channel="window:pageSelection"
+			inputs="event"
+		/>
 		<form
 			input="event"
 			with-inset="true"

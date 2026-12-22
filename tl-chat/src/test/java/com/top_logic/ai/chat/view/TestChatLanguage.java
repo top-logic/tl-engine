@@ -15,8 +15,6 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.knowledge.KBSetup;
 
-import com.top_logic.basic.col.LazyTypedAnnotatable;
-import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.util.TLContext;
 
 /**
@@ -24,7 +22,7 @@ import com.top_logic.util.TLContext;
  * rendered (Gitea #662).
  *
  * <p>
- * A binding lives as long as the sub-session, so a language captured in its constructor would
+ * A chat control lives as long as the window's tree, so a language captured in its constructor would
  * stay in force until the next login: a switch in the account menu would leave the chat in the
  * old language, while the rest of the window followed the new one.
  * </p>
@@ -36,25 +34,19 @@ public class TestChatLanguage extends BasicTestCase {
 		TLContext context = TLContext.getContext();
 		Locale previous = context.getCurrentLocale();
 		try {
-			TypedAnnotatable window = new LazyTypedAnnotatable();
 			context.setCurrentLocale(Locale.GERMAN);
-			assertEquals("de", render(ChatViewBinding.bind(window, "language")).get("language"));
+			assertEquals("de", render().get(ChatControl.STATE_LANGUAGE));
 
 			context.setCurrentLocale(Locale.ENGLISH);
-			ChatViewBinding again = ChatViewBinding.bind(window, "language");
-			assertEquals("The window's chat answers in the language chosen since.", "en",
-				render(again).get("language"));
-			Map<String, Object> reload = new HashMap<>();
-			again.writeRenderState(reload::put);
-			assertEquals("A reload re-renders the chat in the language chosen since.", "en", reload.get("language"));
+			assertEquals("A render re-reads the language chosen since.", "en", render().get(ChatControl.STATE_LANGUAGE));
 		} finally {
 			context.setCurrentLocale(previous);
 		}
 	}
 
-	private static Map<String, Object> render(ChatViewBinding binding) {
+	private static Map<String, Object> render() {
 		Map<String, Object> state = new HashMap<>();
-		binding.writeRenderState(state::put);
+		ChatControl.writeRenderState(state::put);
 		return state;
 	}
 

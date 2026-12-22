@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+  <stack direction="column">
+    <tab-bar>
+      <tab id="first">
+        <view-ref view="nav-other.view.xml" />
+      </tab>
+      <tab id="second">
+        <view-ref view="nav-item.view.xml" />
+      </tab>
+    </tab-bar>
+    <popover>
+      <content>
+        <view-ref view="nav-item.view.xml" />
+      </content>
+    </popover>
+  </stack>
+</view>

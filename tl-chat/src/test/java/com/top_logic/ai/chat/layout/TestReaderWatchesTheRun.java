@@ -23,13 +23,14 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.api.RunStateFrame;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.api.messages.RunStateEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.SecurityCheckedTestCase;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
@@ -46,12 +47,15 @@ import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
+import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
@@ -119,11 +123,7 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	 * works its {@code run_state} says so, with nothing for Ben to answer.
 	 */
 	public void testTheReaderSeesTheAnswerLive() throws Exception {
-		TaskProgressTracker annasWindow = new TaskProgressTracker();
-		annasWindow.claim(anna);
-		assertTrue(annasWindow.setActiveSessionId(chat, anna));
-		TaskProgressTracker bensWindow = new TaskProgressTracker();
-		assertTrue("A reader opens the chat.", bensWindow.setActiveSessionId(chat, ben));
+		ConversationRuntime runtime = ConversationRuntimes.of(chat);
 
 		CountDownLatch working = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
@@ -133,25 +133,26 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 			return List.<ContentPart> of(new TextContent(ANSWER));
 		});
 
-		Recorder annas = new Recorder(annasWindow, anna);
-		Recorder bens = new Recorder(bensWindow, ben);
-		ChatEventHandlerRegistry.register(annas);
-		ChatEventHandlerRegistry.register(bens);
+		Recorder annas = new Recorder(anna);
+		Recorder bens = new Recorder(ben);
+		Observers.register(runtime, annas);
+		Observers.register(runtime, bens);
 		try {
-			ChatProcessor.SendResult sent = ChatProcessor.sendMessage(annasWindow, TLContextManager.getSubSession(),
+			ChatProcessor.SendResult sent = ChatProcessor.sendMessage(runtime,
+				RunOrigin.window(TLContextManager.getSubSession(), anna),
 				anna.getName(), "Erkläre es.", null, new ChatProcessor.ChatRunOptions(AGENT, null, false, List.of()));
 			assertNotNull("The send was refused.", sent.getTaskId());
-			ChatProcessor.AIProcessingState run = annasWindow.getProcessingState(sent.getTaskId());
+			ChatProcessor.AIProcessingState run = runtime.run(sent.getTaskId());
 			try {
 				assertTrue("The run did not reach the model.", working.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
 
-				RunStateEvent state = RunStateFrame.of(bensWindow, ben);
+				RunStateEvent state = RunStateFrame.of(runtime, ben);
 				assertEquals(chat, state.getSessionId());
 				assertTrue("The reader's window knows the chat is working.", state.isProcessing());
 				assertTrue("Nothing waits for the reader.", state.getInteractions().isEmpty());
 
 				// Read while the run works: how a window that opens the chat recognizes the turn.
-				String transcript = ChatTranscripts.sessionDetail(bensWindow, ben, chat).getTurnsJson();
+				String transcript = ChatTranscripts.sessionDetail(runtime, ben, chat).getTurnsJson();
 				List<?> turns = (List<?>) JSON.fromString(transcript);
 				assertEquals("The run's start names its turn as the transcript does.",
 					((Map<?, ?>) turns.get(turns.size() - 1)).get("id"), bens._turnId);
@@ -161,8 +162,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 			run._backgroundTask.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 			assertNull("The run failed: " + run.getError(), run.getError());
 		} finally {
-			ChatEventHandlerRegistry.unregister(annas);
-			ChatEventHandlerRegistry.unregister(bens);
+			Observers.unregister(annas);
+			Observers.unregister(bens);
 		}
 
 		assertTrue("The reader is told what the run answers: " + bens.seen(),
@@ -172,7 +173,7 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 			bens.seen().contains(Recorder.MESSAGE_COMPLETE));
 		assertTrue(annas.seen().contains(Recorder.MESSAGE_COMPLETE));
 
-		List<Turn> turns = annasWindow.getSessionManager().getChatState(chat).log().turns();
+		List<Turn> turns = runtime.chatState(anna).log().turns();
 		assertEquals("The reader is told which turn the run answers.",
 			new ChatEventHandler.AnsweredTurn(turns.get(turns.size() - 1).id(), "Erkläre es.", turns.size(), false, true),
 			bens._answeredTurn);
@@ -188,21 +189,16 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	 * window showing the chat.
 	 */
 	public void testOnlyTheRunsAccountIsAsked() throws Exception {
-		TaskProgressTracker annasWindow = new TaskProgressTracker();
-		annasWindow.claim(anna);
-		assertTrue(annasWindow.setActiveSessionId(chat, anna));
-		TaskProgressTracker bensWindow = new TaskProgressTracker();
-		bensWindow.claim(ben);
-		assertTrue(bensWindow.setActiveSessionId(chat, ben));
+		ConversationRuntime runtime = ConversationRuntimes.of(chat);
 
-		Recorder annas = new Recorder(annasWindow, anna);
-		Recorder bens = new Recorder(bensWindow, ben);
-		ChatEventHandlerRegistry.register(annas);
-		ChatEventHandlerRegistry.register(bens);
+		Recorder annas = new Recorder(anna);
+		Recorder bens = new Recorder(ben);
+		Observers.register(runtime, annas);
+		Observers.register(runtime, bens);
 		try {
 			ConversationLogListener log = new ConversationLogListener(new ConversationLog());
-			var forwarder = ChatProcessor.streamForwarder(annasWindow,
-				annasWindow.getSessionManager().getChatState(chat), anna, log);
+			var forwarder = ChatProcessor.streamForwarder(ConversationRuntimes.of(chat),
+				runtime.chatState(anna), anna, log);
 			String requestId = UUID.randomUUID().toString();
 			AgentEvent asked = new AgentEvent.ApprovalRequired("run-1", 1, Instant.now(), "call-1", requestId,
 				"object-edit.updateObject", "{}", "Writes an object.", Duration.ofMinutes(5));
@@ -210,8 +206,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 			forwarder.onEvent(new AgentEvent.DelegatedEvent("run-1", 1, Instant.now(), "sa-1", "call-2", asked));
 			forwarder.onEvent(new AgentEvent.TurnStarted("run-1", 2, Instant.now()));
 		} finally {
-			ChatEventHandlerRegistry.unregister(annas);
-			ChatEventHandlerRegistry.unregister(bens);
+			Observers.unregister(annas);
+			Observers.unregister(bens);
 		}
 
 		assertEquals(List.of("ApprovalRequired", "DelegatedEvent", "TurnStarted"), annas.seen());
@@ -220,19 +216,17 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 	/** A turn subagents' news started is named as the transcript names it, like one a message started. */
 	public void testAWokenTurnIsNamed() {
-		TaskProgressTracker window = new TaskProgressTracker();
-		window.claim(anna);
-		assertTrue(window.setActiveSessionId(chat, anna));
-		Recorder annas = new Recorder(window, anna);
-		ChatEventHandlerRegistry.register(annas);
+		ConversationRuntime runtime = ConversationRuntimes.of(chat);
+		Recorder annas = new Recorder(anna);
+		Observers.register(runtime, annas);
 		ConversationLog log = new ConversationLog();
 		String turnId = log.startTurn().id();
 		try {
-			ChatProcessor.streamForwarder(window, window.getSessionManager().getChatState(chat), anna,
+			ChatProcessor.streamForwarder(runtime, runtime.chatState(anna), anna,
 				new ConversationLogListener(log))
 				.onEvent(new AgentEvent.LeadWoken("", 0, Instant.now(), 1, 0, List.of()));
 		} finally {
-			ChatEventHandlerRegistry.unregister(annas);
+			Observers.unregister(annas);
 		}
 
 		assertEquals(turnId, annas._turnId);
@@ -242,18 +236,23 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	 * The reader's window is not registered to answer what a subagent of the chat asks, and wakes no
 	 * lead turn: it only watches.
 	 */
-	public void testTheReadersWindowAnswersNoSubagent() {
-		TaskProgressTracker annasWindow = new TaskProgressTracker();
-		annasWindow.claim(anna);
-		assertTrue(annasWindow.setActiveSessionId(chat, anna));
-		TaskProgressTracker bensWindow = new TaskProgressTracker();
-		bensWindow.claim(ben);
-		assertTrue(bensWindow.setActiveSessionId(chat, ben));
+	public void testTheReadersWindowAnswersNoSubagent() throws Exception {
+		ConversationRuntime runtime = ConversationRuntimes.of(chat);
+		assertNotNull(runtime.subagentRegistry(anna));
+		assertNotNull("The owner's run wakes the lead turn.", runtime.subagentWaker());
 
-		assertNotNull(annasWindow.getActiveSubagentRegistry());
-		assertNotNull("The owner's window wakes the lead turn.", annasWindow.getSessionManager().getSubagentWaker(chat));
-		assertNotNull(bensWindow.getActiveSubagentRegistry());
-		assertNull("A reader's window wakes no lead turn.", bensWindow.getSessionManager().getSubagentWaker(chat));
+		ChatCommandDriver driver = ChatCommandDriver.ownWindow("readerWindow-" + getName());
+		ChatCommandDriver.Conversation bens = driver.conversation(ben);
+		try {
+			driver.open(bens, ChatHistoryService.findAnySessionById(chat));
+			assertEquals("A reader opens the chat.", chat, ChatCommandDriver.shownSessionId(bens));
+
+			assertSame("The reader's window does not make the reader the one the subagents ask.", anna,
+				runtime.subagentResponder());
+		} finally {
+			bens.cleanupTree();
+			driver.close();
+		}
 	}
 
 	private static void await(CountDownLatch latch) {
@@ -265,7 +264,7 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		}
 	}
 
-	/** An open event stream of a window, which writes down what reached it. */
+	/** A displayed chat control of a window, which writes down what reached it. */
 	private static final class Recorder implements ChatEventHandler {
 
 		static final String TEXT_DELTA = "text_delta";
@@ -273,8 +272,6 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		static final String MESSAGE_COMPLETE = "message_complete";
 
 		static final String RUN_STARTED = "run_started: ";
-
-		private final TaskProgressTracker _window;
 
 		private final Person _account;
 
@@ -289,8 +286,7 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		/** The time the answer was announced with. */
 		volatile long _answeredAt;
 
-		Recorder(TaskProgressTracker window, Person account) {
-			_window = window;
+		Recorder(Person account) {
 			_account = account;
 		}
 
@@ -298,11 +294,6 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 			synchronized (_seen) {
 				return new ArrayList<>(_seen);
 			}
-		}
-
-		@Override
-		public TaskProgressTracker getTracker() {
-			return _window;
 		}
 
 		@Override
@@ -359,6 +350,7 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
@@ -366,6 +358,9 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
+				ColumnProviderService.Module.INSTANCE,
+				FieldControlService.Module.INSTANCE,
+				SessionService.Module.INSTANCE,
 				ChatThreads.Module.INSTANCE));
 	}
 }

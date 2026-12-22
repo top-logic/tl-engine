@@ -87,4 +87,22 @@ describe('the draft reporter', () => {
 
     expect(published).toEqual([])
   })
+
+  it('drops a pending report and reports nothing for a text the host put into the composer', () => {
+    const published: string[] = []
+    const reporter = createDraftReporter((text) => published.push(text))
+
+    reporter.report('Zu A')
+    reporter.assume('Zu B')
+    vi.advanceTimersByTime(DRAFT_PAUSE * 2)
+    // The composer reports the text it was given like typed text.
+    reporter.report('Zu B')
+    vi.advanceTimersByTime(DRAFT_PAUSE)
+
+    expect(published).toEqual([])
+
+    reporter.report('Zu B, bitte')
+    vi.advanceTimersByTime(DRAFT_PAUSE)
+    expect(published).toEqual(['Zu B, bitte'])
+  })
 })

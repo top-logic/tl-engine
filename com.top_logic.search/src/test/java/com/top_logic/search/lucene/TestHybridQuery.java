@@ -304,8 +304,8 @@ public class TestHybridQuery extends TestCase {
 	}
 
 	private static ChunkDocument chunk(String object, int number, String attribute, String text) {
-		return new ChunkDocument(object, attribute, new Locator(number, 0, text.length(), 0), List.of(), Map.of(), null,
-			List.of(), 1,
+		return new ChunkDocument(object, attribute, new Locator(number, 0, text.length(), 0), List.of(), Map.of(), Map.of(),
+			Map.of(), 1,
 			text, null, null, null);
 	}
 

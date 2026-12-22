@@ -8,6 +8,7 @@ package com.top_logic.search.lucene;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -97,7 +98,7 @@ public final class HybridSearch {
 	 *
 	 * @param words
 	 *        The word query without filter, or <code>null</code> for no word side; see
-	 *        {@link HybridSearch#words(Analyzer, String, boolean, WordWeights)}.
+	 *        {@link HybridSearch#words(Analyzer, String, boolean, WordWeights, Languages, Query)}.
 	 * @param vector
 	 *        The query vector, or <code>null</code> for no meaning side.
 	 * @param filter
@@ -172,12 +173,16 @@ public final class HybridSearch {
 	 * of a chunk.
 	 *
 	 * @param label
-	 *        The weight of a match in the label of the object, see {@link IndexSchema#LABEL_FIELDS}.
+	 *        The weight of a match in the label of the object in the language of the reader, see
+	 *        {@link IndexSchema#labelField(String)}.
 	 * @param type
-	 *        The weight of a match in a label of the object's type, see
-	 *        {@link IndexSchema#TYPE_LABEL_FIELDS}.
+	 *        The weight of a match in a label of the object's type in the language of the reader,
+	 *        see {@link IndexSchema#typeLabelField(String)}.
+	 * @param otherLanguage
+	 *        The factor of {@link #label()} and {@link #type()} for a match in a label in another
+	 *        language than the reader's.
 	 */
-	public record WordWeights(float label, float type) {
+	public record WordWeights(float label, float type, float otherLanguage) {
 
 		/** The default weight of a match in the label of the object. */
 		public static final float DEFAULT_LABEL = 4;
@@ -185,8 +190,28 @@ public final class HybridSearch {
 		/** The default weight of a match in a label of the object's type. */
 		public static final float DEFAULT_TYPE = 3;
 
-		/** {@link #DEFAULT_LABEL} and {@link #DEFAULT_TYPE}. */
-		public static final WordWeights DEFAULT = new WordWeights(DEFAULT_LABEL, DEFAULT_TYPE);
+		/** The default factor for a match in a label in another language than the reader's. */
+		public static final float DEFAULT_OTHER_LANGUAGE = 0.5f;
+
+		/** {@link #DEFAULT_LABEL}, {@link #DEFAULT_TYPE} and {@link #DEFAULT_OTHER_LANGUAGE}. */
+		public static final WordWeights DEFAULT =
+			new WordWeights(DEFAULT_LABEL, DEFAULT_TYPE, DEFAULT_OTHER_LANGUAGE);
+	}
+
+	/**
+	 * The languages whose label fields a word query searches.
+	 *
+	 * @param reader
+	 *        The {@link java.util.Locale#getLanguage() language} of the reader; a match in its label
+	 *        fields counts fully. <code>null</code> when unknown: then every language counts as
+	 *        another language.
+	 * @param all
+	 *        The languages of the application, see {@link IndexSchema#labelField(String)}.
+	 */
+	public record Languages(String reader, Collection<String> all) {
+
+		/** No label field is searched. */
+		public static final Languages NONE = new Languages(null, List.of());
 	}
 
 	/**
@@ -196,23 +221,22 @@ public final class HybridSearch {
 	public static final float PREFIX_WEIGHT = 0.5f;
 
 	/**
-	 * The word query for a text the user wrote, the last word also matching as the beginning of a
-	 * word, with the {@link WordWeights#DEFAULT default weights}.
+	 * The word query for a text the user wrote over the texts only, the last word also matching as
+	 * the beginning of a word.
 	 *
-	 * @see #words(Analyzer, String, boolean, WordWeights)
+	 * @see #words(Analyzer, String, boolean, WordWeights, Languages, Query)
 	 */
 	public static Query words(Analyzer analyzer, String text) {
 		return words(analyzer, text, false);
 	}
 
 	/**
-	 * The word query for a text the user wrote, with the {@link WordWeights#DEFAULT default
-	 * weights}.
+	 * The word query for a text the user wrote over the texts only.
 	 *
-	 * @see #words(Analyzer, String, boolean, WordWeights)
+	 * @see #words(Analyzer, String, boolean, WordWeights, Languages, Query)
 	 */
 	public static Query words(Analyzer analyzer, String text, boolean exact) {
-		return words(analyzer, text, exact, WordWeights.DEFAULT);
+		return words(analyzer, text, exact, WordWeights.DEFAULT, Languages.NONE, null);
 	}
 
 	/**
@@ -220,10 +244,11 @@ public final class HybridSearch {
 	 * holds, the higher it ranks.
 	 *
 	 * <p>
-	 * Each word is one {@link #wordClauses(Analyzer, String, boolean, WordWeights) clause}: its best
-	 * match among the text of the chunk, the label of the object and the labels of its type, each
-	 * on both language fields. A match in the label counts more than one in the text, so an object
-	 * named by the query ranks above a long text that mentions the word.
+	 * Each word is one {@link #wordClauses(Analyzer, String, boolean, WordWeights, Languages, Query)
+	 * clause}: its best match among the text of the chunk, the labels of the object and the labels
+	 * of its type. A match in the label counts more than one in the text, so an object named by the
+	 * query ranks above a long text that mentions the word; a label in the language of the reader
+	 * counts more than one in another language.
 	 * </p>
 	 *
 	 * <p>
@@ -236,24 +261,17 @@ public final class HybridSearch {
 	 * @param exact
 	 *        Whether the last word matches only as a whole word.
 	 * @param weights
-	 *        How much a match in the label of the object and in a label of its type counts.
+	 *        How much a match in the labels of the object and of its type counts.
+	 * @param languages
+	 *        The languages of the label fields and the reader's among them.
+	 * @param textOnly
+	 *        The chunks whose labels match a word only together with their text, see
+	 *        {@link IndexFilter#restricted()}; <code>null</code> for none.
 	 * @return The query, or <code>null</code> when the text has no searchable word (only stop words).
 	 */
-	public static Query words(Analyzer analyzer, String text, boolean exact, WordWeights weights) {
-		return words(analyzer, text, exact, weights, null);
-	}
-
-	/**
-	 * The {@link #words(Analyzer, String, boolean, WordWeights) word query} in which the chunks
-	 * matching the given query are found by their text only.
-	 *
-	 * @param textOnly
-	 *        The chunks whose label and type labels match a word only together with their text, see
-	 *        {@link IndexFilter#restricted()}; <code>null</code> for none.
-	 * @see #wordClauses(Analyzer, String, boolean, WordWeights, Query)
-	 */
-	public static Query words(Analyzer analyzer, String text, boolean exact, WordWeights weights, Query textOnly) {
-		List<Query> clauses = wordClauses(analyzer, text, exact, weights, textOnly);
+	public static Query words(Analyzer analyzer, String text, boolean exact, WordWeights weights,
+			Languages languages, Query textOnly) {
+		List<Query> clauses = wordClauses(analyzer, text, exact, weights, languages, textOnly);
 		if (clauses.isEmpty()) {
 			return null;
 		}
@@ -265,48 +283,41 @@ public final class HybridSearch {
 	}
 
 	/**
-	 * The {@link #wordClauses(Analyzer, String, boolean, WordWeights) clauses} of the words of a
-	 * text with the {@link WordWeights#DEFAULT default weights}.
+	 * The {@link #wordClauses(Analyzer, String, boolean, WordWeights, Languages, Query) clauses} of
+	 * the words of a text over the texts only.
 	 */
 	public static List<Query> wordClauses(Analyzer analyzer, String text, boolean exact) {
-		return wordClauses(analyzer, text, exact, WordWeights.DEFAULT);
+		return wordClauses(analyzer, text, exact, WordWeights.DEFAULT, Languages.NONE, null);
 	}
 
 	/**
 	 * One query per searchable word of the text, each matching the chunks that hold this word in
-	 * their text, in the label of their object or in a label of its type, on either language field;
-	 * the last word, unless exact, also as the beginning of a word.
+	 * their text, in a label of their object or in a label of its type; the last word, unless exact,
+	 * also as the beginning of a word.
 	 *
 	 * <p>
 	 * A stop word has no clause: the texts do not hold it either. The clauses decide which objects
-	 * hold every word of a text, see {@link AllWords}; {@link #words(Analyzer, String, boolean, WordWeights)}
-	 * ranks them.
+	 * hold every word of a text, see {@link AllWords};
+	 * {@link #words(Analyzer, String, boolean, WordWeights, Languages, Query)} ranks them.
+	 * </p>
+	 *
+	 * <p>
+	 * A chunk matching the query {@code textOnly} is not found by its labels alone: it matches a word only
+	 * when its text holds the word, and then a match in the labels still counts with its weight.
 	 * </p>
 	 *
 	 * @param exact
 	 *        Whether the last word matches only as a whole word.
 	 * @param weights
-	 *        How much a match in the label of the object and in a label of its type counts.
-	 */
-	public static List<Query> wordClauses(Analyzer analyzer, String text, boolean exact, WordWeights weights) {
-		return wordClauses(analyzer, text, exact, weights, null);
-	}
-
-	/**
-	 * The {@link #wordClauses(Analyzer, String, boolean, WordWeights) word clauses}, in which a
-	 * chunk matching the given query matches a word only when its text holds the word.
-	 *
-	 * <p>
-	 * Such a chunk is not found by its label or the labels of its type alone; when its text holds
-	 * the word, a match in the labels still counts with its weight.
-	 * </p>
-	 *
+	 *        How much a match in the labels of the object and of its type counts.
+	 * @param languages
+	 *        The languages of the label fields and the reader's among them.
 	 * @param textOnly
 	 *        The chunks that a word finds by their text only, see {@link IndexFilter#restricted()};
 	 *        <code>null</code> for none.
 	 */
 	public static List<Query> wordClauses(Analyzer analyzer, String text, boolean exact, WordWeights weights,
-			Query textOnly) {
+			Languages languages, Query textOnly) {
 		List<Query> result = new ArrayList<>();
 		if (text == null) {
 			return result;
@@ -321,8 +332,13 @@ public final class HybridSearch {
 			List<Query> texts = new ArrayList<>();
 			addFields(texts, builder, analyzer, IndexSchema.WORD_FIELDS, word, prefix, 1);
 			List<Query> labels = new ArrayList<>();
-			addFields(labels, builder, analyzer, IndexSchema.LABEL_FIELDS, word, prefix, weights.label());
-			addFields(labels, builder, analyzer, IndexSchema.TYPE_LABEL_FIELDS, word, prefix, weights.type());
+			for (String language : languages.all()) {
+				float factor = language.equals(languages.reader()) ? 1 : weights.otherLanguage();
+				addField(labels, builder, analyzer, IndexSchema.labelField(language), word, prefix,
+					weights.label() * factor);
+				addField(labels, builder, analyzer, IndexSchema.typeLabelField(language), word, prefix,
+					weights.type() * factor);
+			}
 			List<Query> perField = new ArrayList<>(texts);
 			if (textOnly == null) {
 				perField.addAll(labels);
@@ -364,18 +380,31 @@ public final class HybridSearch {
 	private static void addFields(List<Query> result, QueryBuilder builder, Analyzer analyzer, String[] fields,
 			String word, boolean prefix, float weight) {
 		for (String field : fields) {
-			Query whole = builder.createBooleanQuery(field, word, Occur.SHOULD);
-			if (whole == null) {
-				continue;
-			}
-			Query start = prefix ? prefix(analyzer, field, word) : null;
-			Query query = start == null ? whole
-				: new BooleanQuery.Builder()
-					.add(whole, Occur.SHOULD)
-					.add(new BoostQuery(start, PREFIX_WEIGHT), Occur.SHOULD)
-					.build();
-			result.add(weight == 1 ? query : new BoostQuery(query, weight));
+			addField(result, builder, analyzer, field, word, prefix, weight);
 		}
+	}
+
+	/**
+	 * Adds the query for the given word on the given field.
+	 *
+	 * @param prefix
+	 *        Whether the word also matches as the beginning of a word, with {@link #PREFIX_WEIGHT}.
+	 * @param weight
+	 *        How much a match on this field counts.
+	 */
+	private static void addField(List<Query> result, QueryBuilder builder, Analyzer analyzer, String field,
+			String word, boolean prefix, float weight) {
+		Query whole = builder.createBooleanQuery(field, word, Occur.SHOULD);
+		if (whole == null) {
+			return;
+		}
+		Query start = prefix ? prefix(analyzer, field, word) : null;
+		Query query = start == null ? whole
+			: new BooleanQuery.Builder()
+				.add(whole, Occur.SHOULD)
+				.add(new BoostQuery(start, PREFIX_WEIGHT), Occur.SHOULD)
+				.build();
+		result.add(weight == 1 ? query : new BoostQuery(query, weight));
 	}
 
 	/**

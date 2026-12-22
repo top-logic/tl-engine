@@ -13,8 +13,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
+import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.searching.FullTexts;
@@ -56,9 +59,10 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * Every chunk carries the label of its object and the labels of the class in every language of the
- * application, so a query finds an object by its name and by the name of its type. What is embedded
- * starts with the label of the class in the default language and the label of the object.
+ * Every chunk carries the labels of its object and of the class in every language of the
+ * application, each computed in that language, so a query finds an object by its name and by the
+ * name of its type. What is embedded starts with the label of the class and the label of the object,
+ * both in the default language.
  * </p>
  *
  * <p>
@@ -92,16 +96,17 @@ public final class IndexedClass {
 	 *        The qualified names of the object's type and its super types.
 	 * @param keywords
 	 *        The values of its filter attributes by attribute name, see {@link KeywordValues}.
-	 * @param label
-	 *        The label of the object, <code>null</code> for none.
+	 * @param labels
+	 *        Per {@link Locale#getLanguage() language} of the application the labels of the object
+	 *        in it, see {@link #labels(TLObject)}.
 	 * @param typeLabels
-	 *        The labels of its class in the languages of the application, see
+	 *        Per language of the application the labels of its class in it, see
 	 *        {@link IndexedClass#typeLabels()}.
 	 * @param chunks
 	 *        Its chunks, over all attributes, in the order of the attributes.
 	 */
-	public record Content(List<String> types, Map<String, List<String>> keywords, String label,
-			List<String> typeLabels, List<PendingChunk> chunks) {
+	public record Content(List<String> types, Map<String, List<String>> keywords,
+			Map<String, List<String>> labels, Map<String, List<String>> typeLabels, List<PendingChunk> chunks) {
 		// A plain carrier.
 	}
 
@@ -111,7 +116,7 @@ public final class IndexedClass {
 
 	private final Map<String, TLStructuredTypePart> _filters;
 
-	private final List<String> _typeLabels;
+	private final Map<String, List<String>> _typeLabels;
 
 	private final String _defaultTypeLabel;
 
@@ -127,11 +132,7 @@ public final class IndexedClass {
 	public IndexedClass(TLClass type, List<TLStructuredTypePart> parts) {
 		_type = type;
 		ResourcesModule resources = ResourcesModule.getInstance();
-		Set<String> typeLabels = new LinkedHashSet<>();
-		for (Locale locale : resources.getSupportedLocales()) {
-			typeLabels.add(typeLabel(type, locale));
-		}
-		_typeLabels = List.copyOf(typeLabels);
+		_typeLabels = byLanguage(locale -> typeLabel(type, locale));
 		_defaultTypeLabel = typeLabel(type, resources.getDefaultLocale());
 		_parts = new LinkedHashMap<>();
 		for (TLStructuredTypePart part : parts) {
@@ -210,14 +211,15 @@ public final class IndexedClass {
 	}
 
 	/**
-	 * The labels of the class in the languages the application supports, each once.
+	 * Per {@link Locale#getLanguage() language} the application supports the labels of the class
+	 * in it, each once.
 	 *
 	 * <p>
 	 * They are taken when the {@link IndexedClass} is created; a changed translation reaches the
 	 * index with the next computation of the indexed classes, see {@link IndexedClasses}.
 	 * </p>
 	 */
-	public List<String> typeLabels() {
+	public Map<String, List<String>> typeLabels() {
 		return _typeLabels;
 	}
 
@@ -227,6 +229,55 @@ public final class IndexedClass {
 	 */
 	public String defaultTypeLabel() {
 		return _defaultTypeLabel;
+	}
+
+	/**
+	 * The {@link Locale#getLanguage() languages} of the locales the application supports, each
+	 * once; the fields of the labels in the index are named after them.
+	 */
+	public static List<String> languages() {
+		Set<String> result = new LinkedHashSet<>();
+		for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
+			result.add(locale.getLanguage());
+		}
+		return List.copyOf(result);
+	}
+
+	/**
+	 * Per {@link Locale#getLanguage() language} of the application the labels of the given object
+	 * in it, each once.
+	 *
+	 * <p>
+	 * The label is computed in each locale the application supports, whatever the locale of the
+	 * indexing thread.
+	 * </p>
+	 */
+	public static Map<String, List<String>> labels(TLObject object) {
+		return byLanguage(locale -> label(object, locale));
+	}
+
+	/**
+	 * The label of the given object in the given locale, <code>null</code> for none.
+	 */
+	public static String label(TLObject object, Locale locale) {
+		SubSessionContext subSession = ThreadContextManager.getSubSession();
+		if (subSession == null) {
+			return ThreadContext.inSystemContext(IndexedClass.class, () -> label(object, locale));
+		}
+		return subSession.withLocale(locale, () -> MetaLabelProvider.INSTANCE.getLabel(object));
+	}
+
+	private static Map<String, List<String>> byLanguage(Function<Locale, String> label) {
+		Map<String, Set<String>> labels = new LinkedHashMap<>();
+		for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
+			String value = label.apply(locale);
+			if (value != null && !value.isBlank()) {
+				labels.computeIfAbsent(locale.getLanguage(), x -> new LinkedHashSet<>()).add(value);
+			}
+		}
+		Map<String, List<String>> result = new LinkedHashMap<>();
+		labels.forEach((language, values) -> result.put(language, List.copyOf(values)));
+		return result;
 	}
 
 	/**
@@ -283,7 +334,8 @@ public final class IndexedClass {
 	 * </p>
 	 */
 	public Content content(TLObject object, Chunker chunker, int maxTextChars) {
-		String label = MetaLabelProvider.INSTANCE.getLabel(object);
+		Map<String, List<String>> labels = labels(object);
+		String label = label(object, ResourcesModule.getInstance().getDefaultLocale());
 		String heading = label == null || label.isBlank() ? _defaultTypeLabel : _defaultTypeLabel + ": " + label;
 		List<PendingChunk> chunks = new ArrayList<>();
 		for (TLStructuredTypePart part : parts()) {
@@ -298,7 +350,7 @@ public final class IndexedClass {
 		for (TLStructuredTypePart filter : filters()) {
 			keywords.put(filter.getName(), KeywordValues.of(value(object, filter)));
 		}
-		return new Content(typeNames(object), keywords, label, _typeLabels, chunks);
+		return new Content(typeNames(object), keywords, labels, _typeLabels, chunks);
 	}
 
 	private static Object value(TLObject object, TLStructuredTypePart part) {

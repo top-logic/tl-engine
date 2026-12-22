@@ -76,7 +76,7 @@ public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
 	 *
 	 * <p>
 	 * Such an object is found only by the texts of its allowed attributes, not by its label or the
-	 * labels of its type, see {@link HybridSearch#wordClauses(org.apache.lucene.analysis.Analyzer, String, boolean, HybridSearch.WordWeights, Query)}.
+	 * labels of its type, see {@link HybridSearch#wordClauses(org.apache.lucene.analysis.Analyzer, String, boolean, HybridSearch.WordWeights, HybridSearch.Languages, Query)}.
 	 * </p>
 	 */
 	public Query restricted() {

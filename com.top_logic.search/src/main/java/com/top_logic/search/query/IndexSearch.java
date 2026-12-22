@@ -27,6 +27,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.search.ObjectIds;
 import com.top_logic.search.content.IndexedClass;
+import com.top_logic.util.Resources;
 import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.embed.EmbeddingException;
 import com.top_logic.search.lucene.AllWords;
@@ -216,7 +217,7 @@ public final class IndexSearch {
 				}
 				Query words = mode == SearchMode.MEANING ? null
 					: HybridSearch.words(serving.index().analyzer(), request.query(), request.match().exact(),
-						_weights, filter.restricted());
+						_weights, languages(), filter.restricted());
 				if (words == null && vector == null) {
 					return empty(mode, "The query has no word to search for.");
 				}
@@ -346,7 +347,7 @@ public final class IndexSearch {
 	private Set<String> allWords(IndexGeneration index, SearchRequest request, IndexFilter filter,
 			SearchSecurity security) throws IOException {
 		List<Query> clauses = HybridSearch.wordClauses(index.analyzer(), request.query(), request.match().exact(),
-			_weights, filter.restricted());
+			_weights, languages(), filter.restricted());
 		Map<String, List<Set<String>>> candidates =
 			index.search(searcher -> AllWords.attributes(searcher, clauses, filter.toQuery()));
 		Set<String> result = new HashSet<>();
@@ -439,6 +440,13 @@ public final class IndexSearch {
 	/**
 	 * The filter of the request inside the index, or <code>null</code> when it can find nothing.
 	 */
+	/**
+	 * The languages of the label fields, the one of the current reader first in weight.
+	 */
+	private static HybridSearch.Languages languages() {
+		return new HybridSearch.Languages(Resources.getCurrentLocale().getLanguage(), IndexedClass.languages());
+	}
+
 	private IndexFilter filter(SearchRequest request) {
 		Set<String> types = new LinkedHashSet<>(request.types());
 		if (types.isEmpty()) {

@@ -5,14 +5,13 @@
  */
 package com.top_logic.search.lucene;
 
-import java.util.Map;
 
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.analysis.CharArraySet;
+import org.apache.lucene.analysis.DelegatingAnalyzerWrapper;
 import org.apache.lucene.analysis.core.KeywordAnalyzer;
 import org.apache.lucene.analysis.de.GermanAnalyzer;
 import org.apache.lucene.analysis.en.EnglishAnalyzer;
-import org.apache.lucene.analysis.miscellaneous.PerFieldAnalyzerWrapper;
 import org.apache.lucene.search.FieldExistsQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.util.Version;
@@ -45,7 +44,7 @@ public final class IndexSchema {
 	 * that the index is built again rather than read with a layout it was not written with.
 	 * </p>
 	 */
-	public static final int SCHEMA_VERSION = 4;
+	public static final int SCHEMA_VERSION = 5;
 
 	/** The object a chunk belongs to, as {@code ObjectKey.asString()}. Term of replace and delete. */
 	public static final String OBJECT = "object";
@@ -101,32 +100,23 @@ public final class IndexSchema {
 	/** The normalized embedding of a vector document, see {@link #VECTOR_KEY}. */
 	public static final String VECTOR = "vec";
 
-	/** The label of the chunk's object, analysed for German. */
-	public static final String LABEL_DE = "label_de";
-
-	/** The label of the chunk's object, analysed for English. */
-	public static final String LABEL_EN = "label_en";
+	/**
+	 * Prefix of the fields of the label of the chunk's object, one per language, see
+	 * {@link #labelField(String)}.
+	 */
+	public static final String LABEL_PREFIX = "label_";
 
 	/**
-	 * The labels of the type of the chunk's object in every language of the application, analysed
-	 * for German.
+	 * Prefix of the fields of the labels of the type of the chunk's object, one per language, see
+	 * {@link #typeLabelField(String)}.
 	 */
-	public static final String TYPE_LABEL_DE = "type_de";
+	public static final String TYPE_LABEL_PREFIX = "type_";
 
-	/**
-	 * The labels of the type of the chunk's object in every language of the application, analysed
-	 * for English.
-	 */
-	public static final String TYPE_LABEL_EN = "type_en";
+	/** The language whose label fields are analysed for German, see {@link #analyzer()}. */
+	public static final String GERMAN = "de";
 
 	/** The fields of the chunk text, each analysed for one language. */
 	public static final String[] WORD_FIELDS = { TEXT_DE, TEXT_EN };
-
-	/** The fields of the object's label, each analysed for one language. */
-	public static final String[] LABEL_FIELDS = { LABEL_DE, LABEL_EN };
-
-	/** The fields of the labels of the object's type, each analysed for one language. */
-	public static final String[] TYPE_LABEL_FIELDS = { TYPE_LABEL_DE, TYPE_LABEL_EN };
 
 	private IndexSchema() {
 		// Constants only.
@@ -140,9 +130,30 @@ public final class IndexSchema {
 	}
 
 	/**
-	 * The analyzer of the index: German for {@link #TEXT_DE}, {@link #LABEL_DE} and
-	 * {@link #TYPE_LABEL_DE}, English for {@link #TEXT_EN}, {@link #LABEL_EN} and
-	 * {@link #TYPE_LABEL_EN}, none for every other field.
+	 * The field of the label of the chunk's object in the given language, e.g. {@code label_de}.
+	 *
+	 * @param language
+	 *        The {@link java.util.Locale#getLanguage() language} of the label.
+	 */
+	public static String labelField(String language) {
+		return LABEL_PREFIX + language;
+	}
+
+	/**
+	 * The field of the labels of the type of the chunk's object in the given language, e.g.
+	 * {@code type_de}.
+	 *
+	 * @param language
+	 *        The {@link java.util.Locale#getLanguage() language} of the labels.
+	 */
+	public static String typeLabelField(String language) {
+		return TYPE_LABEL_PREFIX + language;
+	}
+
+	/**
+	 * The analyzer of the index: German for {@link #TEXT_DE} and the label fields of the language
+	 * {@link #GERMAN}, English for {@link #TEXT_EN} and the label fields of every other language,
+	 * none for every other field.
 	 *
 	 * <p>
 	 * {@link GermanAnalyzer} is standard tokenizer, lower case, stop words,
@@ -161,10 +172,38 @@ public final class IndexSchema {
 	 * </p>
 	 */
 	public static Analyzer analyzer() {
-		return new PerFieldAnalyzerWrapper(new KeywordAnalyzer(),
-			Map.of(TEXT_DE, new GermanAnalyzer(STOP_WORDS), TEXT_EN, new EnglishAnalyzer(STOP_WORDS),
-				LABEL_DE, new GermanAnalyzer(STOP_WORDS), LABEL_EN, new EnglishAnalyzer(STOP_WORDS),
-				TYPE_LABEL_DE, new GermanAnalyzer(STOP_WORDS), TYPE_LABEL_EN, new EnglishAnalyzer(STOP_WORDS)));
+		Analyzer german = new GermanAnalyzer(STOP_WORDS);
+		Analyzer english = new EnglishAnalyzer(STOP_WORDS);
+		Analyzer keyword = new KeywordAnalyzer();
+		return new DelegatingAnalyzerWrapper(Analyzer.PER_FIELD_REUSE_STRATEGY) {
+			@Override
+			protected Analyzer getWrappedAnalyzer(String fieldName) {
+				if (fieldName.equals(TEXT_DE)) {
+					return german;
+				}
+				if (fieldName.equals(TEXT_EN)) {
+					return english;
+				}
+				String language = labelLanguage(fieldName);
+				if (language == null) {
+					return keyword;
+				}
+				return language.equals(GERMAN) ? german : english;
+			}
+		};
+	}
+
+	/**
+	 * The language of a label field, or <code>null</code> when the field is no label field.
+	 */
+	private static String labelLanguage(String field) {
+		if (field.startsWith(LABEL_PREFIX)) {
+			return field.substring(LABEL_PREFIX.length());
+		}
+		if (field.startsWith(TYPE_LABEL_PREFIX)) {
+			return field.substring(TYPE_LABEL_PREFIX.length());
+		}
+		return null;
 	}
 
 	/** The German and the English stop words of Lucene, see {@link #analyzer()}. */

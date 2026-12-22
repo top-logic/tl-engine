@@ -33,10 +33,12 @@ import org.apache.lucene.util.BytesRef;
  *        The qualified names of the object's type and of its super types.
  * @param keywords
  *        The values of the object's filter attributes by attribute name.
- * @param label
- *        The label of the object; <code>null</code> for none.
+ * @param labels
+ *        Per {@link java.util.Locale#getLanguage() language} of the application the labels of the
+ *        object in it, see {@link IndexSchema#labelField(String)}.
  * @param typeLabels
- *        The labels of the object's type in the languages of the application.
+ *        Per language of the application the labels of the object's type in it, see
+ *        {@link IndexSchema#typeLabelField(String)}.
  * @param revision
  *        The revision of the object that was indexed.
  * @param text
@@ -51,7 +53,8 @@ import org.apache.lucene.util.BytesRef;
  *        document} of its {@link #vectorKey()}.
  */
 public record ChunkDocument(String object, String attribute, Locator locator, Collection<String> types,
-		Map<String, ? extends Collection<String>> keywords, String label, Collection<String> typeLabels,
+		Map<String, ? extends Collection<String>> keywords, Map<String, ? extends Collection<String>> labels,
+		Map<String, ? extends Collection<String>> typeLabels,
 		long revision, String text,
 		String textHash, String model, float[] vector) {
 
@@ -86,15 +89,11 @@ public record ChunkDocument(String object, String attribute, Locator locator, Co
 		doc.add(new StoredField(IndexSchema.TEXT, text));
 		doc.add(new TextField(IndexSchema.TEXT_DE, text, Store.NO));
 		doc.add(new TextField(IndexSchema.TEXT_EN, text, Store.NO));
-		if (label != null && !label.isBlank()) {
-			for (String field : IndexSchema.LABEL_FIELDS) {
-				doc.add(new TextField(field, label, Store.NO));
-			}
+		for (Map.Entry<String, ? extends Collection<String>> language : labels.entrySet()) {
+			addLabels(doc, IndexSchema.labelField(language.getKey()), language.getValue());
 		}
-		for (String typeLabel : typeLabels) {
-			for (String field : IndexSchema.TYPE_LABEL_FIELDS) {
-				doc.add(new TextField(field, typeLabel, Store.NO));
-			}
+		for (Map.Entry<String, ? extends Collection<String>> language : typeLabels.entrySet()) {
+			addLabels(doc, IndexSchema.typeLabelField(language.getKey()), language.getValue());
 		}
 		if (vector != null) {
 			doc.add(new StringField(IndexSchema.TEXT_HASH, textHash, Store.YES));
@@ -104,6 +103,14 @@ public record ChunkDocument(String object, String attribute, Locator locator, Co
 			doc.add(new StringField(IndexSchema.MODEL, model, Store.YES));
 		}
 		return doc;
+	}
+
+	private static void addLabels(Document doc, String field, Collection<String> labels) {
+		for (String label : labels) {
+			if (label != null && !label.isBlank()) {
+				doc.add(new TextField(field, label, Store.NO));
+			}
+		}
 	}
 
 	/**

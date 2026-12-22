@@ -53,6 +53,9 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	/** Configuration name of {@link #getTypeBoost()}. */
 	String TYPE_BOOST = "type-boost";
 
+	/** Configuration name of {@link #getOtherLanguageFactor()}. */
+	String OTHER_LANGUAGE_FACTOR = "other-language-factor";
+
 	/** Configuration name of {@link #getFusionDepth()}. */
 	String FUSION_DEPTH = "fusion-depth";
 
@@ -144,6 +147,8 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	 *
 	 * <p>
 	 * Above 1, an object named by the query ranks above objects whose long texts mention the word.
+	 * This is the weight of the label in the language of the reader; a label in another language
+	 * counts {@link #getOtherLanguageFactor()} of it.
 	 * </p>
 	 *
 	 * @see #LABEL_BOOST
@@ -158,7 +163,8 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	 *
 	 * <p>
 	 * The labels of the type in every language of the application are searched, so "events about
-	 * data" finds the objects of a type labelled "Event". Below {@link #getLabelBoost()}, so the name
+	 * data" finds the objects of a type labelled "Event"; a label in another language than the
+	 * reader's counts {@link #getOtherLanguageFactor()} of it. Below {@link #getLabelBoost()}, so the name
 	 * of an object counts more than the name of its type.
 	 * </p>
 	 *
@@ -167,6 +173,23 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	@Name(TYPE_BOOST)
 	@FloatDefault(HybridSearch.WordWeights.DEFAULT_TYPE)
 	float getTypeBoost();
+
+	/**
+	 * How much a query word found in a label in another language than the reader's counts, as a
+	 * factor of {@link #getLabelBoost()} and {@link #getTypeBoost()}.
+	 *
+	 * <p>
+	 * The labels of an object and its type are indexed in every language of the application. Below
+	 * 1, an object whose label in the reader's language holds the word ranks above one whose label
+	 * holds it only in another language, e.g. for a German reader "Data Summit" above a page
+	 * labelled "Data types" in English and "Datentypen" in German.
+	 * </p>
+	 *
+	 * @see #OTHER_LANGUAGE_FACTOR
+	 */
+	@Name(OTHER_LANGUAGE_FACTOR)
+	@FloatDefault(HybridSearch.WordWeights.DEFAULT_OTHER_LANGUAGE)
+	float getOtherLanguageFactor();
 
 	/**
 	 * How many objects each side of a search ranks before the two rankings are fused.

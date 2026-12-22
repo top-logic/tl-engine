@@ -168,7 +168,7 @@ public final class ObjectIndexer {
 				String hash = hashes.get(chunk);
 				float[] vector = hash == null ? null : known.get(hash);
 				chunks.add(new ChunkDocument(id, chunk.part(), chunk.chunk().locator(), content.types(),
-					content.keywords(), content.label(), content.typeLabels(), revision, chunk.chunk().text(), vector == null ? null : hash,
+					content.keywords(), content.labels(), content.typeLabels(), revision, chunk.chunk().text(), vector == null ? null : hash,
 					vector == null ? null : model, vector));
 			}
 			target.replace(id, chunks);

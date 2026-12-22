@@ -199,7 +199,7 @@ public class TestIndexedClasses extends BasicTestCase {
 		start();
 
 		IndexedClass event = _index.types().forClass((TLClass) TLModelUtil.findType(INDEXED_CHILD));
-		assertEquals(Set.of("Event", "Veranstaltung"), Set.copyOf(event.typeLabels()));
+		assertEquals(Map.of("en", List.of("Event"), "de", List.of("Veranstaltung")), event.typeLabels());
 		String description = _index.types().describe();
 		assertTrue(description, description.contains("Event"));
 		assertTrue(description, description.contains("Veranstaltung"));

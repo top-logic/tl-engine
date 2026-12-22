@@ -79,7 +79,8 @@ public final class SearchIndex {
 			!StringServices.isEmpty(config.getEmbedder()) && embedder == null, types -> fingerprint(config, types, embedder),
 			config.getBatchSize(), config.getRevisionSlice(), config.getBuildStepMillis()));
 		_search = new IndexSearch(_sync, embedder, kb, config.getFusionDepth(), config.getMaxCandidates(),
-			new HybridSearch.WordWeights(config.getLabelBoost(), config.getTypeBoost()));
+			new HybridSearch.WordWeights(config.getLabelBoost(), config.getTypeBoost(),
+				config.getOtherLanguageFactor()));
 	}
 
 	/**

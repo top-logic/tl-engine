@@ -1,5 +1,5 @@
 ---
-description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, object and type labels in the word search, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their arguments (types, filters, mode, limit; no limit answers every object found), the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_min_similarity, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, label-boost, type-boost, fusion-depth, the min-similarity of an embedder, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
+description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, object and type labels in every language in the word search, the label in the language of the reader, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their arguments (types, filters, mode, limit; no limit answers every object found), the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_min_similarity, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, label-boost, type-boost, other-language-factor, fusion-depth, the min-similarity of an embedder, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
 ---
 
 # The search index
@@ -86,17 +86,23 @@ Only the text of a text-like attribute is embedded and found by meaning: one who
 primitive of the kind `String`, or one with an explicit `<full-text>` annotation at the attribute or its
 value type (formatted text, internationalized text, the content of a file) - unless the value is a
 number, a date or a truth value. All other texts (numbers, dates, the labels of referenced objects) are
-found by their words only. What is embedded starts with the label of the object's class in the
-default language of the application and the object's label (`Event: Hamburg Data Summit 2027`),
-followed by the chunk's text.
+found by their words only. What is embedded starts with the label of the object's class and the
+object's label, both in the default language of the application (`Event: Hamburg Data Summit 2027`),
+followed by the chunk's text; the meaning side compares languages by itself, so one language
+suffices there.
 
 ## Searching
 
-- **Name and type.** Every chunk also carries the label of its object and the labels of the object's
-  class in every language of the application. A query word counts most in the label of the object
-  (`label-boost`), less in a label of the class (`type-boost`), least in the text of an attribute. So
-  `searchIndex("data")` answers the object named "Data Summit" before long texts that mention data,
-  and "Veranstaltungen zum Thema Daten" finds the objects of a class labelled "Veranstaltung". An
+- **Name and type.** Every chunk also carries the labels of its object and of the object's class in
+  every language of the application, each computed in that language (whatever the locale of the
+  indexing thread) and held in a field of its language (`label_de`, `type_en`, ...). A query word
+  counts most in the label of the object (`label-boost`), less in a label of the class
+  (`type-boost`), least in the text of an attribute. So `searchIndex("data")` answers the object
+  named "Data Summit" before long texts that mention data, and "Veranstaltungen zum Thema Daten"
+  finds the objects of a class labelled "Veranstaltung". These weights hold for the labels in the
+  language of the reader (the locale of the searching user); a label in another language counts
+  `other-language-factor` of them. So for a German reader "data" finds "Hamburg Data Summit 2027"
+  before a page labelled "Datentypen", even though its English label is "Data types". An
   object whose type is restricted to some attributes (`search-attributes` of the quick search) is not
   found by its labels alone: a word must occur in the text of an allowed attribute, and only then its
   match in the labels counts as well.
@@ -224,6 +230,7 @@ adds its own.
 | `download-model` | Whether the service downloads the missing model files of the selected embedder in the background when it starts, see [The model files](#the-model-files). Default `false`. |
 | `chunking` | `max-chars` (default 1200), `overlap-sentences` (1), `page-marker` (a regular expression for a line that starts a page, the page number as group 1), `max-text-chars` (2,000,000 per text). |
 | `label-boost`, `type-boost` | How much a query word counts in the label of the object (4) and in a label of its class (3), relative to the text of an attribute (1). |
+| `other-language-factor` | The factor of `label-boost` and `type-boost` for a label in another language than the reader's (0.5). |
 | `fusion-depth` | How many objects each side ranks before the first fusion (50); later rounds fuse twice as many. A larger value lets an object ranked low on one side but high on the other rise further. |
 | `max-candidates` | How many chunks each side reads in one round of a search (2000). It bounds the work of a round, not the depth of a search. |
 | `batch-size`, `revision-slice`, `build-step-millis` | Worker tuning: objects per batch (64), revisions per commit (1000), length of a build step (10 s). |

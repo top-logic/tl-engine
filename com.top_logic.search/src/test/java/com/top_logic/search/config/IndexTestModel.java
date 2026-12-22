@@ -55,6 +55,9 @@ public final class IndexTestModel {
 	 */
 	public static final String INHERITING_CHILD = "test.searchindex:InheritingChild";
 
+	/** A class whose label is its internationalized title. */
+	public static final String PAGE = "test.searchindex:Page";
+
 	/** A class the access configuration of the tests declares internal. */
 	public static final String INTERNAL = "test.searchindex:Internal";
 

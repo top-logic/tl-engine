@@ -164,6 +164,21 @@
 						<generalization type="Inheriting"/>
 					</generalizations>
 				</class>
+				<class name="Page">
+					<annotations>
+						<label>
+							<label-provider get-label="page -&gt; $page.get(`test.searchindex:Page#title`)"/>
+						</label>
+					</annotations>
+					<attributes>
+						<property name="title"
+							type="tl.model.i18n:I18NString"
+						/>
+						<property name="content"
+							type="tl.core:Text"
+						/>
+					</attributes>
+				</class>
 				<class name="Internal">
 					<attributes>
 						<property name="name"

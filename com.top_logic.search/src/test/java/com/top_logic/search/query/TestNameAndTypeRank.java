@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,6 +23,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
@@ -194,15 +196,16 @@ public class TestNameAndTypeRank extends BasicTestCase {
 	}
 
 	/**
-	 * The label of the type finds its objects: the German query names the type and a word that only
-	 * the texts of other objects hold, and the objects of the type come first.
+	 * The label of the type finds its objects: the query of a German reader names the type in
+	 * German, the one of an English reader in English, together with a word that only the texts of
+	 * other objects hold, and the objects of the type come first.
 	 */
 	public void testTypeLabelFindsObjects() {
-		List<String> found = ids(search("Veranstaltungen zum Thema Daten", SearchMode.WORDS,
-			Set.of(STATEMENT, INDEXED_CHILD)));
+		List<String> found = ids(search(SearchRequest.of("Veranstaltungen zum Thema Daten")
+			.withTypes(Set.of(STATEMENT, INDEXED_CHILD)).withMode(SearchMode.WORDS), Locale.GERMAN));
 		assertOrder(found, events, notes);
-		List<String> english = ids(search("events about Daten", SearchMode.WORDS,
-			Set.of(STATEMENT, INDEXED_CHILD)));
+		List<String> english = ids(search(SearchRequest.of("events about Daten")
+			.withTypes(Set.of(STATEMENT, INDEXED_CHILD)).withMode(SearchMode.WORDS), Locale.ENGLISH));
 		assertOrder(english, events, notes);
 	}
 
@@ -284,6 +287,12 @@ public class TestNameAndTypeRank extends BasicTestCase {
 	private Hits search(SearchRequest request) {
 		SearchFixture.Rights rights = new SearchFixture.Rights().read(readable);
 		return SearchFixture.asUser(reader, () -> _index.search(request, rights));
+	}
+
+	private Hits search(SearchRequest request, Locale locale) {
+		SearchFixture.Rights rights = new SearchFixture.Rights().read(readable);
+		return SearchFixture.asUser(reader,
+			() -> ThreadContextManager.getSubSession().withLocale(locale, () -> _index.search(request, rights)));
 	}
 
 	private static List<String> ids(Hits hits) {

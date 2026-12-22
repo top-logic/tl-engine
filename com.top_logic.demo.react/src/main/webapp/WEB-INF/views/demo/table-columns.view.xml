@@ -17,7 +17,8 @@
 	it, and gives each of them a copy of its own of the tasks of a ticket. "Edited in place" edits
 	the due dates of the milestones right in the table, each entered date written at once.
 	"Rejected input" edits values in place whose constraints reject some inputs. "Edited
-	row by row" edits the milestones in a table without a form, each row saved on its own.
+	row by row" edits the milestones in a table without a form, each row saved on its own, warns
+	of a name used twice and merges the selected milestones into one.
 	"Default columns" shows what a table displays when it declares no columns: the main properties
 	of its row type. "Mixed row types" shows milestones and tickets in one table, each attribute
 	column taking its label, sort order and filter from the row type that holds the attribute.
@@ -39,6 +40,24 @@
 		/>
 		<!-- Whether the conditional columns of the "Conditional columns" tab exist. -->
 		<channel name="showApproved"/>
+		<!-- The selected and the displayed milestones of the "Edited row by row" tab. -->
+		<channel name="selectedMilestones"/>
+		<channel name="displayedMilestones"/>
+		<!--
+			The stored milestones selected in the "Edited row by row" tab, in display order. A row
+			being edited is an edit buffer, which equals the milestone it edits; an added row that is not
+			saved yet has no stored milestone and is left out.
+		-->
+		<derived-channel name="milestonesToMerge"
+			inputs="selectedMilestones as selection, displayedMilestones as rows"
+		>
+			<expr><![CDATA[{
+	stored = all(`tl.demo.projectManagement:Milestone`);
+	$rows.filter(row -> $selection.containsElement($row))
+		.map(row -> $stored.filter(milestone -> $milestone == $row).firstElement())
+		.filter(milestone -> $milestone != null)
+}]]></expr>
+		</derived-channel>
 	</channels>
 	<tab-bar active-tab="map-rows">
 		<tabs>
@@ -859,13 +878,60 @@
 						transaction of its own and releases the lock; Escape discards its changes. "Save
 						row" and "Discard row" in the toolbar do the same. "Add" adds a row that is created
 						when it is saved; deleting asks first and deletes at once.
+						
+						Entering a name another milestone has shows a warning, which does not refuse the save:
+						the constraint of the name reads the names of all milestones.
+						
+						"Merge" moves the tickets of the selected milestones to the first of them, in the order
+						the table displays them, and deletes the others. A deleted milestone leaves the table
+						also while its row holds unsaved input; the user is told that this input is lost, also
+						in another window editing the row. A ticket offers the milestones of its own project
+						only, so "Merge" refuses to move a ticket to a milestone of another project.
 					-->
+					<commands>
+						<generic-command name="mergeMilestones"
+							image="css:bi bi-union"
+							inputs="milestonesToMerge as milestones"
+							observed-types="tl.demo.projectManagement:Milestone, tl.demo.projectManagement:Ticket"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Merge</en>
+								<de>Zusammenführen</de>
+							</label>
+							<executability>
+								<disabled-if expr="if($milestones.size() &lt; 2, #('Select at least two saved milestones.'@en, 'Wählen Sie mindestens zwei gespeicherte Meilensteine aus.'@de), null)"/>
+								<disabled-if expr="{ target = $milestones.firstElement(); if($milestones.filter(m -> $m != $target).filter(m -> !$m.get(`tl.demo.projectManagement:Milestone#tickets`).filter(t -> $t.container() != $target.container()).isEmpty()).isEmpty(), null, #('A ticket of the selected milestones belongs to another project than the first milestone.'@en, 'Ein Ticket der ausgewählten Meilensteine gehört zu einem anderen Projekt als der erste Meilenstein.'@de)); }"/>
+							</executability>
+							<confirm expr="#('Merge {0} milestones into {1}? Their tickets move to {1}, the other milestones are deleted.'@en, '{0} Meilensteine zu {1} zusammenführen? Ihre Tickets wechseln zu {1}, die anderen Meilensteine werden gelöscht.'@de).fill($milestones.size(), $milestones.firstElement())"/>
+							<with-transaction>
+								<commitMessage>
+									<en>Merged milestones.</en>
+									<de>Meilensteine zusammengeführt.</de>
+								</commitMessage>
+								<execute-script>
+									<function><![CDATA[{
+	target = $milestones.firstElement();
+	merged = $milestones.filter(milestone -> $milestone != $target);
+	$merged.foreach(milestone -> $milestone.get(`tl.demo.projectManagement:Milestone#tickets`)
+		.foreach(ticket -> $ticket.set(`tl.demo.projectManagement:Ticket#milestone`, $target)));
+	$merged;
+}]]></function>
+									<with-result as="merged">
+										<delete-object/>
+									</with-result>
+								</execute-script>
+							</with-transaction>
+						</generic-command>
+					</commands>
 					<table
 						create-type="tl.demo.projectManagement:Milestone"
+						displayed-rows="displayedMilestones"
 						observed-types="tl.demo.projectManagement:Milestone"
 						on-remove="DELETE"
 						personalization-key="table-columns-row-by-row"
 						row-edit="SELECTED"
+						selection="selectedMilestones"
 						selection-mode="multi"
 						types="tl.demo.projectManagement:Milestone"
 					>

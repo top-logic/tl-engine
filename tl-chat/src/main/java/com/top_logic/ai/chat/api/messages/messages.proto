@@ -407,20 +407,55 @@ message ChatSessionDetailResponse {
 	TokenUsageDto lastPromptUsage;
 
 	/**
-	 * Context window in tokens of the model that ran the session's last turn, or zero when that
-	 * model is no longer configured.
+	 * Context window in tokens of the {@link #promptModel}, or zero when that model is not
+	 * configured. For a conversation answered by a backend, the window the backend reports, zero
+	 * while it reports none.
 	 */
 	int contextWindow;
 
 	/**
-	 * Model that ran the session's last turn, empty when the session has not run one.
+	 * Model of the turn {@link #lastPromptUsage} was measured in; empty without a measured turn.
+	 *
+	 * <p>
+	 * Together with {@link #lastPromptUsage} and {@link #contextWindow} the figures of one request.
+	 * A later run that ended before it reached a model does not change them, but it does change
+	 * {@link #lastModel}.
+	 * </p>
+	 */
+	string promptModel;
+
+	/**
+	 * Agent of the last run of the session, which the composer selects when the session is opened;
+	 * empty when the session has not run one.
+	 *
+	 * <p>
+	 * The identifier of the agent, given whether or not the agent still exists and the account may
+	 * run it. The run of a subagent does not count. Empty for a conversation answered by a backend,
+	 * which runs no agent of this application.
+	 * </p>
+	 */
+	string lastAgent;
+
+	/**
+	 * Model chosen for the last run of the session, which the composer selects when the session is
+	 * opened; empty when the session has not run one.
+	 *
+	 * <p>
+	 * Given whether or not the model is still configured and the account may choose it, and also for
+	 * a run that failed before it consumed anything. A model the run switched to because the chosen
+	 * one was not available does not count. Empty for a conversation answered by a backend, which
+	 * runs no model of this application.
+	 * </p>
 	 */
 	string lastModel;
 
 	/** Answer ratings recorded in this session, so a reopened chat shows them again. */
 	repeated MessageFeedbackDto feedback;
 
-	/** Effort level last used in this session; empty when none was chosen. */
+	/**
+	 * Effort level last used in this session, which the composer selects when the session is opened;
+	 * empty when none was chosen, and for a conversation answered by a backend.
+	 */
 	string lastEffort;
 
 	/**

@@ -176,6 +176,24 @@ public class TestBackendRunFigures extends BasicTestCase {
 		assertFalse("A run without consumption has tokens.", onlyRun(sessionDetail()).hasUsage());
 	}
 
+	/**
+	 * A chat a backend answers names neither an agent nor a model nor an effort to select: what its
+	 * runs recorded are names of the backend.
+	 */
+	public void testABackendNamesNoSettings() throws Exception {
+		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(200_000, USAGE, COST) : null);
+		sendAndReadBack();
+		_runtime.chatState(_owner).setEffort("high");
+
+		ChatSessionDetailResponse detail = ChatTranscripts.sessionDetail(_runtime, _owner,
+			_session.tHandle().getObjectName().toExternalForm());
+		assertEquals("", detail.getLastAgent());
+		assertEquals("", detail.getLastModel());
+		assertEquals("", detail.getLastEffort());
+		assertEquals("test-model", detail.getPromptModel());
+		assertEquals(200_000, detail.getContextWindow());
+	}
+
 	private ChatSessionDetailResponse sessionDetail() throws Exception {
 		ChatSessionDetailResponse detail = ChatTranscripts.sessionDetail(null, _owner,
 			_session.tHandle().getObjectName().toExternalForm());

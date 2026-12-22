@@ -211,13 +211,28 @@ export interface SessionDetail {
    * transcript predates the field.
    */
   lastPromptUsage?: TokenUsage
-  /** Context window of the model that ran the last turn; zero when that model is unknown here. */
+  /**
+   * Context window of `promptModel`, zero when that model is unknown here; in a chat of a backend,
+   * the window the backend reports.
+   */
   contextWindow?: number
+  /** The model `lastPromptUsage` was measured with. */
+  promptModel?: string
+  /**
+   * The agent the chat last ran with, by its identifier - whether or not the account may still
+   * choose it. Empty for a chat that never ran, and for one a backend answers.
+   */
+  lastAgent?: string
+  /**
+   * The model chosen for the chat's last run, also when that run failed before it measured anything:
+   * not necessarily `promptModel`. Empty like `lastAgent`.
+   */
   lastModel?: string
   /** The recorded runs, by the last turn each of them wrote. */
   runs?: RecordedRun[]
   /** Answer ratings recorded in this session, so a reopened chat shows them again. */
   feedback?: MessageFeedback[]
+  /** The effort the chat last ran with; empty for the default, and for a chat a backend answers. */
   lastEffort?: string
   /** The chat's approval mode as the server holds it; the auto-approve switch shows this. */
   approvalMode?: 'AUTO_APPROVE' | 'MANUAL' | ''
@@ -334,6 +349,12 @@ export const STATUS_BUSY = 'busy'
 /** Status: the account may not make the request. Must match `ChatControl#STATUS_FORBIDDEN`. */
 export const STATUS_FORBIDDEN = 'forbidden'
 
+/**
+ * Status: the request names something that does not exist - an agent or a model, with a sentence that
+ * says so, or a chat, without one. Must match `ChatControl#STATUS_NOT_FOUND`.
+ */
+export const STATUS_NOT_FOUND = 'notFound'
+
 /** Status: no room for the run right now. Must match `ChatControl#STATUS_REJECTED`. */
 export const STATUS_REJECTED = 'rejected'
 
@@ -446,7 +467,8 @@ function settingsArgs(settings: TurnSettings): Record<string, unknown> {
 /**
  * Sends a turn command and reads its answer.
  *
- * @throws ForbiddenError for a request the account may not make, with the server's sentence;
+ * @throws ForbiddenError for a request the account may not make, or that names an agent or a model
+ *         that does not exist, with the server's sentence;
  *         RefusedError when there is no room for the run right now; BusyError while the chat answers
  *         something else; a TurnError for anything else that did not send the message. Each names
  *         the chat the command leaves open, if any.
@@ -457,7 +479,7 @@ async function turn(command: ChatCommand, name: string, args: Record<string, unk
   const reason = typeof answer?.[FIELD_REASON] === 'string' ? (answer[FIELD_REASON] as string) : ''
   const sessionId = answer?.[FIELD_SESSION_ID]
   const kept = typeof sessionId === 'string' ? sessionId : ''
-  if (status === STATUS_FORBIDDEN) throw new ForbiddenError(reason, kept)
+  if (status === STATUS_FORBIDDEN || (status === STATUS_NOT_FOUND && reason)) throw new ForbiddenError(reason, kept)
   if (status === STATUS_REJECTED) throw new RefusedError(reason, kept)
   if (status === STATUS_BUSY) throw new BusyError(kept)
   if (status !== STATUS_PROCESSING) throw new TurnError(typeof status === 'string' ? status : `${name} failed`, kept)

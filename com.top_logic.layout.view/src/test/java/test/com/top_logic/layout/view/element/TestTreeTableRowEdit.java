@@ -915,6 +915,28 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A row whose parent refuses to create in it by an approval rule is not copied, as the parent
+	 * gets no added child. A row of another parent of the tree still is.
+	 */
+	public void testCopyVetoed() throws Exception {
+		rename(_project, COMPLETED);
+		becomeUser(_root);
+		FormControl form = newForm();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+
+		assertNull(table.copyRow(table.session().findRow(_stepA)));
+		assertFalse(form.isDirty());
+
+		TLObject copy = table.copyRow(table.session().findRow(_itemA));
+		assertNotNull(copy);
+		form.executeSave();
+		assertEquals(2, ((List<?>) _stepA.tValueByName(ITEMS)).size());
+		assertEquals(List.of(_stepA, _stepB), _project.tValueByName(STEPS));
+	}
+
+	/**
 	 * A tree table without {@code <add-child>} creates no rows and copies none.
 	 */
 	public void testNoCopyWithoutAddChild() throws Exception {

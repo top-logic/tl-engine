@@ -10,8 +10,10 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,10 +40,10 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.event.AgentEvent.RunCompleted;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.cost.RunCosts;
-import com.top_logic.ai.core.agent.event.AgentEvent.RunCompleted;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.UsageLedger.AccountSpend;
@@ -67,8 +69,8 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.UserMessage;
-import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
+import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelCost;
 import com.top_logic.ai.core.security.RunAuthorization;
 import com.top_logic.ai.core.security.RunEntryPoint;
@@ -88,8 +90,10 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.listen.ModelChangeEvent;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.model.ModelService;
@@ -505,6 +509,74 @@ public class TestUsageLedger extends BasicTestCase {
 			assertEquals(0, tokens(account, UsageWindow.DAY.since(monthStart, 0)));
 			return null;
 		});
+	}
+
+	/** The database sums each hour apart, and within it what the caller asks for. */
+	public void testUsageIsGrouped() {
+		Person anna = freshAccount();
+		Person ben = freshAccount();
+		String agent = "grouped-agent-" + _accounts;
+		UsageSelection selection = new UsageSelection(null, agent, null, null);
+		Date hour = UsageLedger.startOfHour(new Date(System.currentTimeMillis() - DAY));
+		Date next = new Date(hour.getTime() + HOUR);
+		book(new UsageAttribution(anna, null, agent, PROVIDER, MODEL, Purpose.ANSWER), hour);
+		book(new UsageAttribution(anna, null, agent, PROVIDER, "other", Purpose.TITLE), hour);
+		book(new UsageAttribution(ben, null, agent, null, MODEL, Purpose.ANSWER), hour);
+		book(new UsageAttribution(ben, null, agent, null, MODEL, Purpose.ANSWER), next);
+		_store.onWriterThread(() -> null);
+		HistoryUtils.updateSessionRevision();
+
+		List<UsageSum> hours = UsageSum.read(selection, null, null, Set.of());
+		assertEquals(2, hours.size());
+		UsageSum first = hours.stream().filter(sum -> sum.startOfHour().equals(hour)).findFirst().get();
+		assertEquals(300, first.inputTokens());
+		assertEquals(60, first.outputTokens());
+		assertEquals(15, first.thinkingTokens());
+		assertEquals(90, first.cacheReadTokens());
+		assertEquals(21, first.cacheWriteTokens());
+		assertEquals(3 * TOKENS, first.tokens());
+		assertEquals(360, first.billableTokens());
+		assertEquals(6.0, first.usd(), 1e-9);
+		assertNull("Not asked for.", first.account());
+		assertNull("Not asked for.", first.purpose());
+
+		assertEquals("The end is exclusive.", 1, UsageSum.read(selection, hour, next, Set.of()).size());
+		assertEquals("The start is inclusive.", 1, UsageSum.read(selection, next, null, Set.of()).size());
+
+		List<UsageSum> all = UsageSum.read(selection, hour, next, EnumSet.allOf(UsageCharacteristic.class));
+		assertEquals(3, all.size());
+		UsageSum title =
+			all.stream().filter(sum -> UsagePurpose.titleClassifier().equals(sum.purpose())).findFirst().get();
+		assertEquals(anna, title.account());
+		assertEquals(anna.getName(), title.accountName());
+		assertEquals(agent, title.agent());
+		assertEquals(PROVIDER, title.provider());
+		assertEquals("other", title.model());
+		assertEquals(2, UsageSum.read(selection, hour, next, Set.of(UsageCharacteristic.PURPOSE)).size());
+	}
+
+	/** A view observing the type is told about a record that is created, and about one that changes. */
+	public void testChangesAreObserved() {
+		Person account = freshAccount();
+		UsageAttribution attribution = attribution(newSession(account));
+		GlobalModelEventForwarder forwarder = GlobalModelEventForwarder.createForWindow();
+		List<ModelChangeEvent> events = new ArrayList<>();
+		forwarder.addModelListener(TlAiExecutionFactory.getUsageRecordType(), events::add);
+		try {
+			book(attribution, new Date());
+			_store.onWriterThread(() -> null);
+			forwarder.synthesizeModelEvents();
+			assertEquals(1, events.size());
+			assertEquals(1, events.get(0).getCreated(TlAiExecutionFactory.getUsageRecordType()).count());
+
+			book(attribution, onlyRecord(account).getStartOfHour());
+			_store.onWriterThread(() -> null);
+			forwarder.synthesizeModelEvents();
+			assertEquals(2, events.size());
+			assertEquals(1, events.get(1).getUpdated(TlAiExecutionFactory.getUsageRecordType()).count());
+		} finally {
+			forwarder.release();
+		}
 	}
 
 	/** The script of the developer article sums the usage of a month for each account. */

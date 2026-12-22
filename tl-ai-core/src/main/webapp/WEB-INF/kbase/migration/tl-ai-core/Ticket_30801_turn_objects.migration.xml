@@ -16,6 +16,10 @@
 	carried over: the post-processors delete every session with its runs, turns, questions, tasks
 	and screenshots. Memories, research runs and archived pages stay; their reference to a deleted
 	session or run is cleared. Repeated, the migration finds nothing left to delete.
+
+	What the deleted runs consumed is booked as tl.ai.execution:UsageRecord first. The type is there,
+	although Ticket_30871_create_usage_record creates it: all post-processors run after the
+	processors of all migrations.
 -->
 <migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
@@ -412,6 +416,7 @@
 		<delete-property name="tl.ai.execution:AgentSession#metadata"/>
 	</processors>
 	<post-processors>
+		<post-processor class="com.top_logic.ai.core.migration.CarryOverUsageProcessor"/>
 		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
 			table="AgentTurn"
 		/>

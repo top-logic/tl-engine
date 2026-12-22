@@ -5,19 +5,22 @@
  */
 package com.top_logic.ai.core.activity;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.OptionalDouble;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import junit.framework.Test;
@@ -30,22 +33,27 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
-import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.Turn;
+import com.top_logic.ai.core.execution.model.UsagePurpose;
+import com.top_logic.ai.core.execution.model.UsageRecord;
 import com.top_logic.ai.core.limits.RunLimitSettings;
+import com.top_logic.basic.FileManager;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.TimeZones;
+import com.top_logic.basic.xml.DOMUtil;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -58,6 +66,9 @@ import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 /**
  * Test of the functions of the agent activity monitor, {@link AgentActivityFunctions} and
@@ -75,7 +86,8 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 
 	private static final List<String> CHARTS = List.of("aiActivityRunsPerDayChart", "aiActivityTopAgentsChart",
 		"aiActivityTokensPerDayChart", "aiActivityTokensByModelChart", "aiActivityTokensByAgentChart",
-		"aiActivityCostByAccountChart");
+		"aiActivityCostByAccountChart", "aiActivityCostPerDayChart", "aiActivityCostByModelChart",
+		"aiActivityCostByAgentChart");
 
 	private static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
 
@@ -129,6 +141,13 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 			AgentSession.class)) {
 			_store.deleteSession(session);
 		}
+		HistoryUtils.updateSessionRevision();
+		inTransaction(() -> {
+			KBUtils.deleteAll(
+				MetaElementUtil.getAllInstancesOf(TlAiExecutionFactory.getUsageRecordType(), UsageRecord.class));
+			return null;
+		});
+		HistoryUtils.updateSessionRevision();
 	}
 
 	/** The period of some days consists of that many days before today, plus today. */
@@ -143,6 +162,16 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		ActivityPeriod initial = ActivityPeriod.of(AgentActivityFunctions.period(null, null, false));
 		assertEquals(today.minusDays(DAYS), initial.first());
 		assertEquals("Without a period, the same days are counted.", initial, ActivityPeriod.of(null));
+	}
+
+	/** "All" spans the usage as well, which outlives the runs. */
+	public void testPeriodOfAllUsage() {
+		LocalDate today = LocalDate.now(ZONE);
+		run("run", at(today.minusDays(3), LocalTime.NOON));
+		consumed("agent", at(today.minusDays(90), LocalTime.NOON), usage -> usage.setInputTokens(1));
+
+		assertEquals(today.minusDays(90),
+			ActivityPeriod.of(AgentActivityFunctions.period(ActivityPeriod.ALL, null, false)).first());
 	}
 
 	/** "All" spans the runs there are, at least until today, and today only without a run. */
@@ -267,27 +296,36 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		assertEquals(List.of(0L, 1L), sums(chart));
 	}
 
-	/** The figures count the runs of the period, sub-agents included, and nothing else. */
+	/** The figures count the runs of the period, sub-agents included, and what the ledger recorded for it. */
 	public void testPeriodFigures() {
 		Date now = new Date();
+		Date longAgo = at(LocalDate.now(ZONE).minusDays(DAYS + 1), LocalTime.NOON);
 		AgentExecution main = run("main", now, run -> {
 			run.setStatus(TlAiExecutionFactory.getCOMPLETEExecutionStatusClassifier());
-			run.setInputTokens(1_200_000L);
-			run.setOutputTokens(300_000L);
-			run.setCacheReadTokens(5_000L);
-			run.setCost(2.5);
+			// What a run states itself is not summed.
+			run.setInputTokens(77L);
+			run.setCost(77.0);
 		});
 		AgentExecution child = run("child", now, run -> {
 			run.setParentExecution(main);
 			run.setStatus(TlAiExecutionFactory.getERRORExecutionStatusClassifier());
-			run.setInputTokens(10L);
-			run.setCost(0.25);
 		});
 		AgentExecution grandChild = run("grandChild", now, run -> run.setParentExecution(child));
-		run("long ago", at(LocalDate.now(ZONE).minusDays(DAYS + 1), LocalTime.NOON), run -> {
-			run.setStatus(TlAiExecutionFactory.getERRORExecutionStatusClassifier());
-			run.setInputTokens(99L);
-			run.setCost(99.0);
+		run("long ago", longAgo,
+			run -> run.setStatus(TlAiExecutionFactory.getERRORExecutionStatusClassifier()));
+		consumed("main", now, usage -> {
+			usage.setInputTokens(1_200_000);
+			usage.setOutputTokens(300_000);
+			usage.setCacheReadTokens(5_000);
+			usage.setCost(2.5);
+		});
+		consumed("deleted", now, usage -> {
+			usage.setInputTokens(10);
+			usage.setCost(0.25);
+		});
+		consumed("long ago", longAgo, usage -> {
+			usage.setInputTokens(99);
+			usage.setCost(99);
 		});
 
 		Map<String, Object> figures = AgentActivityFunctions.periodFigures(null, false);
@@ -448,13 +486,13 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 	/** Thinking tokens are part of the output tokens and must not count twice. */
 	public void testTokensPerDay() {
 		LocalDate today = LocalDate.now(ZONE);
-		run("thinking", new Date(), run -> {
-			run.setInputTokens(100L);
-			run.setOutputTokens(50L);
-			run.setThinkingTokens(20L);
-			run.setCacheReadTokens(5L);
+		consumed("thinking", at(today, LocalTime.MIDNIGHT), usage -> {
+			usage.setInputTokens(100);
+			usage.setOutputTokens(50);
+			usage.setThinkingTokens(20);
+			usage.setCacheReadTokens(5);
 		});
-		run("without counts", new Date());
+		consumed("yesterday", new Date(at(today, LocalTime.MIDNIGHT).getTime() - 1), usage -> usage.setInputTokens(7));
 
 		Map<String, Object> chart = AgentActivityFunctions.tokensPerDayChart(period(today, today), true, false);
 		assertEquals(List.of(100L, 30L, 20L, 5L, 0L),
@@ -465,13 +503,16 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 	public void testRankings() {
 		for (int n = 1; n <= 12; n++) {
 			String agent = String.format("agent-%02d", n);
+			int billable = n * (100 - n);
 			for (int i = 0; i < n; i++) {
-				long tokens = 100L - n;
-				run(agent, new Date(), run -> {
-					run.setModel(agent.endsWith("12") ? null : "model-" + agent);
-					run.setInputTokens(tokens);
-				});
+				run(agent, new Date());
 			}
+			consumed(agent, new Date(), usage -> {
+				usage.setModel(agent.endsWith("12") ? null : "model-" + agent);
+				usage.setInputTokens(billable - 10);
+				usage.setOutputTokens(10);
+				usage.setCacheReadTokens(1_000_000);
+			});
 		}
 		Map<String, Object> topAgents = AgentActivityFunctions.topAgentsChart(null, true, false);
 		assertEquals(IntStream.range(0, 10).mapToObj(n -> String.format("agent-%02d", 12 - n)).toList(),
@@ -483,7 +524,7 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		assertEquals(12 * 88L, sums(byAgent).get(0).longValue());
 
 		Map<String, Object> byModel = AgentActivityFunctions.tokensByModelChart(null, true, false);
-		assertEquals("A run without a model has an empty name.", "", labels(byModel).get(0));
+		assertEquals("Usage without a model has an empty name.", "", labels(byModel).get(0));
 		assertEquals("model-agent-11", labels(byModel).get(1));
 	}
 
@@ -495,9 +536,9 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		_rates = CostConversion.override(EUR,
 			day -> day.before(converted) ? OptionalDouble.empty() : OptionalDouble.of(USD_RATE));
 
-		run("converted", converted, run -> run.setCost(4.0));
-		run("in dollars", at(today.minusDays(5), LocalTime.NOON), run -> run.setCost(1.0));
-		run("without cost", converted);
+		consumed("converted", converted, usage -> usage.setCost(4));
+		consumed("in dollars", at(today.minusDays(5), LocalTime.NOON), usage -> usage.setCost(1));
+		consumed("without cost", converted, usage -> usage.setInputTokens(5));
 
 		Map<String, Object> chart = AgentActivityFunctions.costByAccountChart(null, true, false);
 		assertEquals(1, labels(chart).size());
@@ -507,15 +548,144 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		assertEquals(List.of(1.0), datasets(chart).get(1).get(ActivityCharts.DATA));
 		assertEquals("2.00 EUR + 1.00 USD",
 			AgentActivityFunctions.periodFigures(null, false).get(ActivityFigures.COST));
+
+		assertEquals(List.of("converted", "in dollars"),
+			labels(AgentActivityFunctions.costByAgentChart(null, true, false)));
+		TLObject week = period(today.minusDays(6), today);
+		Map<String, Object> perDay = AgentActivityFunctions.costPerDayChart(week, true, false);
+		assertEquals(7, labels(perDay).size());
+		assertEquals(List.of(EUR, Money.USD),
+			datasets(perDay).stream().map(dataset -> dataset.get(ActivityCharts.LABEL)).toList());
+		assertEquals(List.of(0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0), datasets(perDay).get(0).get(ActivityCharts.DATA));
+		assertEquals(List.of(0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0), datasets(perDay).get(1).get(ActivityCharts.DATA));
+
+		List<Map<String, Object>> rows = AgentActivityFunctions.usage(week, false);
+		assertEquals(Set.of("converted 2.0 EUR", "in dollars 1.0 USD", "without cost null null"),
+			rows.stream().map(row -> row.get(UsageRows.AGENT) + " " + row.get(UsageRows.COST) + " "
+				+ row.get(UsageRows.CURRENCY)).collect(Collectors.toSet()));
 	}
 
-	/** The runs of a session without an account are named as such instead of leaving their bar unlabeled. */
-	public void testCostWithoutAccount() {
-		AgentSession scheduled = _store.createSession(SessionKind.CHAT, null, "Scheduled");
+	/** The models with their cost, the most expensive first. */
+	public void testCostByModel() {
+		consumed("agent", new Date(), usage -> {
+			usage.setModel("cheap");
+			usage.setCost(1);
+		});
+		consumed("agent", new Date(), usage -> {
+			usage.setModel("expensive");
+			usage.setCost(3);
+		});
+
+		Map<String, Object> chart = AgentActivityFunctions.costByModelChart(null, false, false);
+		assertEquals(List.of("expensive", "cheap"), labels(chart));
+		assertEquals(List.of(1.5, 0.5), datasets(chart).get(0).get(ActivityCharts.DATA));
+	}
+
+	/** The usage of a deleted account and of a deleted conversation stays, under the name of the account. */
+	public void testUsageOfADeletedAccount() {
+		Person account = TestPerson.createPerson("agent-activity-deleted");
+		AgentSession session = _store.createSession(SessionKind.CHAT, account, "Deleted");
 		HistoryUtils.updateSessionRevision();
-		run("scheduled", new Date(), run -> {
-			run.setSession(scheduled);
-			run.setCost(1.0);
+		consumed("agent", new Date(), usage -> {
+			usage.setAccount(account);
+			usage.setAccountName(account.getName());
+			usage.setSession(session);
+			usage.setInputTokens(5);
+			usage.setCost(1);
+		});
+		_store.deleteSession(session);
+		HistoryUtils.updateSessionRevision();
+		TestPerson.deletePersonAndUser(account);
+		HistoryUtils.updateSessionRevision();
+
+		assertEquals(List.of("agent-activity-deleted"),
+			labels(AgentActivityFunctions.costByAccountChart(null, true, false)));
+		assertEquals("agent-activity-deleted",
+			AgentActivityFunctions.usage(null, false).get(0).get(UsageRows.ACCOUNT));
+		assertEquals(5L, AgentActivityFunctions.periodFigures(null, false).get(ActivityFigures.TOKENS));
+	}
+
+	/** One row for each month and combination of what the ledger tells apart, conversations summed. */
+	public void testUsageRows() {
+		LocalDate day = LocalDate.of(2025, 5, 31);
+		Consumer<UsageRecord> values = usage -> {
+			usage.setProvider("provider");
+			usage.setModel("model");
+			usage.setInputTokens(100);
+			usage.setOutputTokens(50);
+			usage.setThinkingTokens(20);
+			usage.setCacheReadTokens(5);
+			usage.setCacheWriteTokens(2);
+			usage.setCost(1);
+		};
+		consumed("agent", at(day.minusDays(1), LocalTime.NOON), values);
+		consumed("agent", at(day, LocalTime.of(23, 0)), values.andThen(usage -> usage.setSession(_session)));
+		consumed("agent", at(day.plusDays(1), LocalTime.MIDNIGHT), values);
+		consumed("agent", at(day, LocalTime.NOON),
+			values.andThen(usage -> usage.setPurpose(UsagePurpose.titleClassifier())));
+		consumed("agent", at(day, LocalTime.NOON), values.andThen(usage -> {
+			usage.setAccount(null);
+			usage.setAccountName(null);
+		}));
+		consumed("outside", at(day.minusDays(10), LocalTime.NOON), values);
+
+		List<Map<String, Object>> rows =
+			AgentActivityFunctions.usage(period(day.minusDays(1), day.plusDays(1)), false);
+		assertEquals(4, rows.size());
+		Map<String, Object> answers = rows.stream()
+			.filter(row -> "2025-05".equals(row.get(UsageRows.MONTH))
+				&& UsagePurpose.answerClassifier().equals(row.get(UsageRows.PURPOSE))
+				&& !"No account".equals(row.get(UsageRows.ACCOUNT)))
+			.findFirst().get();
+		assertEquals("agent", answers.get(UsageRows.AGENT));
+		assertEquals("provider", answers.get(UsageRows.PROVIDER));
+		assertEquals("model", answers.get(UsageRows.MODEL));
+		assertEquals(200L, answers.get(UsageRows.INPUT_TOKENS));
+		assertEquals(100L, answers.get(UsageRows.OUTPUT_TOKENS));
+		assertEquals(40L, answers.get(UsageRows.THINKING_TOKENS));
+		assertEquals(10L, answers.get(UsageRows.CACHE_READ_TOKENS));
+		assertEquals(4L, answers.get(UsageRows.CACHE_WRITE_TOKENS));
+		assertEquals("The thinking tokens are part of the output.", 314L, answers.get(UsageRows.TOKENS));
+		assertEquals(1.0, answers.get(UsageRows.COST));
+		assertEquals(EUR, answers.get(UsageRows.CURRENCY));
+		assertEquals(1, rows.stream().filter(row -> "2025-06".equals(row.get(UsageRows.MONTH))).count());
+		assertEquals(1, rows.stream()
+			.filter(row -> UsagePurpose.titleClassifier().equals(row.get(UsageRows.PURPOSE))).count());
+	}
+
+	/** The sums of the group headers of the table are computed for the rows it shows. */
+	public void testAggregatesOfTheTable() throws Exception {
+		consumed("a", new Date(), usage -> {
+			usage.setInputTokens(1);
+			usage.setCost(1);
+		});
+		consumed("b", new Date(), usage -> usage.setInputTokens(2));
+		Document view = DOMUtil.parse(new String(FileManager.getInstance()
+			.getStream("/WEB-INF/views/tl-ai-core/admin/activity/usage-table.view.xml").readAllBytes(),
+			StandardCharsets.UTF_8));
+		NodeList columns = view.getElementsByTagName("computed-column");
+		Map<String, Object> aggregates = new HashMap<>();
+		for (int n = 0; n < columns.getLength(); n++) {
+			Element column = (Element) columns.item(n);
+			NodeList aggregate = column.getElementsByTagName("aggregate");
+			if (aggregate.getLength() > 0) {
+				aggregates.put(column.getAttribute("name"),
+					script("members -> " + aggregate.item(0).getTextContent())
+						.execute(AgentActivityFunctions.usage(null, false)));
+			}
+		}
+		assertEquals(3, ((Number) aggregates.get(UsageRows.INPUT_TOKENS)).intValue());
+		assertEquals(3, ((Number) aggregates.get(UsageRows.TOKENS)).intValue());
+		assertEquals(0.5, ((Number) aggregates.get(UsageRows.COST)).doubleValue(), 0);
+		assertEquals(EUR, aggregates.get(UsageRows.CURRENCY));
+	}
+
+	/** Usage without an account is named as such instead of leaving its bar unlabeled. */
+	public void testCostWithoutAccount() {
+		consumed("scheduled", new Date(), usage -> {
+			usage.setAccount(null);
+			usage.setAccountName(null);
+			usage.setCost(1);
 		});
 		assertEquals(List.of("No account"), labels(AgentActivityFunctions.costByAccountChart(null, true, false)));
 	}
@@ -525,8 +695,12 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		Map<String, Object> chart = AgentActivityFunctions.topAgentsChart(null, true, false);
 		assertTrue(isEmptyTitleShown(chart));
 		assertEquals("No runs in the selected period.", title(chart).get(ActivityCharts.TEXT));
-		assertEquals("No runs with a recorded cost in the selected period.",
+		assertEquals("No recorded cost in the selected period.",
 			title(AgentActivityFunctions.costByAccountChart(null, true, false)).get(ActivityCharts.TEXT));
+		assertEquals("No recorded cost in the selected period.",
+			title(AgentActivityFunctions.costPerDayChart(null, true, false)).get(ActivityCharts.TEXT));
+		assertEquals("No consumption in the selected period.",
+			title(AgentActivityFunctions.tokensPerDayChart(null, true, false)).get(ActivityCharts.TEXT));
 
 		LocalDate tomorrow = LocalDate.now(ZONE).plusDays(1);
 		assertEquals("The selected period lies in the future.",
@@ -591,10 +765,16 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		});
 		AgentExecution running = run("running", at(today.minusDays(400), LocalTime.NOON));
 		ask(running, "r-1", null);
+		consumed("failed", at(today.minusDays(500), LocalTime.NOON), usage -> usage.setInputTokens(1));
+		consumed("failed", new Date(), usage -> {
+			usage.setInputTokens(100);
+			usage.setCost(1);
+		});
 		Person stranger = TestPerson.createPerson("agent-activity-stranger");
 
 		for (String call : List.of("aiActivityRuns()", "aiActivityFailedRuns()", "aiActivitySessions()",
-			"aiActivityRequests()", "aiActivityRequestsAndWaiting()", "aiActivityRunningRuns()", "aiActivityWaitingRequests()")) {
+			"aiActivityRequests()", "aiActivityRequestsAndWaiting()", "aiActivityRunningRuns()", "aiActivityWaitingRequests()",
+			"aiActivityUsage()")) {
 			assertEquals(call, 0, ((Collection<?>) evalAs(stranger, call)).size());
 			assertFalse(call, ((Collection<?>) evalAs(PersonManager.getManager().getRoot(), call)).isEmpty());
 		}
@@ -607,22 +787,30 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 			Map<String, Object> config = chartAs(stranger, chart);
 			assertTrue(chart, isEmptyTitleShown(config));
 			assertEquals(chart, 0L, sums(config).stream().mapToLong(Long::longValue).sum());
+			assertFalse(chart, isEmptyTitleShown(chartAs(PersonManager.getManager().getRoot(), chart)));
 		}
 		assertEquals("The start of an invisible run is not disclosed.", today,
 			ActivityPeriod.of((TLObject) evalAs(stranger, "aiActivityPeriod(0)")).first());
-		assertEquals(today.minusDays(400),
+		assertEquals(today.minusDays(500),
 			ActivityPeriod.of((TLObject) evalAs(PersonManager.getManager().getRoot(), "aiActivityPeriod(0)")).first());
 		as(stranger, () -> assertEquals("Not even that the run has ended.",
 			I18NConstants.REQUEST_CANCEL_DISABLED_DENIED, AgentActivityFunctions.cancelObstacle(failed)));
 	}
 
-	/** An account that may read one of the runs gets exactly that one, in lists, figures and charts. */
+	/**
+	 * An account that may read one of the runs gets exactly that one in lists, and in what counts runs.
+	 * The usage records are for administrators, also those of the account itself.
+	 */
 	public void testRightsOnOneRun() throws Exception {
 		LocalDate today = LocalDate.now(ZONE);
 		AgentExecution own = run("own", at(today.minusDays(2), LocalTime.NOON), run -> {
 			run.setModel("own-model");
 			run.setInputTokens(100L);
 			run.setCost(1.0);
+		});
+		consumed("own", new Date(), usage -> {
+			usage.setInputTokens(100);
+			usage.setCost(1);
 		});
 		Person other = TestPerson.createPerson("agent-activity-foreign");
 		AgentSession foreignSession = _store.createSession(SessionKind.CHAT, other, "Foreign");
@@ -641,17 +829,20 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		assertEquals(List.of(_session), List.copyOf((Collection<?>) evalAs(owner, "aiActivitySessions()")));
 		Map<?, ?> figures = (Map<?, ?>) evalAs(owner, "aiActivityPeriodFigures()");
 		assertEquals(1, ((Number) figures.get(ActivityFigures.RUNS)).intValue());
-		assertEquals("100", figures.get(ActivityFigures.TOKENS_TEXT));
-		assertEquals("0.50 EUR", figures.get(ActivityFigures.COST));
+		assertEquals("0", figures.get(ActivityFigures.TOKENS_TEXT));
+		assertNull(figures.get(ActivityFigures.COST));
+		Map<?, ?> allFigures =
+			(Map<?, ?>) evalAs(PersonManager.getManager().getRoot(), "aiActivityPeriodFigures()");
+		assertEquals("100", allFigures.get(ActivityFigures.TOKENS_TEXT));
+		assertEquals("0.50 EUR", allFigures.get(ActivityFigures.COST));
 		assertEquals(1,
 			((Number) ((Map<?, ?>) evalAs(owner, "aiActivityCurrentFigures()")).get(ActivityFigures.RUNNING)).intValue());
 		assertEquals(today.minusDays(2),
 			ActivityPeriod.of((TLObject) evalAs(owner, "aiActivityPeriod(0)")).first());
 
 		assertEquals(List.of("own"), labels(chartAs(owner, "aiActivityTopAgentsChart")));
-		assertEquals(List.of("own"), labels(chartAs(owner, "aiActivityTokensByAgentChart")));
-		assertEquals(List.of("own-model"), labels(chartAs(owner, "aiActivityTokensByModelChart")));
-		assertEquals(1, labels(chartAs(owner, "aiActivityCostByAccountChart")).size());
+		assertEquals(List.of(), labels(chartAs(owner, "aiActivityTokensByAgentChart")));
+		assertEquals(List.of(), labels(chartAs(owner, "aiActivityCostByAccountChart")));
 		assertEquals(1L,
 			sums(chartAs(owner, "aiActivityRunsPerDayChart")).stream().mapToLong(Long::longValue).sum());
 
@@ -708,6 +899,28 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 			changes.accept(result);
 			return result;
 		});
+	}
+
+	/** Records usage of the {@link #owner} without tokens and cost, and applies the given changes. */
+	private static UsageRecord consumed(String agentName, Date hour, Consumer<UsageRecord> changes) {
+		UsageRecord record = inTransaction(() -> {
+			UsageRecord result = TlAiExecutionFactory.getInstance().createUsageRecord();
+			result.setStartOfHour(hour);
+			result.setAccount(owner);
+			result.setAccountName(owner.getName());
+			result.setAgent(agentName);
+			result.setPurpose(UsagePurpose.answerClassifier());
+			result.setInputTokens(0);
+			result.setOutputTokens(0);
+			result.setThinkingTokens(0);
+			result.setCacheReadTokens(0);
+			result.setCacheWriteTokens(0);
+			result.setCost(0);
+			changes.accept(result);
+			return result;
+		});
+		HistoryUtils.updateSessionRevision();
+		return record;
 	}
 
 	/** Asks the given person, or everybody if there is none. */

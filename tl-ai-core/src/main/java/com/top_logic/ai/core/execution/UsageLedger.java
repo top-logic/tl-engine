@@ -12,6 +12,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalDouble;
+import java.util.Set;
 import java.util.TimeZone;
 
 import com.top_logic.ai.core.agent.AgentPolicyService;
@@ -312,7 +313,14 @@ public final class UsageLedger {
 	 * {@link TimeZones#systemTimeZone() time zone}, so that no record spans two days.
 	 */
 	static Date startOfHour(Date time) {
-		TimeZone zone = TimeZones.systemTimeZone();
+		return startOfHour(time, TimeZones.systemTimeZone());
+	}
+
+	/**
+	 * The start of the hour the given time lies in, by the clock of the given time zone, the
+	 * {@link TimeZones#getSystemTimeZone() one of the application} for a {@link UsageRecord}.
+	 */
+	public static Date startOfHour(Date time, TimeZone zone) {
 		long offset = zone.getOffset(time.getTime());
 		return new Date(Math.floorDiv(time.getTime() + offset, HOUR_MILLIS) * HOUR_MILLIS - offset);
 	}
@@ -384,8 +392,9 @@ public final class UsageLedger {
 			double cost = 0;
 			boolean complete = true;
 			CostConversion.Rates rates = CostConversion.usdRates();
-			for (HourlyUsage hour : HourlyUsage.read(kb(), stored,
-				since == null ? null : new Date(since.getTime() - HOUR_MILLIS))) {
+			// An hour that starts up to one hour before the window overlaps it.
+			Date from = since == null ? null : new Date(since.getTime() - HOUR_MILLIS + 1);
+			for (UsageSum hour : UsageSum.read(stored, from, null, Set.of())) {
 				tokens += hour.tokens();
 				if (hour.usd() > 0) {
 					OptionalDouble rate = rates.usdRate(hour.startOfHour());

@@ -6,6 +6,10 @@
 	
 	A database whose automatic model upgrade already created these model elements keeps them: the
 	processors skip what already exists.
+	
+	The post-processor books what the stored runs consumed, so that budgets, limits and the agent
+	activity do not start at zero. When Ticket_30801_turn_objects runs in the same start, it books the
+	runs before it deletes them, and this one finds none.
 -->
 <migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
@@ -141,6 +145,12 @@
 		>
 			<annotations>
 				<visibility value="read-only"/>
+				<storage-algorithm>
+					<foreign-key-storage
+						storage-attribute="purpose"
+						storage-type="UsageRecord"
+					/>
+				</storage-algorithm>
 			</annotations>
 		</create-reference>
 		<create-property name="tl.ai.execution:UsageRecord#inputTokens"
@@ -195,4 +205,7 @@
 			</annotations>
 		</create-property>
 	</processors>
+	<post-processors>
+		<post-processor class="com.top_logic.ai.core.migration.CarryOverUsageProcessor"/>
+	</post-processors>
 </migration>

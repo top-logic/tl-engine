@@ -9,32 +9,42 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import com.top_logic.ai.core.execution.UsageCharacteristic;
+import com.top_logic.ai.core.execution.UsageSelection;
+import com.top_logic.ai.core.execution.UsageSum;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.execution.model.UsageRecord;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.export.PreloadContext;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.tool.boundsec.BoundChecker;
+import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.BoundObject;
+import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 
 /**
- * Reads the recorded runs, sessions and questions the agent activity monitor shows.
+ * Reads the recorded runs, sessions, questions and usage the agent activity monitor shows.
  *
  * <p>
  * Only a method given the flag <code>usesSecurity</code> checks access rights. Everything else reads
@@ -106,23 +116,77 @@ class AgentActivity {
 	}
 
 	/**
-	 * Those of the given runs that the current user may read the given attributes and the account of.
+	 * What was consumed in the given period, for each hour and each combination of the given
+	 * characteristics.
 	 *
-	 * @see #readable(List, boolean, TLStructuredTypePart...)
+	 * <p>
+	 * The database sums the {@link UsageRecord}s, so there is no object whose access rights could
+	 * decide. The usage counts entirely if the current user may read all records, and not at all
+	 * otherwise.
+	 * </p>
+	 *
+	 * @param period
+	 *        The period an hour has to start in.
+	 * @param usesSecurity
+	 *        Whether the rights of the current user decide.
+	 * @param characteristics
+	 *        What the usage of an hour is told apart by.
+	 * @param attributes
+	 *        The attributes of {@link UsageRecord} the result is computed from, in addition to the
+	 *        hour and the characteristics.
 	 */
-	static List<AgentExecution> readableWithAccount(List<AgentExecution> runs, boolean usesSecurity,
-			TLStructuredTypePart... attributes) {
-		List<AgentExecution> readable = readable(
-			readable(runs, usesSecurity, TlAiExecutionFactory.getSessionAgentExecutionAttr()), usesSecurity,
-			attributes);
+	static List<UsageSum> usage(ActivityPeriod period, boolean usesSecurity,
+			Set<UsageCharacteristic> characteristics, TLStructuredTypePart... attributes) {
+		Stream<TLStructuredTypePart> read = Stream.concat(Arrays.stream(attributes),
+			characteristics.stream().flatMap(characteristic -> characteristic.attributes().stream()));
+		return isUsageReadable(usesSecurity, read)
+			? UsageSum.read(UsageSelection.ALL, period.start(), period.end(), characteristics)
+			: List.of();
+	}
+
+	/**
+	 * Whether the current user may read the hour and the given attributes of every
+	 * {@link UsageRecord}.
+	 */
+	private static boolean isUsageReadable(boolean usesSecurity, Stream<TLStructuredTypePart> attributes) {
 		if (!usesSecurity) {
-			return readable;
+			return true;
 		}
-		Set<AgentSession> sessions = new HashSet<>(
-			readable(sessions(readable), usesSecurity, TlAiExecutionFactory.getOwnerAgentSessionAttr()));
-		return readable.stream()
-			.filter(run -> run.getSession() == null || sessions.contains(run.getSession()))
-			.toList();
+		Person user = TLContext.currentUser();
+		Boolean bypass = BoundChecker.isAllowedBypass(user, SimpleBoundCommandGroup.READ);
+		if (bypass != null) {
+			return bypass.booleanValue();
+		}
+		TLClass type = TlAiExecutionFactory.getUsageRecordType();
+		ModelAccessRights rights = ModelAccessRights.getInstance();
+		if (!rights.getAccessibleTypes(user, SimpleBoundCommandGroup.READ).contains(type)) {
+			return false;
+		}
+		// An attribute with a grant of its own is read by the roles named there alone.
+		BoundObject root = BoundHelper.getInstance().getDefaultObject();
+		return Stream.concat(Stream.of(TlAiExecutionFactory.getStartOfHourUsageRecordAttr()), attributes)
+			.filter(attribute -> rights.hasGrant(type, attribute, SimpleBoundCommandGroup.READ))
+			.allMatch(attribute -> AccessManager.getInstance().hasRole(user, root,
+				rights.getAllowedRoles(type, attribute, SimpleBoundCommandGroup.READ)));
+	}
+
+	/**
+	 * What the account of the given usage is called.
+	 *
+	 * @param usage
+	 *        Usage told apart by {@link UsageCharacteristic#ACCOUNT}.
+	 * @param usesSecurity
+	 *        Whether the account is named only if the current user may discover it.
+	 * @return The name of a deleted account is the one it had when the usage was recorded.
+	 */
+	static String accountLabel(UsageSum usage, boolean usesSecurity) {
+		if (usage.account() == null) {
+			return usage.accountName() != null ? usage.accountName()
+				: Resources.getInstance().getString(I18NConstants.CHART_NO_ACCOUNT);
+		}
+		Object visible = SearchExpression.discoverable(usage.account(), usesSecurity);
+		return visible == null ? Resources.getInstance().getString(I18NConstants.CHART_OTHER_ACCOUNTS)
+			: label(visible);
 	}
 
 	/** The failed ones of the given runs. */
@@ -172,34 +236,24 @@ class AgentActivity {
 			InteractionRequest::getCreatedAt);
 	}
 
-	/** The period spanning all recorded runs the current user may read the start of. */
+	/** The period spanning all recorded runs and usage the current user may read the time of. */
 	static ActivityPeriod wholePeriod(boolean usesSecurity) {
 		List<AgentExecution> runs = readable(
 			MetaElementUtil.getAllInstancesOf(TlAiExecutionFactory.getAgentExecutionType(), AgentExecution.class),
 			usesSecurity, TlAiExecutionFactory.getStartedAtAgentExecutionAttr());
+		// The usage of the runs that were deleted.
+		List<UsageSum> usage = isUsageReadable(usesSecurity, Stream.empty())
+			? UsageSum.read(UsageSelection.ALL, null, null, Set.of())
+			: List.of();
 		return withLoaded(runs, () -> {
-			Date oldest = null;
-			Date newest = null;
-			for (AgentExecution run : runs) {
-				Date start = run.getStartedAt();
-				if (start == null) {
-					continue;
-				}
-				oldest = oldest == null || start.before(oldest) ? start : oldest;
-				newest = newest == null || start.after(newest) ? start : newest;
-			}
-			return ActivityPeriod.spanning(oldest, newest);
+			List<Date> times = Stream
+				.concat(runs.stream().map(AgentExecution::getStartedAt), usage.stream().map(UsageSum::startOfHour))
+				.filter(Objects::nonNull)
+				.sorted()
+				.toList();
+			return times.isEmpty() ? ActivityPeriod.spanning(null, null)
+				: ActivityPeriod.spanning(times.get(0), times.get(times.size() - 1));
 		}, TlAiExecutionFactory.getStartedAtAgentExecutionAttr());
-	}
-
-	/** The billable tokens of the given run: input plus output, without the cache traffic. */
-	static long billableTokens(AgentExecution run) {
-		return count(run.getInputTokens()) + count(run.getOutputTokens());
-	}
-
-	/** The given count of tokens, 0 for a count that was not recorded. */
-	static long count(Long tokens) {
-		return tokens == null ? 0 : tokens.longValue();
 	}
 
 	/** The given computation, with the given attributes of the given objects loaded in one go. */

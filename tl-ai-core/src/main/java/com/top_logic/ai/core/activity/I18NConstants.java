@@ -15,7 +15,7 @@ import com.top_logic.basic.util.ResKey1;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * Name of the period spanning all recorded runs.
+	 * Name of the period spanning all recorded runs and usage.
 	 *
 	 * @en All
 	 * @de Alle
@@ -63,15 +63,23 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey CHART_NO_RUNS;
 
 	/**
-	 * What the chart of costs says instead of showing bars while no run of its period has a cost.
+	 * What a chart of tokens says instead of showing bars while nothing was consumed in its period.
 	 *
-	 * @en No runs with a recorded cost in the selected period.
-	 * @de Keine Läufe mit erfassten Kosten im gewählten Zeitraum.
+	 * @en No consumption in the selected period.
+	 * @de Kein Verbrauch im gewählten Zeitraum.
+	 */
+	public static ResKey CHART_NO_USAGE;
+
+	/**
+	 * What a chart of costs says instead of showing bars while no cost was recorded in its period.
+	 *
+	 * @en No recorded cost in the selected period.
+	 * @de Keine erfassten Kosten im gewählten Zeitraum.
 	 */
 	public static ResKey CHART_NO_COSTS;
 
 	/**
-	 * Who the chart of costs names for the runs of a session that belongs to no account.
+	 * Who is named for usage that belongs to no account.
 	 *
 	 * @en No account
 	 * @de Ohne Konto
@@ -79,7 +87,7 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey CHART_NO_ACCOUNT;
 
 	/**
-	 * Who the chart of costs names for the runs of all accounts the reader may not see.
+	 * Who is named for the usage of all accounts the reader may not see.
 	 *
 	 * @en Other accounts
 	 * @de Andere Konten

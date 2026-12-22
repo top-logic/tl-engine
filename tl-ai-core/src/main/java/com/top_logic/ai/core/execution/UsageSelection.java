@@ -25,6 +25,7 @@ import com.top_logic.knowledge.wrap.person.Person;
  *        The name of the model that answered.
  *
  * @see UsageLedger#spent(UsageSelection, java.util.Date)
+ * @see UsageSum#read(UsageSelection, java.util.Date, java.util.Date, java.util.Set)
  */
 public record UsageSelection(Person account, String agent, String provider, String model) {
 

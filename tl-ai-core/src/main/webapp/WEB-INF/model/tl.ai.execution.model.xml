@@ -1301,6 +1301,12 @@
 					>
 						<annotations>
 							<visibility value="read-only"/>
+							<storage-algorithm>
+								<foreign-key-storage
+									storage-attribute="purpose"
+									storage-type="UsageRecord"
+								/>
+							</storage-algorithm>
 						</annotations>
 					</reference>
 					<property name="inputTokens"

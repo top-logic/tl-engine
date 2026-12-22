@@ -395,7 +395,8 @@
 		What the accounts consumed per hour (tl.ai.execution:UsageRecord). Account and hour have an
 		index, because the budgets sum the records of an account since a time; the hour has one of its
 		own for the cleanup of old records; the session has one, so that deleting a conversation finds
-		the records to clear. The subject and the purpose use generic association storage.
+		the records to clear. The purpose has a column, because the evaluations group by it. The subject
+		uses generic association storage.
 		Unversioned: a record changes with every request of its hour, and a deleted one leaves nothing
 		behind.
 	-->
@@ -450,6 +451,15 @@
 			att_type="String"
 			db_size="255"
 			mandatory="false"
+		/>
+		<reference
+			att_name="purpose"
+			branch-global="false"
+			deletion-policy="clear-reference"
+			history-type="current"
+			mandatory="false"
+			monomorphic="true"
+			target-type="FastListElt"
 		/>
 		<mo_attribute
 			att_name="inputTokens"

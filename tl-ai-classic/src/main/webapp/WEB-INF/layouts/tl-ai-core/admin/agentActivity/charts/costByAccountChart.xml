@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	"Kosten nach Konto", what each account's runs cost over the period the tab's control names - the
-	figure a money budget is enforced against (#722), summed from what every run cost in the system
-	currency at the rate of USD valid on its day (displayCost).
+	"Kosten nach Konto", what each account consumed over the period the tab's control names - the
+	figure a money budget is enforced against (#722), summed from the usage records in the system
+	currency at the rate of USD valid on the day.
 	
-	One data set per currency. A run no rate converts is shown in US dollars, the currency it records,
-	so a period with such runs has amounts in two currencies; they are drawn as two bars, never added. The ten accounts that cost most are shown, ranked by the plain sum of their
-	amounts, which is exact in the common case of one currency. A run without a cost - recorded before
-	costs were - is not counted; a model without a price contributes 0.
+	One data set per currency. A cost no rate converts is shown in US dollars, the currency it is
+	recorded in, so a period with such days has amounts in two currencies; they are drawn as two bars,
+	never added. The ten accounts that cost most are shown, ranked by the plain sum of their amounts,
+	which is exact in the common case of one currency. An account without a recorded cost is left out.
 -->
 <chartjs name="aiCostByAccountChart"
 	model="model(aiUsagePeriod)"

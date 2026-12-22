@@ -1,58 +1,62 @@
 ---
-description: Die Ansicht Aktivität im Bereich KI der Administration - was die Agenten tun und getan haben - laufende und fehlgeschlagene Läufe, Sitzungen, Rückfragen, die auf eine Antwort warten, Token und Kosten eines Zeitraums, und das Abbrechen eines Laufs.
+description: Die Ansicht „Aktivität“ im Bereich „KI“ der Verwaltung – was die Agenten gerade tun und getan haben – laufende und fehlgeschlagene Durchläufe, Sitzungen, auf eine Antwort wartende Fragen, Sperren und Kosten eines Zeitraums sowie das Abbrechen eines Durchlaufs.
 order: 55
-translated-from: 85482335e894429de0b018dca503f9ab90c985d5afca15e77666469c068a950e
+translated-from: dcace0feb9a4e077f4fcd038422483db49ed99875c22dfc7385d02362cffe433
 ---
 
 # Aktivität
 
-Die Ansicht *Aktivität* im Bereich *KI* der [Administration](doc:admin) zeigt, was die [Agenten](doc:admin/ai-agents) gerade tun und was sie getan haben: welche arbeiten, welche auf jemanden warten, welche gescheitert sind und was das alles gekostet hat.
+Die Ansicht *„Aktivität“* im Bereich *„KI“* der [Verwaltung](doc:admin) zeigt, was die [Agenten](doc:admin/ai-agents) gerade tun und was sie getan haben: welche von ihnen arbeiten, welche auf jemanden warten , welche fehlgeschlagen sind und was das alles gekostet hat.
 
-Immer wenn ein Agent eine Aufgabe bearbeitet, wird ein *Lauf* aufgezeichnet. Die Läufe einer Unterhaltung oder einer geplanten Aufgabe bilden eine *Sitzung*. Ein Lauf besteht aus *Turns*, den einzelnen Austauschen mit dem Modell. Gibt ein Agent einen Teil seiner Aufgabe an einen anderen Agenten ab, startet er dafür einen eigenen Lauf, einen *Teilagenten*.
+Jedes Mal, wenn ein Agent an einer Aufgabe arbeitet, wird ein *Durchlauf* aufgezeichnet. Die Durchläufe einer Konversation oder einer geplanten Aufgabe bilden eine *Sitzung*. Ein Durchlauf besteht aus *Runden*, den einzelnen Austauschvorgängen mit dem Modell. Ein Agent, der einen Teil seiner Aufgabe an einen anderen Agenten übergibt, startet dafür einen eigenen Durchlauf, einen *Unteragenten*.
 
 ## Der Zeitraum
 
-Die Auswahl über den Reitern legt fest, welcher Zeitraum ausgewertet wird. Sie gilt für alle Reiter und bleibt beim Wechsel des Reiters erhalten. Mit *Benutzerdefiniert* geben Sie den ersten und den letzten Tag selbst ein; beide Tage zählen mit.
+Die Auswahl oberhalb der Tabs legt fest, welcher Zeitraum ausgewertet wird. Sie gilt für alle Tabs und bleibt erhalten, wenn Sie den Tab wechseln. Bei *„Benutzerdefiniert“* geben Sie den ersten und den letzten Tag selbst ein; beide Tage werden mit einbezogen.
 
-Was im Moment läuft oder wartet, wird unabhängig vom Zeitraum angezeigt.
+Was gerade läuft oder in der Warteschlange steht, wird unabhängig vom Zeitraum angezeigt.
 
-## Überblick
+## Übersicht
 
-Fünf Kacheln fassen die Aktivität zusammen. Ein Klick auf eine Kachel öffnet die Liste hinter ihrer Zahl, *Zurück* führt wieder zu den Kacheln.
+Fünf Kacheln fassen die Aktivität zusammen. Ein Klick auf eine Kachel öffnet die Liste hinter der jeweiligen Nummer, *mit „Zurück“* kehrt man zu den Kacheln zurück.
 
 | Kachel | Bedeutung |
 |------|---------|
-| *Läuft jetzt* | Die laufenden Läufe und wann der älteste von ihnen gestartet wurde. |
-| *Wartet auf einen Menschen* | Die Rückfragen und Freigaben, die noch niemand beantwortet hat. |
-| *Fehler* | Die Läufe des Zeitraums, die mit einem Fehler endeten. |
-| *Läufe* | Alle im Zeitraum gestarteten Läufe und wie viele davon Teilagenten waren. |
-| *Token* | Die abrechenbaren Token des Zeitraums mit ihren Kosten. |
+| *Derzeit ausgeführt* | Die laufenden Läufe und der Zeitpunkt, zu dem der älteste davon gestartet wurde. |
+| *Wartet auf einen Menschen* | Die Fragen und Genehmigungen, die noch niemand beantwortet hat. |
+| *Fehlschläge* | Die Läufe des Zeitraums, die mit einem Fehler endeten. |
+| *Läufe* | Alle in diesem Zeitraum gestarteten Läufe und wie viele davon Subagenten waren. |
+| *Sperre* | Die abrechnungsfähigen Sperren des Zeitraums mit ihren Kosten, einschließlich derjenigen aus gelöschten Konversationen. Die dahinterliegende Liste zeigt, was die noch gespeicherten Läufe verbraucht haben. |
 
-*Lauf anzeigen* oder ein Doppelklick auf eine Zeile einer solchen Liste führt zum Lauf im Reiter *Läufe*, mit allen Details.
+Ein Klick*auf „Lauf anzeigen“* oder ein Doppelklick auf eine Zeile dieser Liste führt zum jeweiligen Lauf im Tab *„Läufe“* mit allen Details.
 
 ## Sitzungen und Läufe
 
-Beide Reiter zeigen links eine Tabelle und rechts die Details der ausgewählten Zeile. Die Spalteneinstellungen der Tabelle bieten weitere Spalten an, und die Tabelle lässt sich nach Excel exportieren.
+Beide Tabs zeigen links eine Tabelle und rechts die Details der ausgewählten Zeile an. Über die Spalteneinstellungen der Tabelle lassen sich weitere Spalten einblenden, und die Tabelle kann nach Excel exportiert werden.
 
-Die Details einer Sitzung enthalten ihre Daten, ihre Einstellungen und ihre Läufe. Die Details eines Laufs verteilen sich auf diese Reiter:
+Die Details einer Sitzung umfassen ihre Daten, ihre Einstellungen und ihre Läufe. Die Details eines Laufs verteilen sich auf diese Tabs:
 
-- *Details* enthält die Daten des Laufs, sein Ergebnis, seine Token und die Umgebung, in der er lief. Ergebnis und Token erscheinen, sobald der Lauf beendet ist.
-- *Transkript* ist die Unterhaltung des Agenten mit dem Modell und den Tools, der Reihe nach.
-- *Turns* führt die Austausche mit dem Modell auf. Ein Doppelklick öffnet einen davon.
-- *Teilagenten* führt die Läufe auf, die dieser Lauf gestartet hat.
+- *„Details“* enthält die Daten des Durchlaufs, sein Ergebnis, seine Sperren und die Umgebung, in der er ausgeführt wurde. Das Ergebnis und die Sperren werden angezeigt, sobald der Durchlauf beendet ist.
+- *„Transkript“* enthält den Gesprächsverlauf des Agenten mit dem Modell und den Tools in chronologischer Reihenfolge.
+- *„Turns“* listet den Austausch mit dem Modell auf. Ein Doppelklick öffnet einen der Einträge.
+- *„Sub-Agenten“* listet die Durchläufe auf, die dieser Durchlauf gestartet hat.
 
-*Sitzung anzeigen* und *Übergeordneten Lauf anzeigen* führen zu dem, wozu der Lauf gehört.
+*„Sitzung anzeigen“* und *„Übergeordneten Lauf anzeigen“* führen zu dem Element, zu dem der Lauf gehört.
 
 ## Einen Lauf abbrechen
 
-*Abbruch anfordern* über der Tabelle fordert einen laufenden Lauf nach einer Rückfrage auf, sich zu beenden. Der Lauf endet nicht sofort: Er schließt ab, woran er gerade arbeitet, und endet mit seinem nächsten Turn als abgebrochen. Was er bereits gespeichert hat, bleibt bestehen. Solange der Befehl nicht verwendbar ist, nennt sein Tooltip den Grund.
+*Die Option „Abbruch anfordern“* oberhalb der Tabelle fordert einen laufenden Lauf auf, nach einer Bestätigung abzuschließen. Der Lauf wird nicht sofort gestoppt: Er schließt zunächst seine aktuelle Aufgabe ab und wird bei seinem nächsten Zug als abgebrochen beendet. Was er bereits gespeichert hat, bleibt unverändert. Wenn der Befehl nicht verwendet werden kann, wird der Grund in der Tooltip-Beschreibung angegeben.
 
-## Rückfragen
+## Fragen
 
-Vor manchen Schritten bittet ein Agent um eine Freigabe, eine Auswahl oder eine Antwort. Der Reiter *Rückfragen* führt diese Anfragen auf, mit der Person, die antworten soll, und der bisherigen Wartezeit. Eine Anfrage, die noch niemand beantwortet hat, steht unabhängig vom Zeitraum in der Liste. Beantwortet wird eine Rückfrage dort, wo sie gestellt wurde, zum Beispiel im Chat, nicht hier.
+Vor bestimmten Schritten bittet ein Agent um eine Genehmigung, eine Auswahl oder eine Antwort. Das Tab *„Fragen“* listet diese Anfragen zusammen mit der Person, die antworten soll, und der Wartezeit auf. Eine Anfrage, die noch niemand beantwortet hat, wird unabhängig von der Dauer angezeigt. Die Antwort erfolgt dort, wo die Frage gestellt wurde, beispielsweise im Chat, nicht hier.
 
 ## Verbrauch
 
-Sechs Diagramme zeigen die Läufe nach Ausgang und nach Agent, die Token im Zeitverlauf, nach Modell und nach Agent und die Kosten nach Konto. Die *abrechenbaren* Token lassen die weg, die das Modell aus seinem Cache gelesen hat.
+Neun Diagramme zeigen die Durchläufe nach Ergebnis und nach Mitarbeiter, die Sperren im Zeitverlauf, nach Modell und nach Mitarbeiter sowie die Kosten im Zeitverlauf, nach Konto, nach Modell und nach Mitarbeiter. Bei den *abrechnungsfähigen* Sperren werden diejenigen nicht berücksichtigt, die das Modell aus seinem Cache gelesen hat.
 
-Kosten erscheinen in der Währung der Anwendung. Ist für eine Währung kein Wechselkurs hinterlegt, erscheinen die Kosten in der Währung des Anbieters, und der Überblick weist darauf hin.
+Sperre und Kosten decken den gesamten Verbrauch ab, so wie er von Budgets und Limits erfasst wird: den von gelöschten Unterhaltungen sowie den von Titeln, Entwürfen und Zusammenfassungen. Ein gelöschtes Konto wird mit seinem Namen angezeigt. Die Anzahl der Durchläufe umfasst nur die Durchläufe, die noch gespeichert sind.
+
+Die Tab-Seite *„Verbrauch nach Monat“* zeigt denselben Verbrauch in Form einer Tabelle an, mit einer Zeile für jeden Monat, jedes Konto, jeden Agenten, jeden Anbieter, jedes Modell und jeden Zweck. Die Zeilen können nach jeder Spalte gefiltert und gruppiert werden, eine Gruppe zeigt ihre Summen an, und die Tabelle kann nach Excel exportiert werden. Vom ersten und vom letzten Monat zählen nur die Tage im ausgewählten Zeitraum.
+
+Die Kosten werden in der Währung der Anwendung angezeigt. Ist für eine Währung kein Wechselkurs gespeichert, werden die Kosten in der Währung der Berechnung angezeigt, und dies wird in der Übersicht vermerkt.

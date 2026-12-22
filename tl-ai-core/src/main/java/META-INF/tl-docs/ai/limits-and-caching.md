@@ -198,7 +198,7 @@ The agent and the model of a `UsageRequest` are `null` while they are not known.
 
 ### The usage ledger
 
-What the accounts consume is recorded in the objects `tl.ai.execution:UsageRecord`, written by `UsageLedger` for every answered request. The budgets and limits read them, and an application can evaluate them. One record sums the requests of one hour that agree in account, conversation, subject of the conversation, agent, provider, model and purpose:
+What the accounts consume is recorded in the objects `tl.ai.execution:UsageRecord`, written by `UsageLedger` for every answered request. The budgets, the limits and the consumption shown in [the agent activity](doc:ai/recorded-conversations#evaluating-runs) read them, and an application can evaluate them. One record sums the requests of one hour that agree in account, conversation, subject of the conversation, agent, provider, model and purpose:
 
 | Attribute | Content |
 |---|---|
@@ -215,6 +215,8 @@ What the accounts consume is recorded in the objects `tl.ai.execution:UsageRecor
 - **They are readable for administrators only.** A script that runs with the rights of another account sees none.
 - **They are deleted after `usage-retention-days`** of `AgentExecutionStore`, by default 365, set with the environment variable `tl_ai_usage_retention_days`; `0` keeps them forever. A record that a budget or a limit still counts is kept, however short that time is, also for a calendar month and for a limit of an application.
 - **In a cluster** two nodes may write a record each for the same hour. Always sum, never expect one record.
+
+**An upgrade carries the past over.** An application that recorded runs before it had the ledger books them once, with the migration to the version that brings it (`CarryOverUsageProcessor`): each stored run in the hour it started, on the owner of its session, with the purpose `SCRIPT` for a session a script started and `ANSWER` for every other. What was not stored cannot be booked: the runs of conversations deleted before the upgrade, answers that had been regenerated, and the requests for titles and drafts. A run without a recorded cost adds its tokens only, and the hour of a long run is that of its start.
 
 A script sums the tokens and the cost of each account in March 2026, as input of a billing:
 
@@ -240,7 +242,7 @@ A script sums the tokens and the cost of each account in March 2026, as input of
 }
 ```
 
-The months of `dateTime` count from `0`. The result maps the name of each account to its sums; usage nobody is accountable for has an empty name.
+The months of `dateTime` count from `0`. The result maps the name of each account to its sums; usage nobody is accountable for has an empty name. The function `aiActivityUsage` returns such sums by month, account, agent, provider, model and purpose, in the system currency.
 
 ### Money
 
@@ -268,7 +270,7 @@ A run records `cost` on its `AgentExecution` **in US dollars**, unconverted. A c
 
 ### What an administrator and a user see
 
-The agent activity shows the cost next to the tokens: per run `displayCost` / `displayCurrency` (converted at the rate of the run's day, or USD without one) and the recorded USD cost, per session the cost per currency, the cost of the period on the overview's token tile, and the ten accounts with the highest cost on the usage page. A run cut off by a budget is an ordinary row with `stopReason` `BUDGET_EXHAUSTED` and `status` `REJECTED`. A refused run leaves no row; `RunLimits` and `ChatProcessor` log every refusal at INFO, naming the account and the reason:
+The agent activity shows the cost next to the tokens: per run `displayCost` / `displayCurrency` (converted at the rate of the run's day, or USD without one) and the recorded USD cost, per session the cost per currency, the cost of the period on the overview's token tile, the cost over time and by model, agent and account on the page *Consumption*, and a table by month on *Consumption by month*. The sums of a period come from the usage ledger, so they match the budgets; what is shown for a run or a session is what is stored with it. A run cut off by a budget is an ordinary row with `stopReason` `BUDGET_EXHAUSTED` and `status` `REJECTED`. A refused run leaves no row; `RunLimits` and `ChatProcessor` log every refusal at INFO, naming the account and the reason:
 
 ```
 Permission to run denied: account 'jdoe' already has 3 agent runs in progress, which is this installation's limit.

@@ -541,6 +541,14 @@ public final class ModelsDevFetcher {
 	}
 
 	/**
+	 * The model name a provider configuration uses for the model the catalog lists under the given
+	 * key: the key without the {@link #DEFAULT_VERSION_SUFFIX}, if it has one.
+	 */
+	public static String modelNameOf(String modelKey) {
+		return modelKey.endsWith(DEFAULT_VERSION_SUFFIX) ? modelName(modelKey) : modelKey;
+	}
+
+	/**
 	 * The model name of a catalog key with the {@link #DEFAULT_VERSION_SUFFIX}.
 	 */
 	private static String modelName(String defaultVersionKey) {

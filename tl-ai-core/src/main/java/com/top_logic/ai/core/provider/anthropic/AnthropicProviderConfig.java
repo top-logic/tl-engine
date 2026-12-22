@@ -20,6 +20,7 @@ import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 import com.top_logic.ai.core.provider.ToolLoading;
+import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} for the Anthropic Messages API.
@@ -30,6 +31,7 @@ import com.top_logic.ai.core.provider.ToolLoading;
  * </p>
  */
 @Label("Anthropic")
+@CatalogApi(npm = "@ai-sdk/anthropic")
 @InApp
 public class AnthropicProviderConfig extends AbstractLLMProviderConfig<AnthropicProviderConfig.Config> {
 

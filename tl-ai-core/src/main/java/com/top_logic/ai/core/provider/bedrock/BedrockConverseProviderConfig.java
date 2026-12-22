@@ -20,6 +20,7 @@ import com.top_logic.ai.core.provider.ApiFamilies;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ToolLoading;
+import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} preset for the AWS Bedrock Converse streaming API.
@@ -37,6 +38,7 @@ import com.top_logic.ai.core.provider.ToolLoading;
  * </p>
  */
 @Label("AWS Bedrock")
+@CatalogApi(npm = "@ai-sdk/amazon-bedrock")
 @InApp
 public class BedrockConverseProviderConfig extends AbstractLLMProviderConfig<BedrockConverseProviderConfig.Config> {
 

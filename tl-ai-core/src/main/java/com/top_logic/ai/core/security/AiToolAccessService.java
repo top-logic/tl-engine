@@ -345,7 +345,13 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 				if (!LLMProviderService.Module.INSTANCE.isActive()) {
 					return null;
 				}
-				return new TreeSet<>(LLMProviderService.getInstance().getConfiguredModelNames());
+				LLMProviderService providers = LLMProviderService.getInstance();
+				if (providers.offersDiscoveredModels()) {
+					// The models a provider discovers are not known before it is asked, and may be
+					// another set when it is asked again.
+					return null;
+				}
+				return new TreeSet<>(providers.getConfiguredModelNames());
 			case MCP_SERVER:
 				if (!McpServerRegistry.Module.INSTANCE.isActive()) {
 					return null;

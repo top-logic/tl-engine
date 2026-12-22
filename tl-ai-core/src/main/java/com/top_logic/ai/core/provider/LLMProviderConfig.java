@@ -31,7 +31,6 @@ import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.NoCredentials;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
 
 /**
  * Factory contract for LLM provider instances.
@@ -85,16 +84,16 @@ public interface LLMProviderConfig {
 		String PDF_MAX_PAGES = "pdf-max-pages";
 
 		/**
-		 * Model names enabled for this provider.
+		 * The models this provider offers, in this order.
 		 *
 		 * <p>
-		 * Only models listed here are available for use. If empty, no models are exposed from
-		 * this provider.
+		 * If empty, the provider offers the models its endpoint lists that the model catalog knows
+		 * as chat models of its {@link #getCatalogProviderId() catalog provider}; a provider whose
+		 * endpoint lists no models, or that is not available, then offers none.
 		 * </p>
 		 */
 		@Name(MODELS)
 		@Format(CommaSeparatedStrings.class)
-		@PropertyEditor(ModelsEditor.class)
 		List<String> getModels();
 
 		/**
@@ -365,8 +364,10 @@ public interface LLMProviderConfig {
 	 * Discovers available models from the provider's API.
 	 *
 	 * <p>
-	 * Returns an empty list if model discovery is not supported (e.g. Anthropic).
+	 * Returns an empty list if the API lists no models (e.g. AWS Bedrock) or cannot be asked.
 	 * </p>
+	 *
+	 * @see ModelDiscoveryHelper
 	 */
 	List<String> discoverModels();
 

@@ -449,7 +449,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		} else if (addControl.getModel() instanceof SimpleSelectFieldModel model) {
 			List<Object> offered = new ArrayList<>();
 			for (ConfigTypeChoice.Choice choice : ConfigTypeChoice.of(_choices).choices()) {
-				if (!_value.isKeyed() || !isKeyPresent(_choices.create(choice.option()))) {
+				if (!_value.isKeyed() || !isKeyPresent(_choices.preview(choice.option()))) {
 					offered.add(choice.option());
 				}
 			}

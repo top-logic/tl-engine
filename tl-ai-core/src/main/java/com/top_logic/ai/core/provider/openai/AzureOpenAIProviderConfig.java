@@ -28,6 +28,7 @@ import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 import com.top_logic.ai.core.provider.chatcompletions.TokenLimitParam;
+import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} preset for Azure <code>OpenAI</code> Chat Completions deployment endpoints.
@@ -43,6 +44,7 @@ import com.top_logic.ai.core.provider.chatcompletions.TokenLimitParam;
  * </p>
  */
 @Label("Azure OpenAI")
+@CatalogApi(npm = "@ai-sdk/azure")
 @InApp
 public class AzureOpenAIProviderConfig extends AbstractLLMProviderConfig<AzureOpenAIProviderConfig.Config> {
 

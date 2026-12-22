@@ -906,33 +906,10 @@ public class Fields {
 					// Instance configuration, options are implementation classes, and the method
 					// and script option, if the property accepts them.
 					ScriptImplOptionMapping scriptMapping = ScriptImplOptionMapping.forProperty(property);
-					Type genericInstanceType = ConfigUtil.getGenericInstanceType(property);
 					fun = new Function0<>() {
 						@Override
 						public OptionModel<Class<?>> apply() {
-							// Sortieren!
-							Collection<Class<?>> implClasses =
-								TypeIndex.getInstance().getSpecializations(instanceType, true, false, false);
-
-							ArrayList<Class<?>> implTypes = new ArrayList<>(implClasses.size());
-							for (Class<?> implType : implClasses) {
-								if (isHidden(customizations, implType)) {
-									continue;
-								}
-								if (!JavaTypeUtil.isCompatibleImplementation(implType, genericInstanceType)) {
-									// Does not fit the type arguments of the property.
-									continue;
-								}
-
-								try {
-									DefaultConfigConstructorScheme.getFactory(implType);
-								} catch (NoClassDefFoundError | ConfigurationException ex) {
-									// Ignore problematic class.
-									continue;
-								}
-
-								implTypes.add(implType);
-							}
+							List<Class<?>> implTypes = implementationClasses(customizations, property);
 							if (scriptMapping != null) {
 								@SuppressWarnings({ "unchecked", "rawtypes" })
 								OptionModel<Class<?>> withAdditional =
@@ -983,6 +960,57 @@ public class Fields {
 			DerivedProperty.createDerivedProperty(Iterable.class, descriptor, spec, property, location);
 		derivedValue.set(OPTION_MAPPING, optionMapping);
 		return derivedValue;
+	}
+
+	/**
+	 * The implementation classes the given instance configuration property offers as its generic
+	 * options.
+	 *
+	 * <p>
+	 * These are the concrete specializations of the {@link PropertyDescriptor#getInstanceType()
+	 * instance type} of the property that are not {@link Hidden hidden}, that are
+	 * {@link JavaTypeUtil#isCompatibleImplementation(Class, Type) compatible} with its
+	 * {@link ConfigUtil#getGenericInstanceType(PropertyDescriptor) generic instance type}, and that
+	 * can be configured. An {@link Options} function that offers these classes together with other
+	 * options uses this method, so that it offers the same classes as a property without
+	 * {@link Options}.
+	 * </p>
+	 *
+	 * @param customizations
+	 *        The annotations of the application, deciding which classes are hidden.
+	 * @param property
+	 *        An instance configuration property.
+	 * @return The implementation classes, in the order of the {@link TypeIndex}.
+	 *
+	 * @see #optionProvider(DeclarativeFormOptions)
+	 */
+	public static List<Class<?>> implementationClasses(AnnotationCustomizations customizations,
+			PropertyDescriptor property) {
+		Class<?> instanceType = property.getInstanceType();
+		Type genericInstanceType = ConfigUtil.getGenericInstanceType(property);
+		Collection<Class<?>> implClasses =
+			TypeIndex.getInstance().getSpecializations(instanceType, true, false, false);
+
+		List<Class<?>> result = new ArrayList<>(implClasses.size());
+		for (Class<?> implType : implClasses) {
+			if (isHidden(customizations, implType)) {
+				continue;
+			}
+			if (!JavaTypeUtil.isCompatibleImplementation(implType, genericInstanceType)) {
+				// Does not fit the type arguments of the property.
+				continue;
+			}
+
+			try {
+				DefaultConfigConstructorScheme.getFactory(implType);
+			} catch (NoClassDefFoundError | ConfigurationException ex) {
+				// Ignore problematic class.
+				continue;
+			}
+
+			result.add(implType);
+		}
+		return result;
 	}
 
 	/**

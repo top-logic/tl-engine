@@ -13,6 +13,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
+import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} for a server speaking the <code>OpenAI</code> Responses API
@@ -24,6 +25,8 @@ import com.top_logic.ai.core.provider.LLMProviderConfig;
  * </p>
  */
 @Label("OpenAI Responses")
+@CatalogApi(npm = "@ai-sdk/openai", url = "https://api.openai.com")
+@CatalogApi(npm = "@ai-sdk/xai", url = "https://api.x.ai")
 @InApp
 public class ResponsesProviderConfig extends AbstractLLMProviderConfig<ResponsesProviderConfig.Config> {
 

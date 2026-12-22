@@ -15,6 +15,7 @@ import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
+import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} for the Mistral AI API.
@@ -25,6 +26,7 @@ import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
  * </p>
  */
 @Label("Mistral")
+@CatalogApi(npm = "@ai-sdk/mistral")
 @InApp
 public class MistralProviderConfig extends AbstractLLMProviderConfig<MistralProviderConfig.Config> {
 

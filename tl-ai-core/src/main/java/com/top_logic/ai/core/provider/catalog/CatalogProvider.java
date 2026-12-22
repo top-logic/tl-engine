@@ -5,8 +5,11 @@
  */
 package com.top_logic.ai.core.provider.catalog;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import com.top_logic.ai.core.provider.LLMProviderService;
 
@@ -60,6 +63,51 @@ public record CatalogProvider(String id, String name, String npm, String api, Li
 	 */
 	public List<CatalogModel> chatModels() {
 		return models.stream().filter(CatalogModel::isChat).toList();
+	}
+
+	/**
+	 * The {@link CatalogModel#modelName() model names} of the {@link #chatModels() chat models}, in
+	 * the order of the catalog, each once.
+	 */
+	public List<String> chatModelNames() {
+		Set<String> result = new LinkedHashSet<>();
+		for (CatalogModel model : chatModels()) {
+			result.add(model.modelName());
+		}
+		return List.copyOf(result);
+	}
+
+	/**
+	 * The model a provider configuration names with the given model name: the model listed under
+	 * this name, else the one listed under it with the suffix
+	 * {@link ModelsDevFetcher#DEFAULT_VERSION_SUFFIX}.
+	 *
+	 * @return The model, <code>null</code> if the provider lists none of this name.
+	 */
+	public CatalogModel modelNamed(String modelName) {
+		CatalogModel exact = model(modelName);
+		return exact != null ? exact : model(modelName + ModelsDevFetcher.DEFAULT_VERSION_SUFFIX);
+	}
+
+	/**
+	 * The models of the given ones that may be chat models: those this provider lists as
+	 * {@link CatalogModel#isChat() chat models} and, if requested, those it does not list at all.
+	 *
+	 * @param modelNames
+	 *        Model names, e.g. the models a provider reports.
+	 * @param keepUnknown
+	 *        Whether a model this provider does not list is kept.
+	 * @return The kept model names, in the given order, each once.
+	 */
+	public List<String> chatModelsOf(Collection<String> modelNames, boolean keepUnknown) {
+		Set<String> result = new LinkedHashSet<>();
+		for (String modelName : modelNames) {
+			CatalogModel model = modelNamed(modelName);
+			if (model == null ? keepUnknown : model.isChat()) {
+				result.add(modelName);
+			}
+		}
+		return List.copyOf(result);
 	}
 
 	/**

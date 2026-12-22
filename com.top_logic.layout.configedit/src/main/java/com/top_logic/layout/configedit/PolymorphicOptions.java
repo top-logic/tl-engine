@@ -117,6 +117,19 @@ public class PolymorphicOptions {
 		}
 
 		/**
+		 * The configuration the given option stands for, as far as it is known without the effort
+		 * of {@link #create(Object) creating} it, see {@link OptionMapping#previewSelection(Object)}.
+		 *
+		 * <p>
+		 * For inspecting the value of an option that is not picked, e.g. its key. Not to be inserted
+		 * anywhere: it may be shared, and it may lack what {@link #create(Object)} fills in.
+		 * </p>
+		 */
+		public ConfigurationItem preview(Object option) {
+			return (ConfigurationItem) mapping.previewSelection(option);
+		}
+
+		/**
 		 * The label of the type of the given value.
 		 *
 		 * <p>

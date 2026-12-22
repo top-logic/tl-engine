@@ -34,6 +34,7 @@ import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.ToolLoading;
 import com.top_logic.ai.core.provider.anthropic.ToolLoadingConfig;
+import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} for models on Google Vertex AI, reached directly or through a gateway.
@@ -61,6 +62,7 @@ import com.top_logic.ai.core.provider.anthropic.ToolLoadingConfig;
  * </p>
  */
 @Label("Google Vertex AI")
+@CatalogApi(npm = "@ai-sdk/google-vertex/anthropic")
 @InApp
 public class VertexProviderConfig extends AbstractLLMProviderConfig<VertexProviderConfig.Config> {
 

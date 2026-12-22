@@ -254,10 +254,12 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * select which AI model to use. The returned list maintains a consistent order across calls.
 	 * </p>
 	 *
-	 * @return An immutable list of all configured model names.
+	 * @return An immutable list of the names of all models the providers offer.
+	 *
+	 * @see LLMProviderService#getModelNames()
 	 */
 	public static List<String> models() {
-		return LLMProviderService.getInstance().getConfiguredModelNames();
+		return LLMProviderService.getInstance().getModelNames();
 	}
 
 	/**

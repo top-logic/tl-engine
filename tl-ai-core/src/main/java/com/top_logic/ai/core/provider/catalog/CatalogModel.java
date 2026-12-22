@@ -47,4 +47,13 @@ public record CatalogModel(String id, String name, String type) {
 	public boolean isChat() {
 		return type == null || ModelsDevFetcher.CHAT_MODEL_TYPE.equals(type);
 	}
+
+	/**
+	 * The model name a provider configuration uses for this model: the {@link #id() ID} without
+	 * the suffix {@link ModelsDevFetcher#DEFAULT_VERSION_SUFFIX}, which the model catalog adds to
+	 * the models of some providers and which a configured model name leaves out.
+	 */
+	public String modelName() {
+		return ModelsDevFetcher.modelNameOf(id);
+	}
 }

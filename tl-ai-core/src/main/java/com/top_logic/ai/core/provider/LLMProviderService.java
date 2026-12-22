@@ -57,6 +57,7 @@ import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.AgentTuning;
 import com.top_logic.ai.core.pdf.PdfPages;
+import com.top_logic.ai.core.provider.catalog.CatalogModel;
 import com.top_logic.ai.core.provider.catalog.CatalogProvider;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelCatalog;
@@ -64,9 +65,12 @@ import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogStore;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ModelsDevFetcher;
+import com.top_logic.ai.core.provider.catalog.ProviderOptions;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
 import com.top_logic.ai.core.provider.health.FailoverConfig;
 import com.top_logic.ai.core.provider.health.ModelAvailability;
+import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
+import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -174,12 +178,17 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		 * The configured LLM providers, keyed by provider name.
 		 *
 		 * <p>
-		 * Each entry carries provider-specific properties.
+		 * Each entry carries provider-specific properties. A provider is added either from the
+		 * model catalog, prefilled with its address, the reference to its API key and its models, or
+		 * as a provider of one of the provider classes, configured from scratch, see
+		 * {@link ProviderOptions}.
 		 * </p>
 		 */
 		@Name(PROVIDERS)
 		@EntryTag("provider")
 		@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
+		@Options(fun = ProviderOptions.class, mapping = ProviderOptions.Mapping.class)
+		@OptionLabels(ProviderOptions.Labels.class)
 		Map<String, LLMProviderConfig.Config> getProviders();
 
 		/**
@@ -309,19 +318,6 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	private static volatile LLMProviderService _instance;
 
 	private final InstantiationContext _context;
-
-	/**
-	 * Index mapping each model name to the names of the providers exposing it, in configuration
-	 * order.
-	 *
-	 * <p>
-	 * A model exposed by two provider entries has both of them here - neither is dropped. Which of
-	 * them serves a reference is decided by the provider the {@link ModelRef} names, never by
-	 * iteration order; an abbreviated reference to such a model is {@link #refusal(ModelRef)
-	 * refused}.
-	 * </p>
-	 */
-	private Map<String, List<String>> _modelProviders;
 
 	/**
 	 * Named provider configs, keyed by the provider config name, in configuration order.
@@ -490,28 +486,12 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		ModelDiscoveryHelper.clearCache();
 
 		Map<String, LLMProviderConfig> providerConfigs = new LinkedHashMap<>();
-		Map<String, List<String>> modelProviders = new LinkedHashMap<>();
-
 		for (Map.Entry<String, LLMProviderConfig.Config> entry : getConfig().getProviders().entrySet()) {
-			String providerName = entry.getKey();
-			LLMProviderConfig providerConfig = _context.getInstance(entry.getValue());
-			providerConfigs.put(providerName, providerConfig);
-
-			for (String model : providerConfig.getConfiguredModels()) {
-				List<String> exposedBy = modelProviders.computeIfAbsent(model, name -> new ArrayList<>());
-				if (!exposedBy.contains(providerName)) {
-					exposedBy.add(providerName);
-				}
-			}
+			providerConfigs.put(entry.getKey(), _context.getInstance(entry.getValue()));
 		}
 
 		// Not Map.copyOf(): the order of the providers decides which one serves the default model.
 		_providerConfigs = Collections.unmodifiableMap(providerConfigs);
-		Map<String, List<String>> index = new LinkedHashMap<>();
-		for (Map.Entry<String, List<String>> entry : modelProviders.entrySet()) {
-			index.put(entry.getKey(), List.copyOf(entry.getValue()));
-		}
-		_modelProviders = Map.copyOf(index);
 
 		refuseUnroutableReferences();
 
@@ -744,7 +724,6 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	protected void shutDown() {
 		try {
 			_instance = null;
-			_modelProviders = null;
 			_providerConfigs = null;
 			_catalog = null;
 			_catalogProviders = null;
@@ -1000,6 +979,46 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
+	 * The names of the models all providers offer, each once, in configuration order.
+	 *
+	 * <p>
+	 * Besides the {@link #getConfiguredModelNames() configured} models, the models a provider
+	 * without configured models discovers, see {@link #getModelsOf(String)}.
+	 * </p>
+	 *
+	 * @return An immutable list of model names; empty while the service is not running.
+	 */
+	public List<String> getModelNames() {
+		if (_providerConfigs == null) {
+			return List.of();
+		}
+		Set<String> result = new LinkedHashSet<>();
+		for (String provider : _providerConfigs.keySet()) {
+			result.addAll(getModelsOf(provider));
+		}
+		return List.copyOf(result);
+	}
+
+	/**
+	 * Whether a provider offers the models it discovers, so that the models of this installation
+	 * are not known from the configuration alone: a provider without
+	 * {@link LLMProviderConfig#getConfiguredModels() configured models}.
+	 *
+	 * @see #getModelsOf(String)
+	 */
+	public boolean offersDiscoveredModels() {
+		if (_providerConfigs == null) {
+			return false;
+		}
+		for (LLMProviderConfig providerConfig : _providerConfigs.values()) {
+			if (providerConfig.getConfiguredModels().isEmpty()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The names of all configured providers, in configuration order.
 	 */
 	public List<String> getConfiguredProviderNames() {
@@ -1043,10 +1062,16 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * @return The provider names; empty if no configured provider exposes the model.
 	 */
 	public List<String> getProvidersOf(String modelName) {
-		if (_modelProviders == null) {
+		if (_providerConfigs == null) {
 			return List.of();
 		}
-		return _modelProviders.getOrDefault(modelName, List.of());
+		List<String> result = new ArrayList<>();
+		for (String provider : _providerConfigs.keySet()) {
+			if (getModelsOf(provider).contains(modelName)) {
+				result.add(provider);
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -1087,6 +1112,16 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * serves, whether or not the {@link #catalog() catalog} describes that model.
 	 * </p>
 	 *
+	 * <p>
+	 * A provider without {@link LLMProviderConfig#getConfiguredModels() configured models} exposes
+	 * the models it {@link LLMProviderConfig#discoverModels() discovers} that the model catalog
+	 * lists as {@link CatalogModel#isChat() chat models} of its
+	 * {@link LLMProviderConfig#getCatalogProviderId() catalog provider}, in the order of the
+	 * discovery. The discovery is asked only while the provider is
+	 * {@link LLMProviderConfig#isAvailable() available}, and its answer is kept for a while, see
+	 * {@link ModelDiscoveryHelper}; a provider that cannot be asked exposes no models.
+	 * </p>
+	 *
 	 * @param providerName
 	 *        The name of a configured provider.
 	 * @return The model names; empty if no provider of this name is configured.
@@ -1096,7 +1131,23 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		if (providerConfig == null) {
 			return List.of();
 		}
-		return List.copyOf(new LinkedHashSet<>(providerConfig.getConfiguredModels()));
+		List<String> configured = providerConfig.getConfiguredModels();
+		if (!configured.isEmpty()) {
+			return List.copyOf(new LinkedHashSet<>(configured));
+		}
+		return discoveredChatModels(providerConfig);
+	}
+
+	/**
+	 * The models the given provider discovers that the catalog lists as chat models of its catalog
+	 * provider.
+	 */
+	private List<String> discoveredChatModels(LLMProviderConfig providerConfig) {
+		CatalogProvider catalogProvider = getCatalogProvider(providerConfig.getCatalogProviderId());
+		if (catalogProvider == null || !providerConfig.isAvailable()) {
+			return List.of();
+		}
+		return catalogProvider.chatModelsOf(providerConfig.discoverModels(), false);
 	}
 
 	/**
@@ -1223,8 +1274,11 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		}
 		for (Map.Entry<String, LLMProviderConfig> entry : _providerConfigs.entrySet()) {
 			LLMProviderConfig providerConfig = entry.getValue();
-			List<String> models = providerConfig.getConfiguredModels();
-			if (models == null || models.isEmpty() || !providerConfig.isAvailable()) {
+			if (!providerConfig.isAvailable()) {
+				continue;
+			}
+			List<String> models = getModelsOf(entry.getKey());
+			if (models.isEmpty()) {
 				continue;
 			}
 			return new ModelRef(entry.getKey(), models.get(0));
@@ -1241,11 +1295,8 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		Set<ResKey> secrets = new LinkedHashSet<>();
 		if (_providerConfigs != null) {
 			for (LLMProviderConfig providerConfig : _providerConfigs.values()) {
-				List<String> models = providerConfig.getConfiguredModels();
-				if (models == null || models.isEmpty()) {
-					// Its secret would activate nothing.
-					continue;
-				}
+				// Also a provider without configured models: with its secret, it offers the models
+				// it discovers.
 				ResKey secret = providerConfig.credentialsReference();
 				if (secret != null) {
 					secrets.add(secret);
@@ -1580,9 +1631,18 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 				continue;
 			}
 			// Every provider contributes its own allowlist: a model two providers expose is
-			// requested once per catalog ID, and neither provider's models go unrequested.
-			result.computeIfAbsent(catalogId, id -> new LinkedHashSet<>())
-				.addAll(providerConfig.getConfiguredModels());
+			// requested once per catalog ID, and neither provider's models go unrequested. A
+			// provider without allowlist may expose every chat model of its catalog provider.
+			List<String> configured = providerConfig.getConfiguredModels();
+			Set<String> requested = result.computeIfAbsent(catalogId, id -> new LinkedHashSet<>());
+			if (configured.isEmpty()) {
+				CatalogProvider catalogProvider = getCatalogProvider(catalogId);
+				if (catalogProvider != null) {
+					requested.addAll(catalogProvider.chatModelNames());
+				}
+			} else {
+				requested.addAll(configured);
+			}
 		}
 		return result;
 	}

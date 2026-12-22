@@ -15,6 +15,7 @@ import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
+import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} for a server speaking the <code>OpenAI</code> Chat Completions API
@@ -27,6 +28,7 @@ import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
  * </p>
  */
 @Label("OpenAI Chat Completions")
+@CatalogApi(npm = "@ai-sdk/openai-compatible")
 @InApp
 public class ChatCompletionsProviderConfig extends AbstractLLMProviderConfig<ChatCompletionsProviderConfig.Config> {
 

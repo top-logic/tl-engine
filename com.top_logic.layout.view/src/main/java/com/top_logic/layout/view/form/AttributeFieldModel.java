@@ -8,6 +8,7 @@ package com.top_logic.layout.view.form;
 import java.util.Objects;
 
 import com.top_logic.layout.react.control.form.ModelDisplay;
+import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -357,12 +358,12 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	/**
 	 * Computes the value again when an attribute the last computation read has changed.
 	 */
-	private void onFieldChanged(TLStructuredTypePart changedPart) {
+	private void onFieldChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
 		if (!_listening) {
 			// Disposed, notified from a snapshot of the listeners.
 			return;
 		}
-		if (changedPart == _part) {
+		if (ReadValues.sameValue(changedObject, changedPart, _object, _part)) {
 			// The own change of a derived field is no reason to compute it again.
 			return;
 		}

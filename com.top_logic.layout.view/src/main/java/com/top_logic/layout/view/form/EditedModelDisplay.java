@@ -77,7 +77,7 @@ final class EditedModelDisplay implements ModelDisplay {
 				observed.update();
 			}
 		});
-		FormControl.FieldChangeListener listener = changed -> {
+		FormControl.FieldChangeListener listener = (object, changed) -> {
 			// A notification in progress still reaches a control just removed.
 			if (control.isAttached() && attributes.contains(changed)) {
 				observed.update();

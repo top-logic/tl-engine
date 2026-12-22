@@ -10,6 +10,7 @@ import java.util.Objects;
 import com.top_logic.base.security.util.Secret;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
@@ -446,12 +447,13 @@ public class AttributeModeTracker {
 		}
 	}
 
-	private void onFieldChanged(TLStructuredTypePart changedPart) {
+	private void onFieldChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
 		if (_part == null || _modeSelector == null) {
 			// Detached, notified from a snapshot of the listeners.
 			return;
 		}
-		if (changedPart == _part || FallbackPlaceholder.isStorageAttribute(changedPart, _part)) {
+		if (ReadValues.sameObject(changedObject, _object) && (ReadValues.sameAttribute(changedPart, _part)
+			|| FallbackPlaceholder.isStorageAttribute(changedPart, _part))) {
 			// The own input does not change the mode of its field, which could lock it while typing.
 			return;
 		}

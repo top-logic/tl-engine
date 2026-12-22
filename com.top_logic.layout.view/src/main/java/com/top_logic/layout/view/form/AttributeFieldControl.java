@@ -33,6 +33,7 @@ import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
+import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.model.TracedComputationObserver;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
@@ -530,13 +531,18 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 * Computes the CSS class again when another attribute has changed in the form. A change of the
 	 * displayed attribute itself is followed by the listener of its model.
 	 */
-	private void onCssClassDependencyChanged(TLStructuredTypePart changedPart) {
+	private void onCssClassDependencyChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
 		if (_disposed || _model == null) {
 			return;
 		}
-		if (changedPart != _model.getPart()) {
+		if (!isOwnChange(changedObject, changedPart)) {
 			applyCssClass();
 		}
+	}
+
+	/** Whether the given change is the one of the displayed attribute of the displayed object. */
+	private boolean isOwnChange(TLObject changedObject, TLStructuredTypePart changedPart) {
+		return ReadValues.sameValue(changedObject, changedPart, _model.getObject(), _model.getPart());
 	}
 
 	/**
@@ -881,11 +887,11 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	/**
 	 * Computes the unit again when an attribute its last computation read has changed in the form.
 	 */
-	private void onUnitDependencyChanged(TLStructuredTypePart changedPart) {
+	private void onUnitDependencyChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
 		if (_disposed || _model == null) {
 			return;
 		}
-		if (changedPart != _model.getPart() && _unitDependencies.contains(changedPart)) {
+		if (!isOwnChange(changedObject, changedPart) && _unitDependencies.contains(changedPart)) {
 			applyUnit();
 		}
 	}
@@ -930,7 +936,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 				// Let option-based fields recompute options that depend on this field. The same values
 				// in another order are no change of an unordered attribute.
 				if (_model != null && TLObjectOverlay.isChange(_model.getPart(), newValue, oldValue)) {
-					_formControl.notifyFieldChanged(_model.getPart());
+					_formControl.notifyFieldChanged(_model.getObject(), _model.getPart());
 				}
 			}
 

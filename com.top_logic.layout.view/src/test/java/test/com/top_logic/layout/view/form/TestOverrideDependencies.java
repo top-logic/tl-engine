@@ -8,6 +8,7 @@ package test.com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import junit.framework.Test;
 
@@ -41,6 +42,7 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.TreeTableElement;
 import com.top_logic.layout.view.form.AttributeFieldControl;
+import com.top_logic.layout.view.form.AttributeModeTracker;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowSetTableControl;
@@ -61,9 +63,15 @@ import com.top_logic.table.TableView;
  * <p>
  * In the test model (<code>TestViewOverrideDependencies.model.xml</code>), {@link #SUB} overrides
  * the {@link #KIND} of the class {@link #BASE}. The options of {@link #CHOICE_BY_BASE}, the mode of
- * {@link #DETAIL}, the unit of the {@link #AMOUNT} and the derived {@link #SUMMARY} read the overridden attribute, the options of
- * {@link #CHOICE_BY_SUB} the overriding one. A {@link #GROUP} derives its {@link #REMARK} from the
- * one of its {@link #PARTS}.
+ * {@link #DETAIL}, the unit of the {@link #AMOUNT} and the derived {@link #SUMMARY} read the
+ * overridden attribute, the options of {@link #CHOICE_BY_SUB} the overriding one.
+ * </p>
+ *
+ * <p>
+ * The same attribute may also be read from other objects of the form, whose changes are no changes
+ * of the own field: a {@link #GROUP} derives its {@link #REMARK} from the one of its
+ * {@link #PARTS}. A {@link #TASK} has parts of its own type. Its {@link #TOTAL} is the sum of their
+ * totals, the options and the mode of its {@link #PHASE} are computed from their phases and its own.
  * </p>
  */
 @SuppressWarnings("javadoc")
@@ -76,6 +84,21 @@ public class TestOverrideDependencies extends AbstractModelAccessTest {
 
 	/** The type overriding the {@link #REMARK} with the one of the first of its {@link #PARTS}. */
 	private static final String GROUP = "TestViewOverrideDependencies:Group";
+
+	/** The type whose {@link #PARTS} are of the same type. */
+	private static final String TASK = "TestViewOverrideDependencies:Task";
+
+	/**
+	 * The attribute offering its own value and the ones of the {@link #PARTS}, read-only while one of
+	 * them is {@link #CLOSED}.
+	 */
+	private static final String PHASE = "phase";
+
+	/** The number entered for a {@link #TASK} without parts. */
+	private static final String EFFORT = "effort";
+
+	/** The {@link #EFFORT} of a {@link #TASK} without parts, the sum of the totals of its parts otherwise. */
+	private static final String TOTAL = "total";
 
 	/** The attribute of {@link #BASE} that {@link #SUB} overrides. */
 	private static final String KIND = "kind";
@@ -249,6 +272,95 @@ public class TestOverrideDependencies extends AbstractModelAccessTest {
 		table.session().findRow(_part).tUpdateByName(REMARK, "after");
 
 		assertEquals(List.of("after"), announced);
+	}
+
+	/**
+	 * The derived field of a parent follows the same attribute of a child of the same type, which is
+	 * edited in a table.
+	 */
+	public void testDerivedFieldFollowsSameAttributeOfChild() throws Exception {
+		AttributeFieldControl total = taskField(TOTAL);
+		RowSetTableControl table = treeTable(BASE);
+		edit();
+		assertEquals(1.0, model(total).getValue());
+		List<Object> announced = recordValues(total);
+
+		table.session().findRow(_part).tUpdateByName(EFFORT, 5L);
+
+		assertEquals(List.of(5.0), announced);
+	}
+
+	/**
+	 * The options of the field of a parent follow the same attribute of a child of the same type,
+	 * which is edited in a table.
+	 */
+	public void testOptionsFollowSameAttributeOfChild() throws Exception {
+		AttributeFieldControl phase = taskField(PHASE);
+		RowSetTableControl table = treeTable(BASE);
+		edit();
+		assertEquals(List.of("a", "b"), options(phase));
+
+		table.session().findRow(_part).tUpdateByName(PHASE, "c");
+
+		assertEquals(List.of("c", "b"), options(phase));
+	}
+
+	/**
+	 * The mode of the attribute of a parent is outdated by a change of the same attribute of a child
+	 * of the same type, but not by its own change.
+	 */
+	public void testModeTrackerNoticesSameAttributeOfChild() throws Exception {
+		taskField(PHASE);
+		RowSetTableControl table = treeTable(BASE);
+		edit();
+		AtomicInteger notified = new AtomicInteger();
+		AttributeModeTracker tracker = new AttributeModeTracker(_form, notified::incrementAndGet);
+		TLObject overlay = _form.getOverlay();
+		tracker.attach(overlay.tType().getPartOrFail(PHASE));
+		assertTrue(tracker.computeMode(overlay, true, false).editable());
+
+		overlay.tUpdateByName(PHASE, "d");
+		assertEquals(0, notified.get());
+
+		table.session().findRow(_part).tUpdateByName(PHASE, "c");
+		assertEquals(1, notified.get());
+		tracker.detach();
+	}
+
+	/**
+	 * A value entered in a field computes neither its options nor its mode again, although both read
+	 * it: the field would be locked while the user types. The same holds for a value code writes.
+	 */
+	public void testOwnChangeKeepsOptionsAndMode() throws Exception {
+		AttributeFieldControl phase = taskField(PHASE);
+		edit();
+		List<List<?>> computed = recordOptions(phase);
+
+		model(phase).setValue(CLOSED);
+		assertEquals(List.of(), computed);
+		assertTrue(model(phase).isEditable());
+
+		_form.getOverlay().tUpdateByName(PHASE, "d");
+		_form.getOverlay().tUpdateByName(PHASE, CLOSED);
+		assertEquals(CLOSED, model(phase).getValue());
+		assertEquals(List.of(), computed);
+		assertTrue(model(phase).isEditable());
+	}
+
+	/**
+	 * The given field of a form editing a {@link #TASK} with a single part of the same type.
+	 */
+	private AttributeFieldControl taskField(String attribute) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_part = newObject(TASK);
+			_part.tUpdateByName(PHASE, "a");
+			_part.tUpdateByName(EFFORT, 1L);
+			_object = newObject(TASK, _part);
+			_object.tUpdateByName(PHASE, "b");
+			tx.commit();
+		}
+		_form = newForm();
+		return field(attribute);
 	}
 
 	/**

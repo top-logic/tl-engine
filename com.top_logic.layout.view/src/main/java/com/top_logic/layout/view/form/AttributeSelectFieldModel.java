@@ -15,6 +15,7 @@ import java.util.Set;
 import com.top_logic.basic.col.Sink;
 import com.top_logic.layout.form.model.SelectFieldModel;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -209,8 +210,8 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 		recomputeOptions();
 	}
 
-	private void onFieldChanged(TLStructuredTypePart changedPart) {
-		if (changedPart == getPart()) {
+	private void onFieldChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
+		if (ReadValues.sameValue(changedObject, changedPart, getObject(), getPart())) {
 			// Changing this field does not affect its own options.
 			return;
 		}

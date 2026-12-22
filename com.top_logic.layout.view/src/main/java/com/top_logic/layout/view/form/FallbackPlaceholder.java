@@ -12,6 +12,7 @@ import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
+import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.fallback.StorageWithFallback;
@@ -273,8 +274,9 @@ public class FallbackPlaceholder {
 	/**
 	 * Computes the fallback again when an attribute its last computation read has changed.
 	 */
-	private void onFieldChanged(TLStructuredTypePart changedPart) {
-		if (changedPart != _model.getPart() && _dependencies.contains(changedPart)) {
+	private void onFieldChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
+		if (!ReadValues.sameValue(changedObject, changedPart, _model.getObject(), _model.getPart())
+			&& _dependencies.contains(changedPart)) {
 			update();
 		}
 	}

@@ -75,7 +75,7 @@ import com.top_logic.util.Resources;
  * {@link AttributeValueListener} - is followed by the form: the field of the written attribute
  * shows the value (see {@link AttributeFieldModel}), and for an attribute without a field the form
  * itself announces the change (dirty state, constraint validation,
- * {@link #notifyFieldChanged(TLStructuredTypePart)}).
+ * {@link #notifyFieldChanged(TLObject, TLStructuredTypePart)}).
  * </p>
  *
  * <p>
@@ -494,10 +494,13 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		/**
 		 * Called after a field value changed.
 		 *
+		 * @param object
+		 *        The object whose value changed, as it is edited in the form: its overlay or
+		 *        buffer. The object itself while the form is not edited.
 		 * @param part
 		 *        The attribute whose field changed.
 		 */
-		void onFieldChanged(TLStructuredTypePart part);
+		void onFieldChanged(TLObject object, TLStructuredTypePart part);
 	}
 
 	/**
@@ -518,15 +521,18 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * Notifies all {@link FieldChangeListener}s that a value of the given attribute changed in the
 	 * form: that of a field, or that of a row or another object edited with the object of the form.
 	 *
+	 * @param object
+	 *        The object whose value changed, as it is edited in the form, see
+	 *        {@link FieldChangeListener#onFieldChanged(TLObject, TLStructuredTypePart)}.
 	 * @param part
 	 *        The attribute whose value changed.
 	 */
-	public void notifyFieldChanged(TLStructuredTypePart part) {
+	public void notifyFieldChanged(TLObject object, TLStructuredTypePart part) {
 		if (_fieldChangeListeners.isEmpty()) {
 			return;
 		}
 		for (FieldChangeListener listener : new ArrayList<>(_fieldChangeListeners)) {
-			listener.onFieldChanged(part);
+			listener.onFieldChanged(object, part);
 		}
 	}
 
@@ -548,7 +554,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			if (_validationModel != null) {
 				_validationModel.onValueChanged(overlay, part);
 			}
-			notifyFieldChanged(part);
+			notifyFieldChanged(overlay, part);
 		}
 		_valueListenerDispatch.valueChanged(overlay, part, oldValue, newValue);
 	}

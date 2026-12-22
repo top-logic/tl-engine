@@ -101,6 +101,40 @@
 						</property>
 					</attributes>
 				</class>
+				<class name="Task">
+					<generalizations>
+						<generalization type="Base"/>
+					</generalizations>
+					<attributes>
+						<property name="phase"
+							type="tl.core:String"
+						>
+							<annotations>
+								<options>
+									<options-by-expression function="self -> $self.get(`TestViewOverrideDependencies:Base#parts`).map(p -> $p.get(`TestViewOverrideDependencies:Task#phase`)).concat([$self.get(`TestViewOverrideDependencies:Task#phase`)])"/>
+								</options>
+								<dynamic-visibility mode-selector="self -> if($self.get(`TestViewOverrideDependencies:Base#parts`).map(p -> $p.get(`TestViewOverrideDependencies:Task#phase`)).concat([$self.get(`TestViewOverrideDependencies:Task#phase`)]).containsElement(&quot;closed&quot;), &quot;read-only&quot;, &quot;editable&quot;)"/>
+							</annotations>
+						</property>
+						<property name="effort"
+							type="tl.core:Long"
+						/>
+						<property name="total"
+							type="tl.core:Double"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[self -> {
+	parts = $self.get(`TestViewOverrideDependencies:Base#parts`);
+	$parts.isEmpty() ? $self.get(`TestViewOverrideDependencies:Task#effort`) : $parts.map(p -> $p.get(`TestViewOverrideDependencies:Task#total`)).sum();
+}]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
 			</types>
 		</module>
 	</modules>

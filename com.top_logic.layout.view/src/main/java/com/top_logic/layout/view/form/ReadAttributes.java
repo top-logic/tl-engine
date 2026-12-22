@@ -22,12 +22,6 @@ import com.top_logic.model.TLStructuredTypePart;
  * {@link ReadValues#sameAttribute(TLStructuredTypePart, TLStructuredTypePart)} compares them.
  * </p>
  *
- * <p>
- * A field skipping the announcement of its own change compares the exact attribute instead: an
- * announcement names no object, so another attribute of the same definition may have changed on
- * another object, whose value the computation has read.
- * </p>
- *
  * @see ObservedComputation#recordAttributes(ReadAttributes)
  */
 final class ReadAttributes {

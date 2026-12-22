@@ -95,7 +95,7 @@ for (const density of ['normal', 'compact'])
     assert.ok(Math.abs(m.titel - m.zahl) < 1, `Titel endet ${(m.zahl - m.titel).toFixed(1)} px vor den Zahlen`);
   });
 
-test('Filterleiste im kompakten Bildschirm: die umgebrochene Suche beginnt bündig mit den Filtern (#30940)', async () => {
+test('Filterleiste im kompakten Bildschirm: die umgebrochene Suche beginnt bündig mit den Filtern und füllt mit den Knöpfen danach ihre Zeile (#30940)', async () => {
   await browser.goto(origin + '/src/components/table/table.spec.html');
   const m = await browser.evaluate(`(() => {
     const bar = document.querySelector('.tl-table__filter-bar');
@@ -103,8 +103,13 @@ test('Filterleiste im kompakten Bildschirm: die umgebrochene Suche beginnt bünd
     bar.parentElement.setAttribute('data-tl-display', 'compact');
     const left = (e) => e.getBoundingClientRect().left;
     const chips = bar.querySelector('.tl-chip-group'), search = bar.querySelector('.tl-table__search');
-    return { chips: left(chips), search: left(search), chipsTop: chips.getBoundingClientRect().top, searchTop: search.getBoundingClientRect().top };
+    const s = getComputedStyle(bar), b = bar.getBoundingClientRect(), last = search.parentElement.lastElementChild;
+    return { chips: left(chips), search: left(search), chipsTop: chips.getBoundingClientRect().top, searchTop: search.getBoundingClientRect().top,
+      ende: b.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight), gruppe: last.getBoundingClientRect().right,
+      luecke: last === search ? 0 : left(last) - search.getBoundingClientRect().right - parseFloat(getComputedStyle(search.parentElement).columnGap) };
   })()`);
   assert.ok(m.searchTop > m.chipsTop, 'das Specimen soll die Suche unter die Filter umbrechen');
   assert.ok(Math.abs(m.search - m.chips) < 0.5, `Suche bei ${m.search}, Filter bei ${m.chips}`);
+  assert.ok(Math.abs(m.gruppe - m.ende) < 0.5, `Suche und Knöpfe enden bei ${m.gruppe}, die Zeile bei ${m.ende}`);
+  assert.ok(Math.abs(m.luecke) < 0.5, `zwischen Suche und Knöpfen bleiben ${m.luecke} px frei`);
 });

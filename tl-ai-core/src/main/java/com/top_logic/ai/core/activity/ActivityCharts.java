@@ -122,9 +122,9 @@ abstract class ActivityCharts<T> {
 
 	private static final String COLOR = "color";
 
-	private static final String SCALES = "scales";
+	static final String SCALES = "scales";
 
-	private static final String X = "x";
+	static final String X = "x";
 
 	private static final String Y = "y";
 
@@ -132,9 +132,15 @@ abstract class ActivityCharts<T> {
 
 	private static final String BEGIN_AT_ZERO = "beginAtZero";
 
-	private static final String TICKS = "ticks";
+	static final String TICKS = "ticks";
 
 	private static final String PRECISION = "precision";
+
+	private static final String FORMAT = "format";
+
+	private static final String MINIMUM_FRACTION_DIGITS = "minimumFractionDigits";
+
+	private static final String MAXIMUM_FRACTION_DIGITS = "maximumFractionDigits";
 
 	private final ActivityPeriod _period;
 
@@ -288,6 +294,16 @@ abstract class ActivityCharts<T> {
 	/** The ticks of an axis that counts: there is no half run or token. */
 	private static Map<String, Object> wholeNumbers() {
 		return map(PRECISION, Integer.valueOf(0));
+	}
+
+	/**
+	 * The ticks of an axis of amounts of money, written with two to four decimals like the cost of a
+	 * run. Chart.js writes the values of a tooltip in the format of the ticks, too.
+	 */
+	static Map<String, Object> amounts() {
+		return map(FORMAT, map(
+			MINIMUM_FRACTION_DIGITS, Integer.valueOf(2),
+			MAXIMUM_FRACTION_DIGITS, Integer.valueOf(4)));
 	}
 
 	static <T> Map<String, List<T>> groups(List<T> items, Function<T, String> group) {

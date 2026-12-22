@@ -28,7 +28,6 @@
 		</title-content>
 		<table id="table"
 			filter-bar="true"
-			fixed-columns="1"
 			inputs="period"
 			observed-types="tl.ai.execution:UsageRecord"
 			personalization-key="admin-ai-activity-usage"
@@ -37,7 +36,7 @@
 				<computed-column name="month"
 					sort="DESC"
 					type="tl.core:String"
-					width="100"
+					width="160"
 				>
 					<label>
 						<en>Month</en>
@@ -47,7 +46,7 @@
 				</computed-column>
 				<computed-column name="account"
 					type="tl.core:String"
-					width="170"
+					width="110"
 				>
 					<label>
 						<en>Account</en>
@@ -61,7 +60,7 @@
 				</computed-column>
 				<computed-column name="agent"
 					type="tl.core:String"
-					width="150"
+					width="130"
 				>
 					<label>
 						<en>Agent</en>
@@ -71,6 +70,7 @@
 				</computed-column>
 				<computed-column name="provider"
 					type="tl.core:String"
+					visible="false"
 					width="120"
 				>
 					<label>
@@ -81,7 +81,7 @@
 				</computed-column>
 				<computed-column name="model"
 					type="tl.core:String"
-					width="170"
+					width="150"
 				>
 					<label>
 						<en>Model</en>
@@ -95,7 +95,7 @@
 				>
 					<label>
 						<en>Purpose</en>
-						<de>Verwendungszweck</de>
+						<de>Zweck</de>
 						<tooltip>
 							<en>What the model was asked for: the answer of an agent, the title of a conversation, a summary and so on.</en>
 							<de>Wofür das Modell gefragt wurde: die Antwort eines Agenten, der Titel einer Unterhaltung, eine Zusammenfassung und so weiter.</de>
@@ -105,25 +105,29 @@
 				</computed-column>
 				<computed-column name="inputTokens"
 					type="tl.core:Long"
-					width="120"
+					width="90"
 				>
 					<label>
-						<en>Input tokens</en>
-						<de>Eingabe-Token</de>
+						<en>Input</en>
+						<de>Eingabe</de>
+						<tooltip>
+							<en>The input tokens: what the model read, without what was read from or written to the cache.</en>
+							<de>Die Eingabe-Token: was das Modell gelesen hat, ohne das aus dem Cache Gelesene und das in den Cache Geschriebene.</de>
+						</tooltip>
 					</label>
 					<value>$row['inputTokens']</value>
 					<aggregate>$members.map(r -&gt; $r['inputTokens']).sum()</aggregate>
 				</computed-column>
 				<computed-column name="outputTokens"
 					type="tl.core:Long"
-					width="120"
+					width="90"
 				>
 					<label>
-						<en>Output tokens</en>
-						<de>Ausgabe-Token</de>
+						<en>Output</en>
+						<de>Ausgabe</de>
 						<tooltip>
-							<en>The tokens the model wrote, the thinking tokens included.</en>
-							<de>Die Token, die das Modell geschrieben hat, einschließlich der Denk-Token.</de>
+							<en>The output tokens: what the model wrote, the thinking tokens included.</en>
+							<de>Die Ausgabe-Token: was das Modell geschrieben hat, einschließlich der Denk-Token.</de>
 						</tooltip>
 					</label>
 					<value>$row['outputTokens']</value>
@@ -132,11 +136,15 @@
 				<computed-column name="thinkingTokens"
 					type="tl.core:Long"
 					visible="false"
-					width="120"
+					width="90"
 				>
 					<label>
-						<en>Thinking tokens</en>
-						<de>Denk-Token</de>
+						<en>Thinking</en>
+						<de>Denken</de>
+						<tooltip>
+							<en>The thinking tokens, a part of the output.</en>
+							<de>Die Denk-Token, ein Teil der Ausgabe.</de>
+						</tooltip>
 					</label>
 					<value>$row['thinkingTokens']</value>
 					<aggregate>$members.map(r -&gt; $r['thinkingTokens']).sum()</aggregate>
@@ -146,33 +154,42 @@
 					width="130"
 				>
 					<label>
-						<en>Cache read tokens</en>
-						<de>Aus dem Cache gelesene Token</de>
+						<en>Cache read</en>
+						<de>Cache gelesen</de>
+						<tooltip>
+							<en>The tokens read from the cache.</en>
+							<de>Die aus dem Cache gelesenen Token.</de>
+						</tooltip>
 					</label>
 					<value>$row['cacheReadTokens']</value>
 					<aggregate>$members.map(r -&gt; $r['cacheReadTokens']).sum()</aggregate>
 				</computed-column>
 				<computed-column name="cacheWriteTokens"
 					type="tl.core:Long"
-					width="130"
+					visible="false"
+					width="165"
 				>
 					<label>
-						<en>Cache write tokens</en>
-						<de>In den Cache geschriebene Token</de>
+						<en>Cache written</en>
+						<de>Cache geschrieben</de>
+						<tooltip>
+							<en>The tokens written to the cache.</en>
+							<de>Die in den Cache geschriebenen Token.</de>
+						</tooltip>
 					</label>
 					<value>$row['cacheWriteTokens']</value>
 					<aggregate>$members.map(r -&gt; $r['cacheWriteTokens']).sum()</aggregate>
 				</computed-column>
 				<computed-column name="tokens"
 					type="tl.core:Long"
-					width="120"
+					width="95"
 				>
 					<label>
-						<en>Total tokens</en>
-						<de>Token gesamt</de>
+						<en>Total</en>
+						<de>Gesamt</de>
 						<tooltip>
-							<en>What the budgets and limits count: input, output, and the tokens read from and written to the cache.</en>
-							<de>Was die Budgets und Limits zählen: Eingabe, Ausgabe sowie die aus dem Cache gelesenen und in den Cache geschriebenen Token.</de>
+							<en>The total tokens, as the budgets and limits count them: input, output, and the tokens read from and written to the cache.</en>
+							<de>Die Token insgesamt, wie die Budgets und Limits sie zählen: Eingabe, Ausgabe sowie die aus dem Cache gelesenen und in den Cache geschriebenen Token.</de>
 						</tooltip>
 					</label>
 					<value>$row['tokens']</value>
@@ -180,7 +197,7 @@
 				</computed-column>
 				<computed-column name="cost"
 					type="tl.core:Double"
-					width="110"
+					width="80"
 				>
 					<label>
 						<en>Cost</en>
@@ -190,12 +207,17 @@
 							<de>Umgerechnet zum Kurs des Tages, an dem der Verbrauch entstand. Verbrauch eines Tages ohne Wechselkurs steht in einer eigenen Zeile in US-Dollar.</de>
 						</tooltip>
 					</label>
+					<annotations>
+						<format>
+							<decimal pattern="#,##0.00##"/>
+						</format>
+					</annotations>
 					<value>$row['cost']</value>
 					<aggregate>{ priced = $members.filter(r -&gt; $r['cost'] != null); if($priced.map(r -&gt; $r['currency']).toSet().size() == 1, $priced.map(r -&gt; $r['cost']).sum(), null) }</aggregate>
 				</computed-column>
 				<computed-column name="currency"
 					type="tl.core:String"
-					width="100"
+					width="95"
 				>
 					<label>
 						<en>Currency</en>

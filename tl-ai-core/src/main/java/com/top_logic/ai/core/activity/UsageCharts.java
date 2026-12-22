@@ -79,7 +79,7 @@ class UsageCharts extends ActivityCharts<UsageSum> {
 			series.add(new TimeSeries<>(currency, usage -> Double.valueOf(costOf(usage).amount(currency)),
 				color(currency), null));
 		}
-		return overTime(series, total.isEmpty(), I18NConstants.CHART_NO_COSTS, map());
+		return overTime(series, total.isEmpty(), I18NConstants.CHART_NO_COSTS, amounts());
 	}
 
 	/** The cost of the models that cost most, one series for each currency. */
@@ -114,7 +114,7 @@ class UsageCharts extends ActivityCharts<UsageSum> {
 				color(currency)));
 		}
 		// The currency is the legend: with one currency, it names the unit of the axis.
-		return ranking(names, datasets, !costs.isEmpty(), costs.isEmpty(), I18NConstants.CHART_NO_COSTS, map());
+		return ranking(names, datasets, !costs.isEmpty(), costs.isEmpty(), I18NConstants.CHART_NO_COSTS, amounts());
 	}
 
 	private CostTotals costOf(List<UsageSum> usage) {

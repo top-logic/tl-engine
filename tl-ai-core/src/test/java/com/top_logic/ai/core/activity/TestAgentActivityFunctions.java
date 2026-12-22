@@ -546,6 +546,9 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 			datasets(chart).stream().map(dataset -> dataset.get(ActivityCharts.LABEL)).toList());
 		assertEquals(List.of(2.0), datasets(chart).get(0).get(ActivityCharts.DATA));
 		assertEquals(List.of(1.0), datasets(chart).get(1).get(ActivityCharts.DATA));
+		Map<?, ?> scales = (Map<?, ?>) ((Map<?, ?>) chart.get(ActivityCharts.OPTIONS)).get(ActivityCharts.SCALES);
+		assertEquals("Small amounts are not rounded away.", ActivityCharts.amounts(),
+			((Map<?, ?>) scales.get(ActivityCharts.X)).get(ActivityCharts.TICKS));
 		assertEquals("2.00 EUR + 1.00 USD",
 			AgentActivityFunctions.periodFigures(null, false).get(ActivityFigures.COST));
 

@@ -73,10 +73,35 @@
   min-height: var(--tl-size-touch-target);
 }
 
-/* Kompakt ist der Sprung zurück selbst size-touch-target hoch. Ein Abschnitt, der nur ihn trägt (eine Breadcrumb in einem
-   tl-inset über dem Inhalt), ist so hoch wie er: der Abstand oben und unten käme auf einem niedrigen Bildschirm (ein
-   Telefon im Querformat) zu den 44 px hinzu und nähme dem Inhalt darunter den Platz (#30940). Oben und unten bleibt nur
-   Raum für den Fokusring, den der Rollbereich darum sonst abschnitte; zur Seite bleibt er an der Kante des Inhalts. */
+/* Eine Zeile mit dem Sprung zurück über dem Inhalt eines Telefons sieht überall gleich aus (#30940): die Leiste von
+   <adaptive-detail> und eine Breadcrumb, die allein in einem tl-inset steht (<tile-breadcrumb> über einem Kachelstapel).
+   Zur Seite space-md wie Titel und Inhalt eines Panels darunter, oben und unten nichts: die Zeile ist so hoch wie der
+   Link, size-touch-target, und eine Linie trennt sie vom Inhalt, der ohne Abstand folgt. Den Abstand eines Stacks nimmt
+   die Breadcrumb darum zurück. Der Link reicht so bis an den Rand eines Rollbereichs, der schneidet: sein Ring liegt
+   innen, sein seitlicher Abstand hält den Ring vom Chevron und von der Auslassung fern. */
+.tl-adaptive-detail__bar,
 [data-tl-display~="compact"] .tl-inset:has(> .tl-breadcrumb):not(:has(> :not(.tl-breadcrumb))) {
-  padding-block: calc(var(--tl-focus-width) + var(--tl-focus-offset));
+  padding: 0 var(--tl-space-md);
+  border-bottom: var(--tl-border-width-sm) solid var(--tl-border-separator);
+}
+
+[data-tl-display~="compact"] .tl-stack--gap-compact > .tl-inset:has(> .tl-breadcrumb):not(:has(> :not(.tl-breadcrumb))) {
+  margin-block-end: calc(-1 * var(--tl-space-sm));
+}
+[data-tl-display~="compact"] .tl-stack--gap-default > .tl-inset:has(> .tl-breadcrumb):not(:has(> :not(.tl-breadcrumb))) {
+  margin-block-end: calc(-1 * var(--tl-space-md));
+}
+[data-tl-display~="compact"] .tl-stack--gap-loose > .tl-inset:has(> .tl-breadcrumb):not(:has(> :not(.tl-breadcrumb))) {
+  margin-block-end: calc(-1 * var(--tl-space-lg));
+}
+
+.tl-adaptive-detail__bar .tl-adaptive-detail__back,
+[data-tl-display~="compact"] .tl-inset:has(> .tl-breadcrumb):not(:has(> :not(.tl-breadcrumb))) .tl-breadcrumb__entry:nth-last-child(2) > .tl-button {
+  min-height: var(--tl-size-touch-target);
+  padding-inline: var(--tl-space-2xs);
+}
+
+.tl-adaptive-detail__bar .tl-adaptive-detail__back:focus-visible,
+[data-tl-display~="compact"] .tl-inset:has(> .tl-breadcrumb):not(:has(> :not(.tl-breadcrumb))) .tl-breadcrumb__entry:nth-last-child(2) > .tl-button:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
 }

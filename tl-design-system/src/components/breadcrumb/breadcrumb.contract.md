@@ -35,6 +35,7 @@ die aktuelle Seite ist kein Ziel.
 | Abstand zwischen Stufe, Trenner und Stufe | `--tl-space-2xs` |
 | Trenner | `--tl-icon-secondary` |
 | Aktuelle Seite | `--tl-text-primary` |
+| Zeile mit dem Sprung zurück (kompakt) | zur Seite `--tl-space-md`, Linie `--tl-border-width-sm` in `--tl-border-separator`, Ring innen (`--tl-focus-offset`); den Abstand eines Stacks (`--tl-space-sm`, `--tl-space-md`, `--tl-space-lg`) nimmt sie zurück |
 | Trefffläche einer Stufe | auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) unsichtbar mindestens `--tl-size-touch-target` (44 px) je Achse um die Mitte der Stufe (Marker `@tl-touch-target`, WCAG 2.5.5); Maße und Layout bleiben, mit Maus und Trackpad gilt sie nicht |
 
 Der Pfad bricht nicht um und wird nie breiter als sein Behälter. Reicht die Breite nicht, schrumpfen
@@ -62,7 +63,7 @@ aktueller Seite. Das Breadcrumb hat keine eigene Schrift und keine eigene Fokusr
 | `tl-button tl-button--link tl-type-body` | an der Stufe, ein `<button type="button">` |
 | `tl-breadcrumb__separator` | am Trenner, zusammen mit `tl-icon-sm`; `aria-hidden="true"` |
 | `tl-breadcrumb__back` | am Pfeil zurück im Knopf der Stufe vor der aktuellen Seite, vor dem Label, zusammen mit `tl-button__icon tl-icon-sm`; `aria-hidden="true"`; nur kompakt sichtbar |
-| `tl-inset` um die Breadcrumb allein | kompakt oben und unten nur Raum für den Fokusring (`--tl-focus-width` plus `--tl-focus-offset`): der Abschnitt ist so hoch wie der Sprung zurück samt seinem Ring |
+| `tl-inset` um die Breadcrumb allein | kompakt eine Zeile mit dem Sprung zurück wie die Leiste von `<adaptive-detail>` (dieselbe Regel): zur Seite `--tl-space-md`, oben und unten nichts, der Link `--tl-size-touch-target` hoch mit innen liegendem Ring, eine Linie darunter; den Abstand eines umgebenden Stacks nimmt sie zurück, der Inhalt folgt ohne Abstand |
 | `tl-breadcrumb__current tl-type-body` | an der aktuellen Seite, ein `<span>` mit `aria-current="page"` |
 
 ## Konformität

@@ -261,19 +261,22 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * select which AI model to use. The returned list maintains a consistent order across calls.
 	 * </p>
 	 *
-	 * @return An immutable list of all configured model names.
+	 * @return An immutable list of the names of all models the providers offer.
+	 *
+	 * @see LLMProviderService#getModelNames()
 	 */
 	public static List<String> models() {
-		return LLMProviderService.getInstance().getConfiguredModelNames();
+		return LLMProviderService.getInstance().getModelNames();
 	}
 
 	/**
 	 * Returns a list of all available tool names from the {@link ToolRegistryService}.
 	 *
 	 * <p>
-	 * Tool names are in the qualified format {@code factory-name.tool-name}. These names can be
-	 * passed to the {@link #chat(List, String, Object, Collection, Integer)} function to make tools
-	 * available to the AI agent.
+	 * Tool names are in the qualified format {@code factory-name__tool-name}. These names, like the
+	 * form {@code factory-name.tool-name} used in the configuration, can be passed to
+	 * the {@link #chat(List, String, Object, Collection, Integer)} function to make tools available
+	 * to the AI agent.
 	 * </p>
 	 *
 	 * @return A list of all registered tool names.
@@ -456,7 +459,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @param tools
 	 *        A collection of qualified tool names to make available to the AI agent (e.g.,
 	 *        {@code ["mytools.calculateSum", "texttools.formatText"]}), or {@code null} to provide
-	 *        no tools.
+	 *        no tools. The function {@link #tools() aiTools()} lists the names of the available tools; an
+	 *        unknown name is an error. A tool that the acting account may not use is not offered to
+	 *        the model.
 	 * @param maxTokens
 	 *        The most tokens the model may answer with, its thinking included, or {@code null} for
 	 *        the output limit of the model. A number above the output limit of the model is cut to
@@ -467,8 +472,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        window leaves beside the input.
 	 * @return The assistant's response text.
 	 * @throws TopLogicException
-	 *         If {@code maxTokens} is zero or negative, or if the acting account may not use the
-	 *         model, with the reason of the policy, before any request is sent. If the run did not
+	 *         If {@code maxTokens} is zero or negative, if {@code responseFormat} is none of the
+	 *         listed formats, if {@code tools} contains unknown names, naming all of them, or if the
+	 *         acting account may not use the model, with the reason of the policy, before any request
+	 *         is sent. If the run did not
 	 *         reach an answer - an HTTP error, a stream error, a refusal, a cancellation or an
 	 *         exhausted turn budget - carrying the provider's error kind and message. If the answer
 	 *         was cut off at the output limit, also after some text, naming the limit and where it
@@ -487,6 +494,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	public static String chat(List<Object> messages, String model, Object responseFormat,
 			Collection<String> tools, Integer maxTokens) {
 		int outputLimit = outputLimit(maxTokens);
+		ResponseFormat format = toResponseFormat(responseFormat);
+		ToolCatalog toolRegistry = toToolCatalog(tools);
 		LLMProviderService registry = LLMProviderService.getInstance();
 		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
 		// Also for a call that names a model: the policy decides against the default model. Without a
@@ -527,20 +536,6 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			}
 		}
 
-		// Build tool registry if tools specified
-		ToolCatalog toolRegistry =
-			new ToolCatalog();
-		if (tools != null && !tools.isEmpty()) {
-			ToolRegistryService serviceRegistry = ToolRegistryService.getInstance();
-			for (String toolName : tools) {
-				Tool tool = serviceRegistry.getTool(toolName);
-				if (tool != null) {
-					toolRegistry.register(tool);
-				}
-			}
-		}
-		toolRegistry.freeze();
-
 		ToolContext context = ToolContext.forCurrentUser();
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
 			// Before the provider is built: a call the account may not make costs no round trip.
@@ -564,7 +559,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 					AgentFactory.modelInfo(modelName).limits().contextWindow(),
 					AgentParams.DEFAULT_MAX_RETRIES, AgentParams.DEFAULT_TIMEOUT_SECONDS,
 					null, msg -> true, null, null,
-					toResponseFormat(responseFormat));
+					format);
 
 				AgentLoop loop = new AgentLoop(config, provider, toolRegistry);
 				int messageCountBefore = conversation.size();
@@ -608,6 +603,38 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				I18NConstants.ERROR_MAX_TOKENS_NOT_POSITIVE__ARGUMENT_VALUE.fill(MAX_TOKENS_ARGUMENT, maxTokens));
 		}
 		return maxTokens.intValue();
+	}
+
+	/**
+	 * The tools a call of {@link #chat(List, String, Object, Collection, Integer)} names.
+	 *
+	 * @param toolNames
+	 *        The qualified names of the tools, in one of the forms
+	 *        {@link ToolRegistryService#getTool(String)} accepts. <code>null</code> or empty for no
+	 *        tools; the {@link ToolRegistryService} is not needed then.
+	 * @return The {@link ToolCatalog#freeze() frozen} catalog of the tools.
+	 * @throws TopLogicException
+	 *         If there is no tool for some of the names. The message lists all of them.
+	 */
+	static ToolCatalog toToolCatalog(Collection<String> toolNames) {
+		ToolCatalog result = new ToolCatalog();
+		if (toolNames != null && !toolNames.isEmpty()) {
+			ToolRegistryService registry = ToolRegistryService.getInstance();
+			List<String> unknown = new ArrayList<>();
+			for (String toolName : toolNames) {
+				Tool tool = registry.getTool(toolName);
+				if (tool == null) {
+					unknown.add(toolName);
+				} else {
+					result.register(tool);
+				}
+			}
+			if (!unknown.isEmpty()) {
+				throw new TopLogicException(
+					I18NConstants.ERROR_UNKNOWN_TOOLS__NAMES.fill(String.join(", ", unknown)));
+			}
+		}
+		return result.freeze();
 	}
 
 	/**

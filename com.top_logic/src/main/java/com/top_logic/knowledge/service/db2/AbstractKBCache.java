@@ -46,6 +46,9 @@ public abstract class AbstractKBCache<E> {
 	 */
 	protected abstract static class KBCacheValue<E> extends ValidityChainImpl<KBCacheValue<E>> {
 
+		/** @see #isVerified() */
+		private volatile boolean _verified;
+
 		/**
 		 * Creates a new {@link AbstractKBCache.KBCacheValue}.
 		 * 
@@ -60,6 +63,26 @@ public abstract class AbstractKBCache<E> {
 		 * Returns the global cached result.
 		 */
 		public abstract E globalCacheValue();
+
+		/**
+		 * Whether this value is known to respect all commits up to its installation.
+		 * 
+		 * <p>
+		 * A value is installed before this can be checked, because the {@link UpdateListener} must
+		 * see it to update it. Until then, it must not be used without holding the lock of the
+		 * cache.
+		 * </p>
+		 */
+		final boolean isVerified() {
+			return _verified;
+		}
+
+		/**
+		 * Marks this value as {@link #isVerified() verified}.
+		 */
+		final void markVerified() {
+			_verified = true;
+		}
 
 	}
 
@@ -101,7 +124,6 @@ public abstract class AbstractKBCache<E> {
 	 * </p>
 	 */
 	public E getValue() {
-		ensureActive();
 		long sessionRevision = kb().getSessionRevision();
 		KBCacheValue<E> responsibleCache = getCurrentCache();
 		while (true) {
@@ -138,12 +160,42 @@ public abstract class AbstractKBCache<E> {
 	}
 
 	/**
+	 * The latest value of this cache, which is created if necessary.
+	 * 
+	 * <p>
+	 * A {@link KBCacheValue#isVerified() verified} value is returned without lock, since all threads
+	 * access the same cache.
+	 * </p>
+	 */
+	private KBCacheValue<E> getCurrentCache() {
+		KBCacheValue<E> cache = installedCache();
+		if (cache != null && cache.isVerified()) {
+			return cache;
+		}
+		return createCurrentCache();
+	}
+
+	/**
+	 * The currently installed value, <code>null</code> if there is none.
+	 */
+	private KBCacheValue<E> installedCache() {
+		SoftReference<KBCacheValue<E>> reference = _cacheReference;
+		if (reference == AbstractKBCache.<KBCacheValue<E>> invalid()) {
+			throw new IllegalStateException("Cache was invalidated.");
+		}
+		return reference.get();
+	}
+
+	/**
 	 * Synchronise here to ensure that a thread do not use a cache, that is potentially invalid. See
 	 * check for "no KnowledgeBase change" below.
 	 */
-	private synchronized KBCacheValue<E> getCurrentCache() {
-		KBCacheValue<E> cache = _cacheReference.get();
+	private synchronized KBCacheValue<E> createCurrentCache() {
+		KBCacheValue<E> cache = installedCache();
 		if (cache != null) {
+			/* The thread that installed the value has left this method, therefore the value (or the
+			 * one it was derived from by the updater) has been checked. */
+			cache.markVerified();
 			return cache;
 		}
 
@@ -187,16 +239,20 @@ public abstract class AbstractKBCache<E> {
 						+ " to revision " + currentKBRevision + " in cache " + this);
 			}
 			/* Install the cache. This might be an "old" value which is checked below. It does not
-			 * matter to publish a potential old cache, because no one (except the updater) sees
-			 * it. */
+			 * matter to publish a potential old cache, because no one (except the updater) uses it
+			 * before it is marked as verified. */
 			_cacheReference = new SoftReference<>(newCache);
 			long newCurrentKBRevision = kb.getLastLocalRevision();
 			if (cacheRevision == newCurrentKBRevision) {
 				/* No concurrent commit, i.e. cache is in up to date. Otherwise it could be possible
 				 * that a change occurred between search and installation of cache, which is not
 				 * updated by the update listener. */
+				newCache.markVerified();
 				return newCache;
-			} else if (cacheRevision > newCurrentKBRevision) {
+			}
+			/* Do not leave an outdated value behind for others, when the next attempt fails. */
+			_cacheReference = uninitialized();
+			if (cacheRevision > newCurrentKBRevision) {
 				throw new IllegalStateException("Encountered cache revision " + cacheRevision
 					+ " larger than the last local revision " + newCurrentKBRevision + ".");
 			}
@@ -232,12 +288,6 @@ public abstract class AbstractKBCache<E> {
 	 * @see AbstractKBCache#newLocalCacheValue()
 	 */
 	protected abstract E newGlobalCacheValue();
-
-	private void ensureActive() {
-		if (_cacheReference == AbstractKBCache.<E> invalid()) {
-			throw new IllegalStateException("Cache was invalidated.");
-		}
-	}
 
 	/**
 	 * Adapts the given cache value to the current transaction, i.e. the result must respect
@@ -287,6 +337,9 @@ public abstract class AbstractKBCache<E> {
 		KBCacheValue<E> newCache = newCache(commitNumber, adaptedResult);
 		cache.updateMaxValidity(commitNumber - 1);
 		newCache.setFormerValidity(cache);
+		if (cache.isVerified()) {
+			newCache.markVerified();
+		}
 
 		kb().registerForCleanup(cache, newCache);
 		return newCache;

@@ -508,12 +508,13 @@ public class TestIntrinsicAccessRules extends AbstractModelAccessTest {
 	}
 
 	private static ViewExecutabilityRule delete() {
-		return IntrinsicAccessRules.onInput(SimpleBoundCommandGroup.DELETE);
+		return IntrinsicAccessRules.onInput(SimpleBoundCommandGroup.DELETE, null);
 	}
 
 	private ViewExecutabilityRule creation(TLModelPartRef type, String container, String reference) {
 		ViewExecutabilityRule rule =
-			IntrinsicAccessRules.creation(type, container == null ? null : new ChannelRef(container), reference);
+			IntrinsicAccessRules.creation(type, container == null ? null : new ChannelRef(container), reference, false,
+				null);
 		if (rule instanceof ContextDependentRule contextDependent) {
 			contextDependent.bind(_context);
 		}
@@ -625,9 +626,9 @@ public class TestIntrinsicAccessRules extends AbstractModelAccessTest {
 		@Override
 		public ViewExecutabilityRule getIntrinsicRule() {
 			if (_config.getContainer() == null) {
-				return IntrinsicAccessRules.onInput(SimpleBoundCommandGroup.DELETE);
+				return IntrinsicAccessRules.onInput(SimpleBoundCommandGroup.DELETE, null);
 			}
-			return IntrinsicAccessRules.creation(null, _config.getContainer(), TASKS);
+			return IntrinsicAccessRules.creation(null, _config.getContainer(), TASKS, false, null);
 		}
 	}
 

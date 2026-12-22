@@ -63,7 +63,7 @@ A consumer with neither `credentials` nor an `api-key` uses `NoCredentials`.
 
 ## The api-key shorthand
 
-Consumers whose service expects a static key in a known header accept an `api-key` next to `credentials`: the search engines, the embedder of `tl-ai-index` and DeepL. The key is sent in the header the service expects (`X-Subscription-Token` for Brave, `DeepL-Auth-Key` for DeepL, `Authorization: Bearer` otherwise):
+Consumers whose service expects a static key in a known header accept an `api-key` next to `credentials`: the search engines, the embedder of `tl-search` and DeepL. The key is sent in the header the service expects (`X-Subscription-Token` for Brave, `DeepL-Auth-Key` for DeepL, `Authorization: Bearer` otherwise):
 
 ```xml
 <search-engine class="com.top_logic.ai.core.tools.web.BraveSearchEngine">
@@ -284,7 +284,7 @@ _client = HttpClients.newBuilder(authentication.tls()).build();
 
 `Resolved.isAvailable()` tells whether the credentials and the client TLS material are available, see [a consumer of an HTTP service](#a-consumer-of-an-http-service) for their use per request.
 
-In the editor, a new entry starts as `<api-key>` (`@ImplementationClassDefault` of the property). The configuration of a consumer in a module that sees `com.top_logic` re-declares the property with the option function `AuthenticationImplementations`, which offers all entry types except `NoCredentials` - an empty list already means no authentication:
+In the editor, `<api-key>` is offered first among the types of a new entry (`@ImplementationClassDefault` of the property). The configuration of a consumer in a module that sees `com.top_logic` re-declares the property with the option function `AuthenticationImplementations`, which offers all entry types except `NoCredentials` - an empty list already means no authentication:
 
 ```java
 @Override

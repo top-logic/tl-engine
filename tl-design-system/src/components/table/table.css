@@ -41,9 +41,16 @@
 
 /* Eine füllende Tabelle behält Kopf, drei Zeilen und Fuß (#29922): kürzer zeigt sie nichts Brauchbares. Ist die
    begrenzte Region, in der sie steht (Dialogkörper, scrollender Panelkörper), dafür zu klein, scrollt die Region,
-   statt dass die Tabelle auf 0 px zusammenfällt. */
+   statt dass die Tabelle auf 0 px zusammenfällt. Das Minimum zählt die Linien unter dem Kopf und über dem Fuß mit:
+   sonst fehlten den drei Zeilen zwei Pixel, und neben der Region scrollte auch die Tabelle (#30940). Auf einem
+   Finger-Gerät ist der Kopf size-touch-target hoch (unten). */
 .tl-table.tl-fill {
-  min-height: calc(var(--tl-size-bar) + 3 * var(--tl-size-row) + var(--tl-size-control));
+  min-height: calc(var(--tl-size-bar) + 3 * var(--tl-size-row) + var(--tl-size-control) + 2 * var(--tl-border-width-sm));
+}
+@media (hover: none) and (pointer: coarse) {
+  .tl-table.tl-fill {
+    min-height: calc(var(--tl-size-touch-target) + 3 * var(--tl-size-row) + var(--tl-size-control) + 2 * var(--tl-border-width-sm));
+  }
 }
 
 /* --- Filterleiste ---------------------------------------------------------------- */
@@ -93,10 +100,48 @@
   flex-shrink: 0;
 }
 
+/* Reine Finger-Geräte (#30940): der Schalter eines benannten Filters und „+ n weitere“ tragen eine Trefffläche von
+   size-touch-target Höhe. Sie liegen in Reihen untereinander; damit die Fläche keine Nachbarreihe erreicht, rückt die
+   Leiste ihre Reihen um den Rest auseinander (Zeilenabstand und Innenabstand oben und unten), statt die Kapseln selbst
+   zu vergrößern. Nebeneinander reicht die Fläche nicht über die Kapsel hinaus. */
+@media (hover: none) and (pointer: coarse) {
+  .tl-table__filter-bar,
+  .tl-table__filter-bar .tl-chip-group {
+    row-gap: calc(var(--tl-size-touch-target) - var(--tl-size-control-sm));
+  }
+
+  .tl-table__filter-bar {
+    padding-block: calc((var(--tl-size-touch-target) - var(--tl-size-control-sm)) / 2);
+  }
+}
+/* Ein benannter Filter ist ein Chip-Knopf (button.tl-table__preset) oder, löschbar, eine Hülle mit Umschalter und
+   Entfernen (tl-table__preset > tl-chip__toggle). */
+/* @tl-touch-target: button.tl-chip.tl-table__preset within calc((var(--tl-size-touch-target) - 100%) / 2) 0 */
+/* @tl-touch-target: .tl-table__preset > .tl-chip__toggle within calc((var(--tl-size-touch-target) - 100%) / 2) 0 */
+/* @tl-touch-target: .tl-chip.tl-table__more within calc((var(--tl-size-touch-target) - 100%) / 2) 0 */
+
 /* Suche und Speichern stehen am rechten Ende, gleich wie viele Filter davor stehen. */
 .tl-table__search {
   flex: 0 1 auto;
   margin-inline-start: auto;
+}
+
+/* Die Suche mit den Knöpfen danach (Speichern) ist eine Gruppe am rechten Ende, die nur als Ganzes umbricht: der Knopf
+   gehört zur Suche und rutscht nie allein in die nächste Zeile (#30935). */
+.tl-table__search-group {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--tl-space-xs);
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
+/* Im kompakten Bildschirm bricht die Gruppe unter die Filter um. Dort füllt sie ihre Zeile, und die Suche füllt, was die
+   Knöpfe danach davon lassen: an das Ende gerückt stünde sie um den Rest der Zeile eingerückt neben den Filtern darüber
+   (#30940). */
+[data-tl-display~="compact"] :is(.tl-table__search-group, .tl-table__search) {
+  flex-grow: 1;
 }
 
 .tl-table__save {
@@ -192,6 +237,15 @@
   background: var(--tl-surface-layer-muted);
 }
 .tl-table__header-row[hidden] { display: none; }
+
+/* Auf reinen Finger-Geräten ist die Kopfzeile size-touch-target hoch wie Toolbar und Reiter (#30940): die Kopfzelle
+   schneidet die Treffflächen von Sortierknopf und Trichter an ihrem Rand. Streifen der Spaltenwahl und Griff der
+   eingefrorenen Spalten haben ihre Höhe (unten, hinter ihren Regeln). */
+@media (hover: none) and (pointer: coarse) {
+  .tl-table__header-row {
+    min-height: var(--tl-size-touch-target);
+  }
+}
 
 /* Jede Kopfzelle isoliert ihren Stapel: die Einfügemarke eines Spaltenzugs (drag.css, ::before auf
    layer-sticky) bleibt in ihrer Zelle. Eine Überschrift, die unter die fixierten rollt, zeichnet ihre
@@ -369,7 +423,7 @@
    Kopf mit dem Griff der Breite der Spalte, die unter ihr endet. Oben und unten bleibt sie in der Kopfzeile (size-bar).
    Im Streifen der Engine ist der Knopf sein einziges Kind; der Marker trifft ihn dort und im Specimen, wo der Knopf
    selbst tl-table__columns trägt. */
-/* @tl-touch-target: :is(.tl-button.tl-table__columns, .tl-table__columns > .tl-button) within calc((var(--tl-size-bar) - 100%) / 2) none calc((var(--tl-size-bar) - 100%) / 2) 0 */
+/* @tl-touch-target: :is(.tl-button.tl-table__columns, .tl-table__columns > .tl-button) within calc((var(--tl-size-touch-target) - 100%) / 2) none calc((var(--tl-size-touch-target) - 100%) / 2) 0 */
 
 /* Laufen Spalten unter der Spaltenwahl weiter (Kopf data-tl-state~="covered": breiter als sein Fenster und
    nicht ganz nach rechts gescrollt), blenden die Überschriften vor ihr aus: die dort abgeschnittene
@@ -397,15 +451,52 @@
   z-index: var(--tl-layer-raised);
   width: var(--tl-space-xs);
   cursor: col-resize;
+  /* Ein Finger zieht den Griff, statt die Tabelle seitwärts zu rollen: sonst übernimmt der Browser die Geste und bricht
+     das Ziehen ab (pointercancel). */
+  touch-action: none;
 }
 
-/* Auf reinen Finger-Geräten ist der Griff size-touch-target-min breit (WCAG 2.5.8, Ticket 30630), über die volle Höhe
-   der Kopfzelle an ihrem Ende; die Linie bleibt auf der Spaltengrenze. Nicht size-touch-target: die Kopfzelle schneidet,
-   was über die Spaltengrenze ragt, und ein breiterer Griff nähme der sortierbaren Beschriftung ihre Fläche. */
+/* Auf reinen Finger-Geräten ist der Griff size-touch-target breit (#30940), über die volle Höhe der Kopfzelle an ihrem
+   Ende; die Linie bleibt auf der Spaltengrenze. Ganz in der Kopfzelle: sie schneidet, was über die Spaltengrenze ragt. */
 @media (hover: none) and (pointer: coarse) {
   .tl-table__resize {
-    width: var(--tl-size-touch-target-min);
+    width: var(--tl-size-touch-target);
   }
+
+  /* Die Kopfzelle hält die Breite des Griffs an ihrem Ende frei: sonst läge er über dem Trichter am Ende, und ein Tipp
+     auf dessen Hälfte zöge die Breite (#30940). Auf derselben Seite wie der Griff (right). */
+  .tl-table__header-cell:has(> .tl-table__resize) {
+    padding-right: var(--tl-size-touch-target);
+  }
+
+  /* Der Anfang des Griffs in der folgenden Kopfzelle (tl-table__resize-lead, nur zwischen Spalten desselben Blocks):
+     er liegt in deren Innenabstand am Anfang, wo kein Bedienelement steht, und zieht die Breite der Spalte davor. Der
+     Griff am Ende der Spalte ist um diesen Teil schmaler, zusammen size-touch-target, und die Kopfzelle hält nur seinen
+     Teil frei: einer Beschriftung fehlt so nur size-touch-target abzüglich der beiden Innenabstände an der Grenze. */
+  .tl-table__header-cell > .tl-table__resize-lead {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: var(--tl-layer-raised);
+    width: var(--tl-space-control-x);
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .tl-table__header-cell:has(+ .tl-table__header-cell > .tl-table__resize-lead) > .tl-table__resize {
+    width: calc(var(--tl-size-touch-target) - var(--tl-space-control-x));
+  }
+
+  .tl-table__header-cell:has(> .tl-table__resize):has(+ .tl-table__header-cell > .tl-table__resize-lead) {
+    padding-right: calc(var(--tl-size-touch-target) - var(--tl-space-control-x));
+  }
+}
+
+/* Mit Maus und Trackpad ist der Griff der schmale am Ende der Spalte; der Anfang in der folgenden Kopfzelle fehlt. */
+.tl-table__resize-lead {
+  display: none;
 }
 
 .tl-table__freeze {
@@ -415,6 +506,16 @@
   z-index: var(--tl-layer-sticky);
   width: var(--tl-space-xs);
   cursor: col-resize;
+  /* Wie der Griff der Breite: ein Finger zieht die Grenze, statt die Tabelle zu rollen. */
+  touch-action: none;
+}
+
+/* So hoch wie die Kopfzeile auf reinen Finger-Geräten (oben). */
+@media (hover: none) and (pointer: coarse) {
+  .tl-table__columns,
+  .tl-table__freeze {
+    height: var(--tl-size-touch-target);
+  }
 }
 
 .tl-table__resize::after,
@@ -646,6 +747,25 @@
   padding: 0;
 }
 
+/* Reine Finger-Geräte (#30940): die Trefffläche des Kästchens ist die ganze Auswahlzelle, so breit wie die Spalte und so
+   hoch wie die Zeile; die Zeilen bleiben dicht. Die Fläche hängt an der Zelle (sie ist positioniert, haftend oder
+   relativ), nicht am Kästchen, das darum statisch bleibt. */
+@media (hover: none) and (pointer: coarse) {
+  :where(.tl-table__select:not([data-tl-state~="frozen"])) {
+    position: relative;
+  }
+
+  .tl-table__select > input.tl-checkbox {
+    position: static;
+  }
+
+  .tl-table__select > input.tl-checkbox::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+}
+
 /* Eine Spalte mit einem Befehl je Zeile (RowCommandColumn): der Knopf ist ghost und klein und trägt seinen Rahmen
    selbst, die Zelle keinen Innenabstand, mittig. Die Java-Klasse landet an Kopf- und Datenzelle. */
 .tl-table__cell--command,
@@ -817,21 +937,21 @@
 }
 
 /* Ein Feld in der Zelle sieht aus wie im Formular, eine Stufe niedriger (#30383): Fläche surface-field, voller Rahmen,
-   Höhe size-row − 2 × space-2xs (28 px normal, 24 px kompakt) — niedriger als die Zeile, damit oben und unten Luft
-   bleibt und benachbarte Zeilen nicht zu einem Raster aus Kästchen zusammenwachsen. Es steht space-2xs −
-   border-width-sm (3 px) unter der Oberkante und hält unten 4 px bis zur Trennlinie — ganze Pixel statt 3,5 mittig;
-   aus der Zeile gerechnet, damit es auch mit höheren Feldern im Formular trägt. Seitlich space-2xs Luft,
-   um die der Innenabstand des Felds kleiner ist: der Text steht wie beim Lesen. Die Höhe sitzt fest am direkten
-   Kind der Zelle (Feld oder Hülle: tl-form-field--compact, tl-field-group, tl-table__tree).
+   Höhe size-row − 2 × space-cell-inset (28 px normal, 20 px kompakt) — niedriger als die Zeile, damit oben und unten
+   Luft bleibt und benachbarte Zeilen nicht zu einem Raster aus Kästchen zusammenwachsen. Es steht space-cell-inset −
+   border-width-sm (3 px normal, 1 px kompakt) unter der Oberkante und hält unten 4 px (2 px) bis zur Trennlinie —
+   ganze Pixel statt halber mittig; aus der Zeile gerechnet, damit es auch mit höheren Feldern im Formular trägt.
+   Seitlich ebenso space-cell-inset Luft, um die der Innenabstand des Felds kleiner ist: der Text steht wie beim Lesen.
+   Die Höhe sitzt fest am direkten Kind der Zelle (Feld oder Hülle: tl-form-field--compact, tl-field-group, tl-table__tree).
    Fokus ist der Basis-Ring nach innen (3a §5.2); Warnung und Fehler zeichnen einen inneren Rahmen in Statusfarbe. */
 .tl-table__cell:has(.tl-field) {
-  padding: calc(var(--tl-space-2xs) - var(--tl-border-width-sm)) var(--tl-space-2xs) 0;
+  padding: calc(var(--tl-space-cell-inset) - var(--tl-border-width-sm)) var(--tl-space-cell-inset) 0;
   align-items: flex-start;
 }
 
 /* (0,3,0): schlägt .tl-table__cell .tl-field { height: 100% }, wenn das Feld selbst direktes Kind ist (S2). */
 .tl-table__cell:has(.tl-field) > :not([hidden]) {
-  height: calc(var(--tl-size-row) - 2 * var(--tl-space-2xs));
+  height: calc(var(--tl-size-row) - 2 * var(--tl-space-cell-inset));
 }
 
 /* Innenabstand an (0,2,0): field.css (Gruppe mit Knopf oder Icon, (0,3,0)) behält Platz für Endknopf und Icon (B1);
@@ -839,14 +959,14 @@
 .tl-table__cell .tl-field {
   height: 100%;
   min-height: 0;
-  padding-inline: calc(var(--tl-space-control-x) - var(--tl-space-2xs));
+  padding-inline: calc(var(--tl-space-control-x) - var(--tl-space-cell-inset));
   border: 0;
   border-radius: var(--tl-radius-sm);
   background: transparent;
 }
 
 /* Die Auswahl hat einen Mindestinhalt aus padding-block und Knopf; in der Zelle ohne padding-block, sonst wird sie
-   30/26 px statt 28/24 hoch (B2). Der Pfeil steht space-2xs vor dem Ende wie in jedem anderen Zellfeld. */
+   um 2 × space-control-y höher als die übrigen Zellfelder (B2). Der Pfeil steht space-2xs vor dem Ende wie in jedem anderen Zellfeld. */
 .tl-table__cell .tl-select {
   padding-block: 0;
   padding-inline-end: var(--tl-space-2xs);
@@ -864,7 +984,7 @@
 .tl-table__cell .tl-select__controls > .tl-button,
 .tl-table__cell .tl-compact-field > .tl-button {
   min-height: 0;
-  max-height: calc(var(--tl-size-row) - 2 * var(--tl-space-2xs) - 2 * var(--tl-border-width-sm));
+  max-height: calc(var(--tl-size-row) - 2 * var(--tl-space-cell-inset) - 2 * var(--tl-border-width-sm));
 }
 
 .tl-table__cell .tl-field-group > .tl-button:focus-visible,
@@ -888,7 +1008,7 @@
 }
 
 .tl-table__cell:not(:hover, :focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"])) :is(.tl-field-group > .tl-field, .tl-select, .tl-compact-field[data-tl-state~="edit"]) {
-  padding-inline-end: calc(var(--tl-space-control-x) - var(--tl-space-2xs));
+  padding-inline-end: calc(var(--tl-space-control-x) - var(--tl-space-cell-inset));
 }
 
 /* Ohne Zeigen (Touch) bringt erst der Fokus die Werkzeuge: der Finger, der den Wert antippt, trifft nicht den Knopf,

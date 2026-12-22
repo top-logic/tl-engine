@@ -17,7 +17,8 @@
 	baselines.view.xml, the display target of a baseline, with the new baseline selected. There the
 	baselines are listed and their reviewers are entered.
 	
-	The deliverable selected in the table is edited in the last pane: its estimate, the readers of
+	The deliverable selected in the table is edited in its detail (an <adaptive-detail>: beside the
+	table in a wide window, in place of it on a phone): its estimate, the readers of
 	its estimate and its sections. What a baseline shows of them to its reviewers is described in
 	baselines.view.xml.
 	
@@ -34,175 +35,180 @@
 		<channel name="deliverable"/>
 	</channels>
 
-	<split-panel orientation="vertical">
-		<panes>
-			<pane>
-				<panel>
-					<title>
-						<en>Deliverables</en>
-						<de>Liefergegenstände</de>
-					</title>
-					<commands>
-						<generic-command
-							image="css:bi bi-plus-lg"
-							inputs="project, kind"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>New deliverable</en>
-								<de>Neuer Liefergegenstand</de>
-							</label>
-							<access>
-								<create
-									in="$project"
-									reference="tl.demo.projectManagement:ProjectScope#deliverables"
-								/>
-							</access>
-							<executability>
-								<disabled-if expr="if($kind == null, #('Choose the kind of the deliverable first.'@en, 'Wählen Sie zuerst die Art des Liefergegenstands.'@de))"/>
-							</executability>
-							<execute-script function="new($kind, context: $project, transient: true)">
-								<with-result>
-									<open-dialog
-										bind-input-to="model"
-										dialog-view="demo/create-deliverable.view.xml"
-									>
-										<bind
-											channel="container"
-											to="project"
+	<adaptive-detail selection="deliverable">
+		<home-label>
+			<en>Deliverables</en>
+			<de>Liefergegenstände</de>
+		</home-label>
+		<selector>
+			<split-panel
+				orientation="vertical"
+				resizable="true"
+			>
+				<panes>
+					<pane>
+						<panel>
+							<title>
+								<en>Deliverables</en>
+								<de>Liefergegenstände</de>
+							</title>
+							<commands>
+								<generic-command
+									image="css:bi bi-plus-lg"
+									inputs="project, kind"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>New deliverable</en>
+										<de>Neuer Liefergegenstand</de>
+									</label>
+									<access>
+										<create
+											in="$project"
+											reference="tl.demo.projectManagement:ProjectScope#deliverables"
 										/>
-									</open-dialog>
-								</with-result>
-							</execute-script>
-						</generic-command>
-						<generic-command
-							image="css:bi bi-bookmark-check"
-							inputs="project"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>Create baseline</en>
-								<de>Abnahmestand anlegen</de>
-							</label>
-							<access>
-								<create
-									in="$project"
-									reference="tl.demo.projectManagement:ProjectScope#baselines"
-								/>
-							</access>
-							<executability>
-								<disabled-if expr="if($project == null || $project.get(`tl.demo.projectManagement:ProjectScope#deliverables`).isEmpty(), #('The project has no deliverables.'@en, 'Das Projekt hat keine Liefergegenstände.'@de))"/>
-							</executability>
-							<with-transaction>
-								<execute-script function="{ baseline = new(`tl.demo.projectManagement:Baseline`, $project, transient: false); $baseline.set(`tl.demo.projectManagement:Baseline#name`, 'Baseline ' + dateFormat('yyyy-MM-dd HH:mm').format(now())); $baseline.set(`tl.demo.projectManagement:Baseline#deliverables`, $project.get(`tl.demo.projectManagement:ProjectScope#deliverables`)); $project.add(`tl.demo.projectManagement:ProjectScope#baselines`, $baseline); $baseline; }"/>
-								<with-result as="baseline">
-									<confirm expr="#('The baseline &quot;{0}&quot; was created.'@en, 'Der Abnahmestand „{0}“ wurde angelegt.'@de).fill($baseline.get(`tl.demo.projectManagement:Baseline#name`))">
-										<title>
-											<en>Baseline created</en>
-											<de>Abnahmestand angelegt</de>
-										</title>
-										<confirm-label>
-											<en>Show baseline</en>
-											<de>Abnahmestand anzeigen</de>
-										</confirm-label>
-										<cancel-label>
-											<en>Close</en>
-											<de>Schließen</de>
-										</cancel-label>
-									</confirm>
-									<show-object value="baseline"/>
-								</with-result>
-							</with-transaction>
-						</generic-command>
-					</commands>
-					<fields>
-						<value-input
-							inputs="project"
-							options="[`tl.demo.projectManagement:Specification`, `tl.demo.projectManagement:Prototype`, `tl.demo.projectManagement:Report`].filter(t -> $project != null &amp;&amp; $project.canCreate(`tl.demo.projectManagement:ProjectScope#deliverables`, $t))"
-							type="tl.model:TLClass"
-							value="kind"
-						>
-							<label>
-								<en>Kind</en>
-								<de>Art</de>
-							</label>
-						</value-input>
-					</fields>
-					<table
-						observed-types="tl.demo.projectManagement:Deliverable"
-						selection="deliverable"
-						types="tl.demo.projectManagement:Deliverable"
-					>
-						<columns>
-							<column attribute="name"/>
-							<computed-column name="kind"
-								type="tl.core:String"
-							>
-								<label>
-									<en>Kind</en>
-									<de>Art</de>
-								</label>
-								<value>$row.type().label()</value>
-							</computed-column>
-						</columns>
-						<inputs>
-							<input channel="project"/>
-						</inputs>
-						<rows>if($project == null, [], $project.get(`tl.demo.projectManagement:ProjectScope#deliverables`))</rows>
-					</table>
-				</panel>
-			</pane>
-			<pane>
-				<panel>
-					<title>
-						<en>Edit deliverables</en>
-						<de>Liefergegenstände bearbeiten</de>
-					</title>
-					<form
-						input="project"
-						with-inset="true"
-					>
-						<attribute-table attribute="deliverables">
-							<columns>
-								<column attribute="name"/>
-								<computed-column name="kind"
-									type="tl.core:String"
+									</access>
+									<executability>
+										<disabled-if expr="if($kind == null, #('Choose the kind of the deliverable first.'@en, 'Wählen Sie zuerst die Art des Liefergegenstands.'@de))"/>
+									</executability>
+									<execute-script function="new($kind, context: $project, transient: true)">
+										<with-result>
+											<open-dialog
+												bind-input-to="model"
+												dialog-view="demo/create-deliverable.view.xml"
+											>
+												<bind
+													channel="container"
+													to="project"
+												/>
+											</open-dialog>
+										</with-result>
+									</execute-script>
+								</generic-command>
+								<generic-command
+									image="css:bi bi-bookmark-check"
+									inputs="project"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Create baseline</en>
+										<de>Abnahmestand anlegen</de>
+									</label>
+									<access>
+										<create
+											in="$project"
+											reference="tl.demo.projectManagement:ProjectScope#baselines"
+										/>
+									</access>
+									<executability>
+										<disabled-if expr="if($project == null || $project.get(`tl.demo.projectManagement:ProjectScope#deliverables`).isEmpty(), #('The project has no deliverables.'@en, 'Das Projekt hat keine Liefergegenstände.'@de))"/>
+									</executability>
+									<with-transaction>
+										<execute-script function="{ baseline = new(`tl.demo.projectManagement:Baseline`, $project, transient: false); $baseline.set(`tl.demo.projectManagement:Baseline#name`, 'Baseline ' + dateFormat('yyyy-MM-dd HH:mm').format(now())); $baseline.set(`tl.demo.projectManagement:Baseline#deliverables`, $project.get(`tl.demo.projectManagement:ProjectScope#deliverables`)); $project.add(`tl.demo.projectManagement:ProjectScope#baselines`, $baseline); $baseline; }"/>
+										<with-result as="baseline">
+											<confirm expr="#('The baseline &quot;{0}&quot; was created.'@en, 'Der Abnahmestand „{0}“ wurde angelegt.'@de).fill($baseline.get(`tl.demo.projectManagement:Baseline#name`))">
+												<title>
+													<en>Baseline created</en>
+													<de>Abnahmestand angelegt</de>
+												</title>
+												<confirm-label>
+													<en>Show baseline</en>
+													<de>Abnahmestand anzeigen</de>
+												</confirm-label>
+												<cancel-label>
+													<en>Close</en>
+													<de>Schließen</de>
+												</cancel-label>
+											</confirm>
+											<show-object value="baseline"/>
+										</with-result>
+									</with-transaction>
+								</generic-command>
+							</commands>
+							<fields with-inset="true">
+								<value-input
+									inputs="project"
+									options="[`tl.demo.projectManagement:Specification`, `tl.demo.projectManagement:Prototype`, `tl.demo.projectManagement:Report`].filter(t -> $project != null &amp;&amp; $project.canCreate(`tl.demo.projectManagement:ProjectScope#deliverables`, $t))"
+									type="tl.model:TLClass"
+									value="kind"
 								>
 									<label>
 										<en>Kind</en>
 										<de>Art</de>
 									</label>
-									<value>$row.type().label()</value>
-								</computed-column>
-								<column attribute="estimate"/>
-								<column attribute="estimateReaders"/>
-							</columns>
-						</attribute-table>
-					</form>
-				</panel>
-			</pane>
-			<pane>
-				<panel>
-					<title>
-						<en>Selected deliverable</en>
-						<de>Gewählter Liefergegenstand</de>
-					</title>
-					<form
-						input="deliverable"
-						with-inset="true"
-					>
-						<field attribute="name"/>
-						<field attribute="estimate"/>
-						<field attribute="estimateReaders"/>
-						<attribute-table attribute="sections">
-							<columns>
-								<column attribute="name"/>
-								<column attribute="text"/>
-							</columns>
-						</attribute-table>
-					</form>
-				</panel>
-			</pane>
-		</panes>
-	</split-panel>
+								</value-input>
+							</fields>
+							<table
+								observed-types="tl.demo.projectManagement:Deliverable"
+								selection="deliverable"
+								types="tl.demo.projectManagement:Deliverable"
+							>
+								<columns>
+									<column attribute="name"/>
+									<column attribute="tType">
+										<label>
+											<en>Kind</en>
+											<de>Art</de>
+										</label>
+									</column>
+								</columns>
+								<inputs>
+									<input channel="project"/>
+								</inputs>
+								<rows>if($project == null, [], $project.get(`tl.demo.projectManagement:ProjectScope#deliverables`))</rows>
+							</table>
+						</panel>
+					</pane>
+					<pane>
+						<panel>
+							<title>
+								<en>Edit deliverables</en>
+								<de>Liefergegenstände bearbeiten</de>
+							</title>
+							<form
+								input="project"
+								with-inset="true"
+							>
+								<attribute-table attribute="deliverables">
+									<columns>
+										<column attribute="name"/>
+										<column attribute="tType">
+											<label>
+												<en>Kind</en>
+												<de>Art</de>
+											</label>
+										</column>
+										<column attribute="estimate"/>
+										<column attribute="estimateReaders"/>
+									</columns>
+								</attribute-table>
+							</form>
+						</panel>
+					</pane>
+				</panes>
+			</split-panel>
+		</selector>
+		<detail>
+			<panel>
+				<title>
+					<en>Selected deliverable</en>
+					<de>Gewählter Liefergegenstand</de>
+				</title>
+				<form
+					input="deliverable"
+					with-inset="true"
+				>
+					<field attribute="name"/>
+					<field attribute="estimate"/>
+					<field attribute="estimateReaders"/>
+					<attribute-table attribute="sections">
+						<columns>
+							<column attribute="name"/>
+							<column attribute="text"/>
+						</columns>
+					</attribute-table>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

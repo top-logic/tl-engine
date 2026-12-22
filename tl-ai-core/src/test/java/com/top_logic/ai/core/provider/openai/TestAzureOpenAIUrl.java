@@ -42,9 +42,9 @@ public class TestAzureOpenAIUrl extends TestCase {
 				Map.of("api-version", apiVersion));
 		}
 
-		/** Creates a plain provider using the default path {@code /v1/chat/completions}. */
+		/** Creates a plain provider using the default path {@code /chat/completions}. */
 		TestableProvider() {
-			super(FixedCredentials.NONE, "https://example.com");
+			super(FixedCredentials.NONE, "https://example.com/v1");
 		}
 
 		/** Expose {@link #endpointPath} for testing. */
@@ -80,6 +80,6 @@ public class TestAzureOpenAIUrl extends TestCase {
 	public void testDefaultPathIsUnchanged() {
 		TestableProvider provider = TestResources.closeAfterTest(new TestableProvider());
 		String path = provider.exposedEndpointPath(makeRequest("gpt-5.1"));
-		assertEquals("/v1/chat/completions", path);
+		assertEquals("/chat/completions", path);
 	}
 }

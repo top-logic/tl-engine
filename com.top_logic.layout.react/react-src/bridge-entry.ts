@@ -118,7 +118,8 @@ export {
   useSuggestions, applySuggestion, CMD_SUGGEST, ARG_SUGGEST_TEXT, ARG_SUGGEST_CARET, SUGGEST_DEBOUNCE_MS,
 } from './bridge/suggestions';
 export type { Suggestions, SuggestionsOptions, SuggestionsAnswer, ComboboxAttributes } from './bridge/suggestions';
-export { OptionValues, OPTION_TOOLTIP_PREFIX, optionTooltipProps } from './bridge/option-values';
+export { OptionValues, OPTION_TOOLTIP_PREFIX, optionTooltipProps, valueBlocks, ValuesLead, ValuesBreak } from './bridge/option-values';
+export type { OptionGroups, ValueBlock } from './bridge/option-values';
 export type { OptionDescriptor } from './bridge/option-values';
 export { moveItem, usePendingValue } from './bridge/pending-value';
 export type { PendingValue } from './bridge/pending-value';
@@ -236,7 +237,7 @@ export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-m
 export type { ThemeMode } from './bridge/theme-mode';
 export { rootClassName, stateAttr } from './bridge/css';
 export { tokenPx, tokenMs, useTokenPx, useTokenSwitch } from './bridge/token-px';
-export { useElementWidth, useElementHeight, useScrollsVertically } from './bridge/element-size';
+export { useElementWidth, useElementHeight, useColumnWidth, useScrollsVertically } from './bridge/element-size';
 export { isEditorTarget } from './bridge/editor-target';
 export { filterOptions, labelMatches } from './bridge/filter-options';
 export { useListMarking, markGestureOf } from './bridge/list-marking';

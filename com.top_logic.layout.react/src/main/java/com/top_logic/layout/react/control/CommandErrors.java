@@ -6,9 +6,7 @@
 package com.top_logic.layout.react.control;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.ExceptionUtil;
@@ -16,6 +14,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.util.DistinctMessages;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.basic.fragments.Fragments;
@@ -129,9 +128,8 @@ public final class CommandErrors {
 	 */
 	public static TopLogicException invalidInput(ResKey title, List<ResKey> details, ReactControl scope) {
 		TopLogicException cause = detailChain(details);
-		String scopeId = scope == null ? null : scope.getID();
-		TopLogicException result = cause == null ? new InvalidInputException(title, scopeId)
-			: new InvalidInputException(title, cause, scopeId);
+		TopLogicException result = cause == null ? new InvalidInputException(title, scope)
+			: new InvalidInputException(title, cause, scope);
 		result.initSeverity(ErrorSeverity.ERROR);
 		return result;
 	}
@@ -283,6 +281,12 @@ public final class CommandErrors {
 	 * everything else as {@link ErrorSink#showError(HTMLFragment) error}.
 	 * </p>
 	 *
+	 * <p>
+	 * The error of a refusal whose {@link InvalidInputException#getScopeControl() scope} is a
+	 * {@link CorrectableInput} is {@link ErrorSink#showRetractableError(HTMLFragment) taken back}
+	 * as soon as the user has corrected the input.
+	 * </p>
+	 *
 	 * @param sink
 	 *        Where to display the message, <code>null</code> if the failing operation has no window
 	 *        to report to. In that case, the failure is only logged.
@@ -291,12 +295,16 @@ public final class CommandErrors {
 	 */
 	public static void show(ErrorSink sink, Throwable ex) {
 		List<ResKey> messages = messages(ex);
-		display(sink, messages.get(0), messages.subList(1, messages.size()), severity(ex));
+		InvalidInputException invalid = invalidInputCause(ex);
+		CorrectableInput correctable =
+			invalid != null && invalid.getScopeControl() instanceof CorrectableInput input ? input : null;
+		display(sink, messages.get(0), messages.subList(1, messages.size()), severity(ex), correctable);
 	}
 
 	/**
 	 * The messages the user reads about the given exception: the summary first, the details after
-	 * it, each distinct message once.
+	 * it, each distinct message once. A message that is filled into one before it, such as the reason
+	 * a summary names itself, is no detail of its own, see {@link DistinctMessages}.
 	 *
 	 * <p>
 	 * The first {@link I18NFailure} of the cause chain gives the summary, its
@@ -323,19 +331,19 @@ public final class CommandErrors {
 		I18NFailure failure = ExceptionUtil.findI18NFailure(ex);
 		ResKey titleKey = failure != null ? failure.getErrorKey() : I18NConstants.ERROR_COMMAND_FAILED;
 
-		Set<String> seen = new HashSet<>();
-		seen.add(resources.getString(titleKey));
+		DistinctMessages distinct = new DistinctMessages(resources::getString);
+		distinct.add(titleKey);
 		List<ResKey> messages = new ArrayList<>();
 		messages.add(titleKey);
 		if (failure == null) {
-			addDetail(messages, seen, resources, ExceptionUtil.reasonKey(ex));
+			addDetail(messages, distinct, resources, ExceptionUtil.reasonKey(ex));
 		} else {
 			if (failure instanceof I18NRuntimeException runtime) {
-				addDetail(messages, seen, resources, runtime.getDetails());
+				addDetail(messages, distinct, resources, runtime.getDetails());
 			}
 			for (Throwable cause = ((Throwable) failure).getCause(); cause != null; cause = cause.getCause()) {
 				if (cause instanceof I18NFailure causeFailure) {
-					addDetail(messages, seen, resources, causeFailure.getErrorKey());
+					addDetail(messages, distinct, resources, causeFailure.getErrorKey());
 				}
 			}
 		}
@@ -406,7 +414,12 @@ public final class CommandErrors {
 		return result.toString();
 	}
 
-	private static void display(ErrorSink sink, ResKey titleKey, List<ResKey> details, ErrorSeverity severity) {
+	/**
+	 * Displays the given message; an error about input the given control holds is taken back once
+	 * the input is corrected.
+	 */
+	private static void display(ErrorSink sink, ResKey titleKey, List<ResKey> details, ErrorSeverity severity,
+			CorrectableInput correctable) {
 		if (sink == null) {
 			Logger.warn("No ErrorSink available to show command error: " + titleKey, CommandErrors.class);
 			return;
@@ -418,7 +431,13 @@ public final class CommandErrors {
 		switch (severity) {
 			case INFO -> sink.showInfo(message);
 			case WARNING -> sink.showWarning(message);
-			case ERROR, SYSTEM_FAILURE -> sink.showError(message);
+			case ERROR, SYSTEM_FAILURE -> {
+				if (correctable != null) {
+					correctable.whenCorrected(sink.showRetractableError(message));
+				} else {
+					sink.showError(message);
+				}
+			}
 		}
 	}
 
@@ -439,9 +458,10 @@ public final class CommandErrors {
 	}
 
 	/**
-	 * Appends the given message unless it is empty or was already reported.
+	 * Appends the given message unless it is empty or the messages before contain it.
 	 */
-	private static void addDetail(List<ResKey> details, Set<String> seen, Resources resources, ResKey messageKey) {
+	private static void addDetail(List<ResKey> details, DistinctMessages distinct, Resources resources,
+			ResKey messageKey) {
 		if (messageKey == null) {
 			return;
 		}
@@ -449,7 +469,7 @@ public final class CommandErrors {
 		if (message == null || message.isEmpty() || message.equals("null")) {
 			return;
 		}
-		if (seen.add(message)) {
+		if (distinct.add(messageKey)) {
 			details.add(messageKey);
 		}
 	}

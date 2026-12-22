@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.designer;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -17,10 +18,9 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.configedit.ConfigEditorControl;
-import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.IReactControl;
-import com.top_logic.layout.react.control.ReactCompositeControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
@@ -60,44 +60,6 @@ public class ConfigEditorElement implements UIElement {
 		ChannelRef getInput();
 	}
 
-	/**
-	 * A {@link ReactCompositeControl} wrapper that allows replacing its single child.
-	 *
-	 * <p>
-	 * Used by {@link ConfigEditorElement} to swap in a new {@link ConfigEditorControl} when the
-	 * selected {@link DesignTreeNode} changes.
-	 * </p>
-	 */
-	private static final class EditorWrapperControl extends ReactCompositeControl {
-
-		EditorWrapperControl(ReactContext context) {
-			super(context, null, "TLStack");
-		}
-
-		/**
-		 * Replaces the current child with the given one.
-		 *
-		 * <p>
-		 * Cleans up existing children, then adds the new child.
-		 * </p>
-		 *
-		 * @param child
-		 *        The new child control to display, or {@code null} to clear.
-		 */
-		void setChild(ReactControl child) {
-			List<ReactControl> children = getChildren();
-			for (ReactControl old : children) {
-				old.cleanupTree();
-			}
-			children.clear();
-			if (child != null) {
-				addChild(child);
-			} else {
-				putState("children", children);
-			}
-		}
-	}
-
 	private final Config _config;
 
 	/**
@@ -112,29 +74,32 @@ public class ConfigEditorElement implements UIElement {
 	public IReactControl createControl(ViewContext context) {
 		ViewChannel inputChannel = context.resolveChannel(_config.getInput());
 
-		EditorWrapperControl wrapper = new EditorWrapperControl(context);
+		ReactStackControl wrapper = new ReactStackControl(context, editors(context, inputChannel.get()));
 		wrapper.setCssClass(_config.getCssClass());
-
-		// Build initial editor if a node is already selected.
-		Object initialValue = inputChannel.get();
-		if (initialValue instanceof ConfigDesignTreeNode node) {
-			wrapper.addChild(new ConfigEditorControl(context, node.getConfig(),
-				Collections.emptySet(), true));
-		}
 
 		// Listen for selection changes and rebuild the editor.
 		ViewChannel.ChannelListener selectionListener = (sender, oldValue, newValue) -> {
-			if (newValue instanceof ConfigDesignTreeNode node) {
-				wrapper.setChild(new ConfigEditorControl(context, node.getConfig(),
-					Collections.emptySet(), true));
-			} else {
-				wrapper.setChild(null);
+			List<ReactControl> previous = new ArrayList<>(wrapper.getChildren());
+			wrapper.setChildren(editors(context, newValue));
+			for (ReactControl old : previous) {
+				old.cleanupTree();
 			}
 		};
 		Registration selectionRegistration = inputChannel.addListener(selectionListener);
 		wrapper.addCleanupAction(selectionRegistration::dispose);
 
 		return wrapper;
+	}
+
+	/**
+	 * The editor to display for the given selection: one for a selected configuration node, none
+	 * otherwise.
+	 */
+	private static List<ReactControl> editors(ViewContext context, Object selection) {
+		if (selection instanceof ConfigDesignTreeNode node) {
+			return List.of(new ConfigEditorControl(context, node.getConfig(), Collections.emptySet(), true));
+		}
+		return List.of();
 	}
 
 }

@@ -174,6 +174,45 @@ public class TestReactSnackbarControl extends TestCase {
 		assertFalse(visible(snackbar));
 	}
 
+	/**
+	 * A message taken back while on screen goes away: the next waiting message takes its place,
+	 * or the snackbar goes off screen.
+	 */
+	public void testAMessageOnScreenIsTakenBack() {
+		ReactSnackbarControl snackbar = snackbar();
+
+		Runnable retract = snackbar.showRetractableHtml("first", Variant.ERROR);
+		snackbar.showHtml("second", Variant.ERROR);
+		retract.run();
+		assertEquals("second", content(snackbar));
+		assertTrue(visible(snackbar));
+
+		Runnable retractLast = snackbar.showRetractableHtml("third", Variant.ERROR);
+		dismiss(snackbar, generation(snackbar));
+		assertEquals("third", content(snackbar));
+		retractLast.run();
+		assertFalse(visible(snackbar));
+		assertEquals(1, _dismissed);
+	}
+
+	/**
+	 * A waiting message taken back is never shown, and taking back a message already gone changes
+	 * nothing.
+	 */
+	public void testAWaitingMessageIsDroppedWhenTakenBack() {
+		ReactSnackbarControl snackbar = snackbar();
+
+		snackbar.showHtml("first", Variant.ERROR);
+		Runnable retract = snackbar.showRetractableHtml("second", Variant.ERROR);
+		retract.run();
+		dismiss(snackbar, generation(snackbar));
+		assertFalse("The taken back message is not shown.", visible(snackbar));
+
+		snackbar.showHtml("third", Variant.ERROR);
+		retract.run();
+		assertEquals("third", content(snackbar));
+	}
+
 	private static int displayTime(String text) {
 		return ReactSnackbarControl.DEFAULT_DURATION
 			+ text.length() * ReactSnackbarControl.READING_TIME_PER_CHARACTER;

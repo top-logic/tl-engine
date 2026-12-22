@@ -94,10 +94,18 @@
   translate: 0 -50%;
 }
 
-/* Auf reinen Finger-Geräten bleibt die Trefffläche der Aktion im Feld (Review !2588): sie reicht nach jeder Seite so
-   weit, wie der Knopf vom Ende des Felds absteht (space-2xs vor der Linie), und, wie jede Trefffläche, nicht in den
-   Text davor. Ein Tipp neben dem Feld löscht nichts. */
-/* @tl-touch-target: .tl-field-group > .tl-button within calc(var(--tl-space-2xs) + var(--tl-border-width-sm)) */
+/* Auf reinen Finger-Geräten bleibt die Trefffläche der Aktion im Feld (Review !2588): sie füllt die Höhe des Felds
+   (size-control, um size-control-sm herum, bis über dessen Linie) und reicht zur Seite bis an den Rand des Felds
+   (space-2xs vor der Linie), wie jede Trefffläche nicht in den Text davor und nicht in den Nachbarknopf. Ein Tipp
+   neben dem Feld löscht nichts. Gemessen wird vom Innenrand des Knopfs, darum zählt seine Linie mit. */
+/* @tl-touch-target: .tl-field-group > .tl-button within calc((var(--tl-size-control) - var(--tl-size-control-sm)) / 2 + var(--tl-border-width-sm)) calc(var(--tl-space-2xs) + var(--tl-border-width-sm)) */
+/* Der letzte Knopf steht am Ende des Felds: zu dessen Rand reicht seine Trefffläche immer, auch wo nach dem Feld etwas
+   steht (die Regel für Nachbarn hebt sie sonst auf) - sie bleibt im Feld. Die doppelte Klasse schlägt diese Regel. */
+@media (hover: none) and (pointer: coarse) {
+  .tl-field-group.tl-field-group > .tl-button:last-child::after {
+    inset-inline-end: calc(-1 * (var(--tl-space-2xs) + var(--tl-border-width-sm)));
+  }
+}
 
 /* Knopf im Feld (docs/skalen.md „Knöpfe im Feld zeigen eine Stufe kräftiger“): der Ghost-Knopf liegt auf
    surface-field, auf dem surface-interactive-hover hell nicht zu sehen ist (1,01). Im Feld zeigt er darum
@@ -121,13 +129,15 @@
 }
 
 /* Zwei Knöpfe am Ende (Löschen und der Öffner des Datums-Popovers): der vorletzte steht eine Knopfbreite weiter innen,
-   und das Feld macht beiden Platz. */
+   und das Feld macht beiden Platz. Ist der Knopf kleiner als size-touch-target-min (kompakt, #30935), liegen ihre
+   Mitten doch so weit auseinander: die Kreise der Abstandsausnahme aus WCAG 2.5.8 schneiden sich nicht. */
 .tl-field-group > .tl-button:has(+ .tl-button) {
-  inset-inline-end: calc(var(--tl-space-2xs) + var(--tl-size-control-sm));
+  inset-inline-end: calc(var(--tl-space-2xs) + max(var(--tl-size-control-sm), var(--tl-size-touch-target-min)));
 }
 
 .tl-field-group:has(> .tl-button + .tl-button) > .tl-field {
-  padding-inline-end: calc(var(--tl-space-2xs) + 2 * var(--tl-size-control-sm) + var(--tl-space-xs));
+  padding-inline-end: calc(var(--tl-space-2xs) + var(--tl-size-control-sm)
+    + max(var(--tl-size-control-sm), var(--tl-size-touch-target-min)) + var(--tl-space-xs));
 }
 
 /* Ein schmales Feld (Zelle der Tabelle) zeigt statt des Löschens den ganzen Wert: beide Knöpfe neben dem längsten

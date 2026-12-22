@@ -136,6 +136,15 @@
 							<de>Abnahmestände</de>
 						</label>
 					</nav-item>
+					<nav-item id="search"
+						icon="css:bi bi-search"
+					>
+						<view-ref view="search.view.xml"/>
+						<label>
+							<en>Search</en>
+							<de>Suche</de>
+						</label>
+					</nav-item>
 				</section>
 				<!--
 					The technical demo pages, folded away under one heading. A group holds
@@ -547,6 +556,15 @@
 						<label>
 							<en>Read permission in scripts</en>
 							<de>Leserecht in Skripten</de>
+						</label>
+					</nav-item>
+					<nav-item id="approval"
+						icon="css:bi bi-lock"
+					>
+						<view-ref view="demo/approval-demo.view.xml"/>
+						<label>
+							<en>Approval rules</en>
+							<de>Freigaberegeln</de>
 						</label>
 					</nav-item>
 					<nav-item id="long-job"

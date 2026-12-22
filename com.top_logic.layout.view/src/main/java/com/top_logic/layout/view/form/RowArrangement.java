@@ -10,6 +10,7 @@ import java.util.List;
 
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.table.Column;
@@ -67,9 +68,27 @@ public interface RowArrangement {
 			List<Column<TLObject, ?>> columns);
 
 	/**
+	 * How the rows of the source {@link #createSource(List, RowSetEditSession, List) created} last
+	 * are represented on the channels of the table: its
+	 * {@link #bindSelection(TableViewControl, ViewChannel) selection} and its displayed rows.
+	 *
+	 * <p>
+	 * Both the {@link Row#key() key} and the row object of a row can be
+	 * {@link ChannelObjects#toChannel(Object) converted}.
+	 * </p>
+	 */
+	ChannelObjects channelObjects();
+
+	/**
 	 * Binds the selection of the given table, built over the source
 	 * {@link #createSource(List, RowSetEditSession, List) created} last, two-way to the given
 	 * channel.
+	 *
+	 * <p>
+	 * The channel holds the stored objects of the selected rows, also while a session edits them
+	 * through buffers. A row added in the session is left out until it is saved, see
+	 * {@link RowChannelObjects}.
+	 * </p>
 	 *
 	 * @param table
 	 *        The table whose selection is bound.
@@ -151,6 +170,20 @@ public interface RowArrangement {
 	void attach(ModelScope scope);
 
 	/**
+	 * Begins or resumes the {@link #followModel(Display) observation} on the given scope for a table
+	 * that has just been built from the rows as they are now.
+	 *
+	 * <p>
+	 * The {@link Display} is not told about changes it may have missed before: it builds the table
+	 * anew when the rows are {@link Display#rowsReplaced() replaced}, so it would be built over and
+	 * over again.
+	 * </p>
+	 */
+	default void attachRebuilt(ModelScope scope) {
+		attach(scope);
+	}
+
+	/**
 	 * Suspends the {@link #observe(Display) observation}: the rows stay as they are until the
 	 * arrangement is {@link #attach(ModelScope) attached} again.
 	 */
@@ -178,9 +211,39 @@ public interface RowArrangement {
 	void setRows(List<? extends TLObject> rows);
 
 	/**
+	 * Lets the {@link #bindSelection(TableViewControl, ViewChannel) selection channel} follow after
+	 * the table displays the rows {@link #setRows(List) set} last: when a selected row is gone, the
+	 * channel names what is left of the selection.
+	 *
+	 * <p>
+	 * An arrangement whose selection binding observes the rows itself has nothing to do.
+	 * </p>
+	 */
+	default void rowsRefreshed() {
+		// The selection binding observes the rows.
+	}
+
+	/**
 	 * The {@link Row#key() key} of the row displaying the given row object.
 	 */
 	Object key(TLObject row);
+
+	/**
+	 * The {@link Row#key() key} of the row standing for the given object in the source
+	 * {@link #createSource(List, RowSetEditSession, List) created} last.
+	 *
+	 * <p>
+	 * A table built anew finds the rows of the table before with it: a row keyed by its row object
+	 * has another key when a session begins or ends, and a new row that was saved is the row of its
+	 * stored object, see {@link RowSetEditSession#savedObject(TLObject)}.
+	 * </p>
+	 *
+	 * @param object
+	 *        A stored object, the new object of a row, a buffer of one of them, or the key of a row
+	 *        in a source created before.
+	 * @return The key; for an object without row, a value that is the key of no row.
+	 */
+	Object currentKey(Object object);
 
 	/**
 	 * The row object displayed in the row with the given {@link Row#key() key}, {@code null} where

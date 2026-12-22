@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.view.ViewContext;
@@ -52,14 +53,11 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * The React component {@code TLDeckPane} renders the single {@code activeChild}.
+ * The displayed control is the {@link #showContent(ReactControl) content} of a
+ * {@link ReactDeckPaneControl} without cards.
  * </p>
  */
-public class AccessGuardControl extends ReactControl {
-
-	private static final String REACT_MODULE = "TLDeckPane";
-
-	private static final String ACTIVE_CHILD = "activeChild";
+public class AccessGuardControl extends ReactDeckPaneControl {
 
 	private final ViewContext _context;
 
@@ -97,7 +95,7 @@ public class AccessGuardControl extends ReactControl {
 	 */
 	public AccessGuardControl(ViewContext context, UnitAccess access, SecuredObject secured,
 			ChannelCondition visible, Supplier<ReactControl> content) {
-		super(context, null, REACT_MODULE);
+		super(context);
 		_context = context;
 		_access = access;
 		_secured = secured;
@@ -143,13 +141,8 @@ public class AccessGuardControl extends ReactControl {
 		ReactControl old = _current;
 		_current = built;
 
-		Object token = beginUpdate();
-		putState(ACTIVE_CHILD, built);
-		commitUpdate(token);
+		showContent(built);
 
-		if (isAttached()) {
-			built.attach();
-		}
 		if (old != null && old != built) {
 			ContentControls.retire(old);
 		}

@@ -6,9 +6,6 @@
 package com.top_logic.model.wysiwyg.storage;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.util.Base64;
 import java.util.Map.Entry;
 import java.util.Set;
 
@@ -19,12 +16,11 @@ import javax.xml.stream.XMLStreamWriter;
 
 import com.top_logic.basic.Log;
 import com.top_logic.basic.StringServices;
-import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.xml.XMLStreamUtil;
 import com.top_logic.basic.xml.log.XMLStreamLog;
 import com.top_logic.layout.wysiwyg.ui.StructuredText;
+import com.top_logic.layout.wysiwyg.ui.StructuredTextImageXml;
 import com.top_logic.layout.wysiwyg.ui.StructuredTextValueBinding;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.io.AttributeValueBinding;
@@ -32,8 +28,11 @@ import com.top_logic.model.io.AttributeValueBinding;
 /**
  * {@link AttributeValueBinding} for {@link StructuredText} values.
  *
- * @see StructuredTextValueBinding A copy of this code for XML serialization in context of typed
- *      configuration.
+ * <p>
+ * The images follow the source code in the form defined by {@link StructuredTextImageXml}.
+ * </p>
+ *
+ * @see StructuredTextValueBinding
  */
 public class StructuredTextAttributeValueBinding implements AttributeValueBinding<StructuredText> {
 
@@ -55,17 +54,6 @@ public class StructuredTextAttributeValueBinding implements AttributeValueBindin
 	 * Attribute of {@link #TEXT} defining the number of exported images.
 	 */
 	private static final String IMAGE_COUNT = "img-count";
-
-	/**
-	 * Element with the {@link #NAME_ATTR} containing the image content as BASE64 encoded text
-	 * content.
-	 */
-	private static final String IMAGE = "image";
-
-	/**
-	 * Attribute of the {@link #IMAGE} element holding the image name.
-	 */
-	private static final String NAME_ATTR = "name";
 
 	@Override
 	public StructuredText loadValue(XMLStreamLog log, XMLStreamReader in, TLStructuredTypePart attribute) throws XMLStreamException {
@@ -97,40 +85,7 @@ public class StructuredTextAttributeValueBinding implements AttributeValueBindin
 			throw new XMLStreamException("Expected end of " + TEXT + " element.", in.getLocation());
 		}
 
-		int readImages = 0;
-		readImages:
-		while (true) {
-			switch (in.nextTag()) {
-				case XMLStreamConstants.END_ELEMENT:
-					if (in.getLocalName().equals(IMAGE)) {
-						throw new XMLStreamException(
-							"Unexpected " + IMAGE + " close element. Images must have been consumed completely.",
-							in.getLocation());
-					}
-					// all images read
-					break readImages;
-
-				case XMLStreamConstants.START_ELEMENT:
-					if (!in.getLocalName().equals(IMAGE)) {
-						throw new XMLStreamException("Expected " + IMAGE + " element, found: " + in.getLocalName(),
-							in.getLocation());
-					}
-					String name = in.getAttributeValue(null, NAME_ATTR);
-					try (AsciiInputStream asciiInput = new AsciiInputStream(in)) {
-						BinaryData data =
-							BinaryDataFactory.createFileBasedBinaryData(Base64.getDecoder().wrap(asciiInput));
-						result.addImage(name, data);
-						asciiInput.readToEnd();
-					} catch (IOException ex) {
-						throw new XMLStreamException("Reading image failed.", in.getLocation(), ex);
-					}
-					readImages++;
-					break;
-
-				default:
-					break;
-			}
-		}
+		int readImages = StructuredTextImageXml.readImages(in, result);
 		if (expectedImageCount > -1) {
 			if( expectedImageCount != readImages) {
 				throw new XMLStreamException(
@@ -157,153 +112,17 @@ public class StructuredTextAttributeValueBinding implements AttributeValueBindin
 		out.writeEndElement();
 
 		for (Entry<String, BinaryData> image : images) {
-			out.writeStartElement(IMAGE);
-			out.writeAttribute(NAME_ATTR, image.getKey());
-			try (InputStream imageData = image.getValue().getStream()) {
-				try (OutputStream xmlData = Base64.getEncoder().wrap(new AsciiOutputStream(out))) {
-					StreamUtilities.copyStreamContents(imageData, xmlData);
-				}
+			try {
+				StructuredTextImageXml.writeImage(out, image.getKey(), image.getValue());
 			} catch (IOException ex) {
-				log.error("Cannot convert image in attribute '" + attribute + "'.", ex);
+				log.error("Cannot convert image '" + image.getKey() + "' in attribute '" + attribute + "'.", ex);
 			}
-			out.writeEndElement();
 		}
 	}
 
 	@Override
 	public boolean useEmptyElement(TLStructuredTypePart attribute, StructuredText value) {
 		return StringServices.isEmpty(value.getSourceCode());
-	}
-
-	private static final class AsciiInputStream extends InputStream {
-
-		private XMLStreamReader _in;
-
-		private char[] _buffer;
-
-		private int _stop;
-
-		private int _pos;
-
-		private boolean _eof;
-
-		/**
-		 * Creates a {@link AsciiInputStream}.
-		 *
-		 * @param in
-		 *        The {@link XMLStreamReader} to take input characters from.
-		 */
-		public AsciiInputStream(XMLStreamReader in) {
-			_in = in;
-		}
-
-		@Override
-		public int read() throws IOException {
-			while (_pos >= _stop) {
-				if (_eof) {
-					return -1;
-				}
-				fetchChars();
-			}
-			int result = _buffer[_pos++];
-			if (result > 127) {
-				throw new IOException("Not an ASCII character: " + result);
-			}
-			return result;
-		}
-
-		protected void fetchChars() throws IOException {
-			try {
-				switch (_in.next()) {
-					case XMLStreamConstants.CHARACTERS:
-					case XMLStreamConstants.CDATA:
-					case XMLStreamConstants.SPACE:
-						_buffer = _in.getTextCharacters();
-						_pos = _in.getTextStart();
-						_stop = _pos + _in.getTextLength();
-						break;
-					case XMLStreamConstants.COMMENT:
-						break;
-					default:
-						_eof = true;
-						break;
-				}
-			} catch (XMLStreamException ex) {
-				throw new IOException(ex);
-			}
-		}
-
-		void readToEnd() throws IOException {
-			while (!_eof) {
-				fetchChars();
-			}
-		}
-	}
-
-	private static final class AsciiOutputStream extends OutputStream {
-		private final XMLStreamWriter _out;
-	
-		private final char[] _buffer = new char[4096];
-	
-		private int _pos = 0;
-	
-	
-		/**
-		 * Creates a {@link AsciiOutputStream}.
-		 *
-		 * @param out
-		 *        The {@link XMLStreamWriter} to write ASCII data to using
-		 *        {@link XMLStreamWriter#writeCharacters(char[], int, int)}.
-		 */
-		public AsciiOutputStream(XMLStreamWriter out) {
-			_out = out;
-		}
-	
-		@Override
-		public void write(int b) throws IOException {
-			flush(1);
-			enter(b);
-		}
-
-		@Override
-		public void write(byte[] b, int off, final int len) throws IOException {
-			final int stop = off + len;
-			while (off < stop) {
-				flush(len);
-				for (int limit = Math.min(off + _buffer.length, stop); off < limit; off++) {
-					enter(b[off]);
-				}
-			}
-		}
-
-		protected void enter(int b) throws IOException {
-			if (b > 127) {
-				throw new IOException("Not an ASCII character: " + b);
-			}
-			_buffer[_pos++] = (char)b;
-		}
-	
-		private void flush(int requiredSize) throws IOException {
-			if (_pos + requiredSize > _buffer.length) {
-				flush();
-			}
-		}
-	
-		@Override
-		public void flush() throws IOException {
-			try {
-				_out.writeCharacters(_buffer, 0, _pos);
-				_pos = 0;
-			} catch (XMLStreamException ex) {
-				throw new IOException(ex);
-			}
-		}
-	
-		@Override
-		public void close() throws IOException {
-			flush();
-			super.close();
-		}
 	}
 
 }

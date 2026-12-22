@@ -122,8 +122,11 @@ test('Knöpfe im Feld (06.10.): der Endknopf zeigt strong und drückt active', (
 });
 
 test('zwei Endknöpfe stehen nebeneinander, und das Feld macht beiden Platz', () => {
-  assert.match(declarationsOf(css, '.tl-field-group > .tl-button:has(+ .tl-button)') ?? '', /inset-inline-end:[^;]*var\(--tl-size-control-sm\)/);
-  assert.match(declarationsOf(css, '.tl-field-group:has(> .tl-button + .tl-button) > .tl-field') ?? '', /padding-inline-end:[^;]*2 \* var\(--tl-size-control-sm\)/);
+  // Die Mitten liegen mindestens size-touch-target-min auseinander (#30935, WCAG 2.5.8: kompakt sind die Knöpfe kleiner).
+  const weiter = /max\(var\(--tl-size-control-sm\), var\(--tl-size-touch-target-min\)\)/;
+  assert.match(declarationsOf(css, '.tl-field-group > .tl-button:has(+ .tl-button)') ?? '', new RegExp('inset-inline-end:[^;]*' + weiter.source));
+  assert.match(declarationsOf(css, '.tl-field-group:has(> .tl-button + .tl-button) > .tl-field') ?? '',
+    new RegExp('padding-inline-end:[^;]*var\\(--tl-size-control-sm\\)[^;]*' + weiter.source));
 });
 
 test('ein schmales Feld mit zwei Endknöpfen zeigt nur den letzten, und der Wert bekommt den Platz', () => {

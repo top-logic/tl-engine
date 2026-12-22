@@ -5,7 +5,7 @@ order: 25
 
 # Local build pitfalls
 
-A local `mvn install` can report BUILD SUCCESS and still leave a state that does not match the sources. Two cases are not caught by `.claude/scripts/rebuild-stale.sh` either.
+A local `mvn install` can report BUILD SUCCESS and still leave a state that does not match the sources.
 
 ## Stale classes after a signature change
 

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
+import com.top_logic.ai.chat.api.SendRefusal;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
@@ -37,7 +38,7 @@ import com.top_logic.ai.core.security.RunAuthorization;
  * </p>
  *
  * <p>
- * The refusals mirror the send's ({@link com.top_logic.ai.chat.api.SendRefusal}): the same
+ * The refusals mirror the send's ({@link SendRefusal}): the same
  * {@link AgentFactory#runRefusal} a send is pre-checked with decides here too, so a channel cannot put the composer into a state that
  * the next send would be refused for. A pre-check is a courtesy - when it cannot be made, the
  * value is let through and the run refuses where it starts.
@@ -111,14 +112,15 @@ public final class ChatTurnChannels {
 	}
 
 	/**
-	 * Whether {@code owner} may run {@code agentName} on the named model.
+	 * Whether {@code owner} may run {@code agentName} on the named model, and this application has
+	 * such a model.
 	 *
 	 * @param agentName
 	 *        The agent the composer is set to; {@code null} leaves the agent undecided and asks about
 	 *        the model alone.
 	 */
 	public static boolean allowsModel(Person owner, String agentName, String model) {
-		return allows(owner, agentName, new RunOverrides(model, null, null));
+		return SendRefusal.modelExists(model) && allows(owner, agentName, new RunOverrides(model, null, null));
 	}
 
 	/**

@@ -17,6 +17,21 @@
 							/>
 						</executability>
 					</rule>
+					<!-- Writing the object is refused except for a single command. A drop is not this command. -->
+					<rule>
+						<contexts>
+							<command-with-group command-group="Write"/>
+						</contexts>
+						<excluded-contexts>
+							<command-of-component command-id="excludedCommand"/>
+						</excluded-contexts>
+						<executability>
+							<rule-by-expression
+								decision="d -> $d.get(`TestTLScriptSecurity:UnsecuredData#data`) != 'vetoedExceptCommand'"
+								show-disabled="true"
+							/>
+						</executability>
+					</rule>
 				</check>
 			</instance>
 		</config>

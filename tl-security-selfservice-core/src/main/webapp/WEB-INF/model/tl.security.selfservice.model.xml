@@ -7,6 +7,7 @@
 				implementation-package="com.top_logic.security.selfservice.model.impl"
 				interface-package="com.top_logic.security.selfservice.model"
 			/>
+			<fulltext-relevant value="false"/>
 		</annotations>
 		<enum name="InvitationState">
 			<classifier name="OPEN"/>

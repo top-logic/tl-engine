@@ -8,7 +8,6 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.function.BooleanSupplier;
 
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.StringServices;
@@ -25,7 +24,6 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.layout.LabelPosition;
 import com.top_logic.layout.react.control.layout.ReactFormLayoutControl;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -95,7 +93,7 @@ import com.top_logic.util.Resources;
  * instead of writing anything to the knowledge base.
  * </p>
  */
-public class FormControl extends ReactControl implements FormModel, ModelListener, StateHandler {
+public class FormControl extends ReactFormLayoutControl implements FormModel, ModelListener, StateHandler {
 
 	/** State key for the current edit mode. */
 	private static final String EDIT_MODE = "editMode";
@@ -105,9 +103,6 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	/** State key for the overall form validity. */
 	private static final String VALID = "valid";
-
-	/** State key for the no-model placeholder message. */
-	private static final String NO_MODEL_MESSAGE = "noModelMessage";
 
 	/** Command entering edit mode, see {@link #handleEdit()}. */
 	public static final String CMD_EDIT = "formEdit";
@@ -189,8 +184,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 */
 	private Registration _modelRegistration = Registration.NONE;
 
-	/** The checks run after each commit, see {@link #followRights(BooleanSupplier)}. */
-	private final List<BooleanSupplier> _rightsFollowers = new ArrayList<>();
+	/** See {@link #rights()}. */
+	private final RightsRecheck _rights = new RightsRecheck(getReactContext());
 
 	/** Calls {@link #recheckRights()} after each commit, while this form is displayed. */
 	private final AnyChangeObserver _rightsObserver = new AnyChangeObserver(this::recheckRights);
@@ -257,7 +252,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 *        control alone (a handler holds the lock it acquired).
 	 */
 	public FormControl(ReactContext context, TLObject initialObject, String noModelMessage, LockHandler lockHandler) {
-		super(context, initialObject, "TLFormLayout");
+		super(context, initialObject, List.of());
 		_currentObject = initialObject;
 		_noModelMessage = noModelMessage;
 		_lockHandler = lockHandler;
@@ -265,37 +260,21 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		showEditMode(false);
 		putState(DIRTY, Boolean.FALSE);
 		updateNoModelMessage();
-		FormLayoutEditModeBinding.bind(this, readOnly -> putState(ReactFormLayoutControl.READ_ONLY, readOnly), this);
+		FormLayoutEditModeBinding.bind(this, this);
 	}
 
 	/**
 	 * Tells the client whether the form is being edited.
 	 *
 	 * <p>
-	 * Outside edit mode the form's grid is {@link ReactFormLayoutControl#READ_ONLY read-only}: its
+	 * Outside edit mode the form's grid is {@link #setReadOnly(boolean) read-only}: its
 	 * fields show their values only, without the required marker, help and messages that belong to
 	 * editing.
 	 * </p>
 	 */
 	private void showEditMode(boolean editMode) {
 		putState(EDIT_MODE, Boolean.valueOf(editMode));
-		putState(ReactFormLayoutControl.READ_ONLY, Boolean.valueOf(!editMode));
-	}
-
-	/**
-	 * Lays the fields of this form out in the given grid.
-	 *
-	 * @param maxColumns
-	 *        The greatest number of columns the fields are distributed over, written as
-	 *        {@link ReactFormLayoutControl#MAX_COLUMNS}. How many of them are actually filled
-	 *        follows the available width.
-	 * @param labelPosition
-	 *        Where the fields render their labels relative to their inputs, written as
-	 *        {@link ReactFormLayoutControl#LABEL_POSITION}.
-	 */
-	public void setLayout(int maxColumns, LabelPosition labelPosition) {
-		putState(ReactFormLayoutControl.MAX_COLUMNS, Integer.valueOf(maxColumns));
-		putState(ReactFormLayoutControl.LABEL_POSITION, labelPosition.getExternalName());
+		setReadOnly(!editMode);
 	}
 
 	@Override
@@ -823,26 +802,16 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
-	 * Makes this form check the rights a part of it depends on after each commit: those of the
-	 * display of an attribute, see {@link AttributeModeTracker#recheckRights()}, and those of the
-	 * edit of a set of rows, see {@link RowSetEditSession#recheckRights()}.
+	 * The checks of the rights the parts of this form depend on, run after each commit while the form
+	 * is displayed.
 	 *
 	 * <p>
-	 * The roles a right is granted by are no attribute values of the displayed object: a change of
-	 * any object may give or take them. The form therefore has one observation of all changes for all
-	 * its displays, instead of one for each of them. It notices a change of the rights before the
-	 * displays follow the changed values, so that no value reaches the client that the same commit
-	 * has withdrawn from the user.
+	 * The form notices a change of the rights before the displays follow the changed values, so that
+	 * no value reaches the client that the same commit has withdrawn from the user.
 	 * </p>
-	 *
-	 * @param recheck
-	 *        Compares the rights with those known before and reacts to a difference. Tells whether
-	 *        the rights, or an input depending on them, changed.
-	 * @return Ends the checks.
 	 */
-	Runnable followRights(BooleanSupplier recheck) {
-		_rightsFollowers.add(recheck);
-		return () -> _rightsFollowers.remove(recheck);
+	RightsRecheck rights() {
+		return _rights;
 	}
 
 	/**
@@ -850,14 +819,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * attributes, and the {@link #editPermission() permission to edit} the object.
 	 */
 	private void recheckRights() {
-		boolean changed = false;
-		for (BooleanSupplier recheck : new ArrayList<>(_rightsFollowers)) {
-			// A display may be disposed by the reaction of the one enclosing it.
-			if (_rightsFollowers.contains(recheck)) {
-				changed |= recheck.getAsBoolean();
-			}
-		}
-		if (changed && _editMode) {
+		if (_rights.recheck() && _editMode) {
 			// An input may have been dropped.
 			fireValidityChanged();
 		}
@@ -957,21 +919,6 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		_currentObject = null;
 		updateNoModelMessage();
 		fireFormStateChanged();
-	}
-
-	/**
-	 * Sets the child controls of this form.
-	 *
-	 * <p>
-	 * Called by {@link com.top_logic.layout.view.element.FormElement} during control creation to
-	 * assign the child control list as React state.
-	 * </p>
-	 *
-	 * @param children
-	 *        The child controls.
-	 */
-	public void setChildren(List<ReactControl> children) {
-		putState("children", children);
 	}
 
 	/**
@@ -1869,7 +1816,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	/**
 	 * Ensures that the current user may write all changes of this form: those of every
 	 * {@link FormParticipant} and those of the form's own overlay, including the delete of each part
-	 * that the save takes out of a composition, see {@link BufferSave#checkApply(List)}.
+	 * that the save takes out of a composition, see {@link BufferSave#checkApply(List)}. No approval
+	 * rule may refuse to modify one of the changed objects as it is stored now.
 	 *
 	 * <p>
 	 * Runs before anything is persisted or applied, so a refused save leaves all buffered changes in
@@ -2002,9 +1950,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	private void updateNoModelMessage() {
 		if (_currentObject == null) {
-			putState(NO_MODEL_MESSAGE, _noModelMessage);
+			setNoModelMessage(_noModelMessage);
 		} else {
-			putState(NO_MODEL_MESSAGE, null);
+			setNoModelMessage(null);
 		}
 	}
 
@@ -2119,7 +2067,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	/**
 	 * The content of the form while it displays an object: without one, the form shows its
-	 * {@link #NO_MODEL_MESSAGE} in place of its fields.
+	 * {@link #setNoModelMessage(String) message} in place of its fields.
 	 */
 	@Override
 	public List<ReactControl> visibleChildren() {

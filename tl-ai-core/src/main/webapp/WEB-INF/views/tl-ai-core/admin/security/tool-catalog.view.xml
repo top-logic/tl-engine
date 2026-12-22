@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	The tool catalog: every registered tool with its capability group, where that group comes from, and
-	the roles reaching the tool, as the SAVED policy says (aiToolAccessCatalog()). The tools without a
+	The tool catalog: every registered tool, and every tool only the clients of an endpoint use, with its
+	capability group, where that group comes from, and the roles reaching the tool, as the SAVED policy says (aiToolAccessCatalog()). The tools without a
 	capability group come first and stand out: they are denied to everyone until somebody classifies
 	them.
 	

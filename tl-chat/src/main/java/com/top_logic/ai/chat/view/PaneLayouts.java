@@ -17,6 +17,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.ui.MultiLine;
 import com.top_logic.model.annotate.util.TLAnnotations;
+import com.top_logic.model.config.annotation.MainProperties;
 
 /**
  * Which attributes the pane shows for a type it was never configured for, and in which order.
@@ -38,7 +39,8 @@ import com.top_logic.model.annotate.util.TLAnnotations;
  *
  * <p>
  * A type that names its main properties ({@code <main-properties>}) needs none of this for its table:
- * the engine's {@code <table>} shows exactly those, and the pane leaves the choice to it.
+ * the engine's {@code <table>} shows exactly those, and the pane leaves the choice to it. The same
+ * holds for the {@code <attribute-table>} of a reference naming main properties of its own.
  * </p>
  */
 public final class PaneLayouts {
@@ -116,20 +118,15 @@ public final class PaneLayouts {
 	}
 
 	/**
-	 * The columns of a table that must name its columns - an {@code <attribute-table>} derives
-	 * none: the main properties of the type, otherwise the ones {@link #chosenColumns} picks.
+	 * The columns the table of the given reference chooses itself, or an empty list when the reference
+	 * or the type of its values names its main properties and the table is to show those.
 	 */
-	public static List<String> columns(TLStructuredType type) {
-		if (type == null) {
+	public static List<String> chosenColumns(TLStructuredTypePart reference) {
+		MainProperties mainProperties = reference.getAnnotation(MainProperties.class);
+		if (mainProperties != null && mainProperties.getProperties() != null) {
 			return List.of();
 		}
-		List<String> main = new ArrayList<>();
-		for (String name : DisplayAnnotations.getMainProperties(type)) {
-			if (type.getPart(name) != null) {
-				main.add(name);
-			}
-		}
-		return main.isEmpty() ? chosenColumns(type) : main;
+		return reference.getType() instanceof TLStructuredType type ? chosenColumns(type) : List.of();
 	}
 
 	/**

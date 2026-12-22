@@ -450,3 +450,21 @@ describe('the event ShowShortcutsEvent', () => {
     shortcuts.closeShortcuts();
   });
 });
+
+describe('the event CopyTextEvent', () => {
+  it('copies its text to the clipboard', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('isSecureContext', true);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const { connect } = await load();
+    connect('/ctx/react-api/events?windowName=v1a2b');
+    heartbeat(sources[0]);
+
+    sources[0].onmessage?.(new MessageEvent('message', {
+      data: JSON.stringify([['CopyTextEvent', { key: 'k1', text: 'a\n\tb', confirm: false }]]),
+      lastEventId: '3',
+    }));
+
+    expect(writeText).toHaveBeenCalledWith('a\n\tb');
+  });
+});

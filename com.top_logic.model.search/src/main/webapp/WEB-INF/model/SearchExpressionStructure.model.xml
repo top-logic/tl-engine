@@ -9,6 +9,7 @@
 					implementation-package="com.top_logic.model.search.persistency.expressions.impl"
 					interface-package="com.top_logic.model.search.persistency.expressions"
 				/>
+				<fulltext-relevant value="false"/>
 			</annotations>
 			<types>
 				<interface name="SearchExpression">

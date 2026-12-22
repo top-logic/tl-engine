@@ -6,6 +6,7 @@
 package com.top_logic.ai.chat.layout;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,12 +19,14 @@ import junit.framework.TestSuite;
 import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.history.ChatScriptFunctions;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolResult;
@@ -65,8 +68,8 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * Test of {@link ChatStart}: a conversation started on the server is about its subject from the
- * start, so that the backend resolved from the subject answers its first message, and the message
- * is sent through the chat of the window that the chat elements of that name show.
+ * start, so that the backend resolved from the subject answers its first message, and its run
+ * belongs to the conversation; and of the TL-Script functions {@code chatNew} and {@code chatStart}.
  */
 public class TestChatStart extends BasicTestCase {
 
@@ -99,7 +102,7 @@ public class TestChatStart extends BasicTestCase {
 
 	/**
 	 * The first message of a conversation started about an object is answered by the backend that
-	 * answers conversations about that object, through the chat of the window.
+	 * answers conversations about that object, in the conversation's runtime.
 	 */
 	public void testFirstMessageIsAnsweredByTheSubjectsBackend() throws Exception {
 		TLObject subject = persistedObject("the object the order is about");
@@ -111,45 +114,64 @@ public class TestChatStart extends BasicTestCase {
 		ScriptedBackend.install(about -> about.equals(subject) ? backend : null);
 
 		TLSubSessionContext window = TLContextManager.getSubSession();
-		AgentSession session = ChatStart.start(window, "orders", _owner, subject, "  Do the work.  ");
+		AgentSession session = ChatStart.start(window, _owner, subject, "  Do the work.  ");
 
 		assertEquals(subject, session.getSubject());
 		assertEquals("Do the work.", session.getTitle());
-		TaskProgressTracker tracker = ChatSessionRegistry.tracker(window, "orders");
-		assertNotNull("The chat of the window is not registered.", tracker);
-		assertEquals(session.tHandle().getObjectName().toExternalForm(), tracker.getActiveSessionId());
-		awaitIdle(tracker);
+		ConversationRuntime runtime = ConversationRuntimes.of(session);
+		awaitIdle(runtime);
 
 		BackendTurn turn = received.get();
 		assertNotNull("The first message was not answered by the subject's backend.", turn);
 		assertEquals("Do the work.", turn.text());
 		assertEquals(session, turn.session());
-		List<String> texts = tracker.getChat().getMessages().stream().map(ChatMessage::getText).toList();
+		List<String> texts =
+			runtime.chatState(_owner).chat().getMessages().stream().map(ChatMessage::getText).toList();
 		assertTrue("Messages: " + texts, texts.contains("Done."));
 		List<AgentExecution> executions = AgentExecutionStore.getInstance().executionsOf(session);
 		assertEquals("Executions: " + executions, 1, executions.size());
 		assertEquals("test-start-backend", executions.get(0).getAgentName());
 	}
 
-	/** A chat element of the window that is displayed later finds the chat the start sent through. */
-	public void testUsesTheChatTheWindowShows() throws Exception {
-		ScriptedBackend.install(subject -> backend(turn -> "Ok."));
-		TLSubSessionContext window = TLContextManager.getSubSession();
-		TaskProgressTracker shown = new TaskProgressTracker();
-		ChatSessionRegistry.register(window, "shown", shown);
+	/**
+	 * {@code chatNew(subject, text)} gives a new conversation whose composer holds the text for the
+	 * account that asked, and for nobody else.
+	 */
+	public void testChatNewPutsTheTextIntoTheDraftOfTheAccount() throws Exception {
+		TLObject subject = persistedObject("the object the question is about");
 
-		TLObject subject = persistedObject("the object of the shown chat");
-		AgentSession session = ChatStart.start(window, "shown", _owner, subject, "Hello");
+		TLObject created = ChatScriptFunctions.newChat(subject, "How is it going?");
 
-		assertSame(shown, ChatSessionRegistry.tracker(window, "shown"));
-		assertEquals(session.tHandle().getObjectName().toExternalForm(), shown.getActiveSessionId());
-		awaitIdle(shown);
+		assertTrue("The conversation is new: its first message stores it.", created.tTransient());
+		assertEquals(subject, created.tValueByName("subject"));
+		ConversationRuntime runtime = ConversationRuntimes.of(created);
+		assertEquals("How is it going?", runtime.draft(_owner));
+		Person other = TestPerson.createPerson("chat-new-other");
+		assertEquals("Another account has its own draft.", "", runtime.draft(other));
+
+		TLObject empty = ChatScriptFunctions.newChat(null, null);
+		assertEquals("", ConversationRuntimes.of(empty).draft(_owner));
+	}
+
+	/** {@code chatStart(subject, text)} stores the conversation and starts its run. */
+	public void testChatStartStartsARun() throws Exception {
+		ScriptedBackend.install(about -> backend(turn -> "Started."));
+		TLObject subject = persistedObject("the object of the started chat");
+
+		AgentSession session = ChatScriptFunctions.start(subject, "Begin.");
+
+		assertEquals(subject, session.getSubject());
+		ConversationRuntime runtime = ConversationRuntimes.of(session);
+		awaitIdle(runtime);
+		List<String> texts =
+			runtime.chatState(_owner).chat().getMessages().stream().map(ChatMessage::getText).toList();
+		assertTrue("Messages: " + texts, texts.contains("Started."));
 	}
 
 	/** An empty order starts nothing. */
 	public void testEmptyMessageIsRefused() {
 		try {
-			ChatStart.start(TLContextManager.getSubSession(), "empty", _owner, null, "   ");
+			ChatStart.start(TLContextManager.getSubSession(), _owner, null, "   ");
 			fail("An empty message was accepted.");
 		} catch (TopLogicException ex) {
 			assertEquals(I18NConstants.ERROR_EMPTY_MESSAGE, ex.getErrorKey());
@@ -162,33 +184,37 @@ public class TestChatStart extends BasicTestCase {
 	 * the one of the start.
 	 */
 	public void testRefusedInAToolOfABackgroundRun() throws Exception {
+		int before = ChatHistoryService.getSessionsForUser(_owner).size();
 		withEverythingOnTheBackgroundAllowlist(() -> inWindowOfTheOwner(() -> {
 			SecurityContext background = RunSecurity.contextFor(new RunPrincipal(_owner, RunEntryPoint.MCP, true));
 			try {
-				ToolResult result = changeData(background, "chatStart(\"background\", null, \"Do the work.\")");
+				ToolResult result = changeData(background, "chatStart(null, \"Do the work.\")");
 				fail("A tool of a background run started a chat: " + result.text());
 			} catch (RuntimeException ex) {
 				assertTrue("The refusal must be the one of the start: " + ex,
 					hasErrorKey(ex, I18NConstants.ERROR_STARTED_IN_BACKGROUND_RUN));
 			}
-			assertNull("No chat may be registered.",
-				ChatSessionRegistry.tracker(TLContextManager.getSubSession(), "background"));
 		}));
+		HistoryUtils.updateSessionRevision();
+		assertEquals("No chat may be created.", before, ChatHistoryService.getSessionsForUser(_owner).size());
 	}
 
 	/** A tool of a run that a person can approve starts a chat as before. */
 	public void testStartedInAToolOfAnAttendedRun() throws Exception {
 		ScriptedBackend.install(session -> backend(turn -> "Ok."));
+		List<TLObject> before = ChatHistoryService.getSessionsForUser(_owner);
 		inWindowOfTheOwner(() -> {
 			SecurityContext attended = RunSecurity.contextFor(new RunPrincipal(_owner, RunEntryPoint.CHAT, false));
 
-			ToolResult result = changeData(attended, "chatStart(\"attended\", null, \"Hello\")");
+			ToolResult result = changeData(attended, "chatStart(null, \"Hello\")");
 
 			assertFalse(result.text(), result.failed());
-			TaskProgressTracker tracker = ChatSessionRegistry.tracker(TLContextManager.getSubSession(), "attended");
-			assertNotNull("The chat of the window is not registered.", tracker);
-			awaitIdle(tracker);
 		});
+		HistoryUtils.updateSessionRevision();
+		List<TLObject> after = new ArrayList<>(ChatHistoryService.getSessionsForUser(_owner));
+		after.removeAll(before);
+		assertEquals("The tool started one chat.", 1, after.size());
+		awaitIdle(ConversationRuntimes.of(after.get(0)));
 	}
 
 	/**
@@ -248,9 +274,9 @@ public class TestChatStart extends BasicTestCase {
 		}
 	}
 
-	private static void awaitIdle(TaskProgressTracker tracker) throws InterruptedException {
+	private static void awaitIdle(ConversationRuntime runtime) throws InterruptedException {
 		long deadline = System.currentTimeMillis() + TIMEOUT_MILLIS;
-		while (ChatProcessor.isProcessing(tracker)) {
+		while (runtime.isBusy()) {
 			assertTrue("The run did not end.", System.currentTimeMillis() < deadline);
 			TimeUnit.MILLISECONDS.sleep(20);
 		}
@@ -305,6 +331,7 @@ public class TestChatStart extends BasicTestCase {
 				new TestSuite(TestChatStart.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

@@ -22,6 +22,7 @@ import test.com.top_logic.basic.io.TestingDataStream;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.StreamUtilities;
+import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.MemoryBinaryData;
@@ -106,7 +107,8 @@ public class TestMemoryBinaryData extends BasicTestCase {
 
         long thisLen = thisFile.length();
         assertEquals(thisLen     , mbd3.getSize());
-        assertEquals(mbd3, otherBD);
+        assertTrue(AbstractBinaryData.equalsContent(mbd3, otherBD));
+        assertFalse(mbd3.equals(otherBD));
         assertEquals(mbd3, mbd3);
         assertFalse(mbd3.equals(mbd1));
         assertFalse(mbd2.equals(mbd3));

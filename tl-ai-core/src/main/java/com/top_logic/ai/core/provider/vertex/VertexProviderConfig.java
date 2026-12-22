@@ -26,9 +26,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.basic.credential.Authentications;
-import com.top_logic.basic.credential.ClientTLS;
-import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.ApiFamilies;
 import com.top_logic.ai.core.provider.I18NConstants;
 import com.top_logic.ai.core.provider.LLMProvider;
@@ -36,6 +34,7 @@ import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.ToolLoading;
 import com.top_logic.ai.core.provider.anthropic.ToolLoadingConfig;
+import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} for models on Google Vertex AI, reached directly or through a gateway.
@@ -63,8 +62,9 @@ import com.top_logic.ai.core.provider.anthropic.ToolLoadingConfig;
  * </p>
  */
 @Label("Google Vertex AI")
+@CatalogApi(npm = "@ai-sdk/google-vertex/anthropic")
 @InApp
-public class VertexProviderConfig implements LLMProviderConfig {
+public class VertexProviderConfig extends AbstractLLMProviderConfig<VertexProviderConfig.Config> {
 
 	/** Default of {@link Config#getCatalogProviderId()}: the models.dev ID of Google Vertex AI. */
 	public static final String DEFAULT_CATALOG_PROVIDER_ID = "google-vertex";
@@ -118,7 +118,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		ToolLoadingConfig.TOOL_LOADING,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
-	public interface Config extends LLMProviderConfig.Config, ToolLoadingConfig {
+	public interface Config extends AbstractLLMProviderConfig.Config, ToolLoadingConfig {
 
 		/** Configuration property name for {@link #getProject()}. */
 		String PROJECT = "project";
@@ -229,23 +229,13 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		String getPublisher();
 	}
 
-	private final Config _config;
-
-	private final CredentialProvider _credentials;
-
-	private final ClientTLS _tls;
-
 	/** The publisher of each configured model. */
 	private final Map<String, String> _publishers;
 
 	/** */
 	@CalledByReflection
 	public VertexProviderConfig(InstantiationContext context, Config config) {
-		_config = config;
-		Authentications.Resolved authentication = LLMProviderConfig.createAuthentication(context, config,
-			CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
-		_credentials = authentication.credentials();
-		_tls = authentication.tls();
+		super(context, config);
 		_publishers = publishers(config);
 	}
 
@@ -282,17 +272,17 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	 * location}.
 	 */
 	private String baseUrl() {
-		return isBlank(_config.getBaseUrl())
-			? defaultBaseUrl(_config.getLocation())
-			: stripTrailingSlashes(_config.getBaseUrl().trim());
+		return isBlank(getConfig().getBaseUrl())
+			? defaultBaseUrl(getConfig().getLocation())
+			: stripTrailingSlashes(getConfig().getBaseUrl().trim());
 	}
 
 	/**
 	 * The path of the models of the given publisher, to which the model name is appended.
 	 */
 	private String modelsPath(String publisher) {
-		return "/projects/" + _config.getProject() + "/locations/"
-			+ _config.getLocation() + "/publishers/" + publisher + "/models/";
+		return "/projects/" + getConfig().getProject() + "/locations/"
+			+ getConfig().getLocation() + "/publishers/" + publisher + "/models/";
 	}
 
 	/**
@@ -343,27 +333,12 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public Config getConfig() {
-		return _config;
-	}
-
-	@Override
-	public CredentialProvider getCredentials() {
-		return _credentials;
-	}
-
-	@Override
-	public ClientTLS getClientTLS() {
-		return _tls;
-	}
-
-	@Override
 	public LLMProvider newProvider() {
 		// All configured models are of the only supported publisher, see publishers(Config).
-		return new VertexAnthropicProvider(_config.getName(), _credentials, _tls, baseUrl(),
-			modelsPath(PUBLISHER_ANTHROPIC), _config.getAnthropicVersion(), toolChoices(),
-			_config.getConnectTimeout(), _config.getRequestTimeout(), _config.getCustomHeaders(),
-			_config.getCatalogProviderId());
+		return new VertexAnthropicProvider(getConfig().getName(), getCredentials(), getClientTLS(), baseUrl(),
+			modelsPath(PUBLISHER_ANTHROPIC), getConfig().getAnthropicVersion(), toolChoices(),
+			getConfig().getConnectTimeout(), getConfig().getRequestTimeout(), getConfig().getCustomHeaders(),
+			getConfig().getCatalogProviderId());
 	}
 
 	/**
@@ -375,7 +350,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	}
 
 	private Set<ToolChoice> toolChoices() {
-		List<ToolChoice> configured = _config.getToolChoice();
+		List<ToolChoice> configured = getConfig().getToolChoice();
 		return configured.isEmpty() ? EnumSet.allOf(ToolChoice.class) : EnumSet.copyOf(configured);
 	}
 
@@ -385,23 +360,13 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		return List.of();
 	}
 
-	@Override
-	public List<String> getConfiguredModels() {
-		return configuredModels(_config);
-	}
-
-	@Override
-	public String getCatalogProviderId() {
-		return _config.getCatalogProviderId();
-	}
-
 	/**
 	 * The {@link ToolLoadingConfig#getToolLoading() configured} way, by default the one that fits the
 	 * model.
 	 */
 	@Override
 	public ToolLoading getToolLoading(String model) {
-		return ToolLoadingConfig.toolLoading(_config, model);
+		return ToolLoadingConfig.toolLoading(getConfig(), model);
 	}
 
 	/**

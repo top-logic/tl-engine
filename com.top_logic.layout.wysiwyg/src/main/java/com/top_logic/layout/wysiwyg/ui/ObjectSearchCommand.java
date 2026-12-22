@@ -7,27 +7,19 @@ package com.top_logic.layout.wysiwyg.ui;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 import javax.swing.DefaultListModel;
 import javax.swing.ListModel;
 
 import com.top_logic.element.layout.meta.search.quick.AbstractSearchCommand;
-import com.top_logic.knowledge.searching.DefaultFullTextBuffer;
-import com.top_logic.knowledge.searching.FullTexts;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.form.model.StringField;
 import com.top_logic.layout.list.model.ListModelUtilities;
 import com.top_logic.layout.provider.MetaLabelProvider;
-import com.top_logic.model.TLClass;
-import com.top_logic.model.TLClassPart;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLStructuredType;
 import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
@@ -62,80 +54,23 @@ public class ObjectSearchCommand extends AbstractSearchCommand {
 	}
 
 	/**
-	 * Filters the given search result based on the configured search attributes of every
-	 * {@link TLStructuredType} of the search result elements.
+	 * The objects of the given search result, without the hint
+	 * {@link AbstractSearchCommand#MORE_RESULTS_REFINE_SEARCH}.
 	 * 
 	 * <p>
-	 * If no search attributes are configured for the {@link TLStructuredType} of the element under
-	 * consideration the element will be added automatically as a valid result to the filtered
-	 * search result list.
+	 * The search itself restricts the objects of a type to those found by the texts of its
+	 * configured search attributes, see
+	 * {@link com.top_logic.element.layout.meta.search.quick.AbstractSearchCommand.SearchConfig#getSearchAttributes()}.
 	 * </p>
-	 * 
-	 * @see com.top_logic.element.layout.meta.search.quick.AbstractSearchCommand.SearchConfig#getSearchAttributes()
-	 * 
-	 * @param searchResult
-	 *        The unfiltered {@link List} of search results. May contain
-	 *        {@link AbstractSearchCommand#MORE_RESULTS_REFINE_SEARCH} as last element as a hint for
-	 *        more results.
-	 * @return A {@link List} of search results that only contains elements whose relevant
-	 *         attributes match the search text.
 	 */
 	private List<TLObject> filterSearchResult(List<Object> searchResult) {
-		Set<TLObject> filteredSearchResult = new LinkedHashSet<>();
-		SearchConfig searchConfig = getSearchConfig();
+		List<TLObject> result = new ArrayList<>(searchResult.size());
 		for (Object element : searchResult) {
-			if (AbstractSearchCommand.MORE_RESULTS_REFINE_SEARCH.equals(element)) {
-				continue;
-			}
-
-			if (element instanceof TLObject) {
-				TLObject resultElement = (TLObject) element;
-				TLStructuredType type = resultElement.tType();
-				Map<TLClass, List<TLClassPart>> searchAttributes = searchConfig.getSearchAttributes();
-				if (searchAttributes.containsKey(type)) {
-					if (hasMatchingAttribute(searchAttributes.get(type), resultElement)) {
-						filteredSearchResult.add(resultElement);
-					}
-				} else {
-					filteredSearchResult.add(resultElement);
-				}
+			if (element instanceof TLObject object) {
+				result.add(object);
 			}
 		}
-		return new ArrayList<>(filteredSearchResult);
-	}
-
-	/**
-	 * If at least one of the attributes of the object matches the search text.
-	 * 
-	 * @param searchAttributes
-	 *        The configured attributes that shall be used for the search. Other attributes will be
-	 *        ignored.
-	 * @param object
-	 *        The {@link TLObject} whose attributes will be checked if they match the search.
-	 */
-	private boolean hasMatchingAttribute(List<TLClassPart> searchAttributes, TLObject object) {
-		for (TLClassPart searchAttribute : searchAttributes) {
-			DefaultFullTextBuffer buffer = new DefaultFullTextBuffer();
-			FullTexts.addValue(searchAttribute, object.tValue(searchAttribute), buffer);
-			if (matchesSearchText(buffer.toString())) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
-	 * Checks case insensitive if the given string contains the search text.
-	 * 
-	 * @param value
-	 *        The String to check.
-	 * @return <code>true</code> if the value contains the search text.
-	 */
-	private boolean matchesSearchText(String value) {
-		if (value.toLowerCase().contains(getSearch().toLowerCase())) {
-			return true;
-		}
-		return false;
+		return result;
 	}
 
 	/**

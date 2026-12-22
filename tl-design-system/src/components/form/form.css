@@ -77,6 +77,10 @@
   color: var(--tl-icon-secondary);
 }
 
+/* Zeigt das Formular Werte an, ist die Hilfe ein Bild (role="img"), dessen Tooltip ein Tipp öffnet: dieselbe
+   Trefffläche wie der Hilfeknopf im Bearbeiten-Modus (tl-button--icon, button.css). */
+/* @tl-touch-target: span.tl-form-field__help */
+
 .tl-form-field__help:hover {
   color: var(--tl-icon-primary);
 }
@@ -144,11 +148,26 @@
   min-height: var(--tl-size-control);
 }
 
+/* Ebenso ein Kästchen oder Schalter ohne eigene Beschriftung, bearbeitbar wie schreibgeschützt (dessen Haken oder
+   Strich): mittig in einer Zeile so hoch wie ein Feld, auf der Mitte des Labels daneben (#30940). Auf einer Textzeile
+   allein stand es 5 px über dem Label. Nicht im kompakten Feld, das so groß ist wie seine Eingabe (Tabellenzelle). */
+.tl-form-field:not(.tl-form-field--compact) > .tl-form-field__input:has(> .tl-checkbox) {
+  display: flex;
+  align-items: center;
+  min-height: var(--tl-size-control);
+}
+
 /* Ebenso die Lesewert-Liste von Dropdown, Segmenten und Chips: ihre Pillen sind size-control-sm hoch,
    die Zeile bleibt size-control. */
 .tl-form-field__input > .tl-select__values {
   min-height: var(--tl-size-control);
   align-items: center;
+}
+
+/* Gruppierte Werte (select.css) stehen in Zeilen der Höhe size-control-sm: oben und unten die halbe Differenz zu
+   size-control, so steht die erste Zeile mittig auf der Höhe eines Felds, auf der Linie des Labels. */
+.tl-form-field__input > .tl-select__values:has(> .tl-select__values-break) {
+  padding-block: calc((var(--tl-size-control) - var(--tl-size-control-sm)) / 2);
 }
 
 .tl-form-field__message {

@@ -4,15 +4,14 @@ import { React } from 'tl-react-bridge'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { resetTLBridge, setTLState, tlCommands } from '../test/tl-react-bridge'
-import { ARG_OPEN, CMD_SET_OPEN, TLChatDock } from './chat-dock'
-import { chatStore, readBootstrap } from './chat-store'
+import { ARG_OPEN, CMD_SET_OPEN, DOCK_SHOWN_OUTSIDE, TLChatDock } from './chat-dock'
 
 /**
  * `<chat-dock/>` in a live DOM: what it mounts, and when.
  *
- * A static render performs no effect, and the question here is exactly what happens between a
- * commit and the effects that follow it: whether the dock's content is mounted for a moment on a
- * page that shows the dock's conversation itself.
+ * A static render performs no effect, and the question here is what the commits and the effects
+ * that follow them do: whether the dock's content is mounted, even for a moment, while the server
+ * says a page shows the dock's conversation itself ({@link DOCK_SHOWN_OUTSIDE}).
  */
 
 /** Runs `work` and commits what it caused, effects included; React's production build has no `act`. */
@@ -22,12 +21,8 @@ function act(work: () => void): void {
 
 const CHAT = { controlId: 'c2', module: 'TLStack', state: {} }
 
-let chatId = ''
-let serial = 0
-
 function dockState(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    chatId,
     authenticated: true,
     language: 'en',
     icon: 'css:bi bi-stars',
@@ -38,15 +33,6 @@ function dockState(overrides: Record<string, unknown> = {}): Record<string, unkn
   }
 }
 
-/** A `<chat-conversation/>` on the page, reduced to what the dock hears of it. */
-function PageConversation() {
-  React.useEffect(() => {
-    const store = chatStore(chatId, readBootstrap(dockState()))
-    return store.actions.registerConversation(false)
-  }, [])
-  return null
-}
-
 let host: HTMLDivElement
 let root: Root
 /** Every child control that was ever put into the page, even for a moment. */
@@ -54,7 +40,6 @@ let mounted: string[] = []
 let observer: MutationObserver
 
 beforeEach(() => {
-  chatId = `dock-mount-${++serial}`
   const globals = globalThis as unknown as Record<string, unknown>
   globals.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }))
   host = document.createElement('div')
@@ -91,7 +76,7 @@ async function records(): Promise<void> {
 }
 
 describe('the dock in a live page', () => {
-  it('mounts its content from the second commit on, hidden while closed', async () => {
+  it('mounts its content, hidden while closed', async () => {
     setTLState(dockState())
     act(() => root.render(React.createElement(TLChatDock, { controlId: 'dock', state: dockState() })))
     await records()
@@ -101,17 +86,9 @@ describe('the dock in a live page', () => {
   })
 
   it('never mounts its content beside a page that shows its conversation', async () => {
-    setTLState(dockState())
-    act(() =>
-      root.render(
-        React.createElement(
-          React.Fragment,
-          null,
-          React.createElement(PageConversation),
-          React.createElement(TLChatDock, { controlId: 'dock', state: dockState() }),
-        ),
-      ),
-    )
+    const state = dockState({ [DOCK_SHOWN_OUTSIDE]: true })
+    setTLState(state)
+    act(() => root.render(React.createElement(TLChatDock, { controlId: 'dock', state })))
     await records()
     expect(host.querySelector('.tl-chat-dock')!.className).toContain('is-stood-down')
     expect(mounted).toEqual([])
@@ -129,20 +106,16 @@ describe('the dock in a live page', () => {
   })
 
   it('closes an open panel when a page starts showing its conversation', async () => {
-    const state = dockState({ dockOpen: true })
-    setTLState(state)
-    const page = (withConversation: boolean) =>
-      React.createElement(
-        React.Fragment,
-        null,
-        withConversation ? React.createElement(PageConversation) : null,
-        React.createElement(TLChatDock, { controlId: 'dock', state }),
-      )
+    const page = (shownOutside: boolean) => {
+      const state = dockState({ dockOpen: true, [DOCK_SHOWN_OUTSIDE]: shownOutside })
+      setTLState(state)
+      return React.createElement(TLChatDock, { controlId: 'dock', state })
+    }
     act(() => root.render(page(false)))
     await records()
     expect(tlCommands().filter((c) => c.name === CMD_SET_OPEN)).toEqual([])
 
-    // The user navigates to the page that shows this conversation.
+    // The user navigates to the page that shows this conversation, and the server says so.
     act(() => root.render(page(true)))
     await records()
     const sent = tlCommands().filter((c) => c.name === CMD_SET_OPEN).map((c) => c.args?.[ARG_OPEN])

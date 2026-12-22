@@ -22,7 +22,7 @@ import com.top_logic.ai.core.provider.LLMProviderServiceFixture;
 import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
-import com.top_logic.ai.core.provider.openai.OpenAICompatibleProviderConfig;
+import com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig;
 import com.top_logic.ai.tool.api.ToolContent;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -212,7 +212,7 @@ public class TestModelPerception extends TestCase {
 
 	private static LLMProviderConfig.Config chatCompletions(String name, String attributes, String models)
 			throws ConfigurationException {
-		return parse(OpenAICompatibleProviderConfig.Config.class, OpenAICompatibleProviderConfig.class, name,
+		return parse(ChatCompletionsProviderConfig.Config.class, ChatCompletionsProviderConfig.class, name,
 			attributes + " models='" + models + "'",
 			FixedSecretSource.apiKeyAuthentication("key"));
 	}

@@ -588,7 +588,7 @@
 						<value><![CDATA[{
   source = all(`DemoTypes:A`).filter(item -> $item.get(`DemoTypes:A#name`) == "newA0").singleElement();
   target = all(`DemoTypes:A`).filter(item -> $item.get(`DemoTypes:A#name`) == "newA1").singleElement();
-  $source.get(`DemoTypes:DemoTypes.A#binary`) == $target.get(`DemoTypes:DemoTypes.A#binary`);
+  $source.get(`DemoTypes:DemoTypes.A#binary`).base64Encode() == $target.get(`DemoTypes:DemoTypes.A#binary`).base64Encode();
 }]]></value>
 					</value>
 				</action>

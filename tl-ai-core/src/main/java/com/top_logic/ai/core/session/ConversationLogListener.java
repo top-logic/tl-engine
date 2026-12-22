@@ -49,8 +49,8 @@ import com.top_logic.ai.core.provider.LLMProviderService;
  * {@link com.top_logic.ai.core.agent.event.AgentEvent.AnswerReceived answer} arrives, which is
  * recorded in their place. Without one - a request that fails, or an agent outside this application
  * that reports deltas only - they are flushed to a {@link Part.TextPart}
- * before the first tool call or at run end. Real-time SSE streaming of deltas
- * is handled separately by {@code ChatSSEHandler}.</p>
+ * before the first tool call or at run end. Delivering the deltas to the browser as they come
+ * is handled separately by the chat's {@code ConversationFrames}.</p>
  *
  * <h2>{@code AskUser} interactions</h2>
  * <p>Not modeled as {@link AgentEvent}s. {@code AskUserTool} calls

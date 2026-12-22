@@ -31,8 +31,8 @@ import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
  */
 public class MistralProvider extends ChatCompletionsProvider {
 
-	/** Default API base URL for Mistral. */
-	private static final String DEFAULT_BASE_URL = "https://api.mistral.ai";
+	/** Default root of the API of Mistral, including its version. */
+	public static final String DEFAULT_BASE_URL = "https://api.mistral.ai/v1";
 
 	/** Creates a {@link MistralProvider}. */
 	public MistralProvider(CredentialProvider credentials) {

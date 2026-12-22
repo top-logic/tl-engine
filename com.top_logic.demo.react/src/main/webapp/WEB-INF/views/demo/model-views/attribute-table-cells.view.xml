@@ -21,128 +21,129 @@
 			type="demo.react:TravelPlan"
 		/>
 	</channels>
-	<split-panel
-		orientation="horizontal"
-		resizable="true"
-	>
-		<panes>
-			<pane
-				min-size="200"
-				size="25"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Travel plans</en>
-						<de>Reisepläne</de>
-					</title>
-					<commands>
-						<generic-command
-							image="css:bi bi-plus-lg"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>New travel plan</en>
-								<de>Neuer Reiseplan</de>
-							</label>
-							<create-transient type="demo.react:TravelPlan">
-								<with-result>
-									<open-dialog
-										bind-input-to="model"
-										dialog-view="demo/create-travel-plan.view.xml"
-									>
-										<bind
-											channel="selection"
-											to="plan"
-										/>
-									</open-dialog>
-								</with-result>
-							</create-transient>
-						</generic-command>
-						<generic-command
-							clique="more"
-							image="css:bi bi-trash"
-							inputs="plan"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>Delete</en>
-								<de>Löschen</de>
-							</label>
-							<delete-object/>
-							<write-channel name="plan"
-								clear="true"
-							/>
-						</generic-command>
-					</commands>
-					<table
-						observed-types="demo.react:TravelPlan"
-						selection="plan"
-						types="demo.react:TravelPlan"
+	<adaptive-detail selection="plan">
+		<home-label>
+			<en>Travel plans</en>
+			<de>Reisepläne</de>
+		</home-label>
+		<selector
+			min-size="200"
+			size="25"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Travel plans</en>
+					<de>Reisepläne</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
 					>
+						<label>
+							<en>New travel plan</en>
+							<de>Neuer Reiseplan</de>
+						</label>
+						<create-transient type="demo.react:TravelPlan">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="demo/create-travel-plan.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="plan"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<table
+					observed-types="demo.react:TravelPlan"
+					selection="plan"
+					types="demo.react:TravelPlan"
+				>
+					<columns>
+						<column attribute="name"/>
+					</columns>
+					<rows>all(`demo.react:TravelPlan`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail
+			size="75"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Trips of the plan</en>
+					<de>Reisen des Plans</de>
+				</title>
+				<commands>
+					<generic-command
+						clique="more"
+						image="css:bi bi-trash"
+						inputs="plan"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<delete-object/>
+						<write-channel name="plan"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
+				<inset>
+					<text>
+						<label>
+							<en>The trips are the rows of a composition table in the form of the plan; the cells of their stops and travelers open the view the attribute names with &lt;attribute-view&gt;. OK in the dialog writes into the row; the form saves the plan with its trips. The column selection of the table offers the departure and the transport, which the table does not declare, and the budget, declared hidden and read-only. In edit mode, the copy button of a row adds a copy of the trip below it, with the values entered, its own copies of the stops and the same travelers. The annotation &lt;row-object&gt; of the alternative trips switches off copying and reordering them.</en>
+							<de>Die Reisen sind die Zeilen einer Kompositionstabelle im Formular des Plans; die Zellen ihrer Stationen und Reisenden öffnen die View, die das Attribut mit &lt;attribute-view&gt; nennt. OK im Dialog schreibt in die Zeile; das Formular speichert den Plan mit seinen Reisen. Die Spaltenauswahl der Tabelle bietet die Abreise und das Verkehrsmittel an, die die Tabelle nicht deklariert, und das Budget, das ausgeblendet und schreibgeschützt deklariert ist. Im Bearbeitungsmodus fügt der Kopieren-Knopf einer Zeile eine Kopie der Reise unter ihr ein, mit den eingegebenen Werten, eigenen Kopien der Stationen und denselben Reisenden. Die Annotation &lt;row-object&gt; der alternativen Reisen schaltet das Kopieren und das Umsortieren ab.</de>
+						</label>
+					</text>
+				</inset>
+				<form
+					input="plan"
+					with-inset="true"
+				>
+					<field attribute="name"/>
+					<attribute-table attribute="trips">
 						<columns>
 							<column attribute="name"/>
+							<column
+								attribute="stops"
+								width="280"
+							/>
+							<column
+								attribute="travelers"
+								width="220"
+							/>
+							<column
+								attribute="budget"
+								readonly="true"
+								visible="false"
+							/>
 						</columns>
-						<rows><![CDATA[all(`demo.react:TravelPlan`)]]></rows>
-					</table>
-				</panel>
-			</pane>
-			<pane
-				size="75"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Trips of the plan</en>
-						<de>Reisen des Plans</de>
-					</title>
-					<inset>
-						<text>
-							<label>
-								<en>The trips are the rows of a composition table in the form of the plan; the cells of their stops and travelers open the view the attribute names with &lt;attribute-view&gt;. OK in the dialog writes into the row; the form saves the plan with its trips. The column selection of the table offers the departure and the transport, which the table does not declare, and the budget, declared hidden and read-only. In edit mode, the copy button of a row adds a copy of the trip below it, with the values entered, its own copies of the stops and the same travelers. The annotation &lt;row-object&gt; of the alternative trips switches off copying and reordering them.</en>
-								<de>Die Reisen sind die Zeilen einer Kompositionstabelle im Formular des Plans; die Zellen ihrer Stationen und Reisenden öffnen die View, die das Attribut mit &lt;attribute-view&gt; nennt. OK im Dialog schreibt in die Zeile; das Formular speichert den Plan mit seinen Reisen. Die Spaltenauswahl der Tabelle bietet die Abreise und das Verkehrsmittel an, die die Tabelle nicht deklariert, und das Budget, das ausgeblendet und schreibgeschützt deklariert ist. Im Bearbeitungsmodus fügt der Kopieren-Knopf einer Zeile eine Kopie der Reise unter ihr ein, mit den eingegebenen Werten, eigenen Kopien der Stationen und denselben Reisenden. Die Annotation &lt;row-object&gt; der alternativen Reisen schaltet das Kopieren und das Umsortieren ab.</de>
-							</label>
-						</text>
-					</inset>
-					<form
-						input="plan"
-						with-inset="true"
-					>
-						<field attribute="name"/>
-						<attribute-table attribute="trips">
-							<columns>
-								<column attribute="name"/>
-								<column
-									attribute="stops"
-									width="280"
-								/>
-								<column
-									attribute="travelers"
-									width="220"
-								/>
-								<column
-									attribute="budget"
-									readonly="true"
-									visible="false"
-								/>
-							</columns>
-						</attribute-table>
-						<attribute-table attribute="alternatives">
-							<columns>
-								<column attribute="name"/>
-								<column
-									attribute="stops"
-									width="280"
-								/>
-								<column
-									attribute="travelers"
-									width="220"
-								/>
-							</columns>
-						</attribute-table>
-					</form>
-				</panel>
-			</pane>
-		</panes>
-	</split-panel>
+					</attribute-table>
+					<attribute-table attribute="alternatives">
+						<columns>
+							<column attribute="name"/>
+							<column
+								attribute="stops"
+								width="280"
+							/>
+							<column
+								attribute="travelers"
+								width="220"
+							/>
+						</columns>
+					</attribute-table>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

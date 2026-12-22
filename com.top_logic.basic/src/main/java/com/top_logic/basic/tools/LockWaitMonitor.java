@@ -51,7 +51,7 @@ public final class LockWaitMonitor {
 	 *        If {@link #requestStillWaiting()} is called that many milliseconds after
 	 *        {@link #requestingLock(String, int, int)} has been called,
 	 *        the administrator will be warned that this is an unexpectedly long waiting time.
-	 *        (Via logging a warning and/or via specialized monitors such as <code>LuceneMonitor</code> for Lucene locks.)
+	 *        (Via logging a warning.)
 	 */
 	public synchronized void requestingLock(String lockDescription, int timeoutMillis, int warnTimeout) {
 		long threadId = Thread.currentThread().getId();

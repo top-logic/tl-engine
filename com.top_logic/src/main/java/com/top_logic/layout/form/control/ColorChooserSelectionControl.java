@@ -18,18 +18,15 @@ import java.util.Map;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.config.annotation.Key;
-import com.top_logic.basic.config.annotation.defaults.IntDefault;
-import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.basic.listener.EventType;
 import com.top_logic.basic.listener.NoBubblingEventType;
 import com.top_logic.basic.listener.PropertyListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.gui.ThemeFactory;
+import com.top_logic.gui.config.ColorPaletteConfig;
+import com.top_logic.gui.config.ColorPaletteConfig.ColorItem;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
@@ -50,6 +47,7 @@ import com.top_logic.layout.basic.XMLTag;
 import com.top_logic.layout.form.CheckException;
 import com.top_logic.layout.form.I18NConstants;
 import com.top_logic.layout.form.control.ColorChooserSelectionControl.ColorDisplay.ColorListener;
+import com.top_logic.layout.form.format.ColorFormat;
 import com.top_logic.layout.form.model.AbstractFormField;
 import com.top_logic.layout.form.model.ComplexField;
 import com.top_logic.layout.form.model.FormFieldInternals;
@@ -84,63 +82,6 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 															new ClearColorCommand()
 	});
 	
-	/**
-	 * Colors to be displayed by color chooser for direct selection.
-	 */
-	public static interface Config extends ConfigurationItem {
-		
-		/**
-		 * Height of the dialog in pixels.
-		 */
-		@IntDefault(250)
-		int getHeight();
-		
-		/**
-		 * Width of the dialog in pixels.
-		 */
-		@IntDefault(442)	
-		int getWidth();
-
-		/**
-		 * Number of columns in the area with predefined colors.
-		 */
-		@IntDefault(4)
-		int getColumns();
-
-		/**
-		 * Number of rows in the area with predefined colors.
-		 */
-		@IntDefault(4)
-		int getRows();
-		
-		/**
-		 * Predefined color of the named cell in the area with predefined colors.
-		 * 
-		 * <p>
-		 * The color cells are named in an Excel-like fashion: A1,..., Z1 for the first row, A1,...,
-		 * A99 for the first column.
-		 * </p>
-		 */
-		@Key(ColorItem.NAME_ATTRIBUTE)
-		Map<String,ColorItem> getColors();
-
-		/**
-		 * A {@link ColorItem} has a name which is the name of the cell for which this color is to
-		 * be used and an hex value which defines the actual color value.
-		 * 
-		 * @see Config#getColors()
-		 */
-		interface ColorItem extends NamedConfigMandatory {
-			/**
-			 * Color hex value, <code>null</code> means no predefined color (can be customized by
-			 * the user).
-			 */
-			@NullDefault
-			public String getHexValue();
-		}
-
-	}
-
 	static class Reset extends ConstantCommandModel {
 
 		private final ColorChooserSelectionControl _chooser;
@@ -166,7 +107,7 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 		}
 	}
 
-	private final Config _config;
+	private final ColorPaletteConfig _config;
 
 	private final PopupDialogModel _dialog;
 
@@ -182,7 +123,7 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 	 * @param control
 	 *        The opening {@link ColorChooserControl} displaying the current color.
 	 */
-	public ColorChooserSelectionControl(PopupDialogModel dialogModel, ColorChooserControl control, Config config) {
+	public ColorChooserSelectionControl(PopupDialogModel dialogModel, ColorChooserControl control, ColorPaletteConfig config) {
 		super(COMMANDS);
 		
 		_config = config;
@@ -202,7 +143,7 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 		DragAndDrop<Color> dnd = new DragAndDrop<>(getScope().getFrameScope());
 
 		Color currentColor = _colorDisplay.getColor();
-		String currentHtmlColor = ColorChooserControl.toHtmlColor(currentColor);
+		String currentHtmlColor = ColorFormat.toHtmlColor(currentColor);
 		ColorDisplay oldColor = new ColorDisplay(this, dnd, currentColor, ColorDisplay.Kind.DRAG);
 		ColorDisplay newColor = new ColorDisplay(this, dnd, currentColor, ColorDisplay.Kind.DRAG);
 		_palette = new ColorPalette(this, _config, dnd);
@@ -350,7 +291,7 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 			writeColorInputField(out, Resources.getInstance().getString(I18NConstants.BLUE_COMPONENT), "blue",
 				Integer.toString(color.getBlue()));
 
-			String currentColor = ColorChooserControl.toHtmlColor(color);
+			String currentColor = ColorFormat.toHtmlColor(color);
 			writeColorInputField(out, Resources.getInstance().getString(I18NConstants.HEX_CODE), "hex", currentColor);
 		}
 		out.endTag(TABLE);
@@ -421,10 +362,10 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 		out.endTag(TR);
 	}
 
-	static Config getConfig() {
-		Config config = ApplicationConfig.getInstance().getConfig(Config.class);
+	static ColorPaletteConfig getConfig() {
+		ColorPaletteConfig config = ApplicationConfig.getInstance().getConfig(ColorPaletteConfig.class);
 		if (config == null) {
-			config = TypedConfiguration.newConfigItem(Config.class);
+			config = TypedConfiguration.newConfigItem(ColorPaletteConfig.class);
 		}
 		return config;
 	}
@@ -442,7 +383,7 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 
 		private final ColorChooserSelectionControl _parent;
 
-		private final Config _config;
+		private final ColorPaletteConfig _config;
 
 		private final int _rows;
 
@@ -450,7 +391,7 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 
 		private final ColorDisplay[] _cells;
 
-		public ColorPalette(ColorChooserSelectionControl parent, Config config, DragAndDrop<Color> dnd) {
+		public ColorPalette(ColorChooserSelectionControl parent, ColorPaletteConfig config, DragAndDrop<Color> dnd) {
 			_parent = parent;
 			_config = config;
 			_rows = config.getRows();
@@ -513,7 +454,7 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 		private void updateColors() {
 			List<String> colors = new ArrayList<>(_cells.length);
 			for (ColorDisplay display : _cells) {
-				colors.add(ColorChooserControl.toHtmlColor(display.getColor()));
+				colors.add(ColorFormat.toHtmlColor(display.getColor()));
 			}
 
 			PersonalConfiguration personalConfiguration = PersonalConfiguration.getPersonalConfiguration();
@@ -553,9 +494,9 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 			out.endTag(DIV);
 		}
 
-		private String getHtmlColor(Config config, int row, int column) {
+		private String getHtmlColor(ColorPaletteConfig config, int row, int column) {
 			String cellName = "" + Character.toString((char) ('A' + column)) + row;
-			Config.ColorItem colorConfigItem = config.getColors().get(cellName);
+			ColorItem colorConfigItem = config.getColors().get(cellName);
 			if (colorConfigItem != null) {
 				return colorConfigItem.getHexValue();
 			} else {
@@ -729,7 +670,7 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 			}
 
 			if (_color != null) {
-				out.writeAttribute(STYLE_ATTR, "background-color: " + ColorChooserControl.toHtmlColor(_color));
+				out.writeAttribute(STYLE_ATTR, "background-color: " + ColorFormat.toHtmlColor(_color));
 			} else {
 				String tooltipHtml = Resources.getInstance().getString(I18NConstants.CUSTOMIZE_COLOR_TOOLTIP);
 				OverlibTooltipFragmentGenerator.INSTANCE.writeTooltipAttributes(context, out, tooltipHtml);
@@ -799,7 +740,7 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 		}
 
 		void onSelect() {
-			_parent.selectColor(ColorChooserControl.toHtmlColor(getColor()));
+			_parent.selectColor(ColorFormat.toHtmlColor(getColor()));
 		}
 
 	}
@@ -979,7 +920,7 @@ public class ColorChooserSelectionControl extends AbstractConstantControl {
 	 * @return the color chooser selection dialog
 	 */
 	public static PopupDialogControl createDialog(DisplayContext commandContext, final ColorChooserControl control) {
-		Config config = getConfig();
+		ColorPaletteConfig config = getConfig();
 		
 		// Create dialog model
 		int height = config.getHeight();

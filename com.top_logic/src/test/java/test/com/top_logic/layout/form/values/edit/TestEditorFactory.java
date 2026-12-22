@@ -31,7 +31,7 @@ import com.top_logic.layout.form.control.ColorControlProvider;
 import com.top_logic.layout.form.format.ColorConfigFormat;
 import com.top_logic.layout.form.model.FormGroup;
 import com.top_logic.layout.form.values.DerivedProperty;
-import com.top_logic.layout.form.values.Fields;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.ScriptImplOptionMapping;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.OptionMapping;
@@ -140,7 +140,7 @@ public class TestEditorFactory extends TestCase {
 		EditorFactory.Config config = ApplicationConfig.getInstance().getConfig(EditorFactory.Config.class);
 		EditorFactory editorFactory = new EditorFactory(config, new InitializerIndex());
 		DerivedProperty<? extends Iterable<?>> provider =
-			Fields.optionProvider(editorFactory.formOptions(property));
+			PropertyOptions.optionProvider(editorFactory.formOptions(property));
 		assertNotNull(provider);
 		List<Object> options = new ArrayList<>();
 		for (Object option : provider.get(TypedConfiguration.newConfigItem(FunProperties.class))) {
@@ -148,7 +148,7 @@ public class TestEditorFactory extends TestCase {
 		}
 		assertTrue(options.toString(), options.contains(MethodReference.class));
 
-		OptionMapping mapping = Fields.optionMapping(provider);
+		OptionMapping mapping = PropertyOptions.optionMapping(provider);
 		assertTrue(mapping instanceof ScriptImplOptionMapping);
 		assertTrue(((ScriptImplOptionMapping) mapping).isMethodOption(MethodReference.class));
 		assertEquals("Java method",

@@ -35,6 +35,7 @@ import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.form.values.DerivedProperty;
 import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.Listener;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.Value;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.OptionMapping;
@@ -161,7 +162,7 @@ public class ItemEditor implements Editor {
 		updateUI.onChange(null);
 
 		DerivedProperty<? extends Iterable<?>> optionProvider =
-			optionProvider(editorFactory.formOptions(property));
+			PropertyOptions.optionProvider(editorFactory.formOptions(property));
 		Value<? extends Iterable<?>> optionsValue;
 		if (optionProvider != null) {
 			optionsValue = optionProvider.getValue(model);
@@ -182,7 +183,7 @@ public class ItemEditor implements Editor {
 					LabelProvider optionLabels = editorFactory.getOptionLabels(property);
 					Listener valueUpdateOnOptionsChange =
 						new ValueUpdateOnOptionsChange(editorFactory, valueModel,
-							Fields.optionMapping(optionProvider),
+							PropertyOptions.optionMapping(optionProvider),
 							getOptionComparator(property, optionLabels));
 					optionsValue.addListener(valueUpdateOnOptionsChange);
 					valueUpdateOnOptionsChange.handleChange(optionsValue);
@@ -245,7 +246,7 @@ public class ItemEditor implements Editor {
 				optionsSelector.setMandatory(true);
 			}
 
-			OptionMapping optionMapping = Fields.optionMapping(optionProvider);
+			OptionMapping optionMapping = PropertyOptions.optionMapping(optionProvider);
 			bindOptions(optionsSelector, optionsValue, true);
 			bindValue(optionsSelector, configurationValue(valueModel),
 				selection -> {

@@ -20,11 +20,11 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.DisplayDimension;
-import com.top_logic.layout.messagebox.MessageBox.ButtonType;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.I18NConstants;
+import com.top_logic.layout.react.control.button.MessageButtonType;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
@@ -160,7 +160,7 @@ public class TestRefusedNavigation extends TestCase {
 			new ChannelVetoException(List.of(form), () -> {
 				// Not retried.
 			}), resume());
-		click(topDialog(), Resources.getInstance().getString(ButtonType.CANCEL.getButtonLabelKey()));
+		click(topDialog(), Resources.getInstance().getString(MessageButtonType.CANCEL.getButtonLabelKey()));
 
 		assertFalse("The input is kept.", form._discarded);
 		assertEquals("The dialog stays open.", 1, openDialogs());

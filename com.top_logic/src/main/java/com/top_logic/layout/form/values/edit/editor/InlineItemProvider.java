@@ -8,7 +8,7 @@ package com.top_logic.layout.form.values.edit.editor;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.layout.form.template.ControlProvider;
-import com.top_logic.layout.form.values.Fields;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.AnnotationControlProvider;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.annotation.Inline;
@@ -36,7 +36,7 @@ public class InlineItemProvider implements AnnotationControlProvider<Inline> {
 		if (property.kind() != PropertyKind.ITEM) {
 			return null;
 		}
-		if (Fields.itemDisplay(editorFactory, property) == ItemDisplayType.VALUE) {
+		if (PropertyOptions.itemDisplay(editorFactory, property) == ItemDisplayType.VALUE) {
 			return null;
 		}
 		if (editorFactory.getAnnotation(property, PropertyEditor.class) != null) {

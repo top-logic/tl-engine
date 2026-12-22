@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.element.layout.formeditor.definition.GroupDefinition;
 import com.top_logic.element.layout.instances.export.CustomResolver;
-import com.top_logic.layout.form.values.Fields;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.initializer.InitializerIndex;
 import com.top_logic.layout.table.model.ColumnBaseConfig;
@@ -344,7 +344,7 @@ public class TestDirectScriptsOfFormAdapters extends AbstractSearchExpressionTes
 		EditorFactory.Config config = ApplicationConfig.getInstance().getConfig(EditorFactory.Config.class);
 		EditorFactory editorFactory = new EditorFactory(config, new InitializerIndex());
 		PropertyDescriptor property = TypedConfiguration.getConfigurationDescriptor(type).getProperty(propertyName);
-		var provider = Fields.optionProvider(editorFactory.formOptions(property));
+		var provider = PropertyOptions.optionProvider(editorFactory.formOptions(property));
 		assertNotNull(propertyName, provider);
 		List<Object> options = new ArrayList<>();
 		for (Object option : provider.get(TypedConfiguration.newConfigItem(type))) {

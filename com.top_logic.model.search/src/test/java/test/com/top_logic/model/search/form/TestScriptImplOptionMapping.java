@@ -40,8 +40,8 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.ScriptFunction1;
 import com.top_logic.layout.ScriptFunction3;
 import com.top_logic.layout.form.model.utility.OptionModel;
-import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.ImplOptionMapping;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.ScriptImplOptionMapping;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.EditorFactory;
@@ -66,7 +66,7 @@ import com.top_logic.util.Resources;
 
 /**
  * Test of the TL-Script option that the configuration editors offer through
- * {@link Fields#optionProvider(com.top_logic.layout.form.values.DeclarativeFormOptions)} for
+ * {@link PropertyOptions#optionProvider(com.top_logic.layout.form.values.DeclarativeFormOptions)} for
  * properties that {@link ScriptImplementations#acceptsScript(PropertyDescriptor) accept scripts}.
  *
  * @see ScriptImplOptionMapping
@@ -492,7 +492,7 @@ public class TestScriptImplOptionMapping extends TestCase {
 	private static Object defaultOption(ConfigurationItem model, String propertyName) {
 		EditorFactory.Config config = ApplicationConfig.getInstance().getConfig(EditorFactory.Config.class);
 		EditorFactory editorFactory = new EditorFactory(config, new InitializerIndex());
-		var provider = Fields.optionProvider(editorFactory.formOptions(property(propertyName)));
+		var provider = PropertyOptions.optionProvider(editorFactory.formOptions(property(propertyName)));
 		Iterable<?> options = provider.get(model);
 		assertTrue(propertyName, options instanceof OptionModel<?>);
 		return ((OptionModel<?>) options).getDefaultValue();
@@ -613,13 +613,13 @@ public class TestScriptImplOptionMapping extends TestCase {
 	private static Options options(ConfigurationItem model, String propertyName) {
 		EditorFactory.Config config = ApplicationConfig.getInstance().getConfig(EditorFactory.Config.class);
 		EditorFactory editorFactory = new EditorFactory(config, new InitializerIndex());
-		var provider = Fields.optionProvider(editorFactory.formOptions(property(propertyName)));
+		var provider = PropertyOptions.optionProvider(editorFactory.formOptions(property(propertyName)));
 		assertNotNull("No options for '" + propertyName + "'.", provider);
 		List<Object> options = new ArrayList<>();
 		for (Object option : provider.get(model)) {
 			options.add(option);
 		}
-		return new Options(options, Fields.optionMapping(provider));
+		return new Options(options, PropertyOptions.optionMapping(provider));
 	}
 
 	private static PropertyDescriptor property(String name) {

@@ -21,10 +21,10 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.TLClass;
+import com.top_logic.tool.boundsec.AllCommandGroups;
 import com.top_logic.tool.boundsec.BoundChecker;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundObject;
-import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.InAppSecurityObjectProviderConfig;
 import com.top_logic.tool.boundsec.SecurityObjectProvider;
 
@@ -89,7 +89,7 @@ public class SecurityObjectByGroup extends AbstractConfiguredInstance<SecurityOb
 		 */
 		@Mandatory
 		@Name(GROUP)
-		@Options(fun = CommandHandler.Config.AllCommandGroups.class)
+		@Options(fun = AllCommandGroups.class)
 		BoundCommandGroup getGroup();
 
 		@Override

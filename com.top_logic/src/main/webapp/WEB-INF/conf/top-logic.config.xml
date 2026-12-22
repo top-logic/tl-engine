@@ -2082,7 +2082,7 @@
 			no-default-action-on-enter="false"
 		/>
 
-		<config config:interface="com.top_logic.layout.form.control.ColorChooserSelectionControl$Config">
+		<config config:interface="com.top_logic.gui.config.ColorPaletteConfig">
 			<width>442</width>
 			<height>255</height>
 			<rows>6</rows>

@@ -22,7 +22,7 @@ import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.basic.CommandModelFactory;
 import com.top_logic.layout.form.model.PopupMenuField;
 import com.top_logic.layout.form.values.DerivedProperty;
-import com.top_logic.layout.form.values.Fields;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.OptionMapping;
@@ -79,7 +79,7 @@ final class PopupEntriesProvider implements Provider<List<List<CommandModel>>> {
 	}
 
 	private OptionMapping optionMapping() {
-		return Fields.optionMapping(_optionProvider);
+		return PropertyOptions.optionMapping(_optionProvider);
 	}
 
 	private LabelProvider createLabelProvider() {

@@ -74,6 +74,7 @@ import com.top_logic.layout.form.values.DerivedProperty;
 import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.Listener;
 import com.top_logic.layout.form.values.ModifiableValue;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.Value;
 import com.top_logic.layout.form.values.Values;
 import com.top_logic.layout.form.values.edit.ConfigLabelProvider;
@@ -156,7 +157,7 @@ public class ListEditor implements Editor {
 		ConfigurationListener addListener = new AddElementListener(factory);
 		valueModel.getModel().addConfigurationListener(property, addListener);
 
-		DerivedProperty<? extends Iterable<?>> optionProvider = optionProvider(editorFactory.formOptions(property));
+		DerivedProperty<? extends Iterable<?>> optionProvider = PropertyOptions.optionProvider(editorFactory.formOptions(property));
 		FormMember add;
 
 		Object singletonOption = getSingletonOption(valueModel, optionProvider);
@@ -234,7 +235,7 @@ public class ListEditor implements Editor {
 		ModifiableValue<ConfigurationItem> templateValue = fieldValue(template);
 		CreateHandler createHandler = newCreateHandler(valueModel);
 		CreateElementFromTemplate listener = new CreateElementFromTemplate(editorFactory, createHandler, valueModel,
-			Fields.optionMapping(optionProvider), templateValue);
+			PropertyOptions.optionMapping(optionProvider), templateValue);
 		onChange(listener, templateValue);
 		return template;
 	}
@@ -261,7 +262,7 @@ public class ListEditor implements Editor {
 				return TypedConfiguration.newConfigItem(elementType);
 			};
 		} else {
-			OptionMapping optionMapping = Fields.optionMapping(optionProvider);
+			OptionMapping optionMapping = PropertyOptions.optionMapping(optionProvider);
 			constructor = () -> {
 				Object value = optionMapping.toSelection(singletonOption);
 				return TypedConfiguration.copy((ConfigurationItem) value);

@@ -29,7 +29,7 @@ import com.top_logic.layout.editor.DynamicComponentDefinition;
 import com.top_logic.layout.editor.DynamicComponentService;
 import com.top_logic.layout.editor.LayoutTemplateUtils;
 import com.top_logic.layout.form.values.DerivedProperty;
-import com.top_logic.layout.form.values.Fields;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.initializer.InitializerIndex;
 import com.top_logic.mig.html.layout.LayoutComponent;
@@ -122,7 +122,7 @@ public class TestGenericFormTemplate extends BasicTestCase {
 				CommandHandler.class.isAssignableFrom(implementation));
 		}
 
-		CommandHandler.Config selection = (CommandHandler.Config) Fields.optionMapping(optionProvider)
+		CommandHandler.Config selection = (CommandHandler.Config) PropertyOptions.optionMapping(optionProvider)
 			.toSelection(TransactionHandlerByExpression.class);
 		selection.update(selection.descriptor().getProperty(CommandHandler.Config.ID_PROPERTY), ACTION_ID);
 		setScript(selection, TransactionHandlerByExpression.Config.OPERATION, OPERATION);
@@ -157,7 +157,7 @@ public class TestGenericFormTemplate extends BasicTestCase {
 	private static DerivedProperty<? extends Iterable<?>> optionProvider(PropertyDescriptor property) {
 		EditorFactory.Config config = ApplicationConfig.getInstance().getConfig(EditorFactory.Config.class);
 		EditorFactory editorFactory = new EditorFactory(config, new InitializerIndex());
-		DerivedProperty<? extends Iterable<?>> result = Fields.optionProvider(editorFactory.formOptions(property));
+		DerivedProperty<? extends Iterable<?>> result = PropertyOptions.optionProvider(editorFactory.formOptions(property));
 		assertNotNull("No options for '" + property.getPropertyName() + "'.", result);
 		return result;
 	}

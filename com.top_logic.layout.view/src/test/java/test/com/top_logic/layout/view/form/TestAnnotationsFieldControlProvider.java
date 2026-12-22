@@ -61,7 +61,6 @@ import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -536,10 +535,6 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 			return null;
 		}
 
-		@Override
-		public FormMember getField(TLStructuredTypePart attribute) {
-			return null;
-		}
 	}
 
 	/**

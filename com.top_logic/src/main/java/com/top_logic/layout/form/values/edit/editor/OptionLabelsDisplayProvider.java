@@ -11,7 +11,7 @@ import com.top_logic.layout.basic.ResourceRenderer;
 import com.top_logic.layout.form.control.ValueDisplayControl;
 import com.top_logic.layout.form.control.ValueDisplayControl.ValueDisplay;
 import com.top_logic.layout.form.template.ControlProvider;
-import com.top_logic.layout.form.values.Fields;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.AnnotationControlProvider;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
@@ -39,7 +39,7 @@ public class OptionLabelsDisplayProvider implements AnnotationControlProvider<Op
 		if (property.canHaveSetter()) {
 			return null;
 		}
-		LabelProvider labels = Fields.optionLabelsOrNull(editorFactory.formOptions(property));
+		LabelProvider labels = PropertyOptions.optionLabelsOrNull(editorFactory.formOptions(property));
 		if (labels == null) {
 			return null;
 		}

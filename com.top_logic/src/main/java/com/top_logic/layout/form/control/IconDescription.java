@@ -16,7 +16,7 @@ import com.top_logic.common.json.gstream.JsonToken;
 import com.top_logic.layout.basic.ThemeImage;
 
 /**
- * A description for a {@link ThemeImage} of the {@link IconInputControl}.
+ * A description for a {@link ThemeImage} of an {@link IconBundle}.
  * 
  * @use #read(JsonReader, Map).
  * 

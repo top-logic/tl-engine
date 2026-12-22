@@ -51,7 +51,7 @@ import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.func.IFunction1;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.layout.ScriptFunction1;
-import com.top_logic.layout.form.values.Fields;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.initializer.InitializerIndex;
@@ -597,7 +597,7 @@ public class TestScriptMechanisms extends AbstractSearchExpressionTest {
 		PropertyDescriptor property = type.getProperty(methodProperty(WithFormat.class, "names"));
 		EditorFactory.Config config = ApplicationConfig.getInstance().getConfig(EditorFactory.Config.class);
 		EditorFactory editorFactory = new EditorFactory(config, new InitializerIndex());
-		var provider = Fields.optionProvider(editorFactory.formOptions(property));
+		var provider = PropertyOptions.optionProvider(editorFactory.formOptions(property));
 		assertNotNull("Options of the method.", provider);
 		List<Object> options = new ArrayList<>();
 		for (Object option : provider.get(type.newConfig())) {

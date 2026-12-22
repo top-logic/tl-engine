@@ -29,10 +29,10 @@ import com.top_logic.element.accesstoken.SessionBinding;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
-import com.top_logic.mig.html.layout.LayoutUtils;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
+import com.top_logic.util.ApplicationURL;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
@@ -292,7 +292,7 @@ public class AccessTokenFunctions extends TLScriptFunctions {
 		DisplayContext context = DefaultDisplayContext.getDisplayContext();
 		StringBuilder result = new StringBuilder();
 		try {
-			LayoutUtils.appendHostURL(context, result);
+			ApplicationURL.appendHostURL(context.asRequest(), result);
 		} catch (IOException ex) {
 			throw new IOError(ex);
 		}

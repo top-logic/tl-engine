@@ -16,6 +16,7 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.ControlCommand;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
+import com.top_logic.layout.form.format.ColorFormat;
 import com.top_logic.layout.structure.PopupDialogControl;
 import com.top_logic.tool.boundsec.HandlerResult;
 
@@ -74,7 +75,7 @@ public class ColorChooserControl extends AbstractFormFieldControl {
 
 			if (color != null) {
 				out.beginAttribute(STYLE_ATTR);
-				String bgColor = toHtmlColor(color);
+				String bgColor = ColorFormat.toHtmlColor(color);
 
 				out.append("background-color:");
 				out.append(bgColor);
@@ -184,20 +185,6 @@ public class ColorChooserControl extends AbstractFormFieldControl {
 		FormField field = (FormField) getModel();
 		Color result = (Color) field.getValue();
 		return result;
-	}
-
-	/**
-	 * Converts the given {@link Color} to HTML hexadecimal representation.
-	 */
-	public static String toHtmlColor(Color color) {
-		if (color == null) {
-			return null;
-		}
-		return "#" + hexByte(color.getRed()) + hexByte(color.getGreen()) + hexByte(color.getBlue());
-	}
-
-	private static String hexByte(int byteValue) {
-		return (byteValue < 0x10 ? "0" : "") + Integer.toHexString(byteValue);
 	}
 
 }

@@ -13,6 +13,7 @@ import com.top_logic.element.meta.AttributeUpdateContainer;
 import com.top_logic.element.meta.UpdateFactory;
 import com.top_logic.element.meta.form.AttributeFormContext;
 import com.top_logic.layout.form.FormContainer;
+import com.top_logic.layout.form.FormMember;
 import com.top_logic.mig.html.Media;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
@@ -48,6 +49,14 @@ public interface TLFormObject extends TLFormObjectBase, UpdateFactory {
 	 * Removes the {@link AttributeUpdate} for the given {@link TLStructuredTypePart}.
 	 */
 	AttributeUpdate removeUpdate(TLStructuredTypePart attribute);
+
+	/**
+	 * The field representing the given attribute in the form.
+	 * 
+	 * @return The form representation of the given attribute or <code>null</code>, if the given
+	 *         attribute is not part of the current form.
+	 */
+	FormMember getField(TLStructuredTypePart attribute);
 
 	/**
 	 * The {@link FormContainer} that was

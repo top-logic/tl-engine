@@ -16,7 +16,7 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.base.discovery.catalog.CatalogEntry;
 import com.top_logic.basic.thread.ThreadContextManager;
-import com.top_logic.mig.html.layout.LayoutUtils;
+import com.top_logic.util.ApplicationURL;
 
 /**
  * The context in which an {@link AgentDiscoveryContribution} describes its part of the
@@ -57,12 +57,12 @@ public class DiscoveryContext {
 	/**
 	 * Creates a {@link DiscoveryContext} for the application as the given request reaches it.
 	 *
-	 * @see LayoutUtils#appendHostURL(HttpServletRequest, Appendable)
+	 * @see ApplicationURL#appendHostURL(HttpServletRequest, Appendable)
 	 */
 	public static DiscoveryContext fromRequest(HttpServletRequest request) {
 		StringBuilder url = new StringBuilder();
 		try {
-			LayoutUtils.appendHostURL(request, url);
+			ApplicationURL.appendHostURL(request, url);
 		} catch (IOException ex) {
 			// A StringBuilder does not throw.
 			throw new UnreachableAssertion(ex);

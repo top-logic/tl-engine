@@ -8,9 +8,9 @@ package com.top_logic.layout.react.control.overlay;
 import java.util.List;
 
 import com.top_logic.layout.DisplayDimension;
-import com.top_logic.layout.messagebox.MessageBox.ButtonType;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.MessageButtonType;
 import com.top_logic.layout.react.control.button.MessageButtons;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
@@ -85,7 +85,7 @@ public class MessageDialogControl {
 		ReactControl body = content == null ? text : new ReactStackControl(context, List.of(text, content));
 		window.setChild(new ReactInsetControl(context, body));
 
-		ReactButtonControl okButton = MessageButtons.button(context, ButtonType.OK, okLabel, ctx -> {
+		ReactButtonControl okButton = MessageButtons.button(context, MessageButtonType.OK, okLabel, ctx -> {
 			// Closing is all the button does; what follows is the business of the result handler, which
 			// every way of leaving the dialog passes through.
 			dialogManager.closeTopDialog(DialogResult.ok(null));

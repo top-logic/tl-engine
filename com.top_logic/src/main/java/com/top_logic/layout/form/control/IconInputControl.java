@@ -19,16 +19,14 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.TupleFactory.Pair;
 import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.NamedResource;
-import com.top_logic.basic.config.annotation.Key;
-import com.top_logic.basic.config.annotation.MapBinding;
-import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.common.json.adapt.ReaderR;
 import com.top_logic.common.json.gstream.JsonReader;
+import com.top_logic.gui.config.IconLibraryConfig;
+import com.top_logic.gui.config.ThemeImageMetaData;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayUnit;
@@ -50,48 +48,6 @@ import com.top_logic.tool.boundsec.HandlerResult;
  * @author <a href="mailto:iwi@top-logic.com">Isabell Wittich</a>
  */
 public class IconInputControl extends AbstractFormFieldControl {
-
-	/**
-	 * {@link ConfigurationItem} for the {@link IconChooserControl}. Loads the {@link NamedResource}
-	 * in a list to generate a list of {@link ThemeImage}s out of it.
-	 * 
-	 * @author <a href="mailto:iwi@top-logic.com">Isabell Wittich</a>
-	 */
-	public interface Config extends ConfigurationItem {
-
-		/**
-		 * List of files including {@link ThemeImage}s.
-		 */
-		@Key(NamedResource.NAME_ATTRIBUTE)
-		List<ThemeImageMetaData> getResources();
-
-		/**
-		 * height of displayed control
-		 */
-		@IntDefault(200)
-		int getHeight();
-
-		/**
-		 * width of displayed control
-		 */
-		@IntDefault(300)
-		int getWidth();
-
-	}
-
-	/**
-	 * Config for the Metadata of a {@link NamedResource}.
-	 * 
-	 * @author <a href="mailto:iwi@top-logic.com">Isabell Wittich</a>
-	 */
-	public interface ThemeImageMetaData extends NamedResource {
-
-		/**
-		 * Mapping between the style of the ressource and the encoded {@link ThemeImage}s.
-		 */
-		@MapBinding(key = "style", attribute = "encoded-icon")
-		Map<String, String> getIconMappings();
-	}
 
 	private List<IconBundle> _resourceList;
 
@@ -191,7 +147,7 @@ public class IconInputControl extends AbstractFormFieldControl {
 
 		FileManager fm = FileManager.getInstance();
 
-		Config config = ApplicationConfig.getInstance().getConfig(Config.class);
+		IconLibraryConfig config = ApplicationConfig.getInstance().getConfig(IconLibraryConfig.class);
 		List<ThemeImageMetaData> resources = config.getResources();
 
 		Map<String, String> prefixMapping = new HashMap<>();
@@ -258,7 +214,7 @@ public class IconInputControl extends AbstractFormFieldControl {
 		 */
 		private void openIconChooserDialog(DisplayContext commandContext, IconInputControl iconControl) {
 
-			Config config = ApplicationConfig.getInstance().getConfig(Config.class);
+			IconLibraryConfig config = ApplicationConfig.getInstance().getConfig(IconLibraryConfig.class);
 			int height = config.getHeight();
 			int width = config.getWidth();
 			// Create dialog model

@@ -19,7 +19,7 @@ import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.DerivedProperty;
-import com.top_logic.layout.form.values.Fields;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Options;
@@ -29,7 +29,7 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
  *
  * <p>
  * Exists so that the option resolution of the classic declarative form
- * ({@link Fields#optionProvider(DeclarativeFormOptions)}) can be reused: it resolves the
+ * ({@link PropertyOptions#optionProvider(DeclarativeFormOptions)}) can be reused: it resolves the
  * {@link Options} annotation including its function, mapping and argument references, and the
  * implementation lists of polymorphic properties. This is the single place in this package that
  * resolves options for a configuration property; other controls (e.g. the polymorphic type
@@ -161,9 +161,9 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 * A non-{@code null} result does not mean the property is edited by a plain select: besides an
 	 * {@link Options @Options}-driven value list, this also covers the implementation-class list of
 	 * a polymorphic item, array, list or map property (see
-	 * {@link Fields#optionProvider(DeclarativeFormOptions)}) — those are edited through a dedicated
+	 * {@link PropertyOptions#optionProvider(DeclarativeFormOptions)}) — those are edited through a dedicated
 	 * choice of the value to create, never through a plain select. A caller that must tell the two cases apart
-	 * needs to look at what {@link Fields#optionMapping(DerivedProperty)} returns for the provider,
+	 * needs to look at what {@link PropertyOptions#optionMapping(DerivedProperty)} returns for the provider,
 	 * not just whether this method returned non-{@code null}.
 	 * </p>
 	 */
@@ -182,7 +182,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 */
 	public static DerivedProperty<? extends Iterable<?>> optionProvider(ConfigurationItem formModel,
 			PropertyDescriptor property) {
-		return Fields.optionProvider(new ConfigPropertyOptions(formModel, property));
+		return PropertyOptions.optionProvider(new ConfigPropertyOptions(formModel, property));
 	}
 
 	/**
@@ -206,7 +206,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 		if (annotation == null) {
 			return null;
 		}
-		return Fields.getDerivedValue(new ConfigPropertyOptions(formModel, property), property.getDescriptor(),
+		return PropertyOptions.getDerivedValue(new ConfigPropertyOptions(formModel, property), property.getDescriptor(),
 			FieldMode.class, annotation.fun(), annotation.args(),
 			"dynamic mode of '" + property.getPropertyName() + "'");
 	}
@@ -216,7 +216,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 * a fixed set, or {@code null} if it has none.
 	 *
 	 * <p>
-	 * Looked up the way {@link Fields#optionProvider(DeclarativeFormOptions)} looks it up when it
+	 * Looked up the way {@link PropertyOptions#optionProvider(DeclarativeFormOptions)} looks it up when it
 	 * builds the provider, which is what makes the two answers agree: the annotation counts when it
 	 * sits on the property, and equally when it sits on the type of the property's value - a value
 	 * class such as {@link com.top_logic.tool.boundsec.CommandGroupReference} declares once, for
@@ -246,7 +246,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 * need - see {@link #optionProvider(ConfigurationItem, PropertyDescriptor)}.
 	 */
 	public static LabelProvider optionLabels(ConfigurationItem formModel, PropertyDescriptor property) {
-		return Fields.optionLabelsOrNull(new ConfigPropertyOptions(formModel, property));
+		return PropertyOptions.optionLabelsOrNull(new ConfigPropertyOptions(formModel, property));
 	}
 
 }

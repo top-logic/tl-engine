@@ -19,6 +19,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
+import com.top_logic.layout.form.values.edit.mode.HideActiveIfNot;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionFunction;
@@ -27,7 +28,6 @@ import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.WithResultActions;
 import com.top_logic.model.search.providers.WithTransaction;
-import com.top_logic.tool.boundsec.CommandHandler.ConfirmConfig.VisibleIf;
 
 /**
  * {@link ViewAction} evaluating the TL-Script given in its configuration.
@@ -89,7 +89,7 @@ public class EvaluateScriptAction extends AbstractScriptAction {
 		 * </p>
 		 */
 		@Override
-		@DynamicMode(fun = VisibleIf.class, args = @Ref(TRANSACTION))
+		@DynamicMode(fun = HideActiveIfNot.class, args = @Ref(TRANSACTION))
 		ResKey1 getCommitMessage();
 	}
 

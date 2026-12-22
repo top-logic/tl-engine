@@ -33,8 +33,8 @@ import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.template.SelectionControlProvider;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.DerivedProperty;
-import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.Fields.UIConversion;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.ConfigLabelProvider;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.IdentityOptionMapping;
@@ -84,7 +84,7 @@ public class ValueEditor extends AbstractEditor {
 		Mapping<Object, Object> storageConversion = Converters.valueConverter(property);
 
 		DeclarativeFormOptions formOptions = editorFactory.formOptions(property, container);
-		DerivedProperty<? extends Iterable<?>> optionProvider = optionProvider(formOptions);
+		DerivedProperty<? extends Iterable<?>> optionProvider = PropertyOptions.optionProvider(formOptions);
 		boolean hasOptionProvider = optionProvider != null;
 		boolean hasFormatAnnotation = property.getAnnotation(Format.class) != null;
 		boolean hasBinding = property.getValueBinding() != null;
@@ -123,7 +123,7 @@ public class ValueEditor extends AbstractEditor {
 					select = selectField(container, fieldName);
 				}
 				Labels.emptyLabel(select, model);
-				LabelProvider optionLabels = optionLabelsOrNull(formOptions);
+				LabelProvider optionLabels = PropertyOptions.optionLabelsOrNull(formOptions);
 				if (optionLabels == null && (isCollection || kind == PropertyKind.ITEM)) {
 					optionLabels = new ConfigLabelProvider();
 				}
@@ -148,10 +148,10 @@ public class ValueEditor extends AbstractEditor {
 
 				uiConversion = new UIConversion(select);
 				if (optionProvider != null) {
-					final OptionMapping optionMapping = Fields.optionMapping(optionProvider);
+					final OptionMapping optionMapping = PropertyOptions.optionMapping(optionProvider);
 					boolean isSet = Set.class.isAssignableFrom(type);
 					if (optionMapping != IdentityOptionMapping.INSTANCE || isSet) {
-						select.set(OPTION_MAPPING, optionMapping);
+						select.set(PropertyOptions.OPTION_MAPPING, optionMapping);
 						final Mapping<Object, Object> defaultConversion = storageConversion;
 						storageConversion = new Mapping<>() {
 							@Override

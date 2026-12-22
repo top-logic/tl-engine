@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.react.control.button;
 
-import com.top_logic.layout.messagebox.MessageBox.ButtonType;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.util.Resources;
 
@@ -13,18 +12,18 @@ import com.top_logic.util.Resources;
  * Factory for creating consistently styled {@link ReactButtonControl}s for use in dialogs.
  *
  * <p>
- * Each button type provides a standard I18N label and a theme icon, matching the legacy
- * {@link ButtonType} definitions. This ensures that dialog buttons across the application have a
+ * Each button type provides a standard I18N label and a theme icon, see
+ * {@link MessageButtonType}. This ensures that dialog buttons across the application have a
  * uniform appearance.
  * </p>
  *
- * @see ButtonType
+ * @see MessageButtonType
  */
 public class MessageButtons {
 
 	/**
 	 * Creates a {@link ReactButtonControl} with the standard label and icon for the given
-	 * {@link ButtonType}.
+	 * {@link MessageButtonType}.
 	 *
 	 * @param context
 	 *        The React context.
@@ -34,12 +33,12 @@ public class MessageButtons {
 	 *        The action to execute on click.
 	 * @return A new button control with label and icon set.
 	 */
-	public static ReactButtonControl button(ReactContext context, ButtonType type, ButtonAction action) {
+	public static ReactButtonControl button(ReactContext context, MessageButtonType type, ButtonAction action) {
 		return button(context, type, null, action);
 	}
 
 	/**
-	 * Creates a {@link ReactButtonControl} with the given {@link ButtonType}'s icon but a custom
+	 * Creates a {@link ReactButtonControl} with the given {@link MessageButtonType}'s icon but a custom
 	 * label.
 	 *
 	 * @param context
@@ -52,7 +51,7 @@ public class MessageButtons {
 	 *        The action to execute on click.
 	 * @return A new button control with label and icon set.
 	 */
-	public static ReactButtonControl button(ReactContext context, ButtonType type, String label,
+	public static ReactButtonControl button(ReactContext context, MessageButtonType type, String label,
 			ButtonAction action) {
 		String resolvedLabel = label != null ? label : Resources.getInstance().getString(type.getButtonLabelKey());
 		ReactButtonControl button = new ReactButtonControl(context, resolvedLabel, action);
@@ -70,7 +69,7 @@ public class MessageButtons {
 	 * @return A new cancel button with standard label and icon.
 	 */
 	public static ReactButtonControl cancel(ReactContext context, ButtonAction action) {
-		return button(context, ButtonType.CANCEL, action);
+		return button(context, MessageButtonType.CANCEL, action);
 	}
 
 	/**
@@ -83,7 +82,7 @@ public class MessageButtons {
 	 * @return A new OK button with standard label and icon.
 	 */
 	public static ReactButtonControl ok(ReactContext context, ButtonAction action) {
-		return button(context, ButtonType.OK, action);
+		return button(context, MessageButtonType.OK, action);
 	}
 
 	/**
@@ -96,7 +95,7 @@ public class MessageButtons {
 	 * @return A new yes button with standard label and icon.
 	 */
 	public static ReactButtonControl yes(ReactContext context, ButtonAction action) {
-		return button(context, ButtonType.YES, action);
+		return button(context, MessageButtonType.YES, action);
 	}
 
 	/**
@@ -109,7 +108,7 @@ public class MessageButtons {
 	 * @return A new no button with standard label and icon.
 	 */
 	public static ReactButtonControl no(ReactContext context, ButtonAction action) {
-		return button(context, ButtonType.NO, action);
+		return button(context, MessageButtonType.NO, action);
 	}
 
 	/**
@@ -122,7 +121,7 @@ public class MessageButtons {
 	 * @return A new close button with standard label and icon.
 	 */
 	public static ReactButtonControl close(ReactContext context, ButtonAction action) {
-		return button(context, ButtonType.CLOSE, action);
+		return button(context, MessageButtonType.CLOSE, action);
 	}
 
 	/**
@@ -135,7 +134,7 @@ public class MessageButtons {
 	 * @return A new continue button with standard label and icon.
 	 */
 	public static ReactButtonControl continueButton(ReactContext context, ButtonAction action) {
-		return button(context, ButtonType.CONTINUE, action);
+		return button(context, MessageButtonType.CONTINUE, action);
 	}
 
 	/**

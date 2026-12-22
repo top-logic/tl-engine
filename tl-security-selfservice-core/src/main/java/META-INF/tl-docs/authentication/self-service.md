@@ -372,7 +372,7 @@ account yet, reads the page in the language of the mail, whatever the browser as
 message of an expired or accepted link follows as well (see the section "The language of a session" in the
 article `view-layer/app-shell` of `com.top_logic.layout.view`). Without a configured
 public address, the scheme, host and port are taken from the current request
-(`LayoutUtils.appendHostURL(HttpServletRequest, ...)`), so an invitation sent from a classic or React
+(`ApplicationURL.appendHostURL(HttpServletRequest, ...)`), so an invitation sent from a classic or React
 command of a development installation leads to the address the administrator works with. Only
 without both, e.g. in a scheduled script of an installation without `tl_host`, no link is built
 (`ERROR_NO_PUBLIC_ADDRESS`). A production installation sets `tl_host`, so that the link does not

@@ -59,7 +59,6 @@ import com.top_logic.layout.channel.linking.ref.ComponentRelation;
 import com.top_logic.layout.form.control.ButtonControl;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
-import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.CollapseEntries;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.annotation.TitleProperty;
@@ -68,7 +67,6 @@ import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.CommandHandlerFactory.Config.CliqueConfig;
 import com.top_logic.tool.boundsec.confirm.CommandConfirmation;
-import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutabilityRuleSPI;
@@ -518,39 +516,6 @@ public interface CommandHandler
 		 */
 		@Name(GROUP_PROPERTY)
 		CommandGroupReference getGroup();
-
-		/**
-		 * Option provider function returning all registered {@link BoundCommandGroup}s.
-		 * 
-		 * @see CommandGroupRegistry#getAllCommandGroups()
-		 */
-		class AllCommandGroups extends Function0<Collection<BoundCommandGroup>> {
-			@Override
-			public Collection<BoundCommandGroup> apply() {
-				return CommandGroupRegistry.getInstance().getAllCommandGroups();
-			}
-		}
-
-		/**
-		 * {@link OptionMapping} that translates between {@link BoundCommandGroup}s and
-		 * {@link CommandGroupReference}s.
-		 */
-		class ToCommandGroupReference implements OptionMapping {
-
-			@Override
-			public Object toSelection(Object option) {
-				if (option == null) {
-					return null;
-				}
-				return new CommandGroupReference(((BoundCommandGroup) option).getID());
-			}
-
-			@Override
-			public Object asOption(Iterable<?> allOptions, Object selection) {
-				return selection == null ? null : ((CommandGroupReference) selection).resolve();
-			}
-
-		}
 
 		/**
 		 * Name of the command {@link CommandHandlerFactory.Config.CliqueConfig clique}, this

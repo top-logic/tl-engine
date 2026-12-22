@@ -84,7 +84,7 @@ import com.top_logic.layout.form.template.ControlProvider;
 import com.top_logic.layout.form.template.model.AbstractMember;
 import com.top_logic.layout.form.template.model.Templates;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
-import com.top_logic.layout.form.values.Fields;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.Value;
 import com.top_logic.layout.form.values.Values;
 import com.top_logic.layout.form.values.edit.annotation.CssClass;
@@ -510,7 +510,7 @@ public class EditorFactory implements AnnotationCustomizations {
 	 * {@link LabelProvider} for the options of the given property.
 	 */
 	public LabelProvider getOptionLabels(PropertyDescriptor property) {
-		LabelProvider optionLabels = Fields.optionLabelsOrNull(formOptions(property));
+		LabelProvider optionLabels = PropertyOptions.optionLabelsOrNull(formOptions(property));
 		if (optionLabels != null) {
 			return optionLabels;
 		}
@@ -794,7 +794,7 @@ public class EditorFactory implements AnnotationCustomizations {
 						member = valueEditor().createUI(this, container, setting);
 						break;
 					case ITEM:
-						if (Fields.itemDisplay(this, property) == ItemDisplay.ItemDisplayType.VALUE) {
+						if (PropertyOptions.itemDisplay(this, property) == ItemDisplay.ItemDisplayType.VALUE) {
 							member = valueEditor().createUI(this, container, setting);
 						} else {
 							member = itemEditor().createUI(this, container, setting);
@@ -803,7 +803,7 @@ public class EditorFactory implements AnnotationCustomizations {
 					case ARRAY:
 					case LIST:
 					case MAP:
-						if (Fields.itemDisplay(this, property) == ItemDisplay.ItemDisplayType.VALUE) {
+						if (PropertyOptions.itemDisplay(this, property) == ItemDisplay.ItemDisplayType.VALUE) {
 							member = valueEditor().createUI(this, container, setting);
 						} else {
 							member = listEditor().createUI(this, container, setting);
@@ -1305,7 +1305,7 @@ public class EditorFactory implements AnnotationCustomizations {
 	}
 
 	private boolean displayAsBox(PropertyDescriptor property) {
-		ItemDisplayType explicitItemDisplay = Fields.itemDisplayOrNull(this, property);
+		ItemDisplayType explicitItemDisplay = PropertyOptions.itemDisplayOrNull(this, property);
 		if (explicitItemDisplay != null) {
 			return explicitItemDisplay != ItemDisplayType.VALUE;
 		}
@@ -1648,7 +1648,7 @@ public class EditorFactory implements AnnotationCustomizations {
 		Ref[] argumentsSpec = modeAnnotation.args();
 		String location = "visible annotation of '" + property.getPropertyName() + "'";
 
-		return Fields
+		return PropertyOptions
 			.getDerivedValue(formOptions(property), descriptor, FieldMode.class, functionClass, argumentsSpec, location)
 			.getValue(model);
 	}

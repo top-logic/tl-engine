@@ -13,7 +13,6 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourceTransaction;
 import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.element.layout.meta.TLStructuredTypeFormBuilder.EditModel;
 import com.top_logic.layout.form.component.FormComponent;
 import com.top_logic.layout.form.declarative.DeclarativeApplyHandler;
 import com.top_logic.model.TLClass;
@@ -25,7 +24,7 @@ import com.top_logic.util.error.TopLogicException;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class TLStructuredTypeApplyHandler extends DeclarativeApplyHandler<EditModel, TLClass> {
+public class TLStructuredTypeApplyHandler extends DeclarativeApplyHandler<TLStructuredTypeEditModel, TLClass> {
 
 	/**
 	 * Creates a {@link TLStructuredTypeApplyHandler} from configuration.
@@ -41,7 +40,7 @@ public class TLStructuredTypeApplyHandler extends DeclarativeApplyHandler<EditMo
 	}
 
 	@Override
-	protected void storeValues(FormComponent formHandler, EditModel editModel, TLClass typedModel) {
+	protected void storeValues(FormComponent formHandler, TLStructuredTypeEditModel editModel, TLClass typedModel) {
 		typedModel.setAbstract(editModel.isAbstract());
 		typedModel.setFinal(editModel.isFinal());
 		updateGeneralizations(typedModel, editModel.getGeneralizationTypes());
@@ -77,7 +76,7 @@ public class TLStructuredTypeApplyHandler extends DeclarativeApplyHandler<EditMo
 	}
 
 	@Override
-	protected void afterCommit(FormComponent formHandler, EditModel editModel, TLClass typedModel) {
+	protected void afterCommit(FormComponent formHandler, TLStructuredTypeEditModel editModel, TLClass typedModel) {
 		try (ResourceTransaction tx = ResourcesModule.getInstance().startResourceTransaction()) {
 			TLMetaModelUtil.saveI18NForPart(typedModel, editModel, tx);
 

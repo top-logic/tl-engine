@@ -13,6 +13,7 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.Renderer;
 import com.top_logic.layout.table.TableRenderer.Cell;
 import com.top_logic.layout.table.control.TableControl;
+import com.top_logic.model.annotate.ui.ColumnCellRenderer;
 
 /**
  * A {@link CellRenderer} renders the individual cell contents of a
@@ -32,7 +33,7 @@ import com.top_logic.layout.table.control.TableControl;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 @NoScriptImplementation
-public interface CellRenderer {
+public interface CellRenderer extends ColumnCellRenderer {
 
 	/**
 	 * Write the cell contents of the specified cell.

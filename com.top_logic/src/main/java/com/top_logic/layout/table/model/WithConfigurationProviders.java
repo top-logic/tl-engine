@@ -25,7 +25,7 @@ public interface WithConfigurationProviders extends ConfigurationItem {
 	/**
 	 * @see #getConfigurationProviders()
 	 */
-	String CONFIGURATION_PROVIDERS = "configurationProviders";
+	String CONFIGURATION_PROVIDERS = AllColumnsForConfiguredTypes.CONFIGURATION_PROVIDERS;
 
 	/**
 	 * Plug-ins to the table configuration.

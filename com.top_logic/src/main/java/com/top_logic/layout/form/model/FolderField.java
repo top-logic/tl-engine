@@ -27,7 +27,7 @@ import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.FormMemberVisitor;
 import com.top_logic.layout.form.ImmutablePropertyListener;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.tree.breadcrumb.BreadcrumbRenderer;
 import com.top_logic.tool.execution.ExecutableState;
@@ -91,7 +91,7 @@ public class FolderField extends FormGroup implements FolderDataOwner {
 		this.data =
 			getUIFactory().createFolderData(this, folder, WebFolderTreeBuilder.INSTANCE, tableConfiguration,
 				this,
-				folderColumns, ConfigKey.field(configNameMapping, this));
+				folderColumns, LayoutConfigKey.field(configNameMapping, this));
 
 		SingleSelectionModel selectionModel = getFolderSelectionModel();
 

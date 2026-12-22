@@ -134,49 +134,6 @@ public abstract class ColumnConfiguration extends ColumnBase
 	@Inspectable
 	private InlineMap<TypedAnnotatable.Property<?>, Object> _properties = InlineMap.empty();
 
-	/**
-	 * Visibility of a column.
-	 * 
-	 * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
-	 */
-	public enum DisplayMode {
-		
-		/**
-		 * Column is displayed by default.
-		 */
-		visible(true),
-		
-		/**
-		 * Column is hidden by default but can be chosen by the user.
-		 */
-		hidden(false),
-
-		/**
-		 * Column is {@link #visible} an cannot be removed by the user.
-		 */
-		mandatory(true),
-
-		/**
-		 * Column is hidden by default and cannot be chosen by the user.
-		 */
-		excluded(false),
-
-		;
-
-		private final boolean _displayed;
-
-		private DisplayMode(boolean displayed) {
-			_displayed = displayed;
-		}
-
-		/**
-		 * Whether a column with this {@link DisplayMode} is actually shown.
-		 */
-		public boolean isDisplayed() {
-			return _displayed;
-		}
-	}
-
 	@Override
 	public final ColumnConfiguration removeColumn(String columnName) {
 		return columns().removeColumn(columnName);

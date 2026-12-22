@@ -25,7 +25,7 @@ import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.model.FormGroup;
 import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.structure.DefaultDialogModel;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.mig.html.layout.tiles.component.SimpleFormBuilder;
 import com.top_logic.tool.boundsec.HandlerResult;
 
@@ -240,7 +240,7 @@ public class CreateConfigurationsDialog extends AbstractCreateConfigurationDialo
 				fieldsetBoxWrap(
 					resource(legendKey),
 					member(modelContent.getName()),
-					ConfigKey.field(modelBox))));
+					LayoutConfigKey.field(modelBox))));
 		} else {
 			template(modelBox, div(member(modelContent.getName())));
 		}

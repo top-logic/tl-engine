@@ -11,6 +11,7 @@ import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.basic.FragmentControlProvider;
 import com.top_logic.layout.form.FormField;
+import com.top_logic.model.annotate.ui.ColumnControlProvider;
 
 /**
  * A {@link ControlProvider} creates {@link Control}s for given model objects.
@@ -24,7 +25,7 @@ import com.top_logic.layout.form.FormField;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 @NoScriptImplementation
-public interface ControlProvider extends HTMLFragmentProvider {
+public interface ControlProvider extends HTMLFragmentProvider, ColumnControlProvider {
 
 	/**
 	 * Creates a new {@link Control} for the given model object in the given style.

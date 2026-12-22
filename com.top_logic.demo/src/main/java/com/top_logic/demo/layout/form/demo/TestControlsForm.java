@@ -240,6 +240,7 @@ import com.top_logic.layout.resources.NestedResourceView;
 import com.top_logic.layout.structure.DefaultLayoutData;
 import com.top_logic.layout.structure.DefaultPopupDialogModel;
 import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.TableModel;
 import com.top_logic.layout.table.filter.FirstCharacterFilterProvider;
 import com.top_logic.layout.table.model.AbstractFieldProvider;
@@ -2595,7 +2596,7 @@ public class TestControlsForm extends FormComponent {
 					Templates.label(),
 					Templates.items(
 						Templates.self()),
-					ConfigKey.field(group)),
+					LayoutConfigKey.field(group)),
 				DefaultFormFieldControlProvider.INSTANCE));
 
 		TemplateControlProvider fieldBox = new TemplateControlProvider(

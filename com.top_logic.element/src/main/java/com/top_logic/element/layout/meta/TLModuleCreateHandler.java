@@ -12,7 +12,6 @@ import com.top_logic.basic.Protocol;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResourceTransaction;
 import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.element.layout.meta.TLModuleFormBuilder.EditModel;
 import com.top_logic.element.model.ModelResolver;
 import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.component.AbstractCreateCommandHandler;
@@ -44,12 +43,12 @@ public class TLModuleCreateHandler extends AbstractCreateCommandHandler {
 	@Override
 	public Object createObject(LayoutComponent component, Object createContext, FormContainer formContainer,
 			Map<String, Object> arguments) {
-		EditModel editModel = (EditModel) EditorFactory.getModel(formContainer);
+		TLModuleEditModel editModel = (TLModuleEditModel) EditorFactory.getModel(formContainer);
 
 		return createTLModule(editModel);
 	}
 
-	private TLModule createTLModule(EditModel editModel) {
+	private TLModule createTLModule(TLModuleEditModel editModel) {
 		TLModel model = ModelService.getApplicationModel();
 
 		Protocol log = new BufferingProtocol();

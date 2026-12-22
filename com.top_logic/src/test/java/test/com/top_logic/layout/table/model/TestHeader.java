@@ -19,7 +19,7 @@ import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.layout.table.model.Column;
 import com.top_logic.layout.table.model.ColumnConfiguration;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.layout.table.model.Header;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.table.model.TableConfigurationFactory;

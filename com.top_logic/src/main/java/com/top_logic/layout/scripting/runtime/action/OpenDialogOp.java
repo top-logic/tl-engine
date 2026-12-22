@@ -6,6 +6,7 @@
 package com.top_logic.layout.scripting.runtime.action;
 
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.layout.scripting.action.ActionUtil;
 import com.top_logic.layout.scripting.action.OpenDialog;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.mig.html.layout.CommandDispatcher;
@@ -52,7 +53,7 @@ public class OpenDialogOp extends ComponentActionOp<OpenDialog> {
 		
 		HandlerResult result =
 			CommandDispatcher.getInstance().dispatchCommand(openHandler, context.getDisplayContext(), component);
-		ApplicationAssertions.assertSuccess(config, result);
+		ActionUtil.assertSuccess(config, result);
 		
 		return argument;
 	}

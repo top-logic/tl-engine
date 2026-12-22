@@ -30,6 +30,7 @@ import com.top_logic.layout.form.control.Icons;
 import com.top_logic.layout.form.model.VisibilityModel;
 import com.top_logic.layout.form.template.model.FieldSetBoxTemplate;
 import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.annotate.ModeSelector;
@@ -136,7 +137,7 @@ public class GroupDefinitionTemplateProvider extends AbstractFormContainerProvid
 	private ConfigKey getConfigKey(FormEditorContext context) {
 		ResKey label = getConfig().getLabel();
 		if (label != null && label.hasKey()) {
-			return ConfigKey.derived(ConfigKey.field(context.getContentGroup()), label.getKey());
+			return ConfigKey.derived(LayoutConfigKey.field(context.getContentGroup()), label.getKey());
 		} else {
 			return ConfigKey.none();
 		}

@@ -15,7 +15,7 @@ import com.top_logic.layout.table.filter.CollectionLabelFilterProvider;
 import com.top_logic.layout.table.filter.LabelFilterProvider;
 import com.top_logic.layout.table.filter.WrapperValueExistenceTester;
 import com.top_logic.layout.table.model.ColumnConfiguration;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.model.util.TLTypeContext;
 
 /**

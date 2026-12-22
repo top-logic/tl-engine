@@ -18,6 +18,7 @@ import com.top_logic.layout.basic.ActivateCommand;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.basic.ComponentCommandModel;
 import com.top_logic.layout.form.control.ButtonControl;
+import com.top_logic.layout.scripting.action.ActionUtil;
 import com.top_logic.layout.scripting.action.CommandActionBase;
 import com.top_logic.layout.scripting.recorder.ref.misc.AttributeValue;
 import com.top_logic.layout.scripting.runtime.ActionContext;
@@ -122,7 +123,7 @@ public abstract class CommandActionOpBase<S extends CommandActionBase> extends C
 	 * result. (Instead of overwriting 'process' itself.)
 	 */
 	protected void checkResult(HandlerResult result) {
-		ApplicationAssertions.assertSuccess(getConfig(), result);
+		ActionUtil.assertSuccess(getConfig(), result);
 	}
 
 	/**

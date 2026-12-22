@@ -34,7 +34,11 @@ import com.top_logic.layout.table.CellRenderer;
 import com.top_logic.layout.table.TableFilter;
 import com.top_logic.layout.table.component.TableFilterProvider;
 import com.top_logic.layout.table.filter.CellExistenceTester;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.model.annotate.ui.ColumnCellRenderer;
+import com.top_logic.model.annotate.ui.ColumnControlProvider;
+import com.top_logic.model.annotate.ui.ColumnExtension;
+import com.top_logic.model.annotate.ui.ColumnFieldProvider;
+import com.top_logic.model.annotate.ui.ColumnFilterProvider;
 import com.top_logic.model.export.EmptyPreloadContribution;
 import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.tool.export.ExcelCellRenderer;
@@ -42,6 +46,12 @@ import com.top_logic.tool.export.pdf.PDFRenderer;
 
 /**
  * Configuration options that are common among columns and column groups.
+ * 
+ * @implNote An implementation that only the tables of the classic user interface understand (such as
+ *           a {@link #getCellRenderer() cell renderer} or a {@link #getFilterProvider() filter
+ *           provider}) has no type restriction here. A {@link ColumnConfig} restricts the type of
+ *           these properties. Otherwise, the type is checked, when the settings are applied to a
+ *           table.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -295,12 +305,12 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * @see ColumnConfiguration#getHeadControlProvider()
 	 */
 	@Name(HEAD_CONTROL_PROVIDER)
-	PolymorphicConfiguration<? extends ControlProvider> getHeadControlProvider();
+	PolymorphicConfiguration<? extends ColumnControlProvider> getHeadControlProvider();
 
 	/**
 	 * @see #getHeadControlProvider()
 	 */
-	void setHeadControlProvider(PolymorphicConfiguration<? extends ControlProvider> value);
+	void setHeadControlProvider(PolymorphicConfiguration<? extends ColumnControlProvider> value);
 
 	/**
 	 * Internationalised label for this column, or empty string if none configured.
@@ -349,12 +359,12 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * @see ColumnConfiguration#getCellRenderer()
 	 */
 	@Name(ColumnConfig.CELL_RENDERER)
-	PolymorphicConfiguration<? extends CellRenderer> getCellRenderer();
+	PolymorphicConfiguration<? extends ColumnCellRenderer> getCellRenderer();
 
 	/**
 	 * @see #getCellRenderer()
 	 */
-	void setCellRenderer(PolymorphicConfiguration<? extends CellRenderer> value);
+	void setCellRenderer(PolymorphicConfiguration<? extends ColumnCellRenderer> value);
 
 	/**
 	 * {@link Renderer} for cell values, <code>null</code> to use default rendering.
@@ -431,12 +441,12 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * @see ColumnConfiguration#getFieldProvider()
 	 */
 	@Name(ColumnConfig.FIELD_PROVIDER)
-	PolymorphicConfiguration<? extends FieldProvider> getFieldProvider();
+	PolymorphicConfiguration<? extends ColumnFieldProvider> getFieldProvider();
 
 	/**
 	 * @see #getFieldProvider()
 	 */
-	void setFieldProvider(PolymorphicConfiguration<? extends FieldProvider> value);
+	void setFieldProvider(PolymorphicConfiguration<? extends ColumnFieldProvider> value);
 
 	/**
 	 * {@link ControlProvider} to produce a {@link CellRenderer} from, or <code>null</code>
@@ -446,12 +456,12 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * @see ColumnConfiguration#setControlProvider(ControlProvider)
 	 */
 	@Name(ColumnConfig.CONTROL_PROVIDER)
-	PolymorphicConfiguration<? extends ControlProvider> getControlProvider();
+	PolymorphicConfiguration<? extends ColumnControlProvider> getControlProvider();
 
 	/**
 	 * @see #getControlProvider()
 	 */
-	void setControlProvider(PolymorphicConfiguration<? extends ControlProvider> value);
+	void setControlProvider(PolymorphicConfiguration<? extends ColumnControlProvider> value);
 
 	/**
 	 * Classifiers are used to mark the columns in an arbitrary way; classifiers are comma separated
@@ -603,12 +613,12 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * @see ColumnConfiguration#getFilterProvider()
 	 */
 	@Name(ColumnConfig.FILTER_PROVIDER)
-	PolymorphicConfiguration<? extends TableFilterProvider> getFilterProvider();
+	PolymorphicConfiguration<? extends ColumnFilterProvider> getFilterProvider();
 
 	/**
 	 * @see #getFilterProvider()
 	 */
-	void setFilterProvider(PolymorphicConfiguration<? extends TableFilterProvider> value);
+	void setFilterProvider(PolymorphicConfiguration<? extends ColumnFilterProvider> value);
 
 	/**
 	 * {@link CellExistenceTester} for this column, or <code>null</code> if none configured.
@@ -658,12 +668,12 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	 * @see ColumnConfiguration#getEditControlProvider()
 	 */
 	@Name(ColumnConfig.EDIT_CONTROL_PROVIDER)
-	PolymorphicConfiguration<? extends ControlProvider> getEditControlProvider();
+	PolymorphicConfiguration<? extends ColumnControlProvider> getEditControlProvider();
 
 	/**
 	 * @see #getEditControlProvider()
 	 */
-	void setEditControlProvider(PolymorphicConfiguration<? extends ControlProvider> value);
+	void setEditControlProvider(PolymorphicConfiguration<? extends ColumnControlProvider> value);
 
 	/**
 	 * @see ColumnConfiguration#getPreloadContribution()
@@ -727,14 +737,14 @@ public interface ColumnBaseConfig extends WithColumnCssClasses {
 	List<PolymorphicConfiguration<? extends HTMLFragmentProvider>> getAdditionalHeaders();
 
 	/** Setter for {@link #getAdditionalHeaders()}. */
-	void setAdditionalHeaders(List<PolymorphicConfiguration<? extends ControlProvider>> value);
+	void setAdditionalHeaders(List<PolymorphicConfiguration<? extends HTMLFragmentProvider>> value);
 
 	/**
 	 * Additional code to be executed when a {@link ColumnConfig} is applied to a
 	 * {@link ColumnConfiguration}.
 	 */
 	@Name(CONFIGURATORS)
-	List<PolymorphicConfiguration<? extends ColumnConfigurator>> getConfigurators();
+	List<PolymorphicConfiguration<? extends ColumnExtension>> getConfigurators();
 
 	/**
 	 * The {@link PDFRenderer} producing the output when exporting value of the column to PDF, or

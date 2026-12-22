@@ -23,6 +23,7 @@ import com.top_logic.layout.form.FormMemberVisitor;
 import com.top_logic.layout.form.template.ControlProvider;
 import com.top_logic.layout.table.ConfigKey;
 import com.top_logic.layout.table.DefaultTableData;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.TableDataOwner;
 import com.top_logic.layout.table.TableModel;
@@ -58,7 +59,7 @@ public class TableField extends ConstantField implements TableData, TableDataOwn
 			boolean updateSelectionOnTableEvents) {
 		super(name, !IMMUTABLE);
 
-		_configKey = ConfigKey.field(configNameMapping, this);
+		_configKey = LayoutConfigKey.field(configNameMapping, this);
 		tableData =
 			DefaultTableData.createTableDataImplementation(this, this, _configKey, updateSelectionOnTableEvents);
 		installEventForward();

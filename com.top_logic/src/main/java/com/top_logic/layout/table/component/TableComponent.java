@@ -83,6 +83,7 @@ import com.top_logic.layout.table.ColumnBuilder;
 import com.top_logic.layout.table.ConfigKey;
 import com.top_logic.layout.table.DefaultTableData;
 import com.top_logic.layout.table.ITableRenderer;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.TableDataOwner;
 import com.top_logic.layout.table.TableModel;
@@ -1533,7 +1534,7 @@ public class TableComponent extends BuilderComponent implements SelectableWithSe
 
 	private TableData createTableData() {
 		FormTableModel tableModel = createFormTableModel(createApplicationModel());
-		ConfigKey configKey = WithCustomConfigKey.resolveObjectKey(this, _configKeyBuilder, ConfigKey.component(this));
+		ConfigKey configKey = WithCustomConfigKey.resolveObjectKey(this, _configKeyBuilder, LayoutConfigKey.component(this));
 		TableData tableData =
 			DefaultTableData.createTableData(this, tableModel, configKey);
 		if (getToolBar() != null) {

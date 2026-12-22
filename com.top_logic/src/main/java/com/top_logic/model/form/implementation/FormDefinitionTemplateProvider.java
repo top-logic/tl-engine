@@ -15,6 +15,7 @@ import com.top_logic.html.template.HTMLTemplateFragment;
 import com.top_logic.layout.ImageProvider;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.form.definition.FormDefinition;
+import com.top_logic.model.form.definition.FormDefinitionDisplay;
 
 /**
  * Creates a template for a {@link FormDefinition}.
@@ -24,7 +25,8 @@ import com.top_logic.model.form.definition.FormDefinition;
  * 
  * @author <a href="mailto:iwi@top-logic.com">Isabell Wittich</a>
  */
-public class FormDefinitionTemplateProvider extends AbstractFormContainerProvider<FormDefinition> {
+public class FormDefinitionTemplateProvider extends AbstractFormContainerProvider<FormDefinition>
+		implements FormDefinitionDisplay {
 
 	/**
 	 * Create a new {@link FormDefinitionTemplateProvider} for a given {@link FormDefinition} in a

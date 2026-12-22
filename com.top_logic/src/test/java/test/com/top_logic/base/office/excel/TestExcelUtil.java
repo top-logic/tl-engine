@@ -50,6 +50,7 @@ import com.top_logic.base.office.excel.POIExcelContext;
 import com.top_logic.base.office.excel.POIExcelTemplate;
 import com.top_logic.base.office.excel.POIExcelTemplate.POITemplateEntry;
 import com.top_logic.base.office.excel.POIExcelUtil;
+import com.top_logic.base.office.excel.POITableExport;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.dsa.DataAccessProxy;
@@ -468,9 +469,9 @@ public class TestExcelUtil extends AbstractPOIExcelTest {
 	 * @throws Exception
 	 *         if an error occurred while executing the test case.
 	 * 
-	 * @see POIExcelUtil#exportTable(TableModel, Set, POITemplateEntry, POICellStyleProvider,
+	 * @see POITableExport#exportTable(TableModel, Set, POITemplateEntry, POICellStyleProvider,
 	 *      POICellValueProvider, int)
-	 * @see POIExcelUtil#exportTable(TableModel, Set, POITemplateEntry, POICellStyleProvider,
+	 * @see POITableExport#exportTable(TableModel, Set, POITemplateEntry, POICellStyleProvider,
 	 *      POICellValueProvider, POICellStyleProvider, POICellValueProvider, int)
 	 */
 	public void testExportTable() throws Exception {
@@ -491,37 +492,37 @@ public class TestExcelUtil extends AbstractPOIExcelTest {
 		
 		// export all columns
 		final POITemplateEntry template1 = templates.getEntry("table1");
-		POIExcelUtil.exportTable(table, all, template1, styles, values, styles, values, -1);
+		POITableExport.exportTable(table, all, template1, styles, values, styles, values, -1);
 		assertEqualsTable(table, all, template1, -1);
 		
 		// export non-ignored columns
 		final POITemplateEntry template2 = templates.getEntry("table2");
-		POIExcelUtil.exportTable(table, ignore, template2, styles, values, styles, values, -1);
+		POITableExport.exportTable(table, ignore, template2, styles, values, styles, values, -1);
 		assertEqualsTable(table, ignore, template2, -1);
 
 		// export all columns with maximum column count
 		final POITemplateEntry template3 = templates.getEntry("table3");
-		POIExcelUtil.exportTable(table, all, template3, styles, values, styles, values, 3);
+		POITableExport.exportTable(table, all, template3, styles, values, styles, values, 3);
 		assertEqualsTable(table, all, template3, 3);
 
 		// export non-ignored columns with maximum column count
 		final POITemplateEntry template4 = templates.getEntry("table4");
-		POIExcelUtil.exportTable(table, ignore, template4, styles, values, styles, values, 3);
+		POITableExport.exportTable(table, ignore, template4, styles, values, styles, values, 3);
 		assertEqualsTable(table, ignore, template4, 3);
 
 		// export all columns without header
 		final POITemplateEntry template5 = templates.getEntry("table5");
-		POIExcelUtil.exportTable(table, ignore, template5, styles, values, styles, values, -1);
+		POITableExport.exportTable(table, ignore, template5, styles, values, styles, values, -1);
 		assertEqualsTable(table, ignore, template5, -1);
 
 		// export ignored columns without header with maximum column count
 		final POITemplateEntry template6 = templates.getEntry("table6");
-		POIExcelUtil.exportTable(table, ignore, template6, styles, values, styles, values, 3);
+		POITableExport.exportTable(table, ignore, template6, styles, values, styles, values, 3);
 		assertEqualsTable(table, ignore, template6, 3);
 
 		// export all columns with merged header and body cells
 		final POITemplateEntry template7 = templates.getEntry("table7");
-		POIExcelUtil.exportTable(table, all, template7, styles, values, styles, values, 3);
+		POITableExport.exportTable(table, all, template7, styles, values, styles, values, 3);
 		assertEqualsTable(table, all, template7, 3);
 	}
 
@@ -529,7 +530,7 @@ public class TestExcelUtil extends AbstractPOIExcelTest {
 	 * @throws Exception
 	 *         if an error occurred while executing the test case.
 	 *
-	 * @see POIExcelUtil#exportTree(TLTreeModel, TableDeclaration, POITemplateEntry,
+	 * @see POITableExport#exportTree(TLTreeModel, TableDeclaration, POITemplateEntry,
 	 *      POICellStyleProvider, POICellValueProvider)
 	 * @see POIExcelUtil#exportTree(TLTreeModel, List, Accessor, POITemplateEntry,
 	 *      POICellStyleProvider, POICellValueProvider)
@@ -586,27 +587,27 @@ public class TestExcelUtil extends AbstractPOIExcelTest {
 			"root");
 
 		final POITemplateEntry tree1 = templates.getEntry("tree1");
-		POIExcelUtil.exportTree(tree, declaration, tree1, styles, values);
+		POITableExport.exportTree(tree, declaration, tree1, styles, values);
 		assertEqualsTree(tree, declaration, tree1);
 
 		final POITemplateEntry tree2 = templates.getEntry("tree2");
-		POIExcelUtil.exportTree(tree, declaration, tree2, styles, values);
+		POITableExport.exportTree(tree, declaration, tree2, styles, values);
 		assertEqualsTree(tree, declaration, tree2);
 
 		final POITemplateEntry tree3 = templates.getEntry("tree3");
-		POIExcelUtil.exportTree(tree, declaration, tree3, styles, values);
+		POITableExport.exportTree(tree, declaration, tree3, styles, values);
 		assertEqualsTree(tree, declaration, tree3);
 
 		final POITemplateEntry tree4 = templates.getEntry("tree4");
-		POIExcelUtil.exportTree(tree, declaration, tree4, styles, values);
+		POITableExport.exportTree(tree, declaration, tree4, styles, values);
 		assertEqualsTree(tree, declaration, tree4);
 
 		final POITemplateEntry tree5 = templates.getEntry("tree5");
-		POIExcelUtil.exportTree(tree, declaration, tree5, styles, values);
+		POITableExport.exportTree(tree, declaration, tree5, styles, values);
 		assertEqualsTree(tree, declaration, tree5);
 
 		final POITemplateEntry tree6 = templates.getEntry("tree6");
-		POIExcelUtil.exportTree(tree, declaration, tree6, styles, values);
+		POITableExport.exportTree(tree, declaration, tree6, styles, values);
 		assertEqualsTree(tree, declaration, tree6);
 	}
 

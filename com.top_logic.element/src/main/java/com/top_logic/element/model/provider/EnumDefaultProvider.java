@@ -30,7 +30,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.listener.EventType.Bubble;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.PartModel;
+import com.top_logic.element.layout.meta.TLStructuredTypePartModel;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.knowledge.wrap.list.FastListElementComparator;
 import com.top_logic.layout.form.FormContainer;
@@ -101,7 +101,7 @@ public class EnumDefaultProvider implements DefaultProvider, ConfiguredInstance<
 			public FormMember createUI(EditorFactory editorFactory, FormContainer container, ValueModel model) {
 				Config providerConfig = (Config) model.getModel();
 				TLAnnotation annotation = providerConfig.getAnnotation();
-				PartModel partModel = getPartModel(annotation);
+				TLStructuredTypePartModel partModel = getPartModel(annotation);
 
 				SelectField input = createInput(container, model, partModel);
 
@@ -112,14 +112,14 @@ public class EnumDefaultProvider implements DefaultProvider, ConfiguredInstance<
 
 				if (partModel != null) {
 					partModel.addConfigurationListener(
-						partModel.descriptor().getProperty(PartModel.MULTIPLE_PROPERTY), update);
+						partModel.descriptor().getProperty(TLStructuredTypePartModel.MULTIPLE_PROPERTY), update);
 					partModel.addConfigurationListener(
-						partModel.descriptor().getProperty(PartModel.ORDERED_PROPERTY), update);
+						partModel.descriptor().getProperty(TLStructuredTypePartModel.ORDERED_PROPERTY), update);
 				}
 				return input;
 			}
 
-			private SelectField createInput(FormContainer container, ValueModel model, PartModel partModel) {
+			private SelectField createInput(FormContainer container, ValueModel model, TLStructuredTypePartModel partModel) {
 				TLEnumeration type = partModel == null ? null : (TLEnumeration) partModel.getResolvedType();
 				boolean multiple = partModel == null ? false : partModel.isMultiple();
 				boolean ordered = partModel != null && partModel.isOrdered();
@@ -191,7 +191,7 @@ public class EnumDefaultProvider implements DefaultProvider, ConfiguredInstance<
 				return c.getName();
 			}
 
-			static List<?> optionList(PartModel partModel) {
+			static List<?> optionList(TLStructuredTypePartModel partModel) {
 				TLEnumeration enumeration = getEnumerationType(partModel);
 				if (enumeration == null) {
 					return Collections.emptyList();
@@ -199,7 +199,7 @@ public class EnumDefaultProvider implements DefaultProvider, ConfiguredInstance<
 				return enumeration.getClassifiers();
 			}
 
-			static TLEnumeration getEnumerationType(PartModel partModel) {
+			static TLEnumeration getEnumerationType(TLStructuredTypePartModel partModel) {
 				if (partModel == null) {
 					return null;
 				}
@@ -208,17 +208,17 @@ public class EnumDefaultProvider implements DefaultProvider, ConfiguredInstance<
 				return enumeration;
 			}
 
-			static PartModel getPartModel(TLAnnotation annotation) {
+			static TLStructuredTypePartModel getPartModel(TLAnnotation annotation) {
 				if (annotation == null) {
 					// May happen when reselecting EnumDefaultProider.
 					return null;
 				}
 				AnnotatedConfig<?> annotated = annotation.getAnnotated();
-				if (!(annotated instanceof PartModel)) {
+				if (!(annotated instanceof TLStructuredTypePartModel)) {
 					// Should actually not happen.
 					return null;
 				}
-				return (PartModel) annotated;
+				return (TLStructuredTypePartModel) annotated;
 			}
 		}
 	}

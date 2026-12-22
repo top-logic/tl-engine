@@ -13,15 +13,14 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.layout.form.FormField;
 
 /**
  * {@link ExcelCellRenderer} that creates a {@link ExcelValue} with a given.
  * 
  * <p>
  * It is expected that the value of the table model is a simple value, e.g. {@link Double},
- * {@link String}, or {@link Date}. Complex values like {@link Collection} or {@link FormField} are
- * not supported.
+ * {@link String}, or {@link Date}. Complex values like a {@link Collection} are not
+ * supported.
  * </p>
  * 
  * @since 5.8.0

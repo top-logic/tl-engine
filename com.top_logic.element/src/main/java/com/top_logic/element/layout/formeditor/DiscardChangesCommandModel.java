@@ -13,7 +13,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.AbstractCommandModel;
 import com.top_logic.model.form.definition.FormDefinition;
-import com.top_logic.model.form.implementation.FormElementTemplateProvider;
+import com.top_logic.model.form.definition.FormElementDisplay;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
 
@@ -64,8 +64,8 @@ public class DiscardChangesCommandModel extends AbstractCommandModel {
 		return HandlerResult.DEFAULT_RESULT;
 	}
 
-	private List<PolymorphicConfiguration<? extends FormElementTemplateProvider>> getOriginContent() {
-		List<PolymorphicConfiguration<? extends FormElementTemplateProvider>> content = Collections.emptyList();
+	private List<PolymorphicConfiguration<? extends FormElementDisplay>> getOriginContent() {
+		List<PolymorphicConfiguration<? extends FormElementDisplay>> content = Collections.emptyList();
 		if (getFormDefintionOrigin() != null) {
 			content = new ArrayList<>(getFormDefintionOrigin().getContent());
 		}

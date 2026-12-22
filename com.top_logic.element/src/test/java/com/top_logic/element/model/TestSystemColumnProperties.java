@@ -21,11 +21,12 @@ import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.config.AttributeConfig;
 import com.top_logic.element.config.annotation.TLStorage;
+import com.top_logic.element.layout.meta.TLPropertyEditModel;
 import com.top_logic.element.layout.meta.TLPropertyFormBuilder;
 import com.top_logic.element.layout.meta.TLStructuredTypePartApplyHandler;
 import com.top_logic.element.layout.meta.TLStructuredTypePartCreateHandler;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.EditModel;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.PartModel;
+import com.top_logic.element.layout.meta.TLStructuredTypePartEditModel;
+import com.top_logic.element.layout.meta.TLStructuredTypePartModel;
 import com.top_logic.element.meta.AttributeWithFallbackStorage;
 import com.top_logic.element.meta.kbbased.storage.I18NConstants;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
@@ -318,7 +319,7 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 	 */
 	public void testClassicEditorRefusesOverrideOfAbstractProperty() {
 		TLClass specialization = abstractPropertyAndSpecialization(STRING);
-		PartModel override = newPartModel(specialization, SYSTEM_COLUMN);
+		TLStructuredTypePartModel override = newPartModel(specialization, SYSTEM_COLUMN);
 		override.setOverride(true);
 		try (Transaction tx = beginTX()) {
 			new ClassicCreateHandler().create(specialization, override);
@@ -345,7 +346,7 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 			tx.commit();
 		}
 
-		EditModel removeStorage = editModel(bound);
+		TLStructuredTypePartEditModel removeStorage = editModel(bound);
 		removeStorage.getPartModel().getAnnotations().removeIf(TLStorage.class::isInstance);
 		try (Transaction tx = beginTX()) {
 			new ClassicApplyHandler().apply(removeStorage, bound);
@@ -356,7 +357,7 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 		}
 		assertNotNull(bound.getAnnotation(TLStorage.class));
 
-		EditModel makeMandatory = editModel(unbound);
+		TLStructuredTypePartEditModel makeMandatory = editModel(unbound);
 		makeMandatory.getPartModel().setMandatory(true);
 		try (Transaction tx = beginTX()) {
 			new ClassicApplyHandler().apply(makeMandatory, unbound);
@@ -366,7 +367,7 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 	}
 
 	private List<String> editorErrors(String name, TLStorage... annotations) {
-		PartModel part = newPartModel(_type, name);
+		TLStructuredTypePartModel part = newPartModel(_type, name);
 		for (TLStorage annotation : annotations) {
 			part.getAnnotations().add(annotation);
 		}
@@ -376,20 +377,20 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 		return log.getErrors();
 	}
 
-	private static PartModel newPartModel(TLStructuredType contextType, String name) {
-		TLPropertyFormBuilder.EditModel editModel =
-			TypedConfiguration.newConfigItem(TLPropertyFormBuilder.EditModel.class);
+	private static TLStructuredTypePartModel newPartModel(TLStructuredType contextType, String name) {
+		TLPropertyEditModel editModel =
+			TypedConfiguration.newConfigItem(TLPropertyEditModel.class);
 		editModel.setCreating(true);
 		editModel.setContextType(contextType);
-		PartModel part = editModel.getPartModel();
+		TLStructuredTypePartModel part = editModel.getPartModel();
 		part.setName(name);
 		part.setTypeSpec(STRING);
 		return part;
 	}
 
-	private static EditModel editModel(TLProperty property) {
-		TLPropertyFormBuilder.EditModel editModel =
-			TypedConfiguration.newConfigItem(TLPropertyFormBuilder.EditModel.class);
+	private static TLStructuredTypePartEditModel editModel(TLProperty property) {
+		TLPropertyEditModel editModel =
+			TypedConfiguration.newConfigItem(TLPropertyEditModel.class);
 		editModel.setContextType(property.getOwner());
 		TLPropertyFormBuilder.initWithProperty(editModel, property);
 		return editModel;
@@ -477,7 +478,7 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 				TypedConfiguration.newConfigItem(AbstractCreateCommandHandler.Config.class));
 		}
 
-		TLStructuredTypePart create(TLStructuredType owner, PartModel partModel) {
+		TLStructuredTypePart create(TLStructuredType owner, TLStructuredTypePartModel partModel) {
 			return createAttribute(owner, partModel);
 		}
 
@@ -493,7 +494,7 @@ public class TestSystemColumnProperties extends TestWithModelExtension {
 				TypedConfiguration.newConfigItem(DeclarativeApplyHandler.Config.class));
 		}
 
-		void apply(EditModel editModel, TLStructuredTypePart part) {
+		void apply(TLStructuredTypePartEditModel editModel, TLStructuredTypePart part) {
 			storeValues(null, editModel, part);
 		}
 

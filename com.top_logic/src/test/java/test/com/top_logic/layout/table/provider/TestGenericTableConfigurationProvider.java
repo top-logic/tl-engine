@@ -30,7 +30,7 @@ import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.layout.table.DefaultCellRenderer;
 import com.top_logic.layout.table.control.TableControl;
 import com.top_logic.layout.table.model.ColumnConfiguration;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.table.model.TableConfigurationFactory;
 import com.top_logic.layout.table.provider.GenericTableConfigurationProvider;

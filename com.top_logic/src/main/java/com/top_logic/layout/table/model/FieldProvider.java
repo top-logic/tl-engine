@@ -7,6 +7,7 @@ package com.top_logic.layout.table.model;
 
 import com.top_logic.layout.Accessor;
 import com.top_logic.layout.form.FormMember;
+import com.top_logic.model.annotate.ui.ColumnFieldProvider;
 
 /**
  * The {@link FieldProvider} provides {@link FormMember}s based on an object and a property key.
@@ -16,7 +17,7 @@ import com.top_logic.layout.form.FormMember;
  * 
  * @author    <a href="mailto:tsa@top-logic.com">tsa</a>
  */
-public interface FieldProvider {
+public interface FieldProvider extends ColumnFieldProvider {
     
     /**
 	 * Create a form member to be used as value in a table cell; the name of the

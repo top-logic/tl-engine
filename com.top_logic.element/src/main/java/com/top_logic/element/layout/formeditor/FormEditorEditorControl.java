@@ -28,9 +28,9 @@ import com.top_logic.model.form.ReactiveFormCSS;
 import com.top_logic.model.form.definition.Columns;
 import com.top_logic.model.form.definition.ContainerDefinition;
 import com.top_logic.model.form.definition.FormDefinition;
+import com.top_logic.model.form.definition.FormElementDisplay;
 import com.top_logic.model.form.implementation.FormDefinitionTemplateProvider;
 import com.top_logic.model.form.implementation.FormEditorContext;
-import com.top_logic.model.form.implementation.FormElementTemplateProvider;
 import com.top_logic.model.form.implementation.FormMode;
 
 /**
@@ -134,7 +134,7 @@ public class FormEditorEditorControl extends FormEditorDisplayControl {
 	private void createTemplate(AttributeFormContext fc) {
 		if (getModel() != null) {
 			FormDefinition form = getModel();
-			FormDefinitionTemplateProvider formImpl = TypedConfigUtil.createInstance(form);
+			FormDefinitionTemplateProvider formImpl = (FormDefinitionTemplateProvider) TypedConfigUtil.createInstance(form);
 
 			FormEditorContext formContext = new FormEditorContext.Builder()
 				.formMode(FormMode.DESIGN)
@@ -207,7 +207,7 @@ public class FormEditorEditorControl extends FormEditorDisplayControl {
 		private void internalAttachTo(ContainerDefinition<?> model) {
 			model.addConfigurationListener(_property, this);
 			if (_deep) {
-				for (PolymorphicConfiguration<? extends FormElementTemplateProvider> content : model.getContent()) {
+				for (PolymorphicConfiguration<? extends FormElementDisplay> content : model.getContent()) {
 					attachTo(content);
 				}
 			}
@@ -226,7 +226,7 @@ public class FormEditorEditorControl extends FormEditorDisplayControl {
 		private void internalDetachFrom(ContainerDefinition<?> model) {
 			model.removeConfigurationListener(_property, this);
 			if (_deep) {
-				for (PolymorphicConfiguration<? extends FormElementTemplateProvider> content : model.getContent()) {
+				for (PolymorphicConfiguration<? extends FormElementDisplay> content : model.getContent()) {
 					detachFrom(content);
 				}
 			}

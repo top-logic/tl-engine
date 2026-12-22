@@ -45,7 +45,7 @@ public class FormEditorToolboxControl extends FormEditorDisplayControl {
 
 	private final static String INNER_CSS = ReactiveFormCSS.RF_LINE + " rf_buttons";
 
-	private List<Class<? extends FormElement<? extends FormElementTemplateProvider>>> _buttonElements;
+	private List<Class<? extends FormElement<?>>> _buttonElements;
 
 	private FormEditorMapping _formEditorMapping;
 
@@ -65,7 +65,7 @@ public class FormEditorToolboxControl extends FormEditorDisplayControl {
 	 */
 	protected FormEditorToolboxControl(FormDefinition model, TLStructuredType classType, ResPrefix resPrefix,
 			boolean isInEditMode, FormEditorMapping formEditorMapping,
-			List<Class<? extends FormElement<? extends FormElementTemplateProvider>>> buttonElements) {
+			List<Class<? extends FormElement<?>>> buttonElements) {
 		super(classType, model, resPrefix, isInEditMode);
 		_formEditorMapping = formEditorMapping;
 		_buttonElements = buttonElements;
@@ -86,9 +86,9 @@ public class FormEditorToolboxControl extends FormEditorDisplayControl {
 
 	private void createTemplate(AttributeFormContext fc) {
 		List<HTMLTemplateFragment> formFieldTemplates = new ArrayList<>();
-		for (Class<? extends FormElement<? extends FormElementTemplateProvider>> elementType : _buttonElements) {
+		for (Class<? extends FormElement<?>> elementType : _buttonElements) {
 			FormElement<?> config = TypedConfiguration.newConfigItem(elementType);
-			FormElementTemplateProvider templateProvider = TypedConfigUtil.createInstance(config);
+			FormElementTemplateProvider templateProvider = (FormElementTemplateProvider) TypedConfigUtil.createInstance(config);
 
 			FormEditorContext formContext = new FormEditorContext.Builder()
 				.formMode(FormMode.DESIGN)

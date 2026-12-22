@@ -93,7 +93,7 @@ public class TabbarDefinitionTemplateProvider extends AbstractFormElementProvide
 			}
 			tabGroup.setLabel(tabDef.getLabel());
 
-			TabDefinitionTemplateProvider tabProvider = TypedConfigUtil.createInstance(tabDef);
+			TabDefinitionTemplateProvider tabProvider = (TabDefinitionTemplateProvider) TypedConfigUtil.createInstance(tabDef);
 			context = new FormEditorContext.Builder(context).contentGroup(tabGroup).build();
 			HTMLTemplateFragment tabTemplate = tabProvider.createTemplate(context);
 

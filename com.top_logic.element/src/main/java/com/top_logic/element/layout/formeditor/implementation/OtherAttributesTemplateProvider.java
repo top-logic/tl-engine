@@ -30,6 +30,7 @@ import com.top_logic.layout.form.boxes.layout.VerticalLayout;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.template.model.Templates;
 import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -99,7 +100,7 @@ public class OtherAttributesTemplateProvider extends AbstractFormElementProvider
 							context.getLabelPosition()));
 					}
 				}
-				personalizationKey = ConfigKey.derived(ConfigKey.field(contentGroup), "otherAttributes");
+				personalizationKey = ConfigKey.derived(LayoutConfigKey.field(contentGroup), "otherAttributes");
 			}
 
 			// Note: The CSS attribute is added unconditionally as first element to the list.

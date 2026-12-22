@@ -7,7 +7,7 @@ package com.top_logic.layout.table.provider;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.Accessor;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.model.util.TLTypeContext;
 
 /**

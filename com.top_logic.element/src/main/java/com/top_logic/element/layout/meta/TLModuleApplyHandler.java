@@ -13,7 +13,6 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResourceTransaction;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.config.annotation.TLSingletons;
-import com.top_logic.element.layout.meta.TLModuleFormBuilder.EditModel;
 import com.top_logic.element.model.diff.apply.ApplyModelPatch;
 import com.top_logic.element.model.diff.compare.CreateModelPatch;
 import com.top_logic.element.model.diff.config.DiffElement;
@@ -28,7 +27,7 @@ import com.top_logic.util.model.ModelService;
  *
  * @author <a href="mailto:sfo@top-logic.com">Sven Förster</a>
  */
-public class TLModuleApplyHandler extends DeclarativeApplyHandler<EditModel, TLModule> {
+public class TLModuleApplyHandler extends DeclarativeApplyHandler<TLModuleEditModel, TLModule> {
 
 	/**
 	 * Creates a {@link TLModuleApplyHandler} from configuration.
@@ -43,7 +42,7 @@ public class TLModuleApplyHandler extends DeclarativeApplyHandler<EditModel, TLM
 	}
 
 	@Override
-	protected void afterCommit(FormComponent formHandler, EditModel editModel, TLModule module) {
+	protected void afterCommit(FormComponent formHandler, TLModuleEditModel editModel, TLModule module) {
 		try (ResourceTransaction tx = ResourcesModule.getInstance().startResourceTransaction()) {
 			TLMetaModelUtil.saveI18NForPart(module, editModel, tx);
 
@@ -54,7 +53,7 @@ public class TLModuleApplyHandler extends DeclarativeApplyHandler<EditModel, TLM
 	}
 
 	@Override
-	protected void storeValues(FormComponent formHandler, EditModel editModel, TLModule module) {
+	protected void storeValues(FormComponent formHandler, TLModuleEditModel editModel, TLModule module) {
 		module.setName(editModel.getName());
 
 		TLSingletons singletonsOld = module.getAnnotation(TLSingletons.class);

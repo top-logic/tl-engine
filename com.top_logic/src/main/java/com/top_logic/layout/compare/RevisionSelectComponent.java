@@ -20,7 +20,7 @@ import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.TableField;
 import com.top_logic.layout.provider.DateTimeLabelProvider;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.TableModel;
 import com.top_logic.layout.table.TableViewModel;
 import com.top_logic.layout.table.model.CachedObjectTableModel;
@@ -89,7 +89,7 @@ public class RevisionSelectComponent extends AbstractRevisionSelectComponent {
 	@Override
 	public FormContext createFormContext() {
 		FormContext form = new FormContext(this);
-		TableField tableField = FormFactory.newTableField(TABLE_FIELD_NAME, ConfigKey.part(this, TABLE_FIELD_NAME));
+		TableField tableField = FormFactory.newTableField(TABLE_FIELD_NAME, LayoutConfigKey.part(this, TABLE_FIELD_NAME));
 		tableField.setSelectable(true);
 		List<?> rows = (List<?>) getBuilder().getModel(getModel(), this);
 		String[] columnNames = null;

@@ -13,7 +13,6 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResourceTransaction;
 import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.element.layout.meta.TLStructuredTypeFormBuilder.EditModel;
 import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.component.AbstractCreateCommandHandler;
 import com.top_logic.layout.form.values.edit.EditorFactory;
@@ -45,7 +44,7 @@ public class TLStructuredTypeCreateHandler extends AbstractCreateCommandHandler 
 	@Override
 	public Object createObject(LayoutComponent component, Object createContext, FormContainer formContainer,
 			Map<String, Object> arguments) {
-		EditModel editModel = (EditModel) EditorFactory.getModel(formContainer);
+		TLStructuredTypeEditModel editModel = (TLStructuredTypeEditModel) EditorFactory.getModel(formContainer);
 
 		TLClass result = createType(editModel);
 
@@ -59,7 +58,7 @@ public class TLStructuredTypeCreateHandler extends AbstractCreateCommandHandler 
 	 *        The configuration of the new type.
 	 * @return The newly created type.
 	 */
-	protected TLClass createType(EditModel editModel) {
+	protected TLClass createType(TLStructuredTypeEditModel editModel) {
 		TLModule module = editModel.getModule();
 		TLClass newType = TLModelUtil.addClass(module, editModel.getName());
 

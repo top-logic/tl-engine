@@ -14,7 +14,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.table.CellClassProvider;
+import com.top_logic.model.annotate.ui.ColumnCssClassProvider;
 
 /**
  * Mix-in interface for specifying column CSS classes.
@@ -190,14 +190,14 @@ public interface WithColumnCssClasses extends ConfigurationItem {
 	 * 
 	 * @see #getCssClass()
 	 */
-	@Options(fun = AllInAppImplementations.class)
 	@DefaultContainer
 	@Name(CSS_CLASS_PROVIDER)
-	PolymorphicConfiguration<? extends CellClassProvider> getCssClassProvider();
+	@Options(fun = AllInAppImplementations.class)
+	PolymorphicConfiguration<? extends ColumnCssClassProvider> getCssClassProvider();
 
 	/**
 	 * @see #getCssClassProvider()
 	 */
-	void setCssClassProvider(PolymorphicConfiguration<? extends CellClassProvider> value);
+	void setCssClassProvider(PolymorphicConfiguration<? extends ColumnCssClassProvider> value);
 
 }

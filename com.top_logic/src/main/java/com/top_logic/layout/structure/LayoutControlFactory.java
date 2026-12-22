@@ -43,6 +43,7 @@ import com.top_logic.layout.structure.LayoutControlProvider.Strategy;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.tabbar.TabBarControlProvider;
 import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.toolbar.ToolBar;
 import com.top_logic.layout.window.WindowComponent;
 import com.top_logic.layout.window.WindowManager;
@@ -490,10 +491,10 @@ public class LayoutControlFactory<C extends LayoutControlFactory.Config<?>> impl
 			if (configComponent == null) {
 				return ConfigKey.none();
 			} else {
-				return ConfigKey.componentSize(configComponent);
+				return LayoutConfigKey.componentSize(configComponent);
 			}
 		} else {
-			return ConfigKey.componentSize(component);
+			return LayoutConfigKey.componentSize(component);
 		}
 	}
 

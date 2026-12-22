@@ -7,14 +7,13 @@ package com.top_logic.tool.export;
 
 import com.top_logic.layout.table.TableModel;
 import com.top_logic.layout.table.model.Column;
-import com.top_logic.tool.export.ExcelCellRenderer.RenderContext;
 
 /**
- * {@link RenderContext} for a given fixed column, and a modifiable object holding row informations.
+ * {@link TableRenderContext} for a given fixed column, and a modifiable object holding row informations.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public class RenderContextImpl implements RenderContext {
+public class RenderContextImpl implements TableRenderContext {
 
 	private final RowContext _rowContext;
 

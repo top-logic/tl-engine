@@ -239,7 +239,7 @@ public class DefaultAttributeFormFactory extends AttributeFormFactoryBase {
 			}
 		}
 
-		FieldProvider provider = AttributeOperations.getFieldProvider(attribute);
+		FieldProvider provider = FieldProviders.getFieldProvider(attribute);
 		if (provider != null) {
 			FormMember result = provider.getFormField(update, name);
 

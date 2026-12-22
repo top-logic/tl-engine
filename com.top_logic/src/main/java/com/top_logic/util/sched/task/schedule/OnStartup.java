@@ -10,7 +10,6 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.layout.form.model.FormGroup;
 import com.top_logic.util.sched.Scheduler;
 
 /**
@@ -63,11 +62,6 @@ public class OnStartup implements SchedulingAlgorithm {
 			return NO_SCHEDULE;
 		}
 		return scheduler.getDispatchStart();
-	}
-
-	@Override
-	public void fillFormGroup(FormGroup group) {
-		// No contents.
 	}
 
 }

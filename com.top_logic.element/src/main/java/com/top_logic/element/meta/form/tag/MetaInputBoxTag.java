@@ -11,8 +11,8 @@ import jakarta.servlet.jsp.tagext.BodyTag;
 import jakarta.servlet.jsp.tagext.Tag;
 
 import com.top_logic.basic.CalledFromJSP;
-import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.AttributeUpdate;
+import com.top_logic.element.meta.form.FieldProviders;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.form.boxes.reactive_tag.DescriptionCellTag;
 import com.top_logic.layout.form.boxes.reactive_tag.DescriptionTag;
@@ -218,7 +218,7 @@ public class MetaInputBoxTag extends GroupedMetaInputTag {
 		if (_wholeLine.isSet()) {
 			_cell.setWholeLine(_wholeLine.get());
 		} else {
-			_cell.setWholeLine(AttributeOperations.renderWholeLine(getMetaAttribute(), getAttributeUpdate()));
+			_cell.setWholeLine(FieldProviders.renderWholeLine(getMetaAttribute(), getAttributeUpdate()));
 		}
 		_cell.setLabelPosition(_labelPosition);
 		_cell.setFirstColumnWidth(getFirstColumnWidth());

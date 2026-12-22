@@ -16,7 +16,6 @@ import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.func.GenericFunction;
 import com.top_logic.layout.editor.I18NConstants;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
-import com.top_logic.layout.table.model.TableUtil;
 import com.top_logic.layout.table.provider.AllColumnOptions;
 import com.top_logic.layout.table.provider.ColumnOption;
 import com.top_logic.model.TLClass;
@@ -86,7 +85,7 @@ public class PartNamesOptionProvider extends Function0<Collection<ColumnOption>>
 	@Override
 	public Collection<ColumnOption> apply() {
 		if (_modelPart instanceof TLStructuredType) {
-			return TableUtil.createColumnOptions(TLModelUtil.getMetaAttributes((TLClass) _type, true, false));
+			return AllColumnOptions.createColumnOptions(TLModelUtil.getMetaAttributes((TLClass) _type, true, false));
 		} else if (_modelPart instanceof TLStructuredTypePart) {
 			return AllColumnOptions.INSTANCE.apply(Collections.singleton(TLModelPartRef.ref(_type)));
 		}

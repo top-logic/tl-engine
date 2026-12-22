@@ -12,7 +12,7 @@
 		showNoModel="${showNoModel}"
 	>
 		<customizations>
-			<property name="com.top_logic.element.layout.meta.TLEnumerationFormBuilder$EditModel#annotations">
+			<property name="com.top_logic.element.layout.meta.TLEnumerationEditModel#annotations">
 				<annotations>
 					<options
 						fun="com.top_logic.element.layout.meta.EnumAnnotationOptions"

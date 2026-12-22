@@ -132,19 +132,11 @@
 			<instance>
 				<attribute-settings>
 					<attribute-setting config-name="EXTERNAL_CONTACT">
-						<tag-provider impl="com.top_logic.element.meta.form.tag.PopupSelectTagProvider"/>
 						<filter-provider impl="com.top_logic.contact.external.meta.ExternalContactFilterProvider"/>
-						<field-provider>
-							<impl class="com.top_logic.contact.external.meta.ExternalContactFieldProvider"
-								multiple="true"
-							/>
-						</field-provider>
 					</attribute-setting>
 
 					<attribute-setting config-name="SINGLE_EXTERNAL_CONTACT">
-						<tag-provider impl="com.top_logic.element.meta.form.tag.PopupSelectTagProvider"/>
 						<filter-provider impl="com.top_logic.contact.external.meta.ExternalContactFilterProvider"/>
-						<field-provider impl="com.top_logic.contact.external.meta.ExternalContactFieldProvider"/>
 					</attribute-setting>
 				</attribute-settings>
 			</instance>

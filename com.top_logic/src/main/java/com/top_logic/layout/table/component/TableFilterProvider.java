@@ -7,6 +7,7 @@ package com.top_logic.layout.table.component;
 
 import com.top_logic.layout.table.TableFilter;
 import com.top_logic.layout.table.TableViewModel;
+import com.top_logic.model.annotate.ui.ColumnFilterProvider;
 
 /**
  * A {@link TableFilterProvider} is responsible for creating
@@ -15,7 +16,7 @@ import com.top_logic.layout.table.TableViewModel;
  * 
  * @author <a href="mailto:jco@top-logic.com">jco</a>
  */
-public interface TableFilterProvider {
+public interface TableFilterProvider extends ColumnFilterProvider {
 
 	/**
 	 * Initialize the filters for the column with the given column number.

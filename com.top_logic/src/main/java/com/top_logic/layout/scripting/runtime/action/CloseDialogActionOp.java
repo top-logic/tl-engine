@@ -11,6 +11,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DirtyHandling;
 import com.top_logic.layout.basic.check.ChangeHandler;
+import com.top_logic.layout.scripting.action.ActionUtil;
 import com.top_logic.layout.scripting.action.ComponentAction;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.structure.DialogModel;
@@ -47,7 +48,7 @@ public class CloseDialogActionOp extends ComponentActionOp<ComponentAction> {
 			+ "' does not seem to be open.", dialogModel);
 
 		HandlerResult result = getCloseDialogHandlerResult(context.getDisplayContext(), dialogModel);
-		ApplicationAssertions.assertSuccess(getConfig(), result);
+		ActionUtil.assertSuccess(getConfig(), result);
 		return argument;
 	}
 

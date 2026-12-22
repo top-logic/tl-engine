@@ -13,7 +13,6 @@ import java.util.function.Supplier;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryDataSource;
-import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.form.FormField;
@@ -100,19 +99,8 @@ public class DisabledScriptingRecorder extends ScriptingRecorder {
 	}
 
 	@Override
-	protected boolean isResourceInspectingImpl() {
-		return false;
-	}
-
-	@Override
 	protected void internalAllowFollowupAction() {
 		// Ignore.
-	}
-
-	@Override
-	protected <T, E1 extends Throwable, E2 extends Throwable> T withResourceInspectionImpl(
-			ComputationEx2<T, E1, E2> computation) throws E1, E2 {
-		return computation.run();
 	}
 
 	@Override

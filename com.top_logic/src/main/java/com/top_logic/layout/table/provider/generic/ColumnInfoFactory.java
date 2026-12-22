@@ -10,7 +10,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.Document;
 import com.top_logic.layout.Accessor;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.layout.table.provider.ColumnInfo;
 import com.top_logic.layout.table.provider.DocumentColumn;
 import com.top_logic.layout.table.provider.EnumColumn;

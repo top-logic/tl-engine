@@ -48,7 +48,7 @@ import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.structure.ControlRepresentable;
 import com.top_logic.layout.structure.ControlRepresentableCP;
 import com.top_logic.layout.structure.LayoutControlProvider;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.component.BuilderComponent;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.tree.breadcrumb.BreadcrumbRenderer;
@@ -389,7 +389,7 @@ public abstract class FolderComponent extends BuilderComponent implements FormHa
 	private FolderData createFolderData(FormContext newFormContext, Object rootUserObject,
 			TreeBuilder<FolderNode> treeBuilder, TableConfiguration columnDescriptions) {
 		return getUIFactory().createFolderData(this, rootUserObject, treeBuilder, columnDescriptions,
-			newFormContext, getColumns(), ConfigKey.component(this));
+			newFormContext, getColumns(), LayoutConfigKey.component(this));
 	}
 
 	/**

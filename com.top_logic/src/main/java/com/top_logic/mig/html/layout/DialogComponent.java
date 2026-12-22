@@ -30,7 +30,7 @@ import com.top_logic.layout.structure.AbstractDialogModel;
 import com.top_logic.layout.structure.DefaultLayoutData;
 import com.top_logic.layout.structure.LayoutControlFactory;
 import com.top_logic.layout.structure.LayoutData;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.tool.boundsec.CloseModalDialogCommandHandler;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandlerUtil;
@@ -152,7 +152,7 @@ public class DialogComponent extends AbstractDialogModel {
 
 	private DialogComponent(LayoutComponent dialogContent, LayoutData layoutData, HTMLFragment title,
 			boolean resizable, boolean closeButton, String helpID) {
-		super(layoutData, title, resizable, closeButton, helpID, ConfigKey.component(dialogContent));
+		super(layoutData, title, resizable, closeButton, helpID, LayoutConfigKey.component(dialogContent));
 		if (resizable) {
 			LayoutControlFactory.checkForComponentNameValidity(dialogContent);
 		}

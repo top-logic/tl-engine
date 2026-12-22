@@ -24,7 +24,6 @@ import com.top_logic.model.form.definition.ContainerDefinition;
 import com.top_logic.model.form.definition.FormDefinition;
 import com.top_logic.model.form.definition.FormElement;
 import com.top_logic.model.form.implementation.FormEditorMapping;
-import com.top_logic.model.form.implementation.FormElementTemplateProvider;
 import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
@@ -44,7 +43,7 @@ public class FormEditorToolbarControl extends FormEditorAbstractControl {
 
 	private static final String CSS = "cFormEditorToolbar";
 
-	private List<Class<? extends FormElement<? extends FormElementTemplateProvider>>> _buttonElements;
+	private List<Class<? extends FormElement<?>>> _buttonElements;
 
 	private static final Map<String, ControlCommand> COMMANDS =
 		createCommandMap(MoveMember.INSTANCE, UpdateToolbox.INSTANCE);
@@ -56,7 +55,7 @@ public class FormEditorToolbarControl extends FormEditorAbstractControl {
 	public FormEditorToolbarControl(FormDefinition model,
 			TLStructuredType type, ResPrefix resPrefix, boolean isInEditMode, FormEditorMapping formEditorMapping,
 			FormMember templateField,
-			List<Class<? extends FormElement<? extends FormElementTemplateProvider>>> list) {
+			List<Class<? extends FormElement<?>>> list) {
 		super(model, COMMANDS, type, null, resPrefix, isInEditMode);
 		_formEditorMapping = formEditorMapping;
 		_templateField = templateField;

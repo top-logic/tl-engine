@@ -22,8 +22,8 @@ import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.Renderer;
+import com.top_logic.layout.basic.ResourceRenderer;
 import com.top_logic.layout.provider.MetaLabelProvider;
-import com.top_logic.layout.provider.MetaResourceProvider;
 
 /**
  * Creates output to a {@link TagWriter} from a {@link TemplateExpression}.
@@ -48,7 +48,7 @@ public class TemplateWriter implements AbstractExpand<Void, IOException> {
 	 * Creates a {@link TemplateWriter}.
 	 */
 	public TemplateWriter(DisplayContext context, TagWriter out) {
-		this(context, out, TLModelAccess.INSTANCE, MetaLabelProvider.INSTANCE, MetaResourceProvider.DEFAULT_RENDERER);
+		this(context, out, TLModelAccess.INSTANCE, MetaLabelProvider.INSTANCE, ResourceRenderer.INSTANCE);
 	}
 
 	/**

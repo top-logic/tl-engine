@@ -11,7 +11,7 @@ import com.top_logic.element.meta.form.MetaControlProvider;
 import com.top_logic.element.meta.form.controlprovider.CompositionControlProvider;
 import com.top_logic.layout.Accessor;
 import com.top_logic.layout.form.template.ControlProvider;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.layout.table.provider.ReferenceColumn;
 import com.top_logic.model.TLTypePart;
 import com.top_logic.model.util.TLTypeContext;

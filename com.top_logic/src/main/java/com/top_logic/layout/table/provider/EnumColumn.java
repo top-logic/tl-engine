@@ -17,7 +17,7 @@ import com.top_logic.layout.form.template.SelectionControlProvider;
 import com.top_logic.layout.provider.SelectControlProvider;
 import com.top_logic.layout.table.filter.DefaultClassificationTableFilterProvider;
 import com.top_logic.layout.table.model.ColumnConfiguration;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.ui.ClassificationDisplay;

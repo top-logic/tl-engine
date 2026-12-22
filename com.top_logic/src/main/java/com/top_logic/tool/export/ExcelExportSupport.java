@@ -462,7 +462,7 @@ public class ExcelExportSupport {
 					// initialise renderer and context
 					ExcelCellRenderer excelCellRenderer = getExcelCellRenderer(column);
 					rendererAndContext[2 * col] = excelCellRenderer;
-					Object customContext = excelCellRenderer.newCustomContext(table, column);
+					Object customContext = excelCellRenderer.newCustomContext(TableColumnContext.create(table, column));
 					rendererAndContext[2 * col + 1] =
 							new RenderContextImpl(rowContext, customContext, column, columnPointer);
 					columnPointer += spanByColumn.get(column).intValue();
@@ -493,7 +493,7 @@ public class ExcelExportSupport {
 		if (parts.isEmpty()) {
 			// elementary column
 			if (isExportColumn(column)) {
-				colSpan = getExcelCellRenderer(column).colSpan(table, column);
+				colSpan = getExcelCellRenderer(column).colSpan(TableColumnContext.create(table, column));
 			}
 		} else {
 			for (Column part : parts) {

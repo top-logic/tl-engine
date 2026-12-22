@@ -242,11 +242,9 @@
 		            <provider kind="CODE" type="com.top_logic.knowledge.objects.identifier.ObjectBranchId" implementation="com.top_logic.layout.provider.label.ObjectBranchIdLabelProvider" />
 		            <provider kind="CODE" type="com.top_logic.dob.meta.AbstractMetaObject" implementation="com.top_logic.layout.provider.MetaObjectResourceProvider" />
 		            <provider kind="CODE" type="com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup" implementation="com.top_logic.tool.boundsec.simple.CommandGroupResourceProvider" />
-		            <provider kind="CODE" type="com.top_logic.layout.form.model.AbstractFormMember" implementation="com.top_logic.layout.form.FormMemberLabelProvider" />
 		            <provider kind="CODE" type="com.top_logic.layout.table.CellObject" implementation="com.top_logic.layout.table.CellObjectLabelProvider" />
 		            <provider kind="CODE" type="com.top_logic.common.folder.model.FolderNode" implementation="com.top_logic.common.folder.ui.ContentDefinitionResourceProvider" />
 		            <provider kind="CODE" type="com.top_logic.common.folder.impl.FileFolderDefinition" implementation="com.top_logic.layout.provider.NamedLabelProvider" />
-		            <provider kind="CODE" type="com.top_logic.mig.html.layout.LayoutComponent" implementation="com.top_logic.mig.html.layout.LayoutComponentLabelProvider" />
 		            <provider kind="CODE" type="com.top_logic.knowledge.wrap.currency.Amount" implementation="com.top_logic.knowledge.wrap.currency.AmountLabelProvider" />
 
 		            <provider kind="CODE" type="com.top_logic.tool.boundsec.wrap.BoundedRole" implementation="com.top_logic.knowledge.gui.BoundedRoleResourceProvider" />
@@ -288,28 +286,16 @@
 		            <provider kind="CODE" type="com.top_logic.model.TLObject" implementation="com.top_logic.knowledge.gui.WrapperResourceProvider"/>
 		            <provider kind="CODE" type="com.top_logic.layout.table.CellObject" implementation="com.top_logic.layout.table.CellObjectResourceProvider" />
 		
-		            <provider kind="CODE" type="java.lang.reflect.Field" implementation="com.top_logic.layout.inspector.resources.JavaFieldResourceProvider" />
 		            <provider kind="CODE" type="com.top_logic.basic.config.PropertyDescriptorImpl" implementation="com.top_logic.layout.inspector.resources.PropertyDescriptorResourceProvider" />
-		            <provider kind="CODE" type="com.top_logic.layout.inspector.model.nodes.InspectorTreeNode" implementation="com.top_logic.layout.inspector.resources.InspectorNodeResourceProvider" />
-		            <provider kind="CODE" type="com.top_logic.layout.inspector.model.nodes.InspectProperty" implementation="com.top_logic.layout.inspector.resources.InspectPropertyResourceProvider" />
 		
 		            <provider kind="CODE" type="com.top_logic.layout.tree.model.AbstractTLTreeNode" implementation="com.top_logic.layout.tree.model.TLTreeNodeResourceProvider" />
 		            <provider kind="CODE" type="com.top_logic.layout.Resource" implementation="com.top_logic.layout.Resource$Provider" />
-					<provider kind="CODE" type="com.top_logic.layout.form.decorator.CompareInfo" implementation="com.top_logic.layout.form.decorator.CompareInfoResourceProvider" />
-					<provider kind="CODE" type="com.top_logic.layout.form.decorator.ChangeInfo" implementation="com.top_logic.layout.form.decorator.ChangeInfoResourceProvider" />
-					
-					<provider kind="CODE" type="com.top_logic.tool.boundsec.gui.profile.SecurityNode" implementation="com.top_logic.tool.boundsec.gui.profile.SecurityNodeResources" />
-		            <provider kind="CODE" type="com.top_logic.layout.component.TabComponent$TabbedLayoutComponent" implementation="com.top_logic.layout.tabbar.TabbedLayoutComponentResourceProvider" />
-		            <provider kind="CODE" type="com.top_logic.mig.html.layout.tiles.component.ComponentTile" implementation="com.top_logic.mig.html.layout.tiles.component.ComponentTileResourceProvider" />
 		            <provider kind="CODE" type="com.top_logic.basic.module.BasicRuntimeModule" implementation="com.top_logic.layout.admin.component.TLServiceResourceProvider" />
 				</resource-providers>
 				
 				<renderers>
 					<renderer kind="CODE" type="com.top_logic.knowledge.display.WrapperProperty" implementation="com.top_logic.knowledge.display.WrapperPropertyRendererProxy" />
-		            <renderer kind="CODE" type="com.top_logic.basic.util.ResKey" implementation="com.top_logic.layout.basic.ResourceRenderer" />
 		            <renderer kind="CODE" type="com.top_logic.base.services.simpleajax.HTMLFragment" implementation="com.top_logic.layout.basic.FragmentRenderer" />
-		            <renderer kind="CODE" type="com.top_logic.basic.io.binary.BinaryDataSource" implementation="com.top_logic.knowledge.wrap.DocumentDownloadRenderer" />
-		            <renderer kind="CODE" type="com.top_logic.html.template.config.HTMLTemplate" implementation="com.top_logic.html.template.config.ConfiguredTemplateRenderer" />
 		            <renderer kind="CODE" type="java.awt.Color" implementation="com.top_logic.layout.form.control.ColorRenderer" />
 				</renderers>
 				

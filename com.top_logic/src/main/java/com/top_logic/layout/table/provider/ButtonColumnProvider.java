@@ -46,7 +46,7 @@ import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.TableRenderer.Cell;
 import com.top_logic.layout.table.model.ColumnConfig;
 import com.top_logic.layout.table.model.ColumnConfiguration;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.table.model.TableConfigurationProvider;
 import com.top_logic.mig.html.layout.LayoutComponent;

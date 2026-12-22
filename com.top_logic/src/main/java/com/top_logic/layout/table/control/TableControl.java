@@ -145,7 +145,7 @@ import com.top_logic.layout.table.dnd.TableDropEvent.Position;
 import com.top_logic.layout.table.dnd.TableDropTarget;
 import com.top_logic.layout.table.filter.PopupFilterDialogBuilder;
 import com.top_logic.layout.table.model.Column;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.layout.table.model.PageCountListener;
 import com.top_logic.layout.table.model.PageListener;
 import com.top_logic.layout.table.model.PageSizeListener;

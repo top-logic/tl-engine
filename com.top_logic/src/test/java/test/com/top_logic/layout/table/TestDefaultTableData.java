@@ -35,7 +35,7 @@ import com.top_logic.layout.table.TableDataListener;
 import com.top_logic.layout.table.TableViewModel;
 import com.top_logic.layout.table.control.TableControl;
 import com.top_logic.layout.table.display.IndexRange;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.layout.table.model.EditableRowTableModel;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.table.renderer.TableButtons.ConfigureColumnsCommand;

@@ -7,8 +7,6 @@ package com.top_logic.layout.provider;
 
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.SoftReference;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,12 +22,12 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Abstract;
-import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.format.configured.FormatterService;
 import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
@@ -48,19 +46,13 @@ import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.Renderer;
 import com.top_logic.layout.ResourceProvider;
-import com.top_logic.layout.basic.ResourceRenderer;
-import com.top_logic.layout.basic.contextmenu.config.ContextMenuCommandsProvider;
-import com.top_logic.layout.form.values.edit.InAppImplementations;
-import com.top_logic.layout.form.values.edit.annotation.AcceptableClassifiers;
-import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.basic.ResourceLabelRenderer;
 import com.top_logic.layout.renderers.RendererRegistryPDFRenderer;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.tool.boundsec.CommandHandler;
-import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.export.DefaultExcelCellRenderer;
 import com.top_logic.tool.export.ExcelCellRenderer;
 import com.top_logic.tool.export.pdf.PDFRenderer;
@@ -88,13 +80,10 @@ import com.top_logic.util.model.ModelService;
 
 	// Some providers may depend on configured formats.
 	FormatterService.Module.class,
-
-	// Context command lookup.
-	CommandHandlerFactory.Module.class,
 })
 @Label("Object presentation providers")
 @ServiceCategory.Of(UICategory.class)
-public class LabelProviderService extends ManagedClass implements UpdateListener, ContextMenuCommandsProvider {
+public class LabelProviderService extends ManagedClass implements UpdateListener {
 
 	/**
 	 * Configuration options for {@link LabelProviderService}.
@@ -151,6 +140,14 @@ public class LabelProviderService extends ManagedClass implements UpdateListener
 		List<ProviderConfig> getResourceProviders();
 
 		/**
+		 * The {@link Renderer} for objects, for whose type none of the {@link #getRenderers()} is
+		 * configured.
+		 */
+		@Name("default-renderer")
+		@ItemDefault(ResourceLabelRenderer.class)
+		PolymorphicConfiguration<? extends Renderer<?>> getDefaultRenderer();
+
+		/**
 		 * Configured {@link Renderer}s for types.
 		 * 
 		 * @see RendererConfig#getType()
@@ -188,13 +185,6 @@ public class LabelProviderService extends ManagedClass implements UpdateListener
 		@EntryTag("mapping")
 		@Key(value = MappingConfig.TYPE)
 		List<MappingConfig> getMappings();
-
-		/**
-		 * Configuration of type-specific context menu entries.
-		 */
-		@Name("context-menus")
-		@Key(value = ContextMenuConfig.TYPE)
-		List<ContextMenuConfig> getContextMenus();
 	}
 
 	/**
@@ -282,27 +272,6 @@ public class LabelProviderService extends ManagedClass implements UpdateListener
 		@Mandatory
 		PolymorphicConfiguration<? extends Mapping<?, ?>> getImplementation();
 	}
-	
-	/**
-	 * Type-specific context menu commands configuration.
-	 */
-	public interface ContextMenuConfig extends RegisterableConfig {
-
-		/**
-		 * @see #getCommands()
-		 */
-		String COMMANDS = "commands";
-
-		/**
-		 * Type-specific commands to add to context menus for the given {@link #getType()}.
-		 */
-		@Name(COMMANDS)
-		@DefaultContainer
-		@Options(fun = InAppImplementations.class)
-		@AcceptableClassifiers("context-menu")
-		List<CommandHandler.ConfigBase<? extends CommandHandler>> getCommands();
-
-	}
 
 	/**
 	 * A type for which a functional class can be registered.
@@ -374,8 +343,6 @@ public class LabelProviderService extends ManagedClass implements UpdateListener
 
 	private MappingRegistry _mappings;
 
-	private ContextCommandRegistry _contextCommands;
-
 	private MetaObject _classTable;
 
 	private MetaObject _generalizationTable;
@@ -407,13 +374,12 @@ public class LabelProviderService extends ManagedClass implements UpdateListener
 
 		_labelProviders = new ProviderRegistry(context, defaultProvider, config.getLabelProviders());
 		_resourceProviders = new ProviderRegistry(context, defaultProvider, config.getResourceProviders());
-		_renderers = new RendererRegistry(context, ResourceRenderer.INSTANCE, config.getRenderers());
+		_renderers = new RendererRegistry(context, context.getInstance(config.getDefaultRenderer()), config.getRenderers());
 		_pdfRenderers =
 			new PDFRendererRegistry(context, RendererRegistryPDFRenderer.INSTANCE, config.getPDFRenderers());
 		_excelRenderers =
 			new ExcelCellRendererRegistry(context, DefaultExcelCellRenderer.INSTANCE, config.getExcelRenderers());
 		_mappings = new MappingRegistry(context, TO_STRING_MAPPING, config.getMappings());
-		_contextCommands = new ContextCommandRegistry(context, config.getContextMenus());
 
 		_labelProviders.useAsDefault(_resourceProviders);
 		_resourceProviders.useAsDefault(_labelProviders);
@@ -560,21 +526,6 @@ public class LabelProviderService extends ManagedClass implements UpdateListener
 		return _mappings.lookup(obj);
 	}
 
-	@Override
-	public boolean hasContextMenuCommands(Object obj) {
-		return _contextCommands.hasContextMenuCommands(obj);
-	}
-
-	/**
-	 * Context menu commands configured for certain types.
-	 * 
-	 * @see Config#getContextMenus()
-	 */
-	@Override
-	public List<CommandHandler> getContextCommands(Object obj) {
-		return _contextCommands.getContextCommands(obj);
-	}
-
 	/**
 	 * The {@link LabelProviderService} singleton.
 	 */
@@ -681,43 +632,9 @@ public class LabelProviderService extends ManagedClass implements UpdateListener
 	}
 
 	/**
-	 * Type-specific registry for {@link CommandHandler}s.
-	 */
-	public static class ContextCommandRegistry extends Registry<List<CommandHandler>>
-			implements ContextMenuCommandsProvider {
-
-		/**
-		 * Creates a {@link ContextCommandRegistry}.
-		 */
-		public ContextCommandRegistry(InstantiationContext context, List<ContextMenuConfig> list) {
-			super(Collections.emptyList());
-
-			CommandHandlerFactory factory = CommandHandlerFactory.getInstance();
-			for (ContextMenuConfig config : list) {
-				List<CommandHandler> handlers = new ArrayList<>(list.size());
-				for (CommandHandler.ConfigBase<? extends CommandHandler> handlerConfig : config.getCommands()) {
-					CommandHandler handler = factory.getCommand(context, handlerConfig);
-					handlers.add(handler);
-				}
-				register(context, config, Collections.unmodifiableList(handlers));
-			}
-		}
-
-		@Override
-		public boolean hasContextMenuCommands(Object obj) {
-			return !lookup(obj).isEmpty();
-		}
-
-		@Override
-		public List<CommandHandler> getContextCommands(Object obj) {
-			return lookup(obj);
-		}
-	}
-
-	/**
 	 * A registry for functional classes that can be assigned to an object.
 	 */
-	protected abstract static class Registry<T> {
+	public abstract static class Registry<T> {
 		/** The default class to return when a lookup of the registered class fails. */
 		private final T _defaultValue;
 

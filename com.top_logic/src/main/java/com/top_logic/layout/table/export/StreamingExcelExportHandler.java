@@ -52,6 +52,7 @@ import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.export.ExcelCellRenderer;
 import com.top_logic.tool.export.ExcelExportSupport;
 import com.top_logic.tool.export.RowContext;
+import com.top_logic.tool.export.TableColumnContext;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -457,7 +458,8 @@ public class StreamingExcelExportHandler extends AbstractTableExportHandler {
 		private AdjustableCellValueContext createCellValueContext(TableViewModel model, Column column) {
 			int resultColumn = model.getColumnIndex(column.getName());
 			return new AdjustableCellValueContext(_exportRowContext,
-				column.getConfig().getExcelRenderer().newCustomContext(model, column), column, resultColumn);
+				column.getConfig().getExcelRenderer().newCustomContext(TableColumnContext.create(model, column)),
+				column, resultColumn);
 		}
 	}
 

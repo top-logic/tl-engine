@@ -23,69 +23,72 @@ import test.com.top_logic.layout.react.control.CommandFailures;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
-import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.gui.ThemeFactory;
-import com.top_logic.layout.configedit.ConfigTypeChoice;
-import com.top_logic.layout.configedit.PolymorphicOptions;
-import com.top_logic.layout.react.dirty.StateHandler;
-import com.top_logic.layout.react.control.common.ReactTextControl;
-import com.top_logic.layout.react.control.form.FieldValueArguments;
-import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
-import com.top_logic.layout.react.control.form.ReactFormFieldControl;
-import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
-import com.top_logic.layout.form.model.SelectFieldModel;
-import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
-import com.top_logic.layout.react.control.overlay.DialogManager;
-import com.top_logic.layout.react.control.overlay.DialogHandle;
-import com.top_logic.layout.react.control.overlay.DialogResult;
-import com.top_logic.layout.react.control.overlay.DialogResultHandler;
-import com.top_logic.layout.react.field.FieldSpec;
-import com.top_logic.layout.view.form.AttributeFieldModel;
-import com.top_logic.layout.view.form.FieldControlService;
-import com.top_logic.layout.view.table.ColumnType;
-import com.top_logic.model.TLType;
-import com.top_logic.model.config.annotation.MainProperties;
-import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.config.AttributeConfig;
 import com.top_logic.element.config.ClassConfig;
+import com.top_logic.element.config.ModuleConfig;
+import com.top_logic.element.config.ReferenceConfig;
 import com.top_logic.element.config.SingletonConfig;
 import com.top_logic.element.config.annotation.TLSingletons;
 import com.top_logic.element.config.annotation.TLVisibleColumns;
-import com.top_logic.element.config.ModuleConfig;
-import com.top_logic.element.config.ReferenceConfig;
+import com.top_logic.element.layout.meta.TLEnumerationEditModel;
+import com.top_logic.element.layout.meta.TLModuleEditModel;
+import com.top_logic.element.layout.meta.TLPropertyEditModel;
+import com.top_logic.element.layout.meta.TLPropertyModel;
+import com.top_logic.element.layout.meta.TLReferenceEditModel;
+import com.top_logic.element.layout.meta.TLReferenceModel;
+import com.top_logic.element.layout.meta.TLStructuredTypeEditModel;
+import com.top_logic.element.layout.meta.TLStructuredTypePartEditModel;
+import com.top_logic.element.layout.meta.TLStructuredTypePartModel;
+import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.configedit.ConfigControlService;
+import com.top_logic.layout.configedit.ConfigTypeChoice;
+import com.top_logic.layout.configedit.I18NConstants;
+import com.top_logic.layout.configedit.PolymorphicOptions;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.SelectFieldModel;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.form.FieldValueArguments;
+import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
+import com.top_logic.layout.react.control.overlay.DialogHandle;
+import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.control.overlay.DialogResult;
+import com.top_logic.layout.react.control.overlay.DialogResultHandler;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
+import com.top_logic.layout.react.dirty.StateHandler;
+import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.form.AnnotationsFieldControlProvider;
-import com.top_logic.layout.configedit.I18NConstants;
-import com.top_logic.basic.util.ResKey;
-import com.top_logic.util.Resources;
-import com.top_logic.element.layout.meta.TLEnumerationFormBuilder;
-import com.top_logic.element.layout.meta.TLModuleFormBuilder;
-import com.top_logic.element.layout.meta.TLPropertyFormBuilder;
-import com.top_logic.element.layout.meta.TLReferenceFormBuilder;
-import com.top_logic.element.layout.meta.TLStructuredTypeFormBuilder;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder;
-import com.top_logic.model.annotate.TLAnnotation;
-import com.top_logic.model.annotate.TLModuleDisplayGroup;
-import com.top_logic.model.config.TLModuleAnnotation;
+import com.top_logic.layout.view.form.AttributeFieldModel;
+import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.TLType;
 import com.top_logic.model.TransientObject;
 import com.top_logic.model.annotate.AnnotatedConfig;
-import com.top_logic.model.config.FullQualifiedName;
-import com.top_logic.model.config.TypeRef;
+import com.top_logic.model.annotate.TLAnnotation;
+import com.top_logic.model.annotate.TLModuleDisplayGroup;
 import com.top_logic.model.config.EnumConfig;
+import com.top_logic.model.config.FullQualifiedName;
 import com.top_logic.model.config.JavaPackage;
+import com.top_logic.model.config.TLModuleAnnotation;
+import com.top_logic.model.config.TypeRef;
+import com.top_logic.model.config.annotation.MainProperties;
+import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -257,18 +260,18 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 	 * </p>
 	 */
 	public void testEveryContainerCanBeBuiltAndHoldsAnnotations() {
-		assertHoldsAnnotations(TLModuleFormBuilder.EditModel.class);
+		assertHoldsAnnotations(TLModuleEditModel.class);
 		assertHoldsAnnotations(EnumConfig.ClassifierConfig.class);
-		assertHoldsAnnotations(TLEnumerationFormBuilder.EditModel.class);
-		assertHoldsAnnotations(TLStructuredTypeFormBuilder.EditModel.class);
+		assertHoldsAnnotations(TLEnumerationEditModel.class);
+		assertHoldsAnnotations(TLStructuredTypeEditModel.class);
 		// For an attribute the annotations sit in the nested part model, not in the form model.
-		assertHoldsAnnotations(TLPropertyFormBuilder.PropertyModel.class);
-		assertHoldsAnnotations(TLReferenceFormBuilder.ReferenceModel.class);
+		assertHoldsAnnotations(TLPropertyModel.class);
+		assertHoldsAnnotations(TLReferenceModel.class);
 
 		// ...and the form model an attribute's annotations hang below must accept that part model.
-		TLStructuredTypePartFormBuilder.EditModel formModel =
-			TypedConfiguration.newConfigItem(TLStructuredTypePartFormBuilder.EditModel.class);
-		formModel.setPartModel(TypedConfiguration.newConfigItem(TLPropertyFormBuilder.PropertyModel.class));
+		TLStructuredTypePartEditModel formModel =
+			TypedConfiguration.newConfigItem(TLStructuredTypePartEditModel.class);
+		formModel.setPartModel(TypedConfiguration.newConfigItem(TLPropertyModel.class));
 		assertNotNull("The part model must be reachable from the form model.", formModel.getPartModel());
 	}
 
@@ -284,12 +287,12 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 	 * </p>
 	 */
 	public void testEveryContainerCanBeToldWhereItsElementSits() {
-		assertFillable(TLModuleFormBuilder.EditModel.class, null);
+		assertFillable(TLModuleEditModel.class, null);
 		assertFillable(EnumConfig.ClassifierConfig.class, null);
-		assertFillable(TLEnumerationFormBuilder.EditModel.class, null);
-		assertFillable(TLStructuredTypeFormBuilder.EditModel.class, null);
-		assertFillable(TLPropertyFormBuilder.EditModel.class, TLPropertyFormBuilder.PropertyModel.class);
-		assertFillable(TLReferenceFormBuilder.EditModel.class, TLReferenceFormBuilder.ReferenceModel.class);
+		assertFillable(TLEnumerationEditModel.class, null);
+		assertFillable(TLStructuredTypeEditModel.class, null);
+		assertFillable(TLPropertyEditModel.class, TLPropertyModel.class);
+		assertFillable(TLReferenceEditModel.class, TLReferenceModel.class);
 	}
 
 	/**
@@ -306,8 +309,8 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 		ConfigurationItem annotations =
 			partType == null ? formModel : TypedConfiguration.newConfigItem(partType);
 		if (partType != null) {
-			((TLStructuredTypePartFormBuilder.EditModel) formModel)
-				.setPartModel((TLStructuredTypePartFormBuilder.PartModel) annotations);
+			((TLStructuredTypePartEditModel) formModel)
+				.setPartModel((TLStructuredTypePartModel) annotations);
 		}
 
 		AnnotationsFieldControlProvider.fill(formModel, annotations, "my.module:MyType", "my.module:MyType");

@@ -15,6 +15,8 @@ import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.initializer.InitializerIndex;
 import com.top_logic.layout.table.model.ColumnBaseConfig;
 import com.top_logic.layout.table.model.ColumnConfig;
+import com.top_logic.model.annotate.ui.TLColumnInfo;
+import com.top_logic.model.form.definition.FormDefinition;
 import com.top_logic.model.instance.annotation.TLInstanceResolver;
 import com.top_logic.model.instance.importer.resolver.InstanceResolver;
 import com.top_logic.model.instance.importer.schema.ObjectsConf;
@@ -109,6 +111,16 @@ public class TestDirectScriptsOfFormAdapters extends AbstractSearchExpressionTes
 		assertAcceptsScript(true, TLDynamicVisibility.class, "mode-selector");
 		assertAcceptsScript(true, TLCssClass.class, "dynamic-css-class");
 		assertAcceptsScript(false, WithColumnCssClasses.class, "cssClassProvider");
+		for (Class<? extends ConfigurationItem> column : List.of(TLColumnInfo.class, ColumnConfig.class)) {
+			assertAcceptsScript(false, column, ColumnBaseConfig.HEAD_CONTROL_PROVIDER);
+			assertAcceptsScript(false, column, ColumnBaseConfig.CONTROL_PROVIDER);
+			assertAcceptsScript(false, column, ColumnBaseConfig.EDIT_CONTROL_PROVIDER);
+			assertAcceptsScript(false, column, ColumnBaseConfig.CELL_RENDERER);
+			assertAcceptsScript(false, column, ColumnBaseConfig.FIELD_PROVIDER);
+			assertAcceptsScript(false, column, ColumnBaseConfig.FILTER_PROVIDER);
+			assertAcceptsScript(false, column, ColumnBaseConfig.CONFIGURATORS);
+		}
+		assertAcceptsScript(false, FormDefinition.class, "content");
 		assertAcceptsScript(false, TLOptions.class, "generator");
 		assertAcceptsScript(true, GroupDefinition.class, "dynamicVisibility");
 		assertAcceptsScript(true, ColumnBaseConfig.class, ColumnBaseConfig.ACCESSOR);

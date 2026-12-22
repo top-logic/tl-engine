@@ -47,7 +47,7 @@ import com.top_logic.layout.table.filter.SimpleBooleanFilterProvider;
 import com.top_logic.layout.table.filter.TristateBooleanFilterProvider;
 import com.top_logic.layout.table.filter.WrapperValueExistenceTester;
 import com.top_logic.layout.table.model.ColumnConfiguration;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.annotate.AnnotationLookup;

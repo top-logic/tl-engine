@@ -28,6 +28,7 @@ import com.top_logic.layout.table.component.TableFilterProvider;
 import com.top_logic.layout.table.filter.CellExistenceTester;
 import com.top_logic.layout.table.model.ColumnConfiguration;
 import com.top_logic.layout.table.model.ColumnConfigurationContainer;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.layout.table.model.FieldProvider;
 import com.top_logic.model.export.EmptyPreloadContribution;
 import com.top_logic.model.export.PreloadContribution;

@@ -43,18 +43,6 @@ import com.top_logic.model.TLObject;
  */
 public abstract class TableConfiguration extends AbstractFreezable implements ColumnContainer<ColumnConfiguration> {
 
-	enum SortDirection {
-		/**
-		 * Sort in ascending order
-		 */
-		ascending,
-
-		/**
-		 * Sort in descending order
-		 */
-		descending
-	}
-
 	/**
 	 * The globally defined table configuration in the {@link ApplicationConfig}.
 	 *

@@ -20,7 +20,6 @@ import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.col.Mapping;
 import com.top_logic.basic.col.Mappings;
 import com.top_logic.basic.col.factory.CollectionFactory;
-import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.Renderer;
@@ -34,16 +33,10 @@ import com.top_logic.layout.table.TableRenderer.RenderState;
 import com.top_logic.layout.table.TableViewModel;
 import com.top_logic.layout.table.command.TableCommandProvider;
 import com.top_logic.layout.table.control.TableControl;
-import com.top_logic.layout.table.provider.ColumnOption;
-import com.top_logic.layout.table.provider.ColumnProviderConfig;
-import com.top_logic.layout.table.provider.PseudoColumn;
-import com.top_logic.layout.table.provider.TypePartColumn;
 import com.top_logic.layout.table.renderer.TableButtons;
 import com.top_logic.layout.toolbar.ToolBar;
 import com.top_logic.layout.toolbar.ToolBarGroup;
 import com.top_logic.mig.html.SelectionModel;
-import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.TLTypePart;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 
 /**
@@ -150,52 +143,6 @@ public class TableUtil {
 
 	private static Map<String, Collection<TableCommandProvider>> getConfiguredTableCommands(TableData table) {
 		return table.getTableModel().getHeader().getTableConfiguration().getCommands();
-	}
-
-	/**
-	 * Creates {@link ColumnOption}s for a given collection of type parts.
-	 */
-	public static Collection<ColumnOption> createColumnOptions(Collection<? extends TLStructuredTypePart> parts) {
-		return createColumnOptions(parts, Collections.emptyList());
-	}
-
-	/**
-	 * Creates {@link ColumnOption}s for a given collection of type parts and table configuration
-	 * plug-ins.
-	 */
-	public static Collection<ColumnOption> createColumnOptions(Collection<? extends TLStructuredTypePart> parts,
-			Collection<PolymorphicConfiguration<? extends TableConfigurationProvider>> providers) {
-		Map<String, ColumnOption> columnOptions = new HashMap<>();
-
-		collectAttributeColumns(columnOptions, parts);
-		collectSynthesizedColumns(columnOptions, providers);
-
-		return columnOptions.values();
-	}
-
-	/**
-	 * Adds {@link ColumnOption}s for the given attributes to the given map.
-	 */
-	public static void collectAttributeColumns(Map<String, ColumnOption> columnOptions,
-			Collection<? extends TLStructuredTypePart> parts) {
-		for (TLTypePart part : parts) {
-			columnOptions.putIfAbsent(part.getName(), new TypePartColumn(part));
-		}
-	}
-
-	/**
-	 * Adds {@link ColumnOption}s for columns defined by the given
-	 * {@link TableConfigurationProvider}s to the given map.
-	 */
-	public static void collectSynthesizedColumns(Map<String, ColumnOption> columnOptions,
-			Collection<PolymorphicConfiguration<? extends TableConfigurationProvider>> providers) {
-		for (PolymorphicConfiguration<? extends TableConfigurationProvider> providerConfig : providers) {
-			if (providerConfig instanceof ColumnProviderConfig) {
-				ColumnProviderConfig columnConfig = (ColumnProviderConfig) providerConfig;
-				columnOptions.putIfAbsent(columnConfig.getColumnId(),
-					new PseudoColumn(columnConfig.getColumnLabel(), columnConfig.getColumnId()));
-			}
-		}
 	}
 
 	/**

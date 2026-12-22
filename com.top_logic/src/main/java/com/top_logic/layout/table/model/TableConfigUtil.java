@@ -42,6 +42,7 @@ import com.top_logic.layout.table.dnd.TableDropTarget;
 import com.top_logic.layout.table.filter.CellExistenceTester;
 import com.top_logic.layout.table.renderer.TableRendererUtil;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.annotate.ui.ColumnExtension;
 import com.top_logic.tool.export.ExcelCellRenderer;
 import com.top_logic.tool.export.pdf.PDFRenderer;
 
@@ -382,7 +383,8 @@ public class TableConfigUtil {
 			settings.add(column -> column.setAccessor(instance));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.CELL_RENDERER))) {
-			CellRenderer instance = context.getInstance(config.getCellRenderer());
+			CellRenderer instance =
+				createInstance(context, CellRenderer.class, config, ColumnBaseConfig.CELL_RENDERER, config.getCellRenderer());
 			settings.add(column -> column.setCellRenderer(instance));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.CELL_STYLE))) {
@@ -405,7 +407,8 @@ public class TableConfigUtil {
 			settings.add(column -> column.setComparator(comparator));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.CONTROL_PROVIDER))) {
-			ControlProvider instance = context.getInstance(config.getControlProvider());
+			ControlProvider instance =
+				createInstance(context, ControlProvider.class, config, ColumnBaseConfig.CONTROL_PROVIDER, config.getControlProvider());
 			settings.add(column -> column.setControlProvider(instance));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.CSS_CLASS))) {
@@ -421,7 +424,8 @@ public class TableConfigUtil {
 			settings.add(column -> column.setCssClassGroupLast(config.getCssClassGroupLast()));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.CSS_CLASS_PROVIDER))) {
-			CellClassProvider instance = context.getInstance(config.getCssClassProvider());
+			CellClassProvider instance =
+				createInstance(context, CellClassProvider.class, config, ColumnBaseConfig.CSS_CLASS_PROVIDER, config.getCssClassProvider());
 			settings.add(column -> column.setCssClassProvider(instance));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.COLUMN_WIDTH))) {
@@ -432,18 +436,21 @@ public class TableConfigUtil {
 			settings.add(column -> column.setDescendingComparator(comparator));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.EDIT_CONTROL_PROVIDER))) {
-			ControlProvider instance = context.getInstance(config.getEditControlProvider());
+			ControlProvider instance =
+				createInstance(context, ControlProvider.class, config, ColumnBaseConfig.EDIT_CONTROL_PROVIDER, config.getEditControlProvider());
 			settings.add(column -> column.setEditControlProvider(instance));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.FIELD_PROVIDER))) {
-			FieldProvider instance = context.getInstance(config.getFieldProvider());
+			FieldProvider instance =
+				createInstance(context, FieldProvider.class, config, ColumnBaseConfig.FIELD_PROVIDER, config.getFieldProvider());
 			settings.add(column -> column.setFieldProvider(instance));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.EXCLUDE_FILTER_FROM_SIDEBAR))) {
 			settings.add(column -> column.setExcludeFilterFromSidebar(config.hasExcludedFilterFromSidebar()));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.FILTER_PROVIDER))) {
-			TableFilterProvider instance = context.getInstance(config.getFilterProvider());
+			TableFilterProvider instance =
+				createInstance(context, TableFilterProvider.class, config, ColumnBaseConfig.FILTER_PROVIDER, config.getFilterProvider());
 			settings.add(column -> column.setFilterProvider(instance));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.CELL_EXISTENCE_TESTER))) {
@@ -460,7 +467,8 @@ public class TableConfigUtil {
 			settings.add(column -> column.setExcelRenderer(instance));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.HEAD_CONTROL_PROVIDER))) {
-			ControlProvider instance = context.getInstance(config.getHeadControlProvider());
+			ControlProvider instance =
+				createInstance(context, ControlProvider.class, config, ColumnBaseConfig.HEAD_CONTROL_PROVIDER, config.getHeadControlProvider());
 			settings.add(column -> column.setHeadControlProvider(instance));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.HEAD_STYLE))) {
@@ -513,9 +521,31 @@ public class TableConfigUtil {
 			LabelProvider instance = context.getInstance(config.getFullTextProvider());
 			settings.add(column -> column.setFullTextProvider(instance));
 		}
-		for (PolymorphicConfiguration<? extends ColumnConfigurator> configuratorConfig : config.getConfigurators()) {
-			settings.add(context.getInstance(configuratorConfig));
+		for (PolymorphicConfiguration<? extends ColumnExtension> configuratorConfig : config.getConfigurators()) {
+			ColumnConfigurator configurator = createInstance(context, ColumnConfigurator.class, config,
+				ColumnBaseConfig.CONFIGURATORS, configuratorConfig);
+			if (configurator != null) {
+				settings.add(configurator);
+			}
 		}
+	}
+
+	/**
+	 * Instantiates the given configuration, whose property does not declare the type a table
+	 * requires.
+	 * 
+	 * @return The instance, <code>null</code> if there is none, or if it is not of the expected
+	 *         type. In the latter case, an error is reported to the given context.
+	 */
+	private static <T> T createInstance(InstantiationContext context, Class<T> expectedType, ColumnBaseConfig config,
+			String property, PolymorphicConfiguration<?> implementation) {
+		Object instance = context.getInstance(implementation);
+		if (instance != null && !expectedType.isInstance(instance)) {
+			context.error("Implementation '" + instance.getClass().getName() + "' configured in '" + property + "' at "
+				+ config.location() + " is no '" + expectedType.getName() + "'.");
+			return null;
+		}
+		return expectedType.cast(instance);
 	}
 
 	/**

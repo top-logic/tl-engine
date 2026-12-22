@@ -17,7 +17,7 @@ import com.top_logic.layout.compare.CompareAlgorithm;
 import com.top_logic.layout.compare.CompareTreesDialog;
 import com.top_logic.layout.compare.InCompareModeExecutability;
 import com.top_logic.layout.form.decorator.CompareService;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.model.NoDefaultColumnAdaption;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.table.model.TableConfigurationFactory;
@@ -86,7 +86,7 @@ public class OpenStructureEditCompareViewCommand extends AbstractOpenCompareView
 		dialog.setTableConfig(newTableConfig(structureEditor, columnNames));
 		dialog.setRootVisible(structureEditor.rootVisible);
 		ensureDialogCloseOnComponentInvisible(dialog.getDialogModel(), component);
-		dialog.setConfigKey(ConfigKey.part(structureEditor, "compareTable"));
+		dialog.setConfigKey(LayoutConfigKey.part(structureEditor, "compareTable"));
 		dialog.open(context);
 		return HandlerResult.DEFAULT_RESULT;
 	}

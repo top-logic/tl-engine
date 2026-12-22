@@ -46,7 +46,7 @@ public class RowContext {
 	}
 
 	/**
-	 * @see RenderContext#model()
+	 * @see TableRenderContext#model()
 	 */
 	TableModel model() {
 		return _model;

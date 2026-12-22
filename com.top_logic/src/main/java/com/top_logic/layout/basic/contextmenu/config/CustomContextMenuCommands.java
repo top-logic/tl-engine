@@ -21,7 +21,6 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.layout.form.values.edit.InAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.AcceptableClassifiers;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandler.ConfigBase;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
@@ -57,7 +56,7 @@ public class CustomContextMenuCommands extends AbstractConfiguredInstance<Custom
 		 * configuration for the type of the object on which the context menu is opened.
 		 * </p>
 		 * 
-		 * @see LabelProviderService#getContextCommands(Object)
+		 * @see ContextMenuService#getContextCommands(Object)
 		 */
 		@BooleanDefault(true)
 		@Name(INCLUDE_APPLICATION_CONFIGURATION)
@@ -108,7 +107,7 @@ public class CustomContextMenuCommands extends AbstractConfiguredInstance<Custom
 			return _handlers;
 		}
 
-		List<CommandHandler> generalCommands = LabelProviderService.getInstance().getContextCommands(obj);
+		List<CommandHandler> generalCommands = ContextMenuService.getCommandsProvider().getContextCommands(obj);
 		return CollectionUtil.concat(generalCommands, _handlers);
 	}
 

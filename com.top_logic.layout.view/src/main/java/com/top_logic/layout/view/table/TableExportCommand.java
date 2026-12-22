@@ -49,7 +49,6 @@ import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.theme.RoleFills;
-import com.top_logic.layout.table.export.ExcelExportHandler;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.InputFunction;
@@ -69,6 +68,7 @@ import com.top_logic.layout.view.job.JobStatus;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.table.TableView;
 import com.top_logic.tool.export.ExcelCellRenderer;
+import com.top_logic.tool.export.ExcelExportTemplates;
 import com.top_logic.tool.export.tableview.ExportMonitor;
 import com.top_logic.tool.export.tableview.TableViewExcelExport;
 import com.top_logic.tool.export.tableview.TableViewExcelExport.ExportFile;
@@ -204,7 +204,7 @@ public class TableExportCommand implements ViewCommand {
 		 */
 		@Name(TEMPLATE)
 		@Nullable
-		@Options(fun = ExcelExportHandler.Config.ExportTemplates.class)
+		@Options(fun = ExcelExportTemplates.class)
 		String getTemplate();
 
 		/**

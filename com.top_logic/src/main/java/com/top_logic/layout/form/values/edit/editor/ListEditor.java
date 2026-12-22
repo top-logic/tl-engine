@@ -92,7 +92,7 @@ import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.scripting.runtime.action.ApplicationAssertions;
 import com.top_logic.layout.scripting.runtime.action.RecordingFailedActionOp;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.template.WithProperties;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.model.form.ReactiveFormCSS;
@@ -345,7 +345,7 @@ public class ListEditor implements Editor {
 			return div(
 				fieldsetBox(
 					span(css("fieldSetBoxContainer"), label(), htmlTemplate(errorBox)),
-					content, ConfigKey.field(member))
+					content, LayoutConfigKey.field(member))
 					.setInitiallyCollapsed(minimized)
 					.setInitializer(initializer));
 		}

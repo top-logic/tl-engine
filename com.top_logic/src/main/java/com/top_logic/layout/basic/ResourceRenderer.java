@@ -40,11 +40,11 @@ import com.top_logic.layout.View;
 import com.top_logic.layout.basic.contextmenu.ContextMenuProvider;
 import com.top_logic.layout.basic.contextmenu.NoContextMenuProvider;
 import com.top_logic.layout.basic.contextmenu.component.factory.adapter.TypeBasedContextMenuProvider;
+import com.top_logic.layout.basic.contextmenu.config.ContextMenuCommandsProvider;
+import com.top_logic.layout.basic.contextmenu.config.ContextMenuService;
 import com.top_logic.layout.basic.contextmenu.control.ContextCommandsControl;
 import com.top_logic.layout.basic.contextmenu.control.ContextMenuControl;
-import com.top_logic.layout.form.FormConstants;
 import com.top_logic.layout.form.control.ErrorControl;
-import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.provider.LabelResourceProvider;
 import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.layout.table.CellObject;
@@ -202,7 +202,7 @@ public class ResourceRenderer<C extends ResourceRenderer.Config<?>>
 		/**
 		 * Whether the context menu should be used. If <code>false</code>, no context menu is
 		 * rendered, even if the given {@link #getContextMenu()} would provide one or object
-		 * specific {@link LabelProviderService#getContextCommands(Object) context commands} exist.
+		 * specific {@link ContextMenuService#getContextCommands(Object) context commands} exist.
 		 */
 		@Name(USE_CONTEXT_MENU_PROPERTY)
 		@BooleanDefault(USE_CONTEXT_MENU)
@@ -440,8 +440,11 @@ public class ResourceRenderer<C extends ResourceRenderer.Config<?>>
 						doWrite(context, out, value, useLink, useToolTip, useImage, useContextMenu);
 					}
 				}.write(context, out);
-			} else if (LabelProviderService.getInstance().hasContextMenuCommands(value)) {
-				new ContextCommandsControl<>(LabelProviderService.getInstance(), getResourceProvider(), value) {
+				return;
+			}
+			ContextMenuCommandsProvider commands = ContextMenuService.getCommandsProvider();
+			if (commands.hasContextMenuCommands(value)) {
+				new ContextCommandsControl<>(commands, getResourceProvider(), value) {
 					@Override
 					protected void writeContents(DisplayContext innerContext, TagWriter innerOut) throws IOException {
 						doWrite(innerContext, innerOut, value, useLink, useToolTip, useImage, useContextMenu);
@@ -642,13 +645,7 @@ public class ResourceRenderer<C extends ResourceRenderer.Config<?>>
 	 */
 	protected void writeImage(DisplayContext context, TagWriter out, Object aValue, ThemeImage image)
 			throws IOException {
-		XMLTag tag = image.toIcon();
-		tag.beginBeginTag(context, out);
-		out.writeAttribute(CLASS_ATTR, FormConstants.TYPE_IMAGE_CSS_CLASS);
-		out.writeAttribute(ALT_ATTR, StringServices.EMPTY_STRING);
-		out.writeAttribute(TITLE_ATTR, StringServices.EMPTY_STRING); // Avoid popup for IE
-		out.writeAttribute(BORDER_ATTR, 0);
-		tag.endEmptyTag(context, out);
+		ResourceLabelRenderer.writeTypeImage(context, out, image);
     }
 
 	/**

@@ -64,7 +64,7 @@ import com.top_logic.layout.form.values.Value;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.ValueModel;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.template.WithProperties;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.tool.boundsec.HandlerResult;
@@ -191,7 +191,7 @@ public class EditorUtils {
 							items(div(css("dfListEntry"), entry))))),
 					div(css("dfListAdd"),
 						member(LIST_ADD))),
-				ConfigKey.field(container)).setInitiallyCollapsed(initiallyCollapsed));
+				LayoutConfigKey.field(container)).setInitiallyCollapsed(initiallyCollapsed));
 	}
 
 	private static HTMLTemplateFragment mapEntryTemplate() {

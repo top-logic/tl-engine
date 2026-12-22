@@ -9,11 +9,11 @@ import static com.top_logic.layout.form.template.model.Templates.*;
 
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.element.layout.meta.I18NConstants;
-import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.AttributeUpdateFactory;
 import com.top_logic.element.meta.form.AttributeFormContext;
 import com.top_logic.element.meta.form.AttributeFormFactory;
+import com.top_logic.element.meta.form.FieldProviders;
 import com.top_logic.element.meta.form.MetaControlProvider;
 import com.top_logic.element.meta.gui.MetaAttributeGUIHelper;
 import com.top_logic.html.template.HTMLTemplateFragment;
@@ -73,7 +73,7 @@ public class FormEditorUtil {
 			FormMember member = contentGroup.getMember(attributeId);
 			AttributeUpdate update = AttributeFormFactory.getAttributeUpdate(member);
 			update.setLocalAnnotations(annotations);
-			boolean renderWholeLine = AttributeOperations.renderWholeLine(attribute, update);
+			boolean renderWholeLine = FieldProviders.renderWholeLine(attribute, update);
 			member.set(AbstractMember.RENDER_WHOLE_LINE, renderWholeLine);
 			return member;
 		} else {
@@ -93,7 +93,7 @@ public class FormEditorUtil {
 			boolean renderWholeLine = false;
 
 			if (member != null) {
-				renderWholeLine = AttributeOperations.renderWholeLine(attribute, update);
+				renderWholeLine = FieldProviders.renderWholeLine(attribute, update);
 			} else {
 				member = createPlaceholder(attribute);
 				renderWholeLine = true;
@@ -244,7 +244,7 @@ public class FormEditorUtil {
 		}
 		FormContainer contentGroup = context.getContentGroup();
 		if (formDefinition != null) {
-			FormDefinitionTemplateProvider formProvider = TypedConfigUtil.createInstance(formDefinition);
+			FormDefinitionTemplateProvider formProvider = (FormDefinitionTemplateProvider) TypedConfigUtil.createInstance(formDefinition);
 			HTMLTemplateFragment formTemplate = formProvider.createTemplate(context);
 			template(contentGroup, div(formTemplate));
 		} else {

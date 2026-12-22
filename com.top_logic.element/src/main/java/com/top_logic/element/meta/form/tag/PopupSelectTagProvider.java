@@ -9,13 +9,13 @@ import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.Renderer;
+import com.top_logic.layout.basic.ResourceRenderer;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.control.SelectTextControl;
 import com.top_logic.layout.form.control.SelectionControl;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.tag.PopupSelectTag;
-import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.model.annotate.DisplayAnnotations;
 
 /**
@@ -36,7 +36,7 @@ public final class PopupSelectTagProvider implements DisplayProvider {
 
 	@Override
 	public Control createDisplay(EditContext editContext, FormMember member) {
-		Renderer<Object> optionRenderer = MetaResourceProvider.DEFAULT_RENDERER;
+		Renderer<Object> optionRenderer = ResourceRenderer.INSTANCE;
 
 		if (ThemeFactory.getTheme().getValue(com.top_logic.layout.Icons.POPUP_TEXT_SELECT_VIEW)) {
 			SelectTextControl result = new SelectTextControl((FormField) member);

@@ -71,6 +71,7 @@ import com.top_logic.layout.form.values.edit.ValueModel;
 import com.top_logic.layout.form.values.edit.editor.I18NTranslationUtil.FieldTranslator;
 import com.top_logic.layout.form.values.edit.editor.I18NTranslationUtil.StringValuedFieldTranslator;
 import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
 
@@ -172,7 +173,7 @@ public class InternationalizationEditor implements Editor {
 				fragment(span(css(ITEM_TITLE_CSS_CLASS), label()),
 					span(css(TOOLBAR_CSS_CLASS), member(DISPLAY_DERIVED_FIELD))),
 				div(contentTemplates.toArray(new HTMLTemplateFragment[contentTemplates.size()])),
-				ConfigKey.field(i18n)).setInitiallyCollapsed(initiallyCollapsed));
+				LayoutConfigKey.field(i18n)).setInitiallyCollapsed(initiallyCollapsed));
 		if (displayValue == null) {
 			return new TemplateControlProvider(editTemplate, DefaultFormFieldControlProvider.INSTANCE);
 		} else {
@@ -301,7 +302,7 @@ public class InternationalizationEditor implements Editor {
 			button.setVisible(false);
 			return;
 		}
-		ConfigKey key = ConfigKey.derived(ConfigKey.field(container), "derivedResourcesDisplayed");
+		ConfigKey key = ConfigKey.derived(LayoutConfigKey.field(container), "derivedResourcesDisplayed");
 		boolean initiallyVisible;
 		Boolean personalizedVal;
 		/* Start if statement for debugging */

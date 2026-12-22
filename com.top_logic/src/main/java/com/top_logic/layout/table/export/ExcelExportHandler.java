@@ -8,8 +8,6 @@ package com.top_logic.layout.table.export;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.List;
 
 import org.apache.commons.io.FilenameUtils;
 
@@ -24,7 +22,6 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.order.DisplayInherited;
 import com.top_logic.basic.config.order.DisplayInherited.DisplayStrategy;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.i18n.log.I18NLog;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
@@ -38,6 +35,7 @@ import com.top_logic.layout.table.control.TableControl;
 import com.top_logic.layout.table.model.ExcelTemplateExportConfig;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.export.ExcelExportSupport;
+import com.top_logic.tool.export.ExcelExportTemplates;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -68,30 +66,8 @@ public class ExcelExportHandler extends AbstractTableExportHandler {
 	public interface Config extends AbstractTableExportHandler.Config, ExcelTemplateExportConfig {
 
 		@Override
-		@Options(fun = ExportTemplates.class)
+		@Options(fun = ExcelExportTemplates.class)
 		String getTemplateName();
-
-		/**
-		 * Names of available export templates.
-		 * 
-		 * @see Config#getTemplateName()
-		 */
-		class ExportTemplates extends Function0<List<String>> {
-			@Override
-			public List<String> apply() {
-				List<String> result = new ArrayList<>();
-				DataAccessProxy dap = new DataAccessProxy("webinf://reportTemplates", "excel");
-				DataAccessProxy[] entries = dap.getEntries();
-				if (entries != null) {
-					for (DataAccessProxy entry : entries) {
-						if (entry.isEntry()) {
-							result.add(entry.getName());
-						}
-					}
-				}
-				return result;
-			}
-		}
 	}
 
 	/**

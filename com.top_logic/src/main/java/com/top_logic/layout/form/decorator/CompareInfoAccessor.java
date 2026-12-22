@@ -14,7 +14,7 @@ import com.top_logic.layout.ReadOnlyAccessor;
 import com.top_logic.layout.table.TableModel;
 import com.top_logic.layout.table.control.TableControl;
 import com.top_logic.layout.table.model.Column;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.layout.table.tree.TreeTableAccessor;
 
 /**

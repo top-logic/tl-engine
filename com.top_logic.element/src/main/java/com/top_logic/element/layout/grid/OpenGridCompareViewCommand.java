@@ -20,7 +20,7 @@ import com.top_logic.layout.compare.CompareTreesDialog;
 import com.top_logic.layout.form.decorator.CompareService;
 import com.top_logic.layout.form.model.TableField;
 import com.top_logic.layout.messagebox.AbstractFormDialogBase;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.model.ColumnConfiguration;
 import com.top_logic.layout.table.model.NoDefaultColumnAdaption;
 import com.top_logic.layout.table.model.TableConfiguration;
@@ -77,7 +77,7 @@ public class OpenGridCompareViewCommand extends AbstractOpenCompareViewCommand {
 			compareTreesDialog.setTableConfig(getTableConfiguration(grid));
 			compareTreesDialog.setSelectable(true);
 			compareTreesDialog.setRootVisible(isRootVisible(grid));
-			compareTreesDialog.setConfigKey(ConfigKey.part(grid, "compareTable"));
+			compareTreesDialog.setConfigKey(LayoutConfigKey.part(grid, "compareTable"));
 			dialog = compareTreesDialog;
 		}
 		ensureDialogCloseOnComponentInvisible(dialog.getDialogModel(), component);

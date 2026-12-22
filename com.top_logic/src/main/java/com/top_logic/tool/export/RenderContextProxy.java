@@ -8,14 +8,13 @@ package com.top_logic.tool.export;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.table.TableModel;
 import com.top_logic.layout.table.model.Column;
-import com.top_logic.tool.export.ExcelCellRenderer.RenderContext;
 
 /**
- * Proxy class for {@link RenderContext}.
+ * Proxy class for {@link TableRenderContext}.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public abstract class RenderContextProxy implements RenderContext {
+public abstract class RenderContextProxy implements TableRenderContext {
 
 	@Override
 	public TableModel model() {
@@ -57,10 +56,15 @@ public abstract class RenderContextProxy implements RenderContext {
 		return impl().resourceProvider();
 	}
 
+	@Override
+	public Object toExportValue(Object value) {
+		return impl().toExportValue(value);
+	}
+
 	/**
-	 * {@link RenderContext} to delegate calls to.
+	 * {@link TableRenderContext} to delegate calls to.
 	 */
-	protected abstract RenderContext impl();
+	protected abstract TableRenderContext impl();
 
 }
 

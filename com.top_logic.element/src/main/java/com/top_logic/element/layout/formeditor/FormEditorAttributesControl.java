@@ -40,6 +40,7 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.definition.ContainerDefinition;
 import com.top_logic.model.form.definition.FormDefinition;
+import com.top_logic.model.form.definition.FormElementDisplay;
 import com.top_logic.model.form.implementation.FormEditorContext;
 import com.top_logic.model.form.implementation.FormEditorMapping;
 import com.top_logic.model.form.implementation.FormElementTemplateProvider;
@@ -84,15 +85,15 @@ public class FormEditorAttributesControl extends FormEditorDisplayControl {
 	private List<String> filterAttributes(List<String> fieldNames) {
 		if (getModel() != null) {
 			FormDefinition form = getModel();
-			List<PolymorphicConfiguration<? extends FormElementTemplateProvider>> content = form.getContent();
+			List<PolymorphicConfiguration<? extends FormElementDisplay>> content = form.getContent();
 			getFieldNames(content, fieldNames);
 		}
 
 		return fieldNames;
 	}
 
-	private void getFieldNames(List<PolymorphicConfiguration<? extends FormElementTemplateProvider>> content, List<String> fieldNames) {
-		for (PolymorphicConfiguration<? extends FormElementTemplateProvider> c : content) {
+	private void getFieldNames(List<PolymorphicConfiguration<? extends FormElementDisplay>> content, List<String> fieldNames) {
+		for (PolymorphicConfiguration<? extends FormElementDisplay> c : content) {
 			if (c instanceof ContainerDefinition) {
 				ContainerDefinition<?> container = (ContainerDefinition<?>) c;
 				getFieldNames(container.getContent(), fieldNames);
@@ -169,7 +170,7 @@ public class FormEditorAttributesControl extends FormEditorDisplayControl {
 		item.setFullQualifiedName(TLModelUtil.qualifiedName(attribute));
 
 		// create formElement
-		FormElementTemplateProvider fieldProvider = TypedConfigUtil.createInstance(item);
+		FormElementTemplateProvider fieldProvider = (FormElementTemplateProvider) TypedConfigUtil.createInstance(item);
 		return fieldProvider;
 	}
 }

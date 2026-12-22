@@ -23,6 +23,7 @@ import com.top_logic.element.layout.meta.search.SearchFilterSupport;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.form.AttributeFormContext;
+import com.top_logic.element.meta.form.FieldProviders;
 import com.top_logic.element.meta.form.component.EditAttributedComponent;
 import com.top_logic.element.meta.gui.CreateAttributedComponent;
 import com.top_logic.knowledge.wrap.Wrapper;
@@ -237,7 +238,7 @@ public class ShowGroupAttributesTag extends AbstractTag implements ControlBodyTa
 
 					{
 						_cell.setParent(containerTag);
-						_cell.setWholeLine(AttributeOperations.renderWholeLine(theMA, theUpdate));
+						_cell.setWholeLine(FieldProviders.renderWholeLine(theMA, theUpdate));
 						_cell.setLabelPosition(labelPosition);
 						if (_firstColumnWidth != null) {
 							_cell.setFirstColumnWidth(_firstColumnWidth);

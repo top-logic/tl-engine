@@ -23,9 +23,9 @@ import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.I18NConstantsBase;
 import com.top_logic.layout.LayoutContext;
+import com.top_logic.layout.basic.UIInspection;
 import com.top_logic.layout.form.component.FormComponent;
 import com.top_logic.layout.form.tag.js.JSObject;
-import com.top_logic.layout.scripting.recorder.gui.inspector.GuiInspectorUtil;
 import com.top_logic.layout.structure.BrowserWindowControl;
 import com.top_logic.layout.window.WindowComponent;
 import com.top_logic.mig.html.HTMLUtil;
@@ -195,7 +195,7 @@ public abstract class AJAXCommandHandler extends AbstractCommandHandler {
 		AJAX config = ApplicationConfig.getInstance().getConfig(AJAX.class);
 		HTMLUtil.writeJavaScriptContent(out, "services.ajax.USE_WAIT_PANE_IN_FORMULA = "
 				+ (config.getUseWaitPaneInFormula() ? USE_WAIT_PANE : DONT_USE_WAIT_PANE) + ";");
-		HTMLUtil.writeJavaScriptContent(out, "services.ajax.ENABLE_INSPECT = " + GuiInspectorUtil.isGuiInspectorEnabled() + ";");
+		HTMLUtil.writeJavaScriptContent(out, "services.ajax.ENABLE_INSPECT = " + UIInspection.isEnabled() + ";");
 
 		HTMLUtil.writeJavaScriptContent(out, "services.ajax.progressBarDelay = " + config.getProgressBarDelay() + ";");
 		HTMLUtil.writeJavaScriptContent(out, "services.ajax.WAIT_PANE_DELAY = " + config.getWaitPaneDelay() + ";");

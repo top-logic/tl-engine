@@ -10,8 +10,6 @@ import java.util.Map;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResourceTransaction;
 import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.element.layout.meta.TLEnumerationFormBuilder.ClassifierModel;
-import com.top_logic.element.layout.meta.TLEnumerationFormBuilder.EditModel;
 import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.component.AbstractCreateCommandHandler;
 import com.top_logic.layout.form.values.edit.EditorFactory;
@@ -42,14 +40,14 @@ public class TLEnumerationCreateHandler extends AbstractCreateCommandHandler {
 	@Override
 	public Object createObject(LayoutComponent component, Object createContext, FormContainer formContainer,
 			Map<String, Object> arguments) {
-		EditModel editModel = (EditModel) EditorFactory.getModel(formContainer);
+		TLEnumerationEditModel editModel = (TLEnumerationEditModel) EditorFactory.getModel(formContainer);
 
 		TLEnumeration enumeration = createTLEnumeration(editModel);
 
 		return enumeration;
 	}
 
-	private TLEnumeration createTLEnumeration(EditModel editModel) {
+	private TLEnumeration createTLEnumeration(TLEnumerationEditModel editModel) {
 		TLEnumeration enumeration = TLModelUtil.addEnumeration(editModel.getModule(), editModel.getName());
 
 		TLModelUtil.updateAnnotations(enumeration, editModel.getAnnotations());
@@ -62,13 +60,13 @@ public class TLEnumerationCreateHandler extends AbstractCreateCommandHandler {
 		return enumeration;
 	}
 
-	private void createClassifiers(ResourceTransaction tx, EditModel editModel, TLEnumeration enumeration) {
-		for (ClassifierModel classifierModel : editModel.getI18NClassifiersConfig()) {
+	private void createClassifiers(ResourceTransaction tx, TLEnumerationEditModel editModel, TLEnumeration enumeration) {
+		for (TLClassifierModel classifierModel : editModel.getI18NClassifiersConfig()) {
 			createClassifier(tx, enumeration, classifierModel);
 		}
 	}
 
-	private void createClassifier(ResourceTransaction tx, TLEnumeration enumeration, ClassifierModel classifierModel) {
+	private void createClassifier(ResourceTransaction tx, TLEnumeration enumeration, TLClassifierModel classifierModel) {
 		TLClassifier classifier = TLModelUtil.addClassifier(enumeration, classifierModel.getName());
 
 		classifier.setDefault(classifierModel.isDefault());

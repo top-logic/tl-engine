@@ -64,9 +64,6 @@
 						legacy-type-code="1"
 					>
 						<label-position value="above-value"/>
-						<field-provider>
-							<impl class="com.top_logic.model.search.code.CodeEditorFieldProvider"/>
-						</field-provider>
 
 						<column-info>
 							<renderer class="com.top_logic.layout.form.control.ConfiguredFirstLineRenderer">
@@ -89,13 +86,6 @@
 						config-name="EXPR"
 						legacy-type-code="1"
 					>
-						<field-provider>
-							<impl class="com.top_logic.model.search.fieldprovider.SearchExpressionFieldProvider">
-								<configuration-format impl="com.top_logic.model.search.persistency.attribute.expr.ExprStorageMapping"/>
-								<!-- Note: Do not set a control provider here, otherwise, it cannot be changed in table cell context. Use a tag provider instead. -->
-							</impl>
-						</field-provider>
-
 						<column-info>
 							<renderer class="com.top_logic.layout.form.control.ConfiguredFirstLineRenderer">
 								<tooltipRenderer class="com.top_logic.model.search.ui.TLScriptRenderer"/>
@@ -111,12 +101,6 @@
 						legacy-type-code="1"
 					>
 						<label-position value="above-value"/>
-						<field-provider>
-							<impl class="com.top_logic.element.meta.form.fieldprovider.format.FormattedFieldProvider">
-								<configuration-format impl="com.top_logic.model.search.persistency.attribute.tempate.TemplateStorageMapping"/>
-							</impl>
-						</field-provider>
-						<tag-provider impl="com.top_logic.element.meta.form.tag.StringTagProvider"/>
 
 						<column-info>
 							<renderer class="com.top_logic.layout.form.control.ConfiguredFirstLineRenderer">
@@ -132,12 +116,6 @@
 						legacy-type-code="1"
 					>
 						<label-position value="above-value"/>
-						<field-provider>
-							<impl class="com.top_logic.element.meta.form.fieldprovider.format.FormattedFieldProvider">
-								<configuration-format impl="com.top_logic.model.search.persistency.attribute.tempate.TemplateStorageMapping"/>
-							</impl>
-						</field-provider>
-						<tag-provider impl="com.top_logic.model.search.persistency.attribute.report.ui.ReportTagProvider"/>
 
 						<column-info>
 							<renderer class="com.top_logic.layout.form.control.ConfiguredFirstLineRenderer">
@@ -153,8 +131,6 @@
 						legacy-type-code="1"
 					>
 						<label-position value="above-value"/>
-						<field-provider impl="com.top_logic.model.search.persistency.attribute.macro.ui.HiddenFieldProvider"/>
-						<tag-provider impl="com.top_logic.model.search.persistency.attribute.macro.ui.MacroTagProvider"/>
 						<pdf-renderer impl="com.top_logic.model.search.persistency.attribute.macro.ui.MacroPDFRenderer"/>
 
 						<column-info>

@@ -5,8 +5,6 @@
  */
 package com.top_logic.util.sched.task.schedule;
 
-import static com.top_logic.layout.form.template.model.Templates.*;
-
 import java.util.Date;
 
 import com.top_logic.basic.CalledByReflection;
@@ -16,10 +14,6 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.html.template.HTMLTemplateFragment;
-import com.top_logic.layout.form.model.FormFactory;
-import com.top_logic.layout.form.model.FormGroup;
-import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.util.sched.task.Task;
 
 /**
@@ -45,8 +39,6 @@ public class OnceSchedule<C extends OnceSchedule.Config<?>> extends AbstractSche
 		Date getTime();
 
 	}
-
-	private static final String TIME_FIELD = "time";
 
 	private long _time;
 
@@ -76,24 +68,6 @@ public class OnceSchedule<C extends OnceSchedule.Config<?>> extends AbstractSche
 			return NO_SCHEDULE;
 		}
 		return _time;
-	}
-
-	@Override
-	protected HTMLTemplateFragment createTemplate() {
-		return fragment(
-			fieldBox(NAME_FIELD_STRATEGY),
-			fieldBox(NAME_FIELD_CLASS),
-			fieldBox(TIME_FIELD));
-	}
-
-	@Override
-	public void fillFormGroup(FormGroup group) {
-		super.fillFormGroup(group);
-
-		group.addMember(
-			transferPropertyLabel(Config.class, Config.TIME,
-				FormFactory.newComplexField(
-					TIME_FIELD, HTMLFormatter.getInstance().getDateTimeFormat(), _time, FormFactory.IMMUTABLE)));
 	}
 
 }

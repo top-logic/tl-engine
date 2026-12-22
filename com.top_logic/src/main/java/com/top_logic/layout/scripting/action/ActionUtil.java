@@ -21,16 +21,21 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.Location;
 import com.top_logic.basic.config.LocationImpl;
+import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.component.ComponentNamingScheme;
 import com.top_logic.layout.scripting.runtime.action.ApplicationActionOp;
 import com.top_logic.layout.scripting.runtime.action.ApplicationAssertion;
+import com.top_logic.layout.scripting.runtime.action.ApplicationAssertions;
 import com.top_logic.layout.scripting.util.ActionResourceProvider;
 import com.top_logic.layout.tree.model.TLTreeNode;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.MainLayout;
+import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.util.Resources;
 
 /**
  * Utility methods for {@link ApplicationActionOp} or for working with {@link ApplicationAction}.
@@ -153,19 +158,7 @@ public class ActionUtil {
 	 * {@link Throwable#getMessage()} and the {@link Location}.
 	 */
 	public static String enhanceMessage(Throwable ex, ApplicationAction action) {
-		return enhanceMessage(ex, action, actionName(action), action.getFailureMessage());
-	}
-
-	/**
-	 * Readable name of the given {@link ApplicationAction}.
-	 */
-	public static String actionName(ApplicationAction action) {
-		String comment = nonEmpty(action.getComment());
-		if (comment != null) {
-			return comment;
-		} else {
-			return ActionResourceProvider.newInstance().getLabel(action);
-		}
+		return enhanceMessage(ex, action, ActionResourceProvider.actionName(action), action.getFailureMessage());
 	}
 
 	/**
@@ -265,6 +258,39 @@ public class ActionUtil {
 			actionComment = actionComment.substring(0, actionComment.length() - m.group(1).length());
 		}
 		return actionComment;
+	}
+
+	/**
+	 * Assert that the given {@link HandlerResult} represents a success.
+	 */
+	public static void assertSuccess(ApplicationAction context, HandlerResult result) {
+		if (result.isSuccess() || result.isSuspended()) {
+			return;
+		}
+		I18NRuntimeException exception = result.getException();
+		if (exception != null) {
+			ApplicationAssertions.fail(context, "Command failed.", exception);
+		} else {
+			List<ResKey> encodedErrors = result.getEncodedErrors();
+			ApplicationAssertions.assertFalse(context, "HandlerResult is not a success but has neither an exception nor any errors set: "
+				+ result,
+				encodedErrors.isEmpty());
+			ApplicationAssertions.fail(context, internationalize(encodedErrors));
+		}
+	}
+
+	private static String internationalize(List<ResKey> encodedErrors) {
+		Resources resources = Resources.getInstance();
+
+		StringBuilder result = new StringBuilder();
+		for (ResKey messageKey : encodedErrors) {
+			if (result.length() > 0) {
+				result.append(" ");
+			}
+			result.append(resources.decodeMessageFromKeyWithEncodedArguments(messageKey));
+		}
+
+		return result.toString();
 	}
 
 }

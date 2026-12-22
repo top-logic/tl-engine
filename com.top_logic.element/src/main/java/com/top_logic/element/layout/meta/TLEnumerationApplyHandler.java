@@ -14,8 +14,6 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResourceTransaction;
 import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.element.layout.meta.TLEnumerationFormBuilder.ClassifierModel;
-import com.top_logic.element.layout.meta.TLEnumerationFormBuilder.EditModel;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.layout.form.component.FormComponent;
 import com.top_logic.layout.form.declarative.DeclarativeApplyHandler;
@@ -28,7 +26,7 @@ import com.top_logic.model.util.TLModelUtil;
  * 
  * @author <a href="mailto:sfo@top-logic.com">Sven Förster</a>
  */
-public class TLEnumerationApplyHandler extends DeclarativeApplyHandler<EditModel, TLEnumeration> {
+public class TLEnumerationApplyHandler extends DeclarativeApplyHandler<TLEnumerationEditModel, TLEnumeration> {
 
 	private static final String CLASSIFIER_NOT_FOUND = "Classifier with name: %s not found.";
 
@@ -45,12 +43,12 @@ public class TLEnumerationApplyHandler extends DeclarativeApplyHandler<EditModel
 	}
 
 	@Override
-	protected void storeValues(FormComponent formHandler, EditModel editModel, TLEnumeration enumeration) {
+	protected void storeValues(FormComponent formHandler, TLEnumerationEditModel editModel, TLEnumeration enumeration) {
 		enumeration.setName(editModel.getName());
 
 		TLModelUtil.updateAnnotations(enumeration, editModel.getAnnotations());
 
-		List<ClassifierModel> classifierConfigs = editModel.getI18NClassifiersConfig();
+		List<TLClassifierModel> classifierConfigs = editModel.getI18NClassifiersConfig();
 		storeClassifiers(enumeration, classifierConfigs);
 
 		// If only the I18N has changed, the attributes has to be touched to enforce an update of
@@ -58,11 +56,11 @@ public class TLEnumerationApplyHandler extends DeclarativeApplyHandler<EditModel
 		enumeration.tHandle().touch();
 	}
 
-	private void storeClassifiers(TLEnumeration enumeration, List<ClassifierModel> classifierModels) {
+	private void storeClassifiers(TLEnumeration enumeration, List<TLClassifierModel> classifierModels) {
 		Map<String, TLClassifier> oldClassifiers = indexClassifiers(enumeration);
 
 		List<TLClassifier> order = new ArrayList<>();
-		for (ClassifierModel classifierModel : classifierModels) {
+		for (TLClassifierModel classifierModel : classifierModels) {
 			String name = classifierModel.getName();
 
 			TLClassifier newClassifier = takeOrCreateClassifier(oldClassifiers, enumeration, name);
@@ -101,11 +99,11 @@ public class TLEnumerationApplyHandler extends DeclarativeApplyHandler<EditModel
 	}
 
 	@Override
-	protected void afterCommit(FormComponent formHandler, EditModel editModel, TLEnumeration enumeration) {
+	protected void afterCommit(FormComponent formHandler, TLEnumerationEditModel editModel, TLEnumeration enumeration) {
 		try (ResourceTransaction tx = ResourcesModule.getInstance().startResourceTransaction()) {
 			TLMetaModelUtil.saveI18NForPart(enumeration, editModel, tx);
 
-			for (ClassifierModel classifierModel : editModel.getI18NClassifiersConfig()) {
+			for (TLClassifierModel classifierModel : editModel.getI18NClassifiersConfig()) {
 				saveI18NForClassifier(enumeration, classifierModel, tx);
 			}
 
@@ -115,7 +113,7 @@ public class TLEnumerationApplyHandler extends DeclarativeApplyHandler<EditModel
 		super.afterCommit(formHandler, editModel, enumeration);
 	}
 
-	private void saveI18NForClassifier(TLEnumeration enumeration, ClassifierModel classifierModel,
+	private void saveI18NForClassifier(TLEnumeration enumeration, TLClassifierModel classifierModel,
 			ResourceTransaction tx) {
 		String name = classifierModel.getName();
 		TLClassifier classifier = enumeration.getClassifier(name);

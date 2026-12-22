@@ -9,15 +9,11 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
-import com.top_logic.base.services.simpleajax.AJAXCommandHandler;
-import com.top_logic.basic.Logger;
 import com.top_logic.layout.Control;
-import com.top_logic.layout.basic.DebuggingConfig;
 import com.top_logic.layout.basic.SimpleConstantControl;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.template.ControlProvider;
-import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 
 /**
  * Utility methods for the gui inspector.
@@ -25,27 +21,6 @@ import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
  * @author <a href="mailto:jst@top-logic.com">Jan Stolzenburg</a>
  */
 public class GuiInspectorUtil {
-
-	/** Whether the GUI inspector is enabled, if its configuration cannot be accessed. */
-	public static final boolean DEFAULT_ENABLED_STATE = false;
-
-	/** Failsafe (Catches every {@link Throwable} and returns the {@link #DEFAULT_ENABLED_STATE}.) */
-	public static boolean isGuiInspectorEnabled() {
-		return (failsafeIsGuiInspectorEnabled() || ScriptingRecorder.isEnabled());
-	}
-
-	private static boolean failsafeIsGuiInspectorEnabled() {
-		try {
-			return DebuggingConfig.configuredInstance().getInspectEnabled();
-		} catch (Throwable exception) {
-			// 'Throwable', to make sure a mistake in these settings don't crash the application.
-			// (The features configured here are not used in productive systems at all.)
-			String errorMessage = "Unable to get the configuration for the gui inspector. Section '"
-					+ DebuggingConfig.class.getName() + "'; Entry: '" + DebuggingConfig.INSPECT_ENABLED + "'";
-			Logger.error(errorMessage, exception, AJAXCommandHandler.class);
-			return DEFAULT_ENABLED_STATE;
-		}
-	}
 
 	/**
 	 * Creates a field for the type of the given value.

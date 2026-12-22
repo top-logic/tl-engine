@@ -5,12 +5,14 @@
  */
 package com.top_logic.layout.table.model;
 
+import com.top_logic.model.annotate.ui.ColumnExtension;
+
 /**
  * Algorithm applying values to a {@link ColumnConfiguration}.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public interface ColumnConfigurator {
+public interface ColumnConfigurator extends ColumnExtension {
 
 	/**
 	 * Configures the given {@link ColumnConfiguration}.

@@ -9,6 +9,7 @@ import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.layout.table.TableRenderer.Cell;
 import com.top_logic.layout.table.model.ColumnConfiguration;
 import com.top_logic.layout.table.provider.DefaultCellClassProvider;
+import com.top_logic.model.annotate.ui.ColumnCssClassProvider;
 
 /**
  * Provider for CSS classes for individual table cells.
@@ -24,7 +25,7 @@ import com.top_logic.layout.table.provider.DefaultCellClassProvider;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 @NoScriptImplementation
-public interface CellClassProvider {
+public interface CellClassProvider extends ColumnCssClassProvider {
 
 	/**
 	 * Look up the CSS class for the given individual cell.

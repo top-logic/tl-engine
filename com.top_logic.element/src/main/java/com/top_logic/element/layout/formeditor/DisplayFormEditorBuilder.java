@@ -35,8 +35,8 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.form.definition.FormDefinition;
 import com.top_logic.model.form.definition.FormElement;
+import com.top_logic.model.form.definition.FormElementDisplay;
 import com.top_logic.model.form.implementation.FormEditorMapping;
-import com.top_logic.model.form.implementation.FormElementTemplateProvider;
 
 /**
  * {@link ModelBuilder} creating a {@link FormContext} to demonstrate editing of attributes of a
@@ -61,7 +61,7 @@ public class DisplayFormEditorBuilder {
 		 */
 		@Name(BUTTONS_NAME)
 		@ListBinding(format = ClassFormat.class)
-		List<Class<? extends FormElement<? extends FormElementTemplateProvider>>> getButtons();
+		List<Class<? extends FormElement<?>>> getButtons();
 
 		/**
 		 * Sets a list of classes of {@link FormElement}s to generate buttons out of them.
@@ -69,7 +69,7 @@ public class DisplayFormEditorBuilder {
 		 * @param buttons
 		 *        A list of classes of {@link FormElement}s.
 		 */
-		void setButtons(List<Class<? extends FormElement<? extends FormElementTemplateProvider>>> buttons);
+		void setButtons(List<Class<? extends FormElement<?>>> buttons);
 	}
 
 	private static final String TEMPLATE_SELECTOR_FIELD = "formTemplates";
@@ -184,7 +184,7 @@ public class DisplayFormEditorBuilder {
 					FormDefinition newFormDefinition =
 						((FormDefinitionTemplate) newValueList.get(0)).getFormDefinition();
 					FormDefinition copy = TypedConfiguration.copy(newFormDefinition);
-					List<PolymorphicConfiguration<? extends FormElementTemplateProvider>> content =
+					List<PolymorphicConfiguration<? extends FormElementDisplay>> content =
 						new ArrayList<>(copy.getContent());
 
 					// Clear to allow re-use of contents.
@@ -214,7 +214,7 @@ public class DisplayFormEditorBuilder {
 	 * 
 	 * @return The configured list of buttons.
 	 */
-	public List<Class<? extends FormElement<? extends FormElementTemplateProvider>>> getButtons() {
+	public List<Class<? extends FormElement<?>>> getButtons() {
 		return getConfig().getButtons();
 	}
 

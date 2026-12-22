@@ -34,7 +34,7 @@ public class IsAdminProvider extends AbstractIsAdminProvider {
 		FieldDefinition definition = TypedConfiguration.newConfigItem(FieldDefinition.class);
 		definition.setAttribute(Person.ADMIN_ATTR);
 		definition.setTypeSpec(Person.PERSON_TYPE);
-		_delegate = TypedConfigUtil.createInstance(definition);
+		_delegate = (FieldDefinitionTemplateProvider) TypedConfigUtil.createInstance(definition);
 	}
 
 	@Override

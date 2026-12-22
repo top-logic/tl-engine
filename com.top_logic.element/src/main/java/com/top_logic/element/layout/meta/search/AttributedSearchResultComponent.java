@@ -32,7 +32,7 @@ import com.top_logic.layout.table.SortConfigFactory;
 import com.top_logic.layout.table.component.SupportColumnChange;
 import com.top_logic.layout.table.component.TableComponent;
 import com.top_logic.layout.table.model.ColumnConfiguration;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.layout.table.model.EditableRowTableModel;
 import com.top_logic.layout.table.model.ObjectTableModel;
 import com.top_logic.layout.table.model.TableConfiguration;

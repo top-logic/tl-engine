@@ -21,6 +21,7 @@ import com.top_logic.element.meta.form.AttributeFormContext;
 import com.top_logic.element.meta.form.AttributeFormFactory;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.form.FieldModeObserver;
+import com.top_logic.element.meta.form.FieldProviders;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
 import com.top_logic.html.template.HTMLTemplateFragment;
 import com.top_logic.knowledge.service.Revision;
@@ -127,7 +128,7 @@ public class FieldDefinitionTemplateProvider extends AbstractFormElementProvider
 				return false;
 			}
 			EditContext editContext = new LocalAnnotationsEditContext(part, getConfig());
-			return AttributeOperations.renderWholeLine(part, editContext);
+			return FieldProviders.renderWholeLine(part, editContext);
 		}
 	}
 

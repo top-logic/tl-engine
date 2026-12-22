@@ -22,8 +22,6 @@ import com.top_logic.element.config.PartConfig;
 import com.top_logic.element.config.ReferenceConfig;
 import com.top_logic.element.config.ReferenceConfig.ReferenceKind;
 import com.top_logic.element.config.annotation.TLStorage;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.EditModel;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.PartModel;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.element.model.ModelResolver;
 import com.top_logic.layout.form.FormContainer;
@@ -65,7 +63,7 @@ public class TLStructuredTypePartCreateHandler extends AbstractCreateCommandHand
 	@Override
 	public Object createObject(LayoutComponent component, Object createContext, FormContainer formContainer,
 			Map<String, Object> arguments) {
-		EditModel editModel = (EditModel) EditorFactory.getModel(formContainer);
+		TLStructuredTypePartEditModel editModel = (TLStructuredTypePartEditModel) EditorFactory.getModel(formContainer);
 
 		TLStructuredType type;
 
@@ -89,7 +87,7 @@ public class TLStructuredTypePartCreateHandler extends AbstractCreateCommandHand
 	 *        The configuration of the new attribute model of the editor.
 	 * @return The newly created attribute.
 	 */
-	protected TLStructuredTypePart createAttribute(TLStructuredType owner, PartModel partModel) {
+	protected TLStructuredTypePart createAttribute(TLStructuredType owner, TLStructuredTypePartModel partModel) {
 		BufferingProtocol log = new BufferingProtocol() {
 			@Override
 			protected RuntimeException createAbort() {

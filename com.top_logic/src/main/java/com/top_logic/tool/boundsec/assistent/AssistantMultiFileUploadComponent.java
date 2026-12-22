@@ -31,6 +31,7 @@ import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.model.TableField;
 import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.SortConfigFactory;
 import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.filter.SimpleComparableFilterProvider;
@@ -220,7 +221,7 @@ public class AssistantMultiFileUploadComponent extends FileUploadComponent {
 
 	private TableField newTableField(String fieldName) {
 		TableConfiguration config = createTableConfiguration();
-		ConfigKey configKey = ConfigKey.part(this, "fileTable");
+		ConfigKey configKey = LayoutConfigKey.part(this, "fileTable");
 		TableField tableField = FormFactory.newTableField(fieldName, configKey);
 		tableField.setSelectable(true);
 		ObjectTableModel tableModel = new ObjectTableModel(COLUMN_NAMES, config, new ArrayList<>());

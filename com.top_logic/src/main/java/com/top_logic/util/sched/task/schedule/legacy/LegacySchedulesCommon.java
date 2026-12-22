@@ -10,7 +10,6 @@ import java.util.List;
 
 import com.top_logic.basic.Day;
 import com.top_logic.basic.Log;
-import com.top_logic.layout.form.FormField;
 import com.top_logic.util.Resources;
 
 /**
@@ -24,9 +23,6 @@ import com.top_logic.util.Resources;
  */
 @Deprecated
 public class LegacySchedulesCommon {
-
-	/** The name prefix for all the {@link FormField}s of the legacy schedules. */
-	public static final String NAME_FIELD_PREFIX = "legacySchedule";
 
 	/**
 	 * Internal method to calculate time (not date) when next schedule should start.

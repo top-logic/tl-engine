@@ -22,6 +22,7 @@ import com.top_logic.layout.tree.model.TLTreeNode;
 import com.top_logic.tool.export.ExcelCellRenderer;
 import com.top_logic.tool.export.ExcelCellRendererProxy;
 import com.top_logic.tool.export.RenderContextProxy;
+import com.top_logic.tool.export.TableRenderContext;
 import com.top_logic.util.Resources;
 
 /**
@@ -46,13 +47,13 @@ public class CompareExcelRenderer extends ExcelCellRendererProxy {
 
 	@Override
 	public ExcelValue renderCell(RenderContext context) {
-		ExcelValue excelValue = super.renderCell(new CompareRenderContext(context));
+		ExcelValue excelValue = super.renderCell(new CompareRenderContext((TableRenderContext) context));
 		CompareInfo compareInfo = (CompareInfo) context.getCellValue();
 		ChangeInfo changeInfo = compareInfo.getChangeInfo();
 		if (changeInfo == ChangeInfo.NO_CHANGE) {
 			return excelValue;
 		}
-		CompareRowObject rowObject = getCompareRow(context);
+		CompareRowObject rowObject = getCompareRow((TableRenderContext) context);
 		if (rowObject.changeValue() == null || rowObject.baseValue() == null) {
 			// format already applied to "change column"
 			return excelValue;
@@ -62,7 +63,7 @@ public class CompareExcelRenderer extends ExcelCellRendererProxy {
 		return excelValue;
 	}
 
-	private CompareRowObject getCompareRow(RenderContext context) {
+	private CompareRowObject getCompareRow(TableRenderContext context) {
 		Object tableRowObject = context.model().getRowObject(context.modelRow());
 		if (_treeTable) {
 			tableRowObject = ((TLTreeNode<?>) tableRowObject).getBusinessObject();
@@ -183,14 +184,14 @@ public class CompareExcelRenderer extends ExcelCellRendererProxy {
 
 	private static class CompareRenderContext extends RenderContextProxy {
 
-		private RenderContext _context;
+		private TableRenderContext _context;
 
-		public CompareRenderContext(RenderContext context) {
+		public CompareRenderContext(TableRenderContext context) {
 			_context = context;
 		}
 
 		@Override
-		protected RenderContext impl() {
+		protected TableRenderContext impl() {
 			return _context;
 		}
 

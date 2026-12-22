@@ -15,15 +15,14 @@ import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.layout.provider.LabelProviderService;
-import com.top_logic.layout.provider.LabelProviderService.ContextMenuConfig;
+import com.top_logic.layout.basic.contextmenu.config.ContextMenuService.ContextMenuConfig;
 import com.top_logic.tool.boundsec.CommandHandler;
 
 /**
  * {@link ContextMenuCommandsProvider} that allows adding custom commands to globally configured
  * ones.
  * 
- * @see LabelProviderService#getContextCommands(Object)
+ * @see ContextMenuService#getContextCommands(Object)
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -57,7 +56,7 @@ public class ConfiguredContextMenuCommandsProvider<C extends ConfiguredContextMe
 		/**
 		 * Whether to ignore globally configured commands from the application configuration.
 		 * 
-		 * @see LabelProviderService#getContextCommands(Object)
+		 * @see ContextMenuService#getContextCommands(Object)
 		 */
 		@Name(OVERRIDE)
 		boolean getOverride();
@@ -74,9 +73,9 @@ public class ConfiguredContextMenuCommandsProvider<C extends ConfiguredContextMe
 		super(context, config);
 
 		NoContextMenuCommands noCommands = NoContextMenuCommands.INSTANCE;
-		_globalCommands = config.getOverride() ? noCommands : LabelProviderService.getInstance();
+		_globalCommands = config.getOverride() ? noCommands : ContextMenuService.getCommandsProvider();
 		_customCommands = config.getEntries().isEmpty() ? noCommands
-			: new LabelProviderService.ContextCommandRegistry(context, config.getEntries());
+			: new ContextMenuService.ContextCommandRegistry(context, config.getEntries());
 	}
 
 	@Override

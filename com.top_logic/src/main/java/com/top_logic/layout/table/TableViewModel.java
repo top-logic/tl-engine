@@ -54,7 +54,7 @@ import com.top_logic.layout.table.filter.TableFilterListener;
 import com.top_logic.layout.table.model.AbstractTableModel;
 import com.top_logic.layout.table.model.Column;
 import com.top_logic.layout.table.model.ColumnConfiguration;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
+import com.top_logic.layout.table.model.DisplayMode;
 import com.top_logic.layout.table.model.PagingModel;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.table.model.TableModelEvent;

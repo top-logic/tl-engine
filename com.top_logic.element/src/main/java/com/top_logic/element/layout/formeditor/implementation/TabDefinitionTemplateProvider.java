@@ -12,6 +12,7 @@ import java.util.List;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.layout.formeditor.definition.TabDefinitionDisplay;
 import com.top_logic.element.layout.formeditor.definition.TabbarDefinition.TabDefinition;
 import com.top_logic.html.template.HTMLTemplateFragment;
 import com.top_logic.layout.ImageProvider;
@@ -32,7 +33,8 @@ import com.top_logic.model.form.implementation.FormElementTemplateProvider;
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class TabDefinitionTemplateProvider extends AbstractFormContainerProvider<TabDefinition> {
+public class TabDefinitionTemplateProvider extends AbstractFormContainerProvider<TabDefinition>
+		implements TabDefinitionDisplay {
 
 	/**
 	 * Creates a {@link TabDefinitionTemplateProvider} from configuration.

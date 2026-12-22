@@ -106,16 +106,16 @@ import com.top_logic.layout.basic.ResourceRenderer;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.basic.check.SingletonCheckScope;
 import com.top_logic.layout.channel.ChannelSPI;
-import com.top_logic.layout.channel.ComponentChannel;
 import com.top_logic.layout.channel.ComponentChannel.ChannelListener;
+import com.top_logic.layout.channel.ComponentChannel;
 import com.top_logic.layout.channel.ComponentChannel.ChannelValueFilter;
 import com.top_logic.layout.channel.RowsChannel;
 import com.top_logic.layout.channel.SelectionChannel;
 import com.top_logic.layout.channel.linking.impl.ChannelLinking;
 import com.top_logic.layout.compare.CompareAlgorithm;
 import com.top_logic.layout.compare.CompareAlgorithmHolder;
-import com.top_logic.layout.component.InAppSelectable;
 import com.top_logic.layout.component.DefaultSelectionProvider;
+import com.top_logic.layout.component.InAppSelectable;
 import com.top_logic.layout.component.SelectableWithSelectionModel;
 import com.top_logic.layout.component.model.NoSelectionModel;
 import com.top_logic.layout.component.model.SelectionEvent;
@@ -154,6 +154,7 @@ import com.top_logic.layout.table.CellAdapter;
 import com.top_logic.layout.table.CellClassProvider;
 import com.top_logic.layout.table.ConfigKey;
 import com.top_logic.layout.table.ITableRenderer;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.TableDataOwner;
 import com.top_logic.layout.table.TableModel;
@@ -2673,7 +2674,7 @@ public class GridComponent extends EditComponent implements
 	 * The key under which the personal table settings of the grid are stored.
 	 */
     public ConfigKey getConfigKey() {
-		return WithCustomConfigKey.resolveObjectKey(this, _configKeyBuilder, ConfigKey.part(this, FIELD_TABLE));
+		return WithCustomConfigKey.resolveObjectKey(this, _configKeyBuilder, LayoutConfigKey.part(this, FIELD_TABLE));
 	}
 
     /**

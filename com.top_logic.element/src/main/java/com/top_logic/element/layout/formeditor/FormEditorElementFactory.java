@@ -54,7 +54,7 @@ public class FormEditorElementFactory {
 			FormElement<?> def, Function<? super FormElement<?>, HandlerResult> okHandle,
 			DialogClosedListener dialogCloseListener, TLStructuredType editedType) {
 
-		FormEditorTemplateProvider formElement = TypedConfigUtil.createInstance(def);
+		FormEditorTemplateProvider formElement = (FormEditorTemplateProvider) TypedConfigUtil.createInstance(def);
 
 		ResKey dialogTitle = dialogTitle(formElement, editedType);
 

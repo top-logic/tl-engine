@@ -9,6 +9,7 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.html.template.HTMLTemplateFragment;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.form.definition.FormElement;
+import com.top_logic.model.form.definition.FormElementDisplay;
 
 /**
  * Implementation of a {@link FormElement} creating a corresponding template for rendering.
@@ -18,7 +19,7 @@ import com.top_logic.model.form.definition.FormElement;
  * @author <a href="mailto:iwi@top-logic.com">Isabell Wittich</a>
  */
 @Label("Form part")
-public interface FormElementTemplateProvider {
+public interface FormElementTemplateProvider extends FormElementDisplay {
 
 	/**
 	 * Creates the actual template.

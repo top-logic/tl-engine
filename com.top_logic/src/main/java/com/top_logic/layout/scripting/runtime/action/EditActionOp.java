@@ -9,6 +9,7 @@ package com.top_logic.layout.scripting.runtime.action;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.form.FormHandler;
 import com.top_logic.layout.form.component.Editor;
+import com.top_logic.layout.scripting.action.ActionUtil;
 import com.top_logic.layout.scripting.action.FormAction;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.tool.boundsec.HandlerResult;
@@ -32,11 +33,11 @@ public final class EditActionOp extends FormInputOp {
 		Editor editor = (Editor) formHandler;
 
 		HandlerResult editResult = editor.edit(actionContext.getDisplayContext());
-		ApplicationAssertions.assertSuccess(config, editResult);
+		ActionUtil.assertSuccess(config, editResult);
 
 		super.processForm(actionContext, formHandler);
 
 		HandlerResult saveResult = editor.save(actionContext.getDisplayContext());
-		ApplicationAssertions.assertSuccess(config, saveResult);
+		ActionUtil.assertSuccess(config, saveResult);
 	}
 }

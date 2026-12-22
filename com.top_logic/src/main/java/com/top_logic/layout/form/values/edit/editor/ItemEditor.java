@@ -41,7 +41,7 @@ import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.ValueModel;
 import com.top_logic.layout.form.values.edit.initializer.InitializerUtil;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
 import com.top_logic.util.Utils;
@@ -285,7 +285,7 @@ public class ItemEditor implements Editor {
 				fieldsetBox(
 					legend,
 					div(css(ITEM_CONTENT_CSS_CLASS), embedd(member(CONTENT_CONTAINER_NAME))),
-					ConfigKey.field(result))
+					LayoutConfigKey.field(result))
 						.setInitiallyCollapsed(minimized)
 						.setInitializer(EditorUtils.showIfCollapsed(errorBlock)));
 		}

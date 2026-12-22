@@ -8,6 +8,7 @@ package com.top_logic.layout.scripting.recorder;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import com.top_logic.base.context.TLSessionContext;
@@ -28,11 +29,11 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.DevelopmentCategory;
-import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.DefaultDisplayContext;
+import com.top_logic.layout.basic.UIInspection;
 import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormHandler;
@@ -173,14 +174,21 @@ public abstract class ScriptingRecorder extends ConfiguredManagedClass<Scripting
 
 	private final Config _config;
 	
+	/** Recording requires that elements of the user interface can be inspected. */
+	private final BooleanSupplier _inspection = this::getEnabled;
+
 	@Override
 	protected void startUp() {
-		// nothing to do
+		super.startUp();
+
+		UIInspection.addCondition(_inspection);
 	}
 
 	@Override
 	protected void shutDown() {
-		// nothing to do
+		UIInspection.removeCondition(_inspection);
+
+		super.shutDown();
 	}
 
 	/**
@@ -389,38 +397,6 @@ public abstract class ScriptingRecorder extends ConfiguredManagedClass<Scripting
 	 * @see #resume()
 	 */
 	protected abstract boolean resumeImpl();
-
-	/**
-	 * Whether resource lookup should not log missing keys or auto-generate labels from keys, but
-	 * return <code>null</code> for undefined resources.
-	 */
-	public static boolean isResourceInspecting() {
-		return getInstance().isResourceInspectingImpl();
-	}
-
-	/**
-	 * Implementation of {@link #isResourceInspecting()}.
-	 */
-	protected abstract boolean isResourceInspectingImpl();
-
-	/**
-	 * Executes the given {@link ComputationEx2} with {@link #isResourceInspecting()} mode turned
-	 * on.
-	 * 
-	 * @param <T>
-	 *        The result type of the {@link ComputationEx2}.
-	 * @param computation
-	 *        The {@link ComputationEx2} to perform.
-	 * @return The result of the given {@link ComputationEx2}.
-	 */
-	public static <T, E1 extends Throwable, E2 extends Throwable> T withResourceInspection(
-			ComputationEx2<T, E1, E2> computation) throws E1, E2 {
-		return getInstance().withResourceInspectionImpl(computation);
-	}
-
-	/** Implementation of {@link #withResourceInspection(ComputationEx2)}. */
-	protected abstract <T, E1 extends Throwable, E2 extends Throwable> T withResourceInspectionImpl(
-			ComputationEx2<T, E1, E2> computation) throws E1, E2;
 
 	/**
 	 * Records the input of the given value into the given field.

@@ -12,6 +12,8 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.layout.form.values.edit.AllInAppImplementations;
+import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.table.CellClassProvider;
 import com.top_logic.layout.table.model.ColumnConfiguration;
 import com.top_logic.layout.table.model.ColumnConfigurator;
@@ -38,7 +40,11 @@ public class ColumnCssClasses extends AbstractConfiguredInstance<ColumnCssClasse
 	})
 	@TagName("css-classes")
 	public interface Config<I extends ColumnCssClasses> extends PolymorphicConfiguration<I>, WithColumnCssClasses {
-		// Pure sum interface.
+
+		@Override
+		@Options(fun = AllInAppImplementations.class)
+		PolymorphicConfiguration<? extends CellClassProvider> getCssClassProvider();
+
 	}
 
 	private final CellClassProvider _provider;

@@ -58,6 +58,7 @@ import com.top_logic.layout.form.selection.AbstractSelectDialog;
 import com.top_logic.layout.form.selection.SelectDialogProvider;
 import com.top_logic.layout.table.ConfigKey;
 import com.top_logic.layout.table.DefaultTableData;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.TableDataOwner;
 import com.top_logic.layout.table.model.SelectionTableModel;
@@ -1412,7 +1413,7 @@ public class SelectField extends AbstractFormField implements TableDataOwner, Op
 
 	/** The {@link ConfigKey} for storing personal settings of this field. */
 	public ConfigKey getConfigKey() {
-		return ConfigKey.field(getConfigNameMapping(), this);
+		return LayoutConfigKey.field(getConfigNameMapping(), this);
 	}
 
 	/** The {@link Mapping} computing the name of this field used in {@link #getConfigKey()}. */

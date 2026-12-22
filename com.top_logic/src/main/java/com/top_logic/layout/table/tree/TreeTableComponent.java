@@ -77,6 +77,7 @@ import com.top_logic.layout.structure.LayoutControlProvider;
 import com.top_logic.layout.structure.LayoutControlProvider.Layouting;
 import com.top_logic.layout.table.ConfigKey;
 import com.top_logic.layout.table.ITableRenderer;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.TableModel;
 import com.top_logic.layout.table.TableModelUtils;
@@ -1647,7 +1648,7 @@ public class TreeTableComponent extends BoundComponent
 		AbstractTreeTableModel<?> treeModel = createTreeModel();
 		configureTreeModel(treeModel);
 
-		ConfigKey configKey = WithCustomConfigKey.resolveObjectKey(this, _configKeyBuilder, ConfigKey.component(this));
+		ConfigKey configKey = WithCustomConfigKey.resolveObjectKey(this, _configKeyBuilder, LayoutConfigKey.component(this));
 		TreeTableData treeTableData =
 			DefaultTreeTableData.createTreeTableData(this, treeModel, configKey);
 

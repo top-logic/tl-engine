@@ -17,6 +17,7 @@ import com.top_logic.layout.DisplayValue;
 import com.top_logic.layout.basic.AbstractControlBase;
 import com.top_logic.layout.basic.ConstantDisplayValue;
 import com.top_logic.layout.basic.ControlCommand;
+import com.top_logic.layout.basic.UIInspection;
 import com.top_logic.layout.structure.DefaultDialogModel;
 import com.top_logic.layout.structure.DefaultLayoutData;
 import com.top_logic.layout.structure.DialogModel;
@@ -61,7 +62,7 @@ public abstract class GuiInspectorCommand<C extends Control, M> extends ControlC
 
 	@Override
 	protected HandlerResult execute(DisplayContext commandContext, Control control, Map<String, Object> arguments) {
-		if (!GuiInspectorUtil.isGuiInspectorEnabled()) {
+		if (!UIInspection.isEnabled()) {
 			String warning =
 				"The gui inspector was requested, but it's disabled. The client should have checked and prevented that!";
 			Logger.warn(warning, GuiInspectorCommand.class);

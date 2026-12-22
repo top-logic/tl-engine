@@ -31,13 +31,13 @@ import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.util.Resources;
 import com.top_logic.util.sched.ActiveState;
 import com.top_logic.util.sched.layout.active.ActiveStateRenderer;
+import com.top_logic.util.sched.layout.schedule.ScheduleDisplays;
 import com.top_logic.util.sched.layout.table.TaskAccessor;
 import com.top_logic.util.sched.layout.table.results.TaskResultAccessor;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.TaskState;
 import com.top_logic.util.sched.task.result.TaskResult;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
-import com.top_logic.util.sched.task.schedule.AbstractSchedulingAlgorithm;
 import com.top_logic.util.sched.task.schedule.SchedulingAlgorithm;
 
 /**
@@ -135,7 +135,7 @@ public class EditTaskComponent extends EditComponent {
 	 * {@link SchedulingAlgorithm} of the {@link Task}.
 	 */
 	protected FormGroup createScheduleGroup(SchedulingAlgorithm schedule) {
-		FormGroup content = AbstractSchedulingAlgorithm.createUI(schedule, NAME_GROUP_SCHEDULE_CONTENT);
+		FormGroup content = ScheduleDisplays.createUI(schedule, NAME_GROUP_SCHEDULE_CONTENT);
 		return createSingletonFormGroup(content, NAME_GROUP_SCHEDULE_BORDER, getResPrefix());
 	}
 

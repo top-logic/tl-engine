@@ -18,7 +18,6 @@ import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.layout.ResourceView;
 import com.top_logic.layout.table.CellRenderer;
 import com.top_logic.layout.table.TableData;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
 import com.top_logic.layout.table.renderer.IDColumnTableCellRenderer;
 import com.top_logic.layout.tree.renderer.NoResourceProvider;
 import com.top_logic.layout.tree.renderer.TreeCellRenderer;

@@ -63,7 +63,6 @@ import com.top_logic.layout.form.model.SelectFieldUtils;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.scripting.action.CurrentFieldOptions;
 import com.top_logic.layout.scripting.action.CurrentFieldValue;
-import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.layout.scripting.recorder.gui.inspector.plugin.assertion.TableCellFullTextAssertionPlugin;
 import com.top_logic.layout.scripting.recorder.ref.calc.NotRef;
 import com.top_logic.layout.scripting.recorder.ref.misc.AttributeValue;
@@ -129,6 +128,7 @@ import com.top_logic.layout.tree.model.TreeUIModel;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.util.DefaultResourcesModule;
 import com.top_logic.util.Utils;
 import com.top_logic.util.model.CompatibilityService;
 
@@ -432,7 +432,7 @@ public class ValueResolver implements ValueRefVisitor<Object, ActionContext> {
 	}
 
 	/**
-	 * Resolves the given legacy {@link ValueRef} with resource inspection turned on.
+	 * Resolves the given legacy {@link ValueRef} without reporting undefined resources.
 	 *
 	 * @param ref
 	 *        Can be <code>null</code> in which case null is returned.
@@ -442,7 +442,7 @@ public class ValueResolver implements ValueRefVisitor<Object, ActionContext> {
 		if (ref == null) {
 			return null;
 		}
-		return ScriptingRecorder.withResourceInspection(new Computation<>() {
+		return DefaultResourcesModule.withoutUnknownKeyHandling(new Computation<>() {
 			@Override
 			public Object run() {
 				return ref.visit(ValueResolver.this, actionContext);

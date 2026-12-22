@@ -12,7 +12,6 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.layout.table.control.TableControl;
-import com.top_logic.layout.table.model.ColumnConfiguration.DisplayMode;
 
 /**
  * {@link TableConfigurationProvider} for configuring the visibility of the select column.

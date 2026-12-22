@@ -18,7 +18,7 @@ import com.top_logic.element.layout.formeditor.definition.TabbarDefinition.TabDe
 import com.top_logic.model.form.definition.ContainerDefinition;
 import com.top_logic.model.form.definition.FormDefinition;
 import com.top_logic.model.form.definition.FormElement;
-import com.top_logic.model.form.implementation.FormElementTemplateProvider;
+import com.top_logic.model.form.definition.FormElementDisplay;
 
 /**
  * A utility class for {@link FormElement}s.
@@ -58,10 +58,10 @@ public class ContentDefinitionUtil {
 	public static boolean removeDefininition(ContainerDefinition<?> container, FormElement<?> toRemove) {
 		boolean removed = false;
 		if (container != null) {
-			List<PolymorphicConfiguration<? extends FormElementTemplateProvider>> content = container.getContent();
+			List<PolymorphicConfiguration<? extends FormElementDisplay>> content = container.getContent();
 			boolean isRemoved = content.remove(toRemove);
 			if (!isRemoved) {
-				for (PolymorphicConfiguration<? extends FormElementTemplateProvider> c : content) {
+				for (PolymorphicConfiguration<? extends FormElementDisplay> c : content) {
 					if (c instanceof ContainerDefinition) {
 						removed = removed || removeDefininition((ContainerDefinition<?>) c, toRemove);
 					}
@@ -143,10 +143,10 @@ public class ContentDefinitionUtil {
 	 *         {@link FormElement}.
 	 */
 	public static boolean contains(ContainerDefinition<?> container, FormElement<?> def) {
-		List<PolymorphicConfiguration<? extends FormElementTemplateProvider>> content = container.getContent();
+		List<PolymorphicConfiguration<? extends FormElementDisplay>> content = container.getContent();
 		boolean contains = false;
 
-		for (PolymorphicConfiguration<? extends FormElementTemplateProvider> c : content) {
+		for (PolymorphicConfiguration<? extends FormElementDisplay> c : content) {
 			if (c.equals(def)) {
 				return true;
 			} else {
@@ -173,7 +173,7 @@ public class ContentDefinitionUtil {
 	 *        The {@link FormElement} to look for.
 	 * @return The index of the {@link FormElement}.
 	 */
-	public static int indexOf(List<PolymorphicConfiguration<? extends FormElementTemplateProvider>> list,
+	public static int indexOf(List<PolymorphicConfiguration<? extends FormElementDisplay>> list,
 			FormElement<?> item) {
 		int index = -1;
 

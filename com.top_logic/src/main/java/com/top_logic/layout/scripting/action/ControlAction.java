@@ -159,7 +159,7 @@ public interface ControlAction extends ApplicationAction {
 			HandlerResult result =
 				control.executeCommand(context.getDisplayContext(), actionConfig.getCommand(), arguments);
 
-			ApplicationAssertions.assertSuccess(actionConfig, result);
+			ActionUtil.assertSuccess(actionConfig, result);
 			return argument;
 		}
 

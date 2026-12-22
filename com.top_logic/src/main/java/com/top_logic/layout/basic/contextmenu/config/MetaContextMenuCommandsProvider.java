@@ -9,13 +9,12 @@ import java.util.List;
 
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.tool.boundsec.CommandHandler;
 
 /**
  * {@link ContextMenuCommandsProvider} based on global application-level configuration.
  * 
- * @see LabelProviderService#getContextCommands(Object)
+ * @see ContextMenuService#getContextCommands(Object)
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -42,8 +41,8 @@ public class MetaContextMenuCommandsProvider implements ContextMenuCommandsProvi
 		return service().getContextCommands(obj);
 	}
 
-	private LabelProviderService service() {
-		return LabelProviderService.getInstance();
+	private ContextMenuCommandsProvider service() {
+		return ContextMenuService.getCommandsProvider();
 	}
 
 }

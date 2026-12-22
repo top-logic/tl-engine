@@ -10,11 +10,13 @@ import static com.top_logic.layout.form.template.model.Templates.*;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.html.template.HTMLTemplateFragment;
 import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.model.form.definition.ContainerDefinition;
+import com.top_logic.model.form.definition.FormElementDisplay;
 
 /**
  * {@link FormElementTemplateProvider} which contains other {@link FormElementTemplateProvider}s within.
@@ -34,7 +36,8 @@ public abstract class AbstractFormContainerProvider<T extends ContainerDefinitio
 	 */
 	public AbstractFormContainerProvider(InstantiationContext context, T config) {
 		super(context, config);
-		_content = TypedConfiguration.getInstanceList(context, config.getContent());
+		List<FormElementDisplay> content = TypedConfiguration.getInstanceList(context, config.getContent());
+		_content = CollectionUtil.dynamicCastView(FormElementTemplateProvider.class, content);
 	}
 
 	@Override

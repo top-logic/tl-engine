@@ -11,7 +11,6 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourceTransaction;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.config.annotation.TLStorage;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.EditModel;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.layout.form.component.FormComponent;
 import com.top_logic.layout.form.declarative.DeclarativeApplyHandler;
@@ -24,7 +23,7 @@ import com.top_logic.util.error.TopLogicException;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class TLStructuredTypePartApplyHandler extends DeclarativeApplyHandler<EditModel, TLStructuredTypePart> {
+public class TLStructuredTypePartApplyHandler extends DeclarativeApplyHandler<TLStructuredTypePartEditModel, TLStructuredTypePart> {
 
 	/**
 	 * Creates a {@link TLStructuredTypePartApplyHandler} from configuration.
@@ -50,7 +49,7 @@ public class TLStructuredTypePartApplyHandler extends DeclarativeApplyHandler<Ed
 	 * </p>
 	 */
 	@Override
-	protected void storeValues(FormComponent formHandler, EditModel editModel, TLStructuredTypePart typedModel) {
+	protected void storeValues(FormComponent formHandler, TLStructuredTypePartEditModel editModel, TLStructuredTypePart typedModel) {
 		boolean usedSystemColumn = PrimitiveStorage.systemColumnError(typedModel) != null;
 		typedModel.setMandatory(editModel.getPartModel().getMandatory());
 		TLModelUtil.updateAnnotations(typedModel, editModel.getPartModel().getAnnotations());
@@ -67,7 +66,7 @@ public class TLStructuredTypePartApplyHandler extends DeclarativeApplyHandler<Ed
 	}
 
 	@Override
-	protected void afterCommit(FormComponent formHandler, EditModel editModel, TLStructuredTypePart typedModel) {
+	protected void afterCommit(FormComponent formHandler, TLStructuredTypePartEditModel editModel, TLStructuredTypePart typedModel) {
 		try (ResourceTransaction tx = ResourcesModule.getInstance().startResourceTransaction()) {
 			TLMetaModelUtil.saveI18NForPart(typedModel, editModel.getPartModel(), tx);
 

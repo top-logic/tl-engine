@@ -6,8 +6,6 @@
 package com.top_logic.tool.export;
 
 import com.top_logic.base.office.excel.ExcelValue;
-import com.top_logic.layout.table.TableModel;
-import com.top_logic.layout.table.model.Column;
 
 /**
  * Proxy for {@link ExcelCellRenderer}.
@@ -22,13 +20,13 @@ public abstract class ExcelCellRendererProxy implements ExcelCellRenderer {
 	}
 
 	@Override
-	public int colSpan(TableModel model, Column modelColumn) {
-		return impl().colSpan(model, modelColumn);
+	public int colSpan(ColumnContext column) {
+		return impl().colSpan(column);
 	}
 
 	@Override
-	public Object newCustomContext(TableModel model, Column modelColumn) {
-		return impl().newCustomContext(model, modelColumn);
+	public Object newCustomContext(ColumnContext column) {
+		return impl().newCustomContext(column);
 	}
 
 	/**

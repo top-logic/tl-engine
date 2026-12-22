@@ -35,7 +35,6 @@ import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.thread.StackTrace;
 import com.top_logic.basic.thread.ThreadContextManager;
-import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
@@ -211,8 +210,6 @@ public class DefaultScriptingRecorder extends ScriptingRecorder {
 
 	private ThreadLocal<Boolean> paused = new ThreadLocal<>();
 
-	private ThreadLocal<Boolean> resourceInspecting = new ThreadLocal<>();
-
 	private final Group _scriptingGroup;
 
 	@Override
@@ -297,23 +294,6 @@ public class DefaultScriptingRecorder extends ScriptingRecorder {
 
 	private InteractionContext getInteractionContext() {
 		return ThreadContextManager.getInteraction();
-	}
-
-	@Override
-	protected boolean isResourceInspectingImpl() {
-		return Boolean.TRUE.equals(resourceInspecting.get());
-	}
-
-	@Override
-	protected <T, E1 extends Throwable, E2 extends Throwable> T withResourceInspectionImpl(
-			ComputationEx2<T, E1, E2> computation) throws E1, E2 {
-		Boolean before = resourceInspecting.get();
-		resourceInspecting.set(Boolean.TRUE);
-		try {
-			return computation.run();
-		} finally {
-			resourceInspecting.set(before);
-		}
 	}
 
 	@Override

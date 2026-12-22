@@ -32,8 +32,9 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.definition.ContainerDefinition;
 import com.top_logic.model.form.definition.FormDefinition;
 import com.top_logic.model.form.definition.FormElement;
+import com.top_logic.model.form.definition.FormElementDisplay;
 import com.top_logic.model.form.implementation.FormEditorMapping;
-import com.top_logic.model.form.implementation.FormElementTemplateProvider;
+import com.top_logic.model.form.implementation.FormEditorTemplateProvider;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 
@@ -155,7 +156,7 @@ public class FormEditorPreviewControl extends FormEditorAbstractControl {
 		if (parent == null) {
 			parent = getModel();
 		}
-		List<PolymorphicConfiguration<? extends FormElementTemplateProvider>> content = parent.getContent();
+		List<PolymorphicConfiguration<? extends FormElementDisplay>> content = parent.getContent();
 		int id = content.size();
 		if (sibling != null) {
 			id = content.indexOf(sibling);
@@ -164,7 +165,7 @@ public class FormEditorPreviewControl extends FormEditorAbstractControl {
 	}
 
 	void editElement(DisplayContext context, String id) {
-		FormElement<? extends FormElementTemplateProvider> def = _formEditorMapping.getMapping(id);
+		FormElement<?> def = _formEditorMapping.getMapping(id);
 		if (def != null) {
 			if (ContentDefinitionUtil.hasAttributes(def.descriptor())) {
 				if (def instanceof FieldDefinition) {
@@ -221,7 +222,8 @@ public class FormEditorPreviewControl extends FormEditorAbstractControl {
 				// create default
 				ConfigurationDescriptor descriptor =
 					TypedConfiguration.getConfigurationDescriptor(element.getConfigurationInterface());
-				boolean openDialog = TypedConfigUtil.createInstance(element).openDialog();
+				boolean openDialog =
+					((FormEditorTemplateProvider) TypedConfigUtil.createInstance(element)).openDialog();
 				if (ContentDefinitionUtil.hasMandatoryAttributes(descriptor) || openDialog) {
 					// open a dialog
 					return FormEditorElementFactory.openDialog(commandContext, _contextComponent, element, okHandle,

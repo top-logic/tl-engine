@@ -26,6 +26,7 @@ import org.apache.lucene.index.Term;
 import org.apache.lucene.queries.mlt.MoreLikeThis;
 import org.apache.lucene.search.BooleanClause.Occur;
 import org.apache.lucene.search.BooleanQuery;
+import org.apache.lucene.search.BoostQuery;
 import org.apache.lucene.search.DisjunctionMaxQuery;
 import org.apache.lucene.search.DocIdSetIterator;
 import org.apache.lucene.search.IndexSearcher;
@@ -84,7 +85,7 @@ public final class HybridSearch {
 	/** The stored field a {@link Ranking} reads of a chunk. */
 	private static final Set<String> OBJECT_FIELD = Set.of(IndexSchema.OBJECT);
 
-	/** The tie breaker of the disjunction over the two language fields. */
+	/** The tie breaker of the disjunction over the fields a word can match in. */
 	private static final float LANGUAGE_TIE_BREAKER = 0.1f;
 
 	private HybridSearch() {
@@ -96,7 +97,7 @@ public final class HybridSearch {
 	 *
 	 * @param words
 	 *        The word query without filter, or <code>null</code> for no word side; see
-	 *        {@link HybridSearch#words(Analyzer, String)}.
+	 *        {@link HybridSearch#words(Analyzer, String, boolean, WordWeights)}.
 	 * @param vector
 	 *        The query vector, or <code>null</code> for no meaning side.
 	 * @param filter
@@ -167,73 +168,145 @@ public final class HybridSearch {
 	private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
 
 	/**
-	 * The word query for a text the user wrote, the last word also matching as the beginning of a
-	 * word.
+	 * How much a match of a query word counts in each kind of field, relative to a match in the text
+	 * of a chunk.
 	 *
-	 * @see #words(Analyzer, String, boolean)
+	 * @param label
+	 *        The weight of a match in the label of the object, see {@link IndexSchema#LABEL_FIELDS}.
+	 * @param type
+	 *        The weight of a match in a label of the object's type, see
+	 *        {@link IndexSchema#TYPE_LABEL_FIELDS}.
+	 */
+	public record WordWeights(float label, float type) {
+
+		/** The default weight of a match in the label of the object. */
+		public static final float DEFAULT_LABEL = 4;
+
+		/** The default weight of a match in a label of the object's type. */
+		public static final float DEFAULT_TYPE = 3;
+
+		/** {@link #DEFAULT_LABEL} and {@link #DEFAULT_TYPE}. */
+		public static final WordWeights DEFAULT = new WordWeights(DEFAULT_LABEL, DEFAULT_TYPE);
+	}
+
+	/**
+	 * How much a match of the last query word as the beginning of a word counts, relative to a match
+	 * of the whole word.
+	 */
+	public static final float PREFIX_WEIGHT = 0.5f;
+
+	/**
+	 * The word query for a text the user wrote, the last word also matching as the beginning of a
+	 * word, with the {@link WordWeights#DEFAULT default weights}.
+	 *
+	 * @see #words(Analyzer, String, boolean, WordWeights)
 	 */
 	public static Query words(Analyzer analyzer, String text) {
 		return words(analyzer, text, false);
 	}
 
 	/**
-	 * The word query for a text the user wrote: its terms on both language fields, as one
-	 * disjunction, so a word that matches in both fields does not count twice. One of the words
-	 * suffices; the more of them a chunk holds, the higher it ranks.
+	 * The word query for a text the user wrote, with the {@link WordWeights#DEFAULT default
+	 * weights}.
+	 *
+	 * @see #words(Analyzer, String, boolean, WordWeights)
+	 */
+	public static Query words(Analyzer analyzer, String text, boolean exact) {
+		return words(analyzer, text, exact, WordWeights.DEFAULT);
+	}
+
+	/**
+	 * The word query for a text the user wrote: one of its words suffices; the more of them a chunk
+	 * holds, the higher it ranks.
+	 *
+	 * <p>
+	 * Each word is one {@link #wordClauses(Analyzer, String, boolean, WordWeights) clause}: its best
+	 * match among the text of the chunk, the label of the object and the labels of its type, each
+	 * on both language fields. A match in the label counts more than one in the text, so an object
+	 * named by the query ranks above a long text that mentions the word.
+	 * </p>
 	 *
 	 * <p>
 	 * Unless the match is exact, the last word of the text also matches as the beginning of a word,
-	 * so a search while typing finds "Ticket" from "Tick". A text that holds the word as a whole ranks
-	 * higher, as it matches both as the word and as its beginning. Every word before the last matches
-	 * only as a whole.
+	 * so a search while typing finds "Ticket" from "Tick". Such a match counts {@link #PREFIX_WEIGHT}
+	 * of a match of the whole word, so a text that holds the word as a whole ranks higher. Every word
+	 * before the last matches only as a whole.
 	 * </p>
 	 *
 	 * @param exact
 	 *        Whether the last word matches only as a whole word.
+	 * @param weights
+	 *        How much a match in the label of the object and in a label of its type counts.
 	 * @return The query, or <code>null</code> when the text has no searchable word (only stop words).
-	 *
-	 * @see #wordClauses(Analyzer, String, boolean)
 	 */
-	public static Query words(Analyzer analyzer, String text, boolean exact) {
-		if (text == null || text.isBlank()) {
-			return null;
-		}
-		QueryBuilder builder = new QueryBuilder(analyzer);
-		Matcher last = lastWord(text);
-		List<Query> perField = new ArrayList<>(IndexSchema.WORD_FIELDS.length);
-		for (String field : IndexSchema.WORD_FIELDS) {
-			Query query = builder.createBooleanQuery(field, text, Occur.SHOULD);
-			if (query == null) {
-				continue;
-			}
-			if (!exact && last != null) {
-				Query prefix = prefix(analyzer, field, last.group());
-				if (prefix != null) {
-					query = new BooleanQuery.Builder()
-						.add(query, Occur.SHOULD)
-						.add(prefix, Occur.SHOULD)
-						.build();
-				}
-			}
-			perField.add(query);
-		}
-		return perField.isEmpty() ? null : new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER);
+	public static Query words(Analyzer analyzer, String text, boolean exact, WordWeights weights) {
+		return words(analyzer, text, exact, weights, null);
 	}
 
 	/**
-	 * One query per searchable word of the text, each matching the chunks that hold this word, on
-	 * either language field; the last word, unless exact, also as the beginning of a word.
+	 * The {@link #words(Analyzer, String, boolean, WordWeights) word query} in which the chunks
+	 * matching the given query are found by their text only.
+	 *
+	 * @param textOnly
+	 *        The chunks whose label and type labels match a word only together with their text, see
+	 *        {@link IndexFilter#restricted()}; <code>null</code> for none.
+	 * @see #wordClauses(Analyzer, String, boolean, WordWeights, Query)
+	 */
+	public static Query words(Analyzer analyzer, String text, boolean exact, WordWeights weights, Query textOnly) {
+		List<Query> clauses = wordClauses(analyzer, text, exact, weights, textOnly);
+		if (clauses.isEmpty()) {
+			return null;
+		}
+		BooleanQuery.Builder result = new BooleanQuery.Builder();
+		for (Query clause : clauses) {
+			result.add(clause, Occur.SHOULD);
+		}
+		return result.build();
+	}
+
+	/**
+	 * The {@link #wordClauses(Analyzer, String, boolean, WordWeights) clauses} of the words of a
+	 * text with the {@link WordWeights#DEFAULT default weights}.
+	 */
+	public static List<Query> wordClauses(Analyzer analyzer, String text, boolean exact) {
+		return wordClauses(analyzer, text, exact, WordWeights.DEFAULT);
+	}
+
+	/**
+	 * One query per searchable word of the text, each matching the chunks that hold this word in
+	 * their text, in the label of their object or in a label of its type, on either language field;
+	 * the last word, unless exact, also as the beginning of a word.
 	 *
 	 * <p>
 	 * A stop word has no clause: the texts do not hold it either. The clauses decide which objects
-	 * hold every word of a text, see {@link AllWords}; {@link #words(Analyzer, String, boolean)}
+	 * hold every word of a text, see {@link AllWords}; {@link #words(Analyzer, String, boolean, WordWeights)}
 	 * ranks them.
 	 * </p>
 	 *
 	 * @param exact
 	 *        Whether the last word matches only as a whole word.
+	 * @param weights
+	 *        How much a match in the label of the object and in a label of its type counts.
 	 */
-	public static List<Query> wordClauses(Analyzer analyzer, String text, boolean exact) {
+	public static List<Query> wordClauses(Analyzer analyzer, String text, boolean exact, WordWeights weights) {
+		return wordClauses(analyzer, text, exact, weights, null);
+	}
+
+	/**
+	 * The {@link #wordClauses(Analyzer, String, boolean, WordWeights) word clauses}, in which a
+	 * chunk matching the given query matches a word only when its text holds the word.
+	 *
+	 * <p>
+	 * Such a chunk is not found by its label or the labels of its type alone; when its text holds
+	 * the word, a match in the labels still counts with its weight.
+	 * </p>
+	 *
+	 * @param textOnly
+	 *        The chunks that a word finds by their text only, see {@link IndexFilter#restricted()};
+	 *        <code>null</code> for none.
+	 */
+	public static List<Query> wordClauses(Analyzer analyzer, String text, boolean exact, WordWeights weights,
+			Query textOnly) {
 		List<Query> result = new ArrayList<>();
 		if (text == null) {
 			return result;
@@ -244,25 +317,65 @@ public final class HybridSearch {
 		while (found) {
 			String word = words.group();
 			found = words.find();
-			boolean isLast = !found;
-			List<Query> perField = new ArrayList<>(IndexSchema.WORD_FIELDS.length);
-			for (String field : IndexSchema.WORD_FIELDS) {
-				Query whole = builder.createBooleanQuery(field, word, Occur.SHOULD);
-				if (whole == null) {
-					continue;
-				}
-				Query prefix = isLast && !exact ? prefix(analyzer, field, word) : null;
-				perField.add(prefix == null ? whole
-					: new BooleanQuery.Builder()
-						.add(whole, Occur.SHOULD)
-						.add(prefix, Occur.SHOULD)
+			boolean prefix = !found && !exact;
+			List<Query> texts = new ArrayList<>();
+			addFields(texts, builder, analyzer, IndexSchema.WORD_FIELDS, word, prefix, 1);
+			List<Query> labels = new ArrayList<>();
+			addFields(labels, builder, analyzer, IndexSchema.LABEL_FIELDS, word, prefix, weights.label());
+			addFields(labels, builder, analyzer, IndexSchema.TYPE_LABEL_FIELDS, word, prefix, weights.type());
+			List<Query> perField = new ArrayList<>(texts);
+			if (textOnly == null) {
+				perField.addAll(labels);
+			} else {
+				Query withoutText = withoutText(textOnly, texts);
+				for (Query label : labels) {
+					perField.add(new BooleanQuery.Builder()
+						.add(label, Occur.MUST)
+						.add(withoutText, Occur.MUST_NOT)
 						.build());
+				}
 			}
 			if (!perField.isEmpty()) {
 				result.add(new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER));
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * The chunks matching the given query whose text matches none of the given queries.
+	 */
+	private static Query withoutText(Query chunks, List<Query> texts) {
+		BooleanQuery.Builder result = new BooleanQuery.Builder().add(chunks, Occur.FILTER);
+		for (Query text : texts) {
+			result.add(text, Occur.MUST_NOT);
+		}
+		return result.build();
+	}
+
+	/**
+	 * Adds the queries for the given word on the given fields.
+	 *
+	 * @param prefix
+	 *        Whether the word also matches as the beginning of a word, with {@link #PREFIX_WEIGHT}.
+	 * @param weight
+	 *        How much a match on these fields counts.
+	 */
+	private static void addFields(List<Query> result, QueryBuilder builder, Analyzer analyzer, String[] fields,
+			String word, boolean prefix, float weight) {
+		for (String field : fields) {
+			Query whole = builder.createBooleanQuery(field, word, Occur.SHOULD);
+			if (whole == null) {
+				continue;
+			}
+			Query start = prefix ? prefix(analyzer, field, word) : null;
+			Query query = start == null ? whole
+				: new BooleanQuery.Builder()
+					.add(whole, Occur.SHOULD)
+					.add(new BoostQuery(start, PREFIX_WEIGHT), Occur.SHOULD)
+					.build();
+			result.add(weight == 1 ? query : new BoostQuery(query, weight));
+		}
 	}
 
 	/**
@@ -276,23 +389,6 @@ public final class HybridSearch {
 		}
 		return new PrefixQuery(new Term(field, prefix),
 			new MultiTermQuery.TopTermsBlendedFreqScoringRewrite(PREFIX_EXPANSIONS));
-	}
-
-	/**
-	 * The match of the last word of the text, or <code>null</code> when it has none.
-	 */
-	private static Matcher lastWord(String text) {
-		Matcher words = WORD.matcher(text);
-		int start = -1;
-		while (words.find()) {
-			start = words.start();
-		}
-		if (start < 0) {
-			return null;
-		}
-		Matcher last = WORD.matcher(text);
-		last.find(start);
-		return last;
 	}
 
 	/**

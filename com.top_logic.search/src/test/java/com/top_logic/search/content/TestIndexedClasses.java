@@ -191,6 +191,21 @@ public class TestIndexedClasses extends BasicTestCase {
 	}
 
 	/**
+	 * The labels of a class in every language of the application are part of the description of the
+	 * indexed classes, and so of the fingerprint of the index: a changed translation builds the index
+	 * anew.
+	 */
+	public void testTypeLabelsAreInTheFingerprint() throws IOException {
+		start();
+
+		IndexedClass event = _index.types().forClass((TLClass) TLModelUtil.findType(INDEXED_CHILD));
+		assertEquals(Set.of("Event", "Veranstaltung"), Set.copyOf(event.typeLabels()));
+		String description = _index.types().describe();
+		assertTrue(description, description.contains("Event"));
+		assertTrue(description, description.contains("Veranstaltung"));
+	}
+
+	/**
 	 * After a build over the knowledge base of the test setup, no chunk is of a technical object of
 	 * the engine; an account is found by its name, a group is not.
 	 */

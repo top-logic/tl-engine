@@ -33,6 +33,10 @@ import org.apache.lucene.util.BytesRef;
  *        The qualified names of the object's type and of its super types.
  * @param keywords
  *        The values of the object's filter attributes by attribute name.
+ * @param label
+ *        The label of the object; <code>null</code> for none.
+ * @param typeLabels
+ *        The labels of the object's type in the languages of the application.
  * @param revision
  *        The revision of the object that was indexed.
  * @param text
@@ -47,7 +51,8 @@ import org.apache.lucene.util.BytesRef;
  *        document} of its {@link #vectorKey()}.
  */
 public record ChunkDocument(String object, String attribute, Locator locator, Collection<String> types,
-		Map<String, ? extends Collection<String>> keywords, long revision, String text,
+		Map<String, ? extends Collection<String>> keywords, String label, Collection<String> typeLabels,
+		long revision, String text,
 		String textHash, String model, float[] vector) {
 
 	/**
@@ -81,6 +86,16 @@ public record ChunkDocument(String object, String attribute, Locator locator, Co
 		doc.add(new StoredField(IndexSchema.TEXT, text));
 		doc.add(new TextField(IndexSchema.TEXT_DE, text, Store.NO));
 		doc.add(new TextField(IndexSchema.TEXT_EN, text, Store.NO));
+		if (label != null && !label.isBlank()) {
+			for (String field : IndexSchema.LABEL_FIELDS) {
+				doc.add(new TextField(field, label, Store.NO));
+			}
+		}
+		for (String typeLabel : typeLabels) {
+			for (String field : IndexSchema.TYPE_LABEL_FIELDS) {
+				doc.add(new TextField(field, typeLabel, Store.NO));
+			}
+		}
 		if (vector != null) {
 			doc.add(new StringField(IndexSchema.TEXT_HASH, textHash, Store.YES));
 			String key = vectorKey();

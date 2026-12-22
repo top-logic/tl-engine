@@ -7,6 +7,7 @@
 		<entry name="%SEARCH_MODEL_DOWNLOAD%" value="${env:tl_search_model_download:false}" comment="Whether the search index downloads missing model files of its embedder in the background when it starts."/>
 		<entry name="%SEARCH_EMBED_URL%" value="${env:tl_search_embed_url:http://localhost:8080}" comment="Address of the OpenAI-compatible embedding endpoint of the embedder remote."/>
 		<entry name="%SEARCH_EMBED_MODEL%" value="${env:tl_search_embed_model:Snowflake/snowflake-arctic-embed-m-v2.0}" comment="Model name the endpoint of the embedder remote knows the model by."/>
+		<entry name="%SEARCH_MIN_SIMILARITY%" value="${env:tl_search_min_similarity:0.2}" comment="Lowest cosine between query and text that finds the text by meaning; measured for snowflake-arctic-embed-m-v2.0, the default model of the embedders remote and onnx."/>
 		<entry name="%SEARCH_EMBED_DIMENSIONS%" value="${env:tl_search_embed_dimensions:768}" comment="Number of dimensions of the vectors of the embedder remote."/>
 	</alias>
 </root>

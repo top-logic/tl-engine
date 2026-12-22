@@ -113,6 +113,11 @@ public abstract class AbstractEmbedder<C extends AbstractEmbedder.Config<?>> ext
 	}
 
 	@Override
+	public float minSimilarity() {
+		return getConfig().getMinSimilarity();
+	}
+
+	@Override
 	public String fingerprint() {
 		return getClass().getName() + "|" + modelId() + "|" + dimensions() + "|" + prefix(getConfig().getQueryPrefix())
 			+ "|" + prefix(getConfig().getPassagePrefix()) + "|" + fingerprintDetails();

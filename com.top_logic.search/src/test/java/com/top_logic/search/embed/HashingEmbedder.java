@@ -67,11 +67,20 @@ public class HashingEmbedder extends AbstractEmbedder<HashingEmbedder.Config<?>>
 	/**
 	 * A {@link HashingEmbedder} with the given model name and number of dimensions.
 	 */
-	@SuppressWarnings("unchecked")
 	public static HashingEmbedder create(String model, int dimensions) {
+		return create(model, dimensions, 0);
+	}
+
+	/**
+	 * A {@link HashingEmbedder} with the given model name, number of dimensions and
+	 * {@link Embedder.Config#getMinSimilarity() minimum similarity}.
+	 */
+	@SuppressWarnings("unchecked")
+	public static HashingEmbedder create(String model, int dimensions, float minSimilarity) {
 		Config<HashingEmbedder> config = TypedConfiguration.newConfigItem(Config.class);
 		config.update(config.descriptor().getProperty(AbstractEmbedder.Config.DIMENSIONS), dimensions);
 		config.update(config.descriptor().getProperty("model"), model);
+		config.update(config.descriptor().getProperty(Embedder.Config.MIN_SIMILARITY), minSimilarity);
 		return new HashingEmbedder(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 	}
 

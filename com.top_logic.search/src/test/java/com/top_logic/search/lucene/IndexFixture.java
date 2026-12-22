@@ -73,8 +73,8 @@ public final class IndexFixture {
 	 */
 	public static ChunkDocument chunk(String object, int number, Collection<String> types,
 			Map<String, ? extends Collection<String>> keywords, String text, float[] vector) {
-		return new ChunkDocument(object, "text", new Locator(number, 0, text.length(), 0), types, keywords, 1, text,
-			vector == null ? null : "hash-" + text.hashCode(), vector == null ? null : "synthetic", vector);
+		return new ChunkDocument(object, "text", new Locator(number, 0, text.length(), 0), types, keywords, null,
+			List.of(), 1, text, vector == null ? null : "hash-" + text.hashCode(), vector == null ? null : "synthetic", vector);
 	}
 
 	/**

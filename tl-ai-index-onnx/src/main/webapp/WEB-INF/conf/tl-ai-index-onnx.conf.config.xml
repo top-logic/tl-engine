@@ -15,6 +15,7 @@
 				<embedders>
 					<embedder class="com.top_logic.ai.index.onnx.OnnxEmbedder"
 						dimensions="768"
+						min-similarity="%SEARCH_MIN_SIMILARITY%"
 						model-dir="%SEARCH_MODEL_DIR%"
 						model-file="model_int8.onnx"
 						name="onnx"

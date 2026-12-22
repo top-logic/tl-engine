@@ -45,7 +45,7 @@ public final class IndexSchema {
 	 * that the index is built again rather than read with a layout it was not written with.
 	 * </p>
 	 */
-	public static final int SCHEMA_VERSION = 3;
+	public static final int SCHEMA_VERSION = 4;
 
 	/** The object a chunk belongs to, as {@code ObjectKey.asString()}. Term of replace and delete. */
 	public static final String OBJECT = "object";
@@ -101,8 +101,32 @@ public final class IndexSchema {
 	/** The normalized embedding of a vector document, see {@link #VECTOR_KEY}. */
 	public static final String VECTOR = "vec";
 
-	/** The word fields a query asks, in one disjunction. */
+	/** The label of the chunk's object, analysed for German. */
+	public static final String LABEL_DE = "label_de";
+
+	/** The label of the chunk's object, analysed for English. */
+	public static final String LABEL_EN = "label_en";
+
+	/**
+	 * The labels of the type of the chunk's object in every language of the application, analysed
+	 * for German.
+	 */
+	public static final String TYPE_LABEL_DE = "type_de";
+
+	/**
+	 * The labels of the type of the chunk's object in every language of the application, analysed
+	 * for English.
+	 */
+	public static final String TYPE_LABEL_EN = "type_en";
+
+	/** The fields of the chunk text, each analysed for one language. */
 	public static final String[] WORD_FIELDS = { TEXT_DE, TEXT_EN };
+
+	/** The fields of the object's label, each analysed for one language. */
+	public static final String[] LABEL_FIELDS = { LABEL_DE, LABEL_EN };
+
+	/** The fields of the labels of the object's type, each analysed for one language. */
+	public static final String[] TYPE_LABEL_FIELDS = { TYPE_LABEL_DE, TYPE_LABEL_EN };
 
 	private IndexSchema() {
 		// Constants only.
@@ -116,8 +140,9 @@ public final class IndexSchema {
 	}
 
 	/**
-	 * The analyzer of the index: German for {@link #TEXT_DE}, English for {@link #TEXT_EN}, none for
-	 * every other field.
+	 * The analyzer of the index: German for {@link #TEXT_DE}, {@link #LABEL_DE} and
+	 * {@link #TYPE_LABEL_DE}, English for {@link #TEXT_EN}, {@link #LABEL_EN} and
+	 * {@link #TYPE_LABEL_EN}, none for every other field.
 	 *
 	 * <p>
 	 * {@link GermanAnalyzer} is standard tokenizer, lower case, stop words,
@@ -137,7 +162,9 @@ public final class IndexSchema {
 	 */
 	public static Analyzer analyzer() {
 		return new PerFieldAnalyzerWrapper(new KeywordAnalyzer(),
-			Map.of(TEXT_DE, new GermanAnalyzer(STOP_WORDS), TEXT_EN, new EnglishAnalyzer(STOP_WORDS)));
+			Map.of(TEXT_DE, new GermanAnalyzer(STOP_WORDS), TEXT_EN, new EnglishAnalyzer(STOP_WORDS),
+				LABEL_DE, new GermanAnalyzer(STOP_WORDS), LABEL_EN, new EnglishAnalyzer(STOP_WORDS),
+				TYPE_LABEL_DE, new GermanAnalyzer(STOP_WORDS), TYPE_LABEL_EN, new EnglishAnalyzer(STOP_WORDS)));
 	}
 
 	/** The German and the English stop words of Lucene, see {@link #analyzer()}. */

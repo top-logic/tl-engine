@@ -1,5 +1,5 @@
 ---
-description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their arguments (types, filters, mode, limit; no limit answers every object found), the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, min-similarity, fusion-depth, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
+description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, object and type labels in the word search, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their arguments (types, filters, mode, limit; no limit answers every object found), the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_min_similarity, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, label-boost, type-boost, fusion-depth, the min-similarity of an embedder, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
 ---
 
 # The search index
@@ -86,13 +86,24 @@ Only the text of a text-like attribute is embedded and found by meaning: one who
 primitive of the kind `String`, or one with an explicit `<full-text>` annotation at the attribute or its
 value type (formatted text, internationalized text, the content of a file) - unless the value is a
 number, a date or a truth value. All other texts (numbers, dates, the labels of referenced objects) are
-found by their words only. The object's label goes in front of each chunk when it is embedded.
+found by their words only. What is embedded starts with the label of the object's class in the
+default language of the application and the object's label (`Event: Hamburg Data Summit 2027`),
+followed by the chunk's text.
 
 ## Searching
 
+- **Name and type.** Every chunk also carries the label of its object and the labels of the object's
+  class in every language of the application. A query word counts most in the label of the object
+  (`label-boost`), less in a label of the class (`type-boost`), least in the text of an attribute. So
+  `searchIndex("data")` answers the object named "Data Summit" before long texts that mention data,
+  and "Veranstaltungen zum Thema Daten" finds the objects of a class labelled "Veranstaltung". An
+  object whose type is restricted to some attributes (`search-attributes` of the quick search) is not
+  found by its labels alone: a word must occur in the text of an allowed attribute, and only then its
+  match in the labels counts as well.
 - **Prefix search.** The last word of a query also matches as the beginning of a word, so a field that
-  searches while the user types finds "Ticket" for "Tick". A text with the whole word ranks higher; a
-  word before the last matches only whole, and the middle of a word never matches.
+  searches while the user types finds "Ticket" for "Tick" and "Dat" finds "Data Summit". Such a match
+  counts half of a match of the whole word, so a text with the whole word ranks higher; a word before
+  the last matches only whole, and the middle of a word never matches.
 - **Languages.** Every text is analyzed as German and as English, and both analyses remove the stop
   words of both languages. A word that is a stop word in the other language ("die", "war", "hat",
   "Not") is therefore found by meaning only. German compounds are not split; the meaning side covers
@@ -162,7 +173,7 @@ the index too:
 - **Quick search.** What the user types finds the objects the user may read, of the configured
   `include-types`. Every word must occur in a text of the object, the last one may be the beginning
   of a word; the quick search searches by words only. An object of a type listed in `search-attributes` is found only by the texts of these
-  attributes. A hit on a document or folder counts for the object holding the folder in one of its
+  attributes, not by its label or the label of its class. A hit on a document or folder counts for the object holding the folder in one of its
   attributes. Hits without a goto target are left out, and the search fetches further hits until the
   list holds the configured number of results.
 - **Full-text filter** of the attribute search: keeps the objects the words of the text find, by words
@@ -212,7 +223,7 @@ adds its own.
 | `embedder` | The name of the entry of `embedders` that turns texts into vectors. Empty: the index searches words only. A name that is not in `embedders` is an error in the log and in the status (`embedderProblem` of `searchStatus()`); the index then searches words only, and the application starts. |
 | `download-model` | Whether the service downloads the missing model files of the selected embedder in the background when it starts, see [The model files](#the-model-files). Default `false`. |
 | `chunking` | `max-chars` (default 1200), `overlap-sentences` (1), `page-marker` (a regular expression for a line that starts a page, the page number as group 1), `max-text-chars` (2,000,000 per text). |
-| `min-similarity` | The lowest cosine to the query that finds a chunk by meaning (default 0: off). Without it, a query that nothing means still gets the nearest, unrelated chunks, and a search without a limit answers by meaning every object that has a vector. It depends on the model: measure related and unrelated texts of the application and set it between. |
+| `label-boost`, `type-boost` | How much a query word counts in the label of the object (4) and in a label of its class (3), relative to the text of an attribute (1). |
 | `fusion-depth` | How many objects each side ranks before the first fusion (50); later rounds fuse twice as many. A larger value lets an object ranked low on one side but high on the other rise further. |
 | `max-candidates` | How many chunks each side reads in one round of a search (2000). It bounds the work of a round, not the depth of a search. |
 | `batch-size`, `revision-slice`, `build-step-millis` | Worker tuning: objects per batch (64), revisions per commit (1000), length of a build step (10 s). |
@@ -225,6 +236,7 @@ adds its own.
 | `tl_search_embed_url` | `%SEARCH_EMBED_URL%` | `http://localhost:8080` | Address of the OpenAI-compatible endpoint of `remote`. |
 | `tl_search_embed_model` | `%SEARCH_EMBED_MODEL%` | `Snowflake/snowflake-arctic-embed-m-v2.0` | Model name the endpoint of `remote` knows the model by. |
 | `tl_search_embed_dimensions` | `%SEARCH_EMBED_DIMENSIONS%` | `768` | Number of dimensions of the vectors of `remote`. |
+| `tl_search_min_similarity` | `%SEARCH_MIN_SIMILARITY%` | `0.2` | The lowest cosine between query and text that finds the text by meaning, for `remote` and `onnx`. Measured for snowflake-arctic-embed-m-v2.0; set it for another model. |
 | `tl_search_embed_api_key` | - | none | The plain API key of `remote`, a named secret; without it the requests carry no key. |
 | `tl_search_model_dir` | `%SEARCH_MODEL_DIR%` | `%VAR_PATH%/models/snowflake-arctic-embed-m-v2.0` | Directory of the model files of `onnx` (module `tl-ai-index-onnx`). |
 | `tl_search_model_download` | `%SEARCH_MODEL_DOWNLOAD%` | `false` | `true` downloads the missing model files of the selected embedder when the service starts, see [The model files](#the-model-files). |
@@ -247,8 +259,13 @@ depends on.
 - `OnnxEmbedder` (entry `onnx` of module `tl-ai-index-onnx`) - runs the model in the application's JVM
   on the CPU, see [below](#the-in-process-model).
 - Every embedder has `name` (mandatory, its key in `embedders`), `dimensions` (mandatory; fewer than the
-  model's own cut a Matryoshka-trained vector and normalize it again), `query-prefix`, `passage-prefix`
-  and `batch-size`. The prefixes per model: e5 `query: ` / `passage: `; arctic-embed v2 `query: ` /
+  model's own cut a Matryoshka-trained vector and normalize it again), `query-prefix`, `passage-prefix`,
+  `batch-size` and `min-similarity`: the lowest cosine to the query that finds a chunk by meaning (0:
+  off). Without it, a query that nothing means still gets the nearest, unrelated chunks, and a search
+  without a limit answers by meaning every object that has a vector. It depends on the model: measure
+  related and unrelated texts and set it between. Both shipped entries take `tl_search_min_similarity`,
+  0.2 for snowflake-arctic-embed-m-v2.0 (related queries and texts measured 0.24 to 0.50, unrelated ones
+  at most 0.14). The prefixes per model: e5 `query: ` / `passage: `; arctic-embed v2 `query: ` /
   none.
 
 ### The in-process model
@@ -348,11 +365,14 @@ owning object. It indexes the changed objects again in batches - one embedder ca
 commits the new watermark with their chunks. A crash, a restart and a long downtime are the same loop as
 normal work. The worker runs in a system interaction with low thread priority.
 
-- **Generations.** The indexed classes of the model, the chunking and the embedder have a fingerprint.
+- **Generations.** The indexed classes of the model with the labels of the classes in every language,
+  the chunking, the embedder and the layout of the index documents have a fingerprint.
   A configuration with another fingerprint builds a new generation beside the serving one
   (`<location>/gen-<n>`), from a key file of all objects, in batches, resumable after a stop; it then
   catches up with the history and replaces the old one. Vectors of texts that did not change are taken
-  over, so a change of the analysis embeds nothing. While the new generation is built, the old one
+  over, so a change of the analysis embeds nothing; a changed class label embeds the chunks of the
+  objects of this class anew. A changed translation takes effect with the next computation of the
+  indexed classes: at the next start or the next commit that changes the model. While the new generation is built, the old one
   serves and follows the commits.
 - **Model changes.** A commit that changes the model - a class, an attribute, an annotation such as
   `<fulltext-relevant>` - makes the worker compute the indexed classes anew before its next step, on

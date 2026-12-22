@@ -175,7 +175,8 @@ public class TestAttributeKinds extends BasicTestCase {
 
 		String label = MetaLabelProvider.INSTANCE.getLabel(risk);
 		List<String> texts = _embedder.embedded();
-		assertTrue(texts.contains(label + "\n\n" + "The xenon valve may leak."));
+		String typeLabel = _index.types().forObject(risk).defaultTypeLabel();
+		assertTrue(texts.toString(), texts.contains(typeLabel + ": " + label + "\n\n" + "The xenon valve may leak."));
 		String budget = MetaLabelProvider.INSTANCE.getLabel(BUDGET);
 		for (String text : texts) {
 			assertFalse(text, text.contains(budget));

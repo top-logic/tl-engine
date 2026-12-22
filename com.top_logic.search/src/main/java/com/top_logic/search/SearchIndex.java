@@ -17,6 +17,7 @@ import com.top_logic.search.config.ChunkingConfig;
 import com.top_logic.search.content.IndexedClasses;
 import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.lucene.Generations;
+import com.top_logic.search.lucene.HybridSearch;
 import com.top_logic.search.query.Hits;
 import com.top_logic.search.query.IndexSearch;
 import com.top_logic.search.query.SearchRequest;
@@ -78,7 +79,7 @@ public final class SearchIndex {
 			!StringServices.isEmpty(config.getEmbedder()) && embedder == null, types -> fingerprint(config, types, embedder),
 			config.getBatchSize(), config.getRevisionSlice(), config.getBuildStepMillis()));
 		_search = new IndexSearch(_sync, embedder, kb, config.getFusionDepth(), config.getMaxCandidates(),
-			config.getMinSimilarity());
+			new HybridSearch.WordWeights(config.getLabelBoost(), config.getTypeBoost()));
 	}
 
 	/**

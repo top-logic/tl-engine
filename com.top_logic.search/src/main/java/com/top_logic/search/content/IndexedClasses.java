@@ -118,13 +118,15 @@ public final class IndexedClasses {
 
 	/**
 	 * A description of everything the content of the index depends on in the model: the indexed
-	 * classes, their attributes, how the values of these become text, which of them are embedded and
-	 * which are filters.
+	 * classes, their labels in the languages of the application, their attributes, how the values of
+	 * these become text, which of them are embedded and which are filters.
 	 */
 	public String describe() {
 		StringBuilder result = new StringBuilder();
 		for (IndexedClass indexed : _byClass.values()) {
 			result.append(TLModelUtil.qualifiedName(indexed.type()));
+			result.append(" labels=").append(indexed.typeLabels()).append(" embedded-label=")
+				.append(indexed.defaultTypeLabel());
 			for (TLStructuredTypePart part : indexed.parts()) {
 				result.append(' ').append(part.getName()).append('=')
 					.append(FullTexts.getExtractor(part).getClass().getName());

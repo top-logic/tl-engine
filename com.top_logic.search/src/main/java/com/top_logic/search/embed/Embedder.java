@@ -9,6 +9,7 @@ import java.util.List;
 
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Name;
 
 /**
  * Turns texts into vectors whose dot product says how close their meanings are.
@@ -41,7 +42,27 @@ public interface Embedder extends AutoCloseable {
 	 *        The embedder type.
 	 */
 	interface Config<I extends Embedder> extends PolymorphicConfiguration<I>, NamedConfigMandatory {
-		// Only the name and the implementation class.
+
+		/** Configuration name of {@link #getMinSimilarity()}. */
+		String MIN_SIMILARITY = "min-similarity";
+
+		/**
+		 * The lowest cosine between a query and a chunk that finds the chunk by meaning.
+		 *
+		 * <p>
+		 * Without it, a search answers the nearest chunks also when none of them is near: a query
+		 * that nothing in the index means gets unrelated objects. It also bounds a search without a
+		 * limit: by meaning, such a search answers exactly the objects with a chunk at least this
+		 * near; with 0, it answers every object that has a vector. The value depends on the model:
+		 * measure the cosine of related and of unrelated texts and put it between. 0 switches it
+		 * off.
+		 * </p>
+		 *
+		 * @see #MIN_SIMILARITY
+		 */
+		@Name(MIN_SIMILARITY)
+		float getMinSimilarity();
+
 	}
 
 	/**
@@ -59,6 +80,13 @@ public interface Embedder extends AutoCloseable {
 	 * pooling.
 	 */
 	String fingerprint();
+
+	/**
+	 * The lowest cosine between a query and a chunk that finds the chunk by meaning.
+	 *
+	 * @see Config#getMinSimilarity()
+	 */
+	float minSimilarity();
 
 	/**
 	 * Embeds texts that are searched for, in one or more batches.

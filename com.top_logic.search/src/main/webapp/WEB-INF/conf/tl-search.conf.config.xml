@@ -28,6 +28,10 @@
 				tl_search_embed_dimensions dimensions, authenticated with the secret
 				tl_search_embed_api_key if that is set.
 
+				Each embedder has its own min-similarity: the lowest cosine between query and text
+				that finds the text by meaning. It depends on the model; both shipped entries use
+				tl_search_min_similarity, measured for snowflake-arctic-embed-m-v2.0.
+
 				An embedder that runs its model in this process names its model files with their
 				download address and checksum. The variable tl_search_model_download=true downloads
 				missing files in the background when the service starts and restarts the service
@@ -45,6 +49,7 @@
 					<embedder class="com.top_logic.search.embed.OpenAiCompatibleEmbedder"
 						base-url="%SEARCH_EMBED_URL%"
 						dimensions="%SEARCH_EMBED_DIMENSIONS%"
+						min-similarity="%SEARCH_MIN_SIMILARITY%"
 						model="%SEARCH_EMBED_MODEL%"
 						name="remote"
 						query-prefix="query: "

@@ -12,6 +12,7 @@ import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.defaults.FloatDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
@@ -19,6 +20,7 @@ import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.search.config.ChunkingConfig;
 import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.embed.ModelFiles;
+import com.top_logic.search.lucene.HybridSearch;
 
 /**
  * Where an index lies, how its texts are cut and embedded, and how deep it is searched.
@@ -45,8 +47,11 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	/** Configuration name of {@link #getChunking()}. */
 	String CHUNKING = "chunking";
 
-	/** Configuration name of {@link #getMinSimilarity()}. */
-	String MIN_SIMILARITY = "min-similarity";
+	/** Configuration name of {@link #getLabelBoost()}. */
+	String LABEL_BOOST = "label-boost";
+
+	/** Configuration name of {@link #getTypeBoost()}. */
+	String TYPE_BOOST = "type-boost";
 
 	/** Configuration name of {@link #getFusionDepth()}. */
 	String FUSION_DEPTH = "fusion-depth";
@@ -134,20 +139,34 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	ChunkingConfig getChunking();
 
 	/**
-	 * The lowest cosine between the query and a chunk that finds the chunk by meaning.
+	 * How much a query word found in the label of an object counts, relative to the word found in
+	 * the text of one of its attributes.
 	 *
 	 * <p>
-	 * Without it, a search answers the nearest chunks also when none of them is near: a query that
-	 * nothing in the index means gets unrelated objects. It also bounds a search without a limit: by
-	 * meaning, such a search answers exactly the objects with a chunk at least this near; with 0, it
-	 * answers every object that has a vector. The value depends on the model: measure the cosine of
-	 * related and of unrelated texts of the application and put it between. 0 switches it off.
+	 * Above 1, an object named by the query ranks above objects whose long texts mention the word.
 	 * </p>
 	 *
-	 * @see #MIN_SIMILARITY
+	 * @see #LABEL_BOOST
 	 */
-	@Name(MIN_SIMILARITY)
-	float getMinSimilarity();
+	@Name(LABEL_BOOST)
+	@FloatDefault(HybridSearch.WordWeights.DEFAULT_LABEL)
+	float getLabelBoost();
+
+	/**
+	 * How much a query word found in a label of the type of an object counts, relative to the word
+	 * found in the text of one of its attributes.
+	 *
+	 * <p>
+	 * The labels of the type in every language of the application are searched, so "events about
+	 * data" finds the objects of a type labelled "Event". Below {@link #getLabelBoost()}, so the name
+	 * of an object counts more than the name of its type.
+	 * </p>
+	 *
+	 * @see #TYPE_BOOST
+	 */
+	@Name(TYPE_BOOST)
+	@FloatDefault(HybridSearch.WordWeights.DEFAULT_TYPE)
+	float getTypeBoost();
 
 	/**
 	 * How many objects each side of a search ranks before the two rankings are fused.

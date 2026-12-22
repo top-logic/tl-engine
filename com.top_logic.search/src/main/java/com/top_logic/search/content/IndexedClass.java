@@ -8,10 +8,15 @@ package com.top_logic.search.content;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.searching.FullTexts;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
@@ -21,9 +26,11 @@ import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.TLFullText;
+import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.search.text.Chunker;
 import com.top_logic.search.text.IndexTextBuffer;
+import com.top_logic.util.Resources;
 
 /**
  * What the index holds of the objects of one class: a text for each of its
@@ -49,6 +56,12 @@ import com.top_logic.search.text.IndexTextBuffer;
  * </p>
  *
  * <p>
+ * Every chunk carries the label of its object and the labels of the class in every language of the
+ * application, so a query finds an object by its name and by the name of its type. What is embedded
+ * starts with the label of the class in the default language and the label of the object.
+ * </p>
+ *
+ * <p>
  * An attribute deleted after the {@link IndexedClass} was created is no longer one of its
  * attributes: its value is not indexed and a search neither shows nor filters by it, while the
  * other attributes of the object stay indexed. The index computes its indexed classes anew after a
@@ -65,8 +78,8 @@ public final class IndexedClass {
 	 * @param chunk
 	 *        The chunk's text and place.
 	 * @param embeddingText
-	 *        What is embedded: the object's label, followed by the chunk's text; <code>null</code>
-	 *        when the chunk is found by its words only.
+	 *        What is embedded: the label of the class and the object's label, followed by the
+	 *        chunk's text; <code>null</code> when the chunk is found by its words only.
 	 */
 	public record PendingChunk(String part, Chunker.Chunk chunk, String embeddingText) {
 		// A plain carrier.
@@ -79,10 +92,16 @@ public final class IndexedClass {
 	 *        The qualified names of the object's type and its super types.
 	 * @param keywords
 	 *        The values of its filter attributes by attribute name, see {@link KeywordValues}.
+	 * @param label
+	 *        The label of the object, <code>null</code> for none.
+	 * @param typeLabels
+	 *        The labels of its class in the languages of the application, see
+	 *        {@link IndexedClass#typeLabels()}.
 	 * @param chunks
 	 *        Its chunks, over all attributes, in the order of the attributes.
 	 */
-	public record Content(List<String> types, Map<String, List<String>> keywords, List<PendingChunk> chunks) {
+	public record Content(List<String> types, Map<String, List<String>> keywords, String label,
+			List<String> typeLabels, List<PendingChunk> chunks) {
 		// A plain carrier.
 	}
 
@@ -91,6 +110,10 @@ public final class IndexedClass {
 	private final Map<String, TLStructuredTypePart> _parts;
 
 	private final Map<String, TLStructuredTypePart> _filters;
+
+	private final List<String> _typeLabels;
+
+	private final String _defaultTypeLabel;
 
 	/**
 	 * Creates an {@link IndexedClass}.
@@ -103,6 +126,13 @@ public final class IndexedClass {
 	 */
 	public IndexedClass(TLClass type, List<TLStructuredTypePart> parts) {
 		_type = type;
+		ResourcesModule resources = ResourcesModule.getInstance();
+		Set<String> typeLabels = new LinkedHashSet<>();
+		for (Locale locale : resources.getSupportedLocales()) {
+			typeLabels.add(typeLabel(type, locale));
+		}
+		_typeLabels = List.copyOf(typeLabels);
+		_defaultTypeLabel = typeLabel(type, resources.getDefaultLocale());
 		_parts = new LinkedHashMap<>();
 		for (TLStructuredTypePart part : parts) {
 			if (part.isAbstract()) {
@@ -180,6 +210,34 @@ public final class IndexedClass {
 	}
 
 	/**
+	 * The labels of the class in the languages the application supports, each once.
+	 *
+	 * <p>
+	 * They are taken when the {@link IndexedClass} is created; a changed translation reaches the
+	 * index with the next computation of the indexed classes, see {@link IndexedClasses}.
+	 * </p>
+	 */
+	public List<String> typeLabels() {
+		return _typeLabels;
+	}
+
+	/**
+	 * The label of the class in the default language of the application, the one that is
+	 * embedded.
+	 */
+	public String defaultTypeLabel() {
+		return _defaultTypeLabel;
+	}
+
+	/**
+	 * The label of the given class in the given language; its name when it has none.
+	 */
+	private static String typeLabel(TLClass type, Locale locale) {
+		return Resources.getInstance(locale).getString(
+			ResKey.fallback(TLModelNamingConvention.getTypeLabelKey(type), ResKey.text(type.getName())));
+	}
+
+	/**
 	 * The attributes whose values are indexed, in the order of
 	 * {@link FullTexts#getFullTextParts(com.top_logic.model.TLStructuredType)}.
 	 */
@@ -226,13 +284,13 @@ public final class IndexedClass {
 	 */
 	public Content content(TLObject object, Chunker chunker, int maxTextChars) {
 		String label = MetaLabelProvider.INSTANCE.getLabel(object);
+		String heading = label == null || label.isBlank() ? _defaultTypeLabel : _defaultTypeLabel + ": " + label;
 		List<PendingChunk> chunks = new ArrayList<>();
 		for (TLStructuredTypePart part : parts()) {
 			boolean embedded = isEmbedded(part);
 			String text = text(object, part, maxTextChars);
 			for (Chunker.Chunk chunk : chunker.chunk(text)) {
-				String embeddingText = !embedded ? null
-					: label == null || label.isBlank() ? chunk.text() : label + "\n\n" + chunk.text();
+				String embeddingText = embedded ? heading + "\n\n" + chunk.text() : null;
 				chunks.add(new PendingChunk(part.getName(), chunk, embeddingText));
 			}
 		}
@@ -240,7 +298,7 @@ public final class IndexedClass {
 		for (TLStructuredTypePart filter : filters()) {
 			keywords.put(filter.getName(), KeywordValues.of(value(object, filter)));
 		}
-		return new Content(typeNames(object), keywords, chunks);
+		return new Content(typeNames(object), keywords, label, _typeLabels, chunks);
 	}
 
 	private static Object value(TLObject object, TLStructuredTypePart part) {

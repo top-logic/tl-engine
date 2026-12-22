@@ -5,6 +5,15 @@
  -->
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
+		<!-- The labels of the classes of the test model. -->
+		<config service-class="com.top_logic.basic.util.ResourcesModule">
+			<instance>
+				<bundles>
+					<bundle name="model.test.searchindex.messages"/>
+				</bundles>
+			</instance>
+		</config>
+
 		<!-- The project-knowledge model the index tests write and search. -->
 		<config service-class="com.top_logic.util.model.ModelService">
 			<instance>

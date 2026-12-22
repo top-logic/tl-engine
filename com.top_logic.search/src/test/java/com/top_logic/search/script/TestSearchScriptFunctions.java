@@ -67,11 +67,11 @@ public class TestSearchScriptFunctions extends BasicTestCase {
 	}
 
 	/**
-	 * The objects come best first: three times the word in a short text, once in a short name, once
-	 * in a long text. Without a limit, every object found.
+	 * The objects come best first: the word in the name, three times in a short text, once in a long
+	 * text. Without a limit, every object found.
 	 */
 	public void testHitsByRelevance() throws ConfigurationException {
-		assertEquals(List.of(strong, child, weak), search("mode: \"words\""));
+		assertEquals(List.of(child, strong, weak), search("mode: \"words\""));
 	}
 
 	/** {@code types} restricts the hits to the type and its specializations. */
@@ -82,12 +82,12 @@ public class TestSearchScriptFunctions extends BasicTestCase {
 
 	/** {@code limit} bounds the number of objects. */
 	public void testLimit() throws ConfigurationException {
-		assertEquals(List.of(strong), search("mode: \"words\", limit: 1"));
+		assertEquals(List.of(child), search("mode: \"words\", limit: 1"));
 	}
 
 	/** Named arguments in any order, also with the Java name of the mode. */
 	public void testNamedArguments() throws ConfigurationException {
-		assertEquals(List.of(strong, child),
+		assertEquals(List.of(child, strong),
 			search("limit: 2, mode: \"WORDS\", types: [`" + STATEMENT + "`, `" + INDEXED_CHILD + "`]"));
 	}
 

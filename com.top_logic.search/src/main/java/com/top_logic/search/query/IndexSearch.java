@@ -110,6 +110,8 @@ public final class IndexSearch {
 
 	private final float _minSimilarity;
 
+	private final HybridSearch.WordWeights _weights;
+
 	private final Rrf _fusion;
 
 	private Resolver _resolver = this::resolveChecked;
@@ -125,18 +127,19 @@ public final class IndexSearch {
 	 * @param maxCandidates
 	 *        How many chunks each side reads at most in one round, see
 	 *        {@link com.top_logic.search.SearchIndexConfig#getMaxCandidates()}.
-	 * @param minSimilarity
-	 *        The lowest cosine that finds a chunk by meaning, see
-	 *        {@link com.top_logic.search.SearchIndexConfig#getMinSimilarity()}.
+	 * @param weights
+	 *        How much a query word counts in the label of an object and of its type, see
+	 *        {@link com.top_logic.search.SearchIndexConfig#getLabelBoost()}.
 	 */
 	public IndexSearch(IndexSync sync, Embedder embedder, KnowledgeBase kb, int fusionDepth, int maxCandidates,
-			float minSimilarity) {
+			HybridSearch.WordWeights weights) {
 		_sync = sync;
 		_embedder = embedder;
 		_kb = kb;
 		_fusionDepth = Math.max(1, fusionDepth);
 		_maxCandidates = Math.max(1, maxCandidates);
-		_minSimilarity = minSimilarity;
+		_minSimilarity = embedder == null ? 0 : embedder.minSimilarity();
+		_weights = weights;
 		_fusion = Rrf.DEFAULT;
 	}
 
@@ -212,7 +215,8 @@ public final class IndexSearch {
 					}
 				}
 				Query words = mode == SearchMode.MEANING ? null
-					: HybridSearch.words(serving.index().analyzer(), request.query(), request.match().exact());
+					: HybridSearch.words(serving.index().analyzer(), request.query(), request.match().exact(),
+						_weights, filter.restricted());
 				if (words == null && vector == null) {
 					return empty(mode, "The query has no word to search for.");
 				}
@@ -341,7 +345,8 @@ public final class IndexSearch {
 	 */
 	private Set<String> allWords(IndexGeneration index, SearchRequest request, IndexFilter filter,
 			SearchSecurity security) throws IOException {
-		List<Query> clauses = HybridSearch.wordClauses(index.analyzer(), request.query(), request.match().exact());
+		List<Query> clauses = HybridSearch.wordClauses(index.analyzer(), request.query(), request.match().exact(),
+			_weights, filter.restricted());
 		Map<String, List<Set<String>>> candidates =
 			index.search(searcher -> AllWords.attributes(searcher, clauses, filter.toQuery()));
 		Set<String> result = new HashSet<>();

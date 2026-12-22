@@ -71,6 +71,19 @@ public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
 	}
 
 	/**
+	 * The chunks of objects whose type has an attribute restriction, or <code>null</code> when no
+	 * type has one.
+	 *
+	 * <p>
+	 * Such an object is found only by the texts of its allowed attributes, not by its label or the
+	 * labels of its type, see {@link HybridSearch#wordClauses(org.apache.lucene.analysis.Analyzer, String, boolean, HybridSearch.WordWeights, Query)}.
+	 * </p>
+	 */
+	public Query restricted() {
+		return attributes.isEmpty() ? null : anyOf(IndexSchema.TYPE, attributes.keySet());
+	}
+
+	/**
 	 * The filter as a Lucene query, or <code>null</code> when it lets every chunk pass.
 	 */
 	public Query toQuery() {

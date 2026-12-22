@@ -19,11 +19,14 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.util.TLModelNamingConvention;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.SortColumn;
@@ -36,7 +39,8 @@ import com.top_logic.tool.export.ExcelCellRenderer;
  *
  * <p>
  * A table shows what it declares and offers the rest of what its rows hold, so that a user can put
- * any attribute of the row type on display without the table having to enumerate them all. Both
+ * any attribute of the row type on display without the table having to enumerate them all, and the
+ * type of the rows where they can be of several, see {@link #offeredColumns(Collection, List)}. Both
  * halves are described the same way - by {@link ColumnDeclaration}s - and a column that is only
  * offered says so through its resolved {@link ColumnSetup#hiddenByDefault()}, wherever it comes
  * from.
@@ -338,6 +342,37 @@ public class ColumnDeclarations {
 	}
 
 	/**
+	 * The columns a table declaring none displays for the values of the given reference: the
+	 * {@link #mainColumns(TLStructuredTypePart, TLStructuredType) main columns} of the reference,
+	 * and the {@link #objectColumn(TLStructuredType) object column} where there are none, so that
+	 * the rows are visible in either case.
+	 *
+	 * @param reference
+	 *        The reference holding the values, {@code null} for values no reference holds.
+	 * @param type
+	 *        The type of the values, or {@code null} when it is unknown - there is then nothing to
+	 *        derive columns from.
+	 */
+	public static List<ColumnDeclaration> defaultColumns(TLStructuredTypePart reference, TLStructuredType type) {
+		List<ColumnDeclaration> result = mainColumns(reference, type);
+		return result.isEmpty() && type != null ? List.of(objectColumn(type)) : result;
+	}
+
+	/**
+	 * The columns a table declaring none displays for rows of the given type: the
+	 * {@link #mainColumns(TLStructuredType) main columns}, and the
+	 * {@link #objectColumn(TLStructuredType) object column} for a type that has none, so that the
+	 * rows are visible in either case.
+	 *
+	 * @param type
+	 *        The type of the rows, or {@code null} when it is unknown - there is then nothing to
+	 *        derive columns from.
+	 */
+	public static List<ColumnDeclaration> defaultColumns(TLStructuredType type) {
+		return defaultColumns(null, type);
+	}
+
+	/**
 	 * The column showing objects of the given type by their display labels, headed by the label of
 	 * the type.
 	 *
@@ -354,33 +389,77 @@ public class ColumnDeclarations {
 	}
 
 	/**
-	 * The columns to <em>offer</em> for objects of the given type in addition to the ones already
-	 * covered: those of its attributes a form would display, too.
+	 * The columns to <em>offer</em> for objects of the given types in addition to the ones already
+	 * covered: those of their attributes a form would display, too, and the type of the objects
+	 * where they may be of more than one.
 	 *
 	 * <p>
 	 * They start out hidden; what is shown is what someone chose to show, and the rest is a choice
 	 * the user makes in the column selection.
 	 * </p>
 	 *
+	 * <p>
+	 * The type of an object is its attribute {@link TLObject#T_TYPE_ATTR}, which no form displays. As
+	 * a column it tells the rows of several types apart, so it is offered where objects of more than
+	 * one concrete type can be displayed, judged over all of the given types and their
+	 * specializations. Where all objects are of the same type, it is not offered. A table declaring
+	 * the attribute as a column, or a type naming it among its main properties, shows it in either
+	 * case.
+	 * </p>
+	 *
 	 * @param covered
 	 *        The names of the columns already accounted for, which are not offered a second time.
-	 * @param type
-	 *        The type of the objects the columns show, or {@code null} when it is unknown - nothing
-	 *        is then offered.
+	 * @param types
+	 *        The types of the objects the columns show, empty when they are unknown - nothing is then
+	 *        offered.
 	 */
-	public static List<ColumnDeclaration> offeredColumns(Collection<String> covered, TLStructuredType type) {
-		if (type == null) {
-			return List.of();
-		}
+	public static List<ColumnDeclaration> offeredColumns(Collection<String> covered,
+			List<? extends TLStructuredType> types) {
 		Set<String> seen = new LinkedHashSet<>(covered);
 		List<ColumnDeclaration> result = new ArrayList<>();
-		for (TLStructuredTypePart part : type.getAllParts()) {
-			if (DisplayAnnotations.isHidden(part) || !seen.add(part.getName())) {
-				continue;
+		for (TLStructuredType type : types) {
+			for (TLStructuredTypePart part : type.getAllParts()) {
+				if (DisplayAnnotations.isHidden(part) || !seen.add(part.getName())) {
+					continue;
+				}
+				result.add(AttributeColumn.offered(part));
 			}
-			result.add(AttributeColumn.offered(part));
+		}
+		if (!seen.contains(TLObject.T_TYPE_ATTR)) {
+			TLStructuredTypePart typePart = typePart(types);
+			if (typePart != null && isPolymorphic(types)) {
+				result.add(AttributeColumn.offered(typePart));
+			}
 		}
 		return result;
+	}
+
+	/**
+	 * The attribute {@link TLObject#T_TYPE_ATTR} holding the type of an object, as the first of the
+	 * given types having it defines it, or {@code null} when none does.
+	 */
+	public static TLStructuredTypePart typePart(Collection<? extends TLStructuredType> types) {
+		for (TLStructuredType type : types) {
+			TLStructuredTypePart part = type.getPart(TLObject.T_TYPE_ATTR);
+			if (part != null) {
+				return part;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Whether objects of the given types can be of more than one concrete type, the
+	 * specializations of the given types included.
+	 */
+	private static boolean isPolymorphic(List<? extends TLStructuredType> types) {
+		List<TLClass> classes = new ArrayList<>(types.size());
+		for (TLStructuredType type : types) {
+			if (type instanceof TLClass clazz) {
+				classes.add(clazz);
+			}
+		}
+		return TLModelUtil.getConcreteSubclasses(classes).size() > 1;
 	}
 
 }

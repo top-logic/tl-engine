@@ -46,9 +46,14 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * Must be nested inside a {@link FormElement}. Parses an {@code <attribute-table>} configuration
  * element with an {@code attribute} reference and an optional {@code <columns>} child containing
  * {@code <column>} elements. Without columns, the table shows the
- * {@link ColumnDeclarations#mainColumns(com.top_logic.model.TLStructuredTypePart, com.top_logic.model.TLStructuredType)
- * main columns} the reference names in its <code>&lt;main-properties&gt;</code> annotation, else
- * those of the type of its values.
+ * {@link ColumnDeclarations#defaultColumns(com.top_logic.model.TLStructuredTypePart, com.top_logic.model.TLStructuredType)
+ * default columns} of the reference: those it names in its <code>&lt;main-properties&gt;</code>
+ * annotation, else those of the type of its values.
+ * </p>
+ *
+ * <p>
+ * The column selection of the table offers the remaining attributes of the type of the values, and
+ * the type of the value where it can be one of several.
  * </p>
  *
  * <p>
@@ -90,6 +95,7 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * @see #forAttribute(String)
  * @see AttributeViewControl#showsTable(com.top_logic.model.TLStructuredTypePart,
  *      com.top_logic.basic.config.PolymorphicConfiguration)
+ * @see ColumnDeclarations#offeredColumns(java.util.Collection, List)
  */
 @InApp
 public class AttributeTableElement implements UIElement {
@@ -131,6 +137,12 @@ public class AttributeTableElement implements UIElement {
 
 		/**
 		 * The column definitions for this table.
+		 *
+		 * <p>
+		 * The attributes of the parts no column shows are offered in the column selection. Where the
+		 * parts can be of more than one concrete type, the type of the part is offered as well; a
+		 * column of the attribute <code>tType</code> shows it from the start.
+		 * </p>
 		 */
 		@Name(COLUMNS)
 		@TreeProperty
@@ -267,6 +279,7 @@ public class AttributeTableElement implements UIElement {
 		String attribute = _config.getAttribute();
 		RowSetTableControl control = new RowSetTableControl(
 			context, formModel, new AttributeRowSetBinding(attribute), _columns, RowEditPolicy.ALL);
+		control.setOffersFurtherColumns(true);
 		control.setFallbackTitle(attribute);
 		if (_field) {
 			control.setFieldTitle(_fieldTitle);

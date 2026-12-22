@@ -2090,6 +2090,27 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey NOTICE_OPEN_URL_REFUSED;
 
+	/**
+	 * @en Copied to the clipboard.
+	 *
+	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#handleCopyOutcome(String, boolean)
+	 */
+	public static ResKey NOTICE_TEXT_COPIED;
+
+	/**
+	 * @en Copy to clipboard
+	 *
+	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#handleCopyOutcome(String, boolean)
+	 */
+	public static ResKey COPY_TEXT_REFUSED_TITLE;
+
+	/**
+	 * @en The browser did not copy the text to the clipboard. Copy it with the button next to it:
+	 *
+	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#handleCopyOutcome(String, boolean)
+	 */
+	public static ResKey COPY_TEXT_REFUSED_MESSAGE;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

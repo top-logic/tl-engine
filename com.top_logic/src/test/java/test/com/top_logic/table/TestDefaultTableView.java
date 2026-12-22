@@ -52,6 +52,7 @@ import com.top_logic.table.impl.DelegatingColumn;
 import com.top_logic.table.impl.ListRowSource;
 import com.top_logic.table.impl.NamedFilterCodec;
 import com.top_logic.table.impl.TableViewStateCodec;
+import com.top_logic.table.impl.TransientViewStateStore;
 
 /**
  * Test for {@link DefaultTableView}: column descriptors, cell rendering and the command
@@ -677,6 +678,29 @@ public class TestDefaultTableView extends TestCase {
 
 		TableView<Person> view = newView(store, id);
 		assertEquals("frozen count clamped to the available column count", 2, view.state().getFrozenCount());
+	}
+
+	/** A view restores its state from a transient store without counting as personalized. */
+	public void testTransientStoreHandsOverTheState() {
+		TransientViewStateStore store = new TransientViewStateStore();
+		TableId id = new TableId("t-transient");
+
+		TableView<Person> replaced = newView(store, id);
+		assertFalse(replaced.isPersonalized());
+		replaced.setColumnOrder(List.of("age"));
+		replaced.resizeColumn("age", 123);
+		replaced.sort(new SortSpec(List.of(new SortColumn("age", false))));
+
+		TableView<Person> view = newView(store, id);
+		assertFalse(view.isPersonalized());
+		assertEquals(List.of("age"), columnNames(view));
+		assertEquals(123, width(view, "age"));
+		assertEquals(replaced.state().getSort(), view.state().getSort());
+		assertEquals(names(replaced), names(view));
+
+		assertEquals("A state belongs to its table.", List.of("name", "age"),
+			columnNames(newView(store, new TableId("t-other"))));
+		assertTrue(newView(new MapViewStateStore(), id).isPersonalized());
 	}
 
 	public void testNoStoreLeavesDefaults() {

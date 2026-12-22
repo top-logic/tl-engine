@@ -1,5 +1,5 @@
 ---
-description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), toolbar groups (command cliques), the key of a command (key: shown in the tooltip and the menu entry, keyHint, aria-keyshortcuts, Ctrl as the command key on the Mac, the Option key, the Shift rule for punctuation, keys typed into text fields) and the overview of the keyboard shortcuts (?, <show-shortcuts/>, ShowShortcutsEvent, the global scope, useKeyboardBinding with a description, KeyboardScopeProvider label, activeShortcuts), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
+description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, copying a text to the clipboard with <copy-to-clipboard> (confirm, the text a browser refuses to copy), opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), toolbar groups (command cliques), the key of a command (key: shown in the tooltip and the menu entry, keyHint, aria-keyshortcuts, Ctrl as the command key on the Mac, the Option key, the Shift rule for punctuation, keys typed into text fields) and the overview of the keyboard shortcuts (?, <show-shortcuts/>, ShowShortcutsEvent, the global scope, useKeyboardBinding with a description, KeyboardScopeProvider label, activeShortcuts), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
 order: 50
 ---
 
@@ -7,7 +7,7 @@ order: 50
 
 ## A command is a chain of actions over named arguments
 
-`<generic-command>` (`GenericViewCommand`) runs the `<execute-script>`, `<store-form-state>`, `<enter-edit-mode>`, `<leave-edit-mode>` (which switch the edit mode of the form running the command, see [saving with an action chain](doc:view-layer/forms#saving-with-an-action-chain)), `<confirm>`, `<notify>`, `<verify-identity>`, `<with-transaction>`, `<open-dialog>`, `<open-window>`, `<write-channel>`, `<download>`, `<write-resource>`, … actions written inside it as one chain (`ViewActionChain`). A drop, an upload, an activation and every other trigger of a chain runs its actions the same way.
+`<generic-command>` (`GenericViewCommand`) runs the `<execute-script>`, `<store-form-state>`, `<enter-edit-mode>`, `<leave-edit-mode>` (which switch the edit mode of the form running the command, see [saving with an action chain](doc:view-layer/forms#saving-with-an-action-chain)), `<confirm>`, `<notify>`, `<verify-identity>`, `<with-transaction>`, `<open-dialog>`, `<open-window>`, `<write-channel>`, `<download>`, `<copy-to-clipboard>`, `<write-resource>`, … actions written inside it as one chain (`ViewActionChain`). A drop, an upload, an activation and every other trigger of a chain runs its actions the same way.
 
 **The arguments of a chain are named values** (`ActionArguments`), and **they flow unchanged through the chain**: every action of the chain sees the same arguments, whatever the actions before it produced. Which names exist is decided by what triggered the chain:
 
@@ -52,7 +52,7 @@ The result of an action does not reach the actions *following* it. An action wit
 
 `<with-transaction>` (`WithTransactionAction`) runs the actions written inside it in one transaction with the arguments of the chain, commits it with its `<commitMessage>` (filled with the label of the default argument) and results in the result of its last inner action. When an inner action throws, the transaction is rolled back and the command fails.
 
-The actions in the transaction only read and modify the model. An action that changes the state of the view — `<write-channel>`, `<open-dialog>`, `<close-dialog>`, `<close-popover>`, `<notify>`, `<show-object>`, `<show-view>`, `<download>`, `<write-resource>`, `<open-url>`, `<open-window>`, `<scroll-to-anchor>`, `<history-back>`, the wizard and tile-stack navigation, … (`ViewAction#changesViewState()`) — would keep its effect when the commit fails, e.g. a channel holding an object that was never created. Configured inside the transaction, it is reported as a configuration error when the view is loaded. It belongs to the `<with-result>` of the transaction, whose actions run only after a successful commit, with the arguments of the chain and the result of the transaction under the name `as` gives (`result` without one):
+The actions in the transaction only read and modify the model. An action that changes the state of the view — `<write-channel>`, `<open-dialog>`, `<close-dialog>`, `<close-popover>`, `<notify>`, `<show-object>`, `<show-view>`, `<download>`, `<write-resource>`, `<open-url>`, `<copy-to-clipboard>`, `<open-window>`, `<scroll-to-anchor>`, `<history-back>`, the wizard and tile-stack navigation, … (`ViewAction#changesViewState()`) — would keep its effect when the commit fails, e.g. a channel holding an object that was never created. Configured inside the transaction, it is reported as a configuration error when the view is loaded. It belongs to the `<with-result>` of the transaction, whose actions run only after a successful commit, with the arguments of the chain and the result of the transaction under the name `as` gives (`result` without one):
 
 ```xml
 <generic-command inputs="model" placement="BUTTON_BAR">
@@ -104,7 +104,7 @@ The declarative way to react on changes within the commit, without writing a `Mo
 
 ## Actions processing one value: `value`
 
-`<write-channel>`, `<open-dialog>` (the value it binds into the dialog), `<delete-object>`, `<persist-transient>`, `<show-object>`, `<show-view>`, `<download>`, `<write-resource>`, `<open-url>`, `<scroll-to-anchor>`, `<wizard-goto>` and the other actions working on a single value (`WithValueArgument`) process the **default argument**: the innermost result of an enclosing action, or the main argument of the trigger outside of follow-up actions. `value="<name>"` selects another argument by name:
+`<write-channel>`, `<open-dialog>` (the value it binds into the dialog), `<delete-object>`, `<persist-transient>`, `<show-object>`, `<show-view>`, `<download>`, `<write-resource>`, `<open-url>`, `<copy-to-clipboard>`, `<scroll-to-anchor>`, `<wizard-goto>` and the other actions working on a single value (`WithValueArgument`) process the **default argument**: the innermost result of an enclosing action, or the main argument of the trigger outside of follow-up actions. `value="<name>"` selects another argument by name:
 
 ```xml
 <generic-command inputs="selection as ticket, project">
@@ -121,10 +121,10 @@ The declarative way to react on changes within the commit, without writing a `Mo
 
 ## Scripts use the arguments as variables
 
-Every script of a chain — the `function` of `<execute-script>` and `<start-job>`, the `test` of `<if>`, the `value` of `<switch>` and the `match` / `test` of its cases, the `expr` of `<confirm>` and `<notify>`, the `file-name` of `<download>`, the `url` of `<open-url>`, the `<channel-values>` of `<open-window>`, the `target` of `<scroll-to-anchor>`, `<evaluate-script>`, and the `refuse-if` of a `<drop>` — **uses the arguments defined at its position as variables, without declaring them** (`ActionEnvironment`): `$ticket`, `$result`, `$objects`. A script has no lambda header; one that declares parameters anyway is a function and computes nothing.
+Every script of a chain — the `function` of `<execute-script>` and `<start-job>`, the `test` of `<if>`, the `value` of `<switch>` and the `match` / `test` of its cases, the `expr` of `<confirm>`, `<notify>` and `<copy-to-clipboard>`, the `file-name` of `<download>`, the `url` of `<open-url>`, the `<channel-values>` of `<open-window>`, the `target` of `<scroll-to-anchor>`, `<evaluate-script>`, and the `refuse-if` of a `<drop>` — **uses the arguments defined at its position as variables, without declaring them** (`ActionEnvironment`): `$ticket`, `$result`, `$objects`. A script has no lambda header; one that declares parameters anyway is a function and computes nothing.
 
 - The names are known when the view is loaded: every trigger and every action with a result declares the names it defines, and the actions are compiled against the names of their position (`ActionScope`). A script using a name that is not defined there is a **configuration error** reported at load time; the script editor offers exactly the defined names for completion.
-- **An action's own `inputs`** (`<execute-script>`, `<if>`, `<confirm>`, `<notify>`, `<download>`, `<open-url>`, `<start-job>`) add one variable per channel, named after the channel or its `as`, behind the arguments of the chain: ``<execute-script function="$context.add(`m:Container#items`, $ticket)" inputs="context"/>``.
+- **An action's own `inputs`** (`<execute-script>`, `<if>`, `<confirm>`, `<notify>`, `<download>`, `<open-url>`, `<copy-to-clipboard>`, `<start-job>`) add one variable per channel, named after the channel or its `as`, behind the arguments of the chain: ``<execute-script function="$context.add(`m:Container#items`, $ticket)" inputs="context"/>``.
 - The `<bind expr>` and `label-expr` of `<show-view>` / `<show-views>` are scripts of the chain as well; a `<bind>` without `expr` receives the value the action processes.
 - **The `label-expr`, `tooltip-expr`, `image-expr` and `active-expr` of a command see the arguments of the command**: its inputs, the value its trigger supplies and its parameters, each once (`CommandArguments`).
 - **Each of these scripts implements a function** (`ActionFunction`; `ActionValueFunction` for the `match` / `test` of a `<case>`, which take the switch value; the scripts of `<start-job>` and `<drop>` excepted). A value that is a qualified class name configures a Java implementation in place of the script; it reads the arguments and the inputs by name from the `ActionValues` it is called with, which also give it the context the action executes in. A static method taking the `ActionValues` is referenced by its class and name (`my.app.Actions#close`, see [a static method as implementation](doc:tl-script-properties#a-static-method-as-implementation)).
@@ -466,6 +466,38 @@ A toolbar command opening the address of the selected row, and the same as the a
 - An address another application opens — `mailto:`, `tel:` — is handed to the browser like a clicked link, whatever `new-window` says: no empty window opens, and the page of the application stays.
 - An address of a scheme that runs script (`javascript:`, `vbscript:`, `data:`) is never opened, and the `LinkDisplay` of a column shows it without a link (`bridge/address.ts`).
 - A cell that shows the address itself as a link the user clicks is a column `display` (`LinkDisplay`), see [displaying a cell](doc:view-layer/tables#displaying-a-cell-or-a-node-display-and-nodecontent); row activation is described in [tables](doc:view-layer/tables#row-activation).
+
+## Copying to the clipboard: `<copy-to-clipboard>`
+
+`<copy-to-clipboard>` (`CopyToClipboardAction`) copies a text to the clipboard of the user — the e-mail address of a contact, the number of a ticket, a summary the user pastes into a message. Its `expr` is a script over the arguments of the chain and the action's `inputs` computing the value to copy; without `expr`, the value the action processes (see [`value`](#actions-processing-one-value-value)) is copied. The action passes its value on unchanged.
+
+The value is copied as plain text. A text is copied as it is, with its white space and line breaks; an internationalized text is copied in the language of the user, and any other value — an object, a number, a date — as its label. A collection is copied as the labels of its elements separated by a comma and a space, a set sorted by the text, number or name of its elements; a script that needs one line per element joins them itself: ``expr="$contacts.map(c -> $c.get(`demo:Contact#email`)).join('\n')"``. Where there is nothing to copy — `null`, an empty text or an empty collection — the clipboard keeps its content, and the chain goes on.
+
+`confirm="true"` (the default) tells the user in the window's snackbar that the text was copied; `confirm="false"` copies silently, e.g. where a `<notify>` of the chain says more.
+
+An entry in the context menu of a table, copying the e-mail address of the row clicked:
+
+```xml
+<context-menu input="contact">
+  <table types="demo:Contact" selection="contact" ...>
+    ...
+  </table>
+  <commands>
+    <generic-command inputs="contact" image="css:bi bi-copy" placement="CONTEXT_MENU">
+      <label><en>Copy e-mail</en><de>E-Mail-Adresse kopieren</de></label>
+      <executability>
+        <null-input-disabled/>
+      </executability>
+      <copy-to-clipboard expr="$contact.get(`demo:Contact#email`)"/>
+    </generic-command>
+  </commands>
+</context-menu>
+```
+
+- **A browser permits copying only shortly after an action of the user** (Chrome for about five seconds), and the text takes one round trip to the server. Place `<copy-to-clipboard>` in a command the user triggers — a button, a menu entry, the activation of a row — before anything that takes long. A text the browser refuses to copy is offered to the user in a dialog with a button copying it, since the browser does not refuse the copy the user's own click starts. In Safari, which permits copying only within the click itself, the dialog is the usual case.
+- The text is computed on the server and sent to the client as a `CopyTextEvent` (`SSEUpdateQueue#copyText`); the client reports back whether it was copied, so the confirmation appears only for a text that is in the clipboard. The chain does not wait for this report.
+- A chain running without a window (headless) copies nothing and goes on.
+- Demo: *List* (`demo/data-list-demo.view.xml` in `com.top_logic.demo.react`) — *Copy e-mail* in the context menu of a contact — and *Keyboard shortcuts* (`demo/commands-demo.view.xml`) — a text of several lines copied at once, and one copied after a wait that makes the browser refuse it.
 
 ## Opening a window of a view: `<open-window>`
 

@@ -136,6 +136,27 @@ const FIELD_ID = 'field';
 /** A field that states no label position of its own. */
 const FIELD = { controlId: FIELD_ID, module: 'TLFormField', state: { label: 'Name', field: IMAGES } };
 
+describe('greatest number of columns', () => {
+  const NESTED_ID = 'nested';
+
+  /** The column template of a form showing at most the given number of columns. */
+  const template = (repeat: string, minWidth: string, maxColumns: number) =>
+    `repeat(${repeat}, minmax(max(min(${minWidth}, 100%), `
+      + `calc((100% - ${maxColumns - 1} * var(--tl-space-md)) / ${maxColumns})), 1fr))`;
+
+  it.each([[1, '64rem'], [2, '32rem'], [3, '21rem']])('bounds the columns to %i', (maxColumns, minWidth) => {
+    const nested = { controlId: NESTED_ID, module: 'TLFormLayout', state: { maxColumns, children: [] } };
+    const element = document.createElement('div');
+    element.setAttribute(MOUNT_ATTRIBUTE, FORM_ID);
+    document.body.appendChild(element);
+    act(() => mount(FORM_ID, 'TLFormLayout', { maxColumns, children: [nested] }, 'w', '/ctx'));
+
+    const columns = (id: string) => document.getElementById(id)!.style.gridTemplateColumns;
+    expect(columns(FORM_ID)).toBe(template('auto-fit', minWidth, maxColumns));
+    expect(columns(NESTED_ID)).toBe(template('auto-fill', minWidth, maxColumns));
+  });
+});
+
 describe('label position', () => {
   /** The layout of the form (jsdom has none): its width and the column tracks the browser resolves. */
   let layout: { width: number; tracks: string };

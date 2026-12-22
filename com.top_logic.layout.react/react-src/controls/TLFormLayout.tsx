@@ -3,6 +3,7 @@ import {
   useColumnWidth,
 } from 'tl-react-bridge';
 import type { TLCellProps, FormLayout } from 'tl-react-bridge';
+import { responsiveColumns } from './gridColumns';
 
 const { useContext, useMemo, useRef } = React;
 
@@ -13,13 +14,19 @@ const { useContext, useMemo, useRef } = React;
 const LABEL_SIDE_MIN_WIDTH = 320;
 
 /**
+ * The gap between the columns, the same as the rule of tl-form-layout in the design system reads (form.css); the column
+ * template computes with it. Kept equal to the stylesheet by a test of the package (engine-classes.test.mjs).
+ */
+const FORM_GAP = 'var(--tl-space-md)';
+
+/**
  * Top-level responsive form grid.
  *
  * A plain layout: the grid reaches up to the border of its container. A form that needs distance
  * from that border is wrapped in a TLInset.
  *
  * State:
- * - maxColumns: number
+ * - maxColumns: number  (the greatest number of columns, default: 3; a narrow form shows fewer)
  * - labelPosition: "side" | "top" | "auto"; "auto" (the default) follows the width of the columns the form shows
  *   ({@link LABEL_SIDE_MIN_WIDTH}), and is "side" while the form is not laid out
  * - readOnly: boolean
@@ -36,8 +43,8 @@ const LABEL_SIDE_MIN_WIDTH = 320;
  * A form inside another form - the body of a group, an entry of an edited list - is a section of the
  * outer one and takes its whole row. In a single column of the outer grid it would lay out its own
  * columns in that column alone, and leave the rest of the row empty for everything nested in it.
- * Like any form, it lays out as many columns as fit into the width it gets - it is indented by the
- * frames around it, so it may get fewer columns than the outer one. Unlike the outermost form, it
+ * Like any form, it lays out as many columns as fit into the width it gets, up to its maxColumns - it
+ * is indented by the frames around it, so it may get fewer columns than the outer one. Unlike the outermost form, it
  * keeps the columns it has no field for: a single field is not stretched over the whole row.
  *
  * An inline form inside another form has no grid of its own: its children are items of the outer
@@ -88,19 +95,12 @@ const TLFormLayout: React.FC<TLCellProps> = ({ controlId }) => {
       insideForm: true,
     }), [inline, readOnly, resolvedPosition, outerLayout.readOnly, outerLayout.resolvedLabelPosition]);
 
-  // Compute min column width for auto-fit.
-  // This ensures columns don't go below a reasonable width before wrapping.
+  // The width a column has at least: the more columns the form may have, the narrower they may get.
   const minColWidth = `${Math.max(16, Math.floor(64 / maxColumns))}rem`;
 
-  // Clamp the track minimum to the container width via min(minColWidth, 100%): a bare
-  // minmax(minColWidth, 1fr) gives the track a hard minColWidth floor, so in a container
-  // narrower than minColWidth (e.g. a single-column form in a slim dialog) the column cannot
-  // shrink and the form overflows horizontally. min(..., 100%) caps the floor at the available
-  // width, so the column always fits while still wrapping multi-column layouts at minColWidth.
-  const tracks = `minmax(min(${minColWidth}, 100%), 1fr)`;
   const style: React.CSSProperties = insideForm
-    ? { gridTemplateColumns: `repeat(auto-fill, ${tracks})`, gridColumn: '1 / -1' }
-    : { gridTemplateColumns: `repeat(auto-fit, ${tracks})` };
+    ? { gridTemplateColumns: responsiveColumns('auto-fill', minColWidth, maxColumns, FORM_GAP), gridColumn: '1 / -1' }
+    : { gridTemplateColumns: responsiveColumns('auto-fit', minColWidth, maxColumns, FORM_GAP) };
 
   const className = [
     'tl-form-layout',

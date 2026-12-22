@@ -21,6 +21,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.api.messages.ChatSessionDto;
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
@@ -263,6 +264,7 @@ public class TestSessionListWatch extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestSessionListWatch.class),
 				ModelService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE));
 	}
 }

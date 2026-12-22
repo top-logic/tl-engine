@@ -339,15 +339,19 @@ public class GotoHandler extends AbstractCommandHandler {
 		
 		// Security check
 		if (targetObject instanceof BoundObject) {
-			if (!(layout instanceof BoundChecker)) {
-					layout = null;
+			BoundChecker guard = securityGuard(layout);
+			if (guard == null) {
+				layout = null;
 			}
 
 			if (!ComponentUtil.isValid(targetObject)) {
 				throw LayoutUtils.createErrorSelectedObjectDeleted();
 			}
 
-			if (!GotoHandler.canShow(targetObject, (BoundChecker) layout)) {
+			boolean allowed = guard == layout
+				? GotoHandler.canShow(targetObject, guard)
+				: layout.supportsModel(targetObject) && BoundChecker.allowShowModel(guard, targetObject);
+			if (!allowed) {
 				String theUser = TLContext.getContext().getCurrentUserName();
 				// This can happen in case Components ignore the security when rendering GOTO-Links
 				// or store their model as initial in the PersonalConfiguration.
@@ -407,6 +411,22 @@ public class GotoHandler extends AbstractCommandHandler {
 
         return (theResult);
     }
+
+	/**
+	 * The {@link BoundChecker} that decides whether the given goto target may show an object: the
+	 * target itself, or for a component without security of its own the nearest enclosing component
+	 * that has one - the one whose check makes the target visible at all.
+	 *
+	 * @return <code>null</code> for no target, or for a target that no {@link BoundChecker} encloses.
+	 */
+	private static BoundChecker securityGuard(LayoutComponent target) {
+		for (LayoutComponent component = target; component != null; component = component.getParent()) {
+			if (component instanceof BoundChecker checker) {
+				return checker;
+			}
+		}
+		return null;
+	}
 
 	/**
 	 * Hook for subclasses to adapt the environment of the layout that displays the goto target.

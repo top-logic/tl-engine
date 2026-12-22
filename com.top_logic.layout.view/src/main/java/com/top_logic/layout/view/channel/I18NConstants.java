@@ -23,6 +23,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_INVALID_INPUT__VALUE;
 
 	/**
+	 * @en The channel reference "{0}" names no channel.
+	 */
+	public static ResKey1 ERROR_MISSING_CHANNEL_NAME__VALUE;
+
+	/**
 	 * @en Unexpected element "{0}" in a list of inputs, expected "{1}" {2}.
 	 */
 	public static ResKey3 ERROR_UNEXPECTED_INPUT_ELEMENT__NAME_EXPECTED_LOCATION;

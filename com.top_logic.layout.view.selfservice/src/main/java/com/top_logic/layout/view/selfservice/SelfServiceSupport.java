@@ -40,14 +40,7 @@ final class SelfServiceSupport {
 	 * @return The value, or <code>null</code> if the view has no such channel.
 	 */
 	static Object channel(ReactContext context, String name) {
-		if (!(context instanceof ViewContext)) {
-			return null;
-		}
-		ViewContext viewContext = (ViewContext) context;
-		if (!viewContext.hasChannel(name)) {
-			return null;
-		}
-		return viewContext.resolveChannel(new ChannelRef(name)).get();
+		return ViewContext.channelValue(context, name);
 	}
 
 	/**
@@ -59,10 +52,11 @@ final class SelfServiceSupport {
 			return;
 		}
 		ViewContext viewContext = (ViewContext) context;
-		if (!viewContext.hasChannel(name)) {
+		ChannelRef channel = ChannelRef.parse(name);
+		if (!viewContext.hasChannel(channel)) {
 			return;
 		}
-		viewContext.resolveChannel(new ChannelRef(name)).set(null);
+		viewContext.resolveChannel(channel).set(null);
 	}
 
 	/**

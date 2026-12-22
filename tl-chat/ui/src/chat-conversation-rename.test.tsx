@@ -3,8 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { TLChatConversation } from './chat-conversation'
-import { chatStore, readBootstrap, withTitle } from './chat-store'
-import { answerCommands, resetTLBridge, setTLState } from '../test/tl-react-bridge'
+import { withTitle } from './chat-store'
+import { STATE_CONVERSATION } from './conversation-frames'
+import { storeOf } from '../test/chat-handles'
+import { answerCommands, emitPatch, resetTLBridge, setTLState } from '../test/tl-react-bridge'
+
+vi.mock('./chat-store', async (original) =>
+  (await import('../test/chat-handles')).recordHandles(await original()),
+)
 
 /**
  * The header of an open conversation after its chat was renamed somewhere else (#596).
@@ -18,20 +24,25 @@ import { answerCommands, resetTLBridge, setTLState } from '../test/tl-react-brid
 let root: Root | null = null
 let container: HTMLElement | null = null
 
-/** The chats the server lists, and the title a transcript read answers with, by id. */
+/** The chats the server lists, and the title a transcript answers with, by id. */
 let listed: { id: string; title: string }[]
 
 /** Every URL the store asked `fetch` for. */
 let requested: string[]
 
-function state(chatId: string, extra: Record<string, unknown>): Record<string, unknown> {
-  return { chatId, authenticated: true, language: 'de', ...extra }
+/** The snapshot of the given chat, with the title the server has now. */
+function snapshot(id: string): Record<string, unknown> {
+  return { key: id, sessionId: id, seq: 0, transcript: { id, turnsJson: '', title: listed.find((session) => session.id === id)?.title } }
 }
 
-async function render(chatId: string, extra: Record<string, unknown>): Promise<void> {
-  setTLState(state(chatId, extra))
-  root!.render(React.createElement(TLChatConversation, { controlId: 'c1', state: {} }))
+async function settle(): Promise<void> {
   for (let round = 0; round < 10; round++) await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+async function render(controlId: string, shownId: string, extra: Record<string, unknown>): Promise<void> {
+  setTLState({ authenticated: true, language: 'de', [STATE_CONVERSATION]: snapshot(shownId), ...extra })
+  root!.render(React.createElement(TLChatConversation, { controlId, state: {} }))
+  await settle()
 }
 
 function header(): string | null | undefined {
@@ -49,12 +60,10 @@ beforeEach(() => {
     { id: 'second', title: 'Anderer Chat' },
   ]
   requested = []
-  answerCommands(async (name) => (name === 'selectSession' ? { success: true, opened: true } : { success: true }))
+  answerCommands(async () => ({ success: true }))
   globalThis.fetch = vi.fn(async (url: string) => {
     requested.push(url)
-    const id = /key=session%2F([^&]+)/.exec(url)?.[1]
-    const body = id ? { id, turnsJson: '', title: listed.find((session) => session.id === id)?.title } : {}
-    return { ok: true, status: 200, json: async () => body }
+    return { ok: true, status: 200, json: async () => ({}) }
   }) as unknown as typeof fetch
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -70,36 +79,35 @@ afterEach(() => {
 
 describe('a chat renamed while it is open', () => {
   it('shows the new title in the header as soon as the server sends the list again', async () => {
-    await render('rename-push', { selected: 'first', sessions: listed })
+    await render('rename-push', 'first', { sessions: listed })
     expect(header()).toBe('Alter Titel')
 
     rename('first', 'Neuer Titel')
-    await render('rename-push', { selected: 'first', sessions: listed })
+    await render('rename-push', 'first', { sessions: listed })
 
     expect(header()).toBe('Neuer Titel')
   })
 
   it('reads no chat list of its own: the list comes with the state', async () => {
-    await render('rename-mount', { selected: 'first', sessions: listed })
+    await render('rename-mount', 'first', { sessions: listed })
 
-    expect(requested.filter((url) => !/key=session%2F/.test(url))).toEqual([])
+    expect(requested).toEqual([])
   })
 
   it('shows the new title after switching away and back, even without the list', async () => {
-    // The window missed the change - a host that runs no refresh service, say. Opening the chat
-    // reads its transcript, and that answer carries the title the server has now.
+    // The window missed the change - a host that runs no refresh service, say. The snapshot of the
+    // chat switched to carries its transcript, and that carries the title the server has now.
     const before = listed
-    await render('rename-switch', { selected: 'first', sessions: before })
+    await render('rename-switch', 'first', { sessions: before })
     expect(header()).toBe('Alter Titel')
 
     rename('first', 'Neuer Titel')
-    await render('rename-switch', { selected: 'second', sessions: before })
-    await render('rename-switch', { selected: 'first', sessions: before })
+    emitPatch('rename-switch', { [STATE_CONVERSATION]: snapshot('second') })
+    emitPatch('rename-switch', { [STATE_CONVERSATION]: snapshot('first') })
+    await settle()
 
     expect(header()).toBe('Neuer Titel')
-    expect(chatStore('rename-switch', readBootstrap(state('rename-switch', {}))).getState().sessionTitle).toBe(
-      'Neuer Titel',
-    )
+    expect(storeOf('rename-switch').getState().sessionTitle).toBe('Neuer Titel')
   })
 })
 

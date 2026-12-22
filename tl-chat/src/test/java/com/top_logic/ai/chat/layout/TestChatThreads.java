@@ -19,13 +19,11 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
-import com.top_logic.ai.chat.api.ChatSSEHandler;
+import com.top_logic.ai.chat.api.Observers;
+import com.top_logic.ai.chat.api.ConversationFrames;
 import com.top_logic.ai.core.limits.BoundedWorkerPool;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.thread.LiveThreads;
-import com.top_logic.layout.react.servlet.SSEUpdateQueue;
-import com.top_logic.layout.react.window.ReactWindowRegistry;
 
 /**
  * Tests that the {@link ChatThreads} own the threads of the chat: its shutdown ends the workers of
@@ -35,8 +33,6 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 public class TestChatThreads extends TestCase {
 
 	private static final long PATIENCE_SECONDS = 20;
-
-	private static final String WINDOW = "w1";
 
 	@Override
 	protected void tearDown() throws Exception {
@@ -126,17 +122,15 @@ public class TestChatThreads extends TestCase {
 	}
 
 	/**
-	 * A stream that is started without the running service reports that it was not started, is not
-	 * the stream of its conversation, and starts no worker.
+	 * An encoder of frames that is started without the running service reports that it was not
+	 * started, does not observe its conversation, and starts no worker.
 	 */
-	public void testStreamWithoutServiceIsNotStarted() throws Exception {
-		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
-		SSEUpdateQueue queue = registry.getOrCreateQueue(WINDOW);
-		TaskProgressTracker tracker = new TaskProgressTracker();
+	public void testFramesWithoutServiceAreNotStarted() throws Exception {
+		ConversationRuntime runtime = ConversationRuntimes.detached();
 
-		ChatSSEHandler running = new ChatSSEHandler(tracker, null, registry, WINDOW, queue, "t1", Locale.ENGLISH);
+		ConversationFrames running = new ConversationFrames(runtime, null, Locale.ENGLISH, null, frames -> true);
 		try {
-			assertTrue("With the service, the stream starts.", running.start());
+			assertTrue("With the service, the encoder starts.", running.start());
 			assertTrue(running.isActive());
 		} finally {
 			running.stop();
@@ -144,12 +138,12 @@ public class TestChatThreads extends TestCase {
 
 		ModuleUtil.INSTANCE.shutDown(ChatThreads.Module.INSTANCE);
 
-		ChatSSEHandler refused = new ChatSSEHandler(tracker, null, registry, WINDOW, queue, "t2", Locale.ENGLISH);
+		ConversationFrames refused = new ConversationFrames(runtime, null, Locale.ENGLISH, null, frames -> true);
 		assertFalse(refused.start());
 		assertFalse(refused.isActive());
-		assertNull(ChatEventHandlerRegistry.find(tracker));
+		assertNull(Observers.find(runtime));
 		LiveThreads.withPrefix(ChatThreads.STREAM_THREAD_PREFIX)
-			.assertNoneStartedSince("A refused stream starts no worker", Collections.emptySet());
+			.assertNoneStartedSince("A refused encoder starts no worker", Collections.emptySet());
 	}
 
 	/**

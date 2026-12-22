@@ -132,7 +132,7 @@ public class TestChatTitleService extends BasicTestCase {
 	/** The title is formulated from the first message and its answer; the conversation shows nothing of it. */
 	public void testTitledAfterTheFirstAnswer() throws Exception {
 		AgentSession chat = chat(ChatTitles.provisional(QUESTION));
-		TaskProgressTracker window = window(chat);
+		ConversationRuntime window = window(chat);
 
 		send(window, QUESTION);
 		awaitTitles();
@@ -141,8 +141,8 @@ public class TestChatTitleService extends BasicTestCase {
 		assertEquals(1, _titled.size());
 		assertTrue(_titled.get(0), _titled.get(0).contains(QUESTION));
 		assertTrue(_titled.get(0), _titled.get(0).contains(ANSWER));
-		assertEquals("The question and its answer: " + window.getChat().getMessages(), 2,
-			window.getChat().getMessages().size());
+		assertEquals("The question and its answer: " + window.chatState(_owner).chat().getMessages(), 2,
+			window.chatState(_owner).chat().getMessages().size());
 		assertEquals("The run of the answer alone is recorded.", 1,
 			AgentExecutionStore.getInstance().executionsOf(chat).size());
 	}
@@ -150,9 +150,9 @@ public class TestChatTitleService extends BasicTestCase {
 	/** The chat takes the next message while the title is being formulated. */
 	public void testChatIsNotBusyMeanwhile() throws Exception {
 		AgentSession chat = chat(ChatTitles.provisional(QUESTION));
-		TaskProgressTracker window = window(chat);
+		ConversationRuntime window = window(chat);
 		List<Boolean> busy = new CopyOnWriteArrayList<>();
-		_meanwhile = () -> busy.add(Boolean.valueOf(ChatProcessor.isProcessing(window)));
+		_meanwhile = () -> busy.add(Boolean.valueOf(window.isBusy()));
 
 		send(window, QUESTION);
 		awaitTitles();
@@ -187,7 +187,7 @@ public class TestChatTitleService extends BasicTestCase {
 	public void testSecondTurn() throws Exception {
 		switchTo("");
 		AgentSession chat = chat(ChatTitles.provisional(QUESTION));
-		TaskProgressTracker window = window(chat);
+		ConversationRuntime window = window(chat);
 		send(window, QUESTION);
 		awaitTitles();
 
@@ -216,10 +216,7 @@ public class TestChatTitleService extends BasicTestCase {
 	/** A run that a program started without a window belongs to a chat the program has named. */
 	public void testRunWithoutAWindow() throws Exception {
 		AgentSession chat = chat(ChatTitles.provisional(QUESTION));
-		TaskProgressTracker tracker = window(chat);
-		tracker.setWindowless(true);
-
-		send(tracker, QUESTION);
+		send(window(chat), RunOrigin.window(TLContextManager.getSubSession(), _owner).withWindowless(), QUESTION);
 		awaitTitles();
 
 		assertEquals(List.of(), _titled);
@@ -316,19 +313,21 @@ public class TestChatTitleService extends BasicTestCase {
 		return chat.getTitle();
 	}
 
-	private TaskProgressTracker window(AgentSession chat) {
-		TaskProgressTracker window = new TaskProgressTracker();
-		window.claim(_owner);
-		assertTrue(window.setActiveSessionId(chat.tHandle().getObjectName().toExternalForm(), _owner));
-		return window;
+	private static ConversationRuntime window(AgentSession chat) {
+		return ConversationRuntimes.of(chat);
 	}
 
-	/** Sends a message and waits for the run to end. */
-	private AIProcessingState send(TaskProgressTracker window, String message) throws Exception {
-		SendResult sent = ChatProcessor.sendMessage(window, TLContextManager.getSubSession(), _owner.getName(),
+	/** Sends a message in a window of the owner and waits for the run to end. */
+	private AIProcessingState send(ConversationRuntime window, String message) throws Exception {
+		return send(window, RunOrigin.window(TLContextManager.getSubSession(), _owner), message);
+	}
+
+	/** Sends a message from the given origin and waits for the run to end. */
+	private AIProcessingState send(ConversationRuntime window, RunOrigin origin, String message) throws Exception {
+		SendResult sent = ChatProcessor.sendMessage(window, origin, _owner.getName(),
 			message, List.<AttachmentDto> of(), new ChatRunOptions(AGENT, null, false, List.of()));
 		assertNotNull("The send was refused.", sent.getTaskId());
-		AIProcessingState run = window.getProcessingState(sent.getTaskId());
+		AIProcessingState run = window.run(sent.getTaskId());
 		run._backgroundTask.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		HistoryUtils.updateSessionRevision();
 		return run;
@@ -399,6 +398,7 @@ public class TestChatTitleService extends BasicTestCase {
 				new TestSuite(TestChatTitleService.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

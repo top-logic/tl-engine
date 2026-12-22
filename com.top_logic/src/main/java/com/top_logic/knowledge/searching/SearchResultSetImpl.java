@@ -7,8 +7,8 @@ package com.top_logic.knowledge.searching;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Vector;
@@ -34,8 +34,10 @@ public class SearchResultSetImpl implements SearchResultSetSPI {
     /** The engies filling this result set. */
     private List engines;
 
-	/** The map of found hits. */
-	private Map<TLID, SearchResult> results = new HashMap<>();
+	/** The found hits, in the order they were found. */
+	private Map<TLID, SearchResult> results = new LinkedHashMap<>();
+
+	private boolean _moreAvailable;
 
     /**
      * Constructor for {@link SearchResultSetImpl}.
@@ -206,4 +208,15 @@ public class SearchResultSetImpl implements SearchResultSetSPI {
 		
 		return theObjects;
 	}
+
+	@Override
+	public boolean isMoreAvailable() {
+		return _moreAvailable;
+	}
+
+	@Override
+	public void setMoreAvailable(boolean moreAvailable) {
+		_moreAvailable = moreAvailable;
+	}
+
 }

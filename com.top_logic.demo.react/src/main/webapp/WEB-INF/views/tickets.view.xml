@@ -9,13 +9,13 @@
 	back/forward walks the selection history. The identifier is percent-encoded, so its
 	characters cannot break the path. An identifier of a ticket that no longer exists resolves
 	to no object, and the prefix and the segment leave the address bar again.
-
+	
 	A ticket also has a permalink naming it by its number, which the ticket is given when it is
 	created: /servlet/ticket-link?nr=<number> (TicketLinkServlet) leads to the page of the ticket,
 	and answers a link naming no ticket with an error page. The form of the Conversation panel shows
 	the number and the permalink, computed on the permalink channel, as a read-only preformatted
 	value with a button copying it.
-
+	
 	The Open list carries a filter bar and demonstrates the other half of the address bar. It
 	offers four presets as chips - one of them names no criterion and therefore stands for the
 	list with nothing filtered out -, and the one named by initial= filters the list for a user
@@ -73,9 +73,12 @@
 	Enter; the status dropdown in the page would run such a command on every choice, since a
 	choice is already finished.
 	
-	That box stands in the app bar of the shell: <slot-content to="appbar-content"> routes it to
-	the <slot> the shell declares, while it keeps reading and writing the channels of this view.
-	It is the form an input takes up there - the label is hidden from display but kept as the
+	The box is written once, in tickets/jump.view.xml, which reads and writes the channels jump and
+	ticket of this view through the bindings of its <view-ref>. A <display-switch> places it by the
+	display class: in a wide window it stands in the app bar of the shell, where
+	<slot-content to="appbar-content"> routes it to the <slot> the shell declares; on a phone, whose
+	app bar has no room for it, it stands first in the inset above the lists. In the app bar, it is the form an input
+	takes up there - the label is hidden from display but kept as the
 	name of the input, and the <placeholder> says inside the box what is entered there. The
 	<visible-if> beside it names the selected ticket while there is one, and takes the width of
 	that name, so it stands inline in the bar.
@@ -118,7 +121,9 @@
 	
 	The lists stand one below the other in the scrolling body of the Tickets panel, each as high as
 	its rows: their panels set fill="false", so that the tables do not divide the height of the
-	page between them, as a panel around a table otherwise does.
+	page between them, as a panel around a table otherwise does. The Open list keeps its first column,
+	the name of the ticket, in place while its other columns scroll sideways (fixed-columns="1"), so
+	a row stays recognizable on a phone, where the columns do not fit.
 	
 	The form of the Conversation panel switches its edit mode with commands of its own instead of
 	the built-in Edit, Save and Cancel (mode-switch="false"). It publishes its mode on the
@@ -186,12 +191,14 @@
 		<derived-channel name="permalink"
 			inputs="ticket"
 		>
-			<expr><![CDATA[{
-	nr = $ticket.get(`demo.tickets:Ticket#number`);
-	url = requestUrl();
-	origin = if($url == null, '', regex('^([^:/]+://[^/]+).*$').regexReplace($url, '$1'));
-	if($nr == null, null, $origin + contextPath() + '/servlet/ticket-link?nr=' + $nr);
-}]]></expr>
+			<expr>
+				{
+				nr = $ticket.get(`demo.tickets:Ticket#number`);
+				url = requestUrl();
+				origin = if($url == null, '', regex('^([^:/]+://[^/]+).*$').regexReplace($url, '$1'));
+				if($nr == null, null, $origin + contextPath() + '/servlet/ticket-link?nr=' + $nr);
+				}
+			</expr>
 		</derived-channel>
 		<derived-channel name="ticketName"
 			expr="$ticket.get(`demo.tickets:Ticket#name`)"
@@ -232,668 +239,645 @@
 			query-param="q"
 		/>
 	</query-bindings>
-	<stack>
-		<slot-content to="appbar-content">
-			<stack
-				align="center"
-				direction="row"
-				gap="compact"
-			>
-				<value-input
-					label-position="hide-label"
-					value="jump"
-				>
-					<label>
-						<en>Jump to ticket</en>
-						<de>Zu Ticket springen</de>
-					</label>
-					<placeholder>
-						<en>Jump to ticket</en>
-						<de>Zu Ticket springen</de>
-					</placeholder>
-					<on-submit>
-						<if test="$value != null &amp;&amp; $value != ''">
-							<then>
-								<if test="all(`demo.tickets:Ticket`).filter(t -> $t.get(`demo.tickets:Ticket#name`) == $value).firstElement() != null">
-									<then>
-										<execute-script function="all(`demo.tickets:Ticket`).filter(t -> $t.get(`demo.tickets:Ticket#name`) == $value).firstElement()">
-											<with-result>
-												<write-channel name="ticket"/>
-											</with-result>
-										</execute-script>
-									</then>
-									<else>
-										<show-view view="tickets.view.xml">
-											<bind
-												channel="activeFilter"
-												expr="'all'"
-											/>
-											<bind
-												channel="searchTerm"
-												expr="$value"
-											/>
-										</show-view>
-									</else>
-								</if>
-							</then>
-						</if>
-					</on-submit>
-				</value-input>
-				<visible-if
-					expr="$ticket != null"
-					input="ticket"
-				>
-					<text
-						input="ticket"
-						overflow="ellipsis"
-					/>
-				</visible-if>
-			</stack>
-		</slot-content>
-		<split-panel
-			orientation="horizontal"
-			resizable="true"
+	<adaptive-detail selection="ticket">
+		<home-label>
+			<en>Tickets</en>
+			<de>Tickets</de>
+		</home-label>
+		<selector
+			min-size="220"
+			size="30"
+			unit="%"
 		>
-			<panes>
-				<pane
-					min-size="220"
-					size="30"
-					unit="%"
-				>
-					<panel>
-						<title>
-							<en>Tickets</en>
-							<de>Tickets</de>
-						</title>
-						<commands>
-							<generic-command
-								image="css:bi bi-magic"
-								inputs="sampleCount"
-								placement="TOOLBAR"
-							>
-								<label>
-									<en>Generate samples</en>
-									<de>Beispiele erzeugen</de>
-								</label>
-								<access>
-									<create type="demo.tickets:Ticket"/>
-								</access>
-								<executability>
-									<null-input-disabled/>
-								</executability>
-								<with-transaction>
-									<execute-script function="{ areas = ['Login', 'Export', 'Layout', 'Import']; categories = ['Bug', 'Feature', 'Question']; tags = [['backend'], ['ui', 'urgent'], []]; estimates = [2, 4, 8, 16]; catalogs = ['Technik', 'Fachlich'].map(n -> all(`demo.tickets:KeywordCatalog`).filter(c -> $c.get(`demo.tickets:KeywordCatalog#name`) == $n).firstElement()); keywords = [['Performance', 0], ['Usability', 1], ['Security', 0]].map(e -> { n = $e[0]; existing = all(`demo.tickets:Keyword`).filter(k -> $k.get(`demo.tickets:Keyword#name`) == $n).firstElement(); k = if($existing == null, new(`demo.tickets:Keyword`)..set(`demo.tickets:Keyword#name`, $n), $existing); $k.set(`demo.tickets:Keyword#catalog`, $catalogs[$e[1]]); $k; }); other = all(`tl.accounts:Person`).filter(p -> $p != currentUser()).firstElement(); count($sampleCount).foreach(i -> { t = new(`demo.tickets:Ticket`, transient: false); $t.set(`demo.tickets:Ticket#name`, $areas[$i % 4] + ' ' + ($i + 1)); $t.set(`demo.tickets:Ticket#category`, $categories[$i % 3]); $t.set(`demo.tickets:Ticket#tags`, $tags[$i % 3]); $t.set(`demo.tickets:Ticket#estimate`, $estimates[$i % 4]); $t.set(`demo.tickets:Ticket#keywords`, if($i % 2 == 0, [$keywords[$i % 3]], [])); $t.set(`demo.tickets:Ticket#status`, if($i % 4 == 3, `demo.tickets:TicketStatus#closed`, if($i % 4 == 1, `demo.tickets:TicketStatus#inProgress`, `demo.tickets:TicketStatus#open`))); count($i % 3).foreach(j -> { c = new(`demo.tickets:Comment`, $t); $c.set(`demo.tickets:Comment#content`, 'Comment ' + ($j + 1) + '.'); $c.set(`demo.tickets:Comment#author`, if($i % 2 == 0, currentUser(), $other)); $c.set(`demo.tickets:Comment#date`, now()); $t.add(`demo.tickets:Ticket#comments`, $c); }); $t; }); }"/>
-								</with-transaction>
-							</generic-command>
-							<generic-command
-								image="css:bi bi-plus-lg"
-								placement="TOOLBAR"
-							>
-								<label>
-									<en>New</en>
-									<de>Neu</de>
-								</label>
-								<create-transient type="demo.tickets:Ticket">
-									<with-result>
-										<open-dialog
-											bind-input-to="model"
-											dialog-view="tickets-create.view.xml"
-										>
-											<bind
-												channel="selection"
-												to="ticket"
-											/>
-										</open-dialog>
-									</with-result>
-								</create-transient>
-							</generic-command>
-							<generic-command
-								image="css:bi bi-trash"
-								inputs="ticket"
-								placement="TOOLBAR"
-							>
-								<label>
-									<en>Delete</en>
-									<de>Löschen</de>
-								</label>
-								<executability>
-									<disabled-if expr="if($ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`, #('Closed tickets cannot be deleted.'@en, 'Geschlossene Tickets können nicht gelöscht werden.'@de), null)"/>
-								</executability>
-								<delete-object/>
-								<write-channel name="ticket"
-									clear="true"
-								/>
-							</generic-command>
-							<generic-command
-								clique="delete"
-								image="css:bi bi-trash3"
-								inputs="ticket"
-								placement="TOOLBAR"
-							>
-								<label>
-									<en>Delete by script</en>
-									<de>Per Script löschen</de>
-								</label>
-								<access>
-									<operation name="Delete"
-										object="$ticket"
-										type="demo.tickets:Ticket"
-									/>
-								</access>
-								<executability>
-									<visible-if expr="$ticket != null"/>
-								</executability>
-								<confirm expr="#('Delete ticket {0}?'@en, 'Ticket {0} löschen?'@de).fill($ticket.get(`demo.tickets:Ticket#name`))"/>
-								<with-transaction>
-									<execute-script function="$ticket.delete()"/>
-								</with-transaction>
-								<write-channel name="ticket"
-									clear="true"
-								/>
-							</generic-command>
-							<generic-command name="closeTicket"
-								image="css:bi bi-check2-circle"
-								inputs="ticket"
-								placement="TOOLBAR"
-							>
-								<label>
-									<en>Close</en>
-									<de>Schließen</de>
-								</label>
-								<executability>
-									<visible-if expr="$ticket != null &amp;&amp; $ticket.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"/>
-								</executability>
-								<with-transaction>
-									<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
-								</with-transaction>
-							</generic-command>
-							<generic-command name="reopenTicket"
-								image="css:bi bi-arrow-counterclockwise"
-								inputs="ticket"
-								placement="TOOLBAR"
-							>
-								<label>
-									<en>Reopen</en>
-									<de>Wiedereröffnen</de>
-								</label>
-								<executability>
-									<visible-if expr="$ticket != null &amp;&amp; $ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`"/>
-								</executability>
-								<with-transaction>
-									<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
-								</with-transaction>
-							</generic-command>
-							<generic-command name="toggleTicket"
-								image="css:bi bi-toggles"
-								inputs="ticket"
-								placement="TOOLBAR"
-							>
-								<label>
-									<en>Toggle</en>
-									<de>Umschalten</de>
-								</label>
-								<executability>
-									<null-input-disabled/>
-								</executability>
-								<switch value="$ticket.get(`demo.tickets:Ticket#status`)">
-									<case match="`demo.tickets:TicketStatus#closed`">
-										<with-transaction>
-											<commitMessage>
-												<en>Reopened ticket {0}.</en>
-												<de>Ticket {0} wiedereröffnet.</de>
-											</commitMessage>
-											<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
-										</with-transaction>
-									</case>
-									<default>
-										<with-transaction>
-											<commitMessage>
-												<en>Closed ticket {0}.</en>
-												<de>Ticket {0} geschlossen.</de>
-											</commitMessage>
-											<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
-										</with-transaction>
-									</default>
-								</switch>
-							</generic-command>
-							<generic-command
-								image="css:bi bi-window-stack"
-								placement="TOOLBAR"
-							>
-								<label>
-									<en>Tickets in a dialog</en>
-									<de>Tickets im Dialog</de>
-								</label>
-								<open-dialog dialog-view="tickets/ticket-browser-dialog.view.xml"/>
-							</generic-command>
-							<generic-command
-								image="css:bi bi-window-fullscreen"
-								placement="TOOLBAR"
-							>
-								<label>
-									<en>Tickets in a dialog of fixed height</en>
-									<de>Tickets im Dialog fester Höhe</de>
-								</label>
-								<open-dialog dialog-view="tickets/ticket-browser-dialog-fixed.view.xml"/>
-							</generic-command>
-						</commands>
-						<inset>
-							<text input="ticket"/>
-							<text
-								css-class="ticketState"
-								input="ticketState"
-							/>
-							<progress
-								done="all(`demo.tickets:Ticket`).filter(t -> $t.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`).size()"
-								observed-types="demo.tickets:Ticket"
-								total="all(`demo.tickets:Ticket`).size()"
-							/>
-							<fields>
-								<value-input
-									type="tl.core:String"
-									value="searchTerm"
+			<panel>
+				<title>
+					<en>Tickets</en>
+					<de>Tickets</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-magic"
+						inputs="sampleCount"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Generate samples</en>
+							<de>Beispiele erzeugen</de>
+						</label>
+						<access>
+							<create type="demo.tickets:Ticket"/>
+						</access>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<with-transaction>
+							<execute-script function="{ areas = ['Login', 'Export', 'Layout', 'Import']; categories = ['Bug', 'Feature', 'Question']; tags = [['backend'], ['ui', 'urgent'], []]; estimates = [2, 4, 8, 16]; catalogs = ['Technik', 'Fachlich'].map(n -> all(`demo.tickets:KeywordCatalog`).filter(c -> $c.get(`demo.tickets:KeywordCatalog#name`) == $n).firstElement()); keywords = [['Performance', 0], ['Usability', 1], ['Security', 0]].map(e -> { n = $e[0]; existing = all(`demo.tickets:Keyword`).filter(k -> $k.get(`demo.tickets:Keyword#name`) == $n).firstElement(); k = if($existing == null, new(`demo.tickets:Keyword`)..set(`demo.tickets:Keyword#name`, $n), $existing); $k.set(`demo.tickets:Keyword#catalog`, $catalogs[$e[1]]); $k; }); other = all(`tl.accounts:Person`).filter(p -> $p != currentUser()).firstElement(); count($sampleCount).foreach(i -> { t = new(`demo.tickets:Ticket`, transient: false); $t.set(`demo.tickets:Ticket#name`, $areas[$i % 4] + ' ' + ($i + 1)); $t.set(`demo.tickets:Ticket#category`, $categories[$i % 3]); $t.set(`demo.tickets:Ticket#tags`, $tags[$i % 3]); $t.set(`demo.tickets:Ticket#estimate`, $estimates[$i % 4]); $t.set(`demo.tickets:Ticket#keywords`, if($i % 2 == 0, [$keywords[$i % 3]], [])); $t.set(`demo.tickets:Ticket#status`, if($i % 4 == 3, `demo.tickets:TicketStatus#closed`, if($i % 4 == 1, `demo.tickets:TicketStatus#inProgress`, `demo.tickets:TicketStatus#open`))); count($i % 3).foreach(j -> { c = new(`demo.tickets:Comment`, $t); $c.set(`demo.tickets:Comment#content`, 'Comment ' + ($j + 1) + '.'); $c.set(`demo.tickets:Comment#author`, if($i % 2 == 0, currentUser(), $other)); $c.set(`demo.tickets:Comment#date`, now()); $t.add(`demo.tickets:Ticket#comments`, $c); }); $t; }); }"/>
+						</with-transaction>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New</en>
+							<de>Neu</de>
+						</label>
+						<create-transient type="demo.tickets:Ticket">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="tickets-create.view.xml"
 								>
-									<label>
-										<en>Search</en>
-										<de>Suche</de>
-									</label>
-								</value-input>
-								<value-input
-									type="demo.tickets:TicketStatus"
-									value="status"
-								>
-									<label>
-										<en>Status</en>
-										<de>Status</de>
-									</label>
-								</value-input>
-								<value-input
-									type="tl.core:Integer"
-									value="sampleCount"
-								>
-									<label>
-										<en>Number of samples</en>
-										<de>Anzahl Beispiele</de>
-									</label>
-								</value-input>
-							</fields>
-						</inset>
-						<panel fill="false">
-							<title>
-								<en>Open</en>
-								<de>Offen</de>
-							</title>
-							<table
-								active-preset="activeFilter"
-								group-by="status"
-								observed-types="demo.tickets:Ticket"
-								personalization-key="demo-tickets-open"
-								search-term="searchTerm"
-								selection="ticket"
-								types="demo.tickets:Ticket"
-							>
-								<drag kind="ticket">
-									<executability>
-										<authenticated-only/>
-									</executability>
-								</drag>
-								<drop
-									accept="ticket"
-									as="tickets"
-								>
-									<executability>
-										<authenticated-only/>
-									</executability>
-									<with-transaction>
-										<commitMessage>
-											<en>Set tickets {0} to open.</en>
-											<de>Tickets {0} auf offen gesetzt.</de>
-										</commitMessage>
-										<execute-script function="$tickets.foreach(t -> $t.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`))"/>
-									</with-transaction>
-								</drop>
-								<inputs>
-									<input channel="status"/>
-								</inputs>
-								<presets initial="mine">
-									<preset name="all"
-										count="true"
-									>
-										<label>
-											<en>All</en>
-											<de>Alle</de>
-										</label>
-									</preset>
-									<preset name="mine"
-										count="true"
-									>
-										<label>
-											<en>Commented by me</en>
-											<de>Von mir kommentiert</de>
-										</label>
-										<criterion
-											column="commentedByMe"
-											expr="true"
-										/>
-									</preset>
-									<preset name="discussed"
-										count="true"
-									>
-										<label>
-											<en>Discussed</en>
-											<de>Diskutiert</de>
-										</label>
-										<!-- Written in the form of the column's range filter: more than no comment. -->
-										<criterion column="comments">
-											<range
-												operator="GT"
-												primary="0"
-											/>
-										</criterion>
-									</preset>
-									<preset name="untouched"
-										count="true"
-										css-class="tlDemoNeedsAttention"
-									>
-										<label>
-											<en>Without comments</en>
-											<de>Ohne Kommentare</de>
-										</label>
-										<!-- A single value the column's range filter reads as an exact match. -->
-										<criterion
-											column="comments"
-											expr="0"
-										/>
-									</preset>
-								</presets>
-								<columns>
-									<column attribute="name"/>
-									<column attribute="status"/>
-									<column attribute="statusLabel"/>
-									<column attribute="category"/>
-									<column attribute="tags"/>
-									<column attribute="keywords"/>
-									<computed-column name="keywordCatalogs"
-										type="tl.core:String"
-									>
-										<label>
-											<en>Keywords by catalog</en>
-											<de>Schlagwörter nach Katalog</de>
-										</label>
-										<value>$row.get(`demo.tickets:Ticket#keywords`).map(k -&gt; $k.get(`demo.tickets:Keyword#name`) + ' (' + if($k.get(`demo.tickets:Keyword#catalog`) == null, '-', label($k.get(`demo.tickets:Keyword#catalog`))) + ')').join(', ')</value>
-									</computed-column>
-									<column attribute="estimate"/>
-									<column attribute="channel"/>
-									<computed-column name="comments"
-										type="tl.core:Integer"
-									>
-										<label>
-											<en>Comments</en>
-											<de>Kommentare</de>
-										</label>
-										<value>$row.get(`demo.tickets:Ticket#comments`).size()</value>
-									</computed-column>
-									<computed-column name="commentedByMe"
-										type="tl.core:Boolean"
-									>
-										<label>
-											<en>Commented by me</en>
-											<de>Von mir kommentiert</de>
-										</label>
-										<value>$row.get(`demo.tickets:Ticket#comments`).filter(c -&gt; $c.get(`demo.tickets:Comment#author`) == currentUser()).size() &gt; 0</value>
-									</computed-column>
-								</columns>
-								<rows>{ tickets = all(`demo.tickets:Ticket`).filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`); if($status == null, $tickets, $tickets.filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) == $status)); }</rows>
-								<!-- Tints the tickets in progress; the role follows the status of each ticket. -->
-								<row-role>$row.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#inProgress` ? 'info' : null</row-role>
-							</table>
-						</panel>
-						<panel fill="false">
-							<title>
-								<en>Closed</en>
-								<de>Geschlossen</de>
-							</title>
-							<table
-								observed-types="demo.tickets:Ticket"
-								search-term="searchTerm"
-								selection="ticket"
-								types="demo.tickets:Ticket"
-							>
-								<drag kind="ticket">
-									<executability>
-										<authenticated-only/>
-									</executability>
-									<row-executability>
-										<disabled-if expr="$row.get(`demo.tickets:Ticket#comments`).filter(c -> $c.get(`demo.tickets:Comment#author`) == currentUser()).size() == 0"/>
-									</row-executability>
-								</drag>
-								<drop
-									accept="ticket"
-									as="tickets"
-								>
-									<executability>
-										<authenticated-only/>
-									</executability>
-									<with-transaction>
-										<commitMessage>
-											<en>Closed tickets {0}.</en>
-											<de>Tickets {0} geschlossen.</de>
-										</commitMessage>
-										<execute-script function="$tickets.foreach(t -> $t.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`))"/>
-									</with-transaction>
-								</drop>
-								<inputs>
-									<input channel="status"/>
-								</inputs>
-								<columns>
-									<column attribute="name"/>
-									<column attribute="status"/>
-									<column attribute="statusLabel"/>
-								</columns>
-								<rows>{ tickets = all(`demo.tickets:Ticket`).filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`); if($status == null, $tickets, $tickets.filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) == $status)); }</rows>
-							</table>
-						</panel>
-						<panel fill="false">
-							<title>
-								<en>Involve</en>
-								<de>Beteiligen</de>
-							</title>
-							<table types="tl.accounts:Person">
-								<drop
-									accept="ticket"
-									as="tickets"
-									target="row"
-									target-as="person"
-								>
-									<refuse-if>{ commented = $tickets.filter(t -&gt; $t.get(`demo.tickets:Ticket#comments`).filter(c -&gt; $c.get(`demo.tickets:Comment#author`) == $person).size() &gt; 0).firstElement(); if($commented == null, null, #('{0} has already commented on the ticket "{1}".'@en, '{0} hat das Ticket "{1}" bereits kommentiert.'@de).fill(label($person), label($commented))); }</refuse-if>
-									<with-transaction>
-										<commitMessage>
-											<en>Involved a person in tickets {0}.</en>
-											<de>Person an Tickets {0} beteiligt.</de>
-										</commitMessage>
-										<execute-script function="$tickets.foreach(t -> { c = new(`demo.tickets:Comment`, $t); $c.set(`demo.tickets:Comment#author`, $person); $c.set(`demo.tickets:Comment#content`, &quot;Please have a look.&quot;); $c.set(`demo.tickets:Comment#date`, now()); $t.add(`demo.tickets:Ticket#comments`, $c); })"/>
-									</with-transaction>
-								</drop>
-								<columns>
-									<column attribute="name"/>
-								</columns>
-								<rows>all(`tl.accounts:Person`)</rows>
-							</table>
-						</panel>
-					</panel>
-				</pane>
-				<pane
-					size="70"
-					unit="%"
-				>
-					<panel with-inset="true">
-						<title>
-							<en>Conversation</en>
-							<de>Verlauf</de>
-						</title>
-						<fields>
-							<value-input
-								type="demo.tickets:KeywordCatalog"
-								value="keywordCatalog"
-							>
-								<label>
-									<en>Catalog for new keywords</en>
-									<de>Katalog für neue Schlagwörter</de>
-								</label>
-							</value-input>
-						</fields>
-						<form
-							editMode="ticketEditMode"
-							input="ticket"
-							mode-switch="false"
-						>
-							<field attribute="number"/>
-							<value-input
-								readonly="true"
-								value="permalink"
-							>
-								<label>
-									<en>Permalink</en>
-									<de>Permalink</de>
-								</label>
-								<annotations>
-									<multi-line preformatted="true"/>
-								</annotations>
-							</value-input>
-							<field attribute="name"/>
-							<field attribute="key"/>
-							<field attribute="status"/>
-							<field attribute="statusLabel"/>
-							<field attribute="publicStatus"/>
-							<field attribute="headline"/>
-							<field attribute="latestComment"/>
-							<field attribute="resolution"/>
-							<field attribute="category"/>
-							<field attribute="tags"/>
-							<field attribute="keywords">
-								<input-control class="com.top_logic.layout.view.form.SelectControlProvider">
-									<free-entry
-										create="new(`demo.tickets:Keyword`, transient: true)..set(`demo.tickets:Keyword#name`, $text)..set(`demo.tickets:Keyword#catalog`, $catalog)"
-										inputs="keywordCatalog as catalog"
-									/>
-								</input-control>
-							</field>
-							<field attribute="estimate"/>
-							<field attribute="channel">
-								<input-control class="com.top_logic.layout.view.form.SelectControlProvider">
-									<option-labels
-										get-label="key -> switch ($key) { 'email': #('Mail'@en, 'Mail'@de); 'phone': #('Call'@en, 'Anruf'@de); 'portal': #('Web'@en, 'Web'@de); default: $key; }"
-										without-security="true"
-									/>
-								</input-control>
-							</field>
-							<commands>
-								<generic-command
-									image="css:bi bi-pencil"
-									inputs="viewedTicket"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Edit</en>
-										<de>Bearbeiten</de>
-									</label>
-									<executability>
-										<null-input-hidden/>
-									</executability>
-									<enter-edit-mode/>
-								</generic-command>
-								<generic-command
-									image="css:bi bi-check-lg"
-									inputs="editedTicket as ticket"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Save</en>
-										<de>Speichern</de>
-									</label>
-									<executability>
-										<null-input-hidden/>
-									</executability>
-									<with-transaction>
-										<commitMessage>
-											<en>Updated ticket {0}.</en>
-											<de>Ticket {0} aktualisiert.</de>
-										</commitMessage>
-										<store-form-state/>
-										<execute-script function="{ c = new(`demo.tickets:Comment`, $ticket); $c.set(`demo.tickets:Comment#author`, currentUser()); $c.set(`demo.tickets:Comment#content`, 'Ticket updated.'); $c.set(`demo.tickets:Comment#date`, now()); $ticket.add(`demo.tickets:Ticket#comments`, $c); }"/>
-									</with-transaction>
-									<leave-edit-mode/>
-								</generic-command>
-								<generic-command
-									image="css:bi bi-x-lg"
-									inputs="editedTicket"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Cancel</en>
-										<de>Abbrechen</de>
-									</label>
-									<executability>
-										<null-input-hidden/>
-									</executability>
-									<discard-form-state/>
-								</generic-command>
-							</commands>
-						</form>
-						<object-list
-							element-as="comment"
-							element-channel="comment"
-							element-type="demo.tickets:Comment"
-							inputs="ticket"
-							items="$ticket.get(`demo.tickets:Ticket#comments`)"
-							link="{ persistent = $comment.copy(transient: false); $persistent.set(`demo.tickets:Comment#author`, currentUser()); $persistent.set(`demo.tickets:Comment#date`, now()); $ticket.add(`demo.tickets:Ticket#comments`, $persistent); $persistent; }"
-							new-element-channel="newComment"
-							remove="$comment.delete()"
-						>
-							<link-access>
-								<create
-									in="$ticket"
-									reference="demo.tickets:Ticket#comments"
-								/>
-							</link-access>
-							<remove-access>
-								<operation name="Delete"
-									object="$comment"
-									type="demo.tickets:Comment"
-								/>
-							</remove-access>
-							<item>
-								<view-ref view="tickets/comment.view.xml">
 									<bind
-										channel="comment"
-										to="comment"
+										channel="selection"
+										to="ticket"
 									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-window-stack"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Tickets in a dialog</en>
+							<de>Tickets im Dialog</de>
+						</label>
+						<open-dialog dialog-view="tickets/ticket-browser-dialog.view.xml"/>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-window-fullscreen"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Tickets in a dialog of fixed height</en>
+							<de>Tickets im Dialog fester Höhe</de>
+						</label>
+						<open-dialog dialog-view="tickets/ticket-browser-dialog-fixed.view.xml"/>
+					</generic-command>
+				</commands>
+				<inset>
+					<display-switch>
+						<regular>
+							<slot-content to="appbar-content">
+								<view-ref view="tickets/jump.view.xml">
 									<bind
-										channel="draft"
-										to="newComment"
-									/>
-								</view-ref>
-							</item>
-							<new-element>
-								<view-ref view="tickets/comment-composer.view.xml">
-									<bind
-										channel="comment"
-										to="newComment"
+										channel="jump"
+										to="jump"
 									/>
 									<bind
 										channel="ticket"
 										to="ticket"
 									/>
 								</view-ref>
-							</new-element>
-							<empty-text>
-								<en>No comments yet.</en>
-								<de>Noch keine Kommentare.</de>
-							</empty-text>
-						</object-list>
-					</panel>
-				</pane>
-			</panes>
-		</split-panel>
-	</stack>
+							</slot-content>
+						</regular>
+						<compact>
+							<view-ref view="tickets/jump.view.xml">
+								<bind
+									channel="jump"
+									to="jump"
+								/>
+								<bind
+									channel="ticket"
+									to="ticket"
+								/>
+							</view-ref>
+						</compact>
+					</display-switch>
+					<text input="ticket"/>
+					<text
+						css-class="ticketState"
+						input="ticketState"
+					/>
+					<progress
+						done="all(`demo.tickets:Ticket`).filter(t -> $t.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`).size()"
+						observed-types="demo.tickets:Ticket"
+						total="all(`demo.tickets:Ticket`).size()"
+					/>
+					<fields>
+						<value-input
+							type="tl.core:String"
+							value="searchTerm"
+						>
+							<label>
+								<en>Search</en>
+								<de>Suche</de>
+							</label>
+						</value-input>
+						<value-input
+							type="demo.tickets:TicketStatus"
+							value="status"
+						>
+							<label>
+								<en>Status</en>
+								<de>Status</de>
+							</label>
+						</value-input>
+						<value-input
+							type="tl.core:Integer"
+							value="sampleCount"
+						>
+							<label>
+								<en>Number of samples</en>
+								<de>Anzahl Beispiele</de>
+							</label>
+						</value-input>
+					</fields>
+				</inset>
+				<panel fill="false">
+					<title>
+						<en>Open</en>
+						<de>Offen</de>
+					</title>
+					<table
+						active-preset="activeFilter"
+						fixed-columns="1"
+						group-by="status"
+						observed-types="demo.tickets:Ticket"
+						personalization-key="demo-tickets-open"
+						search-term="searchTerm"
+						selection="ticket"
+						types="demo.tickets:Ticket"
+					>
+						<drag kind="ticket">
+							<executability>
+								<authenticated-only/>
+							</executability>
+						</drag>
+						<drop
+							accept="ticket"
+							as="tickets"
+						>
+							<executability>
+								<authenticated-only/>
+							</executability>
+							<with-transaction>
+								<commitMessage>
+									<en>Set tickets {0} to open.</en>
+									<de>Tickets {0} auf offen gesetzt.</de>
+								</commitMessage>
+								<execute-script function="$tickets.foreach(t -> $t.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`))"/>
+							</with-transaction>
+						</drop>
+						<inputs>
+							<input channel="status"/>
+						</inputs>
+						<presets initial="mine">
+							<preset name="all"
+								count="true"
+							>
+								<label>
+									<en>All</en>
+									<de>Alle</de>
+								</label>
+							</preset>
+							<preset name="mine"
+								count="true"
+							>
+								<label>
+									<en>Commented by me</en>
+									<de>Von mir kommentiert</de>
+								</label>
+								<criterion
+									column="commentedByMe"
+									expr="true"
+								/>
+							</preset>
+							<preset name="discussed"
+								count="true"
+							>
+								<label>
+									<en>Discussed</en>
+									<de>Diskutiert</de>
+								</label>
+								<!-- Written in the form of the column's range filter: more than no comment. -->
+								<criterion column="comments">
+									<range
+										operator="GT"
+										primary="0"
+									/>
+								</criterion>
+							</preset>
+							<preset name="untouched"
+								count="true"
+								css-class="tlDemoNeedsAttention"
+							>
+								<label>
+									<en>Without comments</en>
+									<de>Ohne Kommentare</de>
+								</label>
+								<!-- A single value the column's range filter reads as an exact match. -->
+								<criterion
+									column="comments"
+									expr="0"
+								/>
+							</preset>
+						</presets>
+						<columns>
+							<column attribute="name"/>
+							<column attribute="status"/>
+							<column attribute="statusLabel"/>
+							<column attribute="category"/>
+							<column attribute="tags"/>
+							<column attribute="keywords"/>
+							<computed-column name="keywordCatalogs"
+								type="tl.core:String"
+							>
+								<label>
+									<en>Keywords by catalog</en>
+									<de>Schlagwörter nach Katalog</de>
+								</label>
+								<value>$row.get(`demo.tickets:Ticket#keywords`).map(k -&gt; $k.get(`demo.tickets:Keyword#name`) + ' (' + if($k.get(`demo.tickets:Keyword#catalog`) == null, '-', label($k.get(`demo.tickets:Keyword#catalog`))) + ')').join(', ')</value>
+							</computed-column>
+							<column attribute="estimate"/>
+							<column attribute="channel"/>
+							<computed-column name="comments"
+								type="tl.core:Integer"
+							>
+								<label>
+									<en>Comments</en>
+									<de>Kommentare</de>
+								</label>
+								<value>$row.get(`demo.tickets:Ticket#comments`).size()</value>
+							</computed-column>
+							<computed-column name="commentedByMe"
+								type="tl.core:Boolean"
+							>
+								<label>
+									<en>Commented by me</en>
+									<de>Von mir kommentiert</de>
+								</label>
+								<value>$row.get(`demo.tickets:Ticket#comments`).filter(c -&gt; $c.get(`demo.tickets:Comment#author`) == currentUser()).size() &gt; 0</value>
+							</computed-column>
+						</columns>
+						<rows>{ tickets = all(`demo.tickets:Ticket`).filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`); if($status == null, $tickets, $tickets.filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) == $status)); }</rows>
+						<!-- Tints the tickets in progress; the role follows the status of each ticket. -->
+						<row-role>$row.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#inProgress` ? 'info' : null</row-role>
+					</table>
+				</panel>
+				<panel fill="false">
+					<title>
+						<en>Closed</en>
+						<de>Geschlossen</de>
+					</title>
+					<table
+						observed-types="demo.tickets:Ticket"
+						search-term="searchTerm"
+						selection="ticket"
+						types="demo.tickets:Ticket"
+					>
+						<drag kind="ticket">
+							<executability>
+								<authenticated-only/>
+							</executability>
+							<row-executability>
+								<disabled-if expr="$row.get(`demo.tickets:Ticket#comments`).filter(c -> $c.get(`demo.tickets:Comment#author`) == currentUser()).size() == 0"/>
+							</row-executability>
+						</drag>
+						<drop
+							accept="ticket"
+							as="tickets"
+						>
+							<executability>
+								<authenticated-only/>
+							</executability>
+							<with-transaction>
+								<commitMessage>
+									<en>Closed tickets {0}.</en>
+									<de>Tickets {0} geschlossen.</de>
+								</commitMessage>
+								<execute-script function="$tickets.foreach(t -> $t.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`))"/>
+							</with-transaction>
+						</drop>
+						<inputs>
+							<input channel="status"/>
+						</inputs>
+						<columns>
+							<column attribute="name"/>
+							<column attribute="status"/>
+							<column attribute="statusLabel"/>
+						</columns>
+						<rows>{ tickets = all(`demo.tickets:Ticket`).filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`); if($status == null, $tickets, $tickets.filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) == $status)); }</rows>
+					</table>
+				</panel>
+				<panel fill="false">
+					<title>
+						<en>Involve</en>
+						<de>Beteiligen</de>
+					</title>
+					<table types="tl.accounts:Person">
+						<drop
+							accept="ticket"
+							as="tickets"
+							target="row"
+							target-as="person"
+						>
+							<refuse-if>{ commented = $tickets.filter(t -&gt; $t.get(`demo.tickets:Ticket#comments`).filter(c -&gt; $c.get(`demo.tickets:Comment#author`) == $person).size() &gt; 0).firstElement(); if($commented == null, null, #('{0} has already commented on the ticket "{1}".'@en, '{0} hat das Ticket "{1}" bereits kommentiert.'@de).fill(label($person), label($commented))); }</refuse-if>
+							<with-transaction>
+								<commitMessage>
+									<en>Involved a person in tickets {0}.</en>
+									<de>Person an Tickets {0} beteiligt.</de>
+								</commitMessage>
+								<execute-script function="$tickets.foreach(t -> { c = new(`demo.tickets:Comment`, $t); $c.set(`demo.tickets:Comment#author`, $person); $c.set(`demo.tickets:Comment#content`, &quot;Please have a look.&quot;); $c.set(`demo.tickets:Comment#date`, now()); $t.add(`demo.tickets:Ticket#comments`, $c); })"/>
+							</with-transaction>
+						</drop>
+						<columns>
+							<column attribute="name"/>
+						</columns>
+						<rows>all(`tl.accounts:Person`)</rows>
+					</table>
+				</panel>
+			</panel>
+		</selector>
+		<detail
+			size="70"
+			unit="%"
+		>
+			<panel with-inset="true">
+				<title>
+					<en>Conversation</en>
+					<de>Verlauf</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<disabled-if expr="if($ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`, #('Closed tickets cannot be deleted.'@en, 'Geschlossene Tickets können nicht gelöscht werden.'@de), null)"/>
+						</executability>
+						<delete-object/>
+						<write-channel name="ticket"
+							clear="true"
+						/>
+					</generic-command>
+					<generic-command
+						clique="delete"
+						image="css:bi bi-terminal-x"
+						inputs="ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete by script</en>
+							<de>Per Script löschen</de>
+						</label>
+						<access>
+							<operation name="Delete"
+								object="$ticket"
+								type="demo.tickets:Ticket"
+							/>
+						</access>
+						<executability>
+							<visible-if expr="$ticket != null"/>
+						</executability>
+						<confirm expr="#('Delete ticket {0}?'@en, 'Ticket {0} löschen?'@de).fill($ticket.get(`demo.tickets:Ticket#name`))"/>
+						<with-transaction>
+							<execute-script function="$ticket.delete()"/>
+						</with-transaction>
+						<write-channel name="ticket"
+							clear="true"
+						/>
+					</generic-command>
+					<generic-command name="closeTicket"
+						image="css:bi bi-check2-circle"
+						inputs="ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Close</en>
+							<de>Schließen</de>
+						</label>
+						<executability>
+							<visible-if expr="$ticket != null &amp;&amp; $ticket.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"/>
+						</executability>
+						<with-transaction>
+							<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
+						</with-transaction>
+					</generic-command>
+					<generic-command name="reopenTicket"
+						image="css:bi bi-arrow-counterclockwise"
+						inputs="ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Reopen</en>
+							<de>Wiedereröffnen</de>
+						</label>
+						<executability>
+							<visible-if expr="$ticket != null &amp;&amp; $ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`"/>
+						</executability>
+						<with-transaction>
+							<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
+						</with-transaction>
+					</generic-command>
+					<generic-command name="toggleTicket"
+						image="css:bi bi-toggles"
+						inputs="ticket"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Toggle</en>
+							<de>Umschalten</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<switch value="$ticket.get(`demo.tickets:Ticket#status`)">
+							<case match="`demo.tickets:TicketStatus#closed`">
+								<with-transaction>
+									<commitMessage>
+										<en>Reopened ticket {0}.</en>
+										<de>Ticket {0} wiedereröffnet.</de>
+									</commitMessage>
+									<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
+								</with-transaction>
+							</case>
+							<default>
+								<with-transaction>
+									<commitMessage>
+										<en>Closed ticket {0}.</en>
+										<de>Ticket {0} geschlossen.</de>
+									</commitMessage>
+									<execute-script function="$ticket.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
+								</with-transaction>
+							</default>
+						</switch>
+					</generic-command>
+				</commands>
+				<!-- The catalog belongs to the keywords field of the form: shown only with a ticket. -->
+				<visible-if
+					expr="$ticket != null"
+					input="ticket"
+				>
+					<fields>
+						<value-input
+							type="demo.tickets:KeywordCatalog"
+							value="keywordCatalog"
+						>
+							<label>
+								<en>Catalog for new keywords</en>
+								<de>Katalog für neue Schlagwörter</de>
+							</label>
+						</value-input>
+					</fields>
+				</visible-if>
+				<form
+					editMode="ticketEditMode"
+					input="ticket"
+					mode-switch="false"
+				>
+					<field attribute="number"/>
+					<value-input
+						readonly="true"
+						value="permalink"
+					>
+						<label>
+							<en>Permalink</en>
+							<de>Permalink</de>
+						</label>
+						<annotations>
+							<multi-line preformatted="true"/>
+						</annotations>
+					</value-input>
+					<field attribute="name"/>
+					<field attribute="key"/>
+					<field attribute="status"/>
+					<field attribute="statusLabel"/>
+					<field attribute="publicStatus"/>
+					<field attribute="headline"/>
+					<field attribute="latestComment"/>
+					<field attribute="resolution"/>
+					<field attribute="category"/>
+					<field attribute="tags"/>
+					<field attribute="keywords">
+						<input-control class="com.top_logic.layout.view.form.SelectControlProvider">
+							<free-entry
+								create="new(`demo.tickets:Keyword`, transient: true)..set(`demo.tickets:Keyword#name`, $text)..set(`demo.tickets:Keyword#catalog`, $catalog)"
+								inputs="keywordCatalog as catalog"
+							/>
+						</input-control>
+					</field>
+					<field attribute="estimate"/>
+					<field attribute="channel">
+						<input-control class="com.top_logic.layout.view.form.SelectControlProvider">
+							<option-labels
+								get-label="key -> switch ($key) { 'email': #('Mail'@en, 'Mail'@de); 'phone': #('Call'@en, 'Anruf'@de); 'portal': #('Web'@en, 'Web'@de); default: $key; }"
+								without-security="true"
+							/>
+						</input-control>
+					</field>
+					<commands>
+						<generic-command
+							image="css:bi bi-pencil"
+							inputs="viewedTicket"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Edit</en>
+								<de>Bearbeiten</de>
+							</label>
+							<executability>
+								<null-input-hidden/>
+							</executability>
+							<enter-edit-mode/>
+						</generic-command>
+						<generic-command
+							image="css:bi bi-check-lg"
+							inputs="editedTicket as ticket"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Save</en>
+								<de>Speichern</de>
+							</label>
+							<executability>
+								<null-input-hidden/>
+							</executability>
+							<with-transaction>
+								<commitMessage>
+									<en>Updated ticket {0}.</en>
+									<de>Ticket {0} aktualisiert.</de>
+								</commitMessage>
+								<store-form-state/>
+								<execute-script function="{ c = new(`demo.tickets:Comment`, $ticket); $c.set(`demo.tickets:Comment#author`, currentUser()); $c.set(`demo.tickets:Comment#content`, 'Ticket updated.'); $c.set(`demo.tickets:Comment#date`, now()); $ticket.add(`demo.tickets:Ticket#comments`, $c); }"/>
+							</with-transaction>
+							<leave-edit-mode/>
+						</generic-command>
+						<generic-command
+							image="css:bi bi-x-lg"
+							inputs="editedTicket"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Cancel</en>
+								<de>Abbrechen</de>
+							</label>
+							<executability>
+								<null-input-hidden/>
+							</executability>
+							<discard-form-state/>
+						</generic-command>
+					</commands>
+				</form>
+				<object-list
+					element-as="comment"
+					element-channel="comment"
+					element-type="demo.tickets:Comment"
+					inputs="ticket"
+					items="$ticket.get(`demo.tickets:Ticket#comments`)"
+					link="{ persistent = $comment.copy(transient: false); $persistent.set(`demo.tickets:Comment#author`, currentUser()); $persistent.set(`demo.tickets:Comment#date`, now()); $ticket.add(`demo.tickets:Ticket#comments`, $persistent); $persistent; }"
+					new-element-channel="newComment"
+					remove="$comment.delete()"
+				>
+					<link-access>
+						<create
+							in="$ticket"
+							reference="demo.tickets:Ticket#comments"
+						/>
+					</link-access>
+					<remove-access>
+						<operation name="Delete"
+							object="$comment"
+							type="demo.tickets:Comment"
+						/>
+					</remove-access>
+					<item>
+						<view-ref view="tickets/comment.view.xml">
+							<bind
+								channel="comment"
+								to="comment"
+							/>
+							<bind
+								channel="draft"
+								to="newComment"
+							/>
+						</view-ref>
+					</item>
+					<new-element>
+						<view-ref view="tickets/comment-composer.view.xml">
+							<bind
+								channel="comment"
+								to="newComment"
+							/>
+							<bind
+								channel="ticket"
+								to="ticket"
+							/>
+						</view-ref>
+					</new-element>
+					<empty-text>
+						<en>No comments yet.</en>
+						<de>Noch keine Kommentare.</de>
+					</empty-text>
+				</object-list>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

@@ -109,3 +109,23 @@ describe('a click on the active entry', () => {
     expect(sent).toEqual([]);
   });
 });
+
+describe('the focus', () => {
+  it('stays where it is when the sidebar mounts: a page load does not move it to the first entry', async () => {
+    await mountSidebar({ compact: false, drawerOpen: false });
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('moves with the arrow keys', async () => {
+    await mountSidebar({ compact: false, drawerOpen: false });
+    const entries = document.querySelectorAll<HTMLButtonElement>(`#${SIDEBAR_ID} .tl-sidebar__item`);
+    act(() => entries[0].focus());
+
+    act(() => {
+      entries[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    });
+
+    expect(document.activeElement).toBe(entries[1]);
+  });
+});

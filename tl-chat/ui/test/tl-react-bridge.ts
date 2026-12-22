@@ -154,6 +154,7 @@ export function resetTLBridge(): void {
   controlState = {}
   dispatched = []
   patchListeners.clear()
+  subscribeHook = null
   uploads.length = 0
   uploadForms.length = 0
   escapeHandlers.length = 0
@@ -256,10 +257,20 @@ export function setPageLeaving(leaving: boolean): void {
 /** The listeners `subscribe` added, by the id the window's stream addresses its patches to. */
 const patchListeners = new Map<string, Set<(patch: Record<string, unknown>) => void>>()
 
+/** Told the id of a control that gets its first listener; see {@link onSubscribe}. */
+let subscribeHook: ((controlId: string) => void) | null = null
+
+/** Calls `hook` whenever a control gets its first listener, until the bridge is reset. */
+export function onSubscribe(hook: ((controlId: string) => void) | null): void {
+  subscribeHook = hook
+}
+
 export function subscribe(controlId: string, listener: (patch: Record<string, unknown>) => void): void {
   const set = patchListeners.get(controlId) ?? new Set()
+  const first = set.size === 0
   set.add(listener)
   patchListeners.set(controlId, set)
+  if (first) subscribeHook?.(controlId)
 }
 
 export function unsubscribe(controlId: string, listener: (patch: Record<string, unknown>) => void): void {

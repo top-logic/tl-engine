@@ -5,7 +5,6 @@
  */
 package com.top_logic.knowledge.analyze;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
@@ -85,30 +84,6 @@ public class AnalyseHelper {
         }
 
 		return Collections.emptyList();
-    }
-
-    /**
-     * Search keywords for the given object.
-     *
-     * @param    aKO    The object to be analysed.
-     * @return   The collection of found keywords.
-     */
-	public Collection<String> searchKeywords(KnowledgeItem aKO) {
-        if (aKO != null) {
-			AnalyzeService theService = DefaultAnalyzeService.getAnalyzeService();
-
-            if (theService != null) {
-                try {
-					return theService.extractKeywords(aKO);
-                }
-                catch (Exception ex) {
-                    Logger.error ("Unable to find keywords for " + 
-                                  aKO.tId(), ex, this);
-                }
-            }
-        }
-
-		return new ArrayList<>();
     }
 
 }

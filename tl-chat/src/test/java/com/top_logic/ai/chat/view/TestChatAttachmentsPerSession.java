@@ -21,15 +21,15 @@ import com.top_logic.ai.chat.api.messages.AttachmentUploadReply;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.DraftAttachmentDto;
 import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
-import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatThreads;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
@@ -54,12 +54,11 @@ import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
-import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
  * The files attached to the message being written belong to the chat session they were attached in,
- * not to the place that shows the chat ({@link ChatViewBinding#attachments(String)}).
+ * and the account, not to the place that shows the chat ({@link ConversationRuntime#attachments(Person)}).
  *
  * <p>
  * The commands are run as the browser sends them ({@link ChatCommandDriver}). Every chat is
@@ -86,7 +85,8 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 
 	private ChatCommandDriver.Conversation _conversation;
 
-	private TaskProgressTracker _window;
+	/** The conversation the control showed first, which no first send has stored yet. */
+	private ConversationRuntime _begun;
 
 	private String _chatA;
 
@@ -103,13 +103,13 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 		_chatA = idOf(ChatHistoryService.createSession("A " + getName(), anna, ApprovalMode.MANUAL, subject));
 		_chatB = idOf(ChatHistoryService.createSession("B " + getName(), anna, ApprovalMode.MANUAL, subject));
 		HistoryUtils.updateSessionRevision();
-		_driver = new ChatCommandDriver("attachmentsWindow", "attachments-" + getName());
+		_driver = new ChatCommandDriver("attachmentsWindow");
 		// A conversation the first send creates is about the same subject, so the backend answers it.
 		ViewChannel subjectChannel = new DefaultViewChannel(SUBJECT);
 		subjectChannel.set(subject);
 		_driver.registerChannel(SUBJECT, subjectChannel);
 		_conversation = _driver.conversation(anna, "subject='" + SUBJECT + "'", "");
-		_window = ChatCommandDriver.tracker(_conversation);
+		_begun = ChatCommandDriver.runtime(_conversation);
 	}
 
 	@Override
@@ -129,11 +129,11 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 		answerWith(BackendFeatures.INTERNAL);
 		select(_chatA);
 		assertNoRefusal(_driver.upload(_conversation, _chatA, "a.png", "image/png", PNG));
-		assertEquals(List.of("a.png"), shownNames(_chatA));
+		assertEquals(List.of("a.png"), displayed());
 
 		select(_chatB);
-		assertEquals("Chat B has no file.", List.of(), shownNames(_chatB));
-		assertEquals("The new conversation has no file.", List.of(), shownNames(ChatViewBinding.NEW_CONVERSATION));
+		assertEquals("Chat B has no file.", List.of(), displayed());
+		assertEquals("The new conversation has no file.", List.of(), shownNames(null));
 
 		Map<String, Object> reply = send(_chatB, "Ohne Anhang");
 		assertEquals(reply.toString(), ChatControl.STATUS_PROCESSING, reply.get(ChatSendReply.STATUS__PROP));
@@ -142,7 +142,7 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 		assertEquals("The message in B carries none of A's files.", List.of(), _turns.get(0).attachments());
 
 		select(_chatA);
-		assertEquals("Back in A, its file is there.", List.of("a.png"), shownNames(_chatA));
+		assertEquals("Back in A, its file is there.", List.of("a.png"), displayed());
 		assertEquals(1, ChatCommandDriver.attachments(_conversation, _chatA).entries().size());
 	}
 
@@ -165,7 +165,7 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 		answerWith(BackendFeatures.INTERNAL);
 		_driver.upload(_conversation, _chatA, "a.png", "image/png", PNG);
 		assertNoRefusal(_driver.upload(_conversation, "neu.png", "image/png", PNG));
-		assertEquals(List.of("neu.png"), shownNames(ChatViewBinding.NEW_CONVERSATION));
+		assertEquals(List.of("neu.png"), shownNames(null));
 
 		Map<String, Object> reply = send(null, "Sieh dir das an");
 
@@ -174,7 +174,7 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 		assertEquals(1, _turns.size());
 		assertEquals(List.of("neu.png"),
 			_turns.get(0).attachments().stream().map(file -> file.getFileName()).toList());
-		assertEquals("The files went with the message.", List.of(), shownNames(ChatViewBinding.NEW_CONVERSATION));
+		assertEquals("The files went with the message.", List.of(), shownNames(null));
 		assertEquals("The created chat starts without files.", List.of(),
 			shownNames((String) reply.get(ChatSendReply.SESSION_ID__PROP)));
 		assertEquals("A's file stays in A.", List.of("a.png"), shownNames(_chatA));
@@ -199,16 +199,15 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 		assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, reply.get(ChatSendReply.STATUS__PROP));
 		assertEquals(List.of(), _turns);
 		assertEquals("The file waits for the next try.", List.of("neu.png"),
-			shownNames(ChatViewBinding.NEW_CONVERSATION));
+			shownNames(null));
 	}
 
 	/**
 	 * The files of a deleted chat are dropped; those of other chats stay.
 	 *
 	 * <p>
-	 * The driver's window is none of the live windows {@link ChatWindowService#onSessionDeleted}
-	 * walks - those are the windows of HTTP sessions -, so the test does for it what the service
-	 * does for each of them.
+	 * The runtime of the deleted chat goes with what it held when the store reports the deletion
+	 * ({@link ConversationRuntimes#onSessionDeleted}); the test does what that report does.
 	 * </p>
 	 */
 	public void testTheFilesOfADeletedChatAreDropped() throws Exception {
@@ -218,11 +217,10 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 		Map<String, Object> deleted =
 			_driver.command(_conversation, ChatControl.CMD_DELETE_SESSION, Map.of(ChatControl.ARG_SESSION_ID, _chatA));
 		assertEquals(deleted.toString(), Boolean.TRUE, deleted.get(SessionDeleteReply.DELETED__PROP));
-		ChatViewBinding.dropAttachments(TLContextManager.getSubSession(), _chatA);
+		ConversationRuntimes.deleted(_chatA);
 
-		Map<String, List<DraftAttachmentDto>> left = _conversation.binding().attachmentLists();
-		assertFalse("The deleted chat's files are gone: " + left, left.containsKey(_chatA));
-		assertEquals(1, left.get(_chatB).size());
+		assertEquals("The deleted chat's files are gone.", List.of(), shownNames(_chatA));
+		assertEquals(List.of("b.png"), shownNames(_chatB));
 	}
 
 	/**
@@ -244,10 +242,10 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 		}
 	}
 
+	/** Opens the given chat in the conversation, as a pick in the chat list does. */
 	private void select(String sessionId) {
-		Map<String, Object> reply =
-			_driver.command(_conversation, ChatControl.CMD_SELECT_SESSION, Map.of(ChatControl.ARG_SESSION_ID, sessionId));
-		assertEquals(reply.toString(), Boolean.TRUE, reply.get(SessionOpenReply.OPENED__PROP));
+		_driver.open(_conversation, ChatHistoryService.findAnySessionById(sessionId));
+		assertEquals(sessionId, ChatCommandDriver.shownSessionId(_conversation));
 	}
 
 	private Map<String, Object> send(String sessionId, String text) {
@@ -256,12 +254,20 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 			: Map.of(ChatControl.ARG_TEXT, text, ChatControl.ARG_SESSION_ID, sessionId));
 	}
 
-	/** The names of the files the conversation's state shows for the given chat. */
-	private List<String> shownNames(String sessionId) {
-		_conversation.render();
-		return TestChatDraftCommands.shown(_conversation, sessionId).stream()
+	/** The names of the files the conversation's full state shows for the chat it shows. */
+	private List<String> displayed() {
+		return TestChatDraftCommands.shown(_conversation).stream()
 			.map(file -> ((DraftAttachmentDto) file).getFileName())
 			.toList();
+	}
+
+	/**
+	 * The names of the files Anna attached in the given chat, in the conversation the control showed
+	 * first for <code>null</code>.
+	 */
+	private List<String> shownNames(String sessionId) {
+		ConversationRuntime runtime = sessionId == null ? _begun : ConversationRuntimes.of(sessionId);
+		return runtime.attachments(anna).entries().stream().map(file -> file.attachment().getFileName()).toList();
 	}
 
 	private static void assertNoRefusal(Map<String, Object> reply) {
@@ -297,10 +303,17 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 		ScriptedBackend.install(subject -> backend);
 	}
 
+	/** Whether a run of a conversation of the test is in flight. */
+	private boolean busy() {
+		ConversationRuntime shown = ChatCommandDriver.runtime(_conversation);
+		return _begun.isBusy() || (shown != null && shown.isBusy())
+			|| ConversationRuntimes.of(_chatA).isBusy() || ConversationRuntimes.of(_chatB).isBusy();
+	}
+
 	/** Waits until no run of the window is in flight, so that none outlives its test. */
 	private void awaitIdle() throws InterruptedException {
 		long deadline = System.currentTimeMillis() + TIMEOUT_MILLIS;
-		while (_window.hasActiveProcessingState()) {
+		while (busy()) {
 			assertTrue("The run did not end.", System.currentTimeMillis() < deadline);
 			Thread.sleep(20);
 		}
@@ -319,6 +332,7 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,

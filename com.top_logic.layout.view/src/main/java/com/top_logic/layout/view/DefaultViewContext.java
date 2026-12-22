@@ -6,6 +6,7 @@
 package com.top_logic.layout.view;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.channel.WindowChannels;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.navigation.DisplayTargetNavigator;
 import com.top_logic.layout.view.navigation.RevealRegistry;
@@ -291,14 +293,28 @@ public class DefaultViewContext implements ViewContext {
 	}
 
 	@Override
+	public boolean hasChannel(ChannelRef ref) {
+		return lookupChannel(ref) != null;
+	}
+
+	@Override
 	public ViewChannel resolveChannel(ChannelRef ref) {
-		ViewChannel channel = _channels.get(ref.getChannelName());
+		ViewChannel channel = lookupChannel(ref);
 		if (channel == null) {
+			Collection<String> available = ref.isWindow()
+				? WindowChannels.names().stream().map(name -> ChannelRef.window(name).toString()).toList()
+				: _channels.keySet();
 			throw new IllegalArgumentException(
-				"Unknown channel: '" + ref.getChannelName() + "'. "
-					+ "Available channels: " + _channels.keySet());
+				"Unknown channel: '" + ref + "'. " + "Available channels: " + available);
 		}
 		return channel;
+	}
+
+	private ViewChannel lookupChannel(ChannelRef ref) {
+		if (ref.isWindow()) {
+			return WindowChannels.channel(ref.getChannelName());
+		}
+		return _channels.get(ref.getChannelName());
 	}
 
 	@Override

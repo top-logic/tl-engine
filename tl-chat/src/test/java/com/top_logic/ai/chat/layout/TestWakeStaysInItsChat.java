@@ -7,6 +7,8 @@ package com.top_logic.ai.chat.layout;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -17,7 +19,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
@@ -33,8 +35,8 @@ import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
- * A lead turn started for chat A's subagents runs in chat A, also when the window switches to chat B
- * while the turn is being started.
+ * A lead turn started for chat A's subagents runs in chat A, whatever chat the window of the last
+ * message shows by then.
  */
 public class TestWakeStaysInItsChat extends BasicTestCase {
 
@@ -43,8 +45,6 @@ public class TestWakeStaysInItsChat extends BasicTestCase {
 	private static String chatA;
 
 	private static String chatB;
-
-	private SwitchingWindow _window;
 
 	private Handler _handler;
 
@@ -57,102 +57,68 @@ public class TestWakeStaysInItsChat extends BasicTestCase {
 			chatB = idOf(ChatHistoryService.createSession("B", owner));
 			HistoryUtils.updateSessionRevision();
 		}
-		_window = new SwitchingWindow();
-		_window.claim(owner);
-		_window.setLastSend(new ChatProcessor.LastSend(new WeakReference<>(TLContextManager.getSubSession()),
-			ChatProcessor.ChatRunOptions.DEFAULT, List.of(), null, null));
-		_handler = new Handler(_window);
-		ChatEventHandlerRegistry.register(_handler);
+		ConversationRuntimes.of(chatA).setLastSend(new ChatProcessor.LastSend(
+			new WeakReference<>(TLContextManager.getSubSession()), owner,
+			ChatProcessor.ChatRunOptions.DEFAULT, List.of(), chatA, null));
+		_handler = new Handler();
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
-		ChatEventHandlerRegistry.unregister(_handler);
+		Observers.unregister(_handler);
+		for (ChatProcessor.AIProcessingState run : ConversationRuntimes.of(chatA).runs()) {
+			CountDownLatch ended = new CountDownLatch(1);
+			run.onEnded(ended::countDown);
+			run.getCancellationToken().cancel();
+			assertTrue("The lead turn did not end.", ended.await(10, TimeUnit.SECONDS));
+			ConversationRuntimes.of(chatA).removeRun(run.getCurrentTaskId());
+		}
 		super.tearDown();
 	}
 
 	/**
-	 * The user opens chat B just as a turn for chat A's news is started: no turn of A is started in
-	 * B's log - the window does not show A any more, and the news waits for A.
+	 * The window of the last message has opened chat B when chat A's news arrives: nobody shows chat
+	 * A, so no turn is started for it, and chat B gets none either - the news waits for A.
 	 */
-	public void testASwitchWhileTheTurnStartsLeavesTheOtherChatAlone() {
-		ChatSessionManager chats = _window.getSessionManager();
-		assertTrue(chats.switchSession(chatB, owner));
-		ConversationLog logB = chats.getOrCreateConversationLog();
+	public void testNoTurnForAChatNobodyShows() {
+		ConversationRuntime b = ConversationRuntimes.of(chatB);
+		Observers.register(b, _handler);
+		ConversationLog logB = b.chatState(owner).log();
 		int turnsOfB = logB.turns().size();
-		assertTrue(chats.switchSession(chatA, owner));
 
-		_window._switchTo = chatB;
-		boolean started = ChatProcessor.sendWake(_window, chatA);
-
-		assertEquals("The window shows chat B now.", chatB, _window.getActiveSessionId());
-		assertFalse("A turn of chat A is not started in the window that left it.", started);
-		assertNull("Nothing runs for chat A.", _window.getProcessingStateForSession(chatA));
+		boolean started = ChatProcessor.sendWake(ConversationRuntimes.of(chatA));
+		assertFalse("A turn of chat A is not started while no window shows it.", started);
+		assertNull("Nothing runs for chat A.", ConversationRuntimes.of(chatA).run());
 		assertEquals("Chat B got no turn.", turnsOfB, logB.turns().size());
 	}
 
-	/** Without a switch, the turn starts in the chat it is for. */
+	/** While a window shows the chat, the turn starts in it, in the log of the chat. */
 	public void testTheTurnRunsInItsChat() {
-		ChatSessionManager chats = _window.getSessionManager();
-		assertTrue(chats.switchSession(chatA, owner));
-		ConversationLog logA = chats.getOrCreateConversationLog();
+		ConversationRuntime a = ConversationRuntimes.of(chatA);
+		Observers.register(a, _handler);
+		ConversationLog logA = a.chatState(owner).log();
 
-		assertTrue(ChatProcessor.sendWake(_window, chatA));
-
-		ChatProcessor.AIProcessingState wake = _window.getProcessingStateForSession(chatA);
+		assertTrue(ChatProcessor.sendWake(a));
+		ChatProcessor.AIProcessingState wake = a.run();
 		assertNotNull(wake);
 		assertSame(logA, wake.getConversationLog());
+		assertSame(a, wake.getRuntime());
 	}
 
-	/** A run of chat A reads chat A's subagents, also after the window switched to chat B. */
+	/** A run of chat A reads chat A's subagents, whatever else a window shows. */
 	public void testARunReadsTheSubagentsOfItsOwnChat() {
-		ChatSessionManager chats = _window.getSessionManager();
-		assertTrue(chats.switchSession(chatA, owner));
-		SubagentJobRegistry ofA = chats.getActiveSubagentRegistry();
-		assertTrue(chats.switchSession(chatB, owner));
-		SubagentJobRegistry ofB = chats.getActiveSubagentRegistry();
+		SubagentJobRegistry ofA = ConversationRuntimes.of(chatA).subagentRegistry(owner);
+		SubagentJobRegistry ofB = ConversationRuntimes.of(chatB).subagentRegistry(owner);
 		assertNotSame(ofA, ofB);
-
-		assertSame(ofA, chats.getSubagentRegistry(chatA));
-		assertSame(ofB, chats.getSubagentRegistry(chatB));
+		assertSame(ofA, ConversationRuntimes.of(chatA).subagentRegistry(owner));
 	}
 
 	private static String idOf(TLObject session) {
 		return session.tHandle().getObjectName().toExternalForm();
 	}
 
-	/**
-	 * A window whose user opens another chat at the moment a turn is started: the first time the send
-	 * lock is taken, the window switches.
-	 */
-	private static final class SwitchingWindow extends TaskProgressTracker {
-
-		String _switchTo;
-
-		@Override
-		Object sendLock() {
-			String target = _switchTo;
-			if (target != null) {
-				_switchTo = null;
-				assertTrue(getSessionManager().switchSession(target, owner));
-			}
-			return super.sendLock();
-		}
-	}
-
 	/** The window's open event stream; a lead turn is started only for a window somebody watches. */
 	private static final class Handler implements ChatEventHandler {
-
-		private final TaskProgressTracker _window;
-
-		Handler(TaskProgressTracker window) {
-			_window = window;
-		}
-
-		@Override
-		public TaskProgressTracker getTracker() {
-			return _window;
-		}
 
 		@Override
 		public Person getAccount() {
@@ -188,6 +154,7 @@ public class TestWakeStaysInItsChat extends BasicTestCase {
 				ModelService.Module.INSTANCE,
 				SchedulerService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ChatThreads.Module.INSTANCE));
 	}
 }

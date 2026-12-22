@@ -6,6 +6,10 @@
 	The sidebar items leading to the pages of the application go into the application section of the
 	shell: <section id="application"> <nav-item id="..."> ... </nav-item> </section> among the items
 	of the sidebar.
+
+	Before writing the first page, read the developer article view-layer/mobile: a page works on a
+	phone and on a wide screen when a selection and its detail are an <adaptive-detail>, not two
+	panes of a <split-panel>.
 #if ($useAI == "true")
 
 	The item "albert" shows the chat page of the assistant Albert that tl-chat ships

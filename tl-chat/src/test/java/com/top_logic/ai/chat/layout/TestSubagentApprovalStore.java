@@ -70,10 +70,10 @@ public class TestSubagentApprovalStore extends BasicTestCase {
 	/** The approval waits where the subagent's thread says, and the answer there unparks it. */
 	public void testASubagentsApprovalWaitsInItsJobsStore() throws Exception {
 		UserInteractionStore runStore = new UserInteractionStore();
-		TaskProgressTracker tracker = new TaskProgressTracker();
-		tracker.setApprovalMode(ApprovalMode.MANUAL);
-		ToolContext context =
-			ChatProcessor.buildToolContext(runStore, tracker, tracker.activeChat(), null, new CancellationToken());
+		ChatState chat = ConversationRuntimes.detached().chatState(account);
+		chat.setApprovalMode(ApprovalMode.MANUAL);
+		ToolContext context = ChatProcessor.buildToolContext(runStore,
+			RunOrigin.window(TLContextManager.getSubSession(), account), chat, null, new CancellationToken());
 		SubagentJob job = new SubagentJob("sa-1", "worker", "do x", new CancellationToken());
 
 		CompletableFuture<ApprovalResult> decided = CompletableFuture.supplyAsync(() -> {
@@ -101,10 +101,10 @@ public class TestSubagentApprovalStore extends BasicTestCase {
 	/** On the run's own thread nothing changes: the approval waits in the run's store. */
 	public void testTheRunsOwnApprovalWaitsInTheRunsStore() throws Exception {
 		UserInteractionStore runStore = new UserInteractionStore();
-		TaskProgressTracker tracker = new TaskProgressTracker();
-		tracker.setApprovalMode(ApprovalMode.MANUAL);
-		ToolContext context =
-			ChatProcessor.buildToolContext(runStore, tracker, tracker.activeChat(), null, new CancellationToken());
+		ChatState chat = ConversationRuntimes.detached().chatState(account);
+		chat.setApprovalMode(ApprovalMode.MANUAL);
+		ToolContext context = ChatProcessor.buildToolContext(runStore,
+			RunOrigin.window(TLContextManager.getSubSession(), account), chat, null, new CancellationToken());
 
 		CompletableFuture<ApprovalResult> decided = CompletableFuture.supplyAsync(() -> {
 			try (UserInteractionStoreBinding.Binding bound = UserInteractionStoreBinding.bind(runStore)) {

@@ -435,7 +435,6 @@ public class WebFolderUIFactory extends ConfiguredManagedClass<WebFolderUIFactor
 		}
 		if (!withAnalyze) {
 			columns.remove(WebFolderAccessor.SIMILAR_DOCUMENTS);
-			columns.remove(WebFolderAccessor.KEYWORDS);
 		}
 		return columns.toArray(new String[columns.size()]);
 	}

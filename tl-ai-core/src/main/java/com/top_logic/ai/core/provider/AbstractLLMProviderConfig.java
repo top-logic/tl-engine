@@ -13,6 +13,7 @@ import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.basic.credential.Authentications;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.HttpClients;
 
 /**
  * Base class of an {@link LLMProviderConfig} that sends its requests over HTTP to the API of a
@@ -139,9 +140,9 @@ public abstract class AbstractLLMProviderConfig<C extends AbstractLLMProviderCon
 	 * The {@link Config#getBaseUrl() base URL} without trailing slashes and without a trailing
 	 * API version <code>/v1</code>, for a provider that adds the version to its paths itself.
 	 *
-	 * @see ModelDiscoveryHelper#normalizeBaseUrl(String)
+	 * @see HttpClients#normalizeBaseUrl(String)
 	 */
 	protected String normalizedBaseUrl() {
-		return ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
+		return HttpClients.normalizeBaseUrl(_config.getBaseUrl());
 	}
 }

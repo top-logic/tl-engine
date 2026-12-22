@@ -12,19 +12,6 @@ import junit.framework.TestCase;
  */
 public class TestProviderIntegrationDefaults extends TestCase {
 
-	/** */
-	public void testNormalizeBaseUrl() {
-		assertEquals("https://api.openai.com",
-			ModelDiscoveryHelper.normalizeBaseUrl("https://api.openai.com/v1"));
-		assertEquals("http://localhost:11434",
-			ModelDiscoveryHelper.normalizeBaseUrl("http://localhost:11434/v1/"));
-		assertEquals("http://localhost:8080",
-			ModelDiscoveryHelper.normalizeBaseUrl("http://localhost:8080/"));
-		assertEquals("https://api.example.com",
-			ModelDiscoveryHelper.normalizeBaseUrl("https://api.example.com"));
-		assertNull(ModelDiscoveryHelper.normalizeBaseUrl(null));
-	}
-
 	/** A base URL with a path is the API root as given, without trailing slashes. */
 	public void testApiRootWithPath() {
 		assertEquals("https://api.openai.com/v1", ModelDiscoveryHelper.apiRoot("https://api.openai.com/v1"));

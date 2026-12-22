@@ -201,10 +201,10 @@ public abstract class FolderComponent extends BuilderComponent implements FormHa
 		boolean deleteDocuments();
 
 		/**
-		 * Whether documents should be indexed and compared by keywords.
+		 * Whether the folder offers the documents similar to a document.
 		 * 
 		 * <p>
-		 * The document analysis service hast to be configured also to provide this functionality.
+		 * The document analysis service has to be configured also to provide this functionality.
 		 * </p>
 		 * 
 		 * @see DefaultAnalyzeService#isAvailable()

@@ -44,7 +44,7 @@ public final class ModelDiscoveryHelper {
 
 	/**
 	 * The path of the API version that {@link #apiRoot(String)} adds to a base URL without path, and
-	 * that {@link #normalizeBaseUrl(String)} takes off.
+	 * that {@link HttpClients#normalizeBaseUrl(String)} takes off.
 	 */
 	public static final String API_VERSION_PATH = "/v1";
 
@@ -227,25 +227,6 @@ public final class ModelDiscoveryHelper {
 			result = result.substring(0, result.length() - 1);
 		}
 		return result;
-	}
-
-	/**
-	 * Normalizes a base URL by stripping trailing slashes and {@code /v1} suffix.
-	 *
-	 * <p>
-	 * For a provider whose paths start with the API version, e.g. the Anthropic Messages API
-	 * (<code>/v1/messages</code>).
-	 * </p>
-	 */
-	public static String normalizeBaseUrl(String baseUrl) {
-		if (baseUrl == null) {
-			return null;
-		}
-		String trimmed = stripTrailingSlashes(baseUrl.trim());
-		if (trimmed.endsWith(API_VERSION_PATH)) {
-			trimmed = trimmed.substring(0, trimmed.length() - API_VERSION_PATH.length());
-		}
-		return trimmed;
 	}
 
 	private static List<String> parseModelIds(String json) {

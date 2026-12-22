@@ -60,7 +60,8 @@ public class InputRefsBinding extends AbstractConfigurationValueBinding<List<Inp
 					I18NConstants.ERROR_MISSING_INPUT_CHANNEL__ATTRIBUTE_LOCATION.fill(CHANNEL,
 						XMLStreamUtil.atLocation(in)));
 			}
-			result.add(new InputRef(new ChannelRef(channel.trim()), in.getAttributeValue(null, AS)));
+			result.add(new InputRef(ChannelRefFormat.INSTANCE.getValueNonEmpty(CHANNEL, channel),
+				in.getAttributeValue(null, AS)));
 			XMLStreamUtil.nextEndTag(in);
 		}
 		return Collections.unmodifiableList(result);
@@ -70,7 +71,7 @@ public class InputRefsBinding extends AbstractConfigurationValueBinding<List<Inp
 	public void saveConfigItem(XMLStreamWriter out, List<InputRef> item) throws XMLStreamException {
 		for (InputRef input : item) {
 			out.writeEmptyElement(INPUT);
-			out.writeAttribute(CHANNEL, input.getChannel().getChannelName());
+			out.writeAttribute(CHANNEL, input.getChannel().toString());
 			if (input.getAs() != null) {
 				out.writeAttribute(AS, input.getAs());
 			}

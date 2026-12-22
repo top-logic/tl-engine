@@ -16,8 +16,11 @@ import java.util.Map;
 import jakarta.servlet.http.Part;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ChatAttachments;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -32,9 +35,12 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.model.listen.ModelScope;
+import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
+import com.top_logic.model.TLObject;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
 
@@ -58,6 +64,9 @@ public final class ChatCommandDriver {
 	/** Start of the names of the channels {@link #ownInput(DefaultViewContext)} declares. */
 	private static final String OWN_INPUT = "ownInput";
 
+	/** The channel of the conversation {@link #window(Person)} renders. */
+	private static final String WINDOW_INPUT = "windowInput";
+
 	/** The {@code input} attribute of a {@code <chat-conversation>}, up to the channel name. */
 	private static final String INPUT_ATTRIBUTE = ChatConversationElement.Config.INPUT + "='";
 
@@ -71,8 +80,16 @@ public final class ChatCommandDriver {
 		 */
 		private Map<String, List<Object>> _written;
 
+		private final Person _account;
+
 		Conversation(DefaultViewContext context, ChatConversationElement.Config config) {
 			super(context, config);
+			_account = TLContextManager.getSubSession().getPerson();
+		}
+
+		/** The account the conversation was rendered for. */
+		public Person account() {
+			return _account;
 		}
 
 		@Override
@@ -121,7 +138,8 @@ public final class ChatCommandDriver {
 
 	private final DefaultViewContext _view;
 
-	private final String _chatId;
+	/** The channel of the conversation {@link #window(Person)} renders, declared on first use. */
+	private ViewChannel _windowInput;
 
 	private final Person _previousPerson;
 
@@ -130,12 +148,9 @@ public final class ChatCommandDriver {
 	 *
 	 * @param window
 	 *        The name of the window the conversations are rendered in.
-	 * @param chatId
-	 *        The chat id the conversations join, new for every test: the bindings hang on the test
-	 *        thread's sub-session.
 	 */
-	public ChatCommandDriver(String window, String chatId) {
-		this(window, chatId, TLContextManager.getSubSession());
+	public ChatCommandDriver(String window) {
+		this(window, TLContextManager.getSubSession());
 	}
 
 	/**
@@ -148,15 +163,15 @@ public final class ChatCommandDriver {
 	 * account before ran in it.
 	 * </p>
 	 *
-	 * @see #ChatCommandDriver(String, String)
+	 * @see #ChatCommandDriver(String)
 	 */
-	public static ChatCommandDriver ownWindow(String window, String chatId) {
+	public static ChatCommandDriver ownWindow(String window) {
 		TLContext created = new TLContext();
 		created.setSessionContext(TLContextManager.getSession());
-		return new ChatCommandDriver(window, chatId, created);
+		return new ChatCommandDriver(window, created);
 	}
 
-	private ChatCommandDriver(String window, String chatId, TLSubSessionContext subSession) {
+	private ChatCommandDriver(String window, TLSubSessionContext subSession) {
 		_subSession = subSession;
 		_window = window;
 		subSession.getSessionContext().setIfAbsent(window, subSession);
@@ -164,7 +179,6 @@ public final class ChatCommandDriver {
 		_registry = new ReactWindowRegistry(window + "-session");
 		SSEUpdateQueue queue = _registry.getOrCreateQueue(window);
 		_view = new DefaultViewContext(new DefaultReactContext("/app", window, queue, _registry));
-		_chatId = chatId;
 	}
 
 	/** Gives the sub-session back the account it had before; a window of its own is closed. */
@@ -235,6 +249,39 @@ public final class ChatCommandDriver {
 		return inWindow(() -> render(person, attributes, content));
 	}
 
+	/**
+	 * A {@code <chat-dock>} without content, rendered and displayed in the driver's window for the
+	 * given account.
+	 *
+	 * @param attributes
+	 *        The attributes of the {@code <chat-dock>} element, e.g. an {@code input} naming a channel
+	 *        {@link #registerChannel(String, ViewChannel) registered} before.
+	 */
+	public ChatDockControl dock(Person person, String attributes) throws Exception {
+		return inWindow(() -> {
+			_subSession.setPerson(person);
+			UIElement element = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(
+				(ChatDockElement.Config) TypedConfiguration.parse(
+					CharacterContents.newContent("<chat-dock xmlns:config='http://www.top-logic.com/ns/config/6.0'"
+						+ " config:interface='" + ChatDockElement.Config.class.getName() + "' " + attributes
+						+ "/>")));
+			ChatDockControl control = (ChatDockControl) element.createControl(_view);
+			control.attach();
+			return control;
+		});
+	}
+
+	/**
+	 * Opens the given chat in the given control, as a pick in the chat list does: writes the
+	 * control's {@code input} channel in the driver's window.
+	 */
+	public void open(ChatControl control, TLObject session) {
+		inWindowUnchecked(() -> {
+			control.input().set(session);
+			return null;
+		});
+	}
+
 	/** Declares a channel of the view the conversations are rendered in. */
 	public void registerChannel(String name, ViewChannel channel) {
 		_view.registerChannel(name, channel);
@@ -261,11 +308,6 @@ public final class ChatCommandDriver {
 		return INPUT_ATTRIBUTE + name + "'";
 	}
 
-	/** The chat id of the driver's conversation for the given account. */
-	public String chatId(Person person) {
-		return _chatId + "-" + person.getName();
-	}
-
 	private Conversation render(Person person, String attributes, String content) throws Exception {
 		_subSession.setPerson(person);
 		String input = attributes.contains(INPUT_ATTRIBUTE) ? "" : ownInput(_view) + " ";
@@ -273,14 +315,15 @@ public final class ChatCommandDriver {
 			(ChatConversationElement.Config) TypedConfiguration.parse(
 				CharacterContents.newContent("<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 					+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'"
-					+ " chat-id='" + chatId(person) + "' " + input + attributes + ">" + content + "</chat-conversation>")));
+					+ " " + input + attributes + ">" + content + "</chat-conversation>")));
 		control.attach();
 		return control;
 	}
 
 	/**
-	 * The conversation of the driver's chat id, rendered and displayed for whoever is signed in to
-	 * the window - what the window's tree shows again after a login in it.
+	 * The conversation of the driver's window, rendered and displayed for whoever is signed in to
+	 * the window - what the window's tree shows again after a login in it. Every call renders a
+	 * control on the same {@code input} channel, which holds a new conversation at first.
 	 *
 	 * @param person
 	 *        The account signed in to the window; <code>null</code> for a visitor.
@@ -291,13 +334,32 @@ public final class ChatCommandDriver {
 
 	private Conversation renderWindow(Person person) throws Exception {
 		_subSession.setPerson(person);
+		windowInput();
 		Conversation control = new Conversation(_view,
 			(ChatConversationElement.Config) TypedConfiguration.parse(
 				CharacterContents.newContent("<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-					+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'"
-					+ " chat-id='" + _chatId + "' " + ownInput(_view) + "/>")));
+					+ " config:interface='" + ChatConversationElement.Config.class.getName() + "' "
+					+ INPUT_ATTRIBUTE + WINDOW_INPUT + "'/>")));
 		control.attach();
 		return control;
+	}
+
+	/**
+	 * The {@code input} channel of the conversations {@link #window(Person)} renders, declared on
+	 * first use with a new conversation.
+	 */
+	public ViewChannel windowInput() {
+		if (_windowInput == null) {
+			_windowInput = new DefaultViewChannel(WINDOW_INPUT);
+			_windowInput.set(ChatHistoryService.newDraft(null, null));
+			_view.registerChannel(WINDOW_INPUT, _windowInput);
+		}
+		return _windowInput;
+	}
+
+	/** The scope the model listeners of the driver's window register on. */
+	public ModelScope modelScope() {
+		return _registry.getOrCreateModelScope(_window);
 	}
 
 	/**
@@ -319,17 +381,24 @@ public final class ChatCommandDriver {
 		_subSession.setPerson(person);
 	}
 
-	/** The conversation's tracker, which the runs of its commands are registered on. */
-	public static TaskProgressTracker tracker(ChatControl control) {
-		return control.binding().tracker();
+	/** The runtime of the conversation the control shows, <code>null</code> for none. */
+	public static ConversationRuntime runtime(ChatControl control) {
+		return control.shownRuntime();
+	}
+
+	/** The id of the stored conversation the control shows, <code>null</code> for a new one or none. */
+	public static String shownSessionId(ChatControl control) {
+		ConversationRuntime runtime = control.shownRuntime();
+		return runtime == null ? null : runtime.sessionId();
 	}
 
 	/**
-	 * The files attached to the message being written in the given chat session of the
-	 * conversation; <code>null</code> for the conversation the next send creates.
+	 * The files the account of the given conversation attached to the message being written in the
+	 * given chat session; <code>null</code> for the new conversation the control shows.
 	 */
-	public static ChatAttachments attachments(ChatControl control, String sessionId) {
-		return control.binding().attachments(sessionId);
+	public static ChatAttachments attachments(Conversation control, String sessionId) {
+		ConversationRuntime runtime = sessionId == null ? control.shownRuntime() : ConversationRuntimes.of(sessionId);
+		return runtime.attachments(control.account());
 	}
 
 	/**

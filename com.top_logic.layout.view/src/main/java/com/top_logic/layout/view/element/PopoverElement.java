@@ -89,7 +89,8 @@ public class PopoverElement implements UIElement {
 	 * The key under which the popover addresses its content, see {@link ChildGroup#key()}.
 	 *
 	 * <p>
-	 * Displaying something that lives in the content of a popover opens the popover.
+	 * Displaying something that lives in the content of a popover opens the popover on top of the
+	 * page, see {@link ChildGroup#overlay()}.
 	 * </p>
 	 */
 	public static final String CONTENT_KEY = "content";
@@ -236,7 +237,7 @@ public class PopoverElement implements UIElement {
 
 	@Override
 	public List<ChildGroup> getChildGroups() {
-		return List.of(ChildGroup.elements(_trigger), ChildGroup.keyed(CONTENT_KEY, _content));
+		return List.of(ChildGroup.elements(_trigger), ChildGroup.overlay(CONTENT_KEY, _content));
 	}
 
 	@Override

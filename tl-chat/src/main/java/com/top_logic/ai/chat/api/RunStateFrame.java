@@ -20,7 +20,7 @@ import com.top_logic.ai.chat.api.messages.SubagentJobDto;
 import com.top_logic.ai.chat.layout.Chat;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.util.Resources;
@@ -48,12 +48,12 @@ import com.top_logic.ai.core.tools.task.TaskStore;
  * now.
  *
  * <p>
- * The chat's stream replays nothing. What a window that attaches - a reloaded page, a second tab, a
- * stream attached again after a silence - or that opens another chat has to be told about the run
- * comes in this one frame: whether the agent is still working, its task list, the approvals and
- * questions waiting for the acting account, and the background subagents with the budget they
- * spend from. {@link ChatSSEHandler} sends it when it starts, and again whenever
- * {@link ChatSSEHandler#sendRunState()} is asked to.
+ * The frames of a conversation replay nothing. What a chat element that is shown - a reloaded page,
+ * a second tab - or that opens another chat has to be told about the run comes in this one object:
+ * whether the agent is still working, its task list, the approvals and questions waiting for the
+ * acting account, and the background subagents with the budget they spend from. The full state of
+ * a chat control carries it (<code>ChatControl.STATE_CONVERSATION</code>), the answer to opening a
+ * chat carries it, and the control's data route answers it again (the subagents' costs).
  * </p>
  */
 public final class RunStateFrame {
@@ -66,44 +66,43 @@ public final class RunStateFrame {
 	}
 
 	/**
-	 * The state of the run of the chat the given conversation of a window shows, as the given account
-	 * sees it.
+	 * The state of the run of the given conversation, as the given account sees it.
 	 *
 	 * <p>
-	 * Building it also flushes what the conversation's run left behind into the window's
+	 * Building it also flushes what the conversation's runs left behind into the conversation's
 	 * {@link Chat} and forgets a run that has ended (see
-	 * {@link ChatProcessor#applyPollUpdates(ChatProcessor.AIProcessingState, Chat, TaskProgressTracker)}),
-	 * so that a run that ended with an error does not keep the conversation busy.
+	 * {@link ChatProcessor#applyPollUpdates(ChatProcessor.AIProcessingState, Chat)}), so that a run
+	 * that ended with an error does not keep the conversation busy.
 	 * </p>
 	 *
-	 * @param tracker
-	 *        The conversation of the window.
+	 * @param runtime
+	 *        The conversation, which the caller has made sure the account may read.
 	 * @param account
 	 *        The acting account; <code>null</code> lists no interactions. Only the approvals and
 	 *        questions waiting for this account are listed.
 	 */
-	public static RunStateEvent of(TaskProgressTracker tracker, Person account) {
-		ChatProcessor.AIProcessingState state = tracker.getAnyActiveProcessingState();
-		if (state != null) {
-			// Flush into the run's own captured chat, not the currently active one: with concurrent
-			// runs a background run's messages must not leak into another session.
+	public static RunStateEvent of(ConversationRuntime runtime, Person account) {
+		for (ChatProcessor.AIProcessingState state : runtime.runs()) {
+			// Flush into the run's own captured chat: a run's messages belong to its conversation.
 			Chat stateChat = state.getChat();
-			ChatProcessor.applyPollUpdates(state, stateChat != null ? stateChat : tracker.getChat(), tracker);
+			if (stateChat != null) {
+				ChatProcessor.applyPollUpdates(state, stateChat);
+			}
 		}
-		String sessionId = tracker.getActiveSessionId();
-		// Whether the chat is working is a fact about the chat, not about this window: the run may
+		String sessionId = runtime.sessionId();
+		// Whether the chat is working is a fact about the chat, not about a window: the run may
 		// have been started in a tab that is now closed, and a window that says the conversation is
 		// idle offers a composer for a turn that is already under way and no way to stop it (#512).
-		boolean processing = tracker.hasActiveProcessingStateFor(sessionId) || runInFlight(sessionId) != null;
+		boolean processing = runtime.isBusy() || runInFlight(sessionId) != null;
 
 		RunStateEvent event = RunStateEvent.create()
 			.setSessionId(sessionId == null ? "" : sessionId)
 			.setProcessing(processing);
-		TaskStore tasks = tracker.getActiveTaskStore();
+		TaskStore tasks = runtime.chatState(account).taskStore();
 		if (tasks != null) {
 			event.setTasksJson(tasks.toJson());
 		}
-		ChatProcessor.AIProcessingState run = sessionId == null ? null : tracker.getProcessingStateForSession(sessionId);
+		ChatProcessor.AIProcessingState run = runtime.run();
 		RunWaitingEvent waiting = run == null ? null : run.getWaiting();
 		if (waiting != null) {
 			event.setWaiting(RunWaitingEvent.create()
@@ -114,7 +113,7 @@ public final class RunStateFrame {
 		if (account != null && sessionId != null) {
 			addInteractions(event, account, sessionId);
 		}
-		SubagentJobRegistry subagents = tracker.getActiveSubagentRegistry();
+		SubagentJobRegistry subagents = runtime.subagentRegistry(null);
 		if (subagents != null) {
 			addSubagents(event, subagents);
 		}

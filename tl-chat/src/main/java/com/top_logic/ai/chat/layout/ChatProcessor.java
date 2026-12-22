@@ -21,7 +21,6 @@ import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
 import com.top_logic.ai.chat.api.messages.AttachmentDto;
 import com.top_logic.ai.chat.api.messages.CitationDto;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
@@ -98,8 +97,7 @@ import com.top_logic.util.TLContextManager;
  *
  * <p>
  * Manages AI task execution, polling, and state synchronization between background threads
- * and the UI / SSE handlers. Extracted from the classic {@code ChatControl} (removed by #618) to
- * separate processing concerns from rendering.
+ * and the chat UIs observing the conversation, apart from rendering.
  * </p>
  */
 public class ChatProcessor {
@@ -151,13 +149,15 @@ public class ChatProcessor {
 	}
 
 	/**
-	 * What a lead turn started without a user message runs with: the window, the choices and the
-	 * page's facts of the user's last message in that window.
+	 * What a lead turn started without a user message runs with: the window, the account, the
+	 * choices and the page's facts of the user's last message in the conversation.
 	 *
 	 * @param userSession
 	 *        The application-window sub-session the turn runs for, in a sub-session derived from it.
 	 *        Held weakly: a closed
 	 *        window is not kept alive for a turn nobody would see.
+	 * @param account
+	 *        The account the message was sent as, which the turn acts as.
 	 * @param options
 	 *        Agent, model and MCP choices.
 	 * @param facts
@@ -168,8 +168,7 @@ public class ChatProcessor {
 	 *        What the run of the message was about, as the send read it; <code>null</code> for
 	 *        nothing.
 	 */
-	record LastSend(WeakReference<TLSubSessionContext> userSession, ChatRunOptions options,
-			List<EnvironmentFact> facts, String sessionId, TLObject subject) {
+	record LastSend(WeakReference<TLSubSessionContext> userSession, Person account, ChatRunOptions options, List<EnvironmentFact> facts, String sessionId, TLObject subject) {
 		// Plain data.
 	}
 
@@ -211,13 +210,13 @@ public class ChatProcessor {
 	 * The frame is the same for both: the run's log listener, its registration with the account
 	 * ({@link PendingInteractionRegistry}), the delivery of its events to every window showing the
 	 * conversation, and the wrap-up that hands the answer to the windows and persists the chat.
-	 * Uses state from tracker; {@code taskId} must already be set on state.
+	 * {@code taskId} must already be set on state.
 	 * </p>
 	 *
 	 * @return The first message of the chat with its answer, when this run answered it and the chat is
 	 *         to be given a title; <code>null</code> otherwise.
 	 */
-	static ChatTitleService.FirstExchange executeOrchestrator(TaskProgressTracker taskTracker, AIProcessingState state,
+	static ChatTitleService.FirstExchange executeOrchestrator(RunOrigin origin, AIProcessingState state,
 			String userMessage, List<AttachmentDto> attachments) throws Exception {
 		if (state == null) {
 			return null;
@@ -229,6 +228,8 @@ public class ChatProcessor {
 		// The chat the run was sent in, captured with the send: everything the run reads and writes
 		// of its chat is this, whatever chat the window shows by now (#844).
 		ChatState chatState = state.getChatState();
+		ConversationRuntime runtime = state.getRuntime();
+		Person account = state.getAccount();
 
 		ConversationLog convLog = state.getConversationLog();
 		if (convLog == null) {
@@ -241,9 +242,9 @@ public class ChatProcessor {
 		UserInteractionStore interactionStore = new UserInteractionStore();
 		Person responder = TLContext.currentUser();
 		if (responder != null) {
-			interactionStore.addListener(new ChatWindowsInteractionListener(responder));
+			interactionStore.addListener(new ChatWindowsInteractionListener(responder, runtime));
 		}
-		InteractionListener applicationListener = taskTracker.getInteractionListener();
+		InteractionListener applicationListener = origin.interactionListener();
 		if (applicationListener != null) {
 			interactionStore.addListener(applicationListener);
 		}
@@ -255,7 +256,7 @@ public class ChatProcessor {
 			// stop it, and both have to reach this state wherever the run is parked. Registered
 			// inside the scope whose finally drops it again, so a run that dies leaves nothing
 			// behind. See PendingInteractionRegistry.
-			PendingInteractionRegistry.register(taskId, responder, taskTracker, state);
+			PendingInteractionRegistry.register(taskId, responder, runtime, state);
 
 			if (!state.isWake()) {
 				boolean hasAttachments = attachments != null && !attachments.isEmpty();
@@ -266,27 +267,10 @@ public class ChatProcessor {
 				}
 			}
 
-			// Look up SSE handler here (deferred from sendMessage) to avoid race condition:
-			// the JS client reconnects SSE during session creation, and the new connection
-			// may not be ready when the send arrives. Retry briefly to allow it to connect.
-			ChatEventHandler sseHandler = ChatEventHandlerRegistry.find(taskTracker);
-			if (sseHandler == null) {
-				for (int i = 0; i < 10 && sseHandler == null; i++) {
-					Thread.sleep(100);
-					sseHandler = ChatEventHandlerRegistry.find(taskTracker);
-				}
-			}
-			state.setSseHandler(sseHandler);
-
-			// SSE handlers still receive raw AgentEvents for text_delta streaming.
+			// The chat UIs observing the conversation receive the raw AgentEvents for streaming.
 			// ConversationLogListener handles structured recording via ConversationLog, and comes
 			// first: the forwarder reads from it where each delta ends.
-			if (sseHandler == null) {
-				Logger.warn("No SSE handler found for tracker — streaming may not reach the browser.",
-					ChatProcessor.class);
-			}
-			AgentEventListener sseForwarder =
-				streamForwarder(taskTracker, chatState, taskTracker.getSessionOwner(), logListener);
+			AgentEventListener sseForwarder = streamForwarder(runtime, chatState, account, logListener);
 			AgentEventListener runWatch = event -> {
 				if (event instanceof AgentEvent.ProviderError providerError) {
 					state.setErrorStreamed();
@@ -298,12 +282,12 @@ public class ChatProcessor {
 			};
 			AgentEventListener listener =
 				new CompositeAgentEventListener(List.of(logListener, sseForwarder, runWatch));
-			// Allow sub-agent approval events to bubble up to the SSE handler
+			// Allow sub-agent approval events to bubble up to the chat UIs
 			logListener.setParentListener(listener);
 
 			// Record the run against the session captured at send time (not the currently
 			// active one), so a completed run is never written under the wrong session.
-			AgentSession agentSession = resolveAgentSession(state.getSessionId(), taskTracker.getSessionOwner());
+			AgentSession agentSession = resolveAgentSession(state.getSessionId(), account);
 
 			ConversationBackend backend =
 				agentSession == null ? null : ConversationBackendService.backendFor(agentSession.getSubject());
@@ -318,11 +302,11 @@ public class ChatProcessor {
 				return null;
 			} else if (backend != null) {
 				BackendTurn turn = new BackendTurn(state.getSessionId(), agentSession,
-					taskTracker.getSessionOwner(), userMessage != null ? userMessage.trim() : "", attachments);
+					account, userMessage != null ? userMessage.trim() : "", attachments);
 				result = BackendRun.run(backend, turn, convLog, logListener, listener,
 					state.getCancellationToken());
 			} else {
-				Answer answer = runInternal(taskTracker, state, chatState, convLog, logListener, interactionStore,
+				Answer answer = runInternal(origin, state, chatState, convLog, logListener, interactionStore,
 					listener, agentSession, userMessage, attachments);
 				if (answer == null) {
 					// A lead turn that found no news: nothing ran.
@@ -338,12 +322,12 @@ public class ChatProcessor {
 
 			// Flush pending messages (including agent response) into Chat before persisting,
 			// so the persisted data includes the agent's response.
-			applyPollUpdates(state, chatState.chat(), taskTracker);
+			applyPollUpdates(state, chatState.chat());
 
 			// The run's chat, not the one the window shows by now.
-			taskTracker.getSessionManager().persist(chatState);
+			runtime.persistSettings(account);
 
-			return firstExchange(taskTracker, state, convLog, agentSession, userMessage, attachments);
+			return firstExchange(origin, state, convLog, agentSession, userMessage, attachments);
 		} finally {
 			PendingInteractionRegistry.unregister(taskId);
 			state.setLogListener(null);
@@ -361,12 +345,12 @@ public class ChatProcessor {
 	 * A run without a window belongs to a program that has named its chat.
 	 * </p>
 	 */
-	private static ChatTitleService.FirstExchange firstExchange(TaskProgressTracker tracker, AIProcessingState state,
+	private static ChatTitleService.FirstExchange firstExchange(RunOrigin origin, AIProcessingState state,
 			ConversationLog convLog, AgentSession session, String userMessage, List<AttachmentDto> attachments) {
 		String answer = state.getLastAgentResponse();
 		String provisional = state.getProvisionalTitle();
 		if (ChatTitleService.agent() == null || session == null || provisional == null
-			|| state.isWake() || tracker.isWindowless() || convLog.turnCount() != 1
+			|| state.isWake() || origin.windowless() || convLog.turnCount() != 1
 			|| state.getRefusal() != null || state.getCancellationToken().isCancelled()
 			|| !answered(state.getEndReason()) || answer == null || answer.isBlank()
 			// Saves the call of the model; what decides is the title at the time of the write.
@@ -401,7 +385,7 @@ public class ChatProcessor {
 	 * @return The answer, or <code>null</code> when the run is a lead turn that found no news and
 	 *         nothing ran.
 	 */
-	private static Answer runInternal(TaskProgressTracker taskTracker, AIProcessingState state,
+	private static Answer runInternal(RunOrigin origin, AIProcessingState state,
 			ChatState chatState, ConversationLog convLog, ConversationLogListener logListener,
 			UserInteractionStore interactionStore, AgentEventListener listener, AgentSession agentSession,
 			String userMessage, List<AttachmentDto> attachments) throws Exception {
@@ -453,7 +437,7 @@ public class ChatProcessor {
 
 			// Build ToolContext with real security, approval, and transaction scope
 			ToolContext toolContext =
-				buildToolContext(interactionStore, taskTracker, chatState, state.getSubject(), cancellationToken);
+				buildToolContext(interactionStore, origin, chatState, state.getSubject(), cancellationToken);
 
 			// Run the agent chosen in the chat UI, or - when the request names none - the one this
 			// account may run. Resolved exactly as the chat's capabilities report it and as the pre-check
@@ -474,8 +458,7 @@ public class ChatProcessor {
 			taskStore.setListener(listener);
 			// The run's own chat, not whatever the window shows by now: a lead turn reads its news
 			// from here, and must not be handed another chat's.
-			SubagentJobRegistry subagentRegistry =
-				taskTracker.getSessionManager().getSubagentRegistry(state.getSessionId());
+			SubagentJobRegistry subagentRegistry = state.getRuntime().subagentRegistry(state.getAccount());
 			ToolRegistry sessionRegistry = chatState.toolRegistry();
 
 			// The agent's plan is in-memory state of the run; mirroring it onto AgentTask rows is
@@ -546,8 +529,8 @@ public class ChatProcessor {
 	}
 
 	/**
-	 * Applies poll updates for the given state to chat and {@code taskTracker}. Clears tracker and
-	 * cancels polling when processing is done.
+	 * Applies poll updates for the given state to the chat. Forgets the run in its conversation when
+	 * processing is done.
 	 *
 	 * <p>
 	 * Called by the run when it has produced its answer, and whenever the {@code run_state} frame of a
@@ -555,8 +538,7 @@ public class ChatProcessor {
 	 * without reaching its end - an error - is forgotten too.
 	 * </p>
 	 */
-	public static boolean applyPollUpdates(AIProcessingState state, Chat chat,
-			TaskProgressTracker taskTracker) {
+	public static boolean applyPollUpdates(AIProcessingState state, Chat chat) {
 		if (state == null) {
 			return false;
 		}
@@ -587,7 +569,9 @@ public class ChatProcessor {
 					chat.addMessage(new ChatMessage("AI", errorMsg));
 					hasUpdates = true;
 				}
-				taskTracker.removeProcessingState(currentTaskId);
+				if (state.getRuntime() != null) {
+					state.getRuntime().removeRun(currentTaskId);
+				}
 			}
 			return hasUpdates;
 		}
@@ -595,22 +579,21 @@ public class ChatProcessor {
 
 	/**
 	 * Shared send logic: adds user message, starts task, submits background orchestrator.
-	 * Real-time updates are delivered to the chat UI registered for the tracker (see
-	 * {@link com.top_logic.ai.chat.api.ChatEventHandlerRegistry}); in this module that is the SSE
-	 * handler.
+	 * Real-time updates are delivered to the chat UIs observing the conversation (see
+	 * {@link ConversationRuntime#addHandler(ChatEventHandler)}).
 	 *
 	 * <p>
-	 * The run acts as the account the tracker serves ({@link TaskProgressTracker#getAccount()}),
-	 * never as the person of the given window: a tracker that serves no account refuses the send.
+	 * The run acts as the account of its origin ({@link RunOrigin#account()}), never as the person of
+	 * the window it is sent in.
 	 * </p>
 	 *
-	 * @param tracker
-	 *        Task progress tracker for this session.
-	 * @param userSession
-	 *        The sub-session of the application window the message is sent in, or {@code null} for
-	 *        a run that belongs to no window. With a window, the run works in a sub-session derived
-	 *        from it, so that its tools operate on the window's UI. Without one, it runs in a session
-	 *        of its own with the account's language and time zone, and its tools reach no window.
+	 * @param runtime
+	 *        The conversation the message is sent in.
+	 * @param origin
+	 *        Who sends the message, and from where. With a window
+	 *        ({@link RunOrigin#userSession()}), the run works in a sub-session derived from it, so
+	 *        that its tools operate on the window's UI. Without one, it runs in a session of its own
+	 *        with the account's language and time zone, and its tools reach no window.
 	 * @param userName
 	 *        Display name of the user sending the message.
 	 * @param userMessage
@@ -618,20 +601,18 @@ public class ChatProcessor {
 	 * @param attachments
 	 *        File attachments sent with the message; may be null or empty.
 	 * @return The send result (task ID, or busy/error); never null.
-	 * @throws IllegalStateException
-	 *         When the tracker serves no account; nothing is sent then.
 	 */
-	public static SendResult sendMessage(TaskProgressTracker tracker, TLSubSessionContext userSession,
+	public static SendResult sendMessage(ConversationRuntime runtime, RunOrigin origin,
 			String userName, String userMessage, List<AttachmentDto> attachments) {
-		return sendMessage(tracker, userSession, userName, userMessage, attachments, ChatRunOptions.DEFAULT);
+		return sendMessage(runtime, origin, userName, userMessage, attachments, ChatRunOptions.DEFAULT);
 	}
 
 	/**
 	 * Sends a user message with optional agent / model / MCP overrides from the chat UI.
 	 */
-	public static SendResult sendMessage(TaskProgressTracker tracker, TLSubSessionContext userSession,
+	public static SendResult sendMessage(ConversationRuntime runtime, RunOrigin origin,
 			String userName, String userMessage, List<AttachmentDto> attachments, ChatRunOptions options) {
-		return sendMessage(tracker, userSession, userName, userMessage, attachments, options, List.of());
+		return sendMessage(runtime, origin, userName, userMessage, attachments, options, List.of());
 	}
 
 	/**
@@ -647,16 +628,16 @@ public class ChatProcessor {
 	 * @param facts
 	 *        What the page states; never {@code null}, may be empty.
 	 */
-	public static SendResult sendMessage(TaskProgressTracker tracker, TLSubSessionContext userSession,
+	public static SendResult sendMessage(ConversationRuntime runtime, RunOrigin origin,
 			String userName, String userMessage, List<AttachmentDto> attachments, ChatRunOptions options,
 			List<EnvironmentFact> facts) {
-		return sendMessage(tracker, userSession, userName, userMessage, attachments, options, facts,
-			RunLimits.spendReading(tracker.getSessionOwner()), false);
+		return sendMessage(runtime, origin, userName, userMessage, attachments, options, facts,
+			RunLimits.spendReading(origin.account()), false);
 	}
 
 	/**
-	 * {@link #sendMessage(TaskProgressTracker, TLSubSessionContext, String, String, List, ChatRunOptions, List)}
-	 * for a caller that asked {@link #noRoomReason(TaskProgressTracker, RunLimits.SpendReading)}
+	 * {@link #sendMessage(ConversationRuntime, RunOrigin, String, String, List, ChatRunOptions, List)}
+	 * for a caller that asked {@link #noRoomReason(Person, RunLimits.SpendReading)}
 	 * itself: the send and its run go on with the caller's reading of the account's spend.
 	 *
 	 * @param spendReading
@@ -665,10 +646,11 @@ public class ChatProcessor {
 	 *        Whether the message takes the place of an earlier one the user changed, see
 	 *        {@link Turn#edited()}.
 	 */
-	public static SendResult sendMessage(TaskProgressTracker tracker, TLSubSessionContext userSession,
+	public static SendResult sendMessage(ConversationRuntime runtime, RunOrigin origin,
 			String userName, String userMessage, List<AttachmentDto> attachments, ChatRunOptions options,
 			List<EnvironmentFact> facts, RunLimits.SpendReading spendReading, boolean edited) {
-		Person account = requireAccount(tracker);
+		Person account = origin.account();
+		TLSubSessionContext userSession = origin.userSession();
 		// The window the message is sent in. A chat started by background work for the window - a
 		// run of its chat, a tool of that run - names the window by a sub-session derived from it.
 		TLSubSessionContext window = userSession == null ? null : ReactWindowRegistry.windowSubSession(userSession);
@@ -676,21 +658,23 @@ public class ChatProcessor {
 		String taskId;
 		ChatState chat;
 		String sessionId;
-		readSpendOutsideTheLock(tracker, spendReading);
-		// Taken with the lead turn a subagent's news starts, so that the two cannot both find the
-		// chat idle and start a turn each.
-		synchronized (tracker.sendLock()) {
-			// The chat the message is sent in, read once: everything below and the whole run go to
-			// this chat, also when the window switches to another one meanwhile (#844).
-			chat = tracker.activeChat();
+		readSpendOutsideTheLock(account, spendReading);
+		// Everything below and the whole run go to the given conversation, also when the window
+		// switches to another one meanwhile (#844).
+		// Taken with every other send into the conversation, from whatever window, and with the lead
+		// turn a subagent's news starts, so that no two of them find the conversation idle and start a
+		// turn each.
+		synchronized (runtime.sendLock()) {
+			chat = runtime.chatState(account);
 			sessionId = chat.sessionId();
-			// Busy is per chat session: a run in another session must not block this one.
-			if (tracker.hasActiveProcessingStateFor(sessionId)) {
+			// Busy is per conversation: a run in another conversation does not block this one, a run
+			// of this one blocks every window.
+			if (runtime.isBusy()) {
 				chat.chat().addMessage(new ChatMessage("System", "Please wait for the current response to complete."));
 				return SendResult.busy();
 			}
 
-			ResKey noRoom = noRoomKey(tracker, spendReading);
+			ResKey noRoom = noRoomKey(account, spendReading);
 			if (noRoom != null) {
 				return SendResult.rejected(noRoom);
 			}
@@ -707,14 +691,14 @@ public class ChatProcessor {
 			chat.chat().addMessage(message);
 
 			// Persist user message before AI processing starts
-			tracker.getSessionManager().persist(chat);
+			runtime.persistSettings(account);
 
-			// Evict any dead state left over from a prior run of this session so it cannot shadow the
-			// new run in getProcessingStateForSession (which would swallow the new run's ask-user
-			// questions). Prior runs' final events have already been flushed by this point.
-			tracker.evictCompletedStatesForSession(sessionId);
+			// Evict any dead state left over from a prior run of this conversation so it cannot shadow
+			// the new run (which would swallow the new run's ask-user questions). Prior runs' final
+			// events have already been flushed by this point.
+			runtime.evictEndedRuns();
 
-			state = registerRun(tracker, chat, sessionId, false);
+			state = registerRun(runtime, chat, account, false);
 			taskId = state.getCurrentTaskId();
 		}
 
@@ -722,8 +706,8 @@ public class ChatProcessor {
 		// Read here, on the thread of the send, and handed to the run as a value: the run's thread may
 		// see an older state of a session that was created just before the send.
 		TLObject subject = runOptions.subject() != null ? runOptions.subject()
-			: sessionSubject(sessionId, tracker.getSessionOwner());
-		prepareRun(tracker, state, runOptions, facts, subject, spendReading);
+			: sessionSubject(sessionId, account);
+		prepareRun(state, runOptions, facts, subject, spendReading);
 
 		// Create ConversationLog Turn before submitting background task
 		String messageText = userMessage != null ? userMessage.trim() : "";
@@ -735,19 +719,18 @@ public class ChatProcessor {
 		state.setConversationLog(convLog);
 		state.setProvisionalTitle(ChatTitles.provisional(messageText));
 
-		// SSE handler lookup is deferred to the background task (executeOrchestrator)
-		// to avoid a race condition: the JS client reconnects SSE during session switching,
-		// and the new SSE connection may not be established yet when the send arrives.
+		// The observers of the conversation are looked up by the background task
+		// (executeOrchestrator), not here: a chat control may start observing the conversation
+		// between the send and the start of the run.
 
-		// Pass state directly to background task so it is immune to tracker-level overwrites
 		// The notice is worded now, in the language of the user who sent: it is updated from the
 		// worker that takes the next run, which runs for somebody else.
 		Resources resources = Resources.getInstance();
 		Future<?> future;
 		try {
 			future = ChatRunExecutor.submit(
-				new AIBackgroundTask(tracker, account, state, userMessage, attachments, window),
-				position -> announceWaiting(tracker, state, sessionId, resources, position));
+				new AIBackgroundTask(origin, state, userMessage, attachments, window),
+				position -> announceWaiting(runtime, state, sessionId, resources, position));
 		} catch (ChatRunExecutor.NoRoom ex) {
 			// The pre-check above said there was room and another request took it in between. Rare,
 			// and the only path on which the user's message is already in the conversation - so it is
@@ -756,7 +739,7 @@ public class ChatProcessor {
 			ResKey reason = I18NConstants.TOO_MANY_RUNS_IN_PROGRESS;
 			state.completeSuccessfully();
 			state.markEnded();
-			tracker.removeProcessingState(taskId);
+			runtime.removeRun(taskId);
 			chat.chat().addMessage(new ChatMessage("System", Resources.getInstance().getString(reason)));
 			return SendResult.rejected(reason);
 		}
@@ -765,9 +748,9 @@ public class ChatProcessor {
 		// worker takes it and finds the token cancelled.
 		state.getCancellationToken().onCancel(() -> ChatRunExecutor.stopWatching(future));
 
-		tracker.setLastSend(new LastSend(new WeakReference<>(window), state.getRunOptions(), state.getFacts(),
-			sessionId, state.getSubject()));
-		SubagentWaker waker = tracker.getSessionManager().getSubagentWaker(sessionId);
+		runtime.setLastSend(new LastSend(new WeakReference<>(window), account,
+			state.getRunOptions(), state.getFacts(), sessionId, state.getSubject()));
+		SubagentWaker waker = runtime.subagentWaker();
 		if (waker != null) {
 			waker.userSent();
 		}
@@ -786,7 +769,7 @@ public class ChatProcessor {
 	 * @param position
 	 *        The run's place in the queue, counted from {@code 1}; {@code 0} when it no longer waits.
 	 */
-	private static void announceWaiting(TaskProgressTracker tracker, AIProcessingState state, String sessionId,
+	private static void announceWaiting(ConversationRuntime runtime, AIProcessingState state, String sessionId,
 			Resources resources, int position) {
 		RunWaitingEvent event = RunWaitingEvent.create()
 			.setSessionId(sessionId == null ? "" : sessionId)
@@ -796,78 +779,68 @@ public class ChatProcessor {
 					com.top_logic.ai.chat.layout.I18NConstants.WAITING_FOR_WORKER__POSITION.fill(Integer.valueOf(position)))
 				: "");
 		state.setWaiting(position > 0 ? event : null);
-		ChatEventHandler handler = ChatEventHandlerRegistry.find(tracker);
-		if (handler != null) {
+		for (ChatEventHandler handler : runtime.handlers()) {
 			handler.sendRunWaiting(event);
 		}
 	}
 
 	/**
-	 * Starts a turn of the lead in the given chat that opens with its subagents' news rather than with
-	 * a message of the user.
+	 * Starts a turn of the lead in the given conversation that opens with its subagents' news rather
+	 * than with a message of the user.
 	 *
 	 * <p>
-	 * The turn runs as the user's last message in this window did: in that window, with the agent,
-	 * model and facts it was sent with. It is recorded as a turn without user text, and the windows
-	 * draw it with a line saying that subagents reported back.
+	 * The turn runs as the user's last message in the conversation did: as that account, in that
+	 * window, with the agent, model and facts it was sent with. It is recorded as a turn without user
+	 * text, and the windows draw it with a line saying that subagents reported back.
 	 * </p>
 	 *
-	 * @return Whether the turn was started; <code>false</code> when this window shows another chat,
-	 *         no window shows it, a turn of it runs already, or the installation has no room.
+	 * @return Whether the turn was started; <code>false</code> when no window of that account shows
+	 *         the conversation, the window of the last message is gone, a turn of it runs already, or
+	 *         the installation has no room.
 	 */
-	static boolean sendWake(TaskProgressTracker tracker, String sessionId) {
-		LastSend last = tracker.getLastSend();
+	static boolean sendWake(ConversationRuntime runtime) {
+		LastSend last = runtime.lastSend();
+		String sessionId = runtime.sessionId();
 		if (last == null || sessionId == null) {
 			return false;
 		}
 		TLSubSessionContext userSession = last.userSession().get();
-		if (userSession == null) {
+		Person account = last.account();
+		if (userSession == null || account == null) {
 			return false;
 		}
-		Person account = tracker.getAccount();
-		if (account == null) {
-			return false;
-		}
-		if (ChatEventHandlerRegistry.find(tracker) == null) {
-			// Nobody would see the turn, and the window it would act in is gone or reconnecting.
+		if (!runtime.isShownTo(account)) {
+			// Nobody would see the turn.
 			return false;
 		}
 		AIProcessingState state;
 		String taskId;
-		RunLimits.SpendReading spendReading = RunLimits.spendReading(tracker.getSessionOwner());
-		readSpendOutsideTheLock(tracker, spendReading);
+		RunLimits.SpendReading spendReading = RunLimits.spendReading(account);
+		RunLimits.budgetRefusal(account, spendReading);
 		ChatState chat;
-		synchronized (tracker.sendLock()) {
-			// Whether the window shows the chat, and what the turn writes into, read in one step: a
-			// switch to another chat in between would start this chat's turn in that chat's log.
-			chat = tracker.getSessionManager().openChat(sessionId);
-			if (chat == null || tracker.hasActiveProcessingStateFor(sessionId)
-				|| noRoomReason(tracker, spendReading) != null) {
+		synchronized (runtime.sendLock()) {
+			if (runtime.isBusy() || noRoomReason(account, spendReading) != null) {
 				return false;
 			}
-			tracker.evictCompletedStatesForSession(sessionId);
-			state = registerRun(tracker, chat, sessionId, true);
+			chat = runtime.chatState(account);
+			runtime.evictEndedRuns();
+			state = registerRun(runtime, chat, account, true);
 			taskId = state.getCurrentTaskId();
 		}
-		// The subject the last send read for this chat. Only when the window has sent nothing in this
-		// chat since it showed another one, the session is asked here; it was created long before
-		// the run whose subagents report now, so this thread sees it.
-		TLObject subject = sessionId.equals(last.sessionId()) ? last.subject()
-			: sessionSubject(sessionId, tracker.getSessionOwner());
-		prepareRun(tracker, state, last.options(), last.facts(), subject, spendReading);
+		prepareRun(state, last.options(), last.facts(), last.subject(), spendReading);
 
 		ConversationLog convLog = chat.log();
 		convLog.startTurn().setUserParts(List.of());
 		state.setConversationLog(convLog);
 
 		try {
-			state._backgroundTask = ChatRunExecutor.submit(new AIBackgroundTask(tracker, account, state,
-				null, null, userSession));
+			state._backgroundTask = ChatRunExecutor.submit(new AIBackgroundTask(
+				RunOrigin.window(userSession, account), state, null, null, userSession));
 		} catch (ChatRunExecutor.NoRoom ex) {
 			discardCurrentTurn(convLog);
 			state.completeSuccessfully();
 			state.markEnded();
-			tracker.removeProcessingState(taskId);
+			runtime.removeRun(taskId);
 			return false;
 		}
 		Logger.info("Started a lead turn for subagent news in chat " + sessionId + ".", ChatProcessor.class);
@@ -875,64 +848,53 @@ public class ChatProcessor {
 	}
 
 	/**
-	 * The account a run of the given tracker acts as.
-	 *
-	 * @throws IllegalStateException
-	 *         When the tracker serves no account: a run acts as an authenticated user, and there is
-	 *         none to act as.
-	 */
-	private static Person requireAccount(TaskProgressTracker tracker) {
-		Person account = tracker.getAccount();
-		if (account == null) {
-			throw new IllegalStateException(
-				"A chat run acts as the account its chat serves, and this chat serves none.");
-		}
-		return account;
-	}
-
-	/**
 	 * Reads the account's spend into the given reading now, before the caller takes
-	 * {@link TaskProgressTracker#sendLock()}.
+	 * {@link ConversationRuntime#sendLock()}.
 	 *
 	 * <p>
 	 * The reading is a pass over the account's recorded runs on the store's writer thread, and
-	 * {@link #noRoomReason(TaskProgressTracker, RunLimits.SpendReading)} asks it under the lock. The
+	 * {@link #noRoomReason(Person, RunLimits.SpendReading)} asks it under the lock. The
 	 * lock orders a send against a wake of the same chat; it does not guard the spend, which runs
 	 * change without it. Read here, the check under the lock finds the reading taken and the other
 	 * side of the lock does not wait on the writer thread. Reads nothing where no budget applies.
 	 * </p>
 	 */
-	private static void readSpendOutsideTheLock(TaskProgressTracker tracker, RunLimits.SpendReading reading) {
-		RunLimits.budgetRefusal(tracker.getSessionOwner(), reading);
+	private static void readSpendOutsideTheLock(Person account, RunLimits.SpendReading reading) {
+		RunLimits.budgetRefusal(account, reading);
 	}
 
 	/**
-	 * Creates the processing state of a new run of the given chat and registers it with the window.
+	 * Creates the processing state of a new run of the given conversation and registers it with the
+	 * conversation.
 	 *
 	 * <p>
-	 * Called under {@link TaskProgressTracker#sendLock()}: once registered, the chat counts as busy
-	 * for the other side of the lock.
+	 * Called under {@link ConversationRuntime#sendLock()}: once registered, the conversation counts as
+	 * busy for the other side of the lock.
 	 * </p>
 	 *
+	 * @param account
+	 *        The account the run acts as.
 	 * @param wake
 	 *        Whether the run is a lead turn started for subagents' news rather than by the user.
 	 */
-	private static AIProcessingState registerRun(TaskProgressTracker tracker, ChatState chat, String sessionId,
+	private static AIProcessingState registerRun(ConversationRuntime runtime, ChatState chat, Person account,
 			boolean wake) {
 		AIProcessingState state = new AIProcessingState();
 		state.setWake(wake);
 		state.startProcessing();
-		String taskId = tracker.generateTaskId();
+		String taskId = UUID.randomUUID().toString();
 		state.setCurrentTaskId(taskId);
 		// Before it is registered: that is what the other side of the lock asks for.
-		state.setSessionId(sessionId);
+		state.setSessionId(chat.sessionId());
 		state.setChatState(chat);
-		tracker.addProcessingState(taskId, state);
+		state.setRuntime(runtime);
+		state.setAccount(account);
+		runtime.addRun(taskId, state);
 		return state;
 	}
 
 	/** Hands a registered run what it is started with. */
-	private static void prepareRun(TaskProgressTracker tracker, AIProcessingState state, ChatRunOptions options,
+	private static void prepareRun(AIProcessingState state, ChatRunOptions options,
 			List<EnvironmentFact> facts, TLObject subject, RunLimits.SpendReading spendReading) {
 		state.setRunOptions(options);
 		state.setFacts(facts);
@@ -961,24 +923,29 @@ public class ChatProcessor {
 	}
 
 	/**
-	 * How the {@link SubagentWaker} of the given chat in the given window starts a turn and tells the
-	 * user.
+	 * How the {@link SubagentWaker} of the given conversation starts a turn and tells the user.
+	 *
+	 * @param runtime
+	 *        The conversation.
+	 * @param responder
+	 *        The account the subagents work for, whose windows are told that no more turns are
+	 *        started.
 	 */
-	static SubagentWaker.Host wakeHost(TaskProgressTracker tracker, Person owner, String sessionId) {
+	static SubagentWaker.Host wakeHost(ConversationRuntime runtime, Person responder) {
 		return new SubagentWaker.Host() {
 			@Override
 			public boolean leadRuns() {
-				return tracker.hasActiveProcessingStateFor(sessionId);
+				return runtime.isBusy();
 			}
 
 			@Override
 			public boolean wake() {
-				return sendWake(tracker, sessionId);
+				return sendWake(runtime);
 			}
 
 			@Override
 			public void wakesExhausted(int wakes) {
-				for (ChatEventHandler handler : ChatEventHandlerRegistry.findForSession(owner, sessionId)) {
+				for (ChatEventHandler handler : runtime.handlersOf(responder)) {
 					try {
 						handler.sendWakesExhausted(wakes);
 					} catch (RuntimeException ex) {
@@ -1013,53 +980,38 @@ public class ChatProcessor {
 	 * a turn that failed. Between this answer and the run, another request can take the last place.
 	 * </p>
 	 */
-	public static String noRoomReason(TaskProgressTracker tracker) {
-		return noRoomReason(tracker, RunLimits.spendReading(tracker.getSessionOwner()));
+	public static String noRoomReason(Person account) {
+		return noRoomReason(account, RunLimits.spendReading(account));
 	}
 
 	/**
-	 * {@link #noRoomReason(TaskProgressTracker)} on a reading of the account's spend that the send
+	 * {@link #noRoomReason(Person)} on a reading of the account's spend that the send
 	 * shares with its other budget checks, so that one send reads the spend once (#835).
 	 *
 	 * @param spendReading
 	 *        The send's reading, see {@link RunLimits#spendReading}.
 	 */
-	public static String noRoomReason(TaskProgressTracker tracker, RunLimits.SpendReading spendReading) {
-		ResKey noRoom = noRoomKey(tracker, spendReading);
+	public static String noRoomReason(Person account, RunLimits.SpendReading spendReading) {
+		ResKey noRoom = noRoomKey(account, spendReading);
 		return noRoom == null ? null : Resources.getInstance().getString(noRoom);
 	}
 
 	/**
-	 * {@link #noRoomReason(TaskProgressTracker, RunLimits.SpendReading)} as a key, for a
+	 * {@link #noRoomReason(Person, RunLimits.SpendReading)} as a key, for a
 	 * {@link SendResult#rejected(ResKey) rejected send}.
 	 */
-	private static ResKey noRoomKey(TaskProgressTracker tracker, RunLimits.SpendReading spendReading) {
+	private static ResKey noRoomKey(Person account, RunLimits.SpendReading spendReading) {
 		if (!ChatRunExecutor.hasRoom()) {
 			Logger.info("Chat run refused: " + ChatRunExecutor.noRoomDescription(), ChatProcessor.class);
 			return I18NConstants.TOO_MANY_RUNS_IN_PROGRESS;
 		}
-		ResKey capRefusal = RunLimits.concurrencyRefusal(tracker.getSessionOwner());
+		ResKey capRefusal = RunLimits.concurrencyRefusal(account);
 		if (capRefusal == null) {
 			// A budget that is spent refuses the run where it starts too, but there no answer is
 			// written under which the chat could show the sentence (#722).
-			capRefusal = RunLimits.budgetRefusal(tracker.getSessionOwner(), spendReading);
+			capRefusal = RunLimits.budgetRefusal(account, spendReading);
 		}
 		return capRefusal;
-	}
-
-	/**
-	 * Returns whether an AI task is currently in progress for the given tracker.
-	 */
-	public static boolean isProcessing(TaskProgressTracker tracker) {
-		return tracker.hasActiveProcessingState();
-	}
-
-	/**
-	 * Returns the current task ID for the given tracker, or null if none.
-	 */
-	public static String getCurrentTaskId(TaskProgressTracker tracker) {
-		AIProcessingState state = tracker.getAnyActiveProcessingState();
-		return state != null ? state.getCurrentTaskId() : null;
 	}
 
 	/**
@@ -1142,7 +1094,7 @@ public class ChatProcessor {
 	 * </p>
 	 *
 	 * <p>
-	 * A tracker that declares itself {@link TaskProgressTracker#isUnattended() unattended} - the
+	 * An origin that declares itself {@link RunOrigin#unattended() unattended} - the
 	 * scheduler's {@code AgentTask}, which has no browser window - is answered with the two things
 	 * that follow from having no human: a {@link SecurityContext#isBackgroundRun() background} tool
 	 * ceiling, and a {@link ToolContext#unattended() context} in which {@code askUser} fails instead
@@ -1156,7 +1108,7 @@ public class ChatProcessor {
 	 * </p>
 	 *
 	 * <p>
-	 * Package-visible rather than private so a test can ask what a tracker's runs are given; it has
+	 * Package-visible rather than private so a test can ask what the runs of an origin are given; it has
 	 * one production caller, {@link #runInternal}.
 	 * </p>
 	 *
@@ -1164,23 +1116,23 @@ public class ChatProcessor {
 	 *        The object the run is about, as the send captured it; <code>null</code> for none.
 	 */
 	static ToolContext buildToolContext(UserInteractionStore interactionStore,
-			TaskProgressTracker taskTracker, ChatState chat, TLObject subject, CancellationToken cancellationToken) {
+			RunOrigin origin, ChatState chat, TLObject subject, CancellationToken cancellationToken) {
 		// The run's own chat decides, not the one the window shows by the time the run starts - and
 		// it decides at every call, so the switch reaches the turn that is running (#943).
 		ApprovalCallback approvalCallback =
-			new ChatApprovalCallback(interactionStore, chat, !taskTracker.isWindowless());
+			new ChatApprovalCallback(interactionStore, chat, !origin.windowless());
 		// The one token of the run is shared between context and transaction scope so lock-retry
 		// waits also end promptly when the user cancels the run.
 		// The chat user is the run's principal: their roles decide which tools the agent may use, and
 		// their model access rights which objects those tools may touch. An interactive run always
 		// has a human who can answer an approval prompt, so it is not a background run; a scheduled
-		// one says so on its tracker and is bounded by the policy's <background-allowlist> instead.
+		// one says so in its origin and is bounded by the policy's <background-allowlist> instead.
 		// Every command of the chat controls refuses a window nobody is signed in to, so there is a
 		// user here; the factory refuses if there is not, rather than running unchecked.
 		// Which context that is, is the installation's decision (Gitea #381): the default answers
 		// approval by the tool's mode, an application that configured its own factory answers it from
 		// the call.
-		boolean unattended = taskTracker.isUnattended();
+		boolean unattended = origin.unattended();
 		RunEntryPoint entryPoint = unattended ? RunEntryPoint.SCHEDULED : RunEntryPoint.CHAT;
 		SecurityContext security = RunSecurity.contextFor(
 			new RunPrincipal(TLContext.currentUser(), entryPoint, unattended, chat.sessionId(), subject));
@@ -1197,28 +1149,26 @@ public class ChatProcessor {
 	 * A conversation can be open in more than one window - of its account, or of an account that may
 	 * read it - and each of them shows the turn while it is being written, not only the window the
 	 * message was sent from (issue #544). An approval the run waits for is shown only in the windows
-	 * of the run's account, which answers it. A window showing another chat is not addressed: with concurrent runs in different sessions, a
-	 * background run's events would otherwise render into the wrong chat. Its progress is recovered
-	 * from the live log when the user switches back.
+	 * of the run's account, which answers it. A window showing another chat is not addressed: it
+	 * observes another runtime.
 	 * </p>
 	 *
 	 * <p>
-	 * The windows are looked up per event, never captured: the browser reopens its stream on a
-	 * session switch, and another window may open the conversation at any point of the run.
+	 * The observers are read per event, never captured: the browser reopens its stream on a session
+	 * switch, and another window may open the conversation at any point of the run.
 	 * </p>
 	 *
-	 * @param startedIn
-	 *        The tracker of the window the run was started in.
+	 * @param runtime
+	 *        The conversation the run belongs to.
 	 * @param chat
-	 *        The chat the run writes into, where its tokens are counted. A state without a chat is
-	 *        shown in the window the run was started in alone.
+	 *        The chat the run writes into, where its tokens are counted.
 	 * @param owner
 	 *        The account the run belongs to.
 	 * @param log
 	 *        The run's log listener. It must see every event before this listener does: it is what
 	 *        says where in the run's text a delta ends.
 	 */
-	public static AgentEventListener streamForwarder(TaskProgressTracker startedIn, ChatState chat,
+	public static AgentEventListener streamForwarder(ConversationRuntime runtime, ChatState chat,
 			Person owner, ConversationLogListener log) {
 		String sessionId = chat.sessionId();
 		return event -> {
@@ -1229,16 +1179,11 @@ public class ChatProcessor {
 			} else if (event instanceof AgentEvent.SubagentCompleted
 				|| event instanceof AgentEvent.SubagentFailed
 				|| event instanceof AgentEvent.SubagentCancelled) {
-				subagentEndRecorded(startedIn, owner, sessionId, log.log());
-			} else if (event instanceof AgentEvent.SubagentRunning) {
-				// The part now says RUNNING; a copy another window loaded while it was queued does not.
-				subagentPartRecorded(startedIn, owner, sessionId, log.log());
+				subagentEndRecorded(runtime, owner, sessionId);
 			}
 			// What the run asks goes only to the account that answers it; everything else to whoever
 			// watches the conversation.
-			List<ChatEventHandler> targets = asksTheUser(event)
-				? ChatEventHandlerRegistry.findAnswerTargets(startedIn, owner, sessionId)
-				: ChatEventHandlerRegistry.findStreamTargets(startedIn, sessionId);
+			List<ChatEventHandler> targets = asksTheUser(event) ? runtime.handlersOf(owner) : runtime.handlers();
 			for (ChatEventHandler handler : targets) {
 				if (event instanceof AgentEvent.TextDelta delta) {
 					handler.onTextDelta(delta, log.streamedChars());
@@ -1286,97 +1231,25 @@ public class ChatProcessor {
 	}
 
 	/**
-	 * Has every window that holds a copy of the conversation read it back, because a subagent's end
-	 * was written into its recorded transcript.
-	 *
-	 * <p>
-	 * The end is recorded in the log of the run that started the subagent, and the copies other
-	 * windows loaded still show it at work - so does a copy this window loaded anew since. Each reads
-	 * the conversation back with its next request; the end is in the database by then (see
-	 * {@link ConversationLogListener}). A window that holds the very log the end was recorded in is
-	 * up to date already, and a window running a turn in the conversation keeps its copy: the turn is
-	 * being written into it.
-	 * </p>
+	 * Marks the result of a subagent seen when a window of the account shows the conversation as the
+	 * subagent ends: the user sees the end there, so the chat list must not report it as news.
 	 */
-	private static void subagentEndRecorded(TaskProgressTracker startedIn, Person owner, String sessionId,
-			ConversationLog recordedIn) {
+	private static void subagentEndRecorded(ConversationRuntime runtime, Person owner, String sessionId) {
 		if (sessionId == null) {
 			return;
 		}
-		subagentPartRecorded(startedIn, owner, sessionId, recordedIn);
-		// A window shows the chat as the subagent ends: the user sees the end there, so the chat
-		// list must not report it as news.
-		if (!ChatEventHandlerRegistry.findForSession(owner, sessionId).isEmpty()) {
+		if (runtime.isShownTo(owner)) {
 			ChatHistoryService.markSeen(
 				ChatHistoryService.findAccessibleSession(sessionId, owner, SimpleBoundCommandGroup.WRITE));
 		}
 	}
 
 	/**
-	 * Has every window that holds a copy of the conversation read it back, because a subagent's part
-	 * was rewritten in its recorded transcript - see {@link #subagentEndRecorded}.
-	 */
-	private static void subagentPartRecorded(TaskProgressTracker startedIn, Person owner, String sessionId,
-			ConversationLog recordedIn) {
-		if (sessionId == null) {
-			return;
-		}
-		Set<TaskProgressTracker> windows = new LinkedHashSet<>();
-		windows.add(startedIn);
-		for (ChatEventHandler handler : ChatEventHandlerRegistry.findOfAccount(owner)) {
-			if (handler.getTracker() != null) {
-				windows.add(handler.getTracker());
-			}
-		}
-		// A reader of the conversation holds a copy as well.
-		for (ChatEventHandler handler : ChatEventHandlerRegistry.findViewers(sessionId)) {
-			windows.add(handler.getTracker());
-		}
-		for (TaskProgressTracker window : windows) {
-			if (!window.hasActiveProcessingStateFor(sessionId)) {
-				window.getSessionManager().markChangedElsewhere(sessionId, recordedIn);
-			}
-		}
-	}
-
-	/**
-	 * Every chat UI that has to be told how this run ended, each with its copy of the conversation
-	 * brought up to date.
-	 *
-	 * <p>
-	 * The answer and the error that replaces it are addressed to the <em>conversation</em>, not to
-	 * the tab that sent the message. That tab is often gone by the time the run finishes - the user
-	 * closed it, reloaded the page, or signed in again somewhere else - while another window has the
-	 * conversation open and is showing it as still running: one of the same account, or one of an
-	 * account that may read the conversation. Sending only to the
-	 * handler captured at run start left that window spinning for ever and wrote one line into the
-	 * log: "SSE handler closed, no replacement found - dropping message_complete" (issue #512).
-	 * </p>
-	 */
-	private static List<ChatEventHandler> completionTargets(AIProcessingState state,
-			TaskProgressTracker tracker) {
-		List<ChatEventHandler> targets =
-			ChatEventHandlerRegistry.findViewers(state.getSessionId(), state.getSseHandler());
-		// The turn is recorded now, in the database and in the cache of the run's own window. A
-		// window that only watched the run still holds the conversation as it was when it opened
-		// it; it reads it back with the next request it makes, the one that shows the finished
-		// turn (issue #544).
-		for (ChatEventHandler target : targets) {
-			TaskProgressTracker window = target.getTracker();
-			if (window != null && window != tracker) {
-				window.getSessionManager().markChangedElsewhere(state.getSessionId());
-			}
-		}
-		return targets;
-	}
-
-	/**
 	 * Background task for AI processing with detailed progress tracking.
 	 *
 	 * <p>
-	 * The {@link AIProcessingState} is captured at construction time (not read from the tracker at
-	 * execution time) to eliminate the race window where a concurrent request could overwrite the
-	 * tracker's state before this task starts.
+	 * The {@link AIProcessingState} is captured at construction time, so that what the task runs
+	 * cannot be changed by a concurrent request before it starts.
 	 * </p>
 	 *
 	 * <p>
@@ -1386,7 +1259,7 @@ public class ChatProcessor {
 	 * </p>
 	 */
 	static class AIBackgroundTask implements Runnable {
-		private final TaskProgressTracker _taskTracker;
+		private final RunOrigin _origin;
 
 		private final Person _account;
 
@@ -1400,11 +1273,11 @@ public class ChatProcessor {
 		private ChatTitleService.FirstExchange _firstExchange;
 
 		/** */
-		AIBackgroundTask(TaskProgressTracker taskTracker, Person account, AIProcessingState state,
+		AIBackgroundTask(RunOrigin origin, AIProcessingState state,
 				String userMessage, List<AttachmentDto> attachments, TLSubSessionContext userSession) {
-			_taskTracker = taskTracker;
-			// The account the tracker serves; the run acts as it, with or without a window.
-			_account = Objects.requireNonNull(account);
+			_origin = origin;
+			// The run acts as the account of its origin, with or without a window.
+			_account = origin.account();
 			_state = state;
 			_userMessage = userMessage;
 			_attachments = attachments;
@@ -1420,7 +1293,7 @@ public class ChatProcessor {
 			try {
 				inRunContext(() -> {
 					try {
-						_firstExchange = executeOrchestrator(_taskTracker, state, _userMessage, _attachments);
+						_firstExchange = executeOrchestrator(_origin, state, _userMessage, _attachments);
 						state.completeSuccessfully();
 
 						String responseText = state.getLastAgentResponse();
@@ -1433,7 +1306,10 @@ public class ChatProcessor {
 							for (Citation citation : state.getLastCitations()) {
 								event.addCitation(toCitationDto(citation));
 							}
-							for (ChatEventHandler handler : completionTargets(state, _taskTracker)) {
+							// To the conversation, not to the tab that sent the message: that tab is
+							// often gone by the time the run finishes, while another window shows the
+							// conversation as still running (issue #512).
+							for (ChatEventHandler handler : state.getRuntime().handlers()) {
 								try {
 									handler.sendMessageComplete(event);
 								} catch (RuntimeException ex) {
@@ -1465,7 +1341,7 @@ public class ChatProcessor {
 				// no turn is started for news until the user's next message, as after the stop button:
 				// a stop by the cancel marker or of a scheduled task reaches only the token of the run.
 				try {
-					SubagentWaker waker = _taskTracker.getSessionManager().getSubagentWaker(state.getSessionId());
+					SubagentWaker waker = state.getRuntime().subagentWaker();
 					if (waker != null) {
 						if (state.getCancellationToken().isCancelled()) {
 							waker.userStopped();
@@ -1522,13 +1398,13 @@ public class ChatProcessor {
 			String kind = RunFailure.kind(ex);
 			String message = RunFailure.message(ex);
 			if (!state.isErrorStreamed()) {
-				// To whoever is looking at this chat, for the reason completionTargets gives: a run
+				// To whoever is looking at this chat, not to the window that sent the message: a run
 				// that died after its window closed leaves every other window spinning on a turn
-				// that has ended, exactly as a completed one does.
+				// that has ended (issue #512).
 				ProviderErrorEvent event = ProviderErrorEvent.create()
 					.setKind(kind)
 					.setErrorMessage(message != null ? message : ex.getClass().getSimpleName());
-				for (ChatEventHandler handler : completionTargets(state, _taskTracker)) {
+				for (ChatEventHandler handler : state.getRuntime().handlers()) {
 					try {
 						handler.sendProviderError(event);
 					} catch (Exception sseEx) {
@@ -1540,7 +1416,7 @@ public class ChatProcessor {
 			// Always add a chat message as fallback so the error is visible on poll
 			Chat chat = state.getChat();
 			if (chat == null) {
-				chat = _taskTracker.getChat();
+				return;
 			}
 			String displayMessage = message != null ? message : ex.getClass().getSimpleName();
 			chat.addMessage(new ChatMessage("System", "Error: " + displayMessage));
@@ -1714,8 +1590,10 @@ public class ChatProcessor {
 		// Result accumulation
 		private final List<ChatMessage> _pendingMessages = new ArrayList<>();
 
-		// SSE handler for push-based updates
-		private volatile ChatEventHandler _sseHandler;
+		// The conversation whose observers get the run's events.
+		private volatile ConversationRuntime _runtime;
+
+		private volatile Person _account;
 
 		/**
 		 * How the run is stopped. Never by interrupting its thread: that thread may be reading the
@@ -2071,19 +1949,26 @@ public class ChatProcessor {
 			_userInteractionStore = store;
 		}
 
-		/** The SSE handler for push-based real-time updates; may be null. */
-		public ChatEventHandler getSseHandler() {
-			return _sseHandler;
+		/**
+		 * The conversation the run belongs to; whoever observes it is told what the run does.
+		 */
+		public ConversationRuntime getRuntime() {
+			return _runtime;
 		}
 
-		/**
-		 * Sets the SSE handler.
-		 *
-		 * @param handler
-		 *        The handler; may be null.
-		 */
-		public void setSseHandler(ChatEventHandler handler) {
-			_sseHandler = handler;
+		/** @see #getRuntime() */
+		void setRuntime(ConversationRuntime runtime) {
+			_runtime = runtime;
+		}
+
+		/** The account the run acts as. */
+		public Person getAccount() {
+			return _account;
+		}
+
+		/** @see #getAccount() */
+		void setAccount(Person account) {
+			_account = account;
 		}
 
 		/** Per-turn agent / model / MCP choices captured at send time. */

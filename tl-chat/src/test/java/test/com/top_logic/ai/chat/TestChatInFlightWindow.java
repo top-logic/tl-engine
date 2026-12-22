@@ -19,7 +19,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.api.RunStateFrame;
@@ -30,13 +30,13 @@ import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
-import com.top_logic.ai.chat.layout.ChatSessionRegistry;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ChatRuns;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
-import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
@@ -51,7 +51,6 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
-import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -60,18 +59,16 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * A turn is written to the database when its run ends. Until then the whole of it - the user's
  * message, what the agent has said so far, the tool it is about to call, the approval it is parked
- * on - lives in the {@link ConversationLog} of the window the run was started in. A second tab, a
- * reloaded page and a new login each load the conversation from what is persisted, so the transcript
- * they were handed stopped at the <em>previous</em> turn: the approval card floated above the
- * composer with no question above it, and once answered the decision was stitched under an
- * unrelated turn.
+ * on - lives in the {@link ConversationLog} of the run, held by the conversation's
+ * {@link ConversationRuntime}. A second tab, a reloaded page and a new login must be handed that
+ * turn: a transcript that stopped at the <em>previous</em> turn would float the approval card above
+ * the composer with no question above it, and stitch the decision under an unrelated turn.
  * </p>
  *
  * <p>
- * The other half of the same defect is what happens when that run finishes. Its answer was sent to
- * the handler captured at run start, so a run whose window had closed logged "SSE handler closed, no
- * replacement found - dropping message_complete" and every window that did have the conversation
- * open went on showing a turn that had ended.
+ * The other half is what happens when that run finishes: its answer goes to every chat UI observing
+ * the conversation, not to one captured at run start, so a run whose window has closed still ends
+ * the turn in every window that has the conversation open.
  * </p>
  *
  * <p>
@@ -88,8 +85,8 @@ public class TestChatInFlightWindow extends BasicTestCase {
 	private static TLObject ninasChat;
 
 
-	/** The window the run was started in - the one that is gone by the time the tests look. */
-	private TaskProgressTracker _windowA;
+	/** The runtime of Nina's chat, which holds the run. */
+	private ConversationRuntime _runtime;
 
 	/** The run of window A, as {@code ChatProcessor} would have left it while it works. */
 	private AIProcessingState _run;
@@ -105,9 +102,6 @@ public class TestChatInFlightWindow extends BasicTestCase {
 
 	/** The correlation id of the approval the run is parked on. */
 	private String _approvalId;
-
-	/** The window the tests ask from: a second tab, a reloaded page, a new login. */
-	private TaskProgressTracker _restored;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -135,21 +129,17 @@ public class TestChatInFlightWindow extends BasicTestCase {
 		_run.setLogListener(_listener);
 		_run.startProcessing();
 
-		_windowA = new TaskProgressTracker();
-		// The run's window showed the chat when the message was sent.
-		assertTrue(_windowA.getSessionManager().switchSession(chatId(), nina));
-		_windowA.addProcessingState(_taskId, _run);
-		PendingInteractionRegistry.register(_taskId, nina, _windowA, _run);
-
-		// Every test here asks from a window that has no run of its own, which is what a second tab,
-		// a reloaded page and a new login all are to the server.
-		_restored = new TaskProgressTracker();
-		inWindow(_restored);
+		_runtime = ConversationRuntimes.of(chatId());
+		ChatRuns.add(_runtime, _run);
+		PendingInteractionRegistry.register(_taskId, nina, _runtime, _run);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
 		PendingInteractionRegistry.unregister(_taskId);
+		_runtime.removeRun(_taskId);
+		// Every test starts from what the database holds.
+		ConversationRuntimes.deleted(chatId());
 		super.tearDown();
 	}
 
@@ -220,7 +210,7 @@ public class TestChatInFlightWindow extends BasicTestCase {
 
 	/** While the run waits for the approval, the restored transcript says so. */
 	public void testTheApprovalOfTheRunningTurnStillWaits() throws Exception {
-		String turns = turnsOf(_restored);
+		String turns = turnsOf();
 
 		assertTrue("The approval the run is parked on must be restored: " + turns, turns.contains(_approvalId));
 		assertFalse("The run still waits for the answer: " + turns, turns.contains("INTERRUPTED"));
@@ -231,11 +221,9 @@ public class TestChatInFlightWindow extends BasicTestCase {
 	 * window offers a card whose answer reaches no run.
 	 */
 	public void testAnApprovalOfARunThatEndedLapses() throws Exception {
-		TaskProgressTracker windowB = new TaskProgressTracker();
-		assertTrue(windowB.getSessionManager().switchSession(chatId(), nina));
 		String approvalId = UUID.randomUUID().toString();
-		// The window's copy of the conversation shows the approval as it was announced.
-		Turn copy = windowB.getSessionManager().getOrCreateConversationLog().startTurn();
+		// The live log of the chat shows the approval as it was announced.
+		Turn copy = _runtime.chatState(nina).log().startTurn();
 		copy.setUserParts(List.of(new Part.TextPart(
 			UUID.randomUUID().toString(), Instant.now(), "Bitte loesche den Beleg")));
 		copy.addAssistantPart(Part.ApprovalPart.pending(approvalId, Instant.now(), "call-2",
@@ -243,7 +231,7 @@ public class TestChatInFlightWindow extends BasicTestCase {
 			ToolMode.DATA_WRITE));
 		runEnded();
 
-		String turns = turnsOf(windowB);
+		String turns = turnsOf();
 
 		assertTrue("The approval must still be shown: " + turns, turns.contains(approvalId));
 		assertTrue("Nobody waits for its answer any more: " + turns,
@@ -262,10 +250,8 @@ public class TestChatInFlightWindow extends BasicTestCase {
 
 	/** Another account's window reaches none of this. */
 	public void testAnotherAccountSeesNothingOfTheRun() throws Exception {
-		assertFalse("A chat that is not yours is not yours to open.",
-			_restored.getSessionManager().switchSession(chatId(), otto));
 		assertNull("A chat that is not yours is not yours to read.",
-			ChatTranscripts.sessionDetail(_restored, otto, chatId()));
+			ChatTranscripts.sessionDetail(_runtime, otto, chatId()));
 	}
 
 	/**
@@ -304,41 +290,26 @@ public class TestChatInFlightWindow extends BasicTestCase {
 	 * </p>
 	 */
 	public void testTheCompletionReachesTheWindowThatIsAttached() {
-		TaskProgressTracker windowB = new TaskProgressTracker();
-		windowB.getSessionManager().switchSession(chatId(), nina);
-		try (Watcher b = watch(windowB, nina)) {
+		try (Watcher b = watch(_runtime, nina)) {
 			assertEquals("The window showing the chat is what the answer is addressed to.",
-				List.of(b), ChatEventHandlerRegistry.findViewers(chatId(), null));
+				List.of(b), ConversationRuntimes.of(chatId()).handlers());
 		}
 	}
 
 	/** A window of the same account that has moved on to another chat is none of its business. */
 	public void testAWindowShowingAnotherChatIsNotAddressed() {
-		try (Watcher elsewhere = watch(new TaskProgressTracker(), nina)) {
+		try (Watcher elsewhere = watch(ConversationRuntimes.detached(), nina)) {
 			assertEquals("A window showing no chat of this run must not be told: ",
-				List.of(), ChatEventHandlerRegistry.findForSession(nina, chatId()));
+				List.of(), ConversationRuntimes.of(chatId()).handlersOf(nina));
 		}
 	}
 
 	/** And another account's window never is, whatever it is showing. */
 	public void testAnotherAccountsWindowIsNotAddressed() {
-		TaskProgressTracker ottosWindow = new TaskProgressTracker();
-		ottosWindow.getSessionManager().switchSession(chatId(), nina);
-		try (Watcher ottos = watch(ottosWindow, otto)) {
+		try (Watcher ottos = watch(_runtime, otto)) {
 			assertEquals("The chat belongs to Nina, and so does what is said about it.",
-				List.of(), ChatEventHandlerRegistry.findForSession(nina, chatId()));
+				List.of(), ConversationRuntimes.of(chatId()).handlersOf(nina));
 		}
-	}
-
-	/**
-	 * With nobody watching, the window the run was started in is the address - which is what every
-	 * run had before this. The turn is recorded either way, so a dropped frame loses nothing.
-	 */
-	public void testWithNobodyAttachedTheRunsOwnWindowIsTheAddress() {
-		Watcher own = new Watcher(_windowA, nina);
-
-		assertEquals(List.of(own), ChatEventHandlerRegistry.findViewers(chatId(), own));
-		assertEquals(List.of(), ChatEventHandlerRegistry.findViewers(chatId(), null));
 	}
 
 	/**
@@ -351,10 +322,7 @@ public class TestChatInFlightWindow extends BasicTestCase {
 	 * </p>
 	 */
 	public void testTheRunStreamsToEveryWindowShowingTheChat() {
-		_windowA.getSessionManager().switchSession(chatId(), nina);
-		TaskProgressTracker windowB = new TaskProgressTracker();
-		windowB.getSessionManager().switchSession(chatId(), nina);
-		try (Watcher a = watch(_windowA, nina); Watcher b = watch(windowB, nina)) {
+		try (Watcher a = watch(_runtime, nina); Watcher b = watch(_runtime, nina)) {
 			stream(new AgentEvent.TurnStarted("run-1", 2, Instant.now()));
 			stream(new AgentEvent.TextDelta("run-1", 2, Instant.now(), "Ich pruefe das "));
 			stream(new AgentEvent.TextDelta("run-1", 2, Instant.now(), "gerade"));
@@ -370,15 +338,11 @@ public class TestChatInFlightWindow extends BasicTestCase {
 	 * registered for it.
 	 */
 	public void testAWindowThatIsGoneGetsNothing() {
-		TaskProgressTracker windowB = new TaskProgressTracker();
-		windowB.getSessionManager().switchSession(chatId(), nina);
-		Watcher closed = watch(windowB, nina);
+		Watcher closed = watch(_runtime, nina);
 		closed.close();
-		TaskProgressTracker windowC = new TaskProgressTracker();
-		windowC.getSessionManager().switchSession(chatId(), nina);
-		Watcher reloading = watch(windowC, nina);
+		Watcher reloading = watch(_runtime, nina);
 		reloading._active = false;
-		try (Watcher elsewhere = watch(new TaskProgressTracker(), nina); Watcher inactive = reloading) {
+		try (Watcher elsewhere = watch(ConversationRuntimes.detached(), nina); Watcher inactive = reloading) {
 			stream(new AgentEvent.TextDelta("run-1", 2, Instant.now(), "Ich pruefe das "));
 
 			assertEquals("A window whose stream was closed.", List.of(), closed._seen);
@@ -386,20 +350,19 @@ public class TestChatInFlightWindow extends BasicTestCase {
 			assertEquals("A window showing no chat of this run.", List.of(), elsewhere._seen);
 		}
 		assertEquals("A closed window is not addressed any more.",
-			List.of(), ChatEventHandlerRegistry.findStreamTargets(_windowA, chatId()));
+			List.of(), ConversationRuntimes.of(chatId()).handlers());
 	}
 
 	/**
-	 * A window that has just reconnected is one window: its newest stream gets the delta, once.
+	 * Every chat control of a window - the page's conversation and the dock beside it - gets the
+	 * delta, each once.
 	 */
-	public void testAReconnectedWindowGetsEachDeltaOnce() {
-		TaskProgressTracker windowB = new TaskProgressTracker();
-		windowB.getSessionManager().switchSession(chatId(), nina);
-		try (Watcher old = watch(windowB, nina); Watcher current = watch(windowB, nina)) {
+	public void testEveryControlOfAWindowGetsEachDeltaOnce() {
+		try (Watcher page = watch(_runtime, nina); Watcher dock = watch(_runtime, nina)) {
 			stream(new AgentEvent.TextDelta("run-1", 2, Instant.now(), "gerade"));
 
-			assertEquals(List.of(), old._seen);
-			assertEquals(List.of("gerade@6"), current._seen);
+			assertEquals(List.of("gerade@6"), page._seen);
+			assertEquals(List.of("gerade@6"), dock._seen);
 		}
 	}
 
@@ -415,9 +378,7 @@ public class TestChatInFlightWindow extends BasicTestCase {
 		assertTrue("The snapshot says where it ends: " + body,
 			body.contains("\"inFlight\":{\"streamedChars\":15}"));
 
-		TaskProgressTracker windowB = new TaskProgressTracker();
-		windowB.getSessionManager().switchSession(chatId(), nina);
-		try (Watcher b = watch(windowB, nina)) {
+		try (Watcher b = watch(_runtime, nina)) {
 			stream(new AgentEvent.TextDelta("run-1", 2, Instant.now(), "gerade"));
 
 			assertEquals("The first delta after the snapshot starts where the snapshot ends.",
@@ -433,54 +394,25 @@ public class TestChatInFlightWindow extends BasicTestCase {
 	}
 
 	/**
-	 * What a run spent is counted once, in the window it belongs to, however many windows show it.
+	 * What a run spent is counted once, in the chat it belongs to, however many windows show it.
 	 */
 	public void testTheRunsTokensAreCountedOnce() {
-		_windowA.getSessionManager().switchSession(chatId(), nina);
-		TaskProgressTracker windowB = new TaskProgressTracker();
-		windowB.getSessionManager().switchSession(chatId(), nina);
-		long before = _windowA.getCumulativeUsage().outputTokens();
-		try (Watcher a = watch(_windowA, nina); Watcher b = watch(windowB, nina)) {
+		long before = _runtime.chatState(nina).cumulativeUsage().outputTokens();
+		try (Watcher a = watch(_runtime, nina); Watcher b = watch(_runtime, nina)) {
 			stream(new AgentEvent.RunCompleted("run-1", 2, Instant.now(), StopReason.COMPLETE,
 				new TokenUsage(100, 40, 0, 0, 0), Money.zero(Money.USD)));
 
-			assertEquals(before + 40, _windowA.getCumulativeUsage().outputTokens());
-			assertEquals(0, windowB.getCumulativeUsage().outputTokens());
+			assertEquals("Counted once for the one chat both windows show.", before + 40,
+				_runtime.chatState(nina).cumulativeUsage().outputTokens());
+			assertEquals(List.of("RunCompleted"), a._seen);
 			assertEquals(List.of("RunCompleted"), b._seen);
 		}
 	}
 
 	/**
-	 * A window that only watched the run reads the conversation back when it ends.
-	 *
-	 * <p>
-	 * It loaded the conversation before the run's turn was recorded, and the turn is written to the
-	 * database and to the run's own window, not to it. Reading the chat back served that old copy,
-	 * and the finished turn vanished from the window that had just watched it being written.
-	 * </p>
-	 */
-	public void testAWatchingWindowDropsItsOldCopyOfTheChat() {
-		TaskProgressTracker windowB = new TaskProgressTracker();
-		windowB.getSessionManager().switchSession(chatId(), nina);
-		int recorded = windowB.getSessionManager().getOrCreateConversationLog().turnCount();
-		Turn stale = windowB.getSessionManager().getOrCreateConversationLog().startTurn();
-		stale.setUserParts(List.of(new Part.TextPart(
-			UUID.randomUUID().toString(), Instant.now(), "Nur in diesem Fenster")));
-
-		windowB.getSessionManager().markChangedElsewhere(chatId());
-		// The window's next request - reading the chat back - switches to it again.
-		windowB.getSessionManager().switchSession(chatId(), nina);
-
-		assertEquals("The chat is what the database holds, not what this window had.",
-			recorded, windowB.getSessionManager().getOrCreateConversationLog().turnCount());
-		assertEquals("It is still the chat this window is showing.",
-			chatId(), windowB.getActiveSessionId());
-	}
-
-	/**
 	 * A second tab shows the chat while the first one's run streams its answer into both. When the run
-	 * ends, the second tab reads the chat back - and must find the turn the run recorded, not its own
-	 * copy from before the run.
+	 * ends, the second tab reads the chat back - and finds the turn the run recorded, because both
+	 * tabs show the one log of the chat.
 	 */
 	public void testAWindowShowingTheChatReadsTheRunAnotherWindowRecorded() throws Exception {
 		AgentSession chat = (AgentSession) ChatHistoryService.createSession("Zwei Tabs", nina);
@@ -488,36 +420,15 @@ public class TestChatInFlightWindow extends BasicTestCase {
 		ConversationLog runs = new ConversationLog();
 		recordRun(chat, runs, "Was war gestern?", "Gestern war Ruhe.");
 		HistoryUtils.updateSessionRevision();
-		TaskProgressTracker windowB = new TaskProgressTracker();
-		assertTrue(windowB.getSessionManager().switchSession(chatId, nina));
+		ConversationRuntime shown = ConversationRuntimes.of(chatId);
 
-		recordRun(chat, runs, "Und heute?", "Heute kamen zwei Belege.");
+		// The other tab's run writes into the log of the chat, which this tab shows as well.
+		recordRun(chat, ConversationRuntimes.of(chatId).chatState(nina).log(), "Und heute?",
+			"Heute kamen zwei Belege.");
 		HistoryUtils.updateSessionRevision();
-		windowB.getSessionManager().markChangedElsewhere(chatId);
 
-		String turns = ChatTranscripts.sessionDetail(windowB, nina, chatId).getTurnsJson();
+		String turns = ChatTranscripts.sessionDetail(shown, nina, chatId).getTurnsJson();
 		assertTrue("The run of the other window must be shown: " + turns, turns.contains("Heute kamen zwei Belege."));
-		assertTrue("The window still shows the chat.", chatId.equals(windowB.getActiveSessionId()));
-	}
-
-	/**
-	 * The window whose own run works keeps the copy of the chat that run writes into, even when the
-	 * copy is marked as changed elsewhere; the mark waits for a read after the run.
-	 */
-	public void testTheWindowOfTheRunningRunKeepsItsCopyOfTheChat() throws Exception {
-		ConversationLog copy = _windowA.getSessionManager().getOrCreateConversationLog();
-		_windowA.getSessionManager().markChangedElsewhere(chatId());
-
-		ChatTranscripts.sessionDetail(_windowA, nina, chatId());
-
-		assertSame("The copy the run writes into is not replaced while the run works.",
-			copy, _windowA.getSessionManager().getOrCreateConversationLog());
-
-		_run.completeSuccessfully();
-		ChatTranscripts.sessionDetail(_windowA, nina, chatId());
-
-		assertNotSame("After the run the copy marked as changed elsewhere is read afresh.",
-			copy, _windowA.getSessionManager().getOrCreateConversationLog());
 	}
 
 	/** Records one finished run of the given chat, as a run of another window leaves it behind. */
@@ -540,7 +451,8 @@ public class TestChatInFlightWindow extends BasicTestCase {
 	/** Passes an event through the run's listeners in the order {@code ChatProcessor} chains them. */
 	private void stream(AgentEvent event) {
 		_listener.onEvent(event);
-		ChatProcessor.streamForwarder(_windowA, _windowA.getSessionManager().getChatState(chatId()), nina,
+		ChatProcessor.streamForwarder(ConversationRuntimes.of(chatId()),
+			ConversationRuntimes.of(chatId()).chatState(nina), nina,
 			_listener).onEvent(event);
 	}
 
@@ -577,47 +489,43 @@ public class TestChatInFlightWindow extends BasicTestCase {
 	private void runEnded() {
 		_run.completeSuccessfully();
 		PendingInteractionRegistry.unregister(_taskId);
-		_windowA.removeProcessingState(_taskId);
+		_runtime.removeRun(_taskId);
 	}
 
 	/**
-	 * What the restored window reads when Nina opens the chat there, as JSON: the open (the
-	 * {@code selectSession} command of a chat control), then the transcript.
+	 * What a window without a run of its own - a second tab, a reloaded page, a new login - reads
+	 * when Nina opens the chat there, as JSON.
 	 */
 	private String restore() throws Exception {
-		assertTrue(_restored.getSessionManager().switchSession(chatId(), nina));
-		ChatSessionDetailResponse detail = ChatTranscripts.sessionDetail(_restored, nina, chatId());
+		ChatSessionDetailResponse detail = ChatTranscripts.sessionDetail(_runtime, nina, chatId());
 		assertNotNull("Nina's chat must be found.", detail);
 		return DtoMapper.toJson(detail);
 	}
 
-	/** The turns the given window reads when Nina opens the chat there, as JSON. */
-	private String turnsOf(TaskProgressTracker window) throws Exception {
-		assertTrue(window.getSessionManager().switchSession(chatId(), nina));
-		ChatSessionDetailResponse detail = ChatTranscripts.sessionDetail(window, nina, chatId());
+	/** The turns a window reads when Nina opens the chat there, as JSON. */
+	private String turnsOf() throws Exception {
+		ChatSessionDetailResponse detail = ChatTranscripts.sessionDetail(_runtime, nina, chatId());
 		assertNotNull("Nina's chat must be found.", detail);
 		return detail.getTurnsJson();
 	}
 
 	/**
-	 * The {@code run_state} frame the restored window sends Nina once the chat is open, as JSON - what
-	 * the chat's stream says when it is attached or asked again ({@link RunStateFrame}).
+	 * The {@code run_state} frame a window without a run of its own sends Nina once the chat is open,
+	 * as JSON ({@link RunStateFrame}).
 	 */
 	private String runState() {
-		return DtoMapper.toJson(RunStateFrame.of(_restored, nina));
+		return DtoMapper.toJson(RunStateFrame.of(_runtime, nina));
 	}
 
-	/** Registers a chat UI of the given account for the given window. */
-	private static Watcher watch(TaskProgressTracker window, Person account) {
-		Watcher watcher = new Watcher(window, account);
-		ChatEventHandlerRegistry.register(watcher);
+	/** Registers a chat UI of the given account observing the given conversation. */
+	private static Watcher watch(ConversationRuntime runtime, Person account) {
+		Watcher watcher = new Watcher(account);
+		Observers.register(runtime, watcher);
 		return watcher;
 	}
 
 	/** A chat UI that notes what a run shows it. */
 	private static final class Watcher implements ChatEventHandler, AutoCloseable {
-
-		private final TaskProgressTracker _window;
 
 		private final Person _account;
 
@@ -626,14 +534,8 @@ public class TestChatInFlightWindow extends BasicTestCase {
 
 		boolean _active = true;
 
-		Watcher(TaskProgressTracker window, Person account) {
-			_window = window;
+		Watcher(Person account) {
 			_account = account;
-		}
-
-		@Override
-		public TaskProgressTracker getTracker() {
-			return _window;
 		}
 
 		@Override
@@ -673,15 +575,8 @@ public class TestChatInFlightWindow extends BasicTestCase {
 
 		@Override
 		public void close() {
-			ChatEventHandlerRegistry.unregister(this);
+			Observers.unregister(this);
 		}
-	}
-
-	/** Makes the given window the one the next request arrives from. */
-	private static void inWindow(TaskProgressTracker window) {
-		TLSubSessionContext subSession = TLContextManager.getSubSession();
-		assertNotNull("The test needs a sub-session to hang the tracker on.", subSession);
-		ChatSessionRegistry.register(subSession, null, window);
 	}
 
 	private static String chatId() {
@@ -695,6 +590,7 @@ public class TestChatInFlightWindow extends BasicTestCase {
 				new TestSuite(TestChatInFlightWindow.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE));
 	}

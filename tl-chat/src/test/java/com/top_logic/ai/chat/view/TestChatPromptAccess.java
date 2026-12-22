@@ -18,8 +18,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
-import com.top_logic.ai.chat.layout.ChatSessionRegistry;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
@@ -44,7 +43,6 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
-import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -88,7 +86,6 @@ public class TestChatPromptAccess extends BasicTestCase {
 			annasChat = ChatHistoryService.createSession("Annas Chat", anna);
 			HistoryUtils.updateSessionRevision();
 		}
-		ChatSessionRegistry.register(TLContextManager.getSubSession(), null, new TaskProgressTracker());
 	}
 
 	/**
@@ -205,7 +202,7 @@ public class TestChatPromptAccess extends BasicTestCase {
 	}
 
 	private ChatCommandDriver driver() {
-		return new ChatCommandDriver(WINDOW, "prompt-access-" + getName());
+		return new ChatCommandDriver(WINDOW);
 	}
 
 	/** The model, the model-based security, a login, the agents and the services a chat control reads. */
@@ -217,6 +214,7 @@ public class TestChatPromptAccess extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,

@@ -14,9 +14,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -250,6 +252,13 @@ public class SSEUpdateQueue {
 	private final Map<String, MergedPatch> _mergedPatches = new HashMap<>();
 
 	/**
+	 * The patches handed to {@link #enqueueSeparately(PatchEvent)} on their way through
+	 * {@link #enqueue(SSEEvent)}, which adds them to the {@link #_pendingEvents} without merging.
+	 * Guarded by {@link #_mergeLock}.
+	 */
+	private final Set<PatchEvent> _separatePatches = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/**
 	 * Guards {@link #_mergedPatches} and the patches it holds: a patch is not merged into while it
 	 * is written. A lock of its own, so that enqueuing does not wait for a connection being written
 	 * to. Taken after {@code this}, never the other way round.
@@ -257,11 +266,6 @@ public class SSEUpdateQueue {
 	private final Object _mergeLock = new Object();
 
 	private final Map<String, ReactCommandTarget> _controls = new ConcurrentHashMap<>();
-
-	/**
-	 * The ids the browser listens to that belong to no control, see {@link #registerListener(String)}.
-	 */
-	private final Set<String> _listeners = ConcurrentHashMap.newKeySet();
 
 	/**
 	 * The link types of a link opening a page outside the application in a window of its own: the
@@ -576,36 +580,6 @@ public class SSEUpdateQueue {
 	public void unregisterControl(ReactCommandTarget control) {
 		_controls.remove(control.getID(), control);
 		_outsidePageRoots.remove(control);
-	}
-
-	/**
-	 * Registers an id the browser listens to that belongs to no control, so that the patches an
-	 * interaction addresses to it are delivered.
-	 *
-	 * <p>
-	 * The bridge's {@code subscribe} lets client code listen to {@link PatchEvent}s under any id, not
-	 * only under the id of a mounted control - a stream of frames a server-side producer writes for
-	 * one listener, say. When the interaction completes, a patch to an id that names no displayed
-	 * control is taken for an update of a control the interaction stopped displaying and is dropped
-	 * (see {@link #settle()}); a registered listener id is exempt from that until it is
-	 * {@link #unregisterListener(String) unregistered}.
-	 * </p>
-	 *
-	 * @param listenerId
-	 *        The id the browser subscribed to; it must not be the id of a control.
-	 */
-	public void registerListener(String listenerId) {
-		_listeners.add(listenerId);
-	}
-
-	/**
-	 * Undoes {@link #registerListener(String)}.
-	 *
-	 * @param listenerId
-	 *        The id that was registered.
-	 */
-	public void unregisterListener(String listenerId) {
-		_listeners.remove(listenerId);
 	}
 
 	/**
@@ -1215,12 +1189,28 @@ public class SSEUpdateQueue {
 	 * </p>
 	 */
 	public void enqueue(SSEEvent event) {
-		if (_shutdown) {
-			Logger.debug(() -> "Event rejected, the queue of window '" + _windowName + "' is shut down.",
-				SSEUpdateQueue.class);
+		if (rejected()) {
 			return;
 		}
 		addPending(event);
+		deliver();
+	}
+
+	/** Whether this queue is shut down and takes no more events. */
+	private boolean rejected() {
+		if (_shutdown) {
+			Logger.debug(() -> "Event rejected, the queue of window '" + _windowName + "' is shut down.",
+				SSEUpdateQueue.class);
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Delivers the pending events now, or notes them for the end of the interaction that is open on
+	 * the calling thread.
+	 */
+	private void deliver() {
 		DeliveryScope scope = DeliveryScope.current();
 		if (scope == null) {
 			flush();
@@ -1240,16 +1230,27 @@ public class SSEUpdateQueue {
 	 * the client, where merging would keep the later one only.
 	 * </p>
 	 *
+	 * <p>
+	 * Like {@link #enqueue(SSEEvent)}, this may be called from any thread. Called outside an
+	 * interaction, the patch is written at once.
+	 * </p>
+	 *
+	 * <p>
+	 * The patch enters the queue through {@link #enqueue(SSEEvent)}, like every other event.
+	 * </p>
+	 *
 	 * @see #enqueue(SSEEvent)
 	 */
 	public void enqueueSeparately(PatchEvent event) {
-		String controlId = event.getControlId();
 		synchronized (_mergeLock) {
-			_mergedPatches.remove(controlId);
+			_separatePatches.add(event);
 		}
-		enqueue(event);
-		synchronized (_mergeLock) {
-			_mergedPatches.remove(controlId);
+		try {
+			enqueue(event);
+		} finally {
+			synchronized (_mergeLock) {
+				_separatePatches.remove(event);
+			}
 		}
 	}
 
@@ -1284,14 +1285,20 @@ public class SSEUpdateQueue {
 		synchronized (_mergeLock) {
 			if (event instanceof PatchEvent patch) {
 				String controlId = patch.getControlId();
+				if (_separatePatches.remove(patch)) {
+					// In one step, so that no patch of another thread is merged into this one or this
+					// one into it in between.
+					_mergedPatches.remove(controlId);
+					_pendingEvents.add(event);
+					return;
+				}
 				MergedPatch waiting = _mergedPatches.get(controlId);
 				if (waiting != null && waiting.merge(patch.getPatch())) {
 					return;
 				}
 				_pendingEvents.add(event);
 				if (_controls.get(controlId) instanceof ReactControl) {
-					// Only the state of a control is patched by name. What else listens to patches - a
-					// chat stream, say - may send changes, which must not be merged.
+					// Only the state of a control is patched by name.
 					_mergedPatches.put(controlId, new MergedPatch(patch));
 				} else {
 					_mergedPatches.remove(controlId);
@@ -1380,8 +1387,7 @@ public class SSEUpdateQueue {
 	/**
 	 * Whether the given event addresses a control that this window no longer displays, i.e. one
 	 * that is not {@link #registerControl(ReactCommandTarget) registered}: a container detached or
-	 * disposed it. An id {@link #registerListener(String) registered as a listener} addresses no
-	 * control and is never retired.
+	 * disposed it.
 	 */
 	private boolean addressesRetiredControl(SSEEvent event) {
 		String controlId;
@@ -1392,7 +1398,7 @@ public class SSEUpdateQueue {
 		} else {
 			return false;
 		}
-		return !_controls.containsKey(controlId) && !_listeners.contains(controlId);
+		return !_controls.containsKey(controlId);
 	}
 
 	/**

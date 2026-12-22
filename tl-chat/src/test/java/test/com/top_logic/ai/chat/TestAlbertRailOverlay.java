@@ -20,7 +20,6 @@ import junit.framework.TestCase;
 import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.ai.chat.view.ChatScopeElement;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.io.character.CharacterContent;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -173,12 +172,9 @@ public class TestAlbertRailOverlay extends TestCase {
 	}
 
 	private static SideRailElement.Config rail(ViewElement.Config view) {
-		assertTrue("The page is one <chat>.", view.getContent() instanceof ChatScopeElement.Config);
-		List<UIElement.Config> content = ((ChatScopeElement.Config) view.getContent()).getChildren();
-		assertEquals("A <chat> holds one element.", 1, content.size());
-		assertTrue("The <chat> holds the list and the conversation as master and detail.",
-			content.get(0) instanceof AdaptiveDetailElement.Config);
-		List<UIElement.Config> detail = ((AdaptiveDetailElement.Config) content.get(0)).getDetail().getChildren();
+		assertTrue("The page holds the list and the conversation as master and detail.",
+			view.getContent() instanceof AdaptiveDetailElement.Config);
+		List<UIElement.Config> detail = ((AdaptiveDetailElement.Config) view.getContent()).getDetail().getChildren();
 		assertEquals("The detail is one element.", 1, detail.size());
 		for (PaneConfig pane : ((SplitPanelElement.Config) detail.get(0)).getPanes()) {
 			for (UIElement.Config child : pane.getChildren()) {

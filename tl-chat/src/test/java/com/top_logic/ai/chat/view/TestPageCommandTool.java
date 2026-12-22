@@ -25,6 +25,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.tools.ChatCommandTool;
 import com.top_logic.ai.chat.view.fixture.I18NConstants;
 import com.top_logic.ai.tool.api.AnnotatedTools;
@@ -628,6 +629,7 @@ public class TestPageCommandTool extends BasicTestCase {
 				new TestSuite(TestPageCommandTool.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ChatWindowService.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,

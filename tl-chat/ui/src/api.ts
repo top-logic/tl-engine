@@ -1,5 +1,4 @@
-import type { CommandResponse } from 'tl-react-bridge'
-import type { ChatCommand } from './chat-stream'
+import type { CommandOptions, CommandResponse } from 'tl-react-bridge'
 import type { ConversationFeatures } from './features'
 import { argsSummary } from './plain-text'
 import { hasTokens, keepLast, MAX_CHILD_STEPS, subagentStatus } from './types'
@@ -22,6 +21,15 @@ import type {
   ToolCallStatus,
   WokenSubagent,
 } from './types'
+
+/**
+ * A command sent to the chat control of the element a store belongs to (`useTLCommand`).
+ */
+export type ChatCommand = (
+  command: string,
+  args?: Record<string, unknown>,
+  options?: CommandOptions,
+) => Promise<CommandResponse | undefined>
 
 /**
  * A command that did not do what was asked, naming the chat it nevertheless leaves open.
@@ -105,26 +113,11 @@ export function readSessions(data: unknown): SessionSummary[] | undefined {
     }))
 }
 
-/** Command that opens a chat in the window's conversation. Must match `ChatControl#CMD_SELECT_SESSION`. */
-export const CMD_SELECT_SESSION = 'selectSession'
-
 /** Command that deletes a chat of the account. Must match `ChatControl#CMD_DELETE_SESSION`. */
 export const CMD_DELETE_SESSION = 'deleteSession'
 
 /** Argument naming the chat. Must match `ChatControl#ARG_SESSION_ID`. */
 export const ARG_SESSION_ID = 'sessionId'
-
-/**
- * Field of the open's answer: whether the chat was opened. Must match `SessionOpenReply.opened`
- * (chat `messages.proto`).
- */
-export const FIELD_OPENED = 'opened'
-
-/**
- * Field of the open's answer: the chat's run state. Must match `SessionOpenReply.runState` (chat
- * `messages.proto`).
- */
-export const FIELD_RUN_STATE = 'runState'
 
 /**
  * Field of the delete's answer: whether the chat was deleted. Must match
@@ -134,6 +127,9 @@ export const FIELD_DELETED = 'deleted'
 
 /** First part of the data key of a chat's transcript. Must match `ChatControl#DATA_SESSION`. */
 export const DATA_SESSION = 'session'
+
+/** First part of the data key of the run state of a chat. Must match `ChatControl#DATA_RUN_STATE`. */
+export const DATA_RUN_STATE = 'run-state'
 
 /** First part of the data key of a subagent's transcript. Must match `ChatControl#DATA_SUBAGENT`. */
 export const DATA_SUBAGENT = 'subagent'
@@ -188,36 +184,6 @@ export function archivedPageHref(dataUrl: string, archiveUrl: string | undefined
   return handle ? dataHref(dataUrl, dataKey(DATA_ARCHIVED_PAGE, handle)) : null
 }
 
-/**
- * A command got no reply: its control is not displayed any more, or the server did not process it. The
- * command channel has reported that already.
- */
-export class NoReplyError extends Error {
-  constructor(command: string) {
-    super(`no reply to ${command}`)
-    this.name = 'NoReplyError'
-  }
-}
-
-/**
- * Opens a chat in the window's conversation: from now on its runs, approval mode, ratings and effort
- * are the conversation's.
- *
- * Sent as a command the user waits for: to a page the server does not know any more it has to bring
- * the page back, so it does not ignore a stale UI.
- *
- * @returns the chat's run state, applied once its transcript is on screen.
- * @throws NoReplyError when there was no reply, as from an element that has left the display.
- * @throws when the server refused - the chat is not this account's, or does not exist.
- */
-export async function openSession(command: ChatCommand, id: string): Promise<RunState | undefined> {
-  const answer = await command(CMD_SELECT_SESSION, { [ARG_SESSION_ID]: id })
-  if (answer === undefined) throw new NoReplyError(CMD_SELECT_SESSION)
-  if (answer[FIELD_OPENED] !== true) throw new Error(`chat ${id} was not opened`)
-  const run = answer[FIELD_RUN_STATE]
-  return run == null ? undefined : readRunState(run)
-}
-
 /** Deletes a chat of the account, with everything recorded in it. */
 export async function deleteSession(command: ChatCommand, id: string): Promise<void> {
   const answer = await command(CMD_DELETE_SESSION, { [ARG_SESSION_ID]: id })
@@ -266,9 +232,17 @@ export interface SessionDetail {
   features?: Partial<ConversationFeatures>
 }
 
-/** Reads an opened chat as the window shows it ({@link openSession} first). */
+/** Reads the transcript of a chat the element's control shows. */
 export async function loadSession(dataUrl: string, id: string): Promise<SessionDetail> {
   return readData<SessionDetail>(dataUrl, dataKey(DATA_SESSION, id))
+}
+
+/**
+ * Reads the run state of the chat the window shows, with the costs of its subagents, which their
+ * frames do not carry.
+ */
+export async function loadRunState(dataUrl: string, id: string): Promise<RunState> {
+  return readRunState(await readData<unknown>(dataUrl, dataKey(DATA_RUN_STATE, id)))
 }
 
 /**
@@ -363,13 +337,6 @@ export const STATUS_FORBIDDEN = 'forbidden'
 /** Status: no room for the run right now. Must match `ChatControl#STATUS_REJECTED`. */
 export const STATUS_REJECTED = 'rejected'
 
-/**
- * State key of the files attached to the messages being written: per chat session id
- * ({@link NEW_CONVERSATION} for the chat the next send creates), the files attached in it. Must
- * match `ChatControl#STATE_DRAFT_ATTACHMENTS`.
- */
-export const STATE_DRAFT_ATTACHMENTS = 'draftAttachments'
-
 /** Name of the multipart part of an uploaded file. Must match `UploadSupport#FILE_PART`. */
 const UPLOAD_FILE_PART = 'file'
 
@@ -380,10 +347,50 @@ const UPLOAD_FILE_PART = 'file'
 const UPLOAD_SESSION_PART = 'sessionId'
 
 /**
- * The key of the files attached in the chat the next send creates, which has no id yet. Must match
- * `ChatViewBinding#NEW_CONVERSATION`.
+ * The {@link ARG_SESSION_ID} of a conversation not stored yet, which has no id: the server reads a
+ * blank id as none (`ChatControl#blankToNull`).
  */
 export const NEW_CONVERSATION = ''
+
+/**
+ * Command that reports the whole text standing unsent in the composer. Must match
+ * `ChatControl#CMD_SET_DRAFT`; takes {@link ARG_TEXT} and {@link ARG_KEY}.
+ */
+export const CMD_SET_DRAFT = 'setDraft'
+
+/**
+ * Argument of {@link CMD_SET_DRAFT}: the key of the conversation the text was written in, the `key`
+ * of its snapshot. The server ignores a report for a conversation the control no longer shows. Must
+ * match `ChatControl#ARG_KEY`.
+ */
+export const ARG_KEY = 'key'
+
+/**
+ * Name of the frame of the account's unsent text and files after the text changed in another place
+ * showing the conversation. Must match `ConversationFrames#DRAFT`.
+ */
+export const FRAME_DRAFT = 'draft'
+
+/**
+ * Name of the frame of the account's unsent text and files after the files changed; its text is not
+ * applied. Must match `ConversationFrames#DRAFT_FILES`.
+ */
+export const FRAME_DRAFT_FILES = 'draft_files'
+
+/** The account's unsent text and files in a conversation (`DraftEvent` of chat `messages.proto`). */
+export interface DraftEvent {
+  text: string
+  attachments: DraftAttachment[]
+}
+
+/** Reads the payload of a {@link FRAME_DRAFT} or {@link FRAME_DRAFT_FILES} frame. */
+export function readDraftEvent(data: unknown): DraftEvent {
+  const raw = data != null && typeof data === 'object' ? (data as Record<string, unknown>) : {}
+  return {
+    text: typeof raw.text === 'string' ? raw.text : '',
+    attachments: readDraftAttachments(raw.attachments) ?? [],
+  }
+}
 
 /** A send the chat refused because it is answering something else. */
 export class BusyError extends TurnError {
@@ -517,7 +524,8 @@ export type ChatUpload = (formData: FormData) => Promise<CommandResponse | undef
 
 /**
  * Uploads files to be attached to the message being written in the given chat (`null` for a chat
- * not yet created); they then stand in the control state ({@link readAttachmentLists}).
+ * not yet created); every place of the account showing the conversation hears of them as a
+ * {@link FRAME_DRAFT_FILES} frame.
  *
  * @returns why files were not attached, one sentence each; empty when all of them were.
  * @throws when the upload did not reach the server.
@@ -537,22 +545,8 @@ export async function uploadAttachments(
   return Array.isArray(reasons) ? reasons.filter((reason): reason is string => typeof reason === 'string') : []
 }
 
-/**
- * The files attached to the messages being written, per chat session id, as a chat control states
- * them ({@link STATE_DRAFT_ATTACHMENTS}); `undefined` when the state carries none.
- */
-export function readAttachmentLists(data: unknown): Record<string, DraftAttachment[]> | undefined {
-  if (data == null || typeof data !== 'object' || Array.isArray(data)) return undefined
-  const result: Record<string, DraftAttachment[]> = {}
-  for (const [sessionId, files] of Object.entries(data as Record<string, unknown>)) {
-    const list = readDraftAttachments(files)
-    if (list && list.length > 0) result[sessionId] = list
-  }
-  return result
-}
-
-/** The files of one chat in {@link readAttachmentLists}. */
-function readDraftAttachments(data: unknown): DraftAttachment[] | undefined {
+/** A list of `DraftAttachmentDto` (chat `messages.proto`); `undefined` for anything that is no list. */
+export function readDraftAttachments(data: unknown): DraftAttachment[] | undefined {
   if (!Array.isArray(data)) return undefined
   return data
     .filter((item): item is Record<string, unknown> => item != null && typeof item === 'object')
@@ -632,7 +626,7 @@ export interface RunState {
 
 /**
  * Name of the frame that says where a send's run waits for a free worker, or that it no longer
- * does. Must match `ChatSSEHandler#RUN_WAITING`.
+ * does. Must match `ConversationFrames#RUN_WAITING`.
  */
 export const FRAME_RUN_WAITING = 'run_waiting'
 
@@ -789,11 +783,6 @@ export const STATUS_STARTED = 'started'
 /** Status: the request could not be carried out; trying again later may work. Must match `ChatControl#STATUS_ERROR`. */
 export const STATUS_ERROR = 'error'
 
-/**
- * Name of the frame with the result of an improvement. Must match `ChatSSEHandler#PROMPT_IMPROVED`.
- */
-export const FRAME_PROMPT_IMPROVED = 'prompt_improved'
-
 /** The position of the auto-approve switch. Must match the `ApprovalMode` names. */
 export type ApprovalModeName = 'AUTO_APPROVE' | 'MANUAL'
 
@@ -926,8 +915,8 @@ export function readSignIn(data: unknown): SignInPrompt | undefined {
 }
 
 /**
- * Starts improving a draft; the result arrives as a {@link FRAME_PROMPT_IMPROVED} frame naming
- * `requestId`.
+ * Starts improving a draft; the result arrives as transient state of the element's control
+ * (`STATE_PROMPT_IMPROVED` of `conversation-frames.ts`) naming `requestId`.
  *
  * @throws RefusedError when there is no room for the run right now, with the server's sentence;
  *         an Error when the improvement was not started.
@@ -947,7 +936,7 @@ export async function cancelPromptImprovement(command: ChatCommand, requestId: s
   await command(CMD_CANCEL_PROMPT_IMPROVEMENT, { [ARG_REQUEST_ID]: requestId })
 }
 
-/** The result of an improvement, as its {@link FRAME_PROMPT_IMPROVED} frame states it. */
+/** The result of an improvement, as the control states it. */
 export interface PromptImproved {
   requestId: string
   /** `completed`, `cancelled`, `stale`, `error` or `forbidden`. */
@@ -958,7 +947,7 @@ export interface PromptImproved {
   reason: string
 }
 
-/** Reads a {@link FRAME_PROMPT_IMPROVED} frame. */
+/** Reads the result of an improvement. */
 export function readPromptImproved(data: unknown): PromptImproved | undefined {
   if (data == null || typeof data !== 'object') return undefined
   const raw = data as Record<string, unknown>

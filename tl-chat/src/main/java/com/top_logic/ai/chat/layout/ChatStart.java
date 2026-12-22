@@ -27,19 +27,16 @@ import com.top_logic.util.error.TopLogicException;
  * For a command that gives an order rather than a chat the user types into - "work on this" from a
  * button of the page. The conversation is created with its subject, so that a
  * {@link com.top_logic.ai.chat.backend.ConversationBackendResolver} deciding from the subject
- * answers the first message, and it is sent through the chat of the window the command runs in:
- * a chat element of that name that shows the conversation receives the run as it is written, offers
- * the stop and shows it busy, as after a message typed into it, also one that the window displays
- * only later.
+ * answers the first message. The run belongs to the conversation and works for the window the
+ * command runs in: every chat element that shows the conversation receives the run as it is
+ * written, offers the stop and shows it busy, as after a message typed into it, also one that shows
+ * it only later.
  * </p>
  *
  * <p>
- * Which conversation a {@code <chat-conversation>} shows is up to its {@code input} channel: a
- * command of a React view writes the started conversation there. A command of the classic UI has no
- * channel of the view; there, the component embedding the view writes it ({@code <follow-chat>} of
- * the module {@code tl-chat-classic}), told by the
- * {@link TaskProgressTracker#getActiveSessionId() active session} of the
- * window's chat.
+ * Which conversation a {@code <chat-conversation>} shows is up to its {@code input} channel: the
+ * command shows the started conversation, for example with {@code <show-object/>}, which opens the
+ * place of the application that displays a conversation.
  * </p>
  */
 public final class ChatStart {
@@ -52,10 +49,7 @@ public final class ChatStart {
 	 * Creates a conversation about the given subject and sends its first message.
 	 *
 	 * @param window
-	 *        The sub-session of the window whose chat sends the message.
-	 * @param conversation
-	 *        The chat of that window that sends the message - the {@code chat-id} of the chat
-	 *        elements showing it.
+	 *        The sub-session of the window the run works for, <code>null</code> for none.
 	 * @param owner
 	 *        The account the conversation belongs to, the one acting in the window.
 	 * @param subject
@@ -68,7 +62,7 @@ public final class ChatStart {
 	 *         room for a run. The conversation is not kept then. Also if a background run executes
 	 *         this call, for example in the script of a tool or in a fact of its agent.
 	 */
-	public static AgentSession start(TLSubSessionContext window, String conversation, Person owner,
+	public static AgentSession start(TLSubSessionContext window, Person owner,
 			TLObject subject, String text) {
 		if (RunSecurityBinding.executesBackgroundRun()) {
 			// The chat run is attended and asks with the owner's approval mode, so it would be wider
@@ -98,14 +92,8 @@ public final class ChatStart {
 					throw new TopLogicException(I18NConstants.ERROR_NOT_SENT__REASON.fill(refusal.reason()));
 				}
 			}
-			// The window's chat of that name for the owner, registered for the chat elements of that
-			// name when the window has not displayed one yet.
-			TaskProgressTracker tracker = ChatSessionRegistry.tracker(window, conversation, owner);
-			String sessionId = session.tHandle().getObjectName().toExternalForm();
-			if (!tracker.setActiveSessionId(sessionId, owner)) {
-				throw new TopLogicException(I18NConstants.ERROR_CHAT_NOT_CREATED);
-			}
-			ChatProcessor.SendResult result = ChatProcessor.sendMessage(tracker, window, owner.getName(),
+			ChatProcessor.SendResult result = ChatProcessor.sendMessage(ConversationRuntimes.of(session),
+				RunOrigin.window(window, owner), owner.getName(),
 				message, List.of(), ChatProcessor.ChatRunOptions.DEFAULT);
 			if (result.getTaskId() == null) {
 				throw new TopLogicException(I18NConstants.ERROR_NOT_SENT__REASON.fill(

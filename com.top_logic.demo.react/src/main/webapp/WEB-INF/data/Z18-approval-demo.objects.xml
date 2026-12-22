@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!-- Plans of the demo of the approval rules (views/demo/approval-demo.view.xml): one is locked, the other is not. -->
+	<object id="approval-plan-1"
+		type="demo.approval:Plan"
+	>
+		<attribute name="name"
+			value="Office move"
+		/>
+		<attribute name="description"
+			value="The new office is ready in spring."
+		/>
+		<attribute name="steps">
+			<object id="approval-plan-1-step-1"
+				type="demo.approval:Step"
+			>
+				<attribute name="name"
+					value="Order the moving company"
+				/>
+				<attribute name="done"
+					value="true"
+				/>
+			</object>
+			<object id="approval-plan-1-step-2"
+				type="demo.approval:Step"
+			>
+				<attribute name="name"
+					value="Pack the boxes"
+				/>
+			</object>
+		</attribute>
+	</object>
+	<object id="approval-plan-2"
+		type="demo.approval:Plan"
+	>
+		<attribute name="name"
+			value="Trade fair"
+		/>
+		<attribute name="description"
+			value="Agreed with the organizer."
+		/>
+		<attribute name="locked"
+			value="true"
+		/>
+		<attribute name="steps">
+			<object id="approval-plan-2-step-1"
+				type="demo.approval:Step"
+			>
+				<attribute name="name"
+					value="Book the booth"
+				/>
+				<attribute name="done"
+					value="true"
+				/>
+			</object>
+			<object id="approval-plan-2-step-2"
+				type="demo.approval:Step"
+			>
+				<attribute name="name"
+					value="Print the brochures"
+				/>
+			</object>
+		</attribute>
+	</object>
+</objects>

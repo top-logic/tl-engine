@@ -11,6 +11,8 @@ import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
 
@@ -32,6 +34,12 @@ import com.top_logic.knowledge.service.db2.SimpleKBCache;
 @SuppressWarnings("javadoc")
 public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 	
+	private static final long LOCK_TIMEOUT = 10_000;
+
+	private static final int READERS = 8;
+
+	private static final int COMMITS = 300;
+
 	KnowledgeObject _e1;
 
 	SimpleKBCache<Map<String, KnowledgeItem>> _allReferencedObjects;
@@ -115,6 +123,66 @@ public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 			result.check();
 			throw ex;
 		}
+	}
+
+	/**
+	 * Tests that a thread reading the cache does not wait for the lock of the cache.
+	 */
+	public void testReadWithoutLock() throws InterruptedException {
+		assertEquals(0, _allReferencedObjects.getValue().size());
+
+		synchronized (_allReferencedObjects) {
+			inParallel(() -> assertEquals(0, _allReferencedObjects.getValue().size())).check(LOCK_TIMEOUT);
+		}
+	}
+
+	/**
+	 * Tests that the cache follows the session revision, when it is read and created while another
+	 * thread commits changes.
+	 */
+	public void testReadDuringCommits() throws InterruptedException {
+		AtomicReference<AllReferencedObjects> cache = new AtomicReference<>(new AllReferencedObjects(_e1));
+		AtomicBoolean stop = new AtomicBoolean();
+
+		TestFuture[] readers = new TestFuture[READERS];
+		for (int n = 0; n < READERS; n++) {
+			readers[n] = inParallel(() -> {
+				while (!stop.get()) {
+					updateSessionRevision();
+					for (int read = 0; read < 10; read++) {
+						int cached = number(cache.get().getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+						int expected = number(_e1.getAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME));
+						assertTrue("Value " + cached + " is newer than the session: " + expected, cached <= expected);
+						// The event updating the cache is sent after the revision was published.
+						assertTrue("Value " + cached + " is outdated: " + expected, cached >= expected - 1);
+					}
+				}
+			});
+		}
+
+		try {
+			for (int n = 0; n < COMMITS; n++) {
+				if (n % 3 == 0) {
+					// Let the readers create the cache during the commit.
+					cache.set(new AllReferencedObjects(_e1));
+				}
+				Transaction tx = begin();
+				KnowledgeObject target = newD(Integer.toString(n));
+				_e1.setAttributeValue(REFERENCE_MONO_CUR_GLOBAL_NAME, target);
+				commit(tx);
+				assertEquals("Own commit is not seen.", target,
+					cache.get().getValue().get(REFERENCE_MONO_CUR_GLOBAL_NAME));
+			}
+		} finally {
+			stop.set(true);
+		}
+		for (TestFuture reader : readers) {
+			reader.check();
+		}
+	}
+
+	private static int number(Object target) throws DataObjectException {
+		return target == null ? -1 : Integer.parseInt((String) ((KnowledgeItem) target).getAttributeValue(A1_NAME));
 	}
 
 	void await(CyclicBarrier barrier) throws InterruptedException, BrokenBarrierException, TimeoutException {

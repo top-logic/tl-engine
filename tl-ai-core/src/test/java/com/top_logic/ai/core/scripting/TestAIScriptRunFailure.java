@@ -139,6 +139,24 @@ public class TestAIScriptRunFailure extends TestCase {
 		}
 	}
 
+	/**
+	 * A run that ended at the output limit names the limit of its last request, or the full context
+	 * window; a result rebuilt from the events of the run gets them from the loop's own result.
+	 */
+	public void testOutputLimitIsNamed() {
+		AgentResult recorded = new AgentResult(StopReason.OUTPUT_LIMIT, 1, TokenUsage.EMPTY, null, null);
+		assertEquals(I18NConstants.ERROR_MODEL_OUTPUT_LIMIT_REACHED, failureOf(recorded).getErrorKey());
+
+		AgentResult withLimit =
+			recorded.withLimitOf(new AgentResult(StopReason.OUTPUT_LIMIT, 1, TokenUsage.EMPTY, 1234, false));
+		assertEquals(I18NConstants.ERROR_OUTPUT_LIMIT_REACHED__TOKENS.fill(Integer.valueOf(1234)),
+			failureOf(withLimit).getErrorKey());
+
+		AgentResult windowFull =
+			recorded.withLimitOf(new AgentResult(StopReason.OUTPUT_LIMIT, 1, TokenUsage.EMPTY, 1234, true));
+		assertEquals(I18NConstants.ERROR_CONTEXT_WINDOW_FULL, failureOf(windowFull).getErrorKey());
+	}
+
 	/** No loop, no failure: a call that never ran the model has nothing to report. */
 	public void testNoResultIsNoFailure() {
 		AIScriptFunctions.checkRunSucceeded(null);

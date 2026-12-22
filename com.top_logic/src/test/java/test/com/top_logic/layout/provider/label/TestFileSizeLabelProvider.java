@@ -5,7 +5,10 @@
  */
 package test.com.top_logic.layout.provider.label;
 
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
+import java.util.Locale;
 
 import junit.framework.Test;
 
@@ -69,6 +72,38 @@ public class TestFileSizeLabelProvider extends BasicTestCase {
 		String expectedSizeLabel = getFormat().format(3072) + " PB";
 		String actualSizeLabel = FileSizeLabelProvider.INSTANCE.getLabel(size);
 		assertEquals(expectedSizeLabel, actualSizeLabel);
+	}
+
+	/**
+	 * One instance writes the number in the language of the current user, whoever used it first.
+	 */
+	public void testFormatOfCurrentUser() throws Exception {
+		// Both orders, independent of the first use of the shared instance by another test.
+		for (Locale first : new Locale[] { Locale.ENGLISH, Locale.GERMAN }) {
+			Locale second = first == Locale.ENGLISH ? Locale.GERMAN : Locale.ENGLISH;
+			FileSizeLabelProvider fresh = new FileSizeLabelProvider(0, 2, " ");
+			for (FileSizeLabelProvider provider : new FileSizeLabelProvider[] { FileSizeLabelProvider.INSTANCE,
+				fresh }) {
+				assertLabel(provider, first);
+				assertLabel(provider, second);
+				assertLabel(provider, first);
+			}
+		}
+	}
+
+	private static void assertLabel(FileSizeLabelProvider provider, Locale locale) throws Exception {
+		executeInLocale(locale, () -> assertEquals(locale == Locale.ENGLISH ? "97.66 KB" : "97,66 KB",
+			provider.getLabel(100000L)));
+	}
+
+	/**
+	 * A given format is used for every user, and a later change of it has no effect.
+	 */
+	public void testGivenFormat() throws Exception {
+		DecimalFormat format = new DecimalFormat("0.0", DecimalFormatSymbols.getInstance(Locale.ENGLISH));
+		FileSizeLabelProvider provider = new FileSizeLabelProvider(format, "_");
+		format.applyPattern("0.000");
+		executeInLocale(Locale.GERMAN, () -> assertEquals("97.7_KB", provider.getLabel(100000L)));
 	}
 
 	private NumberFormat getFormat() {

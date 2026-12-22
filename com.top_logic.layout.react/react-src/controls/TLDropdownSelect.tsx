@@ -1,5 +1,5 @@
 import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
-  isCompositionKey } from 'tl-react-bridge';
+  ICON_ADD, isCompositionKey } from 'tl-react-bridge';
 import type { TLCellProps, DropdownSelectStateJson, ReorderItemProps, ReorderHandleProps, ColorRole, MarkGesture } from 'tl-react-bridge';
 import {
   ARG_OPTION,
@@ -11,6 +11,7 @@ import { chipFocusTargets } from './chip/chipFocus';
 import { fieldStateAttrs, showsValueOnly } from './form/fieldState';
 import { ClearButton, offersClearByModel } from './form/ClearButton';
 import { findTypeAheadMatch, isTypeAheadKey, useTypeAhead } from './typeAhead';
+import { useButtonPresentation } from './button/useButtonPresentation';
 
 const { useState, useCallback, useRef, useEffect, useMemo } = React;
 
@@ -260,6 +261,14 @@ function EntryRow({
  * a single-valued field shows it in place of its value, a multi-valued one after its chips - in
  * little room in place of them -, and opening the list puts it into the search field for correction.
  * Leaving the emptied search field withdraws it.
+ *
+ * In the shape `button` (`display`), the field is a button showing only an icon (`buttonImage`, else
+ * the icon for adding an entry), drawn by the part `Button` with the field's `label` as its tooltip and
+ * accessible name, `aria-haspopup="listbox"` and open as `aria-expanded`. It never shows the value:
+ * picking an option is the action the button stands for, which the server carries out on the value.
+ * The button opens the same list as the field, anchored at the button and as wide as its content
+ * needs, at least the minimum width of a popover (`tl-popover`); filter, keyboard, marking and free
+ * entry are those of the field. A field that is not editable or disabled disables the button.
  */
 const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<DropdownSelectStateJson>>();
@@ -276,6 +285,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const allOptions = (state.options ?? []) as OptionDescriptor[];
   const emptyOptionLabel = state.emptyOptionLabel ?? '';
   const freeEntry = state.freeEntry === true;
+  // A button that opens the list instead of a field showing the value.
+  const buttonDisplay = state.display === 'button';
   // The text of a free entry is typed into the search field, so free entry always has one.
   const noFilter = state.noFilter === true && !freeEntry;
 
@@ -283,7 +294,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const dragEnabled = customOrder && multiSelect && !disabled && editable;
 
   // In little room the chips of the chosen values stand in the open list instead of the field.
-  const chipsInList = multiSelect && state.compact === true && value.length > 0;
+  const chipsInList = multiSelect && state.compact === true && value.length > 0 && !buttonDisplay;
 
   // I18N for client-side labels
   const i18n = useI18N({
@@ -301,6 +312,10 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const Button = usePart('Button');
   const TextInput = usePart('TextInput');
   const ProgressBar = usePart('ProgressBar');
+  const buttonPresentation = useButtonPresentation({
+    image: state.buttonImage || ICON_ADD,
+    displayMode: 'icon-only',
+  });
 
   /** Format remove-chip label by replacing {0} with the option label. */
   const removeChipLabel = useCallback(
@@ -317,7 +332,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const [loadError, setLoadError] = useState(false);
 
   // Refs
-  const containerRef = useRef<HTMLDivElement>(null);
+  // The field, or the button opening the list.
+  const containerRef = useRef<HTMLElement | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const listChipsRef = useRef<HTMLDivElement>(null);
@@ -610,7 +626,12 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       // The keys of a composition in the filter choose in the list of the input method, not in this one.
       if (isCompositionKey(e.nativeEvent)) return;
 
-      if (noFilter && isTypeAheadKey(e, typeAhead.typing()) && !isButton(e.target as HTMLElement)) {
+      // A button within the field (chip remove, clear) takes its own keys; the button opening the list
+      // is the field itself.
+      const target = e.target as HTMLElement;
+      const childButton = isButton(target) && target !== containerRef.current;
+
+      if (noFilter && isTypeAheadKey(e, typeAhead.typing()) && !childButton) {
         e.preventDefault();
         e.stopPropagation();
         if (!disabled && editable) typeAheadKey(e.key);
@@ -619,8 +640,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
       if (!isOpen) {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
-          // Let Enter/Space activate a focused child button (chip remove, clear).
-          if (isButton(e.target as HTMLElement)) return;
+          // Let Enter/Space activate a focused child button (chip remove, clear); the button opening
+          // the list opens it with its click.
+          if (childButton || (buttonDisplay && (e.key === 'Enter' || e.key === ' '))) return;
           e.preventDefault();
           e.stopPropagation();
           openDropdown();
@@ -648,7 +670,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
           // Space types nothing, Space alone does (a Space within a type-ahead prefix is taken above).
           if (markable && (e.ctrlKey || (noFilter && !e.metaKey && !e.altKey))
             && highlightedIndex >= 0 && highlightedIndex < filteredOptions.length
-            && !isButton(e.target as HTMLElement)) {
+            && !childButton) {
             e.preventDefault();
             e.stopPropagation();
             marking.toggle(filteredOptions[highlightedIndex].value);
@@ -699,6 +721,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     [
       noFilter,
       freeEntry,
+      buttonDisplay,
       typeAhead,
       disabled,
       editable,
@@ -793,7 +816,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   // -- Read-only rendering: an empty selection renders nothing (the "empty option" label is an edit
   // affordance and would mislead in a read-only display) --
 
-  if (showsValueOnly(state)) {
+  if (!buttonDisplay && showsValueOnly(state)) {
     return <OptionValues id={controlId} className={rootClassName(state)} value={value} onGoto={goto} />;
   }
 
@@ -827,7 +850,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     <div
       ref={popupRef}
       className="tl-popover tl-select__popup"
-      style={{ ...popoverStyle, width: containerRef.current?.getBoundingClientRect().width }}
+      style={buttonDisplay ? popoverStyle : { ...popoverStyle, width: containerRef.current?.getBoundingClientRect().width }}
       {...anchoredOverlayOf(controlId)}
     >
       {/* The chosen values, where the field has no room for their chips; named like the field */}
@@ -930,12 +953,40 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     </div>
   ) : null;
 
+  if (buttonDisplay) {
+    return (
+      <>
+        <Button
+          ref={containerRef}
+          id={controlId}
+          label={state.label || undefined}
+          image={state.buttonImage || ICON_ADD}
+          display={buttonPresentation.display}
+          appearance={buttonPresentation.appearance}
+          small={state.compact === true}
+          disabled={disabled || !editable}
+          className={rootClassName(state) || undefined}
+          {...labelProps}
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? listboxId : undefined}
+          aria-activedescendant={
+            noFilter && isOpen && highlightedIndex >= 0 ? `${controlId}-opt-${highlightedIndex}` : undefined
+          }
+          onClick={handleFieldClick}
+          onKeyDown={handleKeyDown}
+        />
+        {dropdownContent && createPortal(dropdownContent, document.body)}
+      </>
+    );
+  }
+
   return (
     <>
       <div
         id={controlId}
         {...labelProps}
-        ref={containerRef}
+        ref={containerRef as React.RefObject<HTMLDivElement>}
         className={rootClassName(state, 'tl-field tl-select tl-type-body')}
         role="combobox"
         {...fieldStateAttrs(state)}

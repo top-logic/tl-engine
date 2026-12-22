@@ -375,15 +375,16 @@ public final class ConfigChildren {
 	 * @param typeOption
 	 *        One of the options of {@link #allowedTypes()}, or {@code null} to create an element of
 	 *        the property's default type.
-	 * @return The new element.
+	 * @return The new element, with the defaults of its mandatory polymorphic properties, see
+	 *         {@link PolymorphicOptions#withDefaults(ConfigurationItem)}.
 	 */
 	@SuppressWarnings("unchecked")
 	public ConfigurationItem newElement(Object typeOption) {
 		if (typeOption != null && allowedTypes().hasOptions()) {
-			return (ConfigurationItem) allowedTypes().mapping().toSelection(typeOption);
+			return PolymorphicOptions.withDefaults((ConfigurationItem) allowedTypes().mapping().toSelection(typeOption));
 		}
-		return TypedConfiguration.newConfigItem(
-			(Class<? extends ConfigurationItem>) _property.getDefaultDescriptor().getConfigurationInterface());
+		return PolymorphicOptions.withDefaults(TypedConfiguration.newConfigItem(
+			(Class<? extends ConfigurationItem>) _property.getDefaultDescriptor().getConfigurationInterface()));
 	}
 
 	/**

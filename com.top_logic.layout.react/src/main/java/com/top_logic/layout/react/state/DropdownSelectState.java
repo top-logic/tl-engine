@@ -41,6 +41,12 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 		 */
 		RADIO("radio"),
 
+		/**
+		 * A button showing only an icon, opening a list that filters as the user types. Picking an
+		 * option is the action the button stands for; the button never shows the value.
+		 */
+		BUTTON("button"),
+
 		;
 
 		private final String _protocolName;
@@ -67,6 +73,7 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 				case "chips": return CHIPS;
 				case "segmented": return SEGMENTED;
 				case "radio": return RADIO;
+				case "button": return BUTTON;
 			}
 			return DROPDOWN;
 		}
@@ -247,6 +254,9 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	/** @see #getOrientation() */
 	String ORIENTATION__PROP = "orientation";
 
+	/** @see #getButtonImage() */
+	String BUTTON_IMAGE__PROP = "buttonImage";
+
 	/** @see #getOptions() */
 	String OPTIONS__PROP = "options";
 
@@ -294,8 +304,21 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	com.top_logic.layout.react.state.DropdownSelectState setOrientation(com.top_logic.layout.react.state.DropdownSelectState.Orientation value);
 
 	/**
+	 * The icon of the button the shape {@link Display#BUTTON} shows, the encoded form of a theme
+	 * image. Absent means the icon for adding an entry. The label of the field is the accessible
+	 * name and the tooltip of the button.
+	 */
+	String getButtonImage();
+
+	/**
+	 * @see #getButtonImage()
+	 */
+	com.top_logic.layout.react.state.DropdownSelectState setButtonImage(String value);
+
+	/**
 	 * The objects that can be chosen, valid while {@link #isOptionsLoaded()} is set. A list that opens
-	 * on demand asks for them with the command {@code loadOptions}.
+	 * on demand - the shapes {@link Display#DROPDOWN} and {@link Display#BUTTON} - asks for them
+	 * with the command {@code loadOptions}.
 	 */
 	java.util.List<com.top_logic.layout.react.state.DropdownSelectState.Option> getOptions();
 
@@ -348,7 +371,7 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	/**
 	 * Whether the list that opens on demand offers no input to filter its options by; absent means
 	 * it does. Without the input, typing the beginning of a label moves to the option it starts.
-	 * Only the shape {@link Display#DROPDOWN} reads it.
+	 * Only the shapes opening a list, {@link Display#DROPDOWN} and {@link Display#BUTTON}, read it.
 	 */
 	boolean isNoFilter();
 
@@ -361,8 +384,8 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	 * Whether the user may enter a text that is no option: the text becomes the value, or a value
 	 * created from it, and is sent with the command {@code enterText} as argument {@code text}.
 	 * A text matching the label of an option or of a value entered before, ignoring case, chooses
-	 * that one instead. Absent means the user only chooses among the options. Only the shape
-	 * {@link Display#DROPDOWN} reads it.
+	 * that one instead. Absent means the user only chooses among the options. Only the shapes
+	 * opening a list, {@link Display#DROPDOWN} and {@link Display#BUTTON}, read it.
 	 */
 	boolean isFreeEntry();
 

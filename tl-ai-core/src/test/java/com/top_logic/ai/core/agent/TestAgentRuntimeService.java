@@ -45,8 +45,12 @@ public class TestAgentRuntimeService extends TestCase {
 								models="app-model, other-model"
 								name="anthropic"
 							>
-								<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
-									value="test"/>
+								<authentication>
+									<api-key>
+										<secret class="test.com.top_logic.basic.credential.FixedSecretSource"
+											value="test"/>
+									</api-key>
+								</authentication>
 							</provider>
 						</providers>
 					</instance>""");
@@ -78,16 +82,25 @@ public class TestAgentRuntimeService extends TestCase {
 								models="first-model, first-other"
 								name="first"
 							>
-								<api-key class="com.top_logic.basic.credential.EnvironmentSecretSource"
-									name="test_agent_runtime_first_key"/>
+								<authentication>
+									<api-key>
+										<secret class="com.top_logic.basic.credential.EnvironmentSecretSource"
+											name="test_agent_runtime_first_key"/>
+									</api-key>
+								</authentication>
 							</provider>
-							<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig"
+							<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
+								base-url="https://api.openai.com"
 								catalog-provider-id=""
 								models="second-model"
 								name="second"
 							>
-								<api-key class="com.top_logic.basic.credential.EnvironmentSecretSource"
-									name="test_agent_runtime_second_key"/>
+								<authentication>
+									<api-key>
+										<secret class="com.top_logic.basic.credential.EnvironmentSecretSource"
+											name="test_agent_runtime_second_key"/>
+									</api-key>
+								</authentication>
 							</provider>
 						</providers>
 					</instance>""");
@@ -103,8 +116,12 @@ public class TestAgentRuntimeService extends TestCase {
 								models="claude-opus-5-5"
 								name="anthropic"
 							>
-								<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
-									value="test"/>
+								<authentication>
+									<api-key>
+										<secret class="test.com.top_logic.basic.credential.FixedSecretSource"
+											value="test"/>
+									</api-key>
+								</authentication>
 							</provider>
 							<provider class="com.top_logic.ai.core.provider.vertex.VertexProviderConfig"
 								location="eu"
@@ -112,8 +129,12 @@ public class TestAgentRuntimeService extends TestCase {
 								name="vertex"
 								project="my-project"
 							>
-								<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
-									value="test"/>
+								<authentication>
+									<api-key>
+										<secret class="test.com.top_logic.basic.credential.FixedSecretSource"
+											value="test"/>
+									</api-key>
+								</authentication>
 							</provider>
 						</providers>
 					</instance>""");

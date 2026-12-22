@@ -19,15 +19,15 @@ import com.top_logic.element.meta.kbbased.filtergen.ListGeneratorAdaptor;
 import com.top_logic.ai.core.provider.LLMProviderService;
 
 /**
- * {@link ListGeneratorAdaptor} providing explicitly configured AI model names as options.
+ * {@link ListGeneratorAdaptor} providing the names of the AI models the providers offer as options.
  *
  * <p>
- * Returns only models that an admin has added to a provider's {@code models} allowlist,
- * excluding models that were merely discovered via provider API. Provides the options for
- * the {@code model} attribute of {@code tl.ai.core:Agent}.
+ * These are the models of the providers' {@code models} lists and, for a provider without such a
+ * list, the chat models it discovers. Provides the options for the {@code model} attribute of
+ * {@code tl.ai.core:Agent}.
  * </p>
  *
- * @see LLMProviderService#getConfiguredModelNames()
+ * @see LLMProviderService#getModelNames()
  */
 @InApp
 public class AllModelNamesGenerator extends ListGeneratorAdaptor {
@@ -53,6 +53,6 @@ public class AllModelNamesGenerator extends ListGeneratorAdaptor {
 		if (registry == null) {
 			return Collections.emptyList();
 		}
-		return new ArrayList<>(registry.getConfiguredModelNames());
+		return new ArrayList<>(registry.getModelNames());
 	}
 }

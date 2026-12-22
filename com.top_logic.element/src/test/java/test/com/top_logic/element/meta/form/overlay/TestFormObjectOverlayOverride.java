@@ -16,6 +16,8 @@ import test.com.top_logic.element.model.util.TLModelTest;
 import test.com.top_logic.element.model.util.TLModelTestUtil;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.form.AttributeFormContext;
@@ -162,6 +164,25 @@ public class TestFormObjectOverlayOverride extends TLModelTest {
 
 		_overlay.tUpdate(_baseValue, "v2");
 		assertEquals("v2", _overlay.tValue(_derivedValue));
+	}
+
+	/**
+	 * An update with a file of equal content and another name is changed, one with the same file is
+	 * not.
+	 */
+	public void testUpdateRenamedFile() {
+		AttributeUpdate update = _overlay.newEditUpdateDefault(_other, false);
+		update.setValue(file("one.txt"));
+
+		update.updateValue(file("one.txt"));
+		assertFalse(update.isChanged());
+
+		update.updateValue(file("renamed.txt"));
+		assertTrue(update.isChanged());
+	}
+
+	private static BinaryData file(String name) {
+		return BinaryDataFactory.createBinaryData(new byte[] { 1, 2, 3 }, "text/plain", name);
 	}
 
 	/**

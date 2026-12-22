@@ -1248,7 +1248,7 @@ public class TestConfigControlService extends TestCase {
 		/**
 		 * An {@code ITEM} property whose {@code @Format} ({@link ParseOnlyFormat}) only ever parses:
 		 * it reads text into a value but can write none back. The value is a sub-configuration and
-		 * belongs to a nested editor or a type selector, never to a text field that could not show
+		 * belongs to a nested editor or a polymorphic item control, never to a text field that could not show
 		 * it.
 		 */
 		@Name(PARSE_ONLY_ITEM)
@@ -2607,7 +2607,7 @@ public class TestConfigControlService extends TestCase {
 	 * An {@code ITEM} property whose format can write no value at all is rejected by
 	 * {@link ConfigControlService#createModel(ConfigurationItem, PropertyDescriptor)}, exactly like
 	 * an {@code ITEM} property without a format: there is no text for a text field to show, so the
-	 * property belongs to a nested editor or a type selector.
+	 * property belongs to a nested editor or a polymorphic item control.
 	 */
 	public void testCreateModelRejectsParseOnlyItem() {
 		PropertyDescriptor property = _config.descriptor().getProperty(TestConfig.PARSE_ONLY_ITEM);

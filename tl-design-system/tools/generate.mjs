@@ -1,6 +1,6 @@
 // Erzeugt dist/ und src/main/webapp/style/tl-design-system/ aus src/ (beide nicht eingecheckt, beide gleich).
 // Was hier nicht herauskommt, gibt es im Design System nicht.
-import { resolve, primitives } from './resolve.mjs';
+import { resolve, primitives, isTypeRole } from './resolve.mjs';
 import { dtcg } from './dtcg.mjs';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -258,10 +258,10 @@ function baseCss(T) {
   // stehen vor der Klasse in derselben Regel, je auf eigener Zeile. Vorangestellt, nicht angehängt — die Regel
   // endet weiter mit `.tl-type-<n> {`.
   const prose = (n) => ((T.prose ?? {})[n] ?? []).map((el) => `.tl-prose ${el},\n`).join('');
-  // Jedes Feld nennt eine Rolle aus T.measure; eine unbekannte Rolle bricht die Erzeugung ab, statt eine
-  // var() auf eine nicht definierte Variable zu schreiben.
+  // Jedes Feld nennt eine Rolle aus T.measure oder eine, die jede Dichte belegt (Schrift des Fließtexts); eine
+  // unbekannte Rolle bricht die Erzeugung ab, statt eine var() auf eine nicht definierte Variable zu schreiben.
   const rolle = (klasse, feld, name) => {
-    if (!(name in T.measure)) throw new Error(`${klasse}: ${feld} nennt die Rolle ${name}, die in tokens.json measure fehlt`);
+    if (!isTypeRole(T, name)) throw new Error(`${klasse}: ${feld} nennt die Rolle ${name}, die in tokens.json weder measure noch jede Dichte belegt`);
     return `var(--tl-${name})`;
   };
   const type = Object.entries(T.type).filter(([k]) => !k.startsWith('_')).map(([n, k]) => {

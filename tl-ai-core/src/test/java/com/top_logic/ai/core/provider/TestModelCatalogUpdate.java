@@ -6,9 +6,13 @@
 package com.top_logic.ai.core.provider;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +31,8 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.top_logic.ai.core.provider.catalog.CatalogProvider;
+import com.top_logic.ai.core.provider.catalog.CatalogProviderNaming;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelCatalog;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogStore;
@@ -255,6 +261,83 @@ public class TestModelCatalogUpdate extends BasicTestCase {
 
 		restart(url(), MODEL);
 		assertEquals(ResolvedModel.Origin.OVERRIDE, _service.getCatalogEntry(MODEL).origin());
+	}
+
+	/**
+	 * The catalog providers come from the bundled catalog, from the updated one after an update,
+	 * also after a restart, and from the bundled one again after a reset.
+	 */
+	public void testCatalogProvidersFollowTheUpdate() {
+		_service = start(url(), null);
+		assertNotNull(_service.getCatalogProvider("hetzner"));
+		assertNull(_service.getCatalogProvider(OTHER_PROVIDER_ID));
+		assertEquals(ModelsDevFetcher.loadSnapshotProviders(), _service.catalogProviders());
+
+		_service.updateCatalog();
+		assertEquals(List.of(PROVIDER_ID, OTHER_PROVIDER_ID), providerIds());
+		CatalogProvider other = _service.getCatalogProvider(OTHER_PROVIDER_ID);
+		assertEquals(List.of("other-model"), other.chatModels().stream().map(m -> m.id()).toList());
+		assertNull(_service.getCatalogProvider("hetzner"));
+
+		restart(url(), null);
+		assertEquals(List.of(PROVIDER_ID, OTHER_PROVIDER_ID), providerIds());
+
+		_service.resetCatalog();
+		assertNull(_service.getCatalogProvider(OTHER_PROVIDER_ID));
+		assertNotNull(_service.getCatalogProvider("hetzner"));
+	}
+
+	/**
+	 * The stored copy of the bundled catalog yields the same providers as the bundled catalog.
+	 */
+	public void testStoredCatalogYieldsTheSameProviders() throws Exception {
+		Path file = Files.createTempFile("model-catalog", ".json");
+		try {
+			try (InputStream in = ModelsDevFetcher.class.getResourceAsStream("models-dev-snapshot.json")) {
+				Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
+			}
+			store().store(file, url(), Instant.now(), Map.of());
+		} finally {
+			Files.deleteIfExists(file);
+		}
+
+		assertEquals(ModelsDevFetcher.loadSnapshotProviders(), store().readProviders());
+	}
+
+	/**
+	 * Without a stored catalog, the store names no providers.
+	 */
+	public void testNoStoredProviders() throws Exception {
+		assertNull(store().readProviders());
+	}
+
+	/**
+	 * A catalog provider is named by its ID, and the name resolves to the provider of the applied
+	 * catalog.
+	 */
+	public void testCatalogProviderNaming() {
+		_service = start(url(), null);
+		CatalogProviderNaming naming = new CatalogProviderNaming();
+		CatalogProvider hetzner = _service.getCatalogProvider("hetzner");
+
+		CatalogProviderNaming.Name name = naming.buildName(hetzner).get();
+		assertEquals("hetzner", name.getProviderId());
+		assertEquals(hetzner, naming.locateModel(null, name));
+
+		name.setProviderId(OTHER_PROVIDER_ID);
+		try {
+			naming.locateModel(null, name);
+			fail("The bundled catalog lists no provider '" + OTHER_PROVIDER_ID + "'.");
+		} catch (AssertionError | RuntimeException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains(OTHER_PROVIDER_ID));
+		}
+
+		_service.updateCatalog();
+		assertEquals(_service.getCatalogProvider(OTHER_PROVIDER_ID), naming.locateModel(null, name));
+	}
+
+	private List<String> providerIds() {
+		return _service.catalogProviders().stream().map(CatalogProvider::id).toList();
 	}
 
 	private void assertUpdated(int contextWindow) {

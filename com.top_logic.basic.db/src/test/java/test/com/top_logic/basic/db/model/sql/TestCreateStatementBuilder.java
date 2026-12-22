@@ -46,6 +46,7 @@ import com.top_logic.basic.db.sql.SQLInsert;
 import com.top_logic.basic.db.sql.SQLLiteral;
 import com.top_logic.basic.db.sql.SQLSelect;
 import com.top_logic.basic.db.sql.SQLTable;
+import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.InMemoryBinaryData;
 import com.top_logic.basic.sql.ConnectionPool;
@@ -280,6 +281,10 @@ public class TestCreateStatementBuilder extends BasicTestCase {
 					if (!nullValue) {
 						fail("Null value for column " + column + ": Expected: " + value);
 					}
+				} else if (value instanceof BinaryData && fetchedObject instanceof BinaryData) {
+					// A BLOB column holds bytes only, without file name and content type.
+					assertTrue("Different content for column " + column + ": Expected: " + value,
+						AbstractBinaryData.equalsContent((BinaryData) value, (BinaryData) fetchedObject));
 				} else {
 					assertEquals("Different value for column " + column, value, fetchedObject);
 				}

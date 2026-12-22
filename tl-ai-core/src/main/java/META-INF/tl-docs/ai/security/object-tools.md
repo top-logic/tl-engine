@@ -1,5 +1,5 @@
 ---
-description: Read before changing the object tools updateObject / createObject / deleteObject (ObjectEditTool, group data.write) or reasoning about what they check - read check through TidResolver, a reference target with the Discover check, canWrite per attribute, canCreate for every created part, canDelete over the composition subtree and DeleteChecker, model constraints, isAllowedInitial for initial values, the refusal to run in a system context, and the elements of a reference that the account may not discover (the placeholders of a read), which a call keeps.
+description: Read before changing the object tools updateObject / createObject / deleteObject (ObjectEditTool, group data.write) or reasoning about what they check - read check through TidResolver, a reference target with the Discover check, canWrite per attribute, canCreate for every created part, canDelete over the composition subtree and DeleteChecker, model constraints, isAllowedInitial for initial values, a file given by the id of the object that carries it (limits of accepted-types and max-upload-size), the refusal to run in a system context, and the elements of a reference that the account may not discover (the placeholders of a read), which a call keeps.
 order: 32
 ---
 
@@ -11,6 +11,7 @@ order: 32
 |---|---|
 | May the account read the object it names? | `TidResolver.resolve` - an object it may not read is "not found", like one that does not exist |
 | May a reference point to the object a value names? | `TidResolver.resolveDiscoverable` - a reference may point to every object the account may discover ([rule R7](doc:access-discover-spec#r7---setting-references)); one it may not discover is "not found", like one that does not exist |
+| May the account use the file a value names? | `TidResolver.resolveFile` - the Read right on the object that carries the file and on its file attribute; an object it may not read, an expired one and one without a file are "not found", like one that does not exist. See [files as values](#files-as-values) |
 | May it change this object, and **each** attribute in the call? | `canWrite(obj)` and `canWrite(obj, attr)` for every attribute, all before the first write; the refusal names the withheld attributes |
 | May it create this type here? | `canCreate(type, container)`, and `canCreate(container, composition)` when the object is created inside another one - for **every** object a `createObject` call creates, the parts given in its `values` included |
 | May it delete this object **and everything it contains**? | `canDelete` for the object and, by type, for every object of its composition subtree; then the engine's own `DeleteChecker` veto |
@@ -38,6 +39,21 @@ A call is a change only if it is different from the value that the account reads
 This is the rule of the rows of a composition table, which keep the parts that the user may not discover, and both use one implementation (`HiddenElements`): the rows with the `Discover` check of the user, the tool with the `Discover` check of the run.
 
 To remove an element that the account may not discover, a person who sees it changes the value in a form, or a script replaces the whole value with `set`. `set` removes also the elements that the user may not discover ([rule R10](doc:access-discover-spec#r10---writing-a-multi-valued-reference-replace-or-change)).
+
+## Files as values
+
+A binary attribute takes the identifier of the object that carries the file - an `AgentFile` or a `GeneratedDocument`, see [files a user gives to the agent](doc:ai/extensibility#files-a-user-gives-to-the-agent). The content never passes through the model: a text or an object that holds it is refused, and the answer of a call describes the old and the new file by `name`, `contentType` and `size` only.
+
+The attribute stores the file itself, not a link to the object. So the value stays when the `AgentFile` expires and is deleted.
+
+The limits of an upload in a form apply:
+
+- **The type:** `<accepted-types>` of the attribute, otherwise of its type, matched by the file name (`AcceptedTypesChecker`). The refusal names the allowed types.
+- **The size:** `<max-upload-size>` of the attribute, otherwise of its type, and the application-wide `max-upload-size` of `UploadConfig`; the smaller one applies (`UploadSupport.effectiveMaxUploadSize`). The refusal names the limit. In a list, the limit applies to each file.
+
+The same content with another name or content type is a change.
+
+The attribute `file` of a `GeneratedDocument` cannot be set: it is made from the `source` of the document.
 
 ## Engine facts the tools inherit
 

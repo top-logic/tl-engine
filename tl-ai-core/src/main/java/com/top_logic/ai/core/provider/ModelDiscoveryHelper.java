@@ -29,13 +29,33 @@ import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.json.JsonReader;
 
 /**
- * Helper for discovering model IDs from <code>OpenAI</code>-compatible {@code /v1/models} endpoints.
+ * Helper for discovering model IDs from <code>OpenAI</code>-compatible {@code /models} endpoints
+ * below the root of an API, e.g. <code>https://api.openai.com/v1/models</code>.
  *
  * <p>
- * Used by provider configs that support model discovery. Results are cached for 5 minutes.
+ * Used by provider configs that support model discovery. Every answer is kept for 5 minutes, also
+ * the empty one of an endpoint that cannot be asked, so that a provider whose models are discovered
+ * on use neither sends a request nor logs its failure on every use. A request waits at most
+ * {@link #CONNECT_TIMEOUT} for the connection and {@link #REQUEST_TIMEOUT} for the answer: listing
+ * models is quick, and a user may be waiting for it.
  * </p>
  */
 public final class ModelDiscoveryHelper {
+
+	/**
+	 * The path of the API version that {@link #apiRoot(String)} adds to a base URL without path, and
+	 * that {@link #normalizeBaseUrl(String)} takes off.
+	 */
+	public static final String API_VERSION_PATH = "/v1";
+
+	/** The path of the model listing below the root of an API. */
+	public static final String MODELS_PATH = "/models";
+
+	/** How long a discovery request waits for the connection. */
+	public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+
+	/** How long a discovery request waits for the answer. */
+	public static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
 
 	private static final long CACHE_TTL_MILLIS = Duration.ofMinutes(5).toMillis();
 
@@ -53,7 +73,7 @@ public final class ModelDiscoveryHelper {
 	}
 
 	/**
-	 * Fetches model IDs from the given provider's {@code /v1/models} endpoint.
+	 * Fetches model IDs from the {@link #MODELS_PATH} endpoint below the given API root.
 	 *
 	 * @param credentials
 	 *        Authentication of the request.
@@ -61,7 +81,8 @@ public final class ModelDiscoveryHelper {
 	 *        The client TLS of the connection, <code>null</code> for the default TLS settings of
 	 *        the JVM.
 	 * @param baseUrl
-	 *        The provider base URL (without trailing slash or {@code /v1}).
+	 *        The root of the API, including its version, without trailing slash, see
+	 *        {@link #apiRoot(String)}.
 	 * @return List of discovered model IDs, or empty list on failure.
 	 */
 	public static List<String> fetchModels(CredentialProvider credentials, ClientTLS tls, String baseUrl) {
@@ -69,8 +90,8 @@ public final class ModelDiscoveryHelper {
 	}
 
 	/**
-	 * Fetches model IDs from the given provider's {@code /v1/models} endpoint, sending additional
-	 * headers.
+	 * Fetches model IDs from the {@link #MODELS_PATH} endpoint below the given API root, sending
+	 * additional headers.
 	 *
 	 * @param credentials
 	 *        Authentication of the request.
@@ -78,17 +99,19 @@ public final class ModelDiscoveryHelper {
 	 *        The client TLS of the connection, <code>null</code> for the default TLS settings of
 	 *        the JVM.
 	 * @param baseUrl
-	 *        The provider base URL (without trailing slash or {@code /v1}).
+	 *        The root of the API, including its version, without trailing slash, see
+	 *        {@link #apiRoot(String)}.
 	 * @param headers
 	 *        Additional HTTP headers the provider requires (e.g. its API version).
 	 * @return List of discovered model IDs, or empty list on failure.
 	 */
 	public static List<String> fetchModels(CredentialProvider credentials, ClientTLS tls, String baseUrl,
 			Map<String, String> headers) {
+		long now = System.currentTimeMillis();
+		String cacheKey = baseUrl;
 		try {
 			Map<String, String> requestHeaders = requestHeaders(credentials, headers);
-			String cacheKey = cacheKey(baseUrl, requestHeaders);
-			long now = System.currentTimeMillis();
+			cacheKey = cacheKey(baseUrl, requestHeaders);
 
 			CachedModelList cached = CACHE.get(cacheKey);
 			if (cached != null && (now - cached._loadedAtMillis) < CACHE_TTL_MILLIS) {
@@ -106,19 +129,30 @@ public final class ModelDiscoveryHelper {
 			}
 
 			if (response.statusCode() != 200) {
-				Logger.warn("Model discovery failed for " + baseUrl + ": HTTP " + response.statusCode(),
-					ModelDiscoveryHelper.class);
-				return List.of();
+				return failed(cacheKey, now, baseUrl, "HTTP " + response.statusCode());
 			}
 
 			List<String> models = parseModelIds(response.body());
 			CACHE.put(cacheKey, new CachedModelList(models, now));
 			return models;
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			return failed(cacheKey, now, baseUrl, "interrupted");
 		} catch (Exception ex) {
-			Logger.warn("Model discovery failed for " + baseUrl + ": " + ex.getMessage(),
-				ModelDiscoveryHelper.class);
-			return List.of();
+			return failed(cacheKey, now, baseUrl, ex.getMessage());
 		}
+	}
+
+	/**
+	 * Logs that the discovery at the given endpoint failed and keeps the empty answer like a
+	 * result, so that the endpoint is asked again only after the cache time.
+	 */
+	private static List<String> failed(String cacheKey, long now, String baseUrl, String reason) {
+		Logger.warn("Model discovery failed for " + baseUrl + ": " + reason
+			+ "; asking again in " + Duration.ofMillis(CACHE_TTL_MILLIS).toMinutes() + " minutes at the earliest.",
+			ModelDiscoveryHelper.class);
+		CACHE.put(cacheKey, new CachedModelList(List.of(), now));
+		return List.of();
 	}
 
 	/**
@@ -141,14 +175,14 @@ public final class ModelDiscoveryHelper {
 			Map<String, String> requestHeaders)
 			throws IOException, InterruptedException {
 		HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
-			.uri(URI.create(baseUrl + "/v1/models"))
+			.uri(URI.create(baseUrl + MODELS_PATH))
 			.GET()
-			.timeout(Duration.ofSeconds(30));
+			.timeout(REQUEST_TIMEOUT);
 		for (Map.Entry<String, String> header : requestHeaders.entrySet()) {
 			requestBuilder.header(header.getKey(), header.getValue());
 		}
 
-		HttpClient client = HttpClients.newBuilder(tls).connectTimeout(Duration.ofSeconds(10)).build();
+		HttpClient client = HttpClients.newBuilder(tls).connectTimeout(CONNECT_TIMEOUT).build();
 		try {
 			return client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 		} finally {
@@ -158,18 +192,58 @@ public final class ModelDiscoveryHelper {
 	}
 
 	/**
+	 * The root of an API, in front of the paths of its operations, from the configured base URL.
+	 *
+	 * <p>
+	 * The base URL includes the version of the API, as the model catalog and the
+	 * <code>OpenAI</code> SDKs give it, e.g. <code>https://api.openai.com/v1</code> or
+	 * <code>https://open.bigmodel.cn/api/paas/v4</code>, and is used as given, without trailing
+	 * slashes. A base URL without path, e.g. <code>https://api.openai.com</code>, gets
+	 * {@link #API_VERSION_PATH}.
+	 * </p>
+	 *
+	 * @return The API root, <code>null</code> for <code>null</code>.
+	 */
+	public static String apiRoot(String baseUrl) {
+		if (baseUrl == null) {
+			return null;
+		}
+		String trimmed = stripTrailingSlashes(baseUrl.trim());
+		return hasPath(trimmed) ? trimmed : trimmed + API_VERSION_PATH;
+	}
+
+	/**
+	 * Whether the given URL without trailing slashes has a path after its host.
+	 */
+	private static boolean hasPath(String url) {
+		int scheme = url.indexOf("://");
+		int hostStart = scheme < 0 ? 0 : scheme + 3;
+		return url.indexOf('/', hostStart) >= 0;
+	}
+
+	private static String stripTrailingSlashes(String url) {
+		String result = url;
+		while (result.endsWith("/")) {
+			result = result.substring(0, result.length() - 1);
+		}
+		return result;
+	}
+
+	/**
 	 * Normalizes a base URL by stripping trailing slashes and {@code /v1} suffix.
+	 *
+	 * <p>
+	 * For a provider whose paths start with the API version, e.g. the Anthropic Messages API
+	 * (<code>/v1/messages</code>).
+	 * </p>
 	 */
 	public static String normalizeBaseUrl(String baseUrl) {
 		if (baseUrl == null) {
 			return null;
 		}
-		String trimmed = baseUrl.trim();
-		while (trimmed.endsWith("/")) {
-			trimmed = trimmed.substring(0, trimmed.length() - 1);
-		}
-		if (trimmed.endsWith("/v1")) {
-			trimmed = trimmed.substring(0, trimmed.length() - 3);
+		String trimmed = stripTrailingSlashes(baseUrl.trim());
+		if (trimmed.endsWith(API_VERSION_PATH)) {
+			trimmed = trimmed.substring(0, trimmed.length() - API_VERSION_PATH.length());
 		}
 		return trimmed;
 	}

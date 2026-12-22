@@ -16,7 +16,6 @@ import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
-import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
@@ -27,10 +26,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.basic.credential.ClientTLS;
-import com.top_logic.basic.credential.CredentialProvider;
-import com.top_logic.basic.credential.SecretSource;
-import com.top_logic.basic.credential.SecretSourceFormat;
+import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.ApiFamilies;
 import com.top_logic.ai.core.provider.I18NConstants;
 import com.top_logic.ai.core.provider.LLMProvider;
@@ -38,6 +34,7 @@ import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.ToolLoading;
 import com.top_logic.ai.core.provider.anthropic.ToolLoadingConfig;
+import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} for models on Google Vertex AI, reached directly or through a gateway.
@@ -60,13 +57,14 @@ import com.top_logic.ai.core.provider.anthropic.ToolLoadingConfig;
  * </p>
  *
  * <p>
- * Requests are authenticated with the {@link Config#getApiKey() API key} as bearer token, or with
- * the configured {@link Config#getCredentials() credentials}.
+ * Requests are authenticated as {@link Config#getAuthentication() configured}: an API key entry is
+ * sent as bearer token, the other entries define their header themselves.
  * </p>
  */
 @Label("Google Vertex AI")
+@CatalogApi(npm = "@ai-sdk/google-vertex/anthropic")
 @InApp
-public class VertexProviderConfig implements LLMProviderConfig {
+public class VertexProviderConfig extends AbstractLLMProviderConfig<VertexProviderConfig.Config> {
 
 	/** Default of {@link Config#getCatalogProviderId()}: the models.dev ID of Google Vertex AI. */
 	public static final String DEFAULT_CATALOG_PROVIDER_ID = "google-vertex";
@@ -108,8 +106,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		Config.PROJECT,
 		Config.LOCATION,
 		LLMProviderConfig.Config.BASE_URL,
-		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
+		LLMProviderConfig.Config.AUTHENTICATION,
 		LLMProviderConfig.Config.MODELS,
 		Config.MODEL_SETTINGS,
 		Config.TOOL_CHOICE,
@@ -121,16 +118,13 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		ToolLoadingConfig.TOOL_LOADING,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
-	public interface Config extends LLMProviderConfig.Config, ToolLoadingConfig {
+	public interface Config extends AbstractLLMProviderConfig.Config, ToolLoadingConfig {
 
 		/** Configuration property name for {@link #getProject()}. */
 		String PROJECT = "project";
 
 		/** Configuration property name for {@link #getLocation()}. */
 		String LOCATION = "location";
-
-		/** Configuration property name for {@link #getApiKey()}. */
-		String API_KEY = "api-key";
 
 		/** Configuration property name for {@link #getAnthropicVersion()}. */
 		String ANTHROPIC_VERSION = "anthropic-version";
@@ -171,22 +165,6 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		 */
 		@Override
 		String getBaseUrl();
-
-		/**
-		 * The API key forwarded as {@code Authorization: Bearer}.
-		 *
-		 * <p>
-		 * May be {@code null} for endpoints that use a different authentication mechanism, see
-		 * {@link #getCredentials()}.
-		 * </p>
-		 */
-		@Name(API_KEY)
-		@Nullable
-		@Format(SecretSourceFormat.class)
-		PolymorphicConfiguration<? extends SecretSource> getApiKey();
-
-		/** @see #getApiKey() */
-		void setApiKey(PolymorphicConfiguration<? extends SecretSource> value);
 
 		@Override
 		@StringDefault(DEFAULT_CATALOG_PROVIDER_ID)
@@ -251,22 +229,13 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		String getPublisher();
 	}
 
-	private final Config _config;
-
-	private final CredentialProvider _credentials;
-
-	private final ClientTLS _tls;
-
 	/** The publisher of each configured model. */
 	private final Map<String, String> _publishers;
 
 	/** */
 	@CalledByReflection
 	public VertexProviderConfig(InstantiationContext context, Config config) {
-		_config = config;
-		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(),
-			CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
-		_tls = context.getInstance(config.getTls());
+		super(context, config);
 		_publishers = publishers(config);
 	}
 
@@ -303,17 +272,17 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	 * location}.
 	 */
 	private String baseUrl() {
-		return isBlank(_config.getBaseUrl())
-			? defaultBaseUrl(_config.getLocation())
-			: stripTrailingSlashes(_config.getBaseUrl().trim());
+		return isBlank(getConfig().getBaseUrl())
+			? defaultBaseUrl(getConfig().getLocation())
+			: stripTrailingSlashes(getConfig().getBaseUrl().trim());
 	}
 
 	/**
 	 * The path of the models of the given publisher, to which the model name is appended.
 	 */
 	private String modelsPath(String publisher) {
-		return "/projects/" + _config.getProject() + "/locations/"
-			+ _config.getLocation() + "/publishers/" + publisher + "/models/";
+		return "/projects/" + getConfig().getProject() + "/locations/"
+			+ getConfig().getLocation() + "/publishers/" + publisher + "/models/";
 	}
 
 	/**
@@ -364,27 +333,12 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public Config getConfig() {
-		return _config;
-	}
-
-	@Override
-	public CredentialProvider getCredentials() {
-		return _credentials;
-	}
-
-	@Override
-	public ClientTLS getClientTLS() {
-		return _tls;
-	}
-
-	@Override
 	public LLMProvider newProvider() {
 		// All configured models are of the only supported publisher, see publishers(Config).
-		return new VertexAnthropicProvider(_config.getName(), _credentials, _tls, baseUrl(),
-			modelsPath(PUBLISHER_ANTHROPIC), _config.getAnthropicVersion(), toolChoices(),
-			_config.getConnectTimeout(), _config.getRequestTimeout(), _config.getCustomHeaders(),
-			_config.getCatalogProviderId());
+		return new VertexAnthropicProvider(getConfig().getName(), getCredentials(), getClientTLS(), baseUrl(),
+			modelsPath(PUBLISHER_ANTHROPIC), getConfig().getAnthropicVersion(), toolChoices(),
+			getConfig().getConnectTimeout(), getConfig().getRequestTimeout(), getConfig().getCustomHeaders(),
+			getConfig().getCatalogProviderId());
 	}
 
 	/**
@@ -396,7 +350,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	}
 
 	private Set<ToolChoice> toolChoices() {
-		List<ToolChoice> configured = _config.getToolChoice();
+		List<ToolChoice> configured = getConfig().getToolChoice();
 		return configured.isEmpty() ? EnumSet.allOf(ToolChoice.class) : EnumSet.copyOf(configured);
 	}
 
@@ -406,23 +360,13 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		return List.of();
 	}
 
-	@Override
-	public List<String> getConfiguredModels() {
-		return configuredModels(_config);
-	}
-
-	@Override
-	public String getCatalogProviderId() {
-		return _config.getCatalogProviderId();
-	}
-
 	/**
 	 * The {@link ToolLoadingConfig#getToolLoading() configured} way, by default the one that fits the
 	 * model.
 	 */
 	@Override
 	public ToolLoading getToolLoading(String model) {
-		return ToolLoadingConfig.toolLoading(_config, model);
+		return ToolLoadingConfig.toolLoading(getConfig(), model);
 	}
 
 	/**

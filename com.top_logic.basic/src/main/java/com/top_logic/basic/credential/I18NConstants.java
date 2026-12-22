@@ -99,6 +99,17 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_CREDENTIALS_AND_API_KEY__OWNER;
 
 	/**
+	 * Error reported when the authentication of a consumer of an external service lists more than
+	 * one client TLS.
+	 *
+	 * @en The authentication of "{0}" lists more than one client TLS. A connection presents one
+	 *     client certificate, configure at most one.
+	 * @de Die Authentifizierung von „{0}“ enthält mehr als ein Client-TLS. Eine Verbindung weist
+	 *     sich mit einem Client-Zertifikat aus, konfigurieren Sie höchstens eines.
+	 */
+	public static ResKey1 ERROR_SEVERAL_CLIENT_TLS__OWNER;
+
+	/**
 	 * Description of a secret source or store by its kind and the non-secret details identifying
 	 * it.
 	 *

@@ -5,10 +5,18 @@
  */
 package test.com.top_logic.util;
 
+import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSessionBindingEvent;
+import jakarta.servlet.http.HttpSessionBindingListener;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -18,9 +26,13 @@ import test.com.top_logic.basic.BasicTestCase;
 
 import com.top_logic.base.context.SubSessionListener;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.InteractionContext;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.thread.InContext;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.util.MultiKBContext;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
@@ -124,6 +136,121 @@ public class TestTLContext extends BasicTestCase {
 			assertEquals(timeZone, context.getCurrentTimeZone());
 		}
     }
+
+	/**
+	 * A job for a request sees the request and the person, and the thread is clean afterwards.
+	 */
+	public void testInPersonContextOfRequest() {
+		Person root = PersonManager.getManager().getRoot();
+		HttpServletRequest request = request();
+		AtomicBoolean unbound = new AtomicBoolean();
+
+		inPlainThread(() -> {
+			String result = TLContextManager.inPersonContext(root, null, request, null, () -> {
+				assertSame(request, ThreadContextManager.getInteraction().asRequest());
+				assertEquals(root, TLContext.currentUser());
+				assertFalse(ThreadContext.isSecurityBypassed());
+				listenUnbound(unbound);
+
+				// A nested context keeps the interaction with its request.
+				TLContextManager.inPersonContext(null, () -> {
+					assertSame(request, ThreadContextManager.getInteraction().asRequest());
+					assertNull(TLContext.currentUser());
+				});
+				assertEquals(root, TLContext.currentUser());
+				assertFalse(unbound.get());
+				return "result";
+			});
+
+			assertEquals("result", result);
+			assertNull(ThreadContextManager.getInteraction());
+			assertTrue(unbound.get());
+		});
+	}
+
+	/**
+	 * A failing job for a request leaves nothing behind, and its failure reaches the caller.
+	 */
+	public void testInPersonContextOfRequestFailing() {
+		Person root = PersonManager.getManager().getRoot();
+		AtomicBoolean unbound = new AtomicBoolean();
+
+		inPlainThread(() -> {
+			try {
+				TLContextManager.<Void, IOException, RuntimeException> inPersonContext(root, null, request(), null,
+					() -> {
+						listenUnbound(unbound);
+						throw new IOException("Failed on purpose.");
+					});
+				fail("The failure must reach the caller.");
+			} catch (IOException ex) {
+				assertEquals("Failed on purpose.", ex.getMessage());
+			}
+			assertNull(ThreadContextManager.getInteraction());
+			assertTrue(unbound.get());
+		});
+	}
+
+	/**
+	 * Within an interaction, a job for a request is refused and not executed; the interaction stays.
+	 */
+	public void testInPersonContextOfRequestWithinInteraction() {
+		Person root = PersonManager.getManager().getRoot();
+		AtomicBoolean executed = new AtomicBoolean();
+
+		inPlainThread(() -> ThreadContext.inSystemContext(TestTLContext.class, () -> {
+			InteractionContext interaction = ThreadContextManager.getInteraction();
+			try {
+				TLContextManager.inPersonContext(root, null, request(), null, () -> {
+					executed.set(true);
+					return null;
+				});
+				fail("A job for a request needs an interaction of its own.");
+			} catch (IllegalStateException ex) {
+				assertTrue(ex.getMessage(), ex.getMessage().contains("already has an interaction"));
+			}
+			assertFalse(executed.get());
+			assertSame(interaction, ThreadContextManager.getInteraction());
+			assertNull(TLContext.currentUser());
+		}));
+	}
+
+	/**
+	 * Runs the job on a thread without an interaction, as a thread of a servlet container;
+	 * {@link #inThread(Execution)} sets up a system context.
+	 */
+	private static void inPlainThread(Execution job) {
+		CompletableFuture<Void> result = new CompletableFuture<>();
+		new Thread(() -> {
+			try {
+				assertNull(ThreadContextManager.getInteraction());
+				job.run();
+				result.complete(null);
+			} catch (Throwable ex) {
+				result.completeExceptionally(ex);
+			}
+		}).start();
+		result.join();
+	}
+
+	private static void listenUnbound(AtomicBoolean unbound) {
+		TLContextManager.getSession().addHttpSessionBindingListener(new HttpSessionBindingListener() {
+			@Override
+			public void valueUnbound(HttpSessionBindingEvent event) {
+				unbound.set(true);
+			}
+		});
+	}
+
+	/** A request that is only identified, not read: looking up its session, say, fails. */
+	private static HttpServletRequest request() {
+		return (HttpServletRequest) Proxy.newProxyInstance(TestTLContext.class.getClassLoader(),
+			new Class<?>[] { HttpServletRequest.class },
+			(proxy, method, args) -> switch (method.getName()) {
+				case "toString" -> "test request";
+				default -> throw new UnsupportedOperationException(method.getName());
+			});
+	}
 
     /** Return the suite of Tests to execute */
     public static Test suite () {

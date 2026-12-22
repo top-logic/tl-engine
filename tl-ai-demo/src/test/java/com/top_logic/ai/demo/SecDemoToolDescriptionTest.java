@@ -137,7 +137,7 @@ public class SecDemoToolDescriptionTest extends SecDemoPersonaTest {
 
 	/**
 	 * The tools that must be described: every registered one except the ones a factory produces from
-	 * configuration written in the running application.
+	 * configuration written in the running application, and every tool of an endpoint.
 	 */
 	private static List<String> describableTools() {
 		TreeSet<String> scriptFactories = new TreeSet<>();
@@ -158,6 +158,7 @@ public class SecDemoToolDescriptionTest extends SecDemoPersonaTest {
 				result.add(qualifiedName);
 			}
 		}
+		result.addAll(ToolRegistryService.getInstance().getEndpointTools().keySet());
 		assertTrue("The registry has to hold the framework's tools; without them this test would"
 			+ " check nothing.", result.size() > 50);
 		return result;

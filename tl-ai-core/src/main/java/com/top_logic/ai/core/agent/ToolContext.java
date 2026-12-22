@@ -13,6 +13,7 @@ import com.top_logic.ai.tool.api.ProgressReporter;
 import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.ai.tool.api.RunInfo;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
@@ -366,6 +367,17 @@ public class ToolContext implements ToolExecutionContext {
 	@Override
 	public TLObject resolveObject(String id) {
 		return TidResolver.resolve(id, modelSecurity());
+	}
+
+	/**
+	 * The file of the object the given identifier names, read with the rights of this run's
+	 * principal.
+	 *
+	 * @see TidResolver#resolveFile(String, ModelSecurity)
+	 */
+	@Override
+	public BinaryData resolveFile(String id) {
+		return TidResolver.resolveFile(id, modelSecurity());
 	}
 
 	/**

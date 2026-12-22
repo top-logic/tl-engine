@@ -65,9 +65,9 @@ by selecting, which both stacks handle without the map.
 | `@CommonMark` | The text is CommonMark; implies `@MultiLine`. | text area, formatted when read-only | same |
 | `@Code(language)` | The text is source code in a `CodeLanguage` (`PLAIN`, `XML`, `HTML`, `JSON`, `CSS`, `JAVASCRIPT`, `MARKDOWN`). | code editor if `tl-layout-codeedit` is present, else text area | code editor if `tl-layout-react-codeedit` is present, else text area |
 | `@Html(features)` | The text is HTML; `features` names a feature set of the editor (`""` = standard, `macro` = with source view for embedded TL-Script). | CKEditor if `tl-layout-wysiwyg` is present, else HTML source | WYSIWYG editor if `tl-layout-react-wysiwyg` is present, else HTML source |
-| `@Inline` | A nested item is shown without a group of its own: no heading, no type selector, no remove button. Only for `ITEM` properties edited as nested form. | properties inline | properties inline |
+| `@Inline` | A nested item is shown without a group of its own: no heading, no type, no remove button. Only for `ITEM` properties edited as nested form. | properties inline | properties inline |
 | `@OptionLabels(labelProvider)` | The `LabelProvider` for the options and the value. | labels of the select; read-only value of a property that cannot be set | same |
-| `@Options(fun, mapping)` | The value is chosen from options. | dropdown, selection dialog above the threshold or for tree options | searchable dropdown |
+| `@Options(fun, mapping)` | The value is chosen from options. | dropdown, selection dialog above the threshold or for tree options | searchable dropdown; for a polymorphic item or collection a button listing the options, a pick inserts a copy of the configuration the mapping creates for the option, whose type is then fixed; in a keyed collection an option whose configuration carries a key already present is not offered |
 
 `@MultiLine` on a property that also carries `@Code`, `@Html` or `@CommonMark` gives the number of
 rows of the text area used when no dedicated editor is present.

@@ -23,7 +23,8 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier. Aus `ReactDropd
 | `compact` | boolean | Wenig Platz, etwa eine Tabellenzelle. Bei `multiSelect` bleibt das Feld eine Zeile hoch: die Wurzel zeigt die Werte als einen Text, der mit Ellipse endet (`tl-select__values--line`), die Wert-Chips stehen im Popup über dem Suchfeld (`tl-select__chosen`), wo alle zu erreichen sind. |
 | `customOrder` | boolean | Die Wahl behält ihre Reihenfolge: Wert-Chips lassen sich ziehen und mit der Tastatur verschieben (`tl-select__drag-handle`). Sonst sortiert der Server. |
 | `emptyOptionLabel` | string | Beschriftung für „nichts gewählt“: Platzhalter der Wurzel. |
-| `display` | string, optional | Fehlt bei `TLDropdownSelect`; `chips` bzw. `segmented` wählen die anderen Formen. |
+| `display` | string, optional | Fehlt bei der Liste, die sich am Feld öffnet; `button` zeichnet statt des Feldes einen Knopf nur mit Icon, der dieselbe Liste öffnet (unten); `chips` bzw. `segmented` wählen die anderen Formen. |
+| `buttonImage` | string, optional | Nur bei `display: button`: kodiertes ThemeImage des Knopfs. Fehlt es, zeigt der Knopf das Icon zum Hinzufügen (Plus). |
 | `editable` | boolean | `false`: kein Combobox, sondern der Lesewert `tl-field-value` (unten). |
 | `mandatory` | boolean | Pflichtfeld: `aria-required="true"` an der Wurzel. |
 | `hasError` | boolean | Fehler: `aria-invalid="true"` an der Wurzel. |
@@ -51,6 +52,15 @@ Entfernen-Knopf darin. Er ist passiv bis auf diesen Knopf — nicht der wählbar
 **Knöpfe und Popup:** Wert-Chip entfernen und Leeren sind `tl-button tl-button--ghost tl-button--sm tl-button--icon`
 mit `aria-label` (`button.contract.md`); das Popup trägt `tl-popover tl-select__popup`
 (`popover.contract.md`) — Fläche, Ebene und Lage kommen aus `tl-popover`.
+
+**Knopf (`display: button`):** statt der Wurzel `tl-field tl-select` ein Knopf nur mit Icon (Part
+`Button`, `display="icon-only"`), `label` ist Tooltip und zugänglicher Name, dazu
+`aria-haspopup="listbox"` und offen `aria-expanded="true"`. Der Knopf zeigt den Wert nie: die Wahl einer
+Option ist die Aktion, für die er steht; der Server setzt den Wert danach zurück. Er öffnet dasselbe
+Popup wie das Feld, am Knopf verankert und so breit, wie sein Inhalt braucht, mindestens
+`--tl-size-popover-min` (aus `tl-popover`). Suche, Tastatur, Markieren und freie Eingabe wie beim
+Feld; der Fokus kehrt nach Wahl oder `Escape` zum Knopf zurück. Bei `editable: false` oder `disabled`
+ist der Knopf inaktiv.
 
 ## Aktionen
 
@@ -93,7 +103,7 @@ Chip an die Wurzel (WCAG 2.4.3; derselbe Helfer wie bei der Filterkapsel der Tab
 | Wert-Chips im Popup | Lücke `--tl-space-2xs`, höchstens 4,5 Chip-Reihen (`--tl-size-control-sm`) hoch: vier passen ganz, bei mehr zeigt die halbe fünfte, dass der Bereich rollt; Innenabstand `--tl-space-2xs` für Fokusring und Einfügemarke, Abstand zum Suchfeld `--tl-space-2xs` |
 | Link in der einzeiligen Werteliste | Fokusring nach innen (`--tl-focus-offset` negativ), weil die Zeile abschneidet |
 | Platzhalter | `--tl-text-placeholder` |
-| Entfernen, Löschen | `tl-button--icon` mit `--sm` und `--ghost`: Trefferfläche `--tl-size-control-sm` im Quadrat (WCAG 2.5.8), Farben, Zeigen und Deaktiviert aus `button.contract.md`. Der Entfernen-Knopf weicht davon ab: er liegt ganz innerhalb des Pillenrandes, ein Kreis (`--tl-radius-round`) mit Durchmesser `--tl-size-control-sm` − 2 × `--tl-border-width-sm` − `--tl-space-2xs` (18 px), konzentrisch zum runden Ende; die Lücke zum Rand ist oben, unten und am Ende `--tl-space-2xs` / 2 (2 px), am Ende als Innenabstand des Chips. Das Icon bleibt `tl-icon-sm`. Dasselbe Modell trägt `tl-chip__remove` der Filterkapsel (`choice.contract.md`) |
+| Entfernen, Löschen | `tl-button--icon` mit `--sm` und `--ghost`: Trefferfläche `--tl-size-control-sm` im Quadrat (WCAG 2.5.8), Farben, Zeigen und Deaktiviert aus `button.contract.md`. Der Entfernen-Knopf weicht davon ab: er liegt ganz innerhalb des Pillenrandes, ein Kreis (`--tl-radius-round`) mit Durchmesser `--tl-size-control-sm` − 2 × `--tl-border-width-sm` − 2 × `--tl-space-chip-inset` (18 px normal, 16 px kompakt), konzentrisch zum runden Ende; die Lücke zum Rand ist oben, unten und am Ende `--tl-space-chip-inset` (2 px normal, 1 px kompakt), am Ende als Innenabstand des Chips. Das Icon bleibt `tl-icon-sm`. Dasselbe Modell trägt `tl-chip__remove` der Filterkapsel (`choice.contract.md`) |
 | Knöpfe im Feld: Löschen und Pfeil | am Ende der Wurzel, `--tl-space-2xs` vom Rand (Innenabstand am Ende der Wurzel); beim Zeigen `--tl-surface-interactive-strong`, beim Drücken `--tl-surface-interactive-active` statt der Ghost-Stufen, die auf `surface-field` hell nicht zu sehen sind (`docs/skalen.md` „Knöpfe im Feld zeigen eine Stufe kräftiger“). Nicht am deaktivierten Knopf und nicht in der Wurzel mit `aria-disabled="true"` |
 | Entfernen im Wert-Chip | liegt auf der Pille, nicht auf dem Feld: beim Zeigen **und** beim Drücken `--tl-surface-interactive-active` — die einzige Stufe, die sich auf allen 14 Pillenflächen abhebt (die neutrale Pille ist selbst `--tl-surface-interactive-strong`). Keine kräftigere Drücken-Stufe. Nicht am deaktivierten Knopf |
 | Pfeil | Quadrat `--tl-size-control-sm`, Ecke `--tl-radius-sm`, das Icon mittig; Übergang der Fläche `--tl-duration-fast`, `--tl-easing-standard`. Er bleibt `aria-hidden` und ohne Fokus; der Klick trifft die Wurzel |
@@ -108,7 +118,7 @@ Chip an die Wurzel (WCAG 2.4.3; derselbe Helfer wie bei der Filterkapsel der Tab
 | hervorgehobene Option (Tastaturposition) | Fläche `--tl-surface-interactive-strong`; den Fokusring innen zeichnet `base.css` am `::after` der Option (der eine Ring des Pakets, kein eigener); Zeigen bleibt `--tl-surface-interactive-hover`; Markenton und Kante heißen im Paket „gewählt“, die Wahl ist der Haken |
 | markierte Option (`multiSelect`) | Fläche `--tl-surface-selected`, Kante `--tl-border-selected` (innerer Schatten `--tl-border-width-accent` an der Anfangsseite) wie die Auswahl in Liste und Baum, dazu der Haken; beim Zeigen `--tl-surface-selected-hover`. Die Fläche gewinnt gegen die der Hervorhebung, deren Ring bleibt: hervorgehoben und markiert sind zugleich zu sehen |
 | Status (Laden, keine Treffer, Ladefehler, Anzahl der Markierten) | eine `tl-status`-Zeile, siehe `status.contract.md` |
-| Trefffläche im Chip auf Finger-Geräten | Griff und Entfernen tragen die Trefffläche `--tl-size-touch-target` (Vertrag des Buttons), aber nur bis an den Rand der Pille (`--tl-border-width-sm` plus `--tl-space-2xs` / 2) und nicht über die Beschriftung; ebenso das Entfernen der Filterkapsel (`tl-chip__remove`). Ein Tipp auf Beschriftung oder Feld entfernt keinen Wert |
+| Trefffläche im Chip auf Finger-Geräten | Griff und Entfernen tragen die Trefffläche `--tl-size-touch-target` (Vertrag des Buttons), aber nur bis an den Rand der Pille (`--tl-border-width-sm` plus `--tl-space-chip-inset`) und nicht über die Beschriftung; ebenso das Entfernen der Filterkapsel (`tl-chip__remove`). Ein Tipp auf Beschriftung oder Feld entfernt keinen Wert |
 
 Schrift: Klasse `.tl-type-body` an Wurzel, Suchfeld und Liste, `.tl-type-label` an Pill und Wert-Chip, von
 außen gesetzt; `tl-select` hat keine Schriftregel. Laden, keine Treffer und Ladefehler sind eine

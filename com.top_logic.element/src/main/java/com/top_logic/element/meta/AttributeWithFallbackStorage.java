@@ -7,7 +7,9 @@ package com.top_logic.element.meta;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.FrameworkInternal;
@@ -37,6 +39,7 @@ import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLProperty;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
@@ -50,10 +53,15 @@ import com.top_logic.util.error.TopLogicException;
 /**
  * {@link StorageImplementation} that creates an overlay of storage attribute with a fallback
  * attribute providing a value, if no explicit value has been set to the storage attribute.
+ *
+ * <p>
+ * A reference with this storage is navigated backwards through its storage attribute and its
+ * fallback attribute.
+ * </p>
  */
 @InApp
 public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeWithFallbackStorage.Config<?>>
-		implements StorageWithFallback {
+		implements StorageWithFallback, ReferenceStorage {
 
 	/**
 	 * Configuration options for {@link AttributeWithFallbackStorage}.
@@ -415,13 +423,59 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 	 * </p>
 	 */
 	private Object valueInForce(TLObject object, TLStructuredTypePart attribute, Object explicitValue) {
-		if (!Utils.isEmpty(explicitValue)) {
-			return explicitValue;
+		if (usesFallback(explicitValue)) {
+			return getFallbackValue(object, attribute);
 		}
-		if (!canInherit()) {
+		if (Utils.isEmpty(explicitValue)) {
 			return TLModelUtil.getEmptyValue(_storageAttr);
 		}
-		return getFallbackValue(object, attribute);
+		return explicitValue;
+	}
+
+	/**
+	 * The objects whose value of the given reference contains the given object.
+	 *
+	 * <p>
+	 * These are the objects whose explicit value contains the given object, and the objects whose
+	 * {@link #usesFallback(Object) fallback value applies} and contains the given object. An object
+	 * with an explicit value is not found through the fallback value it hides. Only instances of the
+	 * owner of the given reference are found, even if the storage attribute or the fallback
+	 * attribute is defined on a more general type.
+	 * </p>
+	 */
+	@Override
+	public Set<? extends TLObject> getReferers(TLObject self, TLReference reference) {
+		TLStructuredType owner = reference.getOwner();
+		Set<TLObject> result = new HashSet<>();
+		for (TLObject referer : self.tReferers((TLReference) _storageAttr)) {
+			if (TLModelUtil.isCompatibleInstance(owner, referer)) {
+				result.add(referer);
+			}
+		}
+		if (canInherit()) {
+			for (TLObject referer : self.tReferers((TLReference) _fallbackAttr)) {
+				if (TLModelUtil.isCompatibleInstance(owner, referer)
+					&& usesFallback(getExplicitValue(referer, reference))) {
+					result.add(referer);
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Whether the storage attribute and, if the fallback value can apply, the fallback attribute
+	 * are references that {@link TLReference#supportsReferers() support backwards navigation}.
+	 */
+	@Override
+	public boolean supportsReferers(TLReference reference) {
+		if (!(_storageAttr instanceof TLReference storageReference) || !storageReference.supportsReferers()) {
+			return false;
+		}
+		if (!canInherit()) {
+			return true;
+		}
+		return _fallbackAttr instanceof TLReference fallbackReference && fallbackReference.supportsReferers();
 	}
 
 	@Override
@@ -447,19 +501,19 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 	@Override
 	public void addAttributeValue(TLObject object, TLStructuredTypePart attribute, Object newEntry)
 			throws NoSuchAttributeException, IllegalArgumentException {
-		storage().addAttributeValue(object, attribute, newEntry);
+		storage().addAttributeValue(object, _storageAttr, newEntry);
 	}
 
 	@Override
 	public void removeAttributeValue(TLObject object, TLStructuredTypePart attribute, Object oldEntry)
 			throws NoSuchAttributeException {
-		storage().removeAttributeValue(object, attribute, oldEntry);
+		storage().removeAttributeValue(object, _storageAttr, oldEntry);
 	}
 
 	@Override
 	protected void internalSetAttributeValue(TLObject object, TLStructuredTypePart attribute, Object newValue)
 			throws NoSuchAttributeException, IllegalArgumentException, AttributeException {
-		storage().setAttributeValue(object, attribute, newValue);
+		storage().setAttributeValue(object, _storageAttr, newValue);
 	}
 
 	private StorageImplementation storage() {

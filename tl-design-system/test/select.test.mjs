@@ -66,7 +66,7 @@ test('Hervorhebung ist data-tl-state, das Ziehen zeichnet drag.css, gewählt ist
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /data-tl-state~="(dragging|drop-)/, 'die Ziehen-Optik steht in drag.css');
   // Der Griff ist ein Kreis wie das Entfernen (eine Regel .tl-select__chip > .tl-button); am Anfang der Pille
   // trägt sie dieselbe Lücke als Innenabstand wie am Ende (Entscheidung 07.10.: ein Modell).
-  assert.match(declarationsOf(css, '.tl-select__chip:has(> .tl-select__drag-handle)') ?? '', /padding-inline-start:\s*calc\(var\(--tl-space-2xs\) \/ 2\)/);
+  assert.match(declarationsOf(css, '.tl-select__chip:has(> .tl-select__drag-handle)') ?? '', /padding-inline-start:\s*var\(--tl-space-chip-inset\)/);
   assert.doesNotMatch(css, /--highlighted|--dragging|--open|--drop/);
 });
 
@@ -180,16 +180,16 @@ test('der Entfernen-Knopf liegt ganz im Pillenrand: Kreis ohne negativen Rand, k
   const knopf = declarationsOf(css, '.tl-select__chip > .tl-button') ?? '';
   assert.doesNotMatch(knopf, /margin/, 'kein Rand, der den Knopf über den Pillenrand zieht');
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /calc\(-1 \* var\(--tl-border-width-sm\)\)/);
-  const mass = 'calc(var(--tl-size-control-sm) - 2 * var(--tl-border-width-sm) - var(--tl-space-2xs))';
+  const mass = 'calc(var(--tl-size-control-sm) - 2 * var(--tl-border-width-sm) - 2 * var(--tl-space-chip-inset))';
   for (const p of ['width', 'height']) assert.ok(knopf.includes(`${p}: ${mass}`), `${p} fehlt`);
   assert.match(knopf, /border-radius:\s*var\(--tl-radius-round\)/);
-  // Lücke oben und unten = (Innenhöhe − Durchmesser) / 2 = space-2xs / 2; am Ende derselbe Innenabstand.
-  assert.match(declarationsOf(css, '.tl-select__chip:has(> .tl-button)') ?? '', /padding-inline-end:\s*calc\(var\(--tl-space-2xs\) \/ 2\)/);
+  // Lücke oben und unten = (Innenhöhe − Durchmesser) / 2 = space-chip-inset; am Ende derselbe Innenabstand.
+  assert.match(declarationsOf(css, '.tl-select__chip:has(> .tl-button)') ?? '', /padding-inline-end:\s*var\(--tl-space-chip-inset\)/);
   const R = resolve(P, T);
   const px = (v) => (v.endsWith('rem') ? parseFloat(v) * 16 : parseFloat(v));
   const rand = px(R.measure['border-width-sm']);
-  const luecke = px(R.measure['space-2xs']) / 2;
   for (const [dichte, d] of Object.entries(R.density)) {
+    const luecke = px(d['space-chip-inset']);
     const pille = px(d['size-control-sm']);
     const kreis = pille - 2 * rand - 2 * luecke;
     assert.ok(luecke > 0 && kreis >= px(R.measure['size-icon-sm']), `${dichte}: Kreis ${kreis}px kleiner als das Icon`);

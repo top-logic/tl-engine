@@ -10,13 +10,13 @@ import java.io.UncheckedIOException;
 import java.util.HashSet;
 import java.util.Set;
 
-import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.sql.CommitContext;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.MOAttribute;
+import com.top_logic.dob.attr.storage.BinaryColumnsStorage;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.meta.ObjectContext;
 import com.top_logic.knowledge.event.ItemChange;
@@ -160,7 +160,7 @@ abstract class DynamicKnowledgeItem extends DBKnowledgeItem implements DynamicAt
 		DBContext currentModificationContext = getCurrentDBContext();
 		checkLocallyModifiable(currentModificationContext);
 		Object oldValue = getDynamicValue(currentModificationContext, dynamicAttributeName, IN_SESSION_REVISION);
-		if (CollectionUtil.equals(oldValue, newValue)) {
+		if (BinaryColumnsStorage.sameStoredValue(oldValue, newValue)) {
 			return oldValue;
 		}
 		if (newValue instanceof BinaryDataSource binary) {

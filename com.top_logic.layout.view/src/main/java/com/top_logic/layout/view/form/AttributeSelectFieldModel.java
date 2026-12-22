@@ -258,8 +258,16 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 	/**
 	 * Computes the options for the object the field is bound to now, and records the fields they
 	 * depend on.
+	 *
+	 * <p>
+	 * There is nothing to choose for an object that is {@link #isObjectDeleted() deleted}: the field
+	 * keeps the options it last offered, as it keeps its value.
+	 * </p>
 	 */
 	private List<?> computeOptions() {
+		if (isObjectDeleted()) {
+			return _options;
+		}
 		ReadAttributes dependencies = new ReadAttributes();
 		Sink<Pointer> sink = pointer -> dependencies.record(pointer.attribute());
 		OverlayLookup overlays = _formControl == null ? null : _formControl.getValidationModel();

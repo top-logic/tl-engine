@@ -270,6 +270,9 @@ abstract class CopyOperationImpl extends CopyOperation implements CopyFilter, Co
 	private Object copyCollection(TLObject orig, TLReference reference, Collection<?> collection) {
 		Collection<Object> result = allocateCopy(collection);
 		for (Object element : collection) {
+			if (isDeleted(element)) {
+				continue;
+			}
 			result.add(copyPart(orig, reference, element));
 		}
 		return result;
@@ -283,8 +286,13 @@ abstract class CopyOperationImpl extends CopyOperation implements CopyFilter, Co
 	 * yet, for instance - is passed on as it is: the storage of the composition makes of it what it
 	 * stores.
 	 * </p>
+	 *
+	 * @return {@code null} for a part that is deleted.
 	 */
 	private Object copyPart(TLObject orig, TLReference reference, Object value) {
+		if (isDeleted(value)) {
+			return null;
+		}
 		if (!(value instanceof TLObject part)) {
 			return value;
 		}
@@ -299,6 +307,13 @@ abstract class CopyOperationImpl extends CopyOperation implements CopyFilter, Co
 		} finally {
 			setContext(before, refBefore);
 		}
+	}
+
+	/**
+	 * Whether the given value is an object that does not exist any more.
+	 */
+	static boolean isDeleted(Object value) {
+		return value instanceof TLObject object && !object.tValid();
 	}
 
 	static Collection<Object> allocateCopy(Collection<?> value) {

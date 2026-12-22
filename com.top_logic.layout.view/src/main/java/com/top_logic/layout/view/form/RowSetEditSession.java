@@ -2457,7 +2457,7 @@ public class RowSetEditSession implements FormParticipant {
 	 * This is the case for a row of a session that {@link #copiesRows() copies rows}, while the
 	 * user may create a row of its type among the given ones. Whether the binding
 	 * {@link RowSetBinding#offersCreation() offers} to add a new row does not matter: the copy is a
-	 * command of its own.
+	 * command of its own. A row whose object is deleted is not copied.
 	 * </p>
 	 *
 	 * @param rowObject
@@ -2467,7 +2467,7 @@ public class RowSetEditSession implements FormParticipant {
 	 *        {@link #createTypes(Collection)}.
 	 */
 	public boolean offersCopy(TLObject rowObject, Collection<TLClass> candidates) {
-		if (!copiesRows() || rowObject == null || indexOfRow(rowObject) < 0) {
+		if (!copiesRows() || rowObject == null || !rowObject.tValid() || indexOfRow(rowObject) < 0) {
 			return false;
 		}
 		return rowObject.tType() instanceof TLClass type && creatableTypes(candidates).contains(type);

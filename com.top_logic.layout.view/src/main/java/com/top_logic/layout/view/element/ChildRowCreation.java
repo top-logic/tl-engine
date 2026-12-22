@@ -286,10 +286,11 @@ public class ChildRowCreation implements RowCreation {
 	}
 
 	/**
-	 * The type of the given row, if the given parent may get a new child of it; empty otherwise.
+	 * The type of the given row, if the given parent may get a new child of it; empty otherwise,
+	 * and for a row whose object is deleted.
 	 */
 	private List<TLClass> copyTypes(RowSetEditSession session, TLObject row, Object parent) {
-		if (!(parent instanceof TLObject container) || !(row.tType() instanceof TLClass type)
+		if (!(parent instanceof TLObject container) || !row.tValid() || !(row.tType() instanceof TLClass type)
 			|| !candidates(session, container).contains(type)) {
 			return List.of();
 		}

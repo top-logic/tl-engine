@@ -353,6 +353,35 @@ public class TestAttributeTableRowCommands extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * The copy of a row holds no object that was deleted elsewhere, neither a part of the row nor
+	 * an object it refers to, although the values entered in the row still name it.
+	 */
+	public void testCopyWithoutDeletedObjects() throws Exception {
+		FormControl form = display(TRIPS);
+		assertTrue(form.enterEditMode());
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		TLObject source = table.session().currentRows().get(0);
+		TLObject stop = single(source.tValueByName(STOPS));
+		TLObject deletedStop;
+		TLObject deletedTraveler = newObject(qualifiedType(TRAVELER), "deleted");
+		try (Transaction tx = kb().beginTransaction()) {
+			deletedStop = create(STOP, _plan);
+			deletedStop.tUpdateByName(NAME, "deleted");
+			tx.commit();
+		}
+		source.tUpdateByName(STOPS, List.of(deletedStop, stop));
+		source.tUpdateByName(TRAVELERS, List.of(deletedTraveler, _traveler));
+		delete(deletedStop);
+		delete(deletedTraveler);
+
+		TLObject copy = table.copyRow(source);
+
+		assertNotNull(copy);
+		assertEquals("a-stop", single(copy.tValueByName(STOPS)).tValueByName(NAME));
+		assertEquals(List.of(_traveler), SearchExpression.asList(copy.tValueByName(TRAVELERS)));
+	}
+
+	/**
 	 * Cancelling the edit drops the copy.
 	 */
 	public void testCopyCancelled() throws Exception {

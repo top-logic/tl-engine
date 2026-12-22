@@ -842,6 +842,56 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A row deleted elsewhere is not copied, neither before nor after an input was made in it, and
+	 * the other rows still are.
+	 */
+	public void testCopyDeletedRow() throws Exception {
+		for (boolean inForm : new boolean[] { false, true }) {
+			for (boolean changed : new boolean[] { false, true }) {
+				String message = (inForm ? "in a form" : "row by row") + (changed ? ", changed" : "");
+				TLObject deleted = newTag("deleted");
+				TLObject kept = newTag("kept");
+				TableElement table = tagTable(inForm ? "ALL" : "SELECTED");
+				Window w1 = inForm ? new Window(_project, context -> (RowSetTableControl) table.createControl(context))
+					: new Window(table);
+				if (inForm) {
+					assertTrue(w1._form.enterEditMode());
+				}
+				w1.click(deleted);
+				if (changed) {
+					w1.type(deleted, "changed");
+				}
+				TLObject row = w1.row(deleted);
+				TLObject keptRow = w1.row(kept);
+				delete(deleted);
+
+				TLObject[] copy = new TLObject[1];
+				w1.interaction(() -> copy[0] = w1._table.copyRow(row));
+				assertNull(message, copy[0]);
+
+				w1.interaction(() -> copy[0] = w1._table.copyRow(keptRow));
+				assertNotNull(message, copy[0]);
+				assertEquals(message, "kept", name(copy[0]));
+				// The name of a tag is unique.
+				w1.type(copy[0], "copy");
+				if (inForm) {
+					w1.interaction(w1._form::executeSave);
+					assertFalse(message, w1._form.isEditMode());
+				} else {
+					w1.commit(copy[0]);
+				}
+				_log.assertNoErrorLogged(message);
+				assertEquals(message, changed ? List.of(inputLost()) : List.of(), w1._messages.shown());
+				for (TLObject tag : MetaElementUtil.getAllInstancesOf(type(TAG), TLObject.class)) {
+					if (Set.of("kept", "copy").contains(name(tag))) {
+						delete(tag);
+					}
+				}
+			}
+		}
+	}
+
+	/**
 	 * The parts of a composition of a row are edited in a dialog and saved with the row.
 	 */
 	public void testCompositionCellSavedWithRow() throws Exception {

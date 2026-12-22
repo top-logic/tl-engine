@@ -177,7 +177,8 @@ import com.top_logic.util.error.TopLogicException;
  * A table over a bound attribute follows the display mode of the attribute, see
  * {@link AbstractCompositionControl}: a hidden attribute hides the table with its title, an
  * attribute that may not be edited shows its rows view only while the form is edited, without
- * row commands, removal column and cell inputs.
+ * row commands, removal column and cell inputs. So does a table {@link #setReadOnly(boolean) set
+ * read-only}.
  * </p>
  */
 public class RowSetTableControl extends AbstractCompositionControl {
@@ -186,7 +187,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	private static final String REACT_MODULE = "TLPanel";
 
 	/** Column name for the detail-open action column. */
-	static final String COLUMN_DETAIL = "_detail";
+	public static final String COLUMN_DETAIL = "_detail";
 
 	/** Column name for the row-removal action column. */
 	public static final String COLUMN_DELETE = "_delete";

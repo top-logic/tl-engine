@@ -34,7 +34,6 @@ import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.SelectControlProvider;
 import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLInputControl;
-import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -70,9 +69,10 @@ import com.top_logic.model.util.TLModelUtil;
  * or at its type) or by the <code>display</code> of the {@link SelectControlProvider} chosen as
  * {@link Config#getInputControl() input control}. The field follows the display mode of the
  * attribute as any field does. Any other input control chosen for the attribute - by the field or
- * by a {@link TLInputControl} annotation - edits it instead, see
- * {@link AttributeViewControl#showsTable(TLStructuredTypePart, PolymorphicConfiguration)}.
+ * by a {@link TLInputControl} annotation - edits it instead.
  * </p>
+ *
+ * @see AttributeViewControl#showsTable(TLStructuredTypePart, PolymorphicConfiguration)
  */
 @InApp
 public class FieldElement implements UIElement {
@@ -133,7 +133,9 @@ public class FieldElement implements UIElement {
 		 * Whether the field should always be read-only regardless of form edit mode.
 		 *
 		 * <p>
-		 * An attribute with a {@link TLAttributeView} shows its view displaying the values only.
+		 * An attribute with a {@link TLAttributeView} shows its view displaying the values only, an
+		 * attribute shown by the table of its values a table
+		 * {@link AttributeTableElement.Config#getReadonly() displaying its rows only}.
 		 * </p>
 		 */
 		@Name(READONLY)
@@ -227,12 +229,6 @@ public class FieldElement implements UIElement {
 		boolean getFrame();
 	}
 
-	/**
-	 * Segment of the {@link ViewContext#getPersonalizationKey() personalization key} under which
-	 * the table of the parts of a composition is built that displays the parts only.
-	 */
-	private static final String READ_ONLY_SEGMENT = "readOnly";
-
 	private final Config _config;
 
 	/**
@@ -255,7 +251,7 @@ public class FieldElement implements UIElement {
 		String attribute = _config.getAttribute();
 		if (AttributeViewControl.isInsideAttributeView(context, formModel, attribute)) {
 			if (showsPartsTable(formModel)) {
-				return createPartsTable(context, formModel);
+				return createPartsTable(context);
 			}
 			// The place of use names the attribute: its input does not name it again, unless the
 			// view says otherwise.
@@ -276,16 +272,9 @@ public class FieldElement implements UIElement {
 	 * Creates the table of the values of the attribute inside the view of the attribute, where the
 	 * place of use names the attribute: the table shows no title.
 	 */
-	private IReactControl createPartsTable(ViewContext context, FormModel formModel) {
-		String attribute = _config.getAttribute();
-		ViewContext tableContext = context;
-		if (_config.getReadonly()) {
-			FormModel viewOnly = new ViewOnlyFormModel(formModel);
-			tableContext = AttributeViewControl.markInsideAttributeView(context.childContext(READ_ONLY_SEGMENT), viewOnly,
-				attribute);
-			tableContext.setFormModel(viewOnly);
-		}
-		ReactControl table = (ReactControl) tableContext.createControl(AttributeTableElement.forAttribute(attribute));
+	private IReactControl createPartsTable(ViewContext context) {
+		ReactControl table = (ReactControl) context.createControl(
+			AttributeTableElement.forAttribute(_config.getAttribute(), _config.getReadonly()));
 		table.setCssClass(_config.getCssClass());
 		return table;
 	}

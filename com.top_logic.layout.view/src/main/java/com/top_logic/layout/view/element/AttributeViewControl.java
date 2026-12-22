@@ -22,6 +22,7 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.ViewUnitControl;
+import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.AttributeModeTracker;
 import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
 import com.top_logic.layout.view.form.AttributeOptions;
@@ -51,7 +52,7 @@ import com.top_logic.util.Resources;
  * optionally framed by a group titled with the label of the attribute. A composition without
  * {@link TLAttributeView} is shown by the table of its parts, and a reference asking for a
  * {@link SelectDisplay#TABLE table} by the table of the referenced objects, see
- * {@link AttributeTableElement#forField(String, String)}: framed, the table carries the title in
+ * {@link AttributeTableElement#forField(String, String, boolean)}: framed, the table carries the title in
  * its own title bar, as an <code>&lt;attribute-table&gt;</code> does, instead of standing in a
  * group. The control chosen for the attribute - by the
  * place of use or by a {@link TLInputControl} annotation - decides, see
@@ -78,6 +79,13 @@ import com.top_logic.util.Resources;
  * {@link ViewOnlyFormModel}: the content displays the values the form holds without editing them.
  * When this changes while the form is edited, the content stays with the changes entered in it. It
  * also stays, without being displayed, while the user may not read the attribute during the edit.
+ * </p>
+ *
+ * <p>
+ * The table is built over the form itself: it follows the display mode of the attribute by itself,
+ * see {@link AbstractCompositionControl}. Also while it only displays its rows, it shows the changes
+ * other editors of the form make to the attribute. For an attribute shown read-only by the place of
+ * use, it is a table {@link AttributeTableElement.Config#getReadonly() displaying its rows only}.
  * </p>
  */
 public class AttributeViewControl extends ReactContentSwapControl implements FormModelListener {
@@ -135,11 +143,12 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	/** The view file shown, {@code null} if no view is shown. */
 	private String _shownView;
 
-	/** Whether the shown view or table displays the values only. */
+	/** Whether the shown view displays the values only. */
 	private boolean _shownViewOnly;
 
 	/**
-	 * The form model the shown view or table is built over, {@code null} if it can never be edited.
+	 * The form model the shown view is built over, {@code null} if the place of use shows the
+	 * attribute read-only, and for a table, which follows the display mode of the attribute itself.
 	 */
 	private SwitchableFormModel _contentModel;
 
@@ -314,8 +323,9 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 			restoreContent();
 			setViewOnly(viewOnly, formChanged);
 		} else {
-			_contentModel = _readOnly ? null : new SwitchableFormModel(_formModel, viewOnly);
-			FormModel contentModel = _readOnly ? new ViewOnlyFormModel(_formModel) : _contentModel;
+			_contentModel = parts || _readOnly ? null : new SwitchableFormModel(_formModel, viewOnly);
+			FormModel contentModel = parts ? _formModel
+				: _readOnly ? new ViewOnlyFormModel(_formModel) : _contentModel;
 			ViewContext viewContext = markInsideAttributeView(getViewContext().childContext(ATTRIBUTE_VIEW_SEGMENT),
 				contentModel, _attribute);
 			viewContext.setFormModel(contentModel);
@@ -347,7 +357,7 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 
 	/**
 	 * Whether the given attribute is shown by the table of its values, see
-	 * {@link AttributeTableElement#forAttribute(String)}.
+	 * {@link AttributeTableElement#forAttribute(String, boolean)}.
 	 *
 	 * <p>
 	 * The control chosen for the attribute decides: the one of the place of use, else the one of a
@@ -407,8 +417,8 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	private UIElement partsElement() {
 		AttributeTableElement table = _frame
 			? AttributeTableElement.forField(_attribute,
-				_label != null ? Resources.getInstance().getString(_label) : null)
-			: AttributeTableElement.forAttribute(_attribute);
+				_label != null ? Resources.getInstance().getString(_label) : null, _readOnly)
+			: AttributeTableElement.forAttribute(_attribute, _readOnly);
 		return context -> {
 			ReactControl result = (ReactControl) context.createControl(table);
 			result.setCssClass(_viewCssClass);

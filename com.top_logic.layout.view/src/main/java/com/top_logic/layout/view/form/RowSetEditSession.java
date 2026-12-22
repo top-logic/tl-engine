@@ -1172,7 +1172,7 @@ public class RowSetEditSession implements FormParticipant {
 			}
 		}
 		if (!removed.isEmpty()) {
-			removeRows(removed);
+			dropRows(removed);
 		}
 		if (!added.isEmpty()) {
 			addFollowedRows(added);
@@ -2588,6 +2588,14 @@ public class RowSetEditSession implements FormParticipant {
 		if (_fieldModel == null || !_editable) {
 			return;
 		}
+		dropRows(rowObjects);
+	}
+
+	/**
+	 * Takes the given rows out of the row set, whether the user removed them here or this session
+	 * {@link #followOwner() follows} another editor, which a view-only session does as well.
+	 */
+	private void dropRows(Collection<? extends TLObject> rowObjects) {
 		if (_binding.getRemoveMode() == RowSetBinding.RemoveMode.DELETE) {
 			rowObjects = withContainedRows(rowObjects);
 		}

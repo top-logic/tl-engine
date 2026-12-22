@@ -92,10 +92,12 @@ import com.top_logic.table.impl.PersonalConfigViewStateStore;
  * Like a field, the table follows the display mode of its attribute: its visibility, its create
  * visibility on a new object, a dynamic visibility, and the access rights of the user. A hidden
  * attribute hides the table, an attribute that may not be edited is displayed view only while the
- * form is edited.
+ * form is edited. With {@link Config#getReadonly() <code>readonly="true"</code>}, the table only
+ * displays its rows in any case. It shows what other fields and tables of the form change in them
+ * before the form is saved.
  * </p>
  *
- * @see #forAttribute(String)
+ * @see #forAttribute(String, boolean)
  * @see AttributeViewControl#showsTable(com.top_logic.model.TLStructuredTypePart,
  *      com.top_logic.basic.config.PolymorphicConfiguration)
  * @implNote The personalization of the table is stored under the identity
@@ -121,6 +123,9 @@ public class AttributeTableElement implements UIElement {
 		/** Configuration name for {@link #getAttribute()}. */
 		String ATTRIBUTE = "attribute";
 
+		/** Configuration name for {@link #getReadonly()}. */
+		String READONLY = "readonly";
+
 		/** Configuration name for {@link #getColumns()}. */
 		String COLUMNS = "columns";
 
@@ -138,6 +143,24 @@ public class AttributeTableElement implements UIElement {
 		 * @see #getAttribute()
 		 */
 		void setAttribute(String value);
+
+		/**
+		 * Whether the rows are only displayed, also while the form is edited.
+		 *
+		 * <p>
+		 * The table then offers no command changing the rows, neither for the parts of a composition
+		 * nor for the values of any other reference, and none of its cells is an input. The column
+		 * selection, sorting and the detail dialog stay. A row added, removed or changed by another
+		 * field or table of the form is shown at once.
+		 * </p>
+		 */
+		@Name(READONLY)
+		boolean getReadonly();
+
+		/**
+		 * @see #getReadonly()
+		 */
+		void setReadonly(boolean value);
 
 		/**
 		 * The column definitions for this table.
@@ -225,7 +248,7 @@ public class AttributeTableElement implements UIElement {
 	private final RowFunction<ValueColor> _rowRole;
 
 	/**
-	 * Whether the table is the field of its attribute, see {@link #forField(String, String)}.
+	 * Whether the table is the field of its attribute, see {@link #forField(String, String, boolean)}.
 	 */
 	private boolean _field;
 
@@ -252,16 +275,19 @@ public class AttributeTableElement implements UIElement {
 	 *
 	 * @param attribute
 	 *        The name of the reference on the object of the enclosing form model.
+	 * @param readOnly
+	 *        Whether the table only displays its rows, see {@link Config#getReadonly()}.
 	 */
-	public static AttributeTableElement forAttribute(String attribute) {
+	public static AttributeTableElement forAttribute(String attribute, boolean readOnly) {
 		Config config = TypedConfiguration.newConfigItem(Config.class);
 		config.setAttribute(attribute);
+		config.setReadonly(readOnly);
 		return new AttributeTableElement(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 	}
 
 	/**
 	 * The table of the values of the given reference as the field of the reference shows it: as
-	 * {@link #forAttribute(String)}, titled in its own title bar - with the toolbar and the
+	 * {@link #forAttribute(String, boolean)}, titled in its own title bar - with the toolbar and the
 	 * explanation of the attribute in it - also inside the view of the attribute, where the field
 	 * stands.
 	 *
@@ -269,9 +295,11 @@ public class AttributeTableElement implements UIElement {
 	 *        The name of the reference on the object of the enclosing form model.
 	 * @param title
 	 *        The title of the table, {@code null} for the label of the attribute.
+	 * @param readOnly
+	 *        Whether the table only displays its rows, see {@link Config#getReadonly()}.
 	 */
-	public static AttributeTableElement forField(String attribute, String title) {
-		AttributeTableElement result = forAttribute(attribute);
+	public static AttributeTableElement forField(String attribute, String title, boolean readOnly) {
+		AttributeTableElement result = forAttribute(attribute, readOnly);
 		result._field = true;
 		result._fieldTitle = title;
 		return result;
@@ -300,6 +328,7 @@ public class AttributeTableElement implements UIElement {
 		control.setPersonalization(PersonalConfigViewStateStore.INSTANCE,
 			tableIds(_config.getPersonalizationKey(), _declaredNames));
 		control.setDetailDialog(_config.getDetailDialog());
+		control.setReadOnly(_config.getReadonly());
 		control.setCssClass(_config.getCssClass());
 		control.setRowCssClass(_rowClass.bind(List.of()));
 		control.setRowColor(_rowRole.bind(List.of()));

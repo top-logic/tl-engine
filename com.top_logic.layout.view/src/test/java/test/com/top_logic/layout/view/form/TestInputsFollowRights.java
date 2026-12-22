@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -19,6 +20,7 @@ import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
+import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
@@ -51,6 +53,7 @@ import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.table.ScrollArguments;
 import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
+import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -151,6 +154,9 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 	private final List<ReactControl> _controls = new ArrayList<>();
 
+	/** The updates sent to the client since {@link #editProject()}. */
+	private final List<SSEEvent> _sent = new ArrayList<>();
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -171,6 +177,7 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 			}
 		} finally {
 			_controls.clear();
+			_sent.clear();
 			_form = null;
 			_scope = null;
 			_reactContext = null;
@@ -353,6 +360,60 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		assertFalse("Nothing is left to save.", _form.isDirty());
 		_form.executeSave();
 		assertEquals(CATEGORY, own.tValueByName(NAME));
+	}
+
+	/**
+	 * Losing the rights to read and to write a composition at once drops the changes of its field
+	 * shown as table, and sends no row to the client, neither with its entered nor with its stored
+	 * value. Given back, the rights show the stored rows, which are edited again.
+	 */
+	public void testCompositionFieldReadAndWriteLost() throws IOException {
+		TLObject own = newCategory(OWN_CATEGORIES);
+		set(own, NAME, STORED);
+		editProject();
+		AttributeViewControl field = compositionField(OWN_CATEGORIES);
+		RowSetTableControl table = find(field, RowSetTableControl.class);
+		RowSetEditSession session = table.session();
+		TagWriter page = new TagWriter();
+		field.write(page);
+		assertTrue("The client displays the rows.", page.toString().contains(STORED));
+		enter(input(table, session.findRow(own)), ENTERED);
+
+		_sent.clear();
+		setRights(own, _outsider);
+		assertNull("Nothing of the composition is displayed.", find(field, RowSetTableControl.class));
+		assertNull(table.session());
+		assertFalse("Nothing is left to save.", _form.isDirty());
+		assertNotSent(STORED);
+		assertNotSent(ENTERED);
+		assertFalse(field.stateAsJSON().contains(STORED));
+		assertFalse(field.stateAsJSON().contains(ENTERED));
+
+		setRights(own, _responsible);
+		assertSame(table, find(field, RowSetTableControl.class));
+		assertSame("The edit goes on.", session, table.session());
+		assertTrue(session.isEditable());
+		assertEquals(1, session.currentRows().size());
+		assertEquals(STORED, input(table, session.findRow(own)).getValue());
+		assertTrue("The client displays the rows again.",
+			_sent.stream().anyMatch(event -> event.toString().contains(STORED)));
+	}
+
+	/** Makes the given person the only one with rights on the project and the given category. */
+	private void setRights(TLObject category, Person person) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(RESPONSIBLE, person);
+			_project.tUpdateByName(VIEWER, null);
+			category.tUpdateByName(READER, person);
+			tx.commit();
+		}
+		_scope.synthesizeModelEvents();
+	}
+
+	private void assertNotSent(String text) {
+		for (SSEEvent event : _sent) {
+			assertFalse(event.toString(), event.toString().contains(text));
+		}
 	}
 
 	// -- Added and removed rows --
@@ -1258,7 +1319,13 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 	private void editProject() {
 		_scope = CommittedModelChanges.modelScope();
-		_reactContext = new CommittedModelChanges.ScopedReactContext(_scope);
+		_reactContext = new CommittedModelChanges.ScopedReactContext(_scope, new SSEUpdateQueue() {
+			@Override
+			public void enqueue(SSEEvent event) {
+				_sent.add(event);
+				super.enqueue(event);
+			}
+		});
 		becomeUser(_responsible);
 		_form = new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE);
 		_form.setModelScope(_scope);

@@ -72,10 +72,12 @@
   border-inline-end: 0;
 }
 
+/* Text in der Rail beginnt in jeder Dichte space-sm vom Rand (Kopf, Fuß, Einträge, Abschnittsköpfe): die Einträge sind
+   Zeilen, keine Felder; der Einzug eines Felds (space-control-x, kompakt 4 px) gilt hier nicht (#30935). */
 .tl-sidebar__header,
 .tl-sidebar__footer {
   flex: none;
-  padding: var(--tl-space-xs) var(--tl-space-control-x);
+  padding: var(--tl-space-xs) var(--tl-space-sm);
 }
 
 .tl-sidebar__header {
@@ -108,6 +110,7 @@
 /* Der Eintrag ist ein tl-menu__item (Fläche, Zeigen, Ring innen, Deaktiviert); hier nur, was die Rail anders macht. */
 .tl-sidebar__item {
   flex: none;
+  padding-inline: var(--tl-space-sm);
 }
 
 /* Die aktuelle Seite und der Kopf einer zugeklappten Gruppe, die sie enthält: Markenton wie in Baum und Tabelle. Die
@@ -140,6 +143,7 @@
   display: flex;
   align-items: center;
   gap: var(--tl-space-xs);
+  padding-inline: var(--tl-space-sm);
 }
 
 .tl-sidebar[data-tl-state~="collapsed"] .tl-menu__header {
@@ -186,4 +190,12 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: auto;
+}
+
+/* Reine Finger-Geräte (#30940): ein Eintrag der Navigation ist mindestens size-touch-target hoch, aus demselben Grund
+   wie der Eintrag eines Menüs (menu.css): die Einträge liegen ohne Lücke untereinander. */
+@media (hover: none) and (pointer: coarse) {
+  .tl-sidebar__item {
+    min-height: var(--tl-size-touch-target);
+  }
 }

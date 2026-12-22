@@ -22,7 +22,6 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.ViewUnitControl;
-import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.AttributeModeTracker;
 import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
 import com.top_logic.layout.view.form.AttributeOptions;
@@ -30,6 +29,7 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
+import com.top_logic.layout.view.form.RowSetEditor;
 import com.top_logic.layout.view.form.SelectControlProvider;
 import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLInputControl;
@@ -83,7 +83,7 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * The table is built over the form itself: it follows the display mode of the attribute by itself,
- * see {@link AbstractCompositionControl}. Also while it only displays its rows, it shows the changes
+ * see {@link RowSetEditor}. Also while it only displays its rows, it shows the changes
  * other editors of the form make to the attribute. For an attribute shown read-only by the place of
  * use, it is a table {@link AttributeTableElement.Config#getReadonly() displaying its rows only}.
  * </p>

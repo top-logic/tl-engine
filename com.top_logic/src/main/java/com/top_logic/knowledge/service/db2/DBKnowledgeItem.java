@@ -443,14 +443,31 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 	 * @see #getValues() Returning of the current values.
 	 */
 	protected Values findValues(long revision) {
-		Values currentValues = findValues(revision, getValues());
-		if (currentValues == VALUES_NOT_LOADED_YET) {
+		/* Fast path without lock: Almost all reads request the latest values. An item that is read
+		 * by all threads (e.g. the definition of an attribute) must not serialize its readers. A
+		 * concurrent update first ends the validity of the latest values and then installs their
+		 * successor. A reader observing the state in between does not find its revision here and
+		 * waits for the lock below. */
+		Values latestValues = getValues();
+		if (revision <= latestValues.maxValidity() && revision >= latestValues.minValidity()) {
+			return latestValues;
+		}
+
+		Values knownValues = findKnownValues(revision);
+		if (knownValues == VALUES_NOT_LOADED_YET) {
 			return updateDataForRevision(revision);
 		}
-		return currentValues;
+		return knownValues;
 	}
 
-	private synchronized Values findValues(long revision, Values currentValues) {
+	/**
+	 * Searches the chain of loaded {@link Values} for the given revision.
+	 * 
+	 * @return The values valid in the given revision, or {@link #VALUES_NOT_LOADED_YET}, if they
+	 *         must be fetched from the database.
+	 */
+	private synchronized Values findKnownValues(long revision) {
+		Values currentValues = getValues();
 		if (revision > currentValues.maxValidity()) {
 			/* This session is to new for currently loaded data. */
 			return VALUES_NOT_LOADED_YET;
@@ -853,11 +870,15 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 		ConnectionPool pool = getKnowledgeBase().getConnectionPool();
 		loadAttribute(pool, resultSet, dbOffset, refetchedValues, revMinAttribute());
 		loadAttribute(pool, resultSet, dbOffset, refetchedValues, revMaxAttribute());
-		Values newValues = createValues(refetchedValues);
-		Values valuesToUse = updateValues(newValues);
-		if (valuesToUse == newValues) {
-			loadAttributeValues(resultSet, dbOffset, refetchedValues);
+		Values refetched = createValues(refetchedValues);
+		Values latest = getValues();
+		if (refetched.minValidity() == latest.minValidity() && refetched.maxValidity() == latest.maxValidity()) {
+			// The row is already known, there is no need to load its attributes.
+			return;
 		}
+		/* Load the attributes before installing the values, other threads see them immediately. */
+		loadAttributeValues(resultSet, dbOffset, refetchedValues);
+		updateValues(refetched);
 	}
 
 	/**
@@ -1535,9 +1556,10 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 	 * the latest {@link #setValues(Values)}. The consistency of the chain of {@link Values} (the
 	 * validity bounds {@link Values#minValidity()} and {@link Values#maxValidity()} and the link
 	 * {@link Values#formerValidity()}) is guarded by the synchronized methods
-	 * {@link #findValues(long, Values)} and {@link #updateValues(Values)}, which walk and modify
-	 * the chain under the lock of this item; {@link ValidityChainImpl} declares the bounds and the
-	 * link volatile.
+	 * {@link #findKnownValues(long)} and {@link #updateValues(Values)}, which walk and modify the
+	 * chain under the lock of this item. {@link ValidityChainImpl} declares the bounds and the link
+	 * volatile, so that {@link #findValues(long)} can check the latest values without lock.
+	 * {@link Values} must be completely filled before they are installed.
 	 * </p>
 	 * 
 	 * @see #findValues(long) The values for a given revision.

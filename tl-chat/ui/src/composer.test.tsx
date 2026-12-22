@@ -67,7 +67,6 @@ function baseProps(extra: Record<string, unknown> = {}) {
     onStopSubagents: async () => {},
     onLoadSubagentTranscript: async () => [],
     busy: false,
-    connection: 'open',
     notice: '',
     noticeDetail: '',
     noticeTone: 'info',

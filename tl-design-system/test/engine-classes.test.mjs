@@ -149,6 +149,16 @@ test('der Abstand des Grids im TSX ist der des Stylesheets', async () => {
   }
 });
 
+test('der Abstand des Formular-Rasters im TSX ist der des Stylesheets', async () => {
+  const { readGenerated, declarationsOf } = await import('./lib/component.mjs');
+  const tsx = readFileSync(join(M, 'react-src/controls/TLFormLayout.tsx'), 'utf8');
+  const imTsx = /const FORM_GAP = 'var\((--tl-space-[a-z0-9]+)\)'/.exec(tsx)?.[1];
+  const css = readGenerated('form', 'form.css');
+  const gap = /(?:^|[\s;{])gap:\s*var\((--tl-space-[a-z0-9]+)\)/.exec(declarationsOf(css, '.tl-form-layout') ?? '')?.[1];
+  assert.ok(gap, 'kein gap an .tl-form-layout');
+  assert.equal(imTsx, gap);
+});
+
 // Welle 5a (#29875): keine alte Klasse der Eingaben mehr — Farbfeld, Icon-Feld, Slider samt --tlSlider-*.
 const ALT_5A = /\btl(ColorInput|IconSelect|Slider)(__|--|\b)|--tlSlider-/;
 

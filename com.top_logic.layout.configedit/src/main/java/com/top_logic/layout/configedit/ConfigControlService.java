@@ -67,7 +67,7 @@ import com.top_logic.mig.html.HTMLFormatter;
  * without a text form. A property that fits none of those is rejected outright, not silently
  * rendered by a control that would mishandle its value. Such a property (a structure, a collection, a
  * {@link PropertyKind#COMPLEX} property with only a value binding and no format, or one whose
- * format cannot express its value) is rendered by a dedicated nested editor or type selector
+ * format cannot express its value) is rendered by a dedicated nested editor or a polymorphic item editor
  * before this service is ever asked.
  * </p>
  *
@@ -126,7 +126,7 @@ import com.top_logic.mig.html.HTMLFormatter;
  *           {@link com.top_logic.basic.config.ConfigurationWriter} applies when it decides how to
  *           write a property: a format that accepts the value writes it as attribute text, and a
  *           value no format accepts is written in structured form - and edited by a nested editor
- *           or a type selector here.
+ *           or a polymorphic item editor here.
  *           <p>
  *           The specialization veto is why a property with its own format is never handed to the
  *           "direct" widget for its Java type: a {@code Date} formatted as a time of day is
@@ -570,7 +570,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * attribute text, and a value the provider does not accept is written in structured form
 	 * instead. A parsing-only format - one that reads text into a value but has no normative way to
 	 * write a value back - accepts nothing, so a property carrying it belongs to a nested editor or
-	 * a type selector, not to a text field that could not produce its content.
+	 * a polymorphic item editor, not to a text field that could not produce its content.
 	 * </p>
 	 *
 	 * <p>
@@ -624,7 +624,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 
 	/**
 	 * Whether the given {@link PropertyKind#ITEM} or {@link PropertyKind#COMPLEX} property is
-	 * edited in a single field rather than in a nested editor or a type selector.
+	 * edited in a single field rather than in a nested editor or a polymorphic item editor.
 	 *
 	 * <p>
 	 * That is the case where the property is {@link #isEditedTyped(PropertyDescriptor) edited in
@@ -656,7 +656,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 *
 	 * <p>
 	 * An {@link PropertyKind#ITEM} property is not edited in its typed form by a claim alone: a
-	 * structured item is a nested form or a type selector, and one written as text is
+	 * structured item is a nested form or a polymorphic item editor, and one written as text is
 	 * {@link #isEditedAsText(ConfigurationItem, PropertyDescriptor) edited as that text}.
 	 * </p>
 	 *
@@ -679,7 +679,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * into one widget - directly by its Java type ({@link #isDirectlyEditable(Class)}), by
 	 * selecting from a fixed set of options, or as text through a
 	 * {@link PropertyDescriptor#getValueProvider() value provider} that can turn the value into
-	 * text and back. Everything else belongs to a nested editor or a type selector instead, so a
+	 * text and back. Everything else belongs to a nested editor or a polymorphic item editor instead, so a
 	 * caller that hands such a property to this service by mistake gets a thrown exception here,
 	 * not a silently broken form (e.g. a text field bound to a raw {@code List} or {@code Map}).
 	 * </p>
@@ -726,7 +726,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 				"ConfigControlService cannot edit property '" + property.getPropertyName() + "' (kind "
 					+ kind + "): its value cannot be put into a single widget - not directly by its "
 					+ "Java type, not by selecting, and not as text through a value provider. It must "
-					+ "be rendered by a dedicated editor (a nested editor or a type selector) instead "
+					+ "be rendered by a dedicated editor (a nested editor or a polymorphic item editor) instead "
 					+ "of reaching this service.");
 		}
 	}
@@ -810,8 +810,8 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 *
 	 * <p>
 	 * Options resolve for more than a value list: {@link ConfigPropertyOptions#optionProvider} also
-	 * answers the implementation types a polymorphic property may be given, which the type selector
-	 * offers, not a field. The {@link Options @Options} annotation is what tells the two apart - it
+	 * answers the implementation types a polymorphic property may be given, which are offered when
+	 * its value is created, not in a field. The {@link Options @Options} annotation is what tells the two apart - it
 	 * is the declaration that the property's own <em>value</em> comes from a fixed set. It is
 	 * looked up with {@link ConfigPropertyOptions#optionsAnnotation(PropertyDescriptor)}, so a
 	 * value class that declares the set for every property typed with it - a command group

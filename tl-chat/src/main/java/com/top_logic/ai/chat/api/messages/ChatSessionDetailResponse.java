@@ -31,6 +31,12 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	/** @see #getContextWindow() */
 	public static final String CONTEXT_WINDOW__PROP = "contextWindow";
 
+	/** @see #getPromptModel() */
+	public static final String PROMPT_MODEL__PROP = "promptModel";
+
+	/** @see #getLastAgent() */
+	public static final String LAST_AGENT__PROP = "lastAgent";
+
 	/** @see #getLastModel() */
 	public static final String LAST_MODEL__PROP = "lastModel";
 
@@ -64,6 +70,10 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	private com.top_logic.ai.chat.api.messages.TokenUsageDto _lastPromptUsage = null;
 
 	private int _contextWindow = 0;
+
+	private String _promptModel = "";
+
+	private String _lastAgent = "";
 
 	private String _lastModel = "";
 
@@ -187,8 +197,9 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	}
 
 	/**
-	 * Context window in tokens of the model that ran the session's last turn, or zero when that
-	 * model is no longer configured.
+	 * Context window in tokens of the {@link #getPromptModel()}, or zero when that model is not
+	 * configured. For a conversation answered by a backend, the window the backend reports, zero
+	 * while it reports none.
 	 */
 	public final int getContextWindow() {
 		return _contextWindow;
@@ -208,7 +219,68 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	}
 
 	/**
-	 * Model that ran the session's last turn, empty when the session has not run one.
+	 * Model of the turn {@link #getLastPromptUsage()} was measured in; empty without a measured turn.
+	 *
+	 * <p>
+	 * Together with {@link #getLastPromptUsage()} and {@link #getContextWindow()} the figures of one request.
+	 * A later run that ended before it reached a model does not change them, but it does change
+	 * {@link #getLastModel()}.
+	 * </p>
+	 */
+	public final String getPromptModel() {
+		return _promptModel;
+	}
+
+	/**
+	 * @see #getPromptModel()
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse setPromptModel(String value) {
+		internalSetPromptModel(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getPromptModel()} without chain call utility. */
+	protected final void internalSetPromptModel(String value) {
+		_promptModel = value;
+	}
+
+	/**
+	 * Agent of the last run of the session, which the composer selects when the session is opened;
+	 * empty when the session has not run one.
+	 *
+	 * <p>
+	 * The identifier of the agent, given whether or not the agent still exists and the account may
+	 * run it. The run of a subagent does not count. Empty for a conversation answered by a backend,
+	 * which runs no agent of this application.
+	 * </p>
+	 */
+	public final String getLastAgent() {
+		return _lastAgent;
+	}
+
+	/**
+	 * @see #getLastAgent()
+	 */
+	public com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse setLastAgent(String value) {
+		internalSetLastAgent(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getLastAgent()} without chain call utility. */
+	protected final void internalSetLastAgent(String value) {
+		_lastAgent = value;
+	}
+
+	/**
+	 * Model chosen for the last run of the session, which the composer selects when the session is
+	 * opened; empty when the session has not run one.
+	 *
+	 * <p>
+	 * Given whether or not the model is still configured and the account may choose it, and also for
+	 * a run that failed before it consumed anything. A model the run switched to because the chosen
+	 * one was not available does not count. Empty for a conversation answered by a backend, which
+	 * runs no model of this application.
+	 * </p>
 	 */
 	public final String getLastModel() {
 		return _lastModel;
@@ -270,7 +342,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 	}
 
 	/**
-	 * Effort level last used in this session; empty when none was chosen.
+	 * Effort level last used in this session, which the composer selects when the session is opened;
+	 * empty when none was chosen, and for a conversation answered by a backend.
 	 */
 	public final String getLastEffort() {
 		return _lastEffort;
@@ -450,6 +523,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			TURNS_JSON__PROP, 
 			LAST_PROMPT_USAGE__PROP, 
 			CONTEXT_WINDOW__PROP, 
+			PROMPT_MODEL__PROP, 
+			LAST_AGENT__PROP, 
 			LAST_MODEL__PROP, 
 			FEEDBACK__PROP, 
 			LAST_EFFORT__PROP, 
@@ -487,6 +562,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			case TURNS_JSON__PROP: return getTurnsJson();
 			case LAST_PROMPT_USAGE__PROP: return getLastPromptUsage();
 			case CONTEXT_WINDOW__PROP: return getContextWindow();
+			case PROMPT_MODEL__PROP: return getPromptModel();
+			case LAST_AGENT__PROP: return getLastAgent();
 			case LAST_MODEL__PROP: return getLastModel();
 			case FEEDBACK__PROP: return getFeedback();
 			case LAST_EFFORT__PROP: return getLastEffort();
@@ -507,6 +584,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			case TURNS_JSON__PROP: internalSetTurnsJson((String) value); break;
 			case LAST_PROMPT_USAGE__PROP: internalSetLastPromptUsage((com.top_logic.ai.chat.api.messages.TokenUsageDto) value); break;
 			case CONTEXT_WINDOW__PROP: internalSetContextWindow((int) value); break;
+			case PROMPT_MODEL__PROP: internalSetPromptModel((String) value); break;
+			case LAST_AGENT__PROP: internalSetLastAgent((String) value); break;
 			case LAST_MODEL__PROP: internalSetLastModel((String) value); break;
 			case FEEDBACK__PROP: internalSetFeedback(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.MessageFeedbackDto.class, value)); break;
 			case LAST_EFFORT__PROP: internalSetLastEffort((String) value); break;
@@ -545,6 +624,10 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 		}
 		out.name(CONTEXT_WINDOW__PROP);
 		out.value(getContextWindow());
+		out.name(PROMPT_MODEL__PROP);
+		out.value(getPromptModel());
+		out.name(LAST_AGENT__PROP);
+		out.value(getLastAgent());
 		out.name(LAST_MODEL__PROP);
 		out.value(getLastModel());
 		out.name(FEEDBACK__PROP);
@@ -585,6 +668,8 @@ public class ChatSessionDetailResponse extends de.haumacher.msgbuf.data.Abstract
 			case TURNS_JSON__PROP: setTurnsJson(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case LAST_PROMPT_USAGE__PROP: setLastPromptUsage(com.top_logic.ai.chat.api.messages.TokenUsageDto.readTokenUsageDto(in)); break;
 			case CONTEXT_WINDOW__PROP: setContextWindow(in.nextInt()); break;
+			case PROMPT_MODEL__PROP: setPromptModel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case LAST_AGENT__PROP: setLastAgent(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case LAST_MODEL__PROP: setLastModel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case FEEDBACK__PROP: {
 				java.util.List<com.top_logic.ai.chat.api.messages.MessageFeedbackDto> newValue = new java.util.ArrayList<>();

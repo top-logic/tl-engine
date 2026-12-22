@@ -528,11 +528,9 @@ final class PresentationPane {
 			set(table, UIElement.Config.CSS_CLASS, GROUPED_TABLE);
 		}
 		set(table, AttributeTableElement.Config.ATTRIBUTE, part.getName());
-		if (part.getType() instanceof TLStructuredType partType) {
-			List<String> columns = PaneLayouts.columns(partType);
-			if (!columns.isEmpty()) {
-				set(table, AttributeTableElement.Config.COLUMNS, columnsConfig(columns));
-			}
+		List<String> columns = PaneLayouts.chosenColumns(part);
+		if (!columns.isEmpty()) {
+			set(table, AttributeTableElement.Config.COLUMNS, columnsConfig(columns));
 		}
 		if (!collapsed) {
 			return table;

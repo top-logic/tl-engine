@@ -23,19 +23,21 @@ import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.ChatSessionDto;
 import com.top_logic.ai.chat.history.ChatHistoryService;
-import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.ChatThreads;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.ChatConversationControl;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
-import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
@@ -74,6 +76,9 @@ import com.top_logic.util.model.ModelService;
  * </p>
  */
 public class TestChatRunAccess extends BasicTestCase {
+
+	/** How long a test waits for the end of a run it started. */
+	private static final long RUN_END_TIMEOUT_MILLIS = 30_000;
 
 	/** The model the test application assigns to every agent. */
 	private static final String ASSIGNED_MODEL = "test-assigned-model";
@@ -126,9 +131,7 @@ public class TestChatRunAccess extends BasicTestCase {
 			annasChat = ChatHistoryService.createSession("Annas Chat", anna);
 		}
 
-		TLSubSessionContext subSession = TLContextManager.getSubSession();
-		assertNotNull("The test needs a sub-session to hang the tracker on.", subSession);
-		ChatSessionRegistry.register(subSession, null, new TaskProgressTracker());
+
 	}
 
 	/** Precondition: the fixture this test reasons about actually reached the application. */
@@ -317,7 +320,7 @@ public class TestChatRunAccess extends BasicTestCase {
 	 * the conversation then shows that chat.
 	 */
 	public void testAFirstSendCreatesItsChat() throws Exception {
-		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow", "run-access-" + getName());
+		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow");
 		ChatConversationControl conversation = driver.conversation(anna);
 		try {
 			Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND,
@@ -326,10 +329,11 @@ public class TestChatRunAccess extends BasicTestCase {
 			assertEquals(reply.toString(), ChatControl.STATUS_PROCESSING, reply.get(ChatSendReply.STATUS__PROP));
 			String created = (String) reply.get(ChatSendReply.SESSION_ID__PROP);
 			assertNotNull(reply.toString(), created);
-			assertEquals(created, ChatCommandDriver.tracker(conversation).getActiveSessionId());
+			assertEquals(created, ChatCommandDriver.shownSessionId(conversation));
 			assertEquals("Ein neuer Chat " + getName(), reply.get(ChatSendReply.TITLE__PROP));
 			assertEquals(List.of("Ein neuer Chat " + getName()), titled("Ein neuer Chat " + getName()));
 		} finally {
+			awaitRunEnd(conversation);
 			conversation.cleanupTree();
 			driver.close();
 		}
@@ -340,7 +344,7 @@ public class TestChatRunAccess extends BasicTestCase {
 	 * with the send that creates the chat: the chat stores it at once.
 	 */
 	public void testAChatIsCreatedWithTheModeItsSendNames() throws Exception {
-		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow", "run-access-" + getName());
+		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow");
 		ChatConversationControl conversation = driver.conversation(anna);
 		try {
 			Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND, Map.of(
@@ -349,10 +353,10 @@ public class TestChatRunAccess extends BasicTestCase {
 			assertNotNull(reply.toString(), created);
 			HistoryUtils.updateSessionRevision();
 
-			TaskProgressTracker fresh = new TaskProgressTracker();
-			fresh.setActiveSessionId(created, anna);
-			assertEquals(ApprovalMode.AUTO_APPROVE, fresh.getApprovalMode());
+			assertEquals(ApprovalMode.AUTO_APPROVE,
+				AgentExecutionStore.approvalModeOf((AgentSession) ChatHistoryService.findAnySessionById(created)));
 		} finally {
+			awaitRunEnd(conversation);
 			conversation.cleanupTree();
 			driver.close();
 		}
@@ -377,7 +381,7 @@ public class TestChatRunAccess extends BasicTestCase {
 	 * written, not even a chat that is taken back afterwards.
 	 */
 	public void testARefusedFirstSendCreatesNoChat() throws Exception {
-		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow", "run-access-" + getName());
+		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow");
 		ChatConversationControl conversation = driver.conversation(anna);
 		try {
 			long before = PersistencyLayer.getKnowledgeBase().getHistoryManager().getLastRevision();
@@ -388,7 +392,7 @@ public class TestChatRunAccess extends BasicTestCase {
 			assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, reply.get(ChatSendReply.STATUS__PROP));
 			assertEquals("A refused first send must not write anything: " + reply, before,
 				PersistencyLayer.getKnowledgeBase().getHistoryManager().getLastRevision());
-			assertNull(ChatCommandDriver.tracker(conversation).getActiveSessionId());
+			assertNull(ChatCommandDriver.shownSessionId(conversation));
 		} finally {
 			conversation.cleanupTree();
 			driver.close();
@@ -469,6 +473,68 @@ public class TestChatRunAccess extends BasicTestCase {
 		assertEquals(ChatControl.STATUS_NOT_FOUND, response.status());
 		assertTrue("The client shows this to the user: " + response.body(),
 			response.body().contains("NoSuchAgent"));
+	}
+
+	/**
+	 * A model no provider offers is refused before anything runs, also for an account that may choose
+	 * every model.
+	 */
+	public void testSendWithAnUnknownModelIsNotFound() throws Exception {
+		Reply response = send(PersonManager.getManager().getRoot(),
+			"{\"text\":\"Unbekannt " + getName() + "\",\"agent\":\"" + FRAMEWORK_AGENT
+				+ "\",\"model\":\"no-such-model\"}");
+
+		assertEquals(response.body(), ChatControl.STATUS_NOT_FOUND, response.status());
+		assertTrue("The client shows this to the user: " + response.body(),
+			response.body().contains("no-such-model"));
+	}
+
+	/** An account that may not choose a model is told so for one that does not exist, too. */
+	public void testSendWithAnUnknownModelIsRefusedByThePolicy() throws Exception {
+		Reply response = send(anna, "{\"text\":\"hallo\",\"agent\":\"" + FRAMEWORK_AGENT
+			+ "\",\"model\":\"no-such-model\"}");
+
+		assertEquals(response.body(), ChatControl.STATUS_FORBIDDEN, response.status());
+		assertTrue(response.body(), response.body().contains("no-such-model"));
+	}
+
+	/** Answering again with an agent or a model that does not exist is refused with the same words. */
+	public void testRegenerateWithUnknownSettingsIsNotFound() throws Exception {
+		Reply unknownAgent = regenerate(anna, "{\"sessionId\":\"" + id() + "\",\"agent\":\"NoSuchAgent\"}");
+		assertEquals(unknownAgent.body(), ChatControl.STATUS_NOT_FOUND, unknownAgent.status());
+		assertTrue(unknownAgent.body(), unknownAgent.body().contains("NoSuchAgent"));
+
+		Reply unknownModel = regenerate(PersonManager.getManager().getRoot(), "{\"sessionId\":\"" + id()
+			+ "\",\"agent\":\"" + FRAMEWORK_AGENT + "\",\"model\":\"no-such-model\"}");
+		assertEquals(unknownModel.body(), ChatControl.STATUS_NOT_FOUND, unknownModel.status());
+		assertTrue(unknownModel.body(), unknownModel.body().contains("no-such-model"));
+	}
+
+	/**
+	 * A composer that shows an agent the account may not be given - an opened chat last ran with it -
+	 * states it on the channel; writing the agent that stood there before is a write the composer
+	 * follows.
+	 */
+	public void testAWriteAfterAnAgentThatIsNotOfferedIsFollowed() throws Exception {
+		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow");
+		ViewChannel agent = new DefaultViewChannel("agent");
+		agent.set(FRAMEWORK_AGENT);
+		driver.registerChannel("agent", agent);
+		ChatCommandDriver.Conversation conversation = driver.conversation(anna, "agent='agent'", "");
+		try {
+			assertEquals(FRAMEWORK_AGENT, conversation.state(ChatConversationControl.STATE_AGENT_SELECTED));
+
+			driver.command(conversation, "publishTurnSettings",
+				Map.of("agent", "NoSuchAgent", "model", ASSIGNED_MODEL, "effort", "", "mcpServers", List.of()));
+			assertEquals("The channel says what the composer shows.", "NoSuchAgent", agent.get());
+			assertNull("There is nothing to follow.", conversation.state(ChatConversationControl.STATE_AGENT_SELECTED));
+
+			agent.set(FRAMEWORK_AGENT);
+			assertEquals(FRAMEWORK_AGENT, conversation.state(ChatConversationControl.STATE_AGENT_SELECTED));
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
 	}
 
 	/**
@@ -555,8 +621,7 @@ public class TestChatRunAccess extends BasicTestCase {
 	 *        The reader's language, or {@code null} for the account's own.
 	 */
 	private String capabilities(Locale locale) throws Exception {
-		TaskProgressTracker tracker = ChatSessionRegistry.tracker(TLContextManager.getSubSession(), null);
-		String improver = tracker == null ? null : tracker.getPromptImproverAgentName();
+		String improver = null;
 		if (locale == null) {
 			return DtoMapper.toJson(ChatCapabilities.build(anna, improver));
 		}
@@ -585,6 +650,22 @@ public class TestChatRunAccess extends BasicTestCase {
 	}
 
 	/** What a command answered: its status, and the whole reply for the messages. */
+	/**
+	 * Waits until the run a command of the test started in the given conversation has ended.
+	 *
+	 * <p>
+	 * A run records its end on its own worker after the command has answered; a test that went on
+	 * without waiting would find that write in the revisions it counts.
+	 * </p>
+	 */
+	private static void awaitRunEnd(ChatConversationControl conversation) throws InterruptedException {
+		long deadline = System.currentTimeMillis() + RUN_END_TIMEOUT_MILLIS;
+		while (ChatCommandDriver.runtime(conversation) != null && ChatCommandDriver.runtime(conversation).isBusy()) {
+			assertTrue("The run did not end.", System.currentTimeMillis() < deadline);
+			Thread.sleep(20);
+		}
+	}
+
 	private record Reply(String status, String body) {
 		// Pure data.
 	}
@@ -601,12 +682,13 @@ public class TestChatRunAccess extends BasicTestCase {
 	private Reply command(Person caller, String name, String body) throws Exception {
 		@SuppressWarnings("unchecked")
 		Map<String, Object> arguments = (Map<String, Object>) JSON.fromString(body);
-		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow", "run-access-" + getName());
+		ChatCommandDriver driver = new ChatCommandDriver("runAccessWindow");
 		ChatConversationControl conversation = driver.conversation(caller);
 		try {
 			Map<String, Object> reply = driver.command(conversation, name, arguments);
 			return new Reply((String) reply.get(ChatSendReply.STATUS__PROP), reply.toString());
 		} finally {
+			awaitRunEnd(conversation);
 			conversation.cleanupTree();
 			driver.close();
 		}
@@ -624,6 +706,7 @@ public class TestChatRunAccess extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,

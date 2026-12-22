@@ -1,5 +1,5 @@
 ---
-description: Read before adding AI agents to a TopLogic application or working on the AI modules (tl-ai-core, tl-ai-classic, tl-ai-tool-api, tl-ai-browser, tl-chat, tl-ai-mcp-server, tl-ai-a2a, tl-ai-views, tl-ai-vector-index, tl-ai-index, tl-ai-eval) - which module provides what, the LLM providers tl-ai-core ships (anthropic, openai, mistral, xai) with their API key secrets (tl_anthropic_api_key, tl_openai_api_key, tl_mistral_api_key, tl_xai_api_key), the model variables (tl_<provider>_models, tl_ai_default_model), the model catalog bundled from models.dev and its update by an administrator in the view AI models, inactive providers without a key, overriding the providers of LLMProviderService, and where each topic of the chapter is.
+description: Read before adding AI agents to a TopLogic application or working on the AI modules (tl-ai-core, tl-ai-classic, tl-ai-tool-api, tl-ai-browser, tl-chat, tl-ai-mcp-server, tl-ai-a2a, tl-ai-views, tl-ai-index, tl-ai-eval) - which module provides what, the LLM providers tl-ai-core ships (anthropic, openai, mistral, xai) with their API key secrets (tl_anthropic_api_key, tl_openai_api_key, tl_mistral_api_key, tl_xai_api_key), the model variables (tl_<provider>_models, tl_ai_default_model), the model catalog bundled from models.dev and its update by an administrator in the view AI models, inactive providers without a key, overriding the providers of LLMProviderService, and where each topic of the chapter is.
 order: 50
 ---
 
@@ -24,24 +24,25 @@ All modules are engine modules with the group id `com.top-logic` and the engine 
 | `tl-chat` | The agentic chat: the commands of the chat controls and the frames on the window's event stream, the React chat front end, chat sessions, human-in-the-loop approval, the view elements `<chat-conversation>`, `<chat-dock>`, `<chat-sources>`, `<presentation-pane>`. | the built-in assistant in React (`.view.xml`) pages |
 | `tl-chat-classic` | The React chat in a classic LayoutServlet application: a `LayoutComponent` that writes a React view into a classic tab. | the assistant tab in a classic layout application |
 | `tl-ai-views` | Living views: agents build and change the application's `.view.xml` views, checked by the engine before anything is written, recorded as change sets the agent can undo. | agents that design and adapt React views |
-| `tl-ai-vector-index` | Semantic search through embedding models and vector stores (Qdrant, JVector), with a background indexing daemon. | the `searchVectorIndex` tool and the TL-Script functions with the prefix `vectorIndex` (`vectorIndexSearch`, ...) |
-| `tl-ai-index` | Hybrid search: words (BM25, German and English) and meaning (vectors) in one Lucene index of its own, kept in step with the knowledge base, filtered by the reader's rights inside the query. Off until the application switches its module on. | the tools `index.search` / `index.similar` and the TL-Script functions `aiIndexSearch` / `aiIndexSimilar` |
-| `tl-ai-index-onnx` | An in-process embedder for `tl-ai-index`: ONNX Runtime and the Hugging Face tokenizer on the CPU, no embedding server needed. A module of its own because of its native libraries. | hybrid search without an external embedding service |
+| `tl-ai-index` | The agents' access to the search index of the engine module `tl-search` (hybrid search: words by BM25, German and English, and meaning by vectors in one Lucene index of its own, kept in step with the knowledge base, filtered by the reader's rights inside the query): the tools answer under the rights of the run and put their hits on its reading list. | the tools `index.search` / `index.similar`; the TL-Script functions `searchIndex` / `searchSimilar` come from `tl-search`, see the article `search/index` of `tl-search` |
+| `tl-ai-index-onnx` | An in-process embedder for the search index of `tl-search`: ONNX Runtime and the Hugging Face tokenizer on the CPU, no embedding server needed. A module of its own because of its native libraries. | hybrid search without an external embedding service |
 | `tl-ai-eval` | The model eval harness: the same business tasks put to several models through the agent loop, graded against the database they leave behind. | nothing - it is a test harness, see [testing](doc:ai/testing#the-model-eval) |
 | `tl-ai-demo` | The demo application of the AI modules: chat, MCP server, A2A, living views, hybrid search and the security test bed. | nothing - it is an application |
 
-The module dependency order is `tl-ai-tool-api` → `tl-ai-core` → `tl-ai-browser` / `tl-ai-classic` / `tl-ai-mcp-server` / `tl-ai-a2a` / `tl-chat` / `tl-ai-vector-index` / `tl-ai-index` / `tl-ai-eval`; `tl-chat` and `tl-ai-classic` → `tl-chat-classic`; `tl-ai-index` → `tl-ai-index-onnx`; `tl-ai-core` → `tl-ai-views`; `tl-ai-demo` depends on all of them but `tl-ai-eval`. The modules are built with the engine, e.g. `mvn install -pl tl-ai-core` from the engine root.
+The module dependency order is `tl-ai-tool-api` → `tl-ai-core` → `tl-ai-browser` / `tl-ai-classic` / `tl-ai-mcp-server` / `tl-ai-a2a` / `tl-chat` / `tl-ai-index` / `tl-ai-eval`; `tl-chat` and `tl-ai-classic` → `tl-chat-classic`; `tl-search` → `tl-ai-index` and `tl-search` → `tl-ai-index-onnx`, which does not depend on an AI module; `tl-ai-core` → `tl-ai-views`; `tl-ai-demo` depends on all of them but `tl-ai-eval`. The modules are built with the engine, e.g. `mvn install -pl tl-ai-core` from the engine root.
 
 ## Configuring the LLM providers
 
 The providers are configured on `LLMProviderService` (service editor: *LLM providers*). `tl-ai-core` ships them in `tl-ai-core.conf.config.xml`, so an application that only needs the public APIs configures nothing and provides the keys:
 
-| Provider | Class | API key (secret) | Models (variable) | Models without the variable |
-|---|---|---|---|---|
-| `anthropic` | `AnthropicProviderConfig` | `tl_anthropic_api_key` | `tl_anthropic_models` | `claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5` |
-| `openai` | `OpenAIProviderConfig` | `tl_openai_api_key` | `tl_openai_models` | `gpt-5.5,gpt-5.4-mini` |
-| `mistral` | `MistralProviderConfig` | `tl_mistral_api_key` | `tl_mistral_models` | `mistral-medium-latest,mistral-small-latest` |
-| `xai` | `XAIProviderConfig` | `tl_xai_api_key` | `tl_xai_models` | `grok-4.7,grok-4.3` |
+| Provider | Class (API) | Base URL | API key (secret) | Models (variable) | Models without the variable |
+|---|---|---|---|---|---|
+| `anthropic` | `AnthropicProviderConfig` | `https://api.anthropic.com` | `tl_anthropic_api_key` | `tl_anthropic_models` | `claude-sonnet-5-5,claude-opus-5-5,claude-haiku-5-5` |
+| `openai` | `ResponsesProviderConfig` | `https://api.openai.com/v1` | `tl_openai_api_key` | `tl_openai_models` | `gpt-5.5,gpt-5.4-mini` |
+| `mistral` | `MistralProviderConfig` | `https://api.mistral.ai/v1` | `tl_mistral_api_key` | `tl_mistral_models` | `mistral-medium-latest,mistral-small-latest` |
+| `xai` | `ResponsesProviderConfig` | `https://api.x.ai/v1` | `tl_xai_api_key` | `tl_xai_models` | `grok-4.7,grok-4.3` |
+
+The class of a provider is the API it speaks, not its vendor: `ResponsesProviderConfig` for the OpenAI Responses API, `ChatCompletionsProviderConfig` for the OpenAI Chat Completions API that many providers, gateways and local servers (Ollama, LM Studio, vLLM) offer, `AzureOpenAIProviderConfig`, `AnthropicProviderConfig`, `MistralProviderConfig`, `BedrockConverseProviderConfig` and `VertexProviderConfig` for the APIs of their vendors. The two OpenAI classes have no default server: their entry names its `base-url` and, for the model catalog, its `catalog-provider-id`.
 
 ```bash
 export tl_anthropic_api_key="sk-ant-..."
@@ -68,9 +69,9 @@ An application changes the providers in its own configuration of `LLMProviderSer
 				models="claude-haiku-4-5-20251001,claude-sonnet-4-6"
 			/>
 			<!-- An additional provider. -->
-			<provider class="com.top_logic.ai.core.provider.openai.OpenAICompatibleProviderConfig"
+			<provider class="com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig"
 				name="local"
-				base-url="http://localhost:8000"
+				base-url="http://localhost:8000/v1"
 				models="qwen3-32b"
 			/>
 		</providers>
@@ -89,7 +90,7 @@ The key itself is never part of the configuration: a `secret` attribute is a con
 A provider takes its whole authentication as one list `<authentication>` ([the authentication list](doc:credentials/credential-providers#the-authentication-list)). An `<api-key>` entry names only the secret; the provider sends the key in the header its API expects (`x-api-key` for Anthropic, `api-key` for Azure OpenAI with `auth-scheme="API_KEY"`, otherwise `Authorization: Bearer`). Its `<secret>` selects a secret source (`SecretSource`), read at each request, like the named secret above or a mounted secret file:
 
 ```xml
-<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig" name="openai">
+<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig" name="openai">
 	<authentication>
 		<api-key>
 			<secret class="com.top_logic.basic.credential.FileSecretSource" path="/run/secrets/openai-api-key"/>
@@ -135,9 +136,9 @@ In development, the requests go through the central [credential gateway](doc:cre
 In production, the application authenticates itself at the same gateway with the client credentials grant, proving its identity with its Kubernetes service account token:
 
 ```xml
-<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig"
+<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
 	name="openai"
-	base-url="https://llm-gateway.example.com/openai"
+	base-url="https://llm-gateway.example.com/openai/v1"
 >
 	<authentication>
 		<client-credentials
@@ -170,7 +171,7 @@ A request rejected with HTTP 401 is repeated once with fresh credentials, so tha
 
 Which model an agent runs on (`default-model`, `<agent-overrides>`), the turn limit and the chat entry point are set on `AgentRuntimeService`; where a run goes when its model cannot answer is the `<failover>` section of `LLMProviderService`. [Providers and failover](doc:ai/providers) describes the four configuration services and the provider system.
 
-The other HTTP services of the agents authenticate the same way. The search engines of `webSearch` (`BraveSearchEngine`, `TavilySearchEngine` on `WebToolsService`) take an `api-key` - best `<api-key name="tl_brave_api_key"/>`, the named secret holding the plain key - or `<credentials>`. A remote MCP server (`HttpMcpTransport`) and a remote A2A agent (`<remote-agent>` of `A2AService`, module `tl-ai-a2a`) take `<credentials>`, e.g. `HeaderCredentials` with `scheme="Bearer"` and a named secret `<secret name="..."/>`. The LLM providers are the consumers taking an [authentication list](doc:credentials/credential-providers#the-authentication-list). The HTTP embedder of `tl-ai-index` (`OpenAiCompatibleEmbedder`) takes an `api-key`, sent as bearer token, or `<credentials>`. All of them repeat a request rejected with HTTP 401 once with fresh credentials. The vector index of `tl-ai-vector-index` takes its key as `<mistral-api-key name="tl_mistral_api_key"/>` and reads it when it starts; without a key it is disabled - the application starts, a warning is logged, nothing is indexed and a search reports that the index is not available.
+The other HTTP services of the agents authenticate the same way. The search engines of `webSearch` (`BraveSearchEngine`, `TavilySearchEngine` on `WebToolsService`) take an `api-key` - best `<api-key name="tl_brave_api_key"/>`, the named secret holding the plain key - or `<credentials>`. A remote MCP server (`HttpMcpTransport`) and a remote A2A agent (`<remote-agent>` of `A2AService`, module `tl-ai-a2a`) take `<credentials>`, e.g. `HeaderCredentials` with `scheme="Bearer"` and a named secret `<secret name="..."/>`. The LLM providers are the consumers taking an [authentication list](doc:credentials/credential-providers#the-authentication-list). The HTTP embedder of `tl-search` (`OpenAiCompatibleEmbedder`) takes an `api-key`, sent as bearer token, or `<credentials>`. All of them repeat a request rejected with HTTP 401 once with fresh credentials.
 
 The tool `createGiteaIssue` (factory `gitea`, group `egress`) files issues in a Gitea repository named by the environment variables `tl_gitea_url`, `tl_gitea_repo_owner` and `tl_gitea_repo_name`; without them the tool answers with an error and creates nothing. It authenticates with the access token in the secret `tl_gitea_token`, or with the `<credentials>` of its `<tool class="com.top_logic.ai.core.tools.integration.GiteaIssueTool">` in the factory.
 

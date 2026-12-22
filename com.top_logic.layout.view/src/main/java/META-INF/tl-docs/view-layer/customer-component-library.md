@@ -1,5 +1,5 @@
 ---
-description: Read when the React UI must appear in a customer's own React component library - a theme from its design tokens, root wrappers, adapters for parts (replacePart) and for whole controls (replace) registered through tl-react-bridge, when to replace which, the state.proto state contract, the value of a choice adapter (useChoiceValue) and the marking of several options in its list (useListMarking), and the Material UI module com.top_logic.layout.react.mui as the worked example.
+description: Read when the React UI must appear in a customer's own React component library - a theme from its design tokens, root wrappers, adapters for parts (replacePart) and for whole controls (replace) registered through tl-react-bridge, when to replace which, the state.proto state contract, the value of a choice adapter (useChoiceValue) and the marking of several options in its list (useListMarking), and the Material UI module com.top_logic.layout.react.mui as the worked example, including what of the MUI theme reaches the TopLogic components and the compact density of the MUI components (COMPACT_METRICS, COMPACT_SELECTOR).
 order: 37
 ---
 
@@ -208,8 +208,8 @@ export function createMuiRoot(themes: PageThemes) {
   component instead of the TopLogic one. The replacement receives the same props (`TLCellProps`) and
   runs in the same control context. The compositions of TopLogic obtain their child controls through
   the registry (`TLChild`), so a replaced select also appears inside forms, dialogs and tables.
-  A replacement that does not reproduce a form of the state - the select drawn as a button opening
-  its list (`triggerLabel` of `DropdownSelectState`), say - hands that state to the TopLogic
+  A replacement that does not reproduce a form of the state - the select in the shape of a button
+  marking several options (`display` and `multiSelect` of `DropdownSelectState`), say - hands that state to the TopLogic
   component, which `getRegisteredComponent(name)` returns regardless of the replacement.
 - **`useFormLayout()`** (`bridge/form-layout.ts`) returns what the form layout (`TLFormLayout`)
   around a control tells its fields through `FormLayoutContext`: whether the form is read-only and
@@ -739,16 +739,52 @@ The values of the theme are used as they are — there is no contrast correction
 | `action.hover`/`selected`/`focus` on the paper | interactive hover/selected/active surfaces (`--layer-hover`, `--background-selected`, `--layer-active`), opaque so that a frozen table cell hides what scrolls beneath it |
 | `action.active`/`disabled`/`disabledBackground` | icons, disabled icons and borders, disabled surfaces |
 | `typography.fontFamily`; `h6.fontFamily` | `--tl-font-family-sans`, `--font-family`; `--font-family-display` |
-| `body2`, `caption`, `subtitle2`, `subtitle1`, `h6`, `h5`, `h4`, `h3` | body, label, panel title (`heading-compact-02`), headings and display sizes and line heights |
+| `body2`, `caption`, `subtitle2`, `subtitle1`, `h6`, `h5`, `h4`, `h3` | body, label, panel title (`heading-compact-02`), headings and display sizes and line heights; the body size (`--tl-font-size-body`) in the normal density only |
 | `shape.borderRadius` | `--tl-radius-sm`, `--tl-radius-md`, `--corner-radius`, `--border-radius-02` |
 | `shadows[1]`, `[8]`, `[16]`, `[24]` | raised, popover/menu, drag, dialog shadow |
-| heights of the MUI controls | `--tl-size-control` ← a small outlined input: `body1` size × 1.4375 + 2 × 8.5px; `--tl-size-control-sm` ← a small button: `pxToRem(13)` × `button.lineHeight` + 2 × 4px; `--tl-size-row` ← a small table cell: `body2` size × line height + 2 × 6px + 1px border |
+| heights of the MUI controls, in the normal density only | `--tl-size-control` ← a small outlined input: `body1` size × 1.4375 + 2 × 8.5px; `--tl-size-control-sm` ← a small button: `pxToRem(13)` × `button.lineHeight` + 2 × 4px; `--tl-size-row` ← a small table cell: `body2` size × line height + 2 × 6px + 1px border |
 | `palette.mode` | `color-scheme` |
 
-Some values of the TopLogic stylesheets are literal and reach no property, so they stay as they
-are: the row height of the table (the state `rowHeight` of the server, 36px, which its scrolling
-computes with) and its header and bar heights (`2.5rem`, `2rem`), the row height and font size of
-the tree (`32px`, `14px`). The spacing scale (`--spacing-0…`, `--tl-space-…`) is not mapped: it
-stays the TopLogic one. An application passes its own theme to `installMui` and picks the
-replaced components with its `replace` option; everything not replaced follows the theme through
-the derived properties.
+The rows of tables and trees are `--tl-size-row` high and follow the derived row height; the
+heights of the bars (`--tl-size-bar`, `--tl-size-shell-bar`) and the spacing scale (`--spacing-0…`,
+`--tl-space-…`) are not mapped: they stay the TopLogic ones. An application passes its own theme to
+`installMui` and picks the replaced components with its `replace` option; everything not replaced
+follows the theme through the derived properties.
+
+#### The compact density
+
+The four density roles derived from the theme - `--tl-font-size-body`, `--tl-size-control`,
+`--tl-size-control-sm` and `--tl-size-row` (`DENSITY_ROLES` of `themeProperties.ts`) - are set in a
+rule of their own for the normal density (`NORMAL_DENSITY_SELECTOR`): the page root unless it is
+compact, and every element naming the normal density. In the compact density they keep the values
+of the design system (24px controls and rows, 13px body text, see
+[the two densities](doc:view-layer/theme-tokens#the-two-densities)), so that a switch of the density
+needs no new stylesheet.
+
+The MUI components follow in the compact density by a table of metrics (`COMPACT_METRICS` of
+`density.ts`): for each component and slot the sizes in tokens of the design system - fields
+(`MuiInputBase`, `MuiOutlinedInput`, `MuiAutocomplete`, the fields of the date and time pickers,
+`MuiInputAdornment`), labels and helper texts, buttons, icon buttons and toggle buttons, checkboxes,
+radio buttons and switches, tabs, menu and list items, the text `body2`, the toolbar of the app bar,
+an avatar in a button, and chips. `installMui` puts them in front of the `styleOverrides` of each
+slot of the application's theme (`withCompactMetrics`). Each stands under the selector
+`COMPACT_SELECTOR`, which the bundle `tl-react-mui` exports: the nearest element naming a density
+names the compact one. Its conditions are in `:where()`, so a rule under it is as specific as the
+slot alone. In the normal density the components keep the metrics of the theme unchanged.
+
+A theme's own size for a slot therefore holds in the normal density, and in the compact density the
+metrics of the table win against it for the properties they set. A theme gives a size for the
+compact density under the same selector; following the metrics in the array of styles, it wins:
+
+```ts
+import { COMPACT_SELECTOR } from 'tl-react-mui';
+
+MuiButton: {
+  styleOverrides: {
+    root: { minHeight: 40, [COMPACT_SELECTOR]: { minHeight: 28 } },
+  },
+},
+```
+
+MUI's own density mechanism (`unstable_enhanceDensity`) is not used: it scales the look of the
+normal density as well, which is to stay the theme's.

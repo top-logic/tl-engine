@@ -26,6 +26,12 @@ import com.top_logic.table.TableViewListener;
  * </p>
  *
  * <p>
+ * The rows are represented on the channel by {@link ChannelObjects}, like the selected rows on the
+ * selection channel: a table editing its rows publishes the stored objects, not the buffers it
+ * edits them in, and leaves out a row that is not saved yet.
+ * </p>
+ *
+ * <p>
  * The binding is one-way: the table never reads the channel. It writes the channel when it is
  * created and after every change of the displayed rows - a filter, a search, a sort, an expansion
  * or a refresh of the rows all reach the {@link TableView} as a
@@ -40,6 +46,8 @@ public class DisplayedRowsBinding {
 
 	private final ViewChannel _channel;
 
+	private final ChannelObjects _channelObjects;
+
 	private final TableViewListener _viewListener = new TableViewListener() {
 		@Override
 		public void rowsChanged(int from, int to) {
@@ -48,7 +56,8 @@ public class DisplayedRowsBinding {
 	};
 
 	/**
-	 * Creates a {@link DisplayedRowsBinding} and publishes the rows the table displays now.
+	 * Creates a {@link DisplayedRowsBinding} whose row objects stand for themselves on the channel,
+	 * and publishes the rows the table displays now.
 	 *
 	 * @param view
 	 *        The table whose displayed rows are published.
@@ -56,8 +65,24 @@ public class DisplayedRowsBinding {
 	 *        The channel receiving the objects of the displayed rows.
 	 */
 	public DisplayedRowsBinding(TableView<?> view, ViewChannel channel) {
+		this(view, channel, ChannelObjects.IDENTITY);
+	}
+
+	/**
+	 * Creates a {@link DisplayedRowsBinding} and publishes the rows the table displays now.
+	 *
+	 * @param view
+	 *        The table whose displayed rows are published.
+	 * @param channel
+	 *        The channel receiving the objects of the displayed rows.
+	 * @param channelObjects
+	 *        How the row objects are represented on the channel. A row without representation is
+	 *        left out.
+	 */
+	public DisplayedRowsBinding(TableView<?> view, ViewChannel channel, ChannelObjects channelObjects) {
 		_view = view;
 		_channel = channel;
+		_channelObjects = channelObjects;
 
 		view.addListener(_viewListener);
 		publish();
@@ -79,18 +104,21 @@ public class DisplayedRowsBinding {
 	 * Writes the objects of the displayed data rows to the channel.
 	 */
 	private void publish() {
-		_channel.set(displayedObjects(_view));
+		_channel.set(displayedObjects());
 	}
 
 	/**
-	 * The objects of the data rows the given table displays, in display order.
+	 * The objects standing for the data rows the table displays, in display order.
 	 */
-	private static List<Object> displayedObjects(TableView<?> view) {
-		List<? extends Row<?>> rows = view.rows(0, view.rowCount());
+	private List<Object> displayedObjects() {
+		List<? extends Row<?>> rows = _view.rows(0, _view.rowCount());
 		List<Object> result = new ArrayList<>(rows.size());
 		for (Row<?> row : rows) {
 			if (row.kind() == RowKind.DATA && row.data() != null) {
-				result.add(row.data());
+				Object object = _channelObjects.toChannel(row.data());
+				if (object != null) {
+					result.add(object);
+				}
 			}
 		}
 		return result;

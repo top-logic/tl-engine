@@ -268,7 +268,7 @@ public class TestAttributeFieldDisabledMode extends BasicTestCase {
 
 	private void lock(Lock lock, boolean locked) {
 		lock.setLocked(locked);
-		_form.notifyFieldChanged(_locked);
+		_form.notifyFieldChanged(_form.getCurrentObject(), _locked);
 	}
 
 	private void assertElements(boolean editable, boolean disabled) {

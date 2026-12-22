@@ -82,11 +82,14 @@
 			/>
 			<field attribute="tags"/>
 			<field attribute="phases"/>
+			<field attribute="classifierSources"/>
+			<field attribute="classifiers"/>
 			<field attribute="owner"/>
 			<field attribute="watchers"/>
 			<field attribute="related"/>
 			<field attribute="prerequisites"/>
 			<field attribute="workSequence"/>
+			<field attribute="followUps"/>
 			<attribute-table attribute="checks">
 				<columns>
 					<column attribute="name"/>

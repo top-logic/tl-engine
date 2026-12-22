@@ -20,11 +20,13 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
+import com.top_logic.ai.chat.api.messages.DraftEvent;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatThreads;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.chat.layout.ScriptedModel;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
@@ -45,7 +47,7 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.core.agent.event.AgentEvent;
@@ -83,7 +85,7 @@ public class TestChatRemovedTurns extends BasicTestCase {
 
 	private ChatCommandDriver.Conversation _conversation;
 
-	private TaskProgressTracker _window;
+	private ConversationRuntime _window;
 
 	private String _chat;
 
@@ -97,9 +99,10 @@ public class TestChatRemovedTurns extends BasicTestCase {
 		TLObject chat = ChatHistoryService.createSession("Removed turns " + getName(), owner);
 		HistoryUtils.updateSessionRevision();
 		_chat = chat.tHandle().getObjectName().toExternalForm();
-		_driver = new ChatCommandDriver("removedTurnsWindow", "removed-" + getName());
+		_driver = new ChatCommandDriver("removedTurnsWindow");
 		_conversation = _driver.conversation(owner);
-		_window = ChatCommandDriver.tracker(_conversation);
+		_driver.open(_conversation, chat);
+		_window = ConversationRuntimes.of(_chat);
 		ScriptedModel.install((request, turn) -> {
 			_requests.add(request.messages());
 			return List.<ContentPart> of(new TextContent("Answer " + _requests.size()));
@@ -167,15 +170,8 @@ public class TestChatRemovedTurns extends BasicTestCase {
 	 */
 	public void testAnotherWindowIsToldTheTurn() throws Exception {
 		Person account = PersonManager.getManager().getRoot();
-		TaskProgressTracker otherWindow = new TaskProgressTracker();
-		assertTrue(otherWindow.setActiveSessionId(_chat, account));
 		List<ChatEventHandler.AnsweredTurn> answered = new CopyOnWriteArrayList<>();
 		ChatEventHandler watching = new ChatEventHandler() {
-			@Override
-			public TaskProgressTracker getTracker() {
-				return otherWindow;
-			}
-
 			@Override
 			public Person getAccount() {
 				return account;
@@ -206,7 +202,7 @@ public class TestChatRemovedTurns extends BasicTestCase {
 				// Only the start of a run is of interest.
 			}
 		};
-		ChatEventHandlerRegistry.register(watching);
+		Observers.register(_window, watching);
 		try {
 			send("First");
 			send("Second");
@@ -214,7 +210,7 @@ public class TestChatRemovedTurns extends BasicTestCase {
 			run(ChatControl.CMD_EDIT_SEND,
 				Map.of(ChatControl.ARG_TEXT, "Other", ChatControl.ARG_FROM_TURN, Integer.valueOf(0)));
 		} finally {
-			ChatEventHandlerRegistry.unregister(watching);
+			Observers.unregister(watching);
 		}
 
 		List<String> ids = answered.stream().map(ChatEventHandler.AnsweredTurn::turnId).toList();
@@ -230,7 +226,7 @@ public class TestChatRemovedTurns extends BasicTestCase {
 	/** Checks number and mark of the turns, in the open chat and as recorded. */
 	private void assertTurns(String... expected) {
 		assertEquals(List.of(expected),
-			numbersAndMarks(_window.getSessionManager().getActiveChatState().log()));
+			numbersAndMarks(_window.chatState(PersonManager.getManager().getRoot()).log()));
 		TLObject session = ChatHistoryService.findAccessibleSession(_chat, PersonManager.getManager().getRoot(),
 			SimpleBoundCommandGroup.READ);
 		List<PersistedTurn> recorded = AgentExecutionStore.getInstance().executionsOf((AgentSession) session).stream()
@@ -259,11 +255,64 @@ public class TestChatRemovedTurns extends BasicTestCase {
 		send("Second");
 
 		run(ChatControl.CMD_REGENERATE, Map.of());
-		assertEquals(Set.of(SKILL), _window.getLoadedSkills());
+		assertEquals(Set.of(SKILL), _window.chatState(PersonManager.getManager().getRoot()).loadedSkills());
 
 		run(ChatControl.CMD_EDIT_SEND,
 			Map.of(ChatControl.ARG_TEXT, "Load it again.", ChatControl.ARG_FROM_TURN, Integer.valueOf(0)));
 		assertEquals(instructions, lastResult());
+	}
+
+	/**
+	 * A message that went clears the unsent text of the account, and every other place showing the
+	 * conversation is told so.
+	 */
+	public void testASendClearsTheUnsentText() throws Exception {
+		Person owner = PersonManager.getManager().getRoot();
+		_driver.command(_conversation, ChatControl.CMD_SET_DRAFT, Map.of(ChatControl.ARG_TEXT, "First"));
+		List<String> told = new CopyOnWriteArrayList<>();
+		ChatEventHandler elsewhere = new ChatEventHandler() {
+			@Override
+			public Person getAccount() {
+				return owner;
+			}
+
+			@Override
+			public boolean isActive() {
+				return true;
+			}
+
+			@Override
+			public void onEvent(AgentEvent event) {
+				// Not what this test asks about.
+			}
+
+			@Override
+			public void sendMessageComplete(MessageCompleteEvent event) {
+				// Not what this test asks about.
+			}
+
+			@Override
+			public void sendProviderError(ProviderErrorEvent event) {
+				// Not what this test asks about.
+			}
+
+			@Override
+			public void sendDraft(DraftEvent event, boolean textChanged) {
+				if (textChanged) {
+					told.add(event.getText());
+				}
+			}
+		};
+		Observers.register(_window, elsewhere);
+		try {
+			send("First");
+		} finally {
+			Observers.unregister(elsewhere);
+		}
+
+		assertEquals("", _window.draft(owner));
+		assertEquals("", _conversation.snapshot().getDraft());
+		assertEquals(List.of(""), told);
 	}
 
 	private void send(String text) throws Exception {
@@ -283,7 +332,7 @@ public class TestChatRemovedTurns extends BasicTestCase {
 
 	private void awaitIdle() throws InterruptedException {
 		long deadline = System.currentTimeMillis() + TIMEOUT_MILLIS;
-		while (_window.hasActiveProcessingStateFor(_chat)) {
+		while (_window.isBusy()) {
 			assertTrue("The run did not end.", System.currentTimeMillis() < deadline);
 			Thread.sleep(20);
 		}
@@ -321,6 +370,7 @@ public class TestChatRemovedTurns extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

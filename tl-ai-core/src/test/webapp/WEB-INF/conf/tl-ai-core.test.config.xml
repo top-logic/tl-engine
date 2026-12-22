@@ -59,11 +59,15 @@
 			A role that may read a conversation and a memory but not change them, given to an account
 			by an explicit role assignment on the object. For TestSessionScriptFunctions and
 			TestMemoryScriptFunctions: reading alone does not let an account rename or delete.
+
+			A role that may create files for the agent, which no shipped role may. For
+			TestChatSessionAccessPolicy: the right to create does not cover the locked attributes.
 		-->
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
 					<role name="TestChatReader"/>
+					<role name="TestFileCreator"/>
 				</roles>
 			</instance>
 		</config>
@@ -74,6 +78,12 @@
 						<grant
 							operation="Read"
 							roles="TestChatReader"
+						/>
+					</class>
+					<class name="tl.ai.execution:AgentFile">
+						<grant
+							operation="Create"
+							roles="TestFileCreator"
 						/>
 					</class>
 					<class name="tl.ai.execution:UserMemory">
@@ -87,6 +97,11 @@
 		</config>
 	</services>
 	<configs>
+		<!-- A limit that a test exceeds with a small file, for TestObjectEditTool. -->
+		<config config:interface="com.top_logic.layout.react.control.upload.UploadConfig"
+			max-upload-size="100k"
+		/>
+
 		<!-- The table of test.objectedit:Book, whose shelf is a column of its own row. -->
 		<config config:interface="com.top_logic.basic.db.schema.setup.config.ApplicationTypes">
 			<type-systems>

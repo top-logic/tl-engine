@@ -89,7 +89,8 @@ public class TestAgentRuntimeService extends TestCase {
 									</api-key>
 								</authentication>
 							</provider>
-							<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig"
+							<provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
+								base-url="https://api.openai.com"
 								catalog-provider-id=""
 								models="second-model"
 								name="second"

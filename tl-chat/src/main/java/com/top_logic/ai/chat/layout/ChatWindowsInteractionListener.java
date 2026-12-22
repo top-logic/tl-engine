@@ -10,7 +10,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
 import com.top_logic.ai.chat.api.messages.InteractionResolvedEvent;
 import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.InteractionListener;
@@ -20,8 +19,8 @@ import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
 
 /**
- * Tells every chat window of an account that an approval or a question of its run ended, so that
- * each window closes the card: on an answer from any window or from the application, on the
+ * Tells every window of an account showing a conversation that an approval or a question of a run
+ * of the conversation ended, so that each window closes the card: on an answer from any window or from the application, on the
  * timeout, and on the stop of the run.
  *
  * <p>
@@ -36,9 +35,11 @@ import com.top_logic.knowledge.wrap.person.Person;
  * </p>
  *
  * <p>
- * Holds no window: the windows of the account are looked up at every end, so a window opened after
- * the request was asked is told too, and the store of a background subagent, which outlives the
- * window that started it, keeps nothing of that window in memory.
+ * Holds no window: the windows are the observers of the conversation's {@link ConversationRuntime}
+ * at every end, so a window opened after the request was asked is told too, and the store of a
+ * background subagent, which outlives the window that started it, keeps nothing of that window in
+ * memory. A window that shows another conversation is not told; it reads what waits when it shows
+ * this one again (the {@code run_state} frame).
  * </p>
  *
  * <p>
@@ -53,6 +54,8 @@ public final class ChatWindowsInteractionListener implements InteractionListener
 
 	private final Person _account;
 
+	private final ConversationRuntime _runtime;
+
 	/** The approvals asked and not yet ended, to tell an approval's end from a question's. */
 	private final Set<String> _openApprovals = ConcurrentHashMap.newKeySet();
 
@@ -61,9 +64,13 @@ public final class ChatWindowsInteractionListener implements InteractionListener
 	 *
 	 * @param account
 	 *        The account whose windows are told; the one the run's requests are addressed to.
+	 * @param runtime
+	 *        The conversation whose observers are told; <code>null</code> for a run without a chat
+	 *        window, whose ends no window is told of.
 	 */
-	public ChatWindowsInteractionListener(Person account) {
+	public ChatWindowsInteractionListener(Person account, ConversationRuntime runtime) {
 		_account = Objects.requireNonNull(account);
+		_runtime = runtime;
 	}
 
 	@Override
@@ -73,10 +80,14 @@ public final class ChatWindowsInteractionListener implements InteractionListener
 
 	@Override
 	public void ended(String requestId, InteractionAnswer answer) {
+		if (_runtime == null) {
+			_openApprovals.remove(requestId);
+			return;
+		}
 		InteractionResolvedEvent event = InteractionResolvedEvent.create()
 			.setRequestId(requestId)
 			.setOutcome(outcome(_openApprovals.remove(requestId), answer));
-		for (ChatEventHandler window : ChatEventHandlerRegistry.findOfAccount(_account)) {
+		for (ChatEventHandler window : _runtime.handlersOf(_account)) {
 			try {
 				window.sendInteractionResolved(event);
 			} catch (RuntimeException ex) {

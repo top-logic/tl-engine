@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.security;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import junit.framework.Test;
 
@@ -35,6 +36,7 @@ import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.execution.service.CommandApprovalService;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -55,7 +57,11 @@ import com.top_logic.util.error.TopLogicException;
  * {@value #ROLE_RESPONSIBLE} on the project, which grants read, write, create, delete and the custom
  * command group {@value #FINISH}. Writing
  * {@value #SECRET} is denied for every role. The {@link CommandApprovalService} refuses writing a
- * project named {@value #FROZEN} (disabled, with a reason) and deleting it (hidden). The account in
+ * project named {@value #FROZEN} (disabled, with a reason) and deleting it (hidden), writing and
+ * deleting a project named {@value #REVIEWED} or {@value #AUDITED}, and creating in a project named
+ * {@value #COMPLETED} (disabled, with a reason) or {@value #ARCHIVED} (hidden). The command ID
+ * {@value #END_REVIEW} is excluded from the rules about the review and about the completed project, but
+ * not from a second rule refusing to write the {@value #AUDITED} project. The account in
  * {@value #VIEWER} holds the role {@value #ROLE_VIEWER} on the project, which grants read only.
  * Reading {@value #BUDGET} and the boolean {@value #APPROVED} are granted to
  * {@value #ROLE_RESPONSIBLE} only, reading {@value #CLASSIFIED} to no role, reading the reference
@@ -249,6 +255,46 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 	/** Name of a {@link #PROJECT} the {@link CommandApprovalService} refuses to write. */
 	protected static final String FROZEN = "frozen";
 
+	/**
+	 * Name of a {@link #PROJECT} the {@link CommandApprovalService} refuses to write and to delete,
+	 * except for the command {@link #END_REVIEW}.
+	 */
+	protected static final String REVIEWED = "reviewed";
+
+	/**
+	 * Name of a {@link #PROJECT} the {@link CommandApprovalService} refuses to write by two rules, only
+	 * one of them excluding the command {@link #END_REVIEW}.
+	 */
+	protected static final String AUDITED = "audited";
+
+	/**
+	 * Name of a {@link #PROJECT} the {@link CommandApprovalService} refuses to create objects in,
+	 * except for the command {@link #END_REVIEW}.
+	 */
+	protected static final String COMPLETED = "completed";
+
+	/**
+	 * Name of a {@link #PROJECT} the {@link CommandApprovalService} hides the creation of objects in.
+	 */
+	protected static final String ARCHIVED = "archived";
+
+	/**
+	 * Name of a {@link #TASK} the {@link CommandApprovalService} refuses to delete and to create objects
+	 * in.
+	 */
+	protected static final String LOCKED_TASK = "locked";
+
+	/**
+	 * Name of a {@link #STEP} whose {@link #ITEMS} an approval rule refuses to modify and to delete.
+	 */
+	protected static final String LOCKED_STEP = "locked";
+
+	/** The reason the rule for the items of a {@link #LOCKED_STEP} gives. */
+	protected static final String STEP_IS_LOCKED = "The step is locked.";
+
+	/** Command ID excluded from approval rules of the {@link CommandApprovalService}. */
+	protected static final String END_REVIEW = "endReview";
+
 	/** Name of the custom command group granted on a {@link #PROJECT}. */
 	protected static final String FINISH = "Finish";
 
@@ -374,6 +420,18 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 	}
 
 	/**
+	 * Creates a {@link #PROJECT} with the given name {@link #_responsible} is responsible for.
+	 */
+	protected TLObject newOwnProject(String name) {
+		TLObject result = newObject(qualified(PROJECT), name);
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			result.tUpdateByName(RESPONSIBLE, _responsible);
+			tx.commit();
+		}
+		return result;
+	}
+
+	/**
 	 * Creates an object of the test type with the given local name in the given composition of
 	 * the given container, replacing its former contents.
 	 *
@@ -389,6 +447,31 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 			tx.commit();
 			return result;
 		}
+	}
+
+	/**
+	 * Gives the given object another name in a transaction of its own, e.g. one the
+	 * {@link CommandApprovalService} knows a rule for.
+	 */
+	protected static void rename(TLObject object, String name) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			object.tUpdateByName(NAME, name);
+			tx.commit();
+		}
+	}
+
+	/**
+	 * Asserts that the given action fails with a {@link TopLogicException} reporting the given reason
+	 * of a rule of the {@link CommandApprovalService}.
+	 */
+	protected static void assertVetoed(String expectedReason, Runnable action) {
+		try {
+			action.run();
+		} catch (TopLogicException ex) {
+			assertEquals(expectedReason, Resources.getInstance(Locale.ENGLISH).getString(ex.getErrorKey()));
+			return;
+		}
+		fail("Expected the operation to be refused: " + expectedReason);
 	}
 
 	/**

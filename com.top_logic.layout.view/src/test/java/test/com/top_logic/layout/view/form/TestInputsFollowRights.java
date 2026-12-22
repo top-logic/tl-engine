@@ -37,6 +37,7 @@ import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.LabelProviderService;
@@ -53,6 +54,7 @@ import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.table.ScrollArguments;
 import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -90,9 +92,11 @@ import com.top_logic.layout.view.table.RowFunction;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.GroupSpec;
+import com.top_logic.table.SelectionMode;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.error.TopLogicException;
 
@@ -112,6 +116,12 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 	/** Like {@link #OPEN_TASKS}, but read by the responsible only. */
 	private static final String CLOSED_TASKS = "closedTasks";
+
+	/** Ordinary reference to a task. */
+	private static final String MAIN_TASK = "mainTask";
+
+	/** Ordinary reference to a category, whose value may be a new object. */
+	private static final String TOPIC = "topic";
 
 	/** Composition of categories written by the responsible of the project only. */
 	private static final String OWN_CATEGORIES = "ownCategories";
@@ -151,6 +161,8 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 	private GlobalModelEventForwarder _scope;
 
 	private FormControl _form;
+
+	private RecordingErrorSink _messages;
 
 	private final List<ReactControl> _controls = new ArrayList<>();
 
@@ -230,6 +242,7 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 		setReader(_category, _outsider);
 		assertFalse("Nothing is left to save.", _form.isDirty());
+		assertDiscarded();
 		_form.executeSave();
 		assertEquals("category", _category.tValueByName(NAME));
 	}
@@ -467,6 +480,272 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		List<?> stored = (List<?>) _project.tValueByName(composition);
 		assertEquals(2, stored.size());
 		assertEquals(ENTERED, ((TLObject) stored.get(1)).tValueByName(NAME));
+	}
+
+	/**
+	 * An approval rule that begins to refuse the creation in the owner takes back the added rows,
+	 * and one that begins to refuse the deletion of a removed row brings it back, as losing the right
+	 * does.
+	 */
+	public void testCreateAndDeleteVetoed() {
+		TLObject removed = newPart(_project, OPEN_TASKS, TASK);
+		editProject();
+		RowSetTableControl table = table(OPEN_TASKS);
+		assertNotNull(table.addRow(row -> row.tUpdateByName(NAME, ENTERED)));
+		assertEquals(2, table.session().currentRows().size());
+
+		renameAndNotify(_project, COMPLETED);
+		assertEquals(List.of(removed), table.session().currentRows());
+		assertFalse(_form.isDirty());
+		assertDiscarded(TASK, "The project is completed.");
+		assertFalse(table.getAddRowCommand().isExecutable());
+
+		assertTrue(table.isRemovable(table.session().findRow(removed)));
+		table.removeRow(table.session().findRow(removed));
+		assertEquals(List.of(), table.session().currentRows());
+
+		renameAndNotify(removed, LOCKED_TASK);
+		assertDiscarded(LOCKED_TASK, "The task is locked.");
+		assertEquals(List.of(removed), table.session().currentRows());
+		assertFalse(_form.isDirty());
+		assertFalse(table.isRemovable(table.session().findRow(removed)));
+	}
+
+	/**
+	 * Linking and unlinking an object in the table of an ordinary reference neither creates nor
+	 * deletes it: a rule refusing the creation in the owner, or the deletion of the object, does not
+	 * apply.
+	 */
+	public void testLinkNoCreationOrDeletion() {
+		TLObject task = newPart(_project, OPEN_TASKS, TASK);
+		set(_project, MAIN_TASK, task);
+		rename(task, LOCKED_TASK);
+		rename(_project, COMPLETED);
+		set(_category, READER, _responsible);
+		editProject();
+
+		RowSetTableControl categories = table(CATEGORIES);
+		assertTrue(categories.offersRowChoice());
+		assertEquals(1, categories.session().chooseRows(List.of(_category)).size());
+
+		RowSetTableControl mainTask = table(MAIN_TASK);
+		TLObject row = mainTask.session().findRow(task);
+		assertTrue(mainTask.isRemovable(row));
+		mainTask.removeRow(row);
+		assertFalse("Deleting the task is refused.", table(OPEN_TASKS).isRemovable(row));
+
+		_form.executeSave();
+		assertEquals(Set.of(_category), Set.copyOf((Collection<?>) _project.tValueByName(CATEGORIES)));
+		assertNull(_project.tValueByName(MAIN_TASK));
+		assertTrue(task.tValid());
+	}
+
+	/**
+	 * Linking and unlinking an object modifies the object holding the reference: a rule that begins
+	 * to refuse that takes back the rows, and nothing can be linked or unlinked any longer.
+	 */
+	public void testLinkVetoed() {
+		TLObject linked = newObject(qualified(CATEGORY), "linked");
+		set(linked, READER, _responsible);
+		set(_category, READER, _responsible);
+		set(_project, CATEGORIES, Set.of(linked));
+		editProject();
+		RowSetTableControl table = table(CATEGORIES);
+		table.setSelectionMode(SelectionMode.MULTI);
+		assertTrue(table.offersSelectedRowsRemoval());
+		table.session().chooseRows(List.of(_category));
+		table.removeRow(table.session().findRow(linked));
+
+		renameAndNotify(_project, FROZEN);
+		assertDiscarded(FROZEN, label(CATEGORIES), "The project is frozen.");
+		assertEquals(List.of(linked), table.session().currentRows());
+		assertFalse(_form.isDirty());
+		assertFalse(table.offersRowChoice());
+		assertFalse(table.offersSelectedRowsRemoval());
+	}
+
+	/**
+	 * The save asks the rules for the modification of the object holding the reference also when the
+	 * form did not learn about the refusal before.
+	 */
+	public void testLinkVetoedBySave() {
+		set(_category, READER, _responsible);
+		editProject();
+		table(CATEGORIES).session().chooseRows(List.of(_category));
+
+		rename(_project, FROZEN);
+		assertVetoed("The project is frozen.", _form::executeSave);
+		assertEquals(Set.of(), Set.copyOf((Collection<?>) _project.tValueByName(CATEGORIES)));
+	}
+
+	/**
+	 * A new object in an ordinary reference is not created in the object holding the reference: a
+	 * rule refusing the creation there neither takes back the row nor refuses the save.
+	 */
+	public void testNewObjectInReference() {
+		editProject();
+		// May create a category without a container.
+		becomeUser(_root);
+		RowSetTableControl table = table(TOPIC);
+		TLObject topic = TransientObjectFactory.INSTANCE.createObject(type(CATEGORY));
+		topic.tUpdateByName(NAME, ENTERED);
+		_form.getOverlay().tUpdateByName(TOPIC, topic);
+		assertEquals(1, table.session().currentRows().size());
+
+		renameAndNotify(_project, COMPLETED);
+		assertEquals(1, table.session().currentRows().size());
+		assertEquals(List.of(), _messages.shown());
+
+		_form.executeSave();
+		TLObject stored = (TLObject) _project.tValueByName(TOPIC);
+		assertEquals(ENTERED, stored.tValueByName(NAME));
+		assertNull(stored.tContainer());
+	}
+
+	/**
+	 * A new part of a composition that another reference of the object refers to as well is created
+	 * once, as the part of the composition, whichever table is displayed first.
+	 */
+	public void testNewPartInReference() {
+		editProject();
+		RowSetTableControl mainTask = table(MAIN_TASK);
+		RowSetTableControl tasks = table(OPEN_TASKS);
+		TLObject added = tasks.addRow(row -> row.tUpdateByName(NAME, ENTERED));
+		mainTask.session().chooseRows(List.of(added));
+		assertEquals(List.of(added), mainTask.session().currentRows());
+
+		_form.executeSave();
+		List<?> stored = (List<?>) _project.tValueByName(OPEN_TASKS);
+		assertEquals(1, stored.size());
+		assertSame(stored.get(0), _project.tValueByName(MAIN_TASK));
+	}
+
+	/**
+	 * Unlinking a new part from an ordinary reference leaves it in its composition, and the save
+	 * creates it.
+	 */
+	public void testUnlinkNewPart() {
+		editProject();
+		RowSetTableControl mainTask = table(MAIN_TASK);
+		RowSetTableControl tasks = table(OPEN_TASKS);
+		TLObject added = tasks.addRow(row -> row.tUpdateByName(NAME, ENTERED));
+		mainTask.session().chooseRows(List.of(added));
+		mainTask.removeRow(added);
+		assertEquals(List.of(), mainTask.session().currentRows());
+		assertEquals(List.of(added), tasks.session().currentRows());
+
+		_form.executeSave();
+		assertEquals(1, ((List<?>) _project.tValueByName(OPEN_TASKS)).size());
+		assertNull(_project.tValueByName(MAIN_TASK));
+	}
+
+	/**
+	 * A new part that is taken out of its composition, by the user or because a rule begins to refuse
+	 * its creation, also leaves the other reference of the object, and is not created by the save.
+	 */
+	public void testDroppedPartLeavesReference() {
+		editProject();
+		RowSetTableControl mainTask = table(MAIN_TASK);
+		RowSetTableControl tasks = table(OPEN_TASKS);
+
+		TLObject removed = tasks.addRow(row -> row.tUpdateByName(NAME, ENTERED));
+		mainTask.session().chooseRows(List.of(removed));
+		tasks.removeRow(removed);
+		assertEquals(List.of(), mainTask.session().currentRows());
+
+		TLObject refused = tasks.addRow(row -> row.tUpdateByName(NAME, ENTERED));
+		mainTask.session().chooseRows(List.of(refused));
+		renameAndNotify(_project, COMPLETED);
+		assertDiscarded(TASK, "The project is completed.");
+		assertEquals(List.of(), tasks.session().currentRows());
+		assertEquals(List.of(), mainTask.session().currentRows());
+
+		_form.executeSave();
+		assertEquals(List.of(), _project.tValueByName(OPEN_TASKS));
+		assertNull(_project.tValueByName(MAIN_TASK));
+	}
+
+	/**
+	 * A part added to a composition of a row is taken back when an approval rule begins to refuse the
+	 * creation in the row.
+	 */
+	public void testCreateInRowVetoed() {
+		TLObject task = newPart(_project, OPEN_TASKS, TASK);
+		editProject();
+		RowSetTableControl table = table(OPEN_TASKS);
+		TLObject row = table.session().findRow(task);
+		row.tUpdateByName("reports", List.of(TransientObjectFactory.INSTANCE.createObject(type("Report"), task)));
+		assertTrue(_form.isDirty());
+
+		renameAndNotify(task, LOCKED_TASK);
+		assertEquals(List.of(), row.tValueByName("reports"));
+		assertFalse(_form.isDirty());
+	}
+
+	/**
+	 * When an approval rule begins to refuse the modification of the object, its fields show the
+	 * stored values, and the user is told once which inputs were discarded and why.
+	 */
+	public void testInputVetoed() {
+		editProject();
+		AttributeFieldControl name = field(_form, NAME);
+		AttributeFieldControl approved = field(_form, APPROVED);
+		enter(name, ENTERED);
+		enter(approved, Boolean.TRUE);
+
+		renameAndNotify(_project, FROZEN);
+		assertFalse(_form.isDirty());
+		assertFalse(model(name).isEditable());
+		assertEquals(FROZEN, model(name).getValue());
+		assertDiscarded(FROZEN, label(NAME), label(APPROVED), "The project is frozen.");
+	}
+
+	/**
+	 * A text a field has rejected is discarded with a message like a value.
+	 */
+	public void testRejectedInputVetoed() {
+		editProject();
+		AttributeFieldControl name = field(_form, NAME);
+		model(name).rejectInput(REJECTED, ENTERED);
+
+		renameAndNotify(_project, FROZEN);
+		assertNull(model(name).getInputError());
+		assertDiscarded(label(NAME), "The project is frozen.");
+	}
+
+	/**
+	 * Without an input there is nothing to tell, nor after an input was saved.
+	 */
+	public void testNoMessageWithoutInput() {
+		editProject();
+		AttributeFieldControl name = field(_form, NAME);
+		renameAndNotify(_project, FROZEN);
+		assertFalse(model(name).isEditable());
+		renameAndNotify(_project, "project");
+		enter(name, FROZEN);
+		_form.executeSave();
+		_scope.synthesizeModelEvents();
+		assertEquals(List.of(), _messages.shown());
+	}
+
+	private static String label(String attribute) {
+		return MetaLabelProvider.INSTANCE.getLabel(part(PROJECT, attribute));
+	}
+
+	/** Checks that a single message was shown since the last check, containing the given texts. */
+	private void assertDiscarded(String... texts) {
+		assertEquals(_messages.shown().toString(), 1, _messages.shown().size());
+		String message = _messages.shown().remove(0);
+		assertTrue(message, message.startsWith("warning: "
+			+ RecordingErrorSink.text(Fragments.message(com.top_logic.layout.view.I18NConstants.INPUT_DISCARDED))));
+		for (String text : texts) {
+			assertTrue(message, message.contains(text));
+		}
+	}
+
+	private void renameAndNotify(TLObject object, String name) {
+		rename(object, name);
+		_scope.synthesizeModelEvents();
 	}
 
 	/**
@@ -1319,13 +1598,16 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 	private void editProject() {
 		_scope = CommittedModelChanges.modelScope();
-		_reactContext = new CommittedModelChanges.ScopedReactContext(_scope, new SSEUpdateQueue() {
+		_messages = new RecordingErrorSink();
+		SSEUpdateQueue queue = new SSEUpdateQueue() {
 			@Override
 			public void enqueue(SSEEvent event) {
 				_sent.add(event);
 				super.enqueue(event);
 			}
-		});
+		};
+		_reactContext = new DefaultViewContext(new CommittedModelChanges.ScopedReactContext(_scope, queue))
+			.withErrorSink(_messages);
 		becomeUser(_responsible);
 		_form = new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE);
 		_form.setModelScope(_scope);

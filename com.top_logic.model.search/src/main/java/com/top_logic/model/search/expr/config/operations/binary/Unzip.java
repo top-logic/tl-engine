@@ -34,6 +34,11 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * Parses a {@link BinaryContent} as ZIP file and delivers the uncompressed entries.
+ * 
+ * <p>
+ * The data of an entry is named after the entry and has the content type that belongs to the entry
+ * name, see {@link BinaryDataFactory#createBinaryDataWithName(byte[], String)}.
+ * </p>
  */
 public class Unzip extends GenericMethod {
 
@@ -108,9 +113,7 @@ public class Unzip extends GenericMethod {
 						buffer = bufferStream.toByteArray();
 					}
 				}
-				BinaryData entryData =
-					BinaryDataFactory.createBinaryData(
-						buffer, BinaryData.CONTENT_TYPE_OCTET_STREAM, entry.getName());
+				BinaryData entryData = BinaryDataFactory.createBinaryDataWithName(buffer, entry.getName());
 				entryObj.put("data", entryData);
 
 				result.add(entryObj);

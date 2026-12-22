@@ -3,7 +3,8 @@
 <!--
 	Demonstrates views the model names: the form a type names with <form-view>, the view an attribute
 	names with <attribute-view> in a form, in the cells of a table and in the cells of a composition
-	table, and as the contrast the default field of a composition that names no view. Each tab embeds
+	table, as the contrast the default field of a composition that names no view, and an own
+	presentation of a composition an application builds without changing the engine. Each tab embeds
 	one view of the folder demo/model-views/.
 -->
 <view>
@@ -53,6 +54,15 @@
 					<de>Ohne View: Standardfeld</de>
 				</label>
 				<view-ref view="demo/model-views/default-composition-field.view.xml"/>
+			</tab>
+			<tab id="own-presentation"
+				icon="css:bi bi-ui-checks"
+			>
+				<label>
+					<en>Own presentation</en>
+					<de>Eigene Darstellung</de>
+				</label>
+				<view-ref view="demo/model-views/own-presentation.view.xml"/>
 			</tab>
 		</tabs>
 	</tab-bar>

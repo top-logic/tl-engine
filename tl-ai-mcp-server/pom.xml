@@ -56,11 +56,6 @@
     <!-- Tests -->
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-ai-vector-index</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>com.top-logic</groupId>
       <artifactId>tl-basic</artifactId>
       <type>test-jar</type>
       <scope>test</scope>

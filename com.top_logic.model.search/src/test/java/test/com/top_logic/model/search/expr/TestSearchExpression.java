@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.zip.GZIPInputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import junit.framework.Test;
 
@@ -40,6 +42,7 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.thread.ThreadContext;
@@ -1489,6 +1492,15 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * A comparator function can be inverted before it is passed to <code>sort</code>.
+	 */
+	public void testDescendingSortWithFunctionValue() throws ParseException {
+		assertEquals(list(3.0, 2.0, 1.0), eval("{cmp = a -> b -> $a - $b; list(1, 3, 2).sort(desc($cmp))}"));
+		assertEquals(list(3.0, 2.0, 1.0), eval("{cmp = desc(comparator(x -> $x)); list(1, 3, 2).sort($cmp)}"));
+		assertEquals(list(1.0, 2.0, 3.0), eval("{cmp = desc(comparator(x -> $x)); list(1, 3, 2).sort($cmp.desc())}"));
+	}
+
+	/**
 	 * Persistent objects are sorted and compared by label.
 	 */
 	public void testSortPersistentObjects() throws ParseException {
@@ -2297,6 +2309,213 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		assertEquals(13.0, search1);
 	}
 
+	/**
+	 * <code>map</code> applies a function value in the same way as <code>flatMap</code>.
+	 */
+	public void testMapFunctionValue() throws ParseException {
+		assertEquals(list("b!", "a!"), eval("{ f = t -> $t + \"!\"; [\"b\", \"a\"].map($f); }"));
+		assertEquals(list("b", "b", "a", "a"), eval("{ f = t -> [$t, $t]; [\"b\", \"a\"].flatMap($f); }"));
+		assertEquals(list("b", "b", "a", "a"), eval("{ f = t -> [$t, $t]; [\"b\", \"a\"].map($f).flatten(); }"));
+
+		// Function from a map entry.
+		assertEquals(list(2.0, 3.0), eval("{fs = {\"x\": x -> $x + 1}; list(1, 2).map($fs[\"x\"])}"));
+		// Function from a curried call.
+		assertEquals(list(2.0, 3.0), eval("{g = n -> x -> $x + $n; list(1, 2).map($g(1))}"));
+		// Function chosen by a condition.
+		String choice = "c -> list(1, 2).map(if($c, x -> $x + 1, x -> $x * 10))";
+		assertEquals(list(2.0, 3.0), eval(choice, true));
+		assertEquals(list(10.0, 20.0), eval(choice, false));
+		// Function using a variable of its definition context.
+		assertEquals(list(11.0, 12.0), eval("n -> {f = x -> $x + $n; list(1, 2).map($f)}", 10.0));
+	}
+
+	/**
+	 * A function that is the result of the applied function is not applied to the element again.
+	 */
+	public void testMapToFunction() throws ParseException {
+		for (Object fun : (List<?>) execute(search("list(1, 2).map(x -> y -> $x + $y)"))) {
+			assertTrue("Not a function: " + fun, fun instanceof SearchExpression);
+		}
+		for (Object fun : (List<?>) execute(search("{f = x -> y -> $x + $y; list(1, 2).map($f)}"))) {
+			assertTrue("Not a function: " + fun, fun instanceof SearchExpression);
+		}
+		assertEquals(list(11.0, 12.0), eval("list(1, 2).map(x -> y -> $x + $y).map(g -> $g(10))"));
+		assertEquals(list(11.0, 12.0), eval("{f = x -> y -> $x + $y; list(1, 2).map($f).map(g -> $g(10))}"));
+	}
+
+	/**
+	 * A value that is no function is a constant function, the expression computing it is evaluated
+	 * once.
+	 */
+	public void testConstantAsFunction() throws ParseException {
+		assertEquals(list("x", "x"), eval("list(1, 2).map(\"x\")"));
+		assertEquals(list("x", "x"), eval("list(1, 2).flatMap(list(\"x\"))"));
+		assertEquals(list("x", "x"), eval("v -> list(1, 2).flatMap($v)", list("x")));
+		assertEquals(Map.of("x", list(1.0, 2.0)), eval("list(1, 2).groupBy(\"x\")"));
+		assertEquals(list(1.0, 2.0), eval("c -> list(1, 2).filter($c)", true));
+		assertEquals(list(), eval("c -> list(1, 2).filter($c)", false));
+
+		List<?> objects =
+			(List<?>) execute(search("count(1, 4).map(new(`TestSearchExpression:A`, transient: true))"));
+		assertEquals(3, objects.size());
+		assertInstanceof(objects.get(0), TLObject.class);
+		assertSame(objects.get(0), objects.get(1));
+		assertSame(objects.get(0), objects.get(2));
+	}
+
+	/**
+	 * A constant as filter of <code>copy</code> decides for all attributes.
+	 */
+	public void testCopyWithConstantFilter() throws ParseException {
+		String script = "c -> {o = new(`TestSearchExpression:A`, transient: true); "
+			+ "$o.set(`TestSearchExpression:A#name`, 'n'); "
+			+ "$o.copy(filter: $c, transient: true).get(`TestSearchExpression:A#name`);}";
+		assertEquals("n", execute(search(script), true));
+		assertEquals("n", execute(search(script), (Object) null));
+		assertNull(execute(search(script), false));
+	}
+
+	/**
+	 * A mapping function <code>null</code> means that no mapping is given.
+	 */
+	public void testGroupByWithoutMapping() throws ParseException {
+		assertEquals(Map.of("x", list(1.0, 2.0)), eval("list(1, 2).groupBy(x -> \"x\", null)"));
+	}
+
+	/**
+	 * The literal argument of a call is only bound by the function being called, not by another
+	 * function occurring in the expression that delivers the called function.
+	 */
+	public void testCallComputedFunctionWithLiteral() throws ParseException {
+		assertEquals(6.0, eval("{g = f -> n -> $f($n); $g(x -> $x + 1)(5)}"));
+		assertEquals(6.0, eval("(f -> n -> $f($n))(x -> $x + 1)(5)"));
+
+		String choice = "c -> (if($c, x -> $x + 1, y -> $y * 10))(2)";
+		assertEquals(3.0, eval(choice, true));
+		assertEquals(20.0, eval(choice, false));
+
+		String search = "fs -> ($fs.filter(k -> $k != null).firstElement())(5)";
+		assertEquals("v", eval(search, list("v")));
+		assertEquals(list(2.0, 3.0), eval("l -> (x -> $l.map(k -> $k + 1))(1)(2)", list(1.0, 2.0)));
+	}
+
+	public void testForeachFunctionValue() throws ParseException {
+		assertEquals(list(2.0, 3.0), eval("{f = x -> $x + 1; list(1, 2).foreach($f)}"));
+	}
+
+	public void testFilterFunctionValue() throws ParseException {
+		assertEquals(list(3.0, 4.0), eval("{f = x -> $x > 2; list(1, 3, 2, 4).filter($f)}"));
+		assertEquals(list(), eval("{f = x -> $x > 9; list(1, 3, 2, 4).filter($f)}"));
+	}
+
+	public void testSortFunctionValue() throws ParseException {
+		assertEquals(list(3.0, 2.0, 1.0), eval("{cmp = a -> b -> $b - $a; list(1, 3, 2).sort($cmp)}"));
+		assertEquals(list(3.0, 2.0, 1.0), eval("{f = x -> 0 - $x; list(1, 3, 2).sort(comparator($f))}"));
+	}
+
+	public void testRecursionFunctionValue() throws ParseException {
+		assertEquals(list(3.0, 2.0, 1.0, 0.0),
+			eval("{f = x -> if($x > 0, $x - 1, null); recursion(3, $f)}"));
+	}
+
+	public void testCatchFunctionValue() throws ParseException {
+		assertEquals("caught", eval("{f = msg -> 'caught'; try(throw('Error'), $f)}"));
+		assertEquals("payload",
+			eval("{f = msg -> value -> $value; try(throw('Error', 'Detail', 'payload'), $f)}"));
+	}
+
+	/**
+	 * A filter of a database query, whose function is a value, has the same result as with the
+	 * function written in place.
+	 */
+	public void testKBFilterFunctionValue() throws ParseException {
+		TLObject o1 = newObject("TestSearchExpression:A", "fv1");
+		TLObject o2 = newObject("TestSearchExpression:A", "fv2");
+		newObject("TestSearchExpression:A", "fv3");
+
+		String name = "$x.get(`TestSearchExpression:A#name`)";
+		String function = "x -> " + name + " == 'fv1' or " + name + " == 'fv2'";
+		String compiled = ".filter(x -> " + name + " == 'fv2')";
+
+		assertFilterFunctionValue(set(o1, o2), "", function, "");
+		assertFilterFunctionValue(set(o2), "", function, compiled);
+		assertFilterFunctionValue(set(o2), compiled, function, "");
+		assertFilterFunctionValue(set(o2), compiled, function, compiled);
+
+		// Function using a variable of a block.
+		String inBlock = "n -> all(`TestSearchExpression:A`).filter({ y = $n; x -> " + name + " == $y })";
+		assertEquals(set(o2), evalAsSet(inBlock, "fv2"));
+		assertEquals(set(), evalAsSet(inBlock + compiled, "fv1"));
+		assertEquals(set(o2), evalAsSet(inBlock + compiled, "fv2"));
+	}
+
+	private void assertFilterFunctionValue(Set<?> expected, String before, String function, String after)
+			throws ParseException {
+		String all = "all(`TestSearchExpression:A`)" + before;
+		assertEquals(expected, evalAsSet(all + ".filter(" + function + ")" + after));
+		assertEquals(expected, evalAsSet("{f = " + function + "; " + all + ".filter($f)" + after + "}"));
+	}
+
+	/**
+	 * Test case for Ticket #30961.
+	 */
+	public void testInlineFunctionAsFirstArgument() throws ParseException {
+		assertEquals(3.0, eval("{ g = k -> list -> $k($list.size()); $g(z -> $z + 1, ['b', 'a']); }"));
+	}
+
+	/**
+	 * Test case for Ticket #30961.
+	 */
+	public void testInlineFunctionWithinArgument() throws ParseException {
+		assertEquals(list(2.0, 3.0),
+			eval("{ first = list -> n -> $list.subList(0, $n); $first([1, 2, 3].map(c -> $c + 1), 2); }"));
+	}
+
+	/**
+	 * Test case for Ticket #30961.
+	 */
+	public void testInlineFunctionArgumentAccessingAttribute() throws ParseException {
+		TLObject a0 = newObject("TestSearchExpression:A", "A0");
+		assertEquals(list("A0!"), eval(
+			"objects -> { "
+				+ "labels = key -> suffix -> list -> $list.map(o -> $key($o) + $suffix); "
+				+ "$labels(o -> $o.get(`TestSearchExpression:A#name`), '!', $objects); }",
+			list(a0)));
+	}
+
+	/**
+	 * Test case for Ticket #30961.
+	 */
+	public void testInlineFunctionArgumentsInAllPositions() throws ParseException {
+		assertEquals(12.0, eval(
+			"{ h = f -> a -> g -> b -> k -> $k($g($f($a)) + $b); "
+				+ "$h(x -> $x * 2, 3, y -> $y + 1, 10, z -> $z - 5); }"));
+	}
+
+	/**
+	 * Test case for Ticket #30961.
+	 */
+	public void testApplyConditionalFunction() throws ParseException {
+		String script = "cond -> (if ($cond, x -> $x + 1, y -> $y + 2))(3)";
+		assertEquals(4.0, eval(script, true));
+		assertEquals(5.0, eval(script, false));
+	}
+
+	/**
+	 * The call of a function with literal arguments is computed at compile time.
+	 */
+	public void testConstantFoldingOfCall() throws ParseException {
+		assertFoldsTo(8.0, "(x -> y -> $x + $y)(3, 5)");
+		assertFoldsTo(8.0, "(x -> y -> $x + $y)(3)(5)");
+		assertFoldsTo(9.0, "(x -> y -> $x + $y)((z -> $z + 1)(3), 5)");
+	}
+
+	private static void assertFoldsTo(Object expected, String script) throws ParseException {
+		SearchExpression compiled = compileExpr(search(script));
+		assertInstanceof(compiled, Literal.class);
+		assertEquals(expected, ((Literal) compiled).getValue());
+	}
+
 	public void testReduce() throws ParseException {
 		Object search1 = execute(
 			search(
@@ -2803,6 +3022,99 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		assertEquals(set("a"), execute(search("list('a', 'a').toSet()")));
 	}
 
+	/** Files with equal content and another name are different elements of a set. */
+	public void testFilesToSet() throws ParseException {
+		assertEquals(list("one.txt", "two.txt"), fileNames("a -> b -> c -> list($a, $b, $c).toSet()"));
+
+		assertFalse(((Set<?>) execute(search("a -> $a.toSet()"), file("one.txt"))).contains(file("two.txt")));
+	}
+
+	/** Files with equal content and another name are different elements of a union. */
+	public void testFileUnion() throws ParseException {
+		// A union has no order.
+		assertEquals(set("one.txt", "two.txt"), new HashSet<>(fileNames("a -> b -> c -> union(list($a, $b), $c)")));
+		assertEquals(set("one.txt", "two.txt"),
+			new HashSet<>(fileNames("a -> b -> c -> union(list($a), list($b, $c))")));
+		assertEquals(set("one.txt", "two.txt"),
+			new HashSet<>(names(execute(search("union(" + LITERAL_ONE + ", " + LITERAL_TWO + ")")))));
+	}
+
+	/** Two binary literals are equal, if they have the same name, content type and content. */
+	public void testBinaryLiteralEquality() throws ParseException {
+		assertEquals(Boolean.TRUE, execute(search("binary(name: 'a.txt', data: 'x', encoding: 'utf-8') "
+			+ "== binary(name: 'a.txt', data: 'x', encoding: 'utf-8')")));
+		assertEquals(Boolean.FALSE, execute(search("binary(name: 'a.txt', data: 'x', encoding: 'utf-8') "
+			+ "== binary(name: 'b.txt', data: 'x', encoding: 'utf-8')")));
+	}
+
+	private static final String LITERAL_ONE = "binary(name: 'one.txt', data: 'content', encoding: 'utf-8')";
+
+	private static final String LITERAL_TWO = "binary(name: 'two.txt', data: 'content', encoding: 'utf-8')";
+
+	/** A file with equal content and another name is not common to two sets. */
+	public void testFileIntersection() throws ParseException {
+		assertEquals(list("one.txt"), fileNames("a -> b -> c -> intersection(list($a, $c), $b)"));
+		assertEquals(list(), fileNames("a -> b -> c -> intersection($a, $c)"));
+	}
+
+	/** A recursion reaching several files with equal content and another name visits each of them once. */
+	public void testFileRecursion() throws ParseException {
+		assertEquals(list("one.txt", "two.txt"),
+			fileNames("a -> b -> c -> recursion(list($a, $b), x -> list($c, $x))"));
+	}
+
+	/** The last result given to a traversal is the one of the same file. */
+	public void testFileTraversal() throws ParseException {
+		Object result = execute(search("a -> b -> c -> 'root'.traverse("
+			+ "n -> p -> $p == null ? list($a, $c, $b) : list(), "
+			+ "n -> p -> last -> $last == null ? 'first' : 'again', "
+			+ "r -> results -> n -> p -> $p == null ? $results : $r)"), file("one.txt"), file("one.txt"),
+			file("two.txt"));
+		assertEquals(list("first", "first", "again"), result);
+	}
+
+	/**
+	 * A file with another name is added to an attribute without duplicates, also if its content is
+	 * already there, the same file is not.
+	 */
+	public void testAddFile() throws ParseException {
+		TLObject object = (TLObject) execute(search("new(`TestSearchExpression:WithFiles`)"));
+		String add = "o -> f -> $o.add(`TestSearchExpression:WithFiles#files`, $f)";
+
+		execute(search(add), object, file("one.txt"));
+		execute(search(add), object, file("one.txt"));
+		assertEquals(list("one.txt"), names(value(object, "files")));
+
+		execute(search(add), object, file("two.txt"));
+		assertEquals(list("one.txt", "two.txt"), names(value(object, "files")));
+
+		execute(search(add), object, list(file("two.txt"), file("three.txt"), file("three.txt")));
+		assertEquals(list("one.txt", "two.txt", "three.txt"), names(value(object, "files")));
+
+		execute(search("o -> f -> $o.remove(`TestSearchExpression:WithFiles#files`, $f)"), object, file("two.txt"));
+		assertEquals(list("one.txt", "three.txt"), names(value(object, "files")));
+	}
+
+	/**
+	 * The names of the files the script delivers for two copies of the same file and a file with
+	 * equal content and another name.
+	 */
+	private List<String> fileNames(String script) throws ParseException {
+		return names(execute(search(script), file("one.txt"), file("one.txt"), file("two.txt")));
+	}
+
+	private static List<String> names(Object files) {
+		List<String> result = new ArrayList<>();
+		for (Object file : (Collection<?>) files) {
+			result.add(((BinaryDataSource) file).getName());
+		}
+		return result;
+	}
+
+	private static BinaryData file(String name) {
+		return BinaryDataFactory.createBinaryData(new byte[] { 1, 2 }, "text/plain", name);
+	}
+
 	public void testEquals() throws ParseException {
 		assertEquals(true, execute(search("'x' == 'x'")));
 		assertEquals(false, execute(search("'x' == 'y'")));
@@ -3153,6 +3465,29 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 
 		// A null input results in a null value.
 		assertNull(execute(search("gunzip(null)")));
+	}
+
+	/**
+	 * Test for the <code>unzip()</code> function: an entry has the content type of its name.
+	 */
+	public void testUnzipContentType() throws Exception {
+		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(buffer)) {
+			zip.putNextEntry(new ZipEntry("dir/hello.txt"));
+			zip.write("Hello world!".getBytes(StandardCharsets.UTF_8));
+			zip.closeEntry();
+		}
+		BinaryData zipData = BinaryDataFactory.createBinaryData(buffer.toByteArray(), "application/zip", "hello.zip");
+
+		List<?> entries = (List<?>) execute(search("x -> $x.unzip()"), zipData);
+		assertEquals(1, entries.size());
+		BinaryData data = (BinaryData) ((Map<?, ?>) entries.get(0)).get("data");
+		assertEquals("dir/hello.txt", data.getName());
+		assertEquals(MimeTypesModule.getInstance().getMimeType("hello.txt"), data.getContentType());
+		assertEquals("text/plain", data.getContentType());
+		try (InputStream in = data.getStream()) {
+			assertEquals("Hello world!", StreamUtilities.readAllFromStream(in, StandardCharsets.UTF_8));
+		}
 	}
 
 	@FunctionalInterface

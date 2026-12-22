@@ -1,10 +1,10 @@
 /**
- * When the composer tells its host what stands unsent in it.
+ * When the composer tells the server what stands unsent in it.
  *
- * A draft reaches the host over a channel, and a channel write is a round trip to the server. A
- * keystroke is not worth one, so an ordinary report waits for the typing to stop. The two moments
- * that must not wait are the ones where the host is about to act on what it reads: the field losing
- * the focus, and the send itself - before it, and once it has emptied the field.
+ * The server holds the unsent text of an account in a conversation, and a report is a round trip to
+ * it. A keystroke is not worth one, so an ordinary report waits for the typing to stop. The two
+ * moments that must not wait are the ones where the text is about to matter elsewhere: the field
+ * losing the focus, and the send itself - before it, and once it has emptied the field.
  */
 export interface DraftReporter {
   /** Reports the draft after the pause. A later report before the pause is over replaces it. */
@@ -13,6 +13,11 @@ export interface DraftReporter {
   flush: (text: string) => void
   /** Drops a pending report without sending it, e.g. when the composer goes away. */
   cancel: () => void
+  /**
+   * Drops a pending report and takes the given text as the one the host holds already: the host
+   * itself put it into the composer, and a report of it would tell the host nothing.
+   */
+  assume: (text: string) => void
 }
 
 /** How long the typing has to stop before the draft is reported, in milliseconds. */
@@ -60,5 +65,9 @@ export function createDraftReporter(
       send(text)
     },
     cancel,
+    assume: (text: string) => {
+      cancel()
+      published = text
+    },
   }
 }

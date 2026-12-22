@@ -13,7 +13,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.Iterator;
 import java.util.List;
 
 import com.top_logic.basic.ConfigurationError;
@@ -30,9 +29,6 @@ import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.knowledge.analyze.AnalyzeException;
 import com.top_logic.knowledge.analyze.AnalyzeService;
 import com.top_logic.knowledge.analyze.DefaultAnalyzeService;
-import com.top_logic.knowledge.indexing.DefaultIndexingService;
-import com.top_logic.knowledge.indexing.IndexException;
-import com.top_logic.knowledge.indexing.IndexingService;
 import com.top_logic.knowledge.objects.DCMetaData;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -410,85 +406,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
         return Collections.EMPTY_LIST;
     }
 
-    /**
-     * Get the keywords of this document.
-     * 
-     * @return    A collection of keywords for this document.
-     */
-	public String getKeywordsAsString() {
-        String       theString;
-        StringBuffer theResult = null;
-        Iterator     theIt     = this.getKeywords().iterator();
-
-        while (theIt.hasNext()) {
-            theString = (String) theIt.next();
-
-            if (theResult == null) {
-                theResult = new StringBuffer(theString);
-            }
-            else {
-                theResult.append(", ").append (theString);
-            }
-        }
-        
-        if (theResult != null) {
-            return (theResult.toString());
-        }
-        else {
-            return ("");
-        }
-    }
-
-    /**
-     * Get the keywords of this document.
-     * 
-     * @return    A collection of keywords for this document.
-     */
-	public Collection getKeywords() {
-        try {
-            AnalyzeService theAnalyzer = DefaultAnalyzeService.getAnalyzeService();
-
-            if (theAnalyzer != null) 
-                return theAnalyzer.extractKeywords(this.tHandle());
-            else
-                Logger.info("getKeywords(), no analyze service!", this);
-        } 
-        catch(AnalyzeException ex) {
-            Logger.info("Unable to find keywords in analyze service!", 
-                        ex, this);
-        } 
-        catch(UnsupportedOperationException ex) {
-            Logger.debug("findKeywords() not supported!", this);
-        }
-        return Collections.EMPTY_LIST;
-    }
-
-    /**
-     * Returns true, if this document is searchable within the search
-     * service.
-     * 
-     * If a document is searchable, the content can be found using a
-     * full text search. Moreover the system is able to find similar
-     * contents in the system (see {@link #getSimilar()}.
-     * 
-     * @return    true, if document is searchable.
-     * @see       #getSimilar()
-     */
-	public boolean isSearchable() {
-        try {
-            IndexingService theIndexService = DefaultIndexingService.getIndexingService();
-
-            if (theIndexService != null) {
-				return theIndexService.containsContent(this.tHandle().tId());
-            }
-        } 
-        catch(IndexException ex) {
-            Logger.info("Unable to find document in search service!", 
-                        ex, this);
-        } 
-        return false;
-    }
-    
 	/**
 	 * Create a new Document with the specified name and no content.
 	 * 

@@ -145,9 +145,6 @@ public class ObjectEditTool {
 	/** The key the reference a created object was added to is named under in {@code in}. */
 	private static final String IN_REFERENCE = "reference";
 
-	/** How every answer that changed something ends. */
-	private static final String SAVED = "The change is saved when this turn ends.";
-
 	/**
 	 * The new value of a written attribute that the run may not read.
 	 *
@@ -206,7 +203,8 @@ public class ObjectEditTool {
 		+ " user sees - so look nothing up first; a name it cannot match is answered with the type's"
 		+ " attributes. The server converts each value"
 		+ " to the attribute's type: a number, true/false, a date as \"2027-05-14\", an enumeration by"
-		+ " its value name, a reference by the identifier of the object it points to, a list for an"
+		+ " its value name, a reference by the identifier of the object it points to, a file by the"
+		+ " identifier of the object that carries it (never its content), a list for an"
 		+ " attribute that holds several values (the list replaces them), null to clear. The answer"
 		+ " shows the old and the new values - that IS the confirmation, do not read the object again."
 		+ " For objects chosen by a condition, or values calculated from other data, use changeData."
@@ -251,6 +249,11 @@ public class ObjectEditTool {
 		}
 		GeneratedDocument document = target instanceof GeneratedDocument generated ? generated : null;
 		TLStructuredTypePart fileAttribute = document == null ? null : type.getPart(GeneratedDocument.FILE_ATTR);
+		if (fileAttribute != null && parts.containsKey(fileAttribute)) {
+			throw new IllegalArgumentException("'" + fileAttribute.getName() + "' of " + nameOf(target)
+				+ " is made from its source and cannot be set. Change '" + GeneratedDocument.SOURCE_ATTR
+				+ "' instead.");
+		}
 		boolean writesSource = document != null && (parts.containsKey(type.getPart(GeneratedDocument.SOURCE_ATTR))
 			|| parts.containsKey(type.getPart(GeneratedDocument.KIND_ATTR)));
 		if (writesSource && !security.canWrite(target, fileAttribute)) {
@@ -330,7 +333,7 @@ public class ObjectEditTool {
 		answer.put("object", filter.disclose(target));
 		answer.put("changed", changes);
 		return ToolResult.of("Changed " + converted.size() + (converted.size() == 1 ? " attribute" : " attributes")
-			+ ". " + SAVED + "\n" + ReadFilter.marked(ReadFilter.idOf(target), json(answer)));
+			+ ". " + ChangeAnswers.SAVED + "\n" + ReadFilter.marked(ReadFilter.idOf(target), json(answer)));
 	}
 
 	// -- create --
@@ -473,7 +476,7 @@ public class ObjectEditTool {
 		TLObject root = created.of(tree);
 		int count = created.count();
 		return ToolResult.of((count == 1 ? "Created 1 object; use its id to change it further. "
-			: "Created " + count + " objects; use their ids to change them further. ") + SAVED + "\n"
+			: "Created " + count + " objects; use their ids to change them further. ") + ChangeAnswers.SAVED + "\n"
 			+ ReadFilter.marked(ReadFilter.idOf(root), json(created.shown(tree, filter, in))));
 	}
 
@@ -972,7 +975,7 @@ public class ObjectEditTool {
 		answer.put("type", typeName);
 		answer.put("containedObjectsDeleted", Integer.valueOf(parts.size()));
 		return ToolResult.of("Deleted 1 object" + (parts.isEmpty() ? "" : " and the "
-			+ parts.size() + " objects it contained") + ". " + SAVED + "\n"
+			+ parts.size() + " objects it contained") + ". " + ChangeAnswers.SAVED + "\n"
 			+ ReadFilter.marked(id, json(answer)));
 	}
 
@@ -1073,8 +1076,8 @@ public class ObjectEditTool {
 		try {
 			return write.get();
 		} catch (RuntimeException ex) {
-			throw new IllegalStateException(call + " failed while writing, so the changes of this turn are"
-				+ " rolled back: " + ex.getMessage(), ex);
+			throw new IllegalStateException(call + " failed while writing: " + ex.getMessage() + "\n"
+				+ ChangeAnswers.ROLLED_BACK, ex);
 		}
 	}
 
@@ -1276,16 +1279,25 @@ public class ObjectEditTool {
 		return readable && value == null && stored != null && !seen.test(stored) ? stored : value;
 	}
 
-	private static boolean sameValue(Object before, Object after) {
-		if (before instanceof Collection<?> old && after instanceof Collection<?> now) {
-			return before instanceof Set<?> || after instanceof Set<?>
-				? new LinkedHashSet<>(old).equals(new LinkedHashSet<>(now))
-				: new ArrayList<>(old).equals(new ArrayList<>(now));
+	/**
+	 * Whether two values of an attribute are the same for the model.
+	 *
+	 * <p>
+	 * The order is ignored if one of the values has none, and an empty collection is no value.
+	 * </p>
+	 */
+	private static boolean sameValue(Object stored, Object given) {
+		if (stored instanceof Collection<?> old) {
+			if (given == null) {
+				return old.isEmpty();
+			}
+			if (given instanceof Collection<?> now) {
+				return stored instanceof Set<?> || given instanceof Set<?>
+					? new LinkedHashSet<>(old).equals(new LinkedHashSet<>(now))
+					: new ArrayList<>(old).equals(new ArrayList<>(now));
+			}
 		}
-		if (before instanceof Collection<?> old && after == null) {
-			return old.isEmpty();
-		}
-		return Objects.equals(before, after);
+		return Objects.equals(stored, given);
 	}
 
 	private static Denied denied(String operation, TLObject target) {

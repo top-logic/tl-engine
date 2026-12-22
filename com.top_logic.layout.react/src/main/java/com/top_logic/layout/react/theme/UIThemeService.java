@@ -88,12 +88,12 @@ public class UIThemeService extends ConfiguredManagedClass<UIThemeService.Config
 	/**
 	 * Attribute of the {@code html} element naming the density of the design system, {@code normal}
 	 * or {@code compact}. The server writes the density the user has selected into the first HTML
-	 * (see {@link #writeDensityAttribute(TagWriter)}); the page script sets {@link #DS_DENSITY_NORMAL}
-	 * unless the page carries it already.
+	 * (see {@link #writeDensityAttribute(TagWriter)}); the page script sets the
+	 * {@link #getDefaultDensity() default density} unless the page carries it already.
 	 */
 	public static final String DS_DENSITY_ATTRIBUTE = "data-tl-density";
 
-	/** Value of {@link #DS_DENSITY_ATTRIBUTE} while nothing has selected a density. */
+	/** Value of {@link #DS_DENSITY_ATTRIBUTE} for the regular layout. */
 	public static final String DS_DENSITY_NORMAL = "normal";
 
 	/** Value of {@link #DS_DENSITY_ATTRIBUTE} for the dense layout. */
@@ -163,6 +163,22 @@ public class UIThemeService extends ConfiguredManagedClass<UIThemeService.Config
 		@StringDefault("default")
 		String getDefaultTheme();
 
+		/** Configuration name for {@link #getDefaultDensity()}. */
+		String DEFAULT_DENSITY = "default-density";
+
+		/**
+		 * The density in effect for a user who has not selected one,
+		 * {@value UIThemeService#DS_DENSITY_NORMAL} or {@value UIThemeService#DS_DENSITY_COMPACT}.
+		 *
+		 * <p>
+		 * It holds on every device, and on the pages shown before the login. A user chooses another
+		 * one in the user menu.
+		 * </p>
+		 */
+		@Name(DEFAULT_DENSITY)
+		@StringDefault(DS_DENSITY_NORMAL)
+		String getDefaultDensity();
+
 	}
 
 	private final Map<String, UITheme> _themes;
@@ -170,6 +186,8 @@ public class UIThemeService extends ConfiguredManagedClass<UIThemeService.Config
 	private final List<UITheme> _selectableThemes;
 
 	private final String _defaultTheme;
+
+	private final String _defaultDensity;
 
 	private final Map<ColorScheme, UITheme> _systemThemes;
 
@@ -194,6 +212,16 @@ public class UIThemeService extends ConfiguredManagedClass<UIThemeService.Config
 		}
 		_selectableThemes = selectableThemes(_themes.values());
 		_systemThemes = systemThemes(context, _themes.values());
+		_defaultDensity = defaultDensity(context, config.getDefaultDensity());
+	}
+
+	private static String defaultDensity(InstantiationContext context, String density) {
+		if (isDensity(density)) {
+			return density;
+		}
+		context.error("Invalid value '" + density + "' of '" + Config.DEFAULT_DENSITY + "', expected '"
+			+ DS_DENSITY_NORMAL + "' or '" + DS_DENSITY_COMPACT + "'.");
+		return DS_DENSITY_NORMAL;
 	}
 
 	private static Map<ColorScheme, UITheme> systemThemes(InstantiationContext context, Collection<UITheme> themes) {
@@ -309,7 +337,7 @@ public class UIThemeService extends ConfiguredManagedClass<UIThemeService.Config
 	 *
 	 * <p>
 	 * Without a stored selection - or without a personal configuration to store one in - the
-	 * density is {@link #DS_DENSITY_NORMAL}.
+	 * density is the {@link #getDefaultDensity() default density}.
 	 * </p>
 	 */
 	public String getSelectedDensity() {
@@ -340,10 +368,19 @@ public class UIThemeService extends ConfiguredManagedClass<UIThemeService.Config
 	 * @param stored
 	 *        The value read from the personal configuration, possibly {@code null}.
 	 * @return The stored value if it is one of the densities (see {@link #isDensity(String)}), else
-	 *         {@link #DS_DENSITY_NORMAL}.
+	 *         the {@link #getDefaultDensity() default density}.
 	 */
-	public static String densityOf(Object stored) {
-		return stored instanceof String && isDensity((String) stored) ? (String) stored : DS_DENSITY_NORMAL;
+	public String densityOf(Object stored) {
+		return stored instanceof String && isDensity((String) stored) ? (String) stored : _defaultDensity;
+	}
+
+	/**
+	 * The density in effect for a user who has selected none.
+	 *
+	 * @see Config#getDefaultDensity()
+	 */
+	public String getDefaultDensity() {
+		return _defaultDensity;
 	}
 
 	/**
@@ -538,7 +575,7 @@ public class UIThemeService extends ConfiguredManagedClass<UIThemeService.Config
 		String darkTheme = jsString(getSystemTheme(ColorScheme.DARK).getId());
 		String dsModeAttr = jsString(DS_MODE_ATTRIBUTE);
 		String dsDensityAttr = jsString(DS_DENSITY_ATTRIBUTE);
-		String dsDensityNormal = jsString(DS_DENSITY_NORMAL);
+		String dsDensityDefault = jsString(_defaultDensity);
 		String lightMode = jsString(ColorScheme.LIGHT.cssKeyword());
 
 		out.beginScript();
@@ -603,7 +640,7 @@ public class UIThemeService extends ConfiguredManagedClass<UIThemeService.Config
 		out.writeScript("});");
 		out.writeScript("window." + CLIENT_API + " = api;");
 		out.writeScript("if (!html.hasAttribute(" + dsDensityAttr + ")) {");
-		out.writeScript("html.setAttribute(" + dsDensityAttr + ", " + dsDensityNormal + ");");
+		out.writeScript("html.setAttribute(" + dsDensityAttr + ", " + dsDensityDefault + ");");
 		out.writeScript("}");
 		out.writeScript("if (requested === null) {");
 		out.writeScript("api." + FOLLOW_SYSTEM_FUNCTION + "();");

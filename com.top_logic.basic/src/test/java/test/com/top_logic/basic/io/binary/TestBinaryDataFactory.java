@@ -8,7 +8,9 @@ package test.com.top_logic.basic.io.binary;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.Random;
 
 import junit.framework.Test;
@@ -26,6 +28,7 @@ import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.mime.MimeTypesModule;
 
 /**
  * Test the {@link BinaryDataFactory}.
@@ -54,8 +57,10 @@ public class TestBinaryDataFactory extends TestCase {
     }
     
     public void testHashCode() throws IOException {
-    	assertEquals(0, new TestingBinaryData(42, 0, true).hashCode());
-    	assertEquals(8 | 1 | 16 | (2 | 32) << 8 | (4 | 64) << 16 | (8 | 128) <<24, BinaryDataFactory.createBinaryData(new ByteArrayInputStream(new byte[] {1, 2, 4, 8, 16, 32, 64, (byte) 128}), 8).hashCode());
+		TestingBinaryData empty = new TestingBinaryData(42, 0, true);
+		assertEquals(empty.getName().hashCode(), empty.hashCode());
+		int contentHash = 1 | 16 | (2 | 32) << 8 | (4 | 64) << 16 | (8 | 128) << 24;
+		assertEquals(31 * contentHash + BinaryData.NO_NAME.hashCode(), BinaryDataFactory.createBinaryData(new ByteArrayInputStream(new byte[] {1, 2, 4, 8, 16, 32, 64, (byte) 128}), 8).hashCode());
     }
     
     public void testChunkedLarge() throws IOException {
@@ -137,6 +142,70 @@ public class TestBinaryDataFactory extends TestCase {
 		assertEquals("application/myFunnyType", bd.getContentType());
 		assertEquals("bdName.dat", bd.getName());
 		assertEquals(56, bd.getSize());
+	}
+
+	/**
+	 * A file-based {@link BinaryData} created without a name has no name, not the name of its
+	 * temporary file.
+	 */
+	public void testFileBasedBinaryDataWithoutName() throws IOException {
+		byte[] data = new byte[56];
+		new Random(47).nextBytes(data);
+
+		BinaryData bd1 = BinaryDataFactory.createFileBasedBinaryData(new ByteArrayInputStream(data));
+		BinaryData bd2 = BinaryDataFactory.createFileBasedBinaryData(new ByteArrayInputStream(data));
+		assertEquals(BinaryData.NO_NAME, bd1.getName());
+		assertEquals(BinaryData.NO_NAME, bd2.getName());
+		assertEquals(bd1, bd2);
+		assertEquals(bd1.hashCode(), bd2.hashCode());
+
+		BinaryData typed = BinaryDataFactory.createFileBasedBinaryData(new ByteArrayInputStream(data), "text/plain");
+		assertEquals(BinaryData.NO_NAME, typed.getName());
+
+		BinaryData nullName =
+			BinaryDataFactory.createFileBasedBinaryData(new ByteArrayInputStream(data), "text/plain", null);
+		assertEquals(BinaryData.NO_NAME, nullName.getName());
+		assertEquals(typed, nullName);
+
+		BinaryData sized = BinaryDataFactory.createFileBasedBinaryData("text/plain", new ByteArrayInputStream(data),
+			data.length);
+		assertEquals(BinaryData.NO_NAME, sized.getName());
+	}
+
+	/**
+	 * Without an active {@link MimeTypesModule}, a {@link BinaryData} with a content type guessed
+	 * from its name has the content type {@link BinaryData#CONTENT_TYPE_OCTET_STREAM}, decided at
+	 * creation.
+	 */
+	public void testWithNameWithoutMimeTypes() {
+		assertFalse(MimeTypesModule.Module.INSTANCE.isActive());
+		BinaryData bd = BinaryDataFactory.createBinaryDataWithName(new byte[] { 1, 2, 3 }, "hello.txt");
+		assertEquals("hello.txt", bd.getName());
+		assertEquals(BinaryData.CONTENT_TYPE_OCTET_STREAM, bd.getContentType());
+	}
+
+	/**
+	 * A stream that fails leaves no temporary file behind.
+	 */
+	public void testFileBasedBinaryDataOfFailingStream() {
+		Set<String> before = temporaryFiles();
+		InputStream failing = new SequenceInputStream(new ByteArrayInputStream(new byte[100000]), new InputStream() {
+			@Override
+			public int read() throws IOException {
+				throw new IOException("Broken on purpose.");
+			}
+		});
+		try {
+			BinaryDataFactory.createFileBasedBinaryData(failing, "text/plain", "broken.txt");
+			fail("Failure expected.");
+		} catch (IOException expected) {
+			assertEquals("Broken on purpose.", expected.getMessage());
+		}
+		assertEquals(before, temporaryFiles());
+	}
+
+	private static Set<String> temporaryFiles() {
+		return Set.of(Settings.getInstance().getTempDir().list());
 	}
 
 	public void testBinaryDataFromStream() throws IOException {

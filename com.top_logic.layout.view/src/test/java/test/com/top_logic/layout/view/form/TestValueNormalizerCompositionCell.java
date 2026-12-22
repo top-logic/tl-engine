@@ -17,7 +17,6 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.AttributeFieldModel;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.FieldControlService;
@@ -112,22 +111,12 @@ public class TestValueNormalizerCompositionCell extends AbstractModelAccessTest 
 	}
 
 	/**
-	 * {@link AbstractCompositionControl} over the tasks of the form object, without a presentation.
+	 * {@link RowSetProbe} over the tasks of the form object, without a presentation.
 	 */
-	private static class TasksControl extends AbstractCompositionControl {
+	private static class TasksControl extends RowSetProbe {
 
 		TasksControl(FormControl form) {
-			super(form.getReactContext(), form, TASKS, "TLPanel");
-		}
-
-		@Override
-		protected void buildContent(List<? extends TLObject> rows, boolean editMode) {
-			// No presentation.
-		}
-
-		@Override
-		protected void refreshRows() {
-			// No presentation.
+			super(form.getReactContext(), form, TASKS);
 		}
 	}
 

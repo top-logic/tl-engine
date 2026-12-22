@@ -8,6 +8,10 @@
 	a document, the panel shows a hint instead. Above its viewer, each kind shows the file of the
 	document in a read-only binary field (<value-input type="tl.core:Binary">) with a download link.
 	
+	The PDF viewer offers its annotation tools (editable="true"): highlight, text, drawing and
+	image. Annotations stay in the browser; printing and downloading from the viewer include them,
+	the stored document stays unchanged.
+	
 	The panel can be opened in a browser window of its own (detachable="true"). The <switch> stands
 	inside the panel, so the window shows the whole preview: selecting a document of another kind
 	in the main window changes the viewer in the window.
@@ -77,7 +81,10 @@
 						</value-input>
 					</fields>
 				</inset>
-				<pdf input="data"/>
+				<pdf
+					editable="true"
+					input="data"
+				/>
 			</case>
 			<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('text/html')">
 				<inset>
@@ -104,8 +111,8 @@
 				<inset>
 					<text>
 						<label>
-							<en>Select a document in the table; pictures are shown inline, PDF files in the PDF viewer, HTML files as a document of their own.</en>
-							<de>Wählen Sie ein Dokument in der Tabelle; Bilder werden direkt angezeigt, PDF-Dateien im PDF-Viewer, HTML-Dateien als eigenständiges Dokument.</de>
+							<en>Select a document in the table; pictures are shown inline, PDF files in the PDF viewer, where you can annotate them and print or download them with your annotations, HTML files as a document of their own.</en>
+							<de>Wählen Sie ein Dokument in der Tabelle; Bilder werden direkt angezeigt, PDF-Dateien im PDF-Viewer, wo Sie sie kommentieren und mit Ihren Kommentaren drucken oder herunterladen können, HTML-Dateien als eigenständiges Dokument.</de>
 						</label>
 					</text>
 				</inset>

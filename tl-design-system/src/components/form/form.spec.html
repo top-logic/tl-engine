@@ -50,10 +50,18 @@
       <div class="tl-form-field tl-form-field--side">
         <div class="tl-form-field__label tl-type-label">
           <label class="tl-form-field__label-text" for="f-help">Kürzel</label>
-          <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-form-field__help" aria-label="Hilfe zu Kürzel"><i class="tl-icon-sm bi bi-question-circle" aria-hidden="true"></i></button>
+          <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-form-field__help tl-type-body" aria-label="Hilfe zu Kürzel"><i class="tl-icon-sm bi bi-question-circle" aria-hidden="true"></i></button>
         </div>
         <div class="tl-form-field__input"><input class="tl-field tl-type-body" id="f-help" value="ABE" aria-describedby="f-help-text"></div>
         <div class="tl-form-field__help-text tl-type-label" id="f-help-text">Drei Buchstaben, eindeutig je Mandant.</div>
+      </div>
+
+      <div class="tl-form-field tl-form-field--side" id="help-view">
+        <div class="tl-form-field__label tl-type-label">
+          <label class="tl-form-field__label-text">Kürzel (Anzeige)</label>
+          <span role="img" aria-label="Hilfe" class="tl-form-field__help" title="Drei Buchstaben, eindeutig je Mandant."><i class="tl-icon-sm bi bi-info-circle" aria-hidden="true"></i></span>
+        </div>
+        <div class="tl-form-field__input"><span class="tl-type-body">ABE</span></div>
       </div>
 
       <div class="tl-form-field tl-form-field--side">
@@ -70,7 +78,7 @@
       <div class="tl-form-field tl-form-field--hidden tl-form-field--compact">
         <label class="tl-visually-hidden" for="f-compact">E-Mail, kompakt mit Fehler</label>
         <div class="tl-form-field__input"><input class="tl-field tl-type-body" id="f-compact" value="anna.berger@" aria-invalid="true" aria-describedby="f-compact-msg"></div>
-        <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-form-field__marker" data-tl-state="error" aria-label="Fehler anzeigen" aria-expanded="false"><i class="tl-button__icon tl-icon-sm bi bi-exclamation-circle" aria-hidden="true"></i></button>
+        <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-form-field__marker tl-type-body" data-tl-state="error" aria-label="Fehler anzeigen" aria-expanded="false"><i class="tl-button__icon tl-icon-sm bi bi-exclamation-circle" aria-hidden="true"></i></button>
         <div class="tl-visually-hidden" id="f-compact-msg" role="alert">Keine gültige Adresse.</div>
       </div>
 
@@ -139,7 +147,7 @@
         <div class="tl-form-group__header">
           <button type="button" class="tl-toggle" aria-expanded="true" aria-controls="g-open-body" aria-label="Adresse einklappen"><i class="tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button>
           <span class="tl-form-group__title tl-type-heading-sm">Adresse, offen</span>
-          <div class="tl-form-group__actions"><button type="button" class="tl-button tl-button--ghost tl-button--sm">Bearbeiten</button></div>
+          <div class="tl-form-group__actions"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-type-body">Bearbeiten</button></div>
         </div>
         <div class="tl-form-group__body" id="g-open-body">
           <div class="tl-form-field tl-form-field--side">
@@ -211,30 +219,30 @@
     <div class="specimen__row specimen__row--flow">
       <span class="tl-upload">
         <input type="file" hidden>
-        <button type="button" class="tl-button tl-button--secondary"><span class="tl-button__label">Datei wählen</span></button>
+        <button type="button" class="tl-button tl-button--secondary tl-type-body"><span class="tl-button__label">Datei wählen</span></button>
       </span>
       <span class="tl-upload">
         <input type="file" hidden>
-        <button type="button" class="tl-button tl-button--secondary" aria-busy="true" aria-disabled="true"><span class="tl-button__label">Lädt hoch…</span></button>
+        <button type="button" class="tl-button tl-button--secondary tl-type-body" aria-busy="true" aria-disabled="true"><span class="tl-button__label">Lädt hoch…</span></button>
       </span>
     </div>
     <div class="specimen__row specimen__row--flow">
       <div class="tl-file-upload">
         <input type="file" hidden>
-        <button type="button" class="tl-button tl-button--secondary"><i class="tl-button__icon tl-icon-sm bi bi-upload" aria-hidden="true"></i><span class="tl-button__label">Datei wählen</span></button>
+        <button type="button" class="tl-button tl-button--secondary tl-type-body"><i class="tl-button__icon tl-icon-sm bi bi-upload" aria-hidden="true"></i><span class="tl-button__label">Datei wählen</span></button>
       </div>
       <div class="tl-file-upload" data-tl-state="dragover">
         <input type="file" hidden>
-        <button type="button" class="tl-button tl-button--secondary"><i class="tl-button__icon tl-icon-sm bi bi-upload" aria-hidden="true"></i><span class="tl-button__label">Datei wählen</span></button>
+        <button type="button" class="tl-button tl-button--secondary tl-type-body"><i class="tl-button__icon tl-icon-sm bi bi-upload" aria-hidden="true"></i><span class="tl-button__label">Datei wählen</span></button>
         <span class="tl-file-upload__status tl-type-label">Hier ablegen</span>
       </div>
       <div class="tl-file-upload">
         <input type="file" hidden>
-        <button type="button" class="tl-button tl-button--secondary" aria-busy="true" aria-disabled="true"><i class="tl-button__icon tl-icon-sm bi bi-upload" aria-hidden="true"></i><span class="tl-button__label">Lädt hoch…</span></button>
+        <button type="button" class="tl-button tl-button--secondary tl-type-body" aria-busy="true" aria-disabled="true"><i class="tl-button__icon tl-icon-sm bi bi-upload" aria-hidden="true"></i><span class="tl-button__label">Lädt hoch…</span></button>
       </div>
       <div class="tl-file-upload">
         <input type="file" hidden>
-        <button type="button" class="tl-button tl-button--secondary"><i class="tl-button__icon tl-icon-sm bi bi-upload" aria-hidden="true"></i><span class="tl-button__label">Datei wählen</span></button>
+        <button type="button" class="tl-button tl-button--secondary tl-type-body"><i class="tl-button__icon tl-icon-sm bi bi-upload" aria-hidden="true"></i><span class="tl-button__label">Datei wählen</span></button>
         <span class="tl-file-upload__status tl-type-label" role="alert">Die Datei ist zu groß.</span>
       </div>
     </div>
@@ -247,7 +255,7 @@
           <span class="tl-chip tl-type-label"><button type="button" class="tl-chip__toggle" title="Protokoll.docx herunterladen"><i class="tl-icon-sm bi bi-file-earmark" aria-hidden="true"></i><span class="tl-chip__label">Protokoll.docx</span><span class="tl-chip__detail">18 KB</span></button><button type="button" class="tl-chip__remove tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Protokoll.docx entfernen"><i class="tl-icon-sm bi bi-x-lg" aria-hidden="true"></i></button></span>
         </div>
         <input type="file" multiple hidden>
-        <button type="button" class="tl-button tl-button--secondary"><i class="tl-button__icon tl-icon-sm bi bi-paperclip" aria-hidden="true"></i><span class="tl-button__label">Datei hinzufügen</span></button>
+        <button type="button" class="tl-button tl-button--secondary tl-type-body"><i class="tl-button__icon tl-icon-sm bi bi-paperclip" aria-hidden="true"></i><span class="tl-button__label">Datei hinzufügen</span></button>
         <span class="tl-file-upload__status tl-type-label" role="alert">Die Datei ist zu groß.</span>
       </div>
     </div>
@@ -260,7 +268,7 @@
           <span class="tl-chip tl-type-label"><button type="button" class="tl-chip__toggle" title="Protokoll.docx herunterladen"><i class="tl-icon-sm bi bi-file-earmark" aria-hidden="true"></i><span class="tl-chip__label">Protokoll.docx</span></button><button type="button" class="tl-chip__remove tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Protokoll.docx entfernen"><i class="tl-icon-sm bi bi-x-lg" aria-hidden="true"></i></button></span>
           </div>
           <input type="file" multiple hidden>
-          <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Datei hinzufügen" title="Datei hinzufügen"><i class="tl-icon-sm bi bi-paperclip" aria-hidden="true"></i></button>
+          <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Datei hinzufügen" title="Datei hinzufügen"><i class="tl-icon-sm bi bi-paperclip" aria-hidden="true"></i></button>
           <span class="tl-file-upload__status tl-type-label" role="alert" title="Die Datei Lageplan.png ist größer als 10 MB.">Die Datei Lageplan.png ist größer als 10 MB.</span>
         </div>
       </div>

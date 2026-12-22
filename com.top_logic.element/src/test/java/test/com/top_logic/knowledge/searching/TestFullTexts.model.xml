@@ -58,5 +58,52 @@
 				/>
 			</attributes>
 		</class>
+
+		<class name="Hidden">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</class>
+
+		<class name="HiddenChild">
+			<generalizations>
+				<generalization type="Hidden"/>
+			</generalizations>
+		</class>
+
+		<class name="ShownChild">
+			<annotations>
+				<fulltext-relevant value="true"/>
+			</annotations>
+			<generalizations>
+				<generalization type="Hidden"/>
+			</generalizations>
+		</class>
+	</module>
+
+	<module name="testFullTextsOff">
+		<annotations>
+			<fulltext-relevant value="false"/>
+		</annotations>
+
+		<class name="Off"/>
+
+		<class name="On">
+			<annotations>
+				<fulltext-relevant value="true"/>
+			</annotations>
+		</class>
+
+		<class name="OffItem">
+			<generalizations>
+				<generalization type="testFullTexts:Item"/>
+			</generalizations>
+		</class>
+
+		<class name="ShownGrandChild">
+			<generalizations>
+				<generalization type="testFullTexts:ShownChild"/>
+			</generalizations>
+		</class>
 	</module>
 </model>

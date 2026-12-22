@@ -15,7 +15,7 @@
 	The second tab lists the projects as selectable cards beside a form of the selected project. A
 	click selects a card, and the form follows; a double-click, Enter on the focused card or the
 	chevron in its corner open the project (shown in the Projects page, its row selected). The
-	toolbar creates a project and deletes the selected one; the cards observe the projects, so
+	toolbar of the cards creates a project, the one of the form deletes the selected project; the cards observe the projects, so
 	creating, editing and deleting are reflected at once.
 -->
 <view>
@@ -71,101 +71,102 @@
 					<en>Select and open</en>
 					<de>Auswählen und öffnen</de>
 				</label>
-				<split-panel
-					orientation="horizontal"
-					resizable="true"
-				>
-					<panes>
-						<pane>
-							<panel with-inset="true">
-								<title>
-									<en>Projects</en>
-									<de>Projekte</de>
-								</title>
-								<commands>
-									<generic-command
-										image="css:bi bi-plus-lg"
-										placement="TOOLBAR"
-									>
-										<label>
-											<en>New Project</en>
-											<de>Neues Projekt</de>
-										</label>
-										<create-transient type="tl.demo.projectManagement:ProjectScope">
-											<with-result as="p">
-												<execute-script function="$p.set(`tl.demo.projectManagement:ProjectScope#admins`, [currentUser()])"/>
-												<open-dialog
-													bind-input-to="model"
-													dialog-view="demo/create-project-scope.view.xml"
-												>
-													<bind
-														channel="selection"
-														to="project"
-													/>
-												</open-dialog>
-											</with-result>
-										</create-transient>
-									</generic-command>
-									<generic-command
-										image="css:bi bi-trash"
-										inputs="project"
-										placement="TOOLBAR"
-									>
-										<label>
-											<en>Delete</en>
-											<de>Löschen</de>
-										</label>
-										<confirm expr="#('Delete project {0}?'@en, 'Projekt {0} löschen?'@de).fill($project.get(`tl.demo.projectManagement:ProjectScope#name`))"/>
-										<delete-object/>
-										<write-channel name="project"
-											clear="true"
+				<adaptive-detail selection="project">
+					<home-label>
+						<en>Projects</en>
+						<de>Projekte</de>
+					</home-label>
+					<selector>
+						<panel with-inset="true">
+							<title>
+								<en>Projects</en>
+								<de>Projekte</de>
+							</title>
+							<commands>
+								<generic-command
+									image="css:bi bi-plus-lg"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>New Project</en>
+										<de>Neues Projekt</de>
+									</label>
+									<create-transient type="tl.demo.projectManagement:ProjectScope">
+										<with-result as="p">
+											<execute-script function="$p.set(`tl.demo.projectManagement:ProjectScope#admins`, [currentUser()])"/>
+											<open-dialog
+												bind-input-to="model"
+												dialog-view="demo/create-project-scope.view.xml"
+											>
+												<bind
+													channel="selection"
+													to="project"
+												/>
+											</open-dialog>
+										</with-result>
+									</create-transient>
+								</generic-command>
+							</commands>
+							<object-list
+								items="all(`tl.demo.projectManagement:ProjectScope`)"
+								layout="grid"
+								max-columns="3"
+								min-column-width="14rem"
+								observed-types="tl.demo.projectManagement:ProjectScope"
+								selection="project"
+							>
+								<item>
+									<view-ref view="demo/openable-cards/project-card.view.xml">
+										<bind
+											channel="element"
+											to="element"
 										/>
-									</generic-command>
-								</commands>
-								<object-list
-									items="all(`tl.demo.projectManagement:ProjectScope`)"
-									layout="grid"
-									max-columns="3"
-									min-column-width="14rem"
-									observed-types="tl.demo.projectManagement:ProjectScope"
-									selection="project"
+									</view-ref>
+								</item>
+								<on-activate class="com.top_logic.layout.view.command.GenericViewCommand">
+									<show-object/>
+								</on-activate>
+								<empty-text>
+									<en>There are no projects.</en>
+									<de>Es gibt keine Projekte.</de>
+								</empty-text>
+							</object-list>
+						</panel>
+					</selector>
+					<detail>
+						<panel>
+							<title>
+								<en>Project</en>
+								<de>Projekt</de>
+							</title>
+							<commands>
+								<generic-command
+									image="css:bi bi-trash"
+									inputs="project"
+									placement="TOOLBAR"
 								>
-									<item>
-										<view-ref view="demo/openable-cards/project-card.view.xml">
-											<bind
-												channel="element"
-												to="element"
-											/>
-										</view-ref>
-									</item>
-									<on-activate class="com.top_logic.layout.view.command.GenericViewCommand">
-										<show-object/>
-									</on-activate>
-									<empty-text>
-										<en>There are no projects.</en>
-										<de>Es gibt keine Projekte.</de>
-									</empty-text>
-								</object-list>
-							</panel>
-						</pane>
-						<pane>
-							<panel>
-								<title>
-									<en>Project</en>
-									<de>Projekt</de>
-								</title>
-								<form
-									input="project"
-									with-inset="true"
-								>
-									<field attribute="name"/>
-									<field attribute="description"/>
-									<field attribute="budget"/>
-								</form>
-							</panel>
-						</pane>
-					</panes>
-				</split-panel>
+									<label>
+										<en>Delete</en>
+										<de>Löschen</de>
+									</label>
+									<confirm expr="#('Delete project {0}?'@en, 'Projekt {0} löschen?'@de).fill($project.get(`tl.demo.projectManagement:ProjectScope#name`))"/>
+									<delete-object/>
+									<write-channel name="project"
+										clear="true"
+									/>
+								</generic-command>
+							</commands>
+							<form
+								input="project"
+								with-inset="true"
+							>
+								<field attribute="name"/>
+								<field attribute="description"/>
+								<field attribute="budget"/>
+							</form>
+						</panel>
+					</detail>
+				</adaptive-detail>
 			</tab>
 		</tabs>
 	</tab-bar>

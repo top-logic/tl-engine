@@ -114,7 +114,7 @@ public class SearchFilterSupport {
 
         	boolean theMode = theFulltextMode != null && theFulltextMode.booleanValue();
         	if (!StringServices.isEmpty(theFulltext) || (extendedSearch && isRelevant)) {
-        	    theFilters.add(getFullTextFilter(null, theFulltext, theMode, exactMatch, doNegate, isRelevant));
+        	    theFilters.add(getFullTextFilter(theFulltext, theMode, exactMatch, doNegate, isRelevant));
         	}
         }
 
@@ -126,8 +126,8 @@ public class SearchFilterSupport {
 	 * 
 	 * @return The requested full text filter, never <code>null</code>.
 	 */
-    protected FulltextFilter getFullTextFilter(String[] koTypesForLucene, String aFulltext, boolean isAND, boolean exactMatch, boolean doNegate, boolean isRelevant) {
-        return new FulltextFilter(koTypesForLucene, aFulltext, isAND, exactMatch, doNegate, isRelevant);
+    protected FulltextFilter getFullTextFilter(String aFulltext, boolean isAND, boolean exactMatch, boolean doNegate, boolean isRelevant) {
+        return new FulltextFilter(aFulltext, isAND, exactMatch, doNegate, isRelevant);
     }
 
     /**

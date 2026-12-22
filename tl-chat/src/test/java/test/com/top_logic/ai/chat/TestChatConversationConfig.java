@@ -23,7 +23,7 @@ import com.top_logic.ai.chat.view.ChatConversationElement.Trace;
 import com.top_logic.ai.chat.view.ChatQuotes;
 import com.top_logic.ai.chat.view.ChatSessionIds;
 import com.top_logic.ai.chat.view.ChatTurnChannels;
-import com.top_logic.ai.chat.view.ChatViewBinding;
+import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -38,18 +38,15 @@ import com.top_logic.util.Resources;
  */
 public class TestChatConversationConfig extends TestCase {
 
-	/** Unconfigured attributes match the design: pieces find each other, every action and picker on. */
+	/** Unconfigured attributes match the design: every action and picker on. */
 	public void testDefaults() {
 		Config config = TypedConfiguration.newConfigItem(Config.class);
-		assertNull("No id of its own: the enclosing <chat> names it, else it is the default chat.",
-			config.getChatId());
 		assertNull("A conversation is about nothing until a page says what.", config.getSubject());
 		assertNull(config.getBusy());
 		assertNull(config.getAgent());
 		assertNull(config.getModel());
 		assertNull(config.getEffort());
 		assertNull(config.getMcpServers());
-		assertNull(config.getDraft());
 		assertNull(config.getReference());
 		assertNull(config.getQuote());
 
@@ -121,14 +118,13 @@ public class TestChatConversationConfig extends TestCase {
 	public void testControlsGroupParses() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + Config.class.getName() + "' input='chatSession'"
-			+ " chat-id='main' prompt-improver-agent='TL_PromptImprover'"
+			+ " prompt-improver-agent='TL_PromptImprover'"
 			+ " reference-source='invoices' menu-items='export,print'>"
 			+ "<controls auto-approve='false' enter-hint='false' agent-picker='false'"
 			+ " model-picker='false' thinking='false' mcp='false' attachments='false'"
 			+ " trace-picker='false'/>"
 			+ "</chat-conversation>";
 		Config config = (Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
-		assertEquals("main", config.getChatId());
 		assertEquals("TL_PromptImprover", config.getPromptImproverAgent());
 		assertEquals("invoices", config.getReferenceSource());
 		assertEquals(List.of("export", "print"), config.getMenuItems());
@@ -164,35 +160,33 @@ public class TestChatConversationConfig extends TestCase {
 	}
 
 	/**
-	 * The composer's three draft channels parse, each naming a channel of its own.
+	 * The composer's two token channels parse, each naming a channel of its own.
 	 *
 	 * <p>
-	 * {@code draft} is the unsent text, two-way; {@code reference} takes a model object and turns it
-	 * into one atomic token inside that text; {@code quote} does the same for a marked passage
-	 * <em>of</em> an object (Issue #509). All three are wiring: what they carry is pinned by the
+	 * {@code reference} takes a model object and turns it into one atomic token inside the unsent
+	 * text; {@code quote} does the same for a marked passage <em>of</em> an object (Issue #509). Both
+	 * are wiring: what they carry is pinned by the
 	 * browser's own suite and, for the quote, by {@link ChatQuotes}.
 	 * </p>
 	 */
-	public void testDraftChannelsParse() throws Exception {
+	public void testTokenChannelsParse() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + Config.class.getName() + "' input='chatSession'"
-			+ " draft='composerDraft' reference='quotedObject' quote='markedPassage'/>";
+			+ " reference='quotedObject' quote='markedPassage'/>";
 		Config config = (Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
-		assertEquals("composerDraft", config.getDraft().getChannelName());
 		assertEquals("quotedObject", config.getReference().getChannelName());
 		assertEquals("markedPassage", config.getQuote().getChannelName());
 	}
 
 	/**
-	 * The {@code quote} channel is independent of the other two: a viewer that marks passages needs
-	 * neither a draft channel nor a reference one.
+	 * The {@code quote} channel is independent of the {@code reference} channel: a viewer that marks passages needs
+	 * no reference channel.
 	 */
 	public void testQuoteChannelStandsAlone() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + Config.class.getName() + "' input='chatSession' quote='markedPassage'/>";
 		Config config = (Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 		assertEquals("markedPassage", config.getQuote().getChannelName());
-		assertNull(config.getDraft());
 		assertNull("A marked passage carries its own object; it needs no reference channel.",
 			config.getReference());
 	}
@@ -233,13 +227,11 @@ public class TestChatConversationConfig extends TestCase {
 	}
 
 	/** Neither channel is required: an element that wires none is the ordinary case. */
-	public void testDraftChannelsAreOptional() throws Exception {
+	public void testTokenChannelsAreOptional() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + Config.class.getName() + "' input='chatSession' draft='composerDraft'/>";
+			+ " config:interface='" + Config.class.getName() + "' input='chatSession'/>";
 		Config config = (Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
-		assertEquals("composerDraft", config.getDraft().getChannelName());
-		assertNull("A draft channel alone is enough; the reference one stays unwired.",
-			config.getReference());
+		assertNull(config.getReference());
 		assertNull(config.getQuote());
 	}
 
@@ -347,8 +339,8 @@ public class TestChatConversationConfig extends TestCase {
 	}
 
 	/**
-	 * A field written as a {@link ResKey} is resolved, not printed - the same rule the {@code draft}
-	 * channel reads by, because the way to write a sentence in TL-Script is
+	 * A field written as a {@link ResKey} is resolved, not printed - the same rule a text given to
+	 * {@code chatNew} follows, because the way to write a sentence in TL-Script is
 	 * {@code {"en": …, "de": …}.internationalize()}.
 	 */
 	public void testQuoteResolvesAnInternationalizedField() {
@@ -371,7 +363,7 @@ public class TestChatConversationConfig extends TestCase {
 	 * Written as a literal here, which is the form an application uses in its view - the other one
 	 * is the key of a text in its own bundle. What the browser receives is the sentence, never the
 	 * key, because it has no bundle of the application's to look one up in
-	 * ({@link ChatViewBinding#resolveText(ResKey)}).
+	 * ({@link ChatControl#resolveText(ResKey)}).
 	 * </p>
 	 */
 	public void testPlaceholderParsesAndResolves() throws Exception {
@@ -390,7 +382,7 @@ public class TestChatConversationConfig extends TestCase {
 
 	/** An element that configures none pushes the empty string, which is the browser's "not set". */
 	public void testUnsetPlaceholderIsTheEmptyString() {
-		assertEquals("", ChatViewBinding.resolveText(null));
+		assertEquals("", ChatControl.resolveText(null));
 	}
 
 	/** A model-bound {@code <mention>} parses: rows plus the optional label/text and the default limit. */

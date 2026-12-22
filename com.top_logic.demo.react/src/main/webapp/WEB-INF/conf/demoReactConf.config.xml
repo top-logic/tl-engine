@@ -27,6 +27,8 @@
 					<bundle name="model.demo.temperature.messages"/>
 					<bundle name="model.demo.process.messages"/>
 					<bundle name="model.demo.assembly.messages"/>
+					<bundle name="model.demo.approval.messages"/>
+					<bundle name="model.demo.templates.messages"/>
 				</bundles>
 			</instance>
 		</config>
@@ -388,6 +390,8 @@
 					<declaration file="/WEB-INF/model/demo.temperature.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.process.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.assembly.model.xml"/>
+					<declaration file="/WEB-INF/model/demo.approval.model.xml"/>
+					<declaration file="/WEB-INF/model/demo.templates.model.xml"/>
 				</declarations>
 			</instance>
 		</config>
@@ -858,6 +862,28 @@
 							roles="demo.react.User"
 						/>
 					</module>
+					<module name="demo.templates">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
 					<module name="demo.documents">
 						<grant
 							inherit="true"
@@ -1097,6 +1123,34 @@
 							roles="demo.react.User"
 						/>
 					</module>
+					<!--
+						A user - every member of the "user" group, by the role rules below - reads, edits,
+						creates and deletes the plans of the approval rules demo. A step is decided by the plan
+						containing it. That nobody changes or deletes a locked plan is no matter of these rights,
+						but of the approval rules in the CommandApprovalService below.
+					-->
+					<module name="demo.approval">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
 					<class name="demo.charts:Transaktion">
 						<grant
 							inherit="true"
@@ -1211,6 +1265,9 @@
 						the tree, the parts and usages not held by a product), and decide for themselves
 						by the role rules below.
 					-->
+					<class name="demo.approval:Step">
+						<access-parent><container/></access-parent>
+					</class>
 					<class name="demo.process:Rejection">
 						<access-parent><container/></access-parent>
 					</class>
@@ -1221,6 +1278,12 @@
 						<access-parent><container/></access-parent>
 					</class>
 					<class name="demo.react:TripStop">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.templates:Section">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.templates:Template">
 						<access-parent><container/></access-parent>
 					</class>
 					<class name="test.constraints:ConstraintTestItem">
@@ -1609,6 +1672,13 @@
 						>
 							<group-with-name name="user"/>
 						</rule>
+						<rule id="ApprovalPlansOfUsers"
+							inherit="true"
+							meta-element="demo.approval:Plan"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
 						<rule id="DndNodesOfUsers"
 							inherit="true"
 							meta-element="demo.dnd:Node"
@@ -1619,6 +1689,20 @@
 						<rule id="DndNotesOfUsers"
 							inherit="true"
 							meta-element="demo.dnd:Note"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="TemplateDocumentsOfUsers"
+							inherit="true"
+							meta-element="demo.templates:DocumentBase"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="TemplateDocumentKindsOfUsers"
+							inherit="true"
+							meta-element="demo.templates:DocumentKind"
 							role="demo.react.User"
 						>
 							<group-with-name name="user"/>
@@ -1754,6 +1838,44 @@
 						</rule>
 					</rules>
 				</role-rules>
+			</instance>
+		</config>
+		<!--
+			The approval rules of the demo views/demo/approval-demo.view.xml. While a plan is locked,
+			it is neither modified nor deleted, whatever the access rights of the user are. Only the
+			command declaring the command ID "unlockPlan" may write a locked plan. Adding a step
+			writes the steps of the plan and is therefore refused as well.
+			
+			A step is part of a plan: whether it may be modified or deleted is decided by the rules of
+			the plan containing it.
+		-->
+		<config service-class="com.top_logic.tool.execution.service.CommandApprovalService">
+			<instance>
+				<check type="demo.approval:Plan">
+					<rule>
+						<contexts>
+							<command-with-group command-group="Write"/>
+							<command-with-group command-group="Delete"/>
+						</contexts>
+						<excluded-contexts>
+							<command-of-component command-id="unlockPlan"/>
+						</excluded-contexts>
+						<executability>
+							<rule>
+								<is-executable><![CDATA[plan -> if($plan.get(`demo.approval:Plan#locked`) == true, #('The plan is locked.'@en, 'Der Plan ist gesperrt.'@de), true)]]></is-executable>
+							</rule>
+						</executability>
+					</rule>
+				</check>
+				<check type="demo.approval:Step">
+					<delegation-rule>
+						<contexts>
+							<command-with-group command-group="Write"/>
+							<command-with-group command-group="Delete"/>
+						</contexts>
+						<transformation><![CDATA[step -> $step.container()]]></transformation>
+					</delegation-rule>
+				</check>
 			</instance>
 		</config>
 		<!--

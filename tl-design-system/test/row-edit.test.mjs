@@ -30,8 +30,8 @@ const MEASURE = (density) => `(() => {
   const color = (v) => { const e = document.createElement('i'); e.style.color = 'var(' + v + ')'; document.body.append(e);
     const c = getComputedStyle(e).color; e.remove(); return c; };
   const panel = document.querySelector('#ed-panel');
-  const out = { row: px('--tl-size-row'), field: px('--tl-size-row') - 2 * px('--tl-space-2xs'),
-    top: px('--tl-space-2xs') - px('--tl-border-width-sm'), emphasis: color('--tl-border-emphasis'), control: color('--tl-border-control'),
+  const out = { row: px('--tl-size-row'), field: px('--tl-size-row') - 2 * px('--tl-space-cell-inset'),
+    top: px('--tl-space-cell-inset') - px('--tl-border-width-sm'), emphasis: color('--tl-border-emphasis'), control: color('--tl-border-control'),
     interactive: color('--tl-border-interactive'), rows: {} };
   const read = {};
   for (const c of panel.querySelectorAll('#ed-read .tl-table__cell')) {

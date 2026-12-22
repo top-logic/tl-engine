@@ -52,11 +52,15 @@ import com.top_logic.table.impl.PersonalConfigViewStateStore;
  * Must be nested inside a {@link FormElement}. Parses an {@code <attribute-table>} configuration
  * element with an {@code attribute} reference and an optional {@code <columns>} child containing
  * {@code <column>} elements. Without columns, the table shows the
- * {@link ColumnDeclarations#mainColumns(com.top_logic.model.TLStructuredTypePart, com.top_logic.model.TLStructuredType)
- * main columns} the reference names in its <code>&lt;main-properties&gt;</code> annotation, else
- * those of the type of its values. The other attributes of that type are offered in the column
- * selection, see {@link Config#getOfferColumns()}. The columns the user chooses are kept for the
- * user as those of a <code>&lt;table&gt;</code> are.
+ * {@link ColumnDeclarations#defaultColumns(com.top_logic.model.TLStructuredTypePart, com.top_logic.model.TLStructuredType)
+ * default columns} of the reference: those it names in its <code>&lt;main-properties&gt;</code>
+ * annotation, else those of the type of its values.
+ * </p>
+ *
+ * <p>
+ * The column selection of the table offers the remaining attributes of the type of the values, and
+ * the type of the value where it can be one of several, see {@link Config#getOfferColumns()}. The
+ * columns the user chooses are kept for the user as those of a <code>&lt;table&gt;</code> are.
  * </p>
  *
  * <p>
@@ -100,6 +104,7 @@ import com.top_logic.table.impl.PersonalConfigViewStateStore;
  * @see #forAttribute(String, boolean)
  * @see AttributeViewControl#showsTable(com.top_logic.model.TLStructuredTypePart,
  *      com.top_logic.basic.config.PolymorphicConfiguration)
+ * @see ColumnDeclarations#offeredColumns(java.util.Collection, List)
  * @implNote The personalization of the table is stored under the identity
  *           {@link #tableIds(String, List)} derives.
  */
@@ -166,10 +171,11 @@ public class AttributeTableElement implements UIElement {
 		 * The column definitions for this table.
 		 *
 		 * <p>
-		 * The attributes of the type of the rows that no column names are offered in the column
-		 * selection, see {@link #getOfferColumns()}. A column declared with
-		 * <code>visible="false"</code> is offered as well, a column declared with
-		 * <code>exists-if="false"</code> is neither displayed nor offered.
+		 * The attributes of the rows no column names are offered in the column selection, see
+		 * {@link #getOfferColumns()}. Where the rows can be of more than one concrete type, the type
+		 * of the row is offered as well; a column of the attribute <code>tType</code> shows it from
+		 * the start. A column declared with <code>visible="false"</code> is offered as well, a
+		 * column declared with <code>exists-if="false"</code> is neither displayed nor offered.
 		 * </p>
 		 */
 		@Name(COLUMNS)
@@ -318,13 +324,13 @@ public class AttributeTableElement implements UIElement {
 			context, formModel, new AttributeRowSetBinding(attribute), _columns, RowEditPolicy.ALL);
 		control.setFallbackTitle(attribute);
 		if (_field) {
-			control.setTitle(_fieldTitle);
+			control.setFieldTitle(_fieldTitle);
 			control.setTitled(true);
 		} else {
 			// Where the place of use names the attribute, the table does not name it again.
 			control.setTitled(!AttributeViewControl.isInsideAttributeView(context, formModel, attribute));
 		}
-		control.setOfferColumns(_config.getOfferColumns());
+		control.setOffersFurtherColumns(_config.getOfferColumns());
 		control.setPersonalization(PersonalConfigViewStateStore.INSTANCE,
 			tableIds(_config.getPersonalizationKey(), _declaredNames));
 		control.setDetailDialog(_config.getDetailDialog());

@@ -23,7 +23,7 @@ import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.task.TaskStore;
 
 /**
- * What one chat holds in the memory of one window: its messages, the model's memory and the log
+ * What one chat holds in memory, once per process: its messages, the model's memory and the log
  * of its turns, the agent's plan and tool catalog, and its settings.
  *
  * <p>
@@ -33,7 +33,7 @@ import com.top_logic.ai.core.tools.task.TaskStore;
  * to a chat it still holds finds the chat as it left it.
  * </p>
  *
- * @see ChatSessionManager#getActiveChatState()
+ * @see ConversationRuntime#chatState(com.top_logic.knowledge.wrap.person.Person)
  */
 public class ChatState {
 

@@ -52,6 +52,12 @@ import de.haumacher.msgbuf.server.io.ReaderAdapter;
  * </p>
  *
  * <p>
+ * The providers of the catalog are read into {@link CatalogProvider} records, see
+ * {@link #readProviders(InputStream)}: the API interface, base URL and credential variables of each
+ * provider, and the models it lists, without their metadata.
+ * </p>
+ *
+ * <p>
  * A requested model is looked up under its name, then under its name with the suffix
  * {@link #DEFAULT_VERSION_SUFFIX}: the catalog lists the models of some providers only in that form
  * (e.g. {@code claude-sonnet-5-5@default} on Google Vertex AI), while the provider is configured with
@@ -83,6 +89,45 @@ public final class ModelsDevFetcher {
 	 * The {@code tier.type} of a {@code cost.tiers} entry whose {@code tier.size} is a prompt size.
 	 */
 	private static final String CONTEXT_TIER_TYPE = "context";
+
+	/** Field of a provider entry of the catalog: the ID of the provider. */
+	public static final String PROVIDER_ID = "id";
+
+	/** Field of a provider entry of the catalog: the display name of the provider. */
+	public static final String PROVIDER_NAME = "name";
+
+	/** Field of a provider entry of the catalog: the AI SDK package, the API interface. */
+	public static final String PROVIDER_NPM = "npm";
+
+	/** Field of a provider entry of the catalog: the base URL of the API. */
+	public static final String PROVIDER_API = "api";
+
+	/** Field of a provider entry of the catalog: the names of the credential variables, a list. */
+	public static final String PROVIDER_ENV = "env";
+
+	/** Field of a provider entry of the catalog: the URL of the documentation. */
+	public static final String PROVIDER_DOC = "doc";
+
+	/** Field of a provider entry of the catalog: the models by their IDs, an object. */
+	public static final String PROVIDER_MODELS = "models";
+
+	/** Field of a model entry of the catalog: the ID of the model. */
+	public static final String MODEL_ID = "id";
+
+	/** Field of a model entry of the catalog: the display name of the model. */
+	public static final String MODEL_NAME = "name";
+
+	/**
+	 * Field of a model entry of the catalog: the kind of model; absent for a chat model.
+	 *
+	 * @see CatalogModel#isChat()
+	 */
+	public static final String MODEL_TYPE = "type";
+
+	/**
+	 * The value of {@link #MODEL_TYPE} marking a chat model explicitly.
+	 */
+	public static final String CHAT_MODEL_TYPE = "chat";
 
 	private ModelsDevFetcher() {
 		// Utility class.
@@ -282,7 +327,7 @@ public final class ModelsDevFetcher {
 		reader.beginObject();
 		while (reader.hasNext()) {
 			String field = reader.nextName();
-			if ("models".equals(field)) {
+			if (PROVIDER_MODELS.equals(field)) {
 				parseModelsObject(reader, wantedModels, result);
 			} else {
 				reader.skipValue();
@@ -326,6 +371,184 @@ public final class ModelsDevFetcher {
 	}
 
 	/**
+	 * Loads the providers of the bundled snapshot.
+	 *
+	 * <p>
+	 * A snapshot that cannot be read is reported as error and results in an empty list, see
+	 * {@link #loadSnapshot(Map)}.
+	 * </p>
+	 *
+	 * @return The providers of the snapshot, in the order of the catalog.
+	 */
+	public static List<CatalogProvider> loadSnapshotProviders() {
+		try (InputStream in = ModelsDevFetcher.class.getResourceAsStream(SNAPSHOT_RESOURCE)) {
+			if (in == null) {
+				Logger.error("Bundled models.dev snapshot not found on classpath.", ModelsDevFetcher.class);
+				return List.of();
+			}
+			return readProviders(in);
+		} catch (IOException | RuntimeException ex) {
+			Logger.error("Failed to read the providers of the bundled models.dev snapshot: " + ex.getMessage(), ex,
+				ModelsDevFetcher.class);
+			return List.of();
+		}
+	}
+
+	/**
+	 * Reads the providers of the given catalog.
+	 *
+	 * <p>
+	 * Of each model only what {@link CatalogModel} describes is read; the metadata of the models is
+	 * skipped.
+	 * </p>
+	 *
+	 * @param in
+	 *        The UTF-8 encoded models.dev JSON catalog. The stream is not closed.
+	 * @return The providers of the catalog, in its order.
+	 * @throws IOException
+	 *         If the text is not a readable catalog.
+	 */
+	public static List<CatalogProvider> readProviders(InputStream in) throws IOException {
+		List<CatalogProvider> result = new ArrayList<>();
+		try {
+			JsonReader reader = new JsonReader(new ReaderAdapter(new InputStreamReader(in, StandardCharsets.UTF_8)));
+			reader.beginObject();
+			while (reader.hasNext()) {
+				String providerId = reader.nextName();
+				result.add(parseCatalogProvider(reader, providerId));
+			}
+			reader.endObject();
+		} catch (RuntimeException ex) {
+			throw new IOException(ex.getMessage(), ex);
+		}
+		return result;
+	}
+
+	/**
+	 * Parses the entry of one provider of the catalog into a {@link CatalogProvider}.
+	 *
+	 * @param providerId
+	 *        The key the catalog lists the provider under.
+	 * @param providerJson
+	 *        The JSON object the catalog lists under the ID of the provider.
+	 * @return The provider.
+	 * @throws IOException
+	 *         If the text is not a readable provider entry.
+	 */
+	public static CatalogProvider parseCatalogProvider(String providerId, String providerJson) throws IOException {
+		try {
+			JsonReader reader = new JsonReader(new StringR(providerJson));
+			CatalogProvider result = parseCatalogProvider(reader, providerId);
+			if (reader.peek() != JsonToken.END_DOCUMENT) {
+				throw new IOException("text after the provider entry");
+			}
+			return result;
+		} catch (RuntimeException ex) {
+			throw new IOException(ex.getMessage(), ex);
+		}
+	}
+
+	/**
+	 * Parses the provider entry the given reader is positioned at.
+	 *
+	 * <p>
+	 * The provider is identified by the key the catalog lists it under; the field
+	 * {@link #PROVIDER_ID} repeats it and is not read.
+	 * </p>
+	 */
+	private static CatalogProvider parseCatalogProvider(JsonReader reader, String providerId) throws IOException {
+		String name = null;
+		String npm = null;
+		String api = null;
+		List<String> env = List.of();
+		String doc = null;
+		List<CatalogModel> models = List.of();
+
+		reader.beginObject();
+		while (reader.hasNext()) {
+			String field = reader.nextName();
+			switch (field) {
+				case PROVIDER_NAME:
+					name = nextStringOrNull(reader);
+					break;
+				case PROVIDER_NPM:
+					npm = nextStringOrNull(reader);
+					break;
+				case PROVIDER_API:
+					api = nextStringOrNull(reader);
+					break;
+				case PROVIDER_ENV:
+					env = parseStringArray(reader);
+					break;
+				case PROVIDER_DOC:
+					doc = nextStringOrNull(reader);
+					break;
+				case PROVIDER_MODELS:
+					models = parseCatalogModels(reader);
+					break;
+				default:
+					reader.skipValue();
+					break;
+			}
+		}
+		reader.endObject();
+		return new CatalogProvider(providerId, name, npm, api, env, doc, models);
+	}
+
+	private static List<CatalogModel> parseCatalogModels(JsonReader reader) throws IOException {
+		List<CatalogModel> result = new ArrayList<>();
+		reader.beginObject();
+		while (reader.hasNext()) {
+			String modelKey = reader.nextName();
+			result.add(parseCatalogModel(reader, modelKey));
+		}
+		reader.endObject();
+		return result;
+	}
+
+	/**
+	 * Parses the model entry the given reader is positioned at, identified by the key the provider
+	 * lists it under.
+	 */
+	private static CatalogModel parseCatalogModel(JsonReader reader, String modelKey) throws IOException {
+		String name = null;
+		String type = null;
+		reader.beginObject();
+		while (reader.hasNext()) {
+			String field = reader.nextName();
+			switch (field) {
+				case MODEL_NAME:
+					name = nextStringOrNull(reader);
+					break;
+				case MODEL_TYPE:
+					type = nextStringOrNull(reader);
+					break;
+				default:
+					reader.skipValue();
+					break;
+			}
+		}
+		reader.endObject();
+		return new CatalogModel(modelKey, name, type);
+	}
+
+	private static String nextStringOrNull(JsonReader reader) throws IOException {
+		if (reader.peek() == JsonToken.NULL) {
+			reader.nextNull();
+			return null;
+		}
+		return reader.nextString();
+	}
+
+	/**
+	 * The model name a provider configuration uses for the model the catalog lists under the given
+	 * key: the key without the {@link #DEFAULT_VERSION_SUFFIX}, if it has one.
+	 */
+	public static String modelNameOf(String modelKey) {
+		return modelKey.endsWith(DEFAULT_VERSION_SUFFIX) ? modelName(modelKey) : modelKey;
+	}
+
+	/**
 	 * The model name of a catalog key with the {@link #DEFAULT_VERSION_SUFFIX}.
 	 */
 	private static String modelName(String defaultVersionKey) {
@@ -364,7 +587,7 @@ public final class ModelsDevFetcher {
 		while (reader.hasNext()) {
 			String field = reader.nextName();
 			switch (field) {
-				case "id":
+				case MODEL_ID:
 					id = reader.nextString();
 					break;
 				case "family":

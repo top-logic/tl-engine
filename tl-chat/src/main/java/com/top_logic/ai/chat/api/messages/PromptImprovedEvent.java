@@ -1,8 +1,8 @@
 package com.top_logic.ai.chat.api.messages;
 
 /**
- * The {@code prompt_improved} frame: the result of an improvement the {@code improvePrompt}
- * command of a chat control started.
+ * The result of an improvement the {@code improvePrompt} command of a chat control started, as
+ * that control states it ({@code promptImproved}).
  */
 public class PromptImprovedEvent extends de.haumacher.msgbuf.data.AbstractDataObject implements de.haumacher.msgbuf.data.ReflectiveDataObject {
 

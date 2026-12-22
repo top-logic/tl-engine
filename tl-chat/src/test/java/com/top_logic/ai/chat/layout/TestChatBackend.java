@@ -24,7 +24,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
-import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.Observers;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.backend.BackendFeatures;
@@ -97,7 +97,7 @@ public class TestChatBackend extends BasicTestCase {
 
 	private String _sessionId;
 
-	private TaskProgressTracker _window;
+	private ConversationRuntime _runtime;
 
 	private Handler _handler;
 
@@ -113,16 +113,14 @@ public class TestChatBackend extends BasicTestCase {
 		_sessionId = _session.tHandle().getObjectName().toExternalForm();
 		HistoryUtils.updateSessionRevision();
 
-		_window = new TaskProgressTracker();
-		_window.claim(_owner);
-		assertTrue(_window.setActiveSessionId(_sessionId, _owner));
-		_handler = new Handler(_window, _owner);
-		ChatEventHandlerRegistry.register(_handler);
+		_runtime = ConversationRuntimes.of(_sessionId);
+		_handler = new Handler(_owner);
+		Observers.register(_runtime, _handler);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
-		ChatEventHandlerRegistry.unregister(_handler);
+		Observers.unregister(_handler);
 		ScriptedBackend.reset();
 		TLContextManager.getSubSession().setPerson(_previousPerson);
 		super.tearDown();
@@ -150,7 +148,7 @@ public class TestChatBackend extends BasicTestCase {
 		assertEquals(_owner, turn.owner());
 		assertTrue(turn.attachments().isEmpty());
 
-		List<String> texts = _window.getChat().getMessages().stream().map(ChatMessage::getText).toList();
+		List<String> texts = _runtime.chatState(_owner).chat().getMessages().stream().map(ChatMessage::getText).toList();
 		assertTrue("Messages: " + texts, texts.contains("Hello?"));
 		assertTrue("Messages: " + texts, texts.contains("Hello from outside."));
 
@@ -171,7 +169,7 @@ public class TestChatBackend extends BasicTestCase {
 		assertEquals(0.002, execution.getCost().doubleValue(), 1e-9);
 		assertEquals(MODEL, execution.getModel());
 
-		assertFalse(_window.hasActiveProcessingStateFor(_sessionId));
+		assertFalse(_runtime.isBusy());
 	}
 
 	/** The window showing the chat receives the run's events and the final answer. */
@@ -216,7 +214,7 @@ public class TestChatBackend extends BasicTestCase {
 		});
 
 		ChatProcessor.SendResult sent = sendOnly("Take your time.");
-		ChatProcessor.AIProcessingState run = _window.getProcessingState(sent.getTaskId());
+		ChatProcessor.AIProcessingState run = _runtime.run(sent.getTaskId());
 		assertTrue("The backend did not start.", working.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
 
 		// The lookup the stop request makes.
@@ -233,7 +231,7 @@ public class TestChatBackend extends BasicTestCase {
 		AgentExecution execution = onlyExecution();
 		assertEquals("CANCELLED", execution.getStatus().getName());
 		assertEquals(StopReason.ABORTED.name(), execution.getStopReason());
-		assertFalse(_window.hasActiveProcessingStateFor(_sessionId));
+		assertFalse(_runtime.isBusy());
 		assertNull(PendingInteractionRegistry.findBySession(_owner, _sessionId));
 	}
 
@@ -257,7 +255,7 @@ public class TestChatBackend extends BasicTestCase {
 		});
 
 		ChatProcessor.SendResult sent = sendOnly("Take your time.");
-		ChatProcessor.AIProcessingState run = _window.getProcessingState(sent.getTaskId());
+		ChatProcessor.AIProcessingState run = _runtime.run(sent.getTaskId());
 		assertTrue("The backend did not start.", working.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
 		HistoryUtils.updateSessionRevision();
 		assertTrue("aiAgentRunCancel found no running execution of the chat.",
@@ -285,7 +283,7 @@ public class TestChatBackend extends BasicTestCase {
 		assertEquals("Container is gone.", run.getError().getMessage());
 		assertEquals(List.of(RunFailure.APPLICATION_ERROR), _handler.liveErrorKinds());
 		assertEquals("ERROR", onlyExecution().getStatus().getName());
-		assertFalse("The chat stays busy.", _window.hasActiveProcessingStateFor(_sessionId));
+		assertFalse("The chat stays busy.", _runtime.isBusy());
 
 		claim((turn, sink, cancel) -> answer(sink, "Back again."));
 		ChatProcessor.AIProcessingState next = send("And now?");
@@ -306,7 +304,7 @@ public class TestChatBackend extends BasicTestCase {
 		assertTrue(run.getError().getMessage(), run.getError().getMessage().contains("without completing"));
 		assertEquals(1, _handler.liveErrorKinds().size());
 		assertEquals("ERROR", onlyExecution().getStatus().getName());
-		assertFalse("The chat stays busy.", _window.hasActiveProcessingStateFor(_sessionId));
+		assertFalse("The chat stays busy.", _runtime.isBusy());
 	}
 
 	/**
@@ -357,7 +355,7 @@ public class TestChatBackend extends BasicTestCase {
 		assertRecordedError("Läuft der Arbeitsbereich?");
 		assertEquals("ERROR", onlyExecution().getStatus().getName());
 		assertEquals(BACKEND, onlyExecution().getAgentName());
-		assertFalse("The chat stays busy.", _window.hasActiveProcessingStateFor(_sessionId));
+		assertFalse("The chat stays busy.", _runtime.isBusy());
 	}
 
 	/**
@@ -473,7 +471,7 @@ public class TestChatBackend extends BasicTestCase {
 
 	private ChatProcessor.AIProcessingState send(String text, String agent) throws Exception {
 		ChatProcessor.SendResult sent = sendOnly(text, agent);
-		ChatProcessor.AIProcessingState run = _window.getProcessingState(sent.getTaskId());
+		ChatProcessor.AIProcessingState run = _runtime.run(sent.getTaskId());
 		run._backgroundTask.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		HistoryUtils.updateSessionRevision();
 		return run;
@@ -484,7 +482,7 @@ public class TestChatBackend extends BasicTestCase {
 	}
 
 	private ChatProcessor.SendResult sendOnly(String text, String agent) {
-		ChatProcessor.SendResult sent = ChatProcessor.sendMessage(_window, TLContextManager.getSubSession(),
+		ChatProcessor.SendResult sent = ChatProcessor.sendMessage(_runtime, RunOrigin.window(TLContextManager.getSubSession(), _owner),
 			_owner.getName(), text, null, new ChatProcessor.ChatRunOptions(agent, null, false, List.of()));
 		assertNotNull("The send was refused.", sent.getTaskId());
 		return sent;
@@ -505,7 +503,6 @@ public class TestChatBackend extends BasicTestCase {
 	/** The window's open event stream, keeping what it was sent. */
 	private static final class Handler implements ChatEventHandler {
 
-		private final TaskProgressTracker _tracker;
 
 		private final Person _account;
 
@@ -515,15 +512,10 @@ public class TestChatBackend extends BasicTestCase {
 
 		final List<ProviderErrorEvent> _errors = new CopyOnWriteArrayList<>();
 
-		Handler(TaskProgressTracker tracker, Person account) {
-			_tracker = tracker;
+		Handler(Person account) {
 			_account = account;
 		}
 
-		@Override
-		public TaskProgressTracker getTracker() {
-			return _tracker;
-		}
 
 		@Override
 		public Person getAccount() {
@@ -575,6 +567,7 @@ public class TestChatBackend extends BasicTestCase {
 				new TestSuite(TestChatBackend.class),
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
 				TopLogicAgentDefinitions.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,

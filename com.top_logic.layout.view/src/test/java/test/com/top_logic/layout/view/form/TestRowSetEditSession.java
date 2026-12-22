@@ -20,7 +20,6 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.AttributeRowSetBinding;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.QueryRowSetBinding;
@@ -208,10 +207,10 @@ public class TestRowSetEditSession extends AbstractModelAccessTest {
 
 		CompositionControl display = new CompositionControl(substeps);
 		display.init();
-		assertEquals(1, display._shownRows);
+		assertEquals(1, display.shownRows());
 
 		assertNotNull(display.addRow(row -> row.tUpdateByName(NAME, NEW_SUBSTEP)));
-		assertEquals(2, display._shownRows);
+		assertEquals(2, display.shownRows());
 
 		display.cleanupTree();
 		assertTrue(substeps.isRunning());
@@ -241,7 +240,7 @@ public class TestRowSetEditSession extends AbstractModelAccessTest {
 		substepRow.tUpdateByName(NAME, RENAMED_SUBSTEP);
 		rows.removeRow(stepRow);
 		assertTrue(rows.session().currentRows().isEmpty());
-		assertEquals(0, rows._shownRows);
+		assertEquals(0, rows.shownRows());
 
 		form.executeSave();
 
@@ -340,7 +339,7 @@ public class TestRowSetEditSession extends AbstractModelAccessTest {
 		assertNotNull(single(session.adoptRows(List.of(substep))));
 		assertFalse(session.isDirty());
 		assertFalse(form.isDirty());
-		assertEquals("Adoption must not rebuild the display.", 1, rows._shownRows);
+		assertEquals("Adoption must not rebuild the display.", 1, rows.shownRows());
 
 		// A change of another row makes the save store something.
 		session.currentRows().get(0).tUpdateByName(NAME, NEW_STEP + "!");
@@ -468,7 +467,7 @@ public class TestRowSetEditSession extends AbstractModelAccessTest {
 		rows.init();
 		assertTrue(form.enterEditMode());
 		assertEquals(1, rows.session().currentRows().size());
-		assertEquals(1, rows._shownRows);
+		assertEquals(1, rows.shownRows());
 		return rows;
 	}
 
@@ -531,32 +530,20 @@ public class TestRowSetEditSession extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * {@link AbstractCompositionControl} counting the rows it shows, without a presentation.
+	 * {@link RowSetProbe} counting the rows it shows, without a presentation.
 	 */
-	private static class CompositionControl extends AbstractCompositionControl {
-
-		int _shownRows = -1;
+	private static class CompositionControl extends RowSetProbe {
 
 		CompositionControl(FormControl form, String attribute) {
-			super(reactContext(), form, attribute, "TLPanel");
+			super(reactContext(), form, attribute);
 		}
 
 		CompositionControl(FormControl form, RowSetBinding binding) {
-			super(reactContext(), form, binding, "TLPanel");
+			super(reactContext(), form, binding);
 		}
 
 		CompositionControl(RowSetEditSession session) {
-			super(reactContext(), session, "TLPanel");
-		}
-
-		@Override
-		protected void buildContent(List<? extends TLObject> rows, boolean editMode) {
-			_shownRows = rows.size();
-		}
-
-		@Override
-		protected void refreshRows() {
-			_shownRows = fieldModel().getCurrentList().size();
+			super(reactContext(), session);
 		}
 	}
 

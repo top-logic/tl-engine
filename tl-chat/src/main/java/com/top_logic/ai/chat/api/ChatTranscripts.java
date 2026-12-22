@@ -29,8 +29,10 @@ import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ChatState;
+import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
@@ -103,16 +105,13 @@ public final class ChatTranscripts {
 	 * What the conversation looks like right now, in three descending preferences. A run in flight is
 	 * the first of them, and it is the only one that can answer for a window other than the one that
 	 * started the run: the open turn - the user's message, what the agent has said so far, its steps,
-	 * the approval it is parked on - lives in the {@link ConversationLog} of the run's own window. The
+	 * the approval it is parked on - lives in the {@link ConversationLog} of the run. The
 	 * database has it complete only when the run ends - before that, only as far as its last
 	 * checkpoint: the run's start and every wait for a person (#598). A second tab, a reloaded page and
 	 * a new login all load the conversation from what is persisted, and were then shown a transcript
-	 * that ended before what they were looking at (issue #512). The live log of the window's own
-	 * conversation comes second - brought up to date first when a run of another window changed the
-	 * chat meanwhile
-	 * ({@link com.top_logic.ai.chat.layout.ChatSessionManager#markChangedElsewhere(String)}) - the
-	 * recorded runs
-	 * last.
+	 * that ended before what they were looking at (issue #512). The live log of the open conversation,
+	 * which every window showing it shares ({@link com.top_logic.ai.chat.layout.ConversationRuntime}),
+	 * comes second, the recorded runs last.
 	 * </p>
 	 *
 	 * <p>
@@ -124,19 +123,26 @@ public final class ChatTranscripts {
 	 *
 	 * <p>
 	 * The ratings are read from the chat's recorded turns. The effort and the approval mode come
-	 * from the chat as the window holds it, and are therefore given only for the chat the window has
-	 * open: the chat is opened first (a command of the chat controls), and read afterwards.
+	 * from the chat as it is held in memory, and are therefore given only for the chat the caller
+	 * shows.
 	 * </p>
 	 *
-	 * @param tracker
-	 *        The window's conversation that reads the chat.
+	 * <p>
+	 * The agent, the model and the effort the chat last ran with are given as they were chosen, not
+	 * checked against what the account may choose now: the composer shows them, and the next send is
+	 * where they are judged ({@link SendRefusal}). A chat a {@link ConversationBackend} answers runs
+	 * none of them, so its answer names none.
+	 * </p>
+	 *
+	 * @param shown
+	 *        The conversation the caller shows, <code>null</code> for none.
 	 * @param person
 	 *        The acting account.
 	 * @param sessionId
 	 *        The chat.
 	 * @return The chat, or <code>null</code> when there is no chat of that id the account may read.
 	 */
-	public static ChatSessionDetailResponse sessionDetail(TaskProgressTracker tracker, Person person,
+	public static ChatSessionDetailResponse sessionDetail(ConversationRuntime shown, Person person,
 			String sessionId) throws IOException {
 		TLObject session = ChatHistoryService.findAccessibleSession(sessionId, person, SimpleBoundCommandGroup.READ);
 		if (session == null) {
@@ -148,15 +154,8 @@ public final class ChatTranscripts {
 			.setId(sessionId)
 			.setTitle(ChatHistoryService.getTitle(session))
 			.setFeatures(featuresDto(backend));
-		boolean open = tracker != null && sessionId.equals(tracker.getActiveSessionId());
-		boolean ownRun = open && tracker.hasActiveProcessingStateFor(sessionId);
-		if (open && !ownRun) {
-			// A run of another window may have ended since the window opened the chat; its copy is
-			// then read afresh, or the window would show the chat without that run's turn. Not while
-			// this window's own run works: reading afresh would replace the copy that run writes
-			// into. The mark stays, and the next read after the run takes it.
-			tracker.adoptActiveSessionId(sessionId, person);
-		}
+		boolean open = shown != null && sessionId.equals(shown.sessionId());
+		boolean ownRun = open && shown.isBusy();
 
 		ChatProcessor.AIProcessingState running = RunStateFrame.runInFlight(sessionId);
 		String messagesJson = null;
@@ -167,9 +166,8 @@ public final class ChatTranscripts {
 			}
 		}
 		if (messagesJson == null && open) {
-			// The live log of the open chat: this window's own, which holds the open turn when the
-			// run was started here.
-			ConversationLog convLog = tracker.getSessionManager().getOrCreateConversationLog();
+			// The live log of the open chat, which every window showing it shares with its runs.
+			ConversationLog convLog = shown.chatState(person).log();
 			if (convLog.turnCount() > 0) {
 				messagesJson = ConversationLogSerializer.toJson(convLog);
 			}
@@ -177,6 +175,8 @@ public final class ChatTranscripts {
 		if (messagesJson == null) {
 			messagesJson = ChatHistoryService.loadConversationJson(session);
 		}
+		List<PersistedTurn> turns = List.of();
+		Map<String, ChatHistoryService.RecordedRun> runs = ChatHistoryService.recordedRuns(session);
 		if (messagesJson != null && !messagesJson.isEmpty()) {
 			PersistedConversationV2 conv = PersistedConversationV2.readPersistedConversationV2(
 				new JsonReader(new StringR(messagesJson)));
@@ -187,11 +187,16 @@ public final class ChatTranscripts {
 			for (PersistedTurn turn : conv.getTurns()) {
 				computeContentHtml(turn);
 			}
-			response.setTurnsJson(serializeTurns(conv.getTurns()));
-			describeLastPrompt(response, conv.getTurns());
-			describeRuns(response, session, conv.getTurns());
+			turns = conv.getTurns();
+			response.setTurnsJson(serializeTurns(turns));
+			describeLastPrompt(response, turns);
+			describeRuns(response, runs, turns);
 		}
-		if (backend != null) {
+		if (backend == null) {
+			// A run waiting for a free worker is known to its conversation alone.
+			ChatProcessor.AIProcessingState sent = running != null || !ownRun ? running : shown.run();
+			describeLastRun(response, sent, runs, turns);
+		} else {
 			// The model of a backend is not one of this application's: the window is the one the
 			// backend reports, none while it reports none.
 			response.setContextWindow(backend.contextWindow());
@@ -201,29 +206,30 @@ public final class ChatTranscripts {
 			response.addFeedback(entry);
 		}
 		if (open) {
-			String effort = tracker.getEffort();
-			if (effort != null) {
+			ChatState chat = shown.chatState(person);
+			String effort = chat.effort();
+			if (effort != null && backend == null) {
 				response.setLastEffort(effort);
 			}
-			response.setApprovalMode(tracker.getApprovalMode().name());
+			response.setApprovalMode(chat.approvalMode().name());
 		}
 		return response;
 	}
 
 	/**
 	 * The transcript of one background subagent's child run, as a {@code turnsJson} array in the
-	 * same shape {@link #sessionDetail(TaskProgressTracker, Person, String)} answers with: its live
+	 * same shape {@link #sessionDetail(ConversationRuntime, Person, String)} answers with: its live
 	 * log while it works, its recorded execution once it has ended.
 	 *
 	 * <p>
-	 * The subagent is looked up in the open chat's {@link SubagentJobRegistry}. A subagent the window
+	 * The subagent is looked up in the {@link SubagentJobRegistry} of the shown chat. A subagent it
 	 * holds no job for any more - one of an earlier server life, or of a chat the window no longer
 	 * holds - is found by the run its recorded part names. That run is checked to belong to a chat of
 	 * the account, so naming one gains nothing.
 	 * </p>
 	 *
-	 * @param tracker
-	 *        The window's conversation that reads the transcript.
+	 * @param shown
+	 *        The conversation the caller shows, <code>null</code> for none.
 	 * @param person
 	 *        The acting account.
 	 * @param subagentId
@@ -233,12 +239,12 @@ public final class ChatTranscripts {
 	 * @return The transcript, or <code>null</code> when there is no such subagent, or no such run in a
 	 *         chat the account may read.
 	 */
-	public static ChatSessionDetailResponse subagentTranscript(TaskProgressTracker tracker, Person person,
+	public static ChatSessionDetailResponse subagentTranscript(ConversationRuntime shown, Person person,
 			String subagentId, String runId) throws IOException {
 		if (person == null) {
 			return null;
 		}
-		SubagentJobRegistry registry = tracker == null ? null : tracker.getActiveSubagentRegistry();
+		SubagentJobRegistry registry = shown == null ? null : shown.subagentRegistry(null);
 		SubagentJob job = registry == null || subagentId == null ? null : registry.get(subagentId);
 		String childRun = job != null ? job.childRunId() : runId;
 		if (childRun == null || childRun.isEmpty()) {
@@ -349,10 +355,61 @@ public final class ChatTranscripts {
 			}
 			String model = turn.getModel();
 			if (model != null && !model.isEmpty()) {
-				response.setLastModel(model);
+				response.setPromptModel(model);
 				response.setContextWindow(contextWindowOf(model));
 			}
 			return;
+		}
+	}
+
+	/**
+	 * Names the agent and the model chosen for the last run of the conversation, which are what the
+	 * composer selects when the conversation is opened.
+	 *
+	 * <p>
+	 * A run in flight is asked first: it knows what its sender chose before anything of it is
+	 * recorded. A model it was sent without is read from its own turn only - the last one, unless that
+	 * belongs to a recorded run - so that the choices of two runs are never mixed. Without a run in
+	 * flight, the agent is the one of the last recorded run and the model the one of the last turn that
+	 * has one: {@link PersistedTurn#getModel()} is the model the run was started with, which a failover
+	 * does not change.
+	 * </p>
+	 *
+	 * @param running
+	 *        The run in flight or waiting for a free worker, or <code>null</code> when the
+	 *        conversation has none.
+	 * @param runs
+	 *        The recorded runs, see {@link ChatHistoryService#recordedRuns(TLObject)}.
+	 */
+	private static void describeLastRun(ChatSessionDetailResponse response, ChatProcessor.AIProcessingState running,
+			Map<String, ChatHistoryService.RecordedRun> runs, List<PersistedTurn> turns) {
+		String agent = null;
+		String model = null;
+		if (running != null) {
+			ChatProcessor.ChatRunOptions chosen = running.getRunOptions();
+			agent = StringServices.nonEmpty(chosen.agent());
+			model = StringServices.nonEmpty(chosen.model());
+			PersistedTurn last = turns.isEmpty() ? null : turns.get(turns.size() - 1);
+			if (model == null && last != null && !runs.containsKey(last.getId())) {
+				model = StringServices.nonEmpty(last.getModel());
+			}
+		} else {
+			for (int i = turns.size() - 1; i >= 0 && (agent == null || model == null); i--) {
+				PersistedTurn turn = turns.get(i);
+				if (agent == null) {
+					ChatHistoryService.RecordedRun run = runs.get(turn.getId());
+					agent = run == null ? null : StringServices.nonEmpty(run.agentName());
+				}
+				if (model == null) {
+					model = StringServices.nonEmpty(turn.getModel());
+				}
+			}
+		}
+		if (agent != null) {
+			response.setLastAgent(agent);
+		}
+		if (model != null) {
+			response.setLastModel(model);
 		}
 	}
 
@@ -361,9 +418,8 @@ public final class ChatTranscripts {
 	 * started and ended, what they cost in the currency the chat shows costs in
 	 * ({@link CostConversion}), and the tokens they consumed.
 	 */
-	private static void describeRuns(ChatSessionDetailResponse response, TLObject session,
-			List<PersistedTurn> turns) {
-		Map<String, ChatHistoryService.RecordedRun> runs = ChatHistoryService.recordedRuns(session);
+	private static void describeRuns(ChatSessionDetailResponse response,
+			Map<String, ChatHistoryService.RecordedRun> runs, List<PersistedTurn> turns) {
 		if (runs.isEmpty()) {
 			return;
 		}

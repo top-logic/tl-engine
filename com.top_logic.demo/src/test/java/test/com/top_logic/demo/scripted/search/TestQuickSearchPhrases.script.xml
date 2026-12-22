@@ -97,34 +97,54 @@
 							label="Schnellsuche ausführen"
 							user-id="root"
 						/>
-						<action class="com.top_logic.layout.scripting.runtime.action.ExpectedFailureActionOp"
-							expected-failure-message="with label 'Test-with-Minus' not found"
+						<action class="com.top_logic.layout.scripting.runtime.action.SelectActionOp"
+							change-kind="ABSOLUTE"
+							user-id="root"
 						>
-							<failure-action class="com.top_logic.layout.scripting.runtime.action.SelectActionOp"
-								change-kind="ABSOLUTE"
-								user-id="root"
-							>
-								<selection>
-									<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.ui.table.LabeledTableRowNaming$Name"
-										name="Test-with-Minus"
-									/>
-									<selection-state boolean="true"/>
-								</selection>
-								<selection-model-name config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
-									<default-table-data-owner config:interface="com.top_logic.layout.table.GenericTableDataNaming$GenericTableDataName">
-										<algorithm class="com.top_logic.layout.table.GenericTableDataOwner$FormMemberAlgorithm"/>
-										<reference config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.GlobalFormMemberNaming$Name">
-											<component config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-												tab-path=""
-											/>
-											<matchers>
-												<named-member name="quickSearch"/>
-											</matchers>
-										</reference>
-									</default-table-data-owner>
-								</selection-model-name>
-							</failure-action>
+							<selection>
+								<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.ui.table.LabeledTableRowNaming$Name"
+									name="Test-with-Minus"
+								/>
+								<selection-state boolean="true"/>
+							</selection>
+							<selection-model-name config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
+								<default-table-data-owner config:interface="com.top_logic.layout.table.GenericTableDataNaming$GenericTableDataName">
+									<algorithm class="com.top_logic.layout.table.GenericTableDataOwner$FormMemberAlgorithm"/>
+									<reference config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.GlobalFormMemberNaming$Name">
+										<component config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+											tab-path=""
+										/>
+										<matchers>
+											<named-member name="quickSearch"/>
+										</matchers>
+									</reference>
+								</default-table-data-owner>
+							</selection-model-name>
 						</action>
+						<action class="com.top_logic.layout.scripting.runtime.action.assertion.CheckActionOp"
+							comment=""
+							user-id="root"
+						>
+							<actual-value config:interface="com.top_logic.layout.component.ComponentModelNamingScheme$ComponentModelName">
+								<component config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+									tab-path="Element bearbeiten"
+								/>
+							</actual-value>
+							<constraints>
+								<constraint class="com.top_logic.layout.scripting.check.EqualsCheck">
+									<expected-value config:interface="com.top_logic.element.layout.scripting.StructuredElementNaming$Name"
+										path="Root QuickSearchPhrases test > Test-with-Minus"
+										singleton="ROOT"
+										singleton-label="ROOT"
+										structure="DemoTypes"
+									/>
+								</constraint>
+							</constraints>
+						</action>
+						<action class="com.top_logic.layout.scripting.runtime.action.CloseDialogActionOp"
+							component-name="mainTabbar.layout.xml#globalDialogDemoTypesEdit"
+							user-id="root"
+						/>
 						<action class="com.top_logic.layout.scripting.action.FormInput$Op"
 							user-id="root"
 						>

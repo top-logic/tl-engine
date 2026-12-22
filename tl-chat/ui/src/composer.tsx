@@ -40,7 +40,6 @@ import type {
   ApprovalRequest,
   ChatMessage,
   DraftAttachment,
-  ConnectionState,
   InteractionRequest,
   McpServerOption,
   ModelOption,
@@ -309,7 +308,6 @@ export const Composer = React.memo(
   onStopSubagents,
   onLoadSubagentTranscript,
   busy,
-  connection,
   notice,
   noticeDetail,
   noticeTone,
@@ -384,7 +382,6 @@ export const Composer = React.memo(
   onStopSubagents: () => Promise<void>
   onLoadSubagentTranscript: (id: string) => Promise<ChatMessage[]>
   busy: boolean
-  connection: ConnectionState
   notice: string
   /** What stands behind the notice technically, shown as its tooltip; empty when there is none. */
   noticeDetail: string
@@ -988,18 +985,6 @@ export const Composer = React.memo(
             onStopAll={onStopSubagents}
             onLoadTranscript={onLoadSubagentTranscript}
           />
-          {connection === 'reconnecting' ? (
-            <span role="status">
-              <Chip
-                label={
-                  <>
-                    <Spinner size="small" />
-                    {labels.reconnecting}
-                  </>
-                }
-              />
-            </span>
-          ) : null}
           {promptImprovementEnabled && improving ? (
             <Chip
               label={

@@ -41,6 +41,13 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 		 */
 		RADIO("radio"),
 
+		/**
+		 * A button opening a list that filters as the user types, showing an icon, and the label of
+		 * the field where the state asks for it. Picking an option is the action the button stands
+		 * for: it closes the list, and the button never shows the value.
+		 */
+		BUTTON("button"),
+
 		;
 
 		private final String _protocolName;
@@ -67,6 +74,7 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 				case "chips": return CHIPS;
 				case "segmented": return SEGMENTED;
 				case "radio": return RADIO;
+				case "button": return BUTTON;
 			}
 			return DROPDOWN;
 		}
@@ -168,6 +176,9 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 		/** @see #isLink() */
 		String LINK__PROP = "link";
 
+		/** @see #getGroup() */
+		String GROUP__PROP = "group";
+
 		/**
 		 * The ID of the option, by which the client names it to the server.
 		 */
@@ -222,9 +233,58 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 		 */
 		com.top_logic.layout.react.state.DropdownSelectState.Option setLink(boolean value);
 
+		/**
+		 * The index of the group the option stands in, in {@link DropdownSelectState#getGroups()}, for an
+		 * entry of {@link DropdownSelectState#getOptions()} as for a chosen value. Only set where the
+		 * options of the field are grouped.
+		 */
+		int getGroup();
+
+		/**
+		 * @see #getGroup()
+		 */
+		com.top_logic.layout.react.state.DropdownSelectState.Option setGroup(int value);
+
 		/** Reads a new instance from the given reader. */
 		static com.top_logic.layout.react.state.DropdownSelectState.Option readOption(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 			com.top_logic.layout.react.state.impl.DropdownSelectState_Impl.Option_Impl result = new com.top_logic.layout.react.state.impl.DropdownSelectState_Impl.Option_Impl();
+			result.readContent(in);
+			return result;
+		}
+
+	}
+	/**
+	 * A group of options shown under a common heading.
+	 */
+	public interface OptionGroup extends de.haumacher.msgbuf.data.DataObject {
+
+		/**
+		 * Creates a {@link com.top_logic.layout.react.state.DropdownSelectState.OptionGroup} instance.
+		 */
+		static com.top_logic.layout.react.state.DropdownSelectState.OptionGroup create() {
+			return new com.top_logic.layout.react.state.impl.DropdownSelectState_Impl.OptionGroup_Impl();
+		}
+
+		/** Identifier for the {@link com.top_logic.layout.react.state.DropdownSelectState.OptionGroup} type in JSON format. */
+		String OPTION_GROUP__TYPE = "OptionGroup";
+
+		/** @see #getLabel() */
+		String LABEL__PROP = "label";
+
+		/**
+		 * The heading of the group. Absent for the group of the options that belong to no group,
+		 * which is always the last one and is shown without heading.
+		 */
+		String getLabel();
+
+		/**
+		 * @see #getLabel()
+		 */
+		com.top_logic.layout.react.state.DropdownSelectState.OptionGroup setLabel(String value);
+
+		/** Reads a new instance from the given reader. */
+		static com.top_logic.layout.react.state.DropdownSelectState.OptionGroup readOptionGroup(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
+			com.top_logic.layout.react.state.impl.DropdownSelectState_Impl.OptionGroup_Impl result = new com.top_logic.layout.react.state.impl.DropdownSelectState_Impl.OptionGroup_Impl();
 			result.readContent(in);
 			return result;
 		}
@@ -247,8 +307,17 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	/** @see #getOrientation() */
 	String ORIENTATION__PROP = "orientation";
 
+	/** @see #getButtonImage() */
+	String BUTTON_IMAGE__PROP = "buttonImage";
+
+	/** @see #isButtonLabelShown() */
+	String BUTTON_LABEL_SHOWN__PROP = "buttonLabelShown";
+
 	/** @see #getOptions() */
 	String OPTIONS__PROP = "options";
+
+	/** @see #getGroups() */
+	String GROUPS__PROP = "groups";
 
 	/** @see #isOptionsLoaded() */
 	String OPTIONS_LOADED__PROP = "optionsLoaded";
@@ -271,12 +340,6 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	/** @see #getEmptyOptionLabel() */
 	String EMPTY_OPTION_LABEL__PROP = "emptyOptionLabel";
 
-	/** @see #getTriggerLabel() */
-	String TRIGGER_LABEL__PROP = "triggerLabel";
-
-	/** @see #getTriggerImage() */
-	String TRIGGER_IMAGE__PROP = "triggerImage";
-
 	/**
 	 * The shape the options are offered in. Absent means {@link Display#DROPDOWN}, a list that
 	 * opens on demand.
@@ -289,7 +352,9 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	com.top_logic.layout.react.state.DropdownSelectState setDisplay(com.top_logic.layout.react.state.DropdownSelectState.Display value);
 
 	/**
-	 * The direction the options are laid out in. Only the shape {@link Display#RADIO} reads it.
+	 * The direction the options are laid out in. The shape {@link Display#RADIO} lays its options
+	 * out in it; where the options are grouped (see {@link #getGroups()}), the shapes {@link Display#RADIO},
+	 * {@link Display#CHIPS} and {@link Display#SEGMENTED} lay the blocks of the groups out in it.
 	 * Absent means {@link Orientation#VERTICAL}, the options one below the other.
 	 */
 	com.top_logic.layout.react.state.DropdownSelectState.Orientation getOrientation();
@@ -300,8 +365,32 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	com.top_logic.layout.react.state.DropdownSelectState setOrientation(com.top_logic.layout.react.state.DropdownSelectState.Orientation value);
 
 	/**
+	 * The icon of the button the shape {@link Display#BUTTON} shows, the encoded form of a theme
+	 * image. Absent means the icon for adding an entry. The label of the field is the accessible
+	 * name and the tooltip of the button.
+	 */
+	String getButtonImage();
+
+	/**
+	 * @see #getButtonImage()
+	 */
+	com.top_logic.layout.react.state.DropdownSelectState setButtonImage(String value);
+
+	/**
+	 * Whether the button the shape {@link Display#BUTTON} shows carries the label of the field beside
+	 * its icon, like a command button of a toolbar. Absent means the button shows its icon only.
+	 */
+	boolean isButtonLabelShown();
+
+	/**
+	 * @see #isButtonLabelShown()
+	 */
+	com.top_logic.layout.react.state.DropdownSelectState setButtonLabelShown(boolean value);
+
+	/**
 	 * The objects that can be chosen, valid while {@link #isOptionsLoaded()} is set. A list that opens
-	 * on demand asks for them with the command {@code loadOptions}.
+	 * on demand - the shapes {@link Display#DROPDOWN} and {@link Display#BUTTON} - asks for them
+	 * with the command {@code loadOptions}.
 	 */
 	java.util.List<com.top_logic.layout.react.state.DropdownSelectState.Option> getOptions();
 
@@ -319,6 +408,35 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	 * Removes a value from the {@link #getOptions()} list.
 	 */
 	void removeOption(com.top_logic.layout.react.state.DropdownSelectState.Option value);
+
+	/**
+	 * The groups the {@link #getOptions()} and the chosen values are shown in, in the order they are
+	 * shown in. One list for both: an option and a chosen value name their group by
+	 * {@link Option#getGroup()}, an index into this list, so an option copied into the value keeps its
+	 * group. The options of a group stand next to each other in {@link #getOptions()}, the groups
+	 * following each other in this order; within a group, the chosen values keep their order in the
+	 * value. The list covers the options the client holds and the chosen values, also a value that
+	 * is no option; while no options are loaded, it covers the chosen values only. The group of the
+	 * options and values that belong to no group comes last and has no label. A group may have
+	 * no option or no chosen value. Absent or empty for a field whose options are not grouped.
+	 * Sent together with the value.
+	 */
+	java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> getGroups();
+
+	/**
+	 * @see #getGroups()
+	 */
+	com.top_logic.layout.react.state.DropdownSelectState setGroups(java.util.List<? extends com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> value);
+
+	/**
+	 * Adds a value to the {@link #getGroups()} list.
+	 */
+	com.top_logic.layout.react.state.DropdownSelectState addGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value);
+
+	/**
+	 * Removes a value from the {@link #getGroups()} list.
+	 */
+	void removeGroup(com.top_logic.layout.react.state.DropdownSelectState.OptionGroup value);
 
 	/**
 	 * Whether {@link #getOptions()} is up to date.
@@ -354,7 +472,7 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	/**
 	 * Whether the list that opens on demand offers no input to filter its options by; absent means
 	 * it does. Without the input, typing the beginning of a label moves to the option it starts.
-	 * Only the shape {@link Display#DROPDOWN} reads it.
+	 * Only the shapes opening a list, {@link Display#DROPDOWN} and {@link Display#BUTTON}, read it.
 	 */
 	boolean isNoFilter();
 
@@ -367,8 +485,8 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	 * Whether the user may enter a text that is no option: the text becomes the value, or a value
 	 * created from it, and is sent with the command {@code enterText} as argument {@code text}.
 	 * A text matching the label of an option or of a value entered before, ignoring case, chooses
-	 * that one instead. Absent means the user only chooses among the options. Only the shape
-	 * {@link Display#DROPDOWN} reads it.
+	 * that one instead. Absent means the user only chooses among the options. Only the shapes
+	 * opening a list, {@link Display#DROPDOWN} and {@link Display#BUTTON}, read it.
 	 */
 	boolean isFreeEntry();
 
@@ -400,33 +518,6 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	 * @see #getEmptyOptionLabel()
 	 */
 	com.top_logic.layout.react.state.DropdownSelectState setEmptyOptionLabel(String value);
-
-	/**
-	 * The label of the button the field is drawn as, for a field whose chosen objects are displayed
-	 * elsewhere - the rows of a table it adds rows to, say. Such a field shows neither its value
-	 * nor a button clearing it: it is a button with this label and the {@link #getTriggerImage()},
-	 * drawn like the buttons beside it, that opens the list of options and receives the focus back
-	 * when the list closes. Its list offers the options not chosen, a field choosing several objects
-	 * keeps it open for further choices. Absent means the field shows its value. Only the shape
-	 * {@link Display#DROPDOWN} reads it.
-	 */
-	String getTriggerLabel();
-
-	/**
-	 * @see #getTriggerLabel()
-	 */
-	com.top_logic.layout.react.state.DropdownSelectState setTriggerLabel(String value);
-
-	/**
-	 * The icon of the button of a field with a {@link #getTriggerLabel()}, the encoded form of a theme
-	 * image; absent means none.
-	 */
-	String getTriggerImage();
-
-	/**
-	 * @see #getTriggerImage()
-	 */
-	com.top_logic.layout.react.state.DropdownSelectState setTriggerImage(String value);
 
 	@Override
 	com.top_logic.layout.react.state.DropdownSelectState setValue(Object value);

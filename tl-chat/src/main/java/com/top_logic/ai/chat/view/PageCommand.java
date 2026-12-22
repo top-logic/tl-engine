@@ -20,7 +20,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * Built by {@link ChatConversationControl} in the view context of the page and offered on the
- * {@link ChatViewBinding} while that control is displayed. The agent thread knows a name and the
+ * {@link ChatWindowOffers} of that control while it is displayed. The agent thread knows a name and the
  * values of the command's {@link #parameters() parameters}, and nothing else; everything the
  * command needs to run - its channels, its rules, the window's dialogs - comes from the context it
  * was built in.

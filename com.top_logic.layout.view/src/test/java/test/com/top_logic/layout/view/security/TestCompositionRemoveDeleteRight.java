@@ -13,6 +13,8 @@ import java.util.List;
 
 import junit.framework.Test;
 
+import test.com.top_logic.layout.view.form.RowSetProbe;
+
 import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
@@ -35,7 +37,6 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.element.TreeTableElement;
-import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowSetTableControl;
@@ -81,6 +82,9 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 
 	/** Name of the channel holding the project. */
 	private static final String PROJECT_CHANNEL = "project";
+
+	/** The reason the approval rule gives for a {@link #LOCKED_TASK}. */
+	private static final String LOCKED_REASON = "The task is locked.";
 
 	private static final String REMOVE = "p -> a -> r -> $p.remove($a, $r)";
 
@@ -325,6 +329,62 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A stored row whose deletion an approval rule refuses offers no remove, and its delete is refused
+	 * with the reason of the rule: at once by a table without a form, by the save in a form. A row no
+	 * rule refuses is deleted.
+	 */
+	public void testDeleteVetoed() throws Exception {
+		TLObject other = newNamedTask("other");
+		rename(_task, LOCKED_TASK);
+		becomeUser(_responsible);
+
+		RowSetTableControl rowByRow = deletingTable(TASKS);
+		TLObject lockedRow = rowByRow.session().findRow(_task);
+		assertFalse(rowByRow.isRemovable(lockedRow));
+		assertTrue(rowByRow.isRemovable(rowByRow.session().findRow(other)));
+		assertVetoed(LOCKED_REASON, () -> rowByRow.removeRow(lockedRow));
+
+		FormControl tableForm = newForm();
+		RowSetTableControl table = deletingTable(TASKS);
+		assertTrue(tableForm.enterEditMode());
+		assertFalse(table.isRemovable(table.session().findRow(_task)));
+		table.removeRow(table.session().findRow(_task));
+		assertVetoed(LOCKED_REASON, tableForm::executeSave);
+		tableForm.executeCancel();
+
+		FormControl form = newForm();
+		CompositionControl composition = new CompositionControl(form, TASKS);
+		composition.init();
+		assertTrue(form.enterEditMode());
+		assertFalse(composition.session().mayRemove(composition.session().findRow(_task)));
+		composition.removeRow(composition.session().findRow(_task));
+		assertVetoed(LOCKED_REASON, form::executeSave);
+		form.executeCancel();
+
+		assertTrue(form.enterEditMode());
+		form.getOverlay().tUpdateByName(TASKS, List.of(other));
+		assertVetoed(LOCKED_REASON, form::executeSave);
+		form.executeCancel();
+		assertEquals(List.of(_task, other), _project.tValueByName(TASKS));
+
+		assertTrue(form.enterEditMode());
+		composition.removeRow(composition.session().findRow(other));
+		form.executeSave();
+		assertFalse(other.tValid());
+		assertEquals(List.of(_task), _project.tValueByName(TASKS));
+	}
+
+	/** Adds a task with the given name to the project. */
+	private TLObject newNamedTask(String name) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			TLObject result = newNamed(TASK, name);
+			_project.tUpdateByName(TASKS, List.of(_task, result));
+			tx.commit();
+			return result;
+		}
+	}
+
+	/**
 	 * A row-editing table over the given composition of the project that deletes removed rows.
 	 */
 	private RowSetTableControl deletingTable(String composition) throws ConfigurationException {
@@ -446,23 +506,13 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * {@link AbstractCompositionControl} over a composition of the form object, without a
+	 * {@link RowSetProbe} over a composition of the form object, without a
 	 * presentation.
 	 */
-	private class CompositionControl extends AbstractCompositionControl {
+	private class CompositionControl extends RowSetProbe {
 
 		CompositionControl(FormControl form, String attribute) {
-			super(_reactContext, form, attribute, "TLPanel");
-		}
-
-		@Override
-		protected void buildContent(List<? extends TLObject> rows, boolean editMode) {
-			// No presentation.
-		}
-
-		@Override
-		protected void refreshRows() {
-			// No presentation.
+			super(_reactContext, form, attribute);
 		}
 	}
 

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Create dialog for a demo.templates:Document.
+	
+	"model" carries a transient demo.templates:DocumentDraft (bound by the opening command). The form
+	edits the kind in the overriding reference DocumentDraft#kind; heading, templates, validity and
+	approver depend on it through DocumentBase#kind. "Create" stores a document with the values of the
+	draft and a section for each chosen template, in the order of the choice, and writes it to
+	"selection".
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="selection"/>
+	</channels>
+	<window width="600px">
+		<title>
+			<en>New document</en>
+			<de>Neues Dokument</de>
+		</title>
+		<form
+			initial-edit-mode="true"
+			input="model"
+			max-columns="1"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<field attribute="kind"/>
+			<field attribute="name"/>
+			<field attribute="heading"/>
+			<field attribute="templates"/>
+			<field attribute="validity"/>
+			<field attribute="approver"/>
+			<commands>
+				<generic-command
+					image="css:bi bi-check-lg"
+					inputs="model as draft"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Create</en>
+						<de>Erstellen</de>
+					</label>
+					<access>
+						<create type="demo.templates:Document"/>
+					</access>
+					<store-form-state/>
+					<with-transaction>
+						<commitMessage>
+							<en>Created document from templates.</en>
+							<de>Dokument aus Vorlagen erstellt.</de>
+						</commitMessage>
+						<execute-script>
+							<function><![CDATA[{
+	document = new(`demo.templates:Document`, transient: false);
+	$document.set(`demo.templates:DocumentBase#name`, $draft.get(`demo.templates:DocumentBase#name`));
+	$document.set(`demo.templates:DocumentBase#kind`, $draft.get(`demo.templates:DocumentBase#kind`));
+	$document.set(`demo.templates:DocumentBase#validity`, $draft.get(`demo.templates:DocumentBase#validity`));
+	$document.set(`demo.templates:DocumentBase#approver`, $draft.get(`demo.templates:DocumentBase#approver`));
+	$document.set(`demo.templates:Document#sections`,
+		$draft.get(`demo.templates:DocumentDraft#templates`).map(template -> {
+			section = new(`demo.templates:Section`, transient: false);
+			$section.set(`demo.templates:Section#name`, $template.get(`demo.templates:Template#name`));
+			$section.set(`demo.templates:Section#text`, $template.get(`demo.templates:Template#text`));
+			$section;
+		}));
+	$document;
+}]]></function>
+						</execute-script>
+						<with-result>
+							<write-channel name="selection"/>
+							<close-dialog/>
+						</with-result>
+					</with-transaction>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

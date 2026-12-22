@@ -30,6 +30,8 @@ import com.top_logic.layout.react.control.ReactControl;
  * {@link LabelPosition#AUTO}</li>
  * <li>{@link #READ_ONLY} - whether the form is read-only</li>
  * <li>{@link #INLINE} - whether the fields are laid out in the grid of the surrounding form</li>
+ * <li>{@link #NO_MODEL_MESSAGE} - a message shown instead of the children, see
+ * {@link #setNoModelMessage(String)}</li>
  * <li>{@code children} - child controls (TLFormGroup or TLFormField)</li>
  * </ul>
  */
@@ -56,6 +58,12 @@ public class ReactFormLayoutControl extends ReactCompositeControl {
 	public static final String INLINE = "inline";
 
 	/**
+	 * State key of the message shown instead of the children, see
+	 * {@link #setNoModelMessage(String)}.
+	 */
+	public static final String NO_MODEL_MESSAGE = "noModelMessage";
+
+	/**
 	 * Creates a form layout with full configuration.
 	 *
 	 * @param maxColumns
@@ -73,6 +81,20 @@ public class ReactFormLayoutControl extends ReactCompositeControl {
 		putState(MAX_COLUMNS, Integer.valueOf(maxColumns));
 		putState(LABEL_POSITION, labelPosition.getExternalName());
 		putState(READ_ONLY, readOnly);
+	}
+
+	/**
+	 * Creates a form layout over the given model, in the default layout of the client (3 columns,
+	 * auto labels, editable) until it is changed by {@link #setLayout(int, LabelPosition)} and
+	 * {@link #setReadOnly(boolean)}.
+	 *
+	 * @param model
+	 *        The server-side model object of the form.
+	 * @param children
+	 *        The child controls.
+	 */
+	protected ReactFormLayoutControl(ReactContext context, Object model, List<? extends ReactControl> children) {
+		super(context, model, REACT_MODULE, children);
 	}
 
 	/**
@@ -94,6 +116,51 @@ public class ReactFormLayoutControl extends ReactCompositeControl {
 	 */
 	public ReactFormLayoutControl(ReactContext context) {
 		this(context, 3, LabelPosition.AUTO, false, List.of());
+	}
+
+	/**
+	 * Lays the fields out in the given grid.
+	 *
+	 * @param maxColumns
+	 *        The greatest number of columns the fields are distributed over. How many of them are
+	 *        actually filled follows the available width.
+	 * @param labelPosition
+	 *        Where the fields render their labels relative to their inputs.
+	 */
+	public void setLayout(int maxColumns, LabelPosition labelPosition) {
+		putState(MAX_COLUMNS, Integer.valueOf(maxColumns));
+		putState(LABEL_POSITION, labelPosition.getExternalName());
+	}
+
+	/**
+	 * Shows the given message instead of the children, e.g. while the form has no object to
+	 * display.
+	 *
+	 * <p>
+	 * The children are kept meanwhile and keep following their updates, so they are shown as they
+	 * are as soon as the message is taken back.
+	 * </p>
+	 *
+	 * @param message
+	 *        The message, {@code null} to show the children.
+	 */
+	public void setNoModelMessage(String message) {
+		putState(NO_MODEL_MESSAGE, message);
+	}
+
+	/**
+	 * Replaces the child controls.
+	 *
+	 * <p>
+	 * Disposing the replaced children stays the caller's responsibility, see
+	 * {@link #replaceChildren(List)}.
+	 * </p>
+	 *
+	 * @param children
+	 *        The new child controls.
+	 */
+	public void setChildren(List<? extends ReactControl> children) {
+		replaceChildren(children);
 	}
 
 	/**

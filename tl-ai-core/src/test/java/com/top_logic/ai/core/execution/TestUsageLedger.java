@@ -11,6 +11,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntConsumer;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -25,12 +27,14 @@ import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.PermissionDecision;
 import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.cost.RunCosts;
+import com.top_logic.ai.core.agent.event.AgentEvent.RunCompleted;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.UsageLedger.AccountSpend;
@@ -40,8 +44,12 @@ import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UsagePurpose;
 import com.top_logic.ai.core.execution.model.UsageRecord;
+import com.top_logic.ai.core.limits.BudgetAllowance;
 import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.limits.RunLimitsConfig;
+import com.top_logic.ai.core.memory.ByteBasedTokenEstimator;
+import com.top_logic.ai.core.memory.ConversationMemory;
+import com.top_logic.ai.core.memory.SummarizingStrategy;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -64,6 +72,7 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.model.ModelService;
 
@@ -74,6 +83,11 @@ import com.top_logic.util.model.ModelService;
 public class TestUsageLedger extends BasicTestCase {
 
 	private static final String MODEL = "test-model";
+
+	private static final String SUMMARY_MODEL = "summary-model";
+
+	/** What the summary of {@link #runCompacting} counts against a budget. */
+	private static final long SUMMARY_TOKENS = 60;
 
 	private static final String PROVIDER = "test-provider";
 
@@ -451,7 +465,158 @@ public class TestUsageLedger extends BasicTestCase {
 		assertSpendWithoutSession(account, 3 * TOKENS);
 	}
 
+	/** A run whose purpose and conversation are stated is booked on them, without having a session. */
+	public void testTheStatedScopeIsBooked() {
+		Person account = freshAccount();
+		AgentSession session = newSession(account);
+		UsageScope title = new UsageScope(Purpose.TITLE, ExecutionRecorder.conversationIdOf(session));
+		ToolContext context = contextOf(account, null, RunEntryPoint.INTERNAL).withUsageScope(title);
+
+		runLoop(context, 1);
+		runLoop(context.forDelegation(TransactionScope.NOOP), 1);
+
+		assertNull("The run itself knows no conversation.", context.runInfo().conversationId());
+		for (UsageRecord record : records(account)) {
+			assertEquals(UsagePurpose.titleClassifier(), record.getPurpose());
+			assertEquals(session, record.getSession());
+		}
+		assertEquals(2 * TOKENS, tokens(account, null));
+	}
+
+	/** The summary a run makes to go on is booked once, on its account and conversation. */
+	public void testASummaryIsBookedOnTheRun() {
+		assertSummaryBooked("The report was read.");
+	}
+
+	/** A summary nobody can use was paid for as well. */
+	public void testAnEmptySummaryIsBooked() {
+		assertSummaryBooked("");
+	}
+
+	private void assertSummaryBooked(String summary) {
+		Person account = freshAccount();
+		AgentSession session = newSession(account);
+
+		RunCompleted end = runCompacting(contextOf(account, session, RunEntryPoint.CHAT), 1, summary);
+
+		assertEquals("The run reports its own requests.", TOKENS, end.totalUsage().totalTokens());
+		List<UsageRecord> records = records(account);
+		assertEquals(2, records.size());
+		UsageRecord booked = ofPurpose(records, UsagePurpose.summaryClassifier());
+		assertEquals(SUMMARY_TOKENS, tokensOf(booked));
+		assertEquals("50 input tokens at 20 000 USD per million.", 1.0, booked.getCost(), 1e-9);
+		assertEquals(SUMMARY_MODEL, booked.getModel());
+		assertEquals(PROVIDER, booked.getProvider());
+		assertEquals(AGENT, booked.getAgent());
+		assertEquals(session, booked.getSession());
+		UsageRecord answer = ofPurpose(records, UsagePurpose.answerClassifier());
+		assertEquals(TOKENS, tokensOf(answer));
+		assertEquals(MODEL, answer.getModel());
+		assertEquals(TOKENS + SUMMARY_TOKENS, tokens(account, null));
+	}
+
+	/** The summary takes from the budget of the run that makes it, once. */
+	public void testASummaryUsesTheBudgetOfTheRun() {
+		Person account = freshAccount();
+		BudgetAllowance allowance = BudgetAllowance.of(TOKENS + SUMMARY_TOKENS);
+
+		RunCompleted end = runCompacting(
+			contextOf(account, newSession(account), RunEntryPoint.CHAT).withBudgetAllowance(allowance), 5, "Read.");
+
+		assertEquals(StopReason.BUDGET_EXHAUSTED, end.reason());
+		assertEquals(1, end.turnNumber());
+		assertEquals(TOKENS + SUMMARY_TOKENS, allowance.spentTokens());
+	}
+
+	/** A change of the record that is committed meanwhile makes the ledger book in a record of its own. */
+	public void testAConflictingChangeLosesNothing() {
+		Person account = freshAccount();
+		AgentSession session = newSession(account);
+		Date hour = UsageLedger.startOfHour(new Date());
+		book(attribution(session), hour);
+		assertEquals(1, records(account).size());
+
+		// This thread goes on reading at the revision before the second request.
+		book(attribution(session), hour);
+		_store.onWriterThread(() -> null);
+		UsageLedger.book(attribution(session), account.getName(), USAGE, 2, hour);
+
+		assertEquals("The conflicting request has its own record.", 2, records(account).size());
+		assertEquals(3 * TOKENS, tokens(account, null));
+	}
+
+	/** A session deleted while a request is booked on it does not take the usage with it. */
+	public void testAConflictingDeletionLosesNothing() {
+		Person account = freshAccount();
+		AgentSession session = newSession(account);
+		UsageAttribution attribution = attribution(session);
+
+		_store.deleteSession(session);
+		UsageLedger.book(attribution, account.getName(), USAGE, 2, UsageLedger.startOfHour(new Date()));
+
+		assertSpendWithoutSession(account, TOKENS);
+	}
+
 	// ---- helpers ----
+
+	/** Runs a conversation that outgrew its model, so that the run starts with a summary. */
+	private static RunCompleted runCompacting(ToolContext context, int turns, String summary) {
+		ScriptedModel summarizer = new ScriptedModel(
+			(request, turn) -> Reply.text(summary).withUsage(new TokenUsage(50, 10, 0, 0, 0)));
+		ConversationMemory memory = new ConversationMemory(new Conversation(), new ByteBasedTokenEstimator(),
+			new SummarizingStrategy(summarizer, PROVIDER, SUMMARY_MODEL, 512), 100_000, 50_000);
+		memory.add(userMessage("x".repeat(400_000)));
+		for (int n = 0; n < 5; n++) {
+			memory.add(userMessage("Keep going."));
+		}
+		AtomicReference<RunCompleted> end = new AtomicReference<>();
+		try (RunLimitSettings.Overridden prices = RunCosts.overridePrices(TestUsageLedger::price)) {
+			new AgentLoop(params(turns), lookingModel(turn -> {
+				// Nothing happens during the run.
+			}), catalog(), memory).run(context, event -> {
+				if (event instanceof RunCompleted completed) {
+					end.set(completed);
+				}
+			});
+		}
+		assertEquals("One summary makes room for the whole run.", 1, summarizer.requests().size());
+		return end.get();
+	}
+
+	private static UsageRecord ofPurpose(List<UsageRecord> records, TLClassifier purpose) {
+		List<UsageRecord> result = records.stream().filter(record -> purpose.equals(record.getPurpose())).toList();
+		assertEquals(1, result.size());
+		return result.get(0);
+	}
+
+	/** The summary model costs twice as much as the others. */
+	private static ModelCost price(String model) {
+		return new ModelCost(SUMMARY_MODEL.equals(model) ? 20_000 : 10_000, 0, 0.0, 0.0, null, null, null, List.of());
+	}
+
+	private static AgentParams params(int turns) {
+		return new AgentParams(MODEL, "You are a test assistant.", turns, AgentParams.DEFAULT_MAX_OUTPUT_TOKENS);
+	}
+
+	/** A model that asks for the same tool every turn. */
+	private static ScriptedModel lookingModel(IntConsumer duringTurn) {
+		return new ScriptedModel((request, turn) -> {
+			duringTurn.accept(turn);
+			return Reply.of(new TextContent("Looking."), new ToolCall("call-" + turn, LOOK.name(), "{}"))
+				.withUsage(USAGE);
+		});
+	}
+
+	private static ToolCatalog catalog() {
+		ToolCatalog result = new ToolCatalog();
+		result.register(ToolStubs.builder(LOOK.name()).description(LOOK.description()).schema(LOOK).build());
+		result.freeze();
+		return result;
+	}
+
+	private static UserMessage userMessage(String text) {
+		return new UserMessage(UUID.randomUUID().toString(), Instant.now(), List.of(new TextContent(text)));
+	}
 
 	private int runLoop(ToolContext context, int turns) {
 		return runLoop(context, turns, turn -> {
@@ -460,25 +625,14 @@ public class TestUsageLedger extends BasicTestCase {
 	}
 
 	/** Runs a model that asks for the same tool every turn until the turn limit ends the run. */
-	private int runLoop(ToolContext context, int turns, java.util.function.IntConsumer duringTurn) {
-		ScriptedModel provider = new ScriptedModel((request, turn) -> {
-			duringTurn.accept(turn);
-			return Reply.of(new TextContent("Looking."), new ToolCall("call-" + turn, LOOK.name(), "{}"))
-				.withUsage(USAGE);
-		});
-		ToolCatalog catalog = new ToolCatalog();
-		catalog.register(ToolStubs.builder(LOOK.name()).description(LOOK.description()).schema(LOOK).build());
-		catalog.freeze();
+	private int runLoop(ToolContext context, int turns, IntConsumer duringTurn) {
+		ScriptedModel provider = lookingModel(duringTurn);
 		Conversation conversation = new Conversation();
-		conversation.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
-			List.of(new TextContent("Keep going."))));
-		try (RunLimitSettings.Overridden prices = RunCosts.overridePrices(
-			model -> new ModelCost(10_000, 0, 0.0, 0.0, null, null, null, List.of()))) {
-			new AgentLoop(
-				new AgentParams(MODEL, "You are a test assistant.", turns, AgentParams.DEFAULT_MAX_OUTPUT_TOKENS),
-				provider, catalog).run(conversation, context, event -> {
-					// Only the ledger is of interest.
-				});
+		conversation.add(userMessage("Keep going."));
+		try (RunLimitSettings.Overridden prices = RunCosts.overridePrices(TestUsageLedger::price)) {
+			new AgentLoop(params(turns), provider, catalog()).run(conversation, context, event -> {
+				// Only the ledger is of interest.
+			});
 		}
 		return provider.requests().size();
 	}

@@ -151,7 +151,8 @@ public class TestCompactionBudget extends TestCase {
 		assertTrue("precondition: conversation starts over budget", tokensBefore > targetTokens);
 
 		CompactionResult result =
-			strategy(summaryProvider("Short summary.")).compact(messages, targetTokens, _estimator, tokensBefore);
+			strategy(summaryProvider("Short summary.")).compact(messages, targetTokens, _estimator, tokensBefore,
+				RequestUsageListener.NONE);
 
 		assertTrue("compaction must summarize something", result.messagesSummarized() > 0);
 		assertTrue("compaction returned over the target budget: " + result.tokensAfter()
@@ -180,7 +181,8 @@ public class TestCompactionBudget extends TestCase {
 		for (int pass = 1; pass <= 5; pass++) {
 			int before = _estimator.estimateTokens(current);
 			int callsBefore = calls.get();
-			CompactionResult result = strategy.compact(current, targetTokens, _estimator, before);
+			CompactionResult result = strategy.compact(current, targetTokens, _estimator, before,
+				RequestUsageListener.NONE);
 			if (calls.get() > callsBefore) {
 				assertTrue("pass " + pass + " spent a summarizer call but freed no tokens: "
 					+ before + " -> " + result.tokensAfter(), result.tokensAfter() < before);
@@ -211,7 +213,8 @@ public class TestCompactionBudget extends TestCase {
 		for (int pass = 1; pass <= 5; pass++) {
 			int before = _estimator.estimateTokens(current);
 			int callsBefore = calls.get();
-			CompactionResult result = strategy.compact(current, targetTokens, _estimator, before);
+			CompactionResult result = strategy.compact(current, targetTokens, _estimator, before,
+				RequestUsageListener.NONE);
 			if (calls.get() > callsBefore) {
 				assertTrue("pass " + pass + " spent a summarizer call but freed no tokens: "
 					+ before + " -> " + result.tokensAfter(), result.tokensAfter() < before);
@@ -239,7 +242,8 @@ public class TestCompactionBudget extends TestCase {
 		int targetTokens = 440;
 		// Half of 440 pays for two of these messages, so only the floor can explain four.
 		CompactionResult result = strategy(summaryProvider("Short summary."))
-			.compact(messages, targetTokens, _estimator, _estimator.estimateTokens(messages));
+			.compact(messages, targetTokens, _estimator, _estimator.estimateTokens(messages),
+				RequestUsageListener.NONE);
 
 		List<Message> preserved = preserved(result);
 		assertEquals("floor of " + SummarizingStrategy.DEFAULT_MIN_PRESERVE + " must be honoured",
@@ -262,7 +266,8 @@ public class TestCompactionBudget extends TestCase {
 		int targetTokens = 800;
 		int keepRecentTokens = (int) (targetTokens * SummarizingStrategy.DEFAULT_RECENT_TOKEN_FRACTION);
 		CompactionResult result = strategy(summaryProvider("Short summary."))
-			.compact(messages, targetTokens, _estimator, _estimator.estimateTokens(messages));
+			.compact(messages, targetTokens, _estimator, _estimator.estimateTokens(messages),
+				RequestUsageListener.NONE);
 
 		List<Message> preserved = preserved(result);
 		assertTrue("budget allows far more than the floor, only " + preserved.size() + " kept",
@@ -289,7 +294,8 @@ public class TestCompactionBudget extends TestCase {
 			assistantMsg("a3", "recent"));
 
 		CompactionResult result = strategy(summaryProvider("Short summary."))
-			.compact(messages, 250, _estimator, _estimator.estimateTokens(messages));
+			.compact(messages, 250, _estimator, _estimator.estimateTokens(messages),
+				RequestUsageListener.NONE);
 
 		List<Message> preserved = preserved(result);
 		assertFalse("preserve zone must not start on a tool result",
@@ -313,7 +319,8 @@ public class TestCompactionBudget extends TestCase {
 
 		int targetTokens = 1_000;
 		CompactionResult result = strategy(summaryProvider("Short summary."))
-			.compact(messages, targetTokens, _estimator, _estimator.estimateTokens(messages));
+			.compact(messages, targetTokens, _estimator, _estimator.estimateTokens(messages),
+				RequestUsageListener.NONE);
 
 		List<Message> preserved = preserved(result);
 		assertFalse("preserve zone must not start on a tool result",
@@ -341,7 +348,8 @@ public class TestCompactionBudget extends TestCase {
 		assertTrue("precondition: the system messages alone blow the budget", tokensBefore > targetTokens);
 
 		CompactionResult result = strategy(summaryProvider("Short summary."))
-			.compact(messages, targetTokens, _estimator, tokensBefore);
+			.compact(messages, targetTokens, _estimator, tokensBefore,
+				RequestUsageListener.NONE);
 
 		assertEquals("both system messages must be summarized", 2, result.messagesSummarized());
 		assertTrue("result must fit the budget: " + result.tokensAfter(),
@@ -366,7 +374,8 @@ public class TestCompactionBudget extends TestCase {
 			assistantMsg("a2", "d"));
 
 		strategy(capturingProvider).compact(messages, 1_000, _estimator,
-			_estimator.estimateTokens(messages));
+			_estimator.estimateTokens(messages),
+				RequestUsageListener.NONE);
 
 		ProviderRequest request = captured.get();
 		assertNotNull("the summarizer must have been called", request);
@@ -386,7 +395,7 @@ public class TestCompactionBudget extends TestCase {
 	/**
 	 * The reactive {@code CONTEXT_OVERFLOW} path in
 	 * {@link com.top_logic.ai.core.agent.AgentLoop} calls
-	 * {@link ConversationMemory#compact(String)} once per retry, up to
+	 * {@link ConversationMemory#compact(String, RequestUsageListener)} once per retry, up to
 	 * {@code AgentTuning.MAX_REACTIVE_COMPACT_RETRIES} times. Driven that way, the first
 	 * retry has to get the conversation under {@link ConversationMemory#usableTokens()} and
 	 * the rest must cost nothing.
@@ -408,7 +417,7 @@ public class TestCompactionBudget extends TestCase {
 		assertTrue("precondition: memory is over its usable budget", memory.shouldCompact());
 
 		for (int attempt = 0; attempt <= 2; attempt++) {
-			memory.compact("reactive");
+			memory.compact("reactive", RequestUsageListener.NONE);
 		}
 
 		assertFalse("memory must be under budget after the retry loop: "

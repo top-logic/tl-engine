@@ -41,6 +41,19 @@ public record UsageAttribution(Person account, String conversationId, String age
 	}
 
 	/**
+	 * The attribution of a request an agent makes for what its run is about: the purpose is the one
+	 * the {@link ToolContext#usageScope() usage scope} of the run states, or else
+	 * {@link Purpose#ofRun}.
+	 *
+	 * @see #ofRun(ToolContext, String, String, Purpose)
+	 */
+	public static UsageAttribution ofRun(ToolContext context, String provider, String model) {
+		Purpose stated = context.usageScope().purpose();
+		return ofRun(context, provider, model,
+			stated != null ? stated : Purpose.ofRun(context.security().principal()));
+	}
+
+	/**
 	 * The attribution of a request a run makes.
 	 *
 	 * <p>
@@ -61,7 +74,9 @@ public record UsageAttribution(Person account, String conversationId, String age
 		SecurityContext security = context.security();
 		Person account = security == null ? null : security.runAuthorization().principal();
 		RunInfo run = context.runInfo();
-		return new UsageAttribution(account, run.conversationId(), run.agentName(), provider, model, purpose);
+		String stated = context.usageScope().conversationId();
+		return new UsageAttribution(account, stated != null ? stated : run.conversationId(), run.agentName(),
+			provider, model, purpose);
 	}
 
 }

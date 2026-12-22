@@ -32,6 +32,11 @@ public final class UsagePurpose {
 	public static final String DRAFT_CLASSIFIER = "DRAFT";
 
 	/**
+	 * Name of the classifier <code>EVALUATION</code> in enumeration {@value #TYPE_NAME}.
+	 */
+	public static final String EVALUATION_CLASSIFIER = "EVALUATION";
+
+	/**
 	 * Name of the classifier <code>SCRIPT</code> in enumeration {@value #TYPE_NAME}.
 	 */
 	public static final String SCRIPT_CLASSIFIER = "SCRIPT";
@@ -65,6 +70,13 @@ public final class UsagePurpose {
 	 */
 	public static com.top_logic.model.TLClassifier draftClassifier() {
 		return type().getClassifier(DRAFT_CLASSIFIER);
+	}
+
+	/**
+	 * Lookup the classifier {@value #EVALUATION_CLASSIFIER} of enumeration {@value #TYPE_NAME}.
+	 */
+	public static com.top_logic.model.TLClassifier evaluationClassifier() {
+		return type().getClassifier(EVALUATION_CLASSIFIER);
 	}
 
 	/**

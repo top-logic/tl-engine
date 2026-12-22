@@ -22,8 +22,9 @@ import com.top_logic.ai.core.message.TokenUsage;
  * </p>
  *
  * <p>
- * The loop records every assistant turn into it - its tokens and what they cost - and asks between
- * turns whether it is {@link #exhausted()}; a run that is stops with
+ * The loop records every answered request into it - its tokens and what they cost, also those of the
+ * request that summarizes a conversation outgrowing its model - and asks between turns whether it is
+ * {@link #exhausted()}; a run that is stops with
  * {@link com.top_logic.ai.core.agent.StopReason#BUDGET_EXHAUSTED}, keeping what it had answered
  * so far. Each of the two budgets may be limited or not, independently.
  * </p>
@@ -126,12 +127,12 @@ public final class BudgetAllowance {
 	}
 
 	/**
-	 * Adds what one assistant turn used and cost.
+	 * Adds what one answered request used and cost.
 	 *
 	 * @param usage
-	 *        The turn's usage; {@code null} counts as nothing.
+	 *        The usage of the request; {@code null} counts as nothing.
 	 * @param cost
-	 *        What the turn cost; {@code null} counts as nothing. An amount in US dollars, as a run
+	 *        What the request cost; {@code null} counts as nothing. An amount in US dollars, as a run
 	 *        records it, is converted at the {@link MoneyBudget#usdRate() rate} of the money budget;
 	 *        an amount in the budget's own currency counts as it is, and one in a third currency is
 	 *        not counted.

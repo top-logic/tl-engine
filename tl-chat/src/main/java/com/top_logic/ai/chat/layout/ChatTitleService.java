@@ -11,6 +11,9 @@ import java.util.regex.Pattern;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.core.agent.AgentRuntimeService.AllAgentNameOptions;
+import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.UsageLedger.Purpose;
+import com.top_logic.ai.core.execution.UsageScope;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.limits.RunLimitExceededException;
 import com.top_logic.ai.core.security.ToolSecurityException;
@@ -143,7 +146,7 @@ public class ChatTitleService extends ConfiguredManagedClass<ChatTitleService.Co
 			}
 			ChatRunExecutor.submit(() -> {
 				try {
-					runContext.accept(() -> title(agentName, exchange, InfrastructureAgent::run));
+					runContext.accept(() -> title(agentName, exchange, titler(exchange)));
 				} catch (RuntimeException ex) {
 					logFailure(ex);
 				}
@@ -153,6 +156,12 @@ public class ChatTitleService extends ConfiguredManagedClass<ChatTitleService.Co
 		} catch (RuntimeException ex) {
 			logFailure(ex);
 		}
+	}
+
+	/** Runs the agent for a title, whose cost belongs to the chat that gets it. */
+	private static InfrastructureAgent.Invocation titler(FirstExchange exchange) {
+		return InfrastructureAgent.bookedOn(
+			new UsageScope(Purpose.TITLE, ExecutionRecorder.conversationIdOf(exchange.session())));
 	}
 
 	/**

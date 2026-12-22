@@ -46,6 +46,7 @@
 		<create-enumeration name="tl.ai.execution:UsagePurpose"/>
 		<create-classifier name="tl.ai.execution:UsagePurpose#ANSWER"/>
 		<create-classifier name="tl.ai.execution:UsagePurpose#DRAFT"/>
+		<create-classifier name="tl.ai.execution:UsagePurpose#EVALUATION"/>
 		<create-classifier name="tl.ai.execution:UsagePurpose#SCRIPT"/>
 		<create-classifier name="tl.ai.execution:UsagePurpose#SUMMARY"/>
 		<create-classifier name="tl.ai.execution:UsagePurpose#TITLE"/>

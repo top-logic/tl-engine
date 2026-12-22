@@ -69,6 +69,7 @@ public final class CompactionStrategies {
 				+ ex.getMessage(), CompactionStrategies.class);
 			return new TruncatingStrategy();
 		}
-		return new SummarizingStrategy(provider, defaultModel, SUMMARIZATION_MAX_OUTPUT_TOKENS);
+		return new SummarizingStrategy(provider, registry.getProviderId(target), defaultModel,
+			SUMMARIZATION_MAX_OUTPUT_TOKENS);
 	}
 }

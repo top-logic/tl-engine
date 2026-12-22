@@ -81,6 +81,9 @@ public final class UsageLedger {
 		/** The revision of a message the user is about to send. */
 		DRAFT,
 
+		/** The judgement on the answer of an agent, made to evaluate the agent. */
+		EVALUATION,
+
 		/** A run a TL-Script function started. */
 		SCRIPT,
 
@@ -194,7 +197,7 @@ public final class UsageLedger {
 	}
 
 	/** Adds the request to the record of its attribution and hour. Runs on the writer thread. */
-	private static void book(UsageAttribution attribution, String accountName, TokenUsage usage, double usd,
+	static void book(UsageAttribution attribution, String accountName, TokenUsage usage, double usd,
 			Date hour) {
 		int attempt = 1;
 		while (true) {

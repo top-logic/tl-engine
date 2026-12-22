@@ -1,0 +1,39 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.memory;
+
+import com.top_logic.ai.core.message.TokenUsage;
+
+/**
+ * Is told what the requests consumed that a {@link CompactionStrategy} sends to a model.
+ *
+ * <p>
+ * A conversation is compacted for the run that needs the room. The strategy does not know that run,
+ * so whoever asks for the compaction accounts for its requests.
+ * </p>
+ */
+@FunctionalInterface
+public interface RequestUsageListener {
+
+	/** Ignores the usage, for a compaction nobody is accountable for. */
+	RequestUsageListener NONE = (provider, model, usage) -> {
+		// Nobody to tell.
+	};
+
+	/**
+	 * Called once for each answered request, as soon as its answer is complete and whether or not the
+	 * answer is of any use.
+	 *
+	 * @param provider
+	 *        The id of the provider that served the model, or <code>null</code> when it is not known.
+	 * @param model
+	 *        The model that answered.
+	 * @param usage
+	 *        The tokens the provider reported.
+	 */
+	void requestAnswered(String provider, String model, TokenUsage usage);
+
+}

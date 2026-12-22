@@ -334,6 +334,14 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	public static final String DRAFT_USAGE_PURPOSE_CLASSIFIER = UsagePurpose.DRAFT_CLASSIFIER;
 
 	/**
+	 * Name of the classifier <code>EVALUATION</code> in enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#EVALUATION_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String EVALUATION_USAGE_PURPOSE_CLASSIFIER = UsagePurpose.EVALUATION_CLASSIFIER;
+
+	/**
 	 * Name of the classifier <code>SCRIPT</code> in enumeration <code>UsagePurpose</code>.
 	 * 
 	 * @deprecated Use {@link UsagePurpose#SCRIPT_CLASSIFIER}.
@@ -1757,6 +1765,16 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	@Deprecated
 	public static com.top_logic.model.TLClassifier getDRAFTUsagePurposeClassifier() {
 		return UsagePurpose.draftClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>EVALUATION</code> of enumeration <code>UsagePurpose</code>.
+	 * 
+	 * @deprecated Use {@link UsagePurpose#evaluationClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getEVALUATIONUsagePurposeClassifier() {
+		return UsagePurpose.evaluationClassifier();
 	}
 
 	/**

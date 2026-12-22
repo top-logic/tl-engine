@@ -27,6 +27,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.ProgressReporter;
@@ -78,6 +79,7 @@ import com.top_logic.ai.core.memory.ByteBasedTokenEstimator;
 import com.top_logic.ai.core.memory.CompactionResult;
 import com.top_logic.ai.core.memory.CompactionStrategy;
 import com.top_logic.ai.core.memory.ConversationMemory;
+import com.top_logic.ai.core.memory.RequestUsageListener;
 import com.top_logic.ai.core.memory.SummarizingStrategy;
 import com.top_logic.ai.core.memory.TokenEstimator;
 import com.top_logic.ai.core.message.AssistantMessage;
@@ -1117,8 +1119,8 @@ public class AgentLoop {
 			// another price list, and a tiered price depends on this request's prompt alone.
 			Money turnCost = RunCosts.costOf(_config.model(), assistantMsg.usage());
 			totalCost = totalCost.plus(turnCost);
-			context.budgetAllowance().record(assistantMsg.usage(), turnCost);
-			recordUsage(context, assistantMsg.usage(), turnCost);
+			recordUsage(context, () -> UsageAttribution.ofRun(context, providerId(), _config.model()),
+				assistantMsg.usage(), turnCost);
 			if (afterReply != null) {
 				afterReply.accept(assistantMsg);
 			}
@@ -1133,15 +1135,14 @@ public class AgentLoop {
 	}
 
 	/**
-	 * Books one answered request in the {@link UsageLedger}, on the model that answered it. A failure
-	 * is logged and does not disturb the run.
+	 * Takes one answered request from the {@link ToolContext#budgetAllowance() budget} of the run and
+	 * books it in the {@link UsageLedger}. A failure to book is logged and does not disturb the run.
 	 */
-	private void recordUsage(ToolContext context, TokenUsage usage, Money cost) {
+	private static void recordUsage(ToolContext context, Supplier<UsageAttribution> attribution, TokenUsage usage,
+			Money cost) {
+		context.budgetAllowance().record(usage, cost);
 		try {
-			UsageLedger.record(
-				UsageAttribution.ofRun(context, providerId(), _config.model(),
-					Purpose.ofRun(context.security().principal())),
-				usage, cost);
+			UsageLedger.record(attribution.get(), usage, cost);
 		} catch (RuntimeException ex) {
 			Logger.error("The usage of the run " + context.runInfo().runId() + " could not be recorded.", ex,
 				AgentLoop.class);
@@ -1392,9 +1393,8 @@ public class AgentLoop {
 		int tokensBefore = memory.estimateTokens();
 		emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), tokensBefore, "proactive"));
 		// Pass the same label used above, so CompactionResult.trigger() actually matches what
-		// CompactionStarted already reported - memory.compact()'s "auto" default is never read by
-		// anything that persists or displays it.
-		CompactionResult result = memory.compact("proactive");
+		// CompactionStarted already reported.
+		CompactionResult result = memory.compact("proactive", summaryUsage(context));
 		historyCompacted(context);
 		emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
 	}
@@ -1417,12 +1417,23 @@ public class AgentLoop {
 				}
 				int tokensBefore = memory.estimateTokens();
 				emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), tokensBefore, "reactive"));
-				CompactionResult result = memory.compact("reactive");
+				CompactionResult result = memory.compact("reactive", summaryUsage(context));
 				historyCompacted(context);
 				emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
 			}
 		}
 		throw new IllegalStateException("Unreachable");
+	}
+
+	/**
+	 * Accounts for the requests of a compaction: the run pays for the summary that lets it go on, at
+	 * the price of the model that wrote it. The totals the run reports are those of its own requests
+	 * and do not include it.
+	 */
+	private static RequestUsageListener summaryUsage(ToolContext context) {
+		return (provider, model, usage) -> recordUsage(context,
+			() -> UsageAttribution.ofRun(context, provider, model, Purpose.SUMMARY), usage,
+			RunCosts.costOf(model, usage));
 	}
 
 	/**

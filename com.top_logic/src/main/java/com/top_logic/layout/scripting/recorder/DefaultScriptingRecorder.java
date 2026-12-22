@@ -37,6 +37,7 @@ import com.top_logic.basic.thread.StackTrace;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.basic.Command;
@@ -74,6 +75,7 @@ import com.top_logic.layout.tree.TreeData;
 import com.top_logic.mig.html.layout.CommandDispatcher;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.commandhandlers.GotoHandler;
 import com.top_logic.tool.boundsec.wrap.Group;
@@ -238,7 +240,7 @@ public class DefaultScriptingRecorder extends ScriptingRecorder {
 		if (windowScope.getName().qualifiedName().contains(SCRIPT_RECORDER_XML)) {
 			return true;
 		}
-		boolean dontRecordDialogOpened = windowScope.getDialogs()
+		boolean dontRecordDialogOpened = DialogWindowScope.of(windowScope).getDialogs()
 			.stream()
 			.map(DialogWindowControl::getDialogModel)
 			.filter(model -> !model.isClosed())
@@ -603,7 +605,7 @@ public class DefaultScriptingRecorder extends ScriptingRecorder {
 	}
 
 	private WindowScope mainWindowScope(TLContext context) {
-		return context.getLayoutContext().getMainLayout().getWindowScope();
+		return MainLayout.getMainLayout(context.getLayoutContext()).getWindowScope();
 	}
 
 	private Event output(ApplicationAction action) {

@@ -28,6 +28,7 @@ import com.top_logic.layout.scripting.action.ModelAction;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.TableModel;
 import com.top_logic.layout.table.control.TableControl;
@@ -96,7 +97,7 @@ public abstract class TableActionOp<T extends ModelAction> extends AbstractAppli
 	 * Find the root {@link FrameScope} to search controls in.
 	 */
 	protected static FrameScope rootScope(ActionContext context) {
-		return context.getMainLayout().getControlScope().getFrameScope();
+		return LayoutActionContext.of(context).getMainLayout().getControlScope().getFrameScope();
 	}
 
 	private TableControl findTable(ContentHandler scope, TableData model) {

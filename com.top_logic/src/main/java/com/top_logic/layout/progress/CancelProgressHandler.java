@@ -16,7 +16,7 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.AbstractSystemCommand;
 import com.top_logic.tool.boundsec.HandlerResult;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 
 /**
  * {@link AbstractCommandHandler} that stops a current progress.
@@ -38,7 +38,7 @@ public class CancelProgressHandler extends AbstractSystemCommand {
 
 		@Override
 		@ListDefault({ ProgressStoppedExecutability.class })
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 	}
 

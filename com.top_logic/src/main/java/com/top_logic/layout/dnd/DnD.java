@@ -19,6 +19,7 @@ import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutComponentScope;
+import com.top_logic.mig.html.layout.MainLayout;
 
 /**
  * Utilities for implementing drag'n drop in controls.
@@ -102,7 +103,7 @@ public class DnD {
 		} catch (ConfigurationException ex) {
 			throw new ConfigurationError(ex);
 		}
-		LayoutComponent component = context.getLayoutContext().getMainLayout().getComponentByName(componentName);
+		LayoutComponent component = MainLayout.getMainLayout(context.getLayoutContext()).getComponentByName(componentName);
 		if (component == null) {
 			throw new ConfigurationError(I18NConstants.UNKNOWN_COMPONENT__NAME.fill(scopeName));
 		}

@@ -23,14 +23,14 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutStorage;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.tool.boundsec.BoundChecker;
-import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.BoundCheckerService;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.SecurityObjectProviderManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundObject;
 import com.top_logic.tool.boundsec.wrap.SecurityComponentCache;
 
 /**
- * The class {@link TestBoundHelper} tests {@link BoundHelper}.
+ * The class {@link TestBoundHelper} tests {@link BoundCheckerService}.
  * 
  * @since 5.8.0
  * 
@@ -38,7 +38,7 @@ import com.top_logic.tool.boundsec.wrap.SecurityComponentCache;
  */
 public class TestBoundHelper extends BasicTestCase {
 
-	private final ServiceStarter _startBoundHelper = new ServiceStarter(BoundHelper.Module.INSTANCE);
+	private final ServiceStarter _startBoundHelper = new ServiceStarter(BoundCheckerService.Module.INSTANCE);
 
 	/**
 	 * Bound object used in layout file for this test.
@@ -86,21 +86,21 @@ public class TestBoundHelper extends BasicTestCase {
 		SimpleBoundObject anObject = new Child1BoundObject();
 
 		Collection<BoundChecker> boundHandlers =
-			BoundHelper.getInstance().getBoundCheckers(anObject, (BoundChecker) container2, null);
+			BoundCheckerService.getInstance().getBoundCheckers(anObject, (BoundChecker) container2, null);
 		assertTrue(
 			"Container2 does not contain a default component for object of type '" + Child1BoundObject.class.getName()
 				+ "'.", boundHandlers.isEmpty());
 		Collection<BoundChecker> refetchedHandlers =
-			BoundHelper.getInstance().getBoundCheckers(anObject, (BoundChecker) container2, null);
+			BoundCheckerService.getInstance().getBoundCheckers(anObject, (BoundChecker) container2, null);
 		assertEquals("Repeated refetch must not return different values.", boundHandlers, refetchedHandlers);
 
 		Collection<BoundChecker> boundHandlers2 =
-			BoundHelper.getInstance().getBoundCheckers(anObject, (BoundChecker) mainLayout, null);
+			BoundCheckerService.getInstance().getBoundCheckers(anObject, (BoundChecker) mainLayout, null);
 		assertTrue("Ticket #12930: MainLayout contains a default component for object of type '"
 			+ Child1BoundObject.class.getName()
 			+ "'.", boundHandlers2.contains(defaultForChild1Object));
 		Collection<BoundChecker> refetchedHandlers2 =
-			BoundHelper.getInstance().getBoundCheckers(anObject, (BoundChecker) mainLayout, null);
+			BoundCheckerService.getInstance().getBoundCheckers(anObject, (BoundChecker) mainLayout, null);
 		assertEquals("Repeated refetch must not return different values.", boundHandlers2, refetchedHandlers2);
 	}
 
@@ -120,24 +120,24 @@ public class TestBoundHelper extends BasicTestCase {
 		SimpleBoundObject anObject = new Child1BoundObject();
 
 		Collection<BoundChecker> boundHandlers2 =
-			BoundHelper.getInstance().getBoundCheckers(anObject, (BoundChecker) mainLayout, null);
+			BoundCheckerService.getInstance().getBoundCheckers(anObject, (BoundChecker) mainLayout, null);
 		assertTrue("MainLayout contains a default component for object of type '" + Child1BoundObject.class.getName()
 			+ "'.", boundHandlers2.contains(defaultForChild1Object));
 		Collection<BoundChecker> refetchedHandlers2 =
-			BoundHelper.getInstance().getBoundCheckers(anObject, (BoundChecker) mainLayout, null);
+			BoundCheckerService.getInstance().getBoundCheckers(anObject, (BoundChecker) mainLayout, null);
 		assertEquals("Repeated refetch must not return different values.", boundHandlers2, refetchedHandlers2);
 
 		Collection<BoundChecker> boundHandlers =
-			BoundHelper.getInstance().getBoundCheckers(anObject, (BoundChecker) container2, null);
+			BoundCheckerService.getInstance().getBoundCheckers(anObject, (BoundChecker) container2, null);
 		assertTrue("Ticket #12930: Container2 does not contain a default component for object of type '"
 			+ Child1BoundObject.class.getName() + "'.", boundHandlers.isEmpty());
 		Collection<BoundChecker> refetchedHandlers =
-			BoundHelper.getInstance().getBoundCheckers(anObject, (BoundChecker) container2, null);
+			BoundCheckerService.getInstance().getBoundCheckers(anObject, (BoundChecker) container2, null);
 		assertEquals("Repeated refetch must not return different values.", boundHandlers, refetchedHandlers);
 	}
 
 	/**
-	 * Tests that BoundHelper can be used with different {@link MainLayout}.
+	 * Tests that BoundCheckerService can be used with different {@link MainLayout}.
 	 */
 	public void testMultipleMainLayouts() throws IOException, ConfigurationException {
 		File mainLayout1File = getLayoutFile("mainLayout.xml");
@@ -147,7 +147,7 @@ public class TestBoundHelper extends BasicTestCase {
 		SimpleBoundObject anObject = new Child1BoundObject();
 
 		Collection<BoundChecker> boundHandlers =
-			BoundHelper.getInstance().getBoundCheckers(anObject, (BoundChecker) mainLayout1, null);
+			BoundCheckerService.getInstance().getBoundCheckers(anObject, (BoundChecker) mainLayout1, null);
 		assertTrue(
 			"First MainLayout contains a default component for object of type '" + Child1BoundObject.class.getName()
 				+ "'.", boundHandlers.contains(defaultForChild1Object));
@@ -156,7 +156,7 @@ public class TestBoundHelper extends BasicTestCase {
 		LayoutComponent mainLayout2 = getLayoutComponent(mainLayout2File);
 		assertNotEquals(mainLayout1, mainLayout2);
 		Collection<BoundChecker> boundHandlers2 =
-			BoundHelper.getInstance().getBoundCheckers(anObject, (BoundChecker) mainLayout2, null);
+			BoundCheckerService.getInstance().getBoundCheckers(anObject, (BoundChecker) mainLayout2, null);
 		assertFalse(
 			"Ticket #13281: Second MainLayout contains default for object of type '"
 				+ Child1BoundObject.class.getName() + "'.", boundHandlers2.isEmpty());

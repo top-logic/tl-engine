@@ -2,7 +2,28 @@
 
 <!-- Configuration of the classic UI. -->
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<config service-class="com.top_logic.basic.module.ModuleSystem">
+			<instance class="com.top_logic.basic.module.ModuleSystem">
+				<modules>
+					<module key="com.top_logic.tool.boundsec.BoundCheckerService$Module" value="true"/>
+				</modules>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.util.StartupHooks">
+			<instance class="com.top_logic.util.StartupHooks">
+				<hooks>
+					<hook id="access-configuration">
+						<action class="com.top_logic.tool.boundsec.config.LayoutAccessConfigurationSetup"/>
+					</hook>
+				</hooks>
+			</instance>
+		</config>
+	</services>
 	<configs>
+		<config config:interface="com.top_logic.knowledge.gui.layout.LayoutConfig">
+			<window-factory class="com.top_logic.layout.internal.SubsessionHandler$Factory"/>
+		</config>
 		<config config:interface="com.top_logic.layout.form.values.edit.EditorFactory$Config">
 			<!-- This feature causes still too many problems and is therefore deactivated until they are solved. -->
 			<display-fields-as-text>false</display-fields-as-text>

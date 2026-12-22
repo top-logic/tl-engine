@@ -24,6 +24,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.element.layout.meta.search.AttributedSearchComponent;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.IdentityAccessor;
@@ -243,7 +244,7 @@ public class QuickSearchCommand extends AbstractSearchCommand {
 		}
 		closePopup();
 		PopupDialogControl dialog = createPopupDialog(aContext, searchResult);
-		aContext.getWindowScope().openPopupDialog(dialog);
+		DialogWindowScope.of(aContext.getWindowScope()).openPopupDialog(dialog);
 		_popup = dialog;
 		return HandlerResult.DEFAULT_RESULT;
 	}
@@ -354,7 +355,7 @@ public class QuickSearchCommand extends AbstractSearchCommand {
 							&& !NO_RESULTS_CHANGE_SEARCH.equals(theObject)) {
 						aDialogModel.setClosed();
 
-						MainLayout layout = TLContext.getContext().getLayoutContext().getMainLayout();
+						MainLayout layout = MainLayout.getMainLayout(TLContext.getContext().getLayoutContext());
 						LayoutComponent gotoTargetForObject = gotoTargetForObject(theObject);
 						ComponentName targetName;
 						if (gotoTargetForObject != null) {

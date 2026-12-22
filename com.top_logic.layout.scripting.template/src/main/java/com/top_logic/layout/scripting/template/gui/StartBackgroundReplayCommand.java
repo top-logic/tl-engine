@@ -19,6 +19,7 @@ import com.top_logic.layout.scripting.runtime.execution.DefaultScriptController;
 import com.top_logic.layout.scripting.runtime.execution.LiveActionExecutor;
 import com.top_logic.layout.tree.model.TLTreeNode;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.HandlerResult;
@@ -96,7 +97,7 @@ public class StartBackgroundReplayCommand extends AbstractCommandHandler {
 		// Note: Do not take the display context as parameter, since it is not available from within
 		// the scheduled runnable.
 		DisplayContext context = DefaultDisplayContext.getDisplayContext();
-		ScheduledExecutorService executor = context.getLayoutContext().getMainLayout().getWindowScope().getUIExecutor();
+		ScheduledExecutorService executor = MainLayout.getMainLayout(context.getLayoutContext()).getWindowScope().getUIExecutor();
 		executor.schedule(update, 2, TimeUnit.SECONDS);
 	}
 

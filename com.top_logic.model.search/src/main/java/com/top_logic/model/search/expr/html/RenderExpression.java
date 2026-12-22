@@ -14,10 +14,11 @@ import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.basic.xml.TagWriter.State;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.Renderer;
+import com.top_logic.layout.basic.RenderErrorUtil;
+import com.top_logic.layout.form.component.I18NConstants;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.mig.html.Media;
-import com.top_logic.mig.html.layout.tag.JSPErrorUtil;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -73,7 +74,7 @@ public abstract class RenderExpression extends SearchExpression {
 			}
 		} catch (Throwable ex) {
 			try {
-				JSPErrorUtil.produceErrorOutput(context, out, "Rendering dynamic contents failed.", ex,
+				RenderErrorUtil.produceErrorOutput(context, out, I18NConstants.ERROR_VIEW_CREATION, "Rendering dynamic contents failed.", ex,
 					HtmlMacro.class);
 				out.endAll(tagDepth);
 			} catch (Throwable inner) {

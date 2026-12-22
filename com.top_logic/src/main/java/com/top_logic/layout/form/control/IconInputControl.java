@@ -28,6 +28,7 @@ import com.top_logic.common.json.gstream.JsonReader;
 import com.top_logic.gui.config.IconLibraryConfig;
 import com.top_logic.gui.config.ThemeImageMetaData;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.basic.ControlCommand;
@@ -240,7 +241,7 @@ public class IconInputControl extends AbstractFormFieldControl {
 				new IconChooserControl(dialogModel, iconControl.getFieldModel(), iconControl.getResources());
 			iconDialog.setContent(iconChooserControl);
 
-			iconControl.getFrameScope().getWindowScope().openPopupDialog(iconDialog);
+			DialogWindowScope.of(iconControl.getFrameScope().getWindowScope()).openPopupDialog(iconDialog);
 		}
 
 		@Override

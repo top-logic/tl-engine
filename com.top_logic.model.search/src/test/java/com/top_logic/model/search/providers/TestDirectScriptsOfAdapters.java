@@ -26,6 +26,7 @@ import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
@@ -36,8 +37,11 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.instance.annotation.TLInstanceResolver;
 import com.top_logic.model.instance.importer.resolver.InstanceResolver;
 import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.tool.execution.service.ApprovalContext;
 import com.top_logic.tool.execution.service.ConfiguredApprovalRule;
 import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.tool.execution.RuleReference;
@@ -367,10 +371,10 @@ public class TestDirectScriptsOfAdapters extends AbstractSearchExpressionTest {
 		assertAcceptsScript(ConfiguredApprovalRule.Config.class, ConfiguredApprovalRule.Config.EXECUTABILITY);
 		assertAcceptsScript(CommandHandler.ExecutabilityConfig.class, CommandHandler.ExecutabilityConfig.EXECUTABILITY_PROPERTY);
 
-		ExecutabilityRule direct = executability("<rule is-executable=\"model -> $model\"/>");
+		ExecutabilityCheck direct = executability("<rule is-executable=\"model -> $model\"/>");
 		assertTrue(Proxy.isProxyClass(direct.getClass()));
-		ExecutabilityRule hiding = executability("<rule-by-expression decision=\"model -> $model\"/>");
-		ExecutabilityRule disabling =
+		ExecutabilityCheck hiding = executability("<rule-by-expression decision=\"model -> $model\"/>");
+		ExecutabilityCheck disabling =
 			executability("<rule-by-expression show-disabled=\"true\" decision=\"model -> $model\"/>");
 
 		for (Object allowed : new Object[] { null, Boolean.TRUE }) {
@@ -435,11 +439,52 @@ public class TestDirectScriptsOfAdapters extends AbstractSearchExpressionTest {
 		ConfiguredApprovalRule.Config approval = read(ConfiguredApprovalRule.Config.class, APPROVAL_TAG,
 			"<" + APPROVAL_TAG + "><executability><rule is-executable=\"model -> $model\"/></executability></"
 				+ APPROVAL_TAG + ">");
-		ExecutabilityRule rule = TypedConfigUtil.createInstance(approval.getExecutability().get(0));
+		ExecutabilityCheck rule = TypedConfigUtil.createInstance(approval.getExecutability().get(0));
 		assertSame(ExecutableState.NOT_EXEC_HIDDEN, rule.isExecutable(null, Boolean.FALSE, null));
 	}
 
-	private ExecutabilityRule executability(String rule) throws Exception {
+	/**
+	 * An approval rule deciding by a script is evaluated without any user interface.
+	 */
+	public void testApprovalRuleWithoutContext() throws Exception {
+		for (String check : new String[] {
+			"<rule is-executable=\"model -> $model\"/>",
+			"<rule-by-expression decision=\"model -> $model\"/>" }) {
+			ConfiguredApprovalRule.Config config = read(ConfiguredApprovalRule.Config.class, APPROVAL_TAG,
+				"<" + APPROVAL_TAG + "><executability>" + check + "</executability></" + APPROVAL_TAG + ">");
+			ConfiguredApprovalRule rule =
+				new ConfiguredApprovalRule(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+
+			assertSame(check, ExecutableState.EXECUTABLE, approve(rule, Boolean.TRUE));
+			assertSame(check, ExecutableState.NOT_EXEC_HIDDEN, approve(rule, Boolean.FALSE));
+		}
+	}
+
+	private static ExecutableState approve(ConfiguredApprovalRule rule, Object model) {
+		return rule.isExecutable(null, SimpleBoundCommandGroup.WRITE, null, model, Collections.emptyMap());
+	}
+
+	/**
+	 * A property expecting an {@link ExecutabilityRule} accepts a script, too.
+	 */
+	public void testScriptOfExecutabilityRule() throws Exception {
+		ScriptedRuleConfig config = read(ScriptedRuleConfig.class, APPROVAL_TAG,
+			"<" + APPROVAL_TAG + "><rule is-executable=\"model -> $model\"/></" + APPROVAL_TAG + ">");
+		ExecutabilityRule rule = TypedConfigUtil.createInstance(config.getRule());
+		assertSame(ExecutableState.EXECUTABLE, rule.isExecutable(null, Boolean.TRUE, null));
+		assertSame(ExecutableState.NOT_EXEC_HIDDEN, rule.isExecutable(null, Boolean.FALSE, null));
+
+		ApprovalContext noContext = null;
+		assertSame(ExecutableState.NOT_EXEC_HIDDEN, rule.isExecutable(noContext, Boolean.FALSE, null));
+	}
+
+	/** Configuration with a property expecting an {@link ExecutabilityRule}. */
+	public interface ScriptedRuleConfig extends ConfigurationItem {
+		/** The rule to test. */
+		PolymorphicConfiguration<ExecutabilityRule> getRule();
+	}
+
+	private ExecutabilityCheck executability(String rule) throws Exception {
 		CommandHandler.ExecutabilityConfig config = read(CommandHandler.ExecutabilityConfig.class, APPROVAL_TAG,
 			"<" + APPROVAL_TAG + "><executability>" + rule + "</executability></"
 				+ APPROVAL_TAG + ">");

@@ -12,7 +12,6 @@ import com.top_logic.layout.scripting.runtime.AbstractActionContext;
 import com.top_logic.layout.scripting.runtime.Application;
 import com.top_logic.layout.scripting.runtime.ApplicationSession;
 import com.top_logic.layout.scripting.runtime.GlobalVariableStore;
-import com.top_logic.mig.html.layout.MainLayout;
 
 /**
  * The {@link com.top_logic.layout.scripting.runtime.ActionContext} for resolving {@link
@@ -24,9 +23,8 @@ import com.top_logic.mig.html.layout.MainLayout;
  * com.top_logic.layout.scripting.recorder.ref.ModelNamingScheme}s via {@link AbstractActionContext}.
  * Schemes that resolve relative to a value context (a {@link ReactOptionScope}, a selected row's
  * container, …) or against the {@link com.top_logic.knowledge.service.KnowledgeBase} resolve without
- * further ado. {@link #getMainLayout()} throws: the React view layer has no component-tree {@link
- * MainLayout}, so a scheme that demands one is not applicable here and says so loudly rather than
- * silently mis-resolving.
+ * further ado. A scheme that demands a tree of layout components is not applicable here and says so
+ * loudly rather than silently mis-resolving.
  * </p>
  */
 public final class ReactActionContext extends AbstractActionContext {
@@ -49,11 +47,6 @@ public final class ReactActionContext extends AbstractActionContext {
 	@Override
 	public HttpSession getSession() {
 		return _session;
-	}
-
-	@Override
-	public MainLayout getMainLayout() {
-		throw new UnsupportedOperationException("The React view layer has no MainLayout.");
 	}
 
 	@Override

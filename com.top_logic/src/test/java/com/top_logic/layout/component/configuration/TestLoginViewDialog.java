@@ -50,6 +50,7 @@ import com.top_logic.base.services.simpleajax.JSSnipplet;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.mig.html.layout.LoginHook;
@@ -681,7 +682,7 @@ public class TestLoginViewDialog extends TestControl {
 	}
 
 	private List<DialogWindowControl> openDialogs() {
-		return new ArrayList<>(displayContext().getWindowScope().getDialogs());
+		return new ArrayList<>(DialogWindowScope.of(displayContext().getWindowScope()).getDialogs());
 	}
 
 	private LoginViewDialog openByHook() {
@@ -707,7 +708,7 @@ public class TestLoginViewDialog extends TestControl {
 	}
 
 	private String html(LoginViewDialog dialog) {
-		for (DialogWindowControl control : displayContext().getWindowScope().getDialogs()) {
+		for (DialogWindowControl control : DialogWindowScope.of(displayContext().getWindowScope()).getDialogs()) {
 			if (control.getDialogModel() == dialog.getDialogModel()) {
 				return writeControl(control.getChildControl());
 			}
@@ -776,7 +777,7 @@ public class TestLoginViewDialog extends TestControl {
 			_actions.add((JSSnipplet) arguments[0]);
 			return null;
 		}, window);
-		_window = proxy(WindowScope.class, "getTopLevelFrameScope", arguments -> frame, window);
+		_window = proxy(DialogWindowScope.class, "getTopLevelFrameScope", arguments -> frame, window);
 		result.initScope(scope);
 		result.installSubSessionContext(TLContext.getContext());
 		return result;

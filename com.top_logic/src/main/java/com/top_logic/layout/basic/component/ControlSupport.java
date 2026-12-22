@@ -12,7 +12,7 @@ import java.util.Map;
 import com.top_logic.base.services.simpleajax.AJAXCommandHandler;
 import com.top_logic.base.services.simpleajax.JSSnipplet;
 import com.top_logic.basic.Logger;
-import com.top_logic.layout.CommandListener;
+import com.top_logic.layout.ControlCommandListener;
 import com.top_logic.layout.ControlScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.FrameScope;
@@ -30,7 +30,7 @@ import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
  * The {@link ControlSupport} is used for registering {@link UpdateListener} (to
- * receive AJXAX updates for the GUI) and {@link CommandListener} to execute
+ * receive AJXAX updates for the GUI) and {@link ControlCommandListener} to execute
  * commands (triggered by the GUI).
  *
  * @author <a href="mailto:dbu@top-logic.com">dbu</a>
@@ -212,11 +212,11 @@ public class ControlSupport implements AJAXSupport, ControlScope {
 
     /**
      * This method dispatches the execution of the given <code>commandName</code> to the
-     * {@link CommandListener} registered under <code>listenerId</code>.
+     * {@link ControlCommandListener} registered under <code>listenerId</code>.
      */
 	public HandlerResult executeCommand(DisplayContext context, String listenerId, String commandName,
 			Map<String, Object> arguments) {
-    	CommandListener commandListener = getFrameScope().getCommandListener(listenerId);
+    	ControlCommandListener commandListener = (ControlCommandListener) getFrameScope().getCommandListener(listenerId);
     	
         if (commandListener != null) {
 			if (ScriptingRecorder.isRecordingActive()
@@ -258,7 +258,7 @@ public class ControlSupport implements AJAXSupport, ControlScope {
         }
     }
 
-	private static HandlerResult executeRecorded(DisplayContext context, Event event, CommandListener commandListener,
+	private static HandlerResult executeRecorded(DisplayContext context, Event event, ControlCommandListener commandListener,
 			String commandName, Map<String, Object> arguments) {
 		HandlerResult result;
 		try {

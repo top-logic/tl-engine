@@ -31,6 +31,7 @@ import com.top_logic.layout.form.FormHandler;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.messagebox.AbstractFormPageDialog;
 import com.top_logic.layout.messagebox.MessageBox;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -74,7 +75,7 @@ public class ZipDownloadDialog extends AbstractFormPageDialog {
 			try {
 				if (!ComponentUtil.isValid(folder)) {
 					closeAction.executeCommand(displayContext);
-					return ComponentUtil.errorObjectDeleted(displayContext);
+					return CommandHandlerUtil.errorObjectDeleted(displayContext);
 				}
 
 				File zipFile =

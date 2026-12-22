@@ -21,13 +21,15 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.knowledge.wrap.ValueProvider;
 import com.top_logic.mig.html.layout.MainLayout;
+import com.top_logic.tool.boundsec.CommandHandlerFactory;
+import com.top_logic.tool.boundsec.commandhandlers.SetHomepageHandler;
 
 /**
- * Utility class for {@link PersonalConfiguration}.
+ * Access to the start pages of a user stored in the {@link PersonalConfiguration}.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-class PersonalConfigurationUtil {
+public class PersonalConfigurationUtil {
 
 	/**
 	 * Default key to store homepage value.
@@ -36,7 +38,19 @@ class PersonalConfigurationUtil {
 	 */
 	static String HOMEPAGE = "homepage";
 
-	static Homepage getHomepage(ValueProvider pc, MainLayout layout) throws ConfigurationException {
+	/**
+	 * The homepage stored for the given layout.
+	 *
+	 * @param pc
+	 *        The {@link PersonalConfiguration} of the user.
+	 * @param layout
+	 *        The {@link MainLayout} to get the homepage for.
+	 * @return The homepage formerly set. May be <code>null</code> when no homepage was set.
+	 * 
+	 * @throws ConfigurationException
+	 *         iff the formerly stored {@link Homepage} has not longer a valid format.
+	 */
+	public static Homepage getHomepage(ValueProvider pc, MainLayout layout) throws ConfigurationException {
 		String homepage = (String) pc.getValue(HOMEPAGE);
 		if (homepage == null) {
 			return null;
@@ -69,15 +83,17 @@ class PersonalConfigurationUtil {
 	}
 
 	/**
-	 * Sets the home page. That is the page displayed hen the user logs in.
+	 * Sets the home page. That is the page displayed when the user logs in.
 	 * 
+	 * @param pc
+	 *        The {@link PersonalConfiguration} of the user.
 	 * @param layout
 	 *        The {@link MainLayout} to set homepage for.
 	 * @param homepage
 	 *        The home page to show. May be <code>null</code>, to remove homepage for
 	 *        {@link MainLayout}.
 	 */
-	static void setHomepage(ValueProvider pc, MainLayout layout, Homepage homepage) {
+	public static void setHomepage(ValueProvider pc, MainLayout layout, Homepage homepage) {
 		String hpString = (String) pc.getValue(HOMEPAGE);
 		Homepages pages;
 		if (hpString == null) {
@@ -128,6 +144,48 @@ class PersonalConfigurationUtil {
 		}
 
 		storePages(pc, pages);
+	}
+
+	/**
+	 * Removes the formerly stored homepage for the given {@link MainLayout}.
+	 * 
+	 * @param pc
+	 *        The {@link PersonalConfiguration} of the user.
+	 * @param layout
+	 *        The {@link MainLayout} to remove homepage for.
+	 */
+	public static void removeHomepage(ValueProvider pc, MainLayout layout) {
+		setHomepage(pc, layout, null);
+	}
+
+	/**
+	 * Stores the page currently displayed in the given layout as homepage, if the user
+	 * {@link PersonalConfiguration#getStartPageAutomatism() has chosen so}.
+	 * 
+	 * @param pc
+	 *        The {@link PersonalConfiguration} of the user.
+	 * @param layout
+	 *        The {@link MainLayout} displayed to the user, <code>null</code> if nothing has been
+	 *        displayed.
+	 */
+	public static void storeStartPage(PersonalConfiguration pc, MainLayout layout) {
+		if (!pc.getStartPageAutomatism()) {
+			return;
+		}
+		if (layout == null) {
+			return;
+		}
+		SetHomepageHandler startPageHandler =
+			(SetHomepageHandler) CommandHandlerFactory.getInstance().getHandler(SetHomepageHandler.COMMAND_ID);
+		if (startPageHandler == null) {
+			// The application has no command for setting the start page.
+			return;
+		}
+		Homepage startPage = startPageHandler.getHomepage(layout);
+		if (startPage == null) {
+			return;
+		}
+		setHomepage(pc, layout, startPage);
 	}
 
 	private static void storePages(ValueProvider pc, Homepages pages) {

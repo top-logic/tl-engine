@@ -18,6 +18,7 @@ import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.ListDefault;
 import com.top_logic.knowledge.wrap.person.NoStartPageAutomatismExecutability;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
+import com.top_logic.knowledge.wrap.person.PersonalConfigurationUtil;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
@@ -25,7 +26,7 @@ import com.top_logic.tool.boundsec.CommandGroupReference;
 import com.top_logic.tool.boundsec.DefaultHandlerResult;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.InViewModeExecutable;
 
 /** Resets the start page of the current user. */
@@ -37,7 +38,7 @@ public class ResetStartPageCommandHandler extends AbstractCommandHandler {
 
 		@Override
 		@ListDefault({ InViewModeExecutable.class, NoStartPageAutomatismExecutability.class })
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 		@Override
 		@FormattedDefault(SimpleBoundCommandGroup.SYSTEM_NAME)
@@ -69,7 +70,7 @@ public class ResetStartPageCommandHandler extends AbstractCommandHandler {
 	@Override
 	public HandlerResult handleCommand(DisplayContext aContext, LayoutComponent aComponent, Object model, Map<String, Object> someArguments) {
 		PersonalConfiguration thePConf = PersonalConfiguration.getPersonalConfiguration();
-		thePConf.removeHomepage(aComponent.getMainLayout());
+		PersonalConfigurationUtil.removeHomepage(thePConf, aComponent.getMainLayout());
 		PersonalConfiguration.storePersonalConfiguration();
 		aComponent.invalidate();
 		return DefaultHandlerResult.DEFAULT_RESULT;

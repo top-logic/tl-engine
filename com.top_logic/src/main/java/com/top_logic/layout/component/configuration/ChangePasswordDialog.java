@@ -126,7 +126,7 @@ public class ChangePasswordDialog extends AbstractTemplateDialog {
 	@Override
 	public Command getApplyClosure() {
 		return checkContextCommand()
-			.andThen(ctx -> _deadline.check(ctx, getDiscardClosure(), _person))
+			.andThen(ctx -> LoginDialogDeadline.check(_deadline, ctx, getDiscardClosure(), _person))
 			.andThen(this::changePassword)
 			.andThen(getDiscardClosure())
 			.andThen(_continuation);

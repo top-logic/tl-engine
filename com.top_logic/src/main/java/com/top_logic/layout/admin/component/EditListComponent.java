@@ -83,6 +83,7 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.util.TLModelNamingConvention;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.FormFieldHelper;
@@ -1263,7 +1264,7 @@ public class EditListComponent extends EditComponent implements RowObjectCreator
 				NonSystemListExecutabilityRule.class,
 				SingleListModeRule.class
 			})
-			List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+			List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 		}
 

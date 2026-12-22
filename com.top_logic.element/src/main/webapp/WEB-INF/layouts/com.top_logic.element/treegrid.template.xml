@@ -93,7 +93,7 @@
 		</property>
 		<property name="editExecutability"
 			element-type="com.top_logic.basic.config.PolymorphicConfiguration"
-			instance-type="com.top_logic.tool.execution.ExecutabilityRule"
+			instance-type="com.top_logic.tool.execution.ExecutabilityCheck"
 			type="List"
 		>
 			<!-- Note: Required to produce format compatible with CommandHandler.Config#executability. -->

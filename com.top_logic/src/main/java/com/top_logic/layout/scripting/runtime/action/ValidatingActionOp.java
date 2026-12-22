@@ -8,6 +8,7 @@ package com.top_logic.layout.scripting.runtime.action;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.scripting.action.ApplicationAction;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.mig.html.layout.ModelEventListener;
 
@@ -29,7 +30,7 @@ public class ValidatingActionOp extends AbstractApplicationActionOp<ApplicationA
 
 	@Override
 	protected Object processInternal(ActionContext context, Object argument) throws Throwable {
-		MainLayout mainLayout = context.getMainLayout();
+		MainLayout mainLayout = LayoutActionContext.of(context).getMainLayout();
 		/* Trigger global refresh event as done during repaint. */
 		mainLayout.doFireModelEvent(null, mainLayout, ModelEventListener.GLOBAL_REFRESH);
 		/* Ensure that GUI is re-drawed to ensure that controls removed by global refresh event are

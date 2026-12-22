@@ -26,6 +26,7 @@ import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.ContentHandlersRegistry;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.AbstractCommandModel;
 import com.top_logic.layout.basic.ActivateCommand;
@@ -315,7 +316,7 @@ public class TestContextMenuRecording extends AbstractElementContextMenuTest {
 
 	private List<DialogWindowControl> openDialogs() {
 		List<DialogWindowControl> result = new ArrayList<>();
-		for (DialogWindowControl dialog : displayContext().getWindowScope().getDialogs()) {
+		for (DialogWindowControl dialog : DialogWindowScope.of(displayContext().getWindowScope()).getDialogs()) {
 			if (!dialog.getDialogModel().isClosed()) {
 				result.add(dialog);
 			}

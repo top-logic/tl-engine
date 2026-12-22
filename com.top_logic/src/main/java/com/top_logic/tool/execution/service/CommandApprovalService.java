@@ -18,7 +18,6 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.AccessControlCategory;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundObject;
@@ -54,7 +53,7 @@ public abstract class CommandApprovalService extends ManagedClass {
 		new CommandApprovalService(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
 			TypedConfiguration.newConfigItem(ServiceConfiguration.class)) {
 		@Override
-		public ExecutableState isExecutable(LayoutComponent component, BoundCommandGroup commandGroup,
+		public ExecutableState isExecutable(ApprovalContext component, BoundCommandGroup commandGroup,
 				String commandId,
 				Object model, Map<String, Object> arguments) {
 			return ExecutableState.EXECUTABLE;
@@ -95,20 +94,20 @@ public abstract class CommandApprovalService extends ManagedClass {
 	 * @see CommandHandler#handleCommand(com.top_logic.layout.DisplayContext, LayoutComponent,
 	 *      Object, Map)
 	 */
-	public abstract ExecutableState isExecutable(LayoutComponent component, BoundCommandGroup commandGroup,
+	public abstract ExecutableState isExecutable(ApprovalContext component, BoundCommandGroup commandGroup,
 			String commandId, Object model, Map<String, Object> arguments);
 
 	/**
-	 * Short-cut for {@link #isExecutable(LayoutComponent, BoundCommandGroup, String, Object, Map)}
+	 * Short-cut for {@link #isExecutable(ApprovalContext, BoundCommandGroup, String, Object, Map)}
 	 * without command ID and arguments.
 	 */
-	public static boolean canExecute(LayoutComponent component, BoundCommandGroup commandGroup,
+	public static boolean canExecute(ApprovalContext component, BoundCommandGroup commandGroup,
 			TLObject model) {
 		return getInstance().isExecutable(component, commandGroup, null, model, Collections.emptyMap()).isExecutable();
 	}
 
 	/**
-	 * Short-cut for {@link #canExecute(LayoutComponent, BoundCommandGroup, TLObject)} without
+	 * Short-cut for {@link #canExecute(ApprovalContext, BoundCommandGroup, TLObject)} without
 	 * component.
 	 */
 	public static boolean canExecute(BoundCommandGroup commandGroup, BoundObject model) {

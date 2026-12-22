@@ -796,7 +796,7 @@ public class ImageControl extends AbstractControl implements ModeModelListener, 
 	 * </p>
 	 */
 	HandlerResult inControlScope(DisplayContext commandContext, Command command) {
-		return commandContext.executeScoped(getScope(), command);
+		return commandContext.executeScoped(getScope(), command::executeCommand);
 	}
 
 	/**

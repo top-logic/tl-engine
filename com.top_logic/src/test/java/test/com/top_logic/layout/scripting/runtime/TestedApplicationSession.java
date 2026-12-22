@@ -78,6 +78,7 @@ import com.top_logic.layout.scripting.runtime.AbstractActionContext;
 import com.top_logic.layout.scripting.runtime.Application;
 import com.top_logic.layout.scripting.runtime.ApplicationSession;
 import com.top_logic.layout.scripting.runtime.GlobalVariableStore;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.layout.scripting.runtime.ScriptingRuntimeUtil;
 import com.top_logic.layout.scripting.runtime.action.ApplicationActionOp;
 import com.top_logic.layout.scripting.runtime.action.DynamicActionOp;
@@ -136,7 +137,7 @@ public class TestedApplicationSession implements ApplicationSession, HttpSession
 	 * 
 	 * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
 	 */
-	public class ActionContextImpl extends AbstractActionContext {
+	public class ActionContextImpl extends AbstractActionContext implements LayoutActionContext {
 
 		/* package protected */ActionContextImpl(DisplayContext displayContext) {
 			super(displayContext);

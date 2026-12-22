@@ -212,7 +212,7 @@ import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.fallback.EditingCell;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundChecker;
-import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.BoundCheckerService;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandlerUtil;
@@ -224,7 +224,7 @@ import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.tool.execution.InEditModeExecutable;
 import com.top_logic.util.Utils;
-import com.top_logic.util.error.ErrorHandlingHelper;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.TL5Types;
 
@@ -1704,11 +1704,11 @@ public class GridComponent extends EditComponent implements
 
 	private HandlerResult error(Throwable ex) {
 		HandlerResult error = new HandlerResult();
-		if (!(ex instanceof I18NRuntimeException) && ErrorHandlingHelper.isInternalError(ex)) {
+		if (!(ex instanceof I18NRuntimeException) && ErrorReporting.isInternalError(ex)) {
 			// Reported to the user as internal error only.
 			Logger.error("Storing the values of a grid row failed.", ex, GridComponent.class);
 		}
-		error.setException(ErrorHandlingHelper.toReportable(ex));
+		error.setException(ErrorReporting.toReportable(ex));
 		return error;
 	}
 
@@ -2647,7 +2647,7 @@ public class GridComponent extends EditComponent implements
     	boolean executable = getApplyHandler().allowEdit(this, rowObject);
 		BoundObject securityObject = getRowSecurityProvider().getSecurityObject(this, rowObject);
         if (executable && securityObject != null) {
-			BoundChecker theChecker = BoundHelper.getInstance().getDefaultChecker(getMainLayout(), securityObject);
+			BoundChecker theChecker = BoundCheckerService.getInstance().getDefaultChecker(getMainLayout(), securityObject);
             return theChecker != null ? BoundChecker.allowCommandOnSecurityObject(theChecker, SimpleBoundCommandGroup.WRITE, securityObject) : true;
         }
         else {

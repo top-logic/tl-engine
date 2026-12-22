@@ -5,6 +5,7 @@
  */
 package com.top_logic.common.webfolder.ui.commands;
 
+import static com.top_logic.layout.basic.fragments.FormFragments.*;
 import static com.top_logic.layout.basic.fragments.Fragments.*;
 
 import java.util.List;
@@ -33,6 +34,7 @@ import com.top_logic.layout.messagebox.AbstractFormPageDialog;
 import com.top_logic.layout.messagebox.MessageBox;
 import com.top_logic.layout.messagebox.SimpleFormDialog;
 import com.top_logic.model.form.ReactiveFormCSS;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.error.TopLogicException;
 
@@ -88,7 +90,7 @@ public class NewFolderDialog extends AbstractFormPageDialog {
 		public HandlerResult executeCommand(DisplayContext aContext) {
 			if (!ComponentUtil.isValid(folder)) {
 				closeAction.executeCommand(aContext);
-				return ComponentUtil.errorObjectDeleted(aContext);
+				return CommandHandlerUtil.errorObjectDeleted(aContext);
 			}
 
 	        HandlerResult theResult  = new HandlerResult();

@@ -9,6 +9,7 @@ import java.util.Map;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.mig.html.layout.LayoutComponent;
 
 /**
@@ -53,6 +54,29 @@ public class CommandHandlerUtil {
 	public static ResKey getConfirmKey(CommandHandler command, LayoutComponent component,
 			Map<String, Object> arguments) {
 		return command.getConfirmKey(component, arguments);
+	}
+
+	/**
+	 * Creates an error result that informs the user about an action performed
+	 * on a concurrently deleted object.
+	 */
+	public static HandlerResult errorObjectDeleted(DisplayContext context) {
+		HandlerResult result = new HandlerResult();
+		result.addErrorMessage(com.top_logic.layout.component.I18NConstants.ERROR_SELECTED_OBJECT_DELETED);
+		return result;
+	}
+
+	/**
+	 * Resolves the commit message to use for the given command.
+	 * 
+	 * @param config
+	 *        The configuration that may define a custom commit message.
+	 * 
+	 * @see WithCommitMessage#buildCommitMessage(ResKey, Object)
+	 */
+	public static ResKey buildCommandMessage(WithCommitMessage config, LayoutComponent component,
+			CommandHandler handler, Object model) {
+		return config.buildCommitMessage(handler.getResourceKey(component), model);
 	}
 
 }

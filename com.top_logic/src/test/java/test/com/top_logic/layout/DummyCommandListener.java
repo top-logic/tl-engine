@@ -9,7 +9,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
 
-import com.top_logic.layout.CommandListener;
+import com.top_logic.layout.ControlCommandListener;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.tool.boundsec.HandlerResult;
 
@@ -18,7 +18,7 @@ import com.top_logic.tool.boundsec.HandlerResult;
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public class DummyCommandListener extends DummyNotifyListener implements CommandListener {
+public class DummyCommandListener extends DummyNotifyListener implements ControlCommandListener {
 
 	private final String		id;
 	protected final Collection	commands;

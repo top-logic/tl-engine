@@ -242,7 +242,7 @@ public final class ExecutabilityRuleManager extends ManagedClass {
 	}
 
 	private static ExecutabilityRule createRule(InstantiationContext context, RuleDefinition config) {
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> ruleConfigs = config.getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> ruleConfigs = config.getExecutability();
 		int ruleCnt = ruleConfigs.size();
 		switch (ruleCnt) {
 			case 0:
@@ -251,7 +251,7 @@ public final class ExecutabilityRuleManager extends ManagedClass {
 				return createRuleAtomic(context, ruleConfigs.get(0));
 			default:
 				ArrayList<ExecutabilityRule> rules = new ArrayList<>(ruleCnt);
-				for (PolymorphicConfiguration<? extends ExecutabilityRule> ruleConfig : ruleConfigs) {
+				for (PolymorphicConfiguration<? extends ExecutabilityCheck> ruleConfig : ruleConfigs) {
 					rules.add(createRuleAtomic(context, ruleConfig));
 				}
 				return CombinedExecutabilityRule.combine(rules);
@@ -259,8 +259,8 @@ public final class ExecutabilityRuleManager extends ManagedClass {
 	}
 
 	private static ExecutabilityRule createRuleAtomic(InstantiationContext context,
-			PolymorphicConfiguration<? extends ExecutabilityRule> ruleConfig) {
-		ExecutabilityRule result = context.getInstance(ruleConfig);
+			PolymorphicConfiguration<? extends ExecutabilityCheck> ruleConfig) {
+		ExecutabilityRule result = ExecutabilityRule.of(context.getInstance(ruleConfig));
 		if (result == null) {
 			// Error in the configuration, the problem has already been logged.
 			return AlwaysExecutable.INSTANCE;
@@ -331,7 +331,7 @@ public final class ExecutabilityRuleManager extends ManagedClass {
 	}
 
 	private void resolve(List<ExecutabilityRule> result,
-			InstantiationContext context, PolymorphicConfiguration<? extends ExecutabilityRule> config) {
+			InstantiationContext context, PolymorphicConfiguration<? extends ExecutabilityCheck> config) {
 		Class<?> impl = config.getImplementationClass();
 		if (impl == RuleReference.class) {
 			// Resolve short-cut.
@@ -341,13 +341,13 @@ public final class ExecutabilityRuleManager extends ManagedClass {
 			// Directly use contents.
 			resolveComposite(result, context, (ExecutabilityConfig) config);
 		} else {
-			result.add(context.getInstance(config));
+			result.add(ExecutabilityRule.of(context.getInstance(config)));
 		}
 	}
 
 	private void resolveComposite(List<ExecutabilityRule> result, InstantiationContext context, ExecutabilityConfig config) {
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> ruleConfigs = config.getExecutability();
-		for (PolymorphicConfiguration<? extends ExecutabilityRule> ruleConfig : ruleConfigs) {
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> ruleConfigs = config.getExecutability();
+		for (PolymorphicConfiguration<? extends ExecutabilityCheck> ruleConfig : ruleConfigs) {
 			resolve(result, context, ruleConfig);
 		}
 	}

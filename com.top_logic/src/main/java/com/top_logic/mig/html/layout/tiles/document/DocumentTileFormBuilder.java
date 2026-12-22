@@ -140,7 +140,7 @@ public class DocumentTileFormBuilder extends AbstractConfiguredInstance<Document
 
 	private LayoutComponent configuredComponent(ComponentName componentName) {
 		DisplayContext displayContext = DefaultDisplayContext.getDisplayContext();
-		MainLayout mainLayout = displayContext.getLayoutContext().getMainLayout();
+		MainLayout mainLayout = MainLayout.getMainLayout(displayContext.getLayoutContext());
 		LayoutComponent selectComponent = mainLayout.getComponentByName(componentName);
 		return selectComponent;
 	}

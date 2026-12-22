@@ -43,6 +43,7 @@ import com.top_logic.tool.boundsec.compound.gui.admin.rolesProfile.SecurityConfi
 import com.top_logic.tool.boundsec.compound.gui.admin.rolesProfile.SecurityConfig.ViewConfig;
 import com.top_logic.tool.boundsec.config.AccessConfiguration;
 import com.top_logic.tool.boundsec.config.AccessImporter;
+import com.top_logic.tool.boundsec.config.LayoutAccessViews;
 import com.top_logic.tool.boundsec.gui.profile.CommandGroupCollector;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -400,7 +401,7 @@ public class RolesProfileHandler {
 	public void importProfiles(Collection<LayoutConfigTree> layoutTrees, BinaryContent securityProfiles)
 			throws ConfigurationException {
 		AccessConfiguration config = AccessImporter.readConfig(securityProfiles);
-		AccessImporter.Result result = new AccessImporter().importAccessConfig(config, layoutTrees);
+		AccessImporter.Result result = new AccessImporter().importAccessConfig(config, new LayoutAccessViews(layoutTrees));
 		result.log();
 		showWarning(I18NConstants.IMPORT_ROLES_PROFILE_MISSING_ROLES__ROLES, result.getMissingRoles());
 		showWarning(I18NConstants.IMPORT_ROLES_PROFILE_MISSING_VIEWS__VIEWS, result.getMissingViews());
@@ -430,7 +431,7 @@ public class RolesProfileHandler {
 	 */
 	public void addNonLayoutProfilesFor(SecurityConfig out, Collection<? extends BoundRole> roles,
 			Collection<LayoutConfigTree> layoutTrees) {
-		Set<ComponentName> layoutSecurity = AccessImporter.securityDefiningNodes(layoutTrees).keySet();
+		Set<ComponentName> layoutSecurity = LayoutAccessViews.securityDefiningNodes(layoutTrees).keySet();
 		List<PersBoundComp> secComps = SecurityComponentCache.getAllSecurityComponents()
 			.stream()
 			.filter(secComp -> !layoutSecurity.contains(secComp.getIdentifier()))

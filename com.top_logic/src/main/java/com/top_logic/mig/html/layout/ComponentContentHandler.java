@@ -22,7 +22,7 @@ import com.top_logic.layout.ProcessingKind;
 import com.top_logic.layout.URLParser;
 import com.top_logic.layout.URLPathParser;
 import com.top_logic.layout.admin.component.PerformanceMonitor;
-import com.top_logic.layout.basic.RenderErrorUtil;
+import com.top_logic.layout.basic.ComponentErrorUtil;
 import com.top_logic.layout.servlet.CacheControl;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.util.I18NConstants;
@@ -110,7 +110,7 @@ public class ComponentContentHandler extends AbstractScopedContentHandler {
 			MainLayout.renderPage(servletContext, request, response, out, getComponent());
 
 		} catch (ServletException ex) {
-			RenderErrorUtil.reportComponentRenderingError(context, out, businessComponent, currentDepth, ex);
+			ComponentErrorUtil.reportComponentRenderingError(context, out, businessComponent, currentDepth, ex);
 		} finally {
 			tearDown(context, out, oldLayout);
 		}

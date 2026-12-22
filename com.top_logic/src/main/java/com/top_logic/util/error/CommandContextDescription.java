@@ -90,7 +90,7 @@ public class CommandContextDescription implements ContextDescription {
 			String commandId = getCommandId();
 			String logMessage = "Command '" + commandId + "' failed.";
 			Throwable problem = getException();
-			Logger.error(logMessage, problem, ErrorHandlingHelper.class);
+			Logger.error(logMessage, problem, CommandContextDescription.class);
 		}
 	}
 
@@ -114,7 +114,7 @@ public class CommandContextDescription implements ContextDescription {
 			return false;
 		}
 
-		return ErrorHandlingHelper.isInternalError(problem);
+		return ErrorReporting.isInternalError(problem);
 	}
 
 }

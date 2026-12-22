@@ -183,7 +183,7 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 	@Override
 	public Command getApplyClosure() {
 		return checkContextCommand()
-			.andThen(ctx -> _deadline.check(ctx, getDiscardClosure(), _account))
+			.andThen(ctx -> LoginDialogDeadline.check(_deadline, ctx, getDiscardClosure(), _account))
 			.andThen(this::checkOTP);
 	}
 

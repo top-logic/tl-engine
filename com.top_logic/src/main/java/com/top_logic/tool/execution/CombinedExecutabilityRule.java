@@ -41,8 +41,6 @@ public class CombinedExecutabilityRule
 		// Pure sum interface.
 	}
 
-	private static final ExecutabilityRule[] RULE_ARRAY = {};
-
 	private final ExecutabilityRule _first;
 
 	private final ExecutabilityRule _next;
@@ -111,8 +109,8 @@ public class CombinedExecutabilityRule
 	 * @deprecated Use {@link #combine(List)}, or {@link #combine(ExecutabilityRule...)}
 	 */
 	@Deprecated
-	public CombinedExecutabilityRule(List<ExecutabilityRule> rules) {
-		this(rules.toArray(RULE_ARRAY));
+	public CombinedExecutabilityRule(List<? extends ExecutabilityCheck> rules) {
+		this(toRules(rules));
 	}
 	
 	/**
@@ -124,13 +122,7 @@ public class CombinedExecutabilityRule
 
 	@Override
 	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
-		ExecutableState state = _first.isExecutable(aComponent, model, someValues);
-		if (state.isHidden()) {
-			// Return the first hidden state, no need to compare more states.
-			return state;
-		}
-
-		return state.combine(_next.isExecutable(aComponent, model, someValues));
+		return CombinedExecutabilityCheck.evaluate(_first, _next, aComponent, model, someValues);
 	}
 
 	/**
@@ -183,13 +175,17 @@ public class CombinedExecutabilityRule
 	}
 
 	/**
-	 * Combines the given {@link ExecutabilityRule} into a single rule.
+	 * Combines the given {@link ExecutabilityCheck}s into a single rule.
 	 * 
 	 * @param rules
 	 *        The rules to check in order.
 	 */
-	public static ExecutabilityRule combine(List<ExecutabilityRule> rules) {
-		return combine(rules.toArray(RULE_ARRAY));
+	public static ExecutabilityRule combine(List<? extends ExecutabilityCheck> rules) {
+		return combine(toRules(rules));
+	}
+
+	private static ExecutabilityRule[] toRules(List<? extends ExecutabilityCheck> rules) {
+		return rules.stream().map(ExecutabilityRule::of).toArray(ExecutabilityRule[]::new);
 	}
 
 }

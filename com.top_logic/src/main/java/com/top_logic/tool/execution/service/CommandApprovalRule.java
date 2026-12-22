@@ -7,7 +7,6 @@ package com.top_logic.tool.execution.service;
 
 import java.util.Map;
 
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.execution.ExecutableState;
@@ -25,7 +24,7 @@ public interface CommandApprovalRule {
 	 */
 	CommandApprovalRule ALLOW = new CommandApprovalRule() {
 		@Override
-		public ExecutableState isExecutable(LayoutComponent component, BoundCommandGroup commandGroup,
+		public ExecutableState isExecutable(ApprovalContext component, BoundCommandGroup commandGroup,
 				String commandId, Object model, Map<String, Object> arguments) {
 			return ExecutableState.EXECUTABLE;
 		}
@@ -55,7 +54,7 @@ public interface CommandApprovalRule {
 	 *        The concrete arguments passed to the command, normally empty.
 	 * @return A decision whether a described command can be executed.
 	 */
-	ExecutableState isExecutable(LayoutComponent component, BoundCommandGroup commandGroup, String commandId,
+	ExecutableState isExecutable(ApprovalContext component, BoundCommandGroup commandGroup, String commandId,
 			Object model, Map<String, Object> arguments);
 
 	/**
@@ -72,7 +71,7 @@ public interface CommandApprovalRule {
 		CommandApprovalRule self = this;
 		return new CommandApprovalRule() {
 			@Override
-			public ExecutableState isExecutable(LayoutComponent component, BoundCommandGroup commandGroup,
+			public ExecutableState isExecutable(ApprovalContext component, BoundCommandGroup commandGroup,
 					String commandId, Object model, Map<String, Object> arguments) {
 				ExecutableState s1 = self.isExecutable(component, commandGroup, commandId, model, arguments);
 				if (s1.isHidden()) {

@@ -20,6 +20,7 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.component.ComponentUtil;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
@@ -50,7 +51,7 @@ public class WebFolderDeleteExecutable extends AbstractFolderDelete {
 			public HandlerResult executeCommand(DisplayContext commandContext) {
 				Wrapper deletedObject = (Wrapper) aContent;
 				if (!ComponentUtil.isValid(deletedObject)) {
-					return ComponentUtil.errorObjectDeleted(commandContext);
+					return CommandHandlerUtil.errorObjectDeleted(commandContext);
 				}
 
 				HandlerResult theResult = new HandlerResult();

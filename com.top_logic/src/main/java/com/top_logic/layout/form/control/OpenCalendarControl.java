@@ -18,6 +18,7 @@ import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.basic.ControlCommand;
@@ -146,7 +147,7 @@ public class OpenCalendarControl extends AbstractFormFieldControl {
 				new CalendarControl(dialogModel, dateControl.getFieldModel(), timeZone, currentLocale);
 			calendarDialog.setContent(calendarControl);
 
-			dateControl.getFrameScope().getWindowScope().openPopupDialog(calendarDialog);
+			DialogWindowScope.of(dateControl.getFrameScope().getWindowScope()).openPopupDialog(calendarDialog);
 
 			dateControl.setCalendarPopup(calendarDialog);
 		}

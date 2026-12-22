@@ -30,7 +30,7 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLNamed;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.HandlerResult;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.InViewModeExecutable;
 
 /**
@@ -56,7 +56,7 @@ public class OpenStructureEditCompareViewCommand extends AbstractOpenCompareView
 			InViewModeExecutable.class,
 			InCompareModeExecutability.class
 		})
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 	}
 
 	/**

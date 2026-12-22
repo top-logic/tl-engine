@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.form.tag;
 
+import static com.top_logic.layout.basic.fragments.FormFragments.*;
 import static com.top_logic.layout.basic.fragments.Fragments.*;
 
 import java.io.IOException;

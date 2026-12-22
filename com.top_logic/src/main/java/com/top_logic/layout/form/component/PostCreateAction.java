@@ -53,6 +53,7 @@ import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.commandhandlers.GotoHandler;
 import com.top_logic.util.error.TopLogicException;
@@ -543,7 +544,7 @@ public interface PostCreateAction {
 
 		@Override
 		public void handleNew(LayoutComponent component, Object model) {
-			ResKey message = getConfig().buildCommandMessage(component, _command, model);
+			ResKey message = CommandHandlerUtil.buildCommandMessage(getConfig(), component, _command, model);
 
 			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(message)) {
 				WithPostCreateActions.processCreateActions(_actions, component, model);

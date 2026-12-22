@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.basic;
 
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.FrameScope;
 import com.top_logic.layout.structure.PopupDialogControl;
 import com.top_logic.tool.boundsec.HandlerResult;
@@ -31,7 +32,7 @@ public abstract class AbstractPopupHandler implements PopupHandler {
 
 	@Override
 	public HandlerResult openPopup(PopupDialogControl popup) {
-		_targetDocument.getWindowScope().openPopupDialog(popup);
+		DialogWindowScope.of(_targetDocument.getWindowScope()).openPopupDialog(popup);
 		return HandlerResult.DEFAULT_RESULT;
 	}
 }

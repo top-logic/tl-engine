@@ -43,8 +43,8 @@ import com.top_logic.model.security.ApplicableOperations;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
+import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.manager.AccessManager;
-import com.top_logic.tool.boundsec.securityObjectProvider.SecurityRootObjectProvider;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
@@ -836,7 +836,7 @@ public class SecurityCoverageAnalysis {
 	 * @return <code>null</code> when the application has none.
 	 */
 	public static TLObject getSecurityRoot() {
-		Object root = SecurityRootObjectProvider.INSTANCE.getSecurityRoot();
+		Object root = BoundHelper.getInstance().getDefaultObject();
 		return root instanceof TLObject object ? object : null;
 	}
 

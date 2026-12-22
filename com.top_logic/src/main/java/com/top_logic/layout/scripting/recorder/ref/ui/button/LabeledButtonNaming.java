@@ -20,7 +20,6 @@ import com.top_logic.layout.CommandListener;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.FrameScope;
 import com.top_logic.layout.basic.AbstractControlBase;
-import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.basic.contextmenu.menu.Menu;
@@ -35,7 +34,6 @@ import com.top_logic.layout.scripting.runtime.action.AbstractLabeledButtonAction
 import com.top_logic.layout.window.WindowComponent;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.MainLayout;
-import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
  * A {@link ModelNamingScheme} for identifying buttons by their label.
@@ -222,16 +220,13 @@ public class LabeledButtonNaming
 						// button) - at least if this button itself opens another popup menu.
 						final ButtonControl menuButton = new ButtonControl(button, MenuButtonRenderer.INSTANCE);
 						DisplayContext context = DefaultDisplayContext.getDisplayContext();
-						context.executeScoped(popupButton, new Command() {
-							@Override
-							public HandlerResult executeCommand(DisplayContext renderingContext) {
-								try {
-									menuButton.write(renderingContext, new TagWriter());
-								} catch (IOException ex) {
-									throw new IOError(ex);
-								}
-								return HandlerResult.DEFAULT_RESULT;
+						context.executeScoped(popupButton, renderingContext -> {
+							try {
+								menuButton.write(renderingContext, new TagWriter());
+							} catch (IOException ex) {
+								throw new IOError(ex);
 							}
+							return null;
 						});
 						// Drop from surrounding scope, but keep own scope.
 						menuButton.detach();

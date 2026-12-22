@@ -5,9 +5,9 @@
  */
 package com.top_logic.layout.basic;
 
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.FrameScope;
-import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.structure.PopupDialogControl;
 import com.top_logic.layout.structure.PopupDialogModel;
 import com.top_logic.tool.boundsec.HandlerResult;
@@ -52,7 +52,7 @@ public interface PopupHandler {
 	 * @return Convenience result for returning from
 	 *         {@link PopupCommand#showPopup(DisplayContext, PopupHandler)}.
 	 * 
-	 * @see WindowScope#openPopupDialog(PopupDialogControl)
+	 * @see DialogWindowScope#openPopupDialog(PopupDialogControl)
 	 */
 	HandlerResult openPopup(PopupDialogControl popup);
 

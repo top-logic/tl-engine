@@ -9,6 +9,7 @@ import static com.top_logic.layout.DisplayDimension.*;
 import static com.top_logic.layout.DisplayUnit.*;
 
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayValue;
 import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.basic.ResourceText;
@@ -95,7 +96,7 @@ public abstract class AbstractSelectDialog {
 	public DialogModel open(WindowScope windowScope) {
 		DefaultDialogModel dialogModel = createDialogModel();
 		DialogWindowControl dialogControl = getDialogControl(dialogModel);
-		windowScope.openDialog(dialogControl);
+		DialogWindowScope.of(windowScope).openDialog(dialogControl);
 		return dialogModel;
 	}
 

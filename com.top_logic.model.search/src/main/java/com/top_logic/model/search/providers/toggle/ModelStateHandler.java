@@ -26,6 +26,7 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandler.ConfirmConfig.VisibleIf;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 
 /**
  * {@link StateHandler} taking the button state from a persistent state.
@@ -139,7 +140,7 @@ public class ModelStateHandler extends AbstractConfiguredInstance<ModelStateHand
 	public void setState(LayoutComponent component, Object model, CommandHandler command, boolean state) {
 		if (_transaction) {
 			try (Transaction tx = PersistencyLayer.getKnowledgeBase()
-				.beginTransaction(((Config<?>) getConfig()).buildCommandMessage(component, command, model))) {
+				.beginTransaction(CommandHandlerUtil.buildCommandMessage((Config<?>) getConfig(), component, command, model))) {
 				_stateUpdate.execute(model, Boolean.valueOf(state));
 
 				tx.commit();

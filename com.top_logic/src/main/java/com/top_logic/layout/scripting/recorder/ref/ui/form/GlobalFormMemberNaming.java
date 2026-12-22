@@ -26,6 +26,7 @@ import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.ModelNamingScheme;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.layout.scripting.runtime.action.ApplicationAssertions;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutComponentScope;
@@ -195,7 +196,7 @@ public class GlobalFormMemberNaming extends AbstractFormMemberNaming<GlobalFormM
 	public Maybe<Name> buildName(FormMember model) {
 		LayoutComponent component = getComponent(model);
 		if (component == null) {
-			component = DefaultDisplayContext.getDisplayContext().getLayoutContext().getMainLayout();
+			component = MainLayout.getMainLayout(DefaultDisplayContext.getDisplayContext().getLayoutContext());
 		}
 
 		// Check, whether the model can be found by iterating the visible part of the UI.
@@ -246,7 +247,7 @@ public class GlobalFormMemberNaming extends AbstractFormMemberNaming<GlobalFormM
 		}
 
 		if (component == null) {
-			component = context.getMainLayout();
+			component = LayoutActionContext.of(context).getMainLayout();
 		}
 
 		return findMember(context, component, name);

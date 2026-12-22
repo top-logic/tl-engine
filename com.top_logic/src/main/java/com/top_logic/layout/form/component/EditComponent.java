@@ -56,6 +56,7 @@ import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.OpenModalDialogCommandHandler;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.execution.CombinedExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.tool.execution.InEditModeExecutable;
@@ -177,7 +178,7 @@ public class EditComponent extends FormComponent implements Editor, CanLock {
 		@EntryTag(CommandHandler.ExecutabilityConfig.RULE_TAG)
 		@Format(SimplifiedFormat.class)
 		@DisplayMinimized
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getEditExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getEditExecutability();
 	}
 	
 	/** I18N of data appliance error */

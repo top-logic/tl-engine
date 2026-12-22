@@ -436,10 +436,7 @@
 							<command-with-group command-group="Delete"/>
 						</contexts>
 						<executability>
-							<rule-by-expression
-								decision="p -> $p.get(`TestViewModelAccess:Project#name`) != 'frozen'"
-								show-disabled="false"
-							/>
+							<rule is-executable="p -> $p.get(`TestViewModelAccess:Project#name`) != 'frozen'"/>
 						</executability>
 					</rule>
 				</check>

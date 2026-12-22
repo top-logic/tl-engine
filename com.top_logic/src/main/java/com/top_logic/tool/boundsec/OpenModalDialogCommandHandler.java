@@ -45,6 +45,7 @@ import com.top_logic.mig.html.layout.DialogSupport;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.ModelEventListener;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.tool.execution.InViewModeExecutable;
@@ -146,7 +147,7 @@ public class OpenModalDialogCommandHandler extends AbstractCommandHandler implem
 
 		@Override
 		@ListDefault(InViewModeExecutable.class)
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 	}
 

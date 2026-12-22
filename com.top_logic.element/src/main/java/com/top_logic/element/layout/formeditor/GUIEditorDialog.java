@@ -14,6 +14,7 @@ import java.util.function.Supplier;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.WindowScope;
@@ -114,7 +115,7 @@ public class GUIEditorDialog extends AbstractFormDialogBase {
 		}
 
 		dialog.setChildControl(new LayoutControlAdapter(createLayout()));
-		windowScope.openDialog(dialog);
+		DialogWindowScope.of(windowScope).openDialog(dialog);
 		return HandlerResult.DEFAULT_RESULT;
 	}
 

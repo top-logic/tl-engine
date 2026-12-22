@@ -12,7 +12,7 @@ import java.util.concurrent.ScheduledExecutorService;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public interface ApplicationWindowScope extends WindowScope {
+public interface ApplicationWindowScope extends DialogWindowScope {
 
 	/**
 	 * {@link ScheduledExecutorService} to schedule actions to be executed later in the

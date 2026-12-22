@@ -12,6 +12,7 @@ import java.util.Map;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.ButtonUIModel;
 import com.top_logic.layout.basic.Command;
@@ -131,7 +132,7 @@ public class PopupMenuButtonControl extends AbstractButtonControl<PopupMenuModel
 		dialogModel.addListener(DefaultPopupDialogModel.POPUP_DIALOG_CLOSED_PROPERTY, this);
 	
 		if (!contentControl.getChildren().isEmpty()) {
-			getFrameScope().getWindowScope().openPopupDialog(dialogControl);
+			DialogWindowScope.of(getFrameScope().getWindowScope()).openPopupDialog(dialogControl);
 			setActive(true);
 		}
 		return HandlerResult.DEFAULT_RESULT;

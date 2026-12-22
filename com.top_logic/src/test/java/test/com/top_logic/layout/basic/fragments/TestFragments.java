@@ -35,6 +35,7 @@ import com.top_logic.layout.basic.AbstractDisplayContext;
 import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.layout.basic.ResourceRenderer;
 import com.top_logic.layout.basic.SimpleConstantControl;
+import com.top_logic.layout.basic.fragments.FormFragments;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.basic.fragments.Fragments.Attribute;
 import com.top_logic.layout.basic.fragments.Fragments.Attributes;
@@ -163,17 +164,17 @@ public class TestFragments extends TestCase {
 
 	public void testConditionalTag() throws IOException {
 		assertRender("<br id=\"c1\" class=\"is-control foo\"/>",
-			Fragments.conditional(VisibilityModel.AlwaysVisible.INSTANCE, Fragments.br("foo")));
+			FormFragments.conditional(VisibilityModel.AlwaysVisible.INSTANCE, Fragments.br("foo")));
 		assertRender("<div id=\"c1\" class=\"is-control\">content</div>",
-			Fragments.conditional(VisibilityModel.AlwaysVisible.INSTANCE, Fragments.div(Fragments.text("content"))));
+			FormFragments.conditional(VisibilityModel.AlwaysVisible.INSTANCE, Fragments.div(Fragments.text("content"))));
 	}
 
 	public void testConditionalTagInvisible() throws IOException {
 		VisibilityModel.Default invisible = new VisibilityModel.Default(false);
 		assertRender("<br id=\"c1\" class=\"is-control\" style=\"display:none;\"/>",
-			Fragments.conditional(invisible, Fragments.br("foo")));
+			FormFragments.conditional(invisible, Fragments.br("foo")));
 		assertRender("<div id=\"c1\" class=\"is-control\" style=\"display:none;\"></div>",
-			Fragments.conditional(invisible, Fragments.div(Fragments.text("content"))));
+			FormFragments.conditional(invisible, Fragments.div(Fragments.text("content"))));
 	}
 
 	public void testRendered() throws IOException {
@@ -272,27 +273,27 @@ public class TestFragments extends TestCase {
 		};
 		assertRender(
 			"<span id=\"c1\" class=\"is-control\">style:" + FormTemplateConstants.STYLE_LABEL_VALUE + "</span>",
-			Fragments.label(cp, field));
+			FormFragments.label(cp, field));
 		assertRender(
 			"<span id=\"c1\" class=\"is-control\">style:" + FormTemplateConstants.STYLE_LABEL_WITH_COLON_VALUE
 				+ "</span>",
-			Fragments.labelWithColon(cp, field));
+			FormFragments.labelWithColon(cp, field));
 		assertRender(
 			"<span id=\"c1\" class=\"is-control\">style:value</span>",
-			Fragments.value(cp, field));
+			FormFragments.value(cp, field));
 		assertRender(
 			"<span id=\"c1\" class=\"is-control\">style:" + FormTemplateConstants.STYLE_ERROR_VALUE
 				+ "</span>",
-			Fragments.error(cp, field));
+			FormFragments.error(cp, field));
 		assertRender(
 			"<span id=\"c1\" class=\"is-control\"><span id=\"c2\" class=\"is-control\">style:value</span><span id=\"c3\" class=\"is-control\">style:"
 				+ FormTemplateConstants.STYLE_ERROR_VALUE + "</span></span>",
-			Fragments.valueWithError(cp, field));
+			FormFragments.valueWithError(cp, field));
 		assertRender(
 			"<span id=\"c1\" class=\"is-control\"><span id=\"c2\" class=\"is-control\">style:"
 				+ FormTemplateConstants.STYLE_ERROR_VALUE
 				+ "</span><span id=\"c3\" class=\"is-control\">style:value</span></span>",
-			Fragments.errorWithValue(cp, field));
+			FormFragments.errorWithValue(cp, field));
 	}
 
 	public void testAllHtmlConstants() throws IllegalAccessException, SecurityException, IllegalArgumentException,

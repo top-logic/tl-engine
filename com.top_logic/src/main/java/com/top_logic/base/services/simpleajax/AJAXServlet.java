@@ -261,7 +261,7 @@ public class AJAXServlet extends TopLogicServlet {
 			// Check, whether there is a layout in the current session. See
 			String rootId = ajaxRequest.getWindow();
 			ContentHandlersRegistry handlersRegistry = sessionContext.getHandlersRegistry();
-			SubsessionHandler rootHandler = handlersRegistry.getContentHandler(rootId);
+			SubsessionHandler rootHandler = (SubsessionHandler) handlersRegistry.getContentHandler(rootId);
 			if (rootHandler == null) {
 				TagWriter out = MainLayout.getTagWriter(request, response);
 				UpdateWriter writer = newUpdateWriter(rxSequence, out, encoding);

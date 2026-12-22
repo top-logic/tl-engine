@@ -567,6 +567,12 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 		assertSame(ExecutableState.NOT_EXEC_HIDDEN, delete.isExecutable(frozen));
 		assertSame("Each element of a collection is approved.", ExecutableState.NOT_EXEC_HIDDEN,
 			delete.isExecutable(List.of(_project, frozen)));
+
+		assertTrue(ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, frozen, null).isDisabled());
+		assertSame("Decided by a script used directly as rule.", ExecutableState.NOT_EXEC_HIDDEN,
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, frozen, null));
+		assertSame(ExecutableState.EXECUTABLE,
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, _project, null));
 	}
 
 	/**

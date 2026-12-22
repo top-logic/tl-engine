@@ -6,9 +6,9 @@
 package com.top_logic.tool.execution.service.filter;
 
 import com.top_logic.basic.UnreachableAssertion;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * Algorithm that selects a certain command execution context.
@@ -22,7 +22,7 @@ public interface ExecutionContextFilter {
 	/**
 	 * Decision of a context match.
 	 * 
-	 * @see ExecutionContextFilter#matchesExecutionContext(LayoutComponent, BoundCommandGroup,
+	 * @see ExecutionContextFilter#matchesExecutionContext(ApprovalContext, BoundCommandGroup,
 	 *      String)
 	 */
 	public static enum MatchResult {
@@ -137,14 +137,14 @@ public interface ExecutionContextFilter {
 	 *        executed.
 	 * @return Whether the given context is relevant, see {@link MatchResult#fromBoolean(boolean)}.
 	 */
-	MatchResult matchesExecutionContext(LayoutComponent component, BoundCommandGroup commandGroup, String commandId);
+	MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup, String commandId);
 
 	/**
 	 * The {@link ExecutionContextFilter} that matches all contexts.
 	 */
 	ExecutionContextFilter ALL = new ExecutionContextFilter() {
 		@Override
-		public MatchResult matchesExecutionContext(LayoutComponent component, BoundCommandGroup commandGroup,
+		public MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup,
 				String commandId) {
 			return MatchResult.MATCHES;
 		}
@@ -160,7 +160,7 @@ public interface ExecutionContextFilter {
 	 */
 	ExecutionContextFilter NONE = new ExecutionContextFilter() {
 		@Override
-		public MatchResult matchesExecutionContext(LayoutComponent component, BoundCommandGroup commandGroup,
+		public MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup,
 				String commandId) {
 			return MatchResult.NOT_MATCHES;
 		}
@@ -182,7 +182,7 @@ public interface ExecutionContextFilter {
 		ExecutionContextFilter self = this;
 		return new ExecutionContextFilter() {
 			@Override
-			public MatchResult matchesExecutionContext(LayoutComponent component, BoundCommandGroup commandGroup,
+			public MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup,
 					String commandId) {
 				return self.matchesExecutionContext(component, commandGroup, commandId).or(
 					other.matchesExecutionContext(component, commandGroup, commandId));
@@ -204,7 +204,7 @@ public interface ExecutionContextFilter {
 		}
 		return new ExecutionContextFilter() {
 			@Override
-			public MatchResult matchesExecutionContext(LayoutComponent component, BoundCommandGroup commandGroup,
+			public MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup,
 					String commandId) {
 				return self.matchesExecutionContext(component, commandGroup, commandId).and(
 					other.matchesExecutionContext(component, commandGroup, commandId).not());

@@ -47,6 +47,7 @@ import com.top_logic.layout.folder.FolderFileDropHandler;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.tree.model.TreeBuilder;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
 
@@ -351,7 +352,7 @@ public class WebFolderComponent extends FolderComponent implements WebFolderAwar
 				WebFolder folder = (WebFolder) node.getBusinessObject();
 
 				if (!ComponentUtil.isValid(folder)) {
-					return ComponentUtil.errorObjectDeleted(displayContext);
+					return CommandHandlerUtil.errorObjectDeleted(displayContext);
 				}
 				return executeUpload(displayContext, folder, files);
 			}

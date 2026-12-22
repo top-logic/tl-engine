@@ -16,7 +16,7 @@ import com.top_logic.layout.form.FormMember;
 /**
  * {@link MemberRenderer} that iterates over the members of a {@link FormContainer}.
  * 
- * @see Fragments#loop(ContainerRenderer)
+ * @see FormFragments#loop(ContainerRenderer)
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

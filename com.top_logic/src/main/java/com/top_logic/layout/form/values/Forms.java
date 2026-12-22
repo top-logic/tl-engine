@@ -12,7 +12,7 @@ import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.AbstractConstantControl;
-import com.top_logic.layout.basic.fragments.Fragments;
+import com.top_logic.layout.basic.fragments.FormFragments;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.control.AbstractCompositeControl;
@@ -38,9 +38,9 @@ public class Forms {
 	/** Creates a display of the label, value and error of the given field. */
 	public static Control keyValue(FormField field) {
 		return keyValues(field,
-			Fragments.label(field),
-			Fragments.value(field),
-			Fragments.error(field));
+			FormFragments.label(field),
+			FormFragments.value(field),
+			FormFragments.error(field));
 	}
 
 	/**
@@ -70,19 +70,19 @@ public class Forms {
 	}
 
 	/**
-	 * @deprecated Use {@link Fragments#value(FormMember)}
+	 * @deprecated Use {@link FormFragments#value(FormMember)}
 	 */
 	@Deprecated
 	public static Control value(FormMember field) {
-		return Fragments.value(field);
+		return FormFragments.value(field);
 	}
 
 	/**
-	 * @deprecated Use {@link Fragments#error(FormMember)}
+	 * @deprecated Use {@link FormFragments#error(FormMember)}
 	 */
 	@Deprecated
 	public static Control error(FormField field) {
-		return Fragments.error(field);
+		return FormFragments.error(field);
 	}
 
 	/**
@@ -149,11 +149,11 @@ public class Forms {
 	}
 
 	/**
-	 * @deprecated Use {@link Fragments#label(FormMember)}
+	 * @deprecated Use {@link FormFragments#label(FormMember)}
 	 */
 	@Deprecated
 	public static Control label(FormMember member) {
-		return Fragments.label(member);
+		return FormFragments.label(member);
 	}
 
 }

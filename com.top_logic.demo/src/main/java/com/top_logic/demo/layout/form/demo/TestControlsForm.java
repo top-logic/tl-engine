@@ -8,6 +8,7 @@ package com.top_logic.demo.layout.form.demo;
 import static com.top_logic.basic.DateUtil.*;
 import static com.top_logic.basic.time.CalendarUtil.*;
 import static com.top_logic.layout.DisplayDimension.*;
+import static com.top_logic.layout.basic.fragments.FormFragments.*;
 import static com.top_logic.layout.basic.fragments.Fragments.*;
 import static com.top_logic.layout.basic.fragments.Fragments.table;
 import static com.top_logic.layout.table.model.TableConfigurationFactory.*;

@@ -476,7 +476,7 @@ public class WindowManager extends WindowRegistry<WindowHandler> {
 	 * @return The {@link WindowComponent} displaying the content.
 	 */
 	public WindowComponent displayInWindow(DisplayContext context, LayoutControl content, Runnable closeAction) {
-		MainLayout mainLayout = context.getLayoutContext().getMainLayout();
+		MainLayout mainLayout = MainLayout.getMainLayout(context.getLayoutContext());
 
 		ComponentName windowName = newWindowName(content);
 

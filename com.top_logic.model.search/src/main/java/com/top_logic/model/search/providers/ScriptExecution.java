@@ -36,6 +36,7 @@ import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandler.ConfirmConfig.VisibleIf;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 
 /**
  * Execute a script block optionally in a transaction context.
@@ -143,7 +144,7 @@ public class ScriptExecution extends AbstractConfiguredInstance<ScriptExecution.
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		Config<?> config = getConfig();
 		if (config.isInTransaction()) {
-			ResKey message = config.buildCommandMessage(component, _command, model);
+			ResKey message = CommandHandlerUtil.buildCommandMessage(config, component, _command, model);
 			return kb.beginTransaction(message);
 		} else {
 			return new NoTransaction(kb);

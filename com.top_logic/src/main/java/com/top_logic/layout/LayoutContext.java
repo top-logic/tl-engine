@@ -6,8 +6,8 @@
 package com.top_logic.layout;
 
 import com.top_logic.base.services.simpleajax.RequestLock;
+import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.mig.html.layout.Action;
-import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.util.ActionQueue;
 import com.top_logic.util.ValidationQueue;
 
@@ -16,12 +16,7 @@ import com.top_logic.util.ValidationQueue;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public interface LayoutContext extends WindowContext, ValidationQueue, ActionQueue<Action> {
-
-	/**
-	 * The top-level component of the {@link LayoutContext}.
-	 */
-	MainLayout getMainLayout();
+public interface LayoutContext extends WindowContext, ValidationQueue, ActionQueue<Action>, IdentifierSource {
 
 	/**
 	 * Check, whether global state changes are allowed in this session's layout.
@@ -44,6 +39,26 @@ public interface LayoutContext extends WindowContext, ValidationQueue, ActionQue
 	 * @return whether the current thread is writing or reading
 	 */
 	boolean isInCommandPhase();
+
+	/**
+	 * Adds the state of the displayed page the user finds again after the next login, e.g. the
+	 * start page, to the given {@link PersonalConfiguration}.
+	 * 
+	 * <p>
+	 * Called when the configuration is made persistent. At this time, the session may have been
+	 * invalidated already.
+	 * </p>
+	 * 
+	 * @param config
+	 *        The settings of the user, about to be stored.
+	 */
+	void updatePersonalConfiguration(PersonalConfiguration config);
+
+	/**
+	 * Creates an identifier that is unique in the top-level page of this window.
+	 */
+	@Override
+	String createNewID();
 
 	/**
 	 * This subsession's {@link RequestLock}.

@@ -14,7 +14,7 @@ import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.WindowScope;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.basic.ConstantDisplayValue;
 import com.top_logic.layout.basic.ResourceText;
 import com.top_logic.layout.structure.DialogModel;
@@ -40,16 +40,16 @@ public class DialogSupport {
 
 	private final Map<LayoutComponent, DialogComponent> _dialogsView = Collections.unmodifiableMap(_openedDialogs);
 
-	/** {@link WindowScope} opening dialogs. */
-	private final WindowScope _window;
+	/** {@link DialogWindowScope} opening dialogs. */
+	private final DialogWindowScope _window;
 
 	/**
 	 * Creates a new {@link DialogSupport}.
 	 * 
 	 * @param window
-	 *        {@link WindowScope} that is used to open the dialogs.
+	 *        {@link DialogWindowScope} that is used to open the dialogs.
 	 */
-	public DialogSupport(WindowScope window) {
+	public DialogSupport(DialogWindowScope window) {
 		_window = window;
 	}
 

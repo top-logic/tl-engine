@@ -411,7 +411,7 @@ public class LiveActionExecutor {
 		Locale lang = null;
 		TimeZone zone = null;
 		SubsessionHandler rootHandler =
-			handlersRegistry.startLogin(session, rootLayoutName, subsessionId, account, lang, zone);
+			(SubsessionHandler) handlersRegistry.startLogin(session, rootLayoutName, subsessionId, account, lang, zone);
 		TLSubSessionContext subSession = TLContextManager.getSession().getSubSession(subsessionId.getWindowName());
 		TLContextManager.initLayoutContext(subSession, rootHandler);
 		

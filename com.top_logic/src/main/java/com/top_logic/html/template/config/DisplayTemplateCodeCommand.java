@@ -5,6 +5,7 @@
  */
 package com.top_logic.html.template.config;
 
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.basic.AbstractCommandModel;
@@ -51,7 +52,7 @@ public final class DisplayTemplateCodeCommand extends AbstractCommandModel imple
 			new PopupDialogControl(openingButton.getFrameScope(), popupModel, openingButton.getID());
 
 		popup.setContent(Fragments.rendered(Icons.TEMPLATE_POPUP_CONTENTS.get(), this));
-		context.getWindowScope().openPopupDialog(popup);
+		DialogWindowScope.of(context.getWindowScope()).openPopupDialog(popup);
 		return HandlerResult.DEFAULT_RESULT;
 	}
 

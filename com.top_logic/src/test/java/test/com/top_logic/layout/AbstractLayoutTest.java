@@ -45,7 +45,6 @@ import com.top_logic.tool.boundsec.SecurityObjectProviderManager;
 import com.top_logic.tool.boundsec.wrap.SecurityComponentCache;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
-import com.top_logic.util.ValidationQueue;
 
 /**
  * Base class for {@link TestCase} implementations requiring a {@link DisplayContext}.
@@ -192,11 +191,11 @@ public abstract class AbstractLayoutTest extends BasicTestCase {
 	}
 
 	/**
-	 * @see ValidationQueue#runValidation(DisplayContext)
+	 * @see SubsessionHandler#runValidation(DisplayContext)
 	 */
 	protected void runValidation() {
 		DisplayContext displayContext = displayContext();
-		displayContext.getLayoutContext().runValidation(displayContext);
+		((SubsessionHandler) displayContext.getLayoutContext()).runValidation(displayContext);
 	}
 
 	/**

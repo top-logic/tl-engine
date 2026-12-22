@@ -29,6 +29,7 @@ import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.component.configuration.EnableMultiFactorAuthenticationDialog;
 import com.top_logic.layout.component.configuration.LoginDeadline;
+import com.top_logic.layout.component.configuration.LoginDialogDeadline;
 import com.top_logic.layout.component.configuration.LoginViewDialog;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.model.FormFactory;
@@ -196,7 +197,7 @@ public class CreateAccountDialog extends AbstractTemplateDialog {
 				case OPTIONAL: {
 					// Declining the set-up logs in, but not after the deadline: then the dialog closes
 					// and the user logs in with the new account from the login dialog.
-					Command checkDeadline = ctx -> deadline.check(ctx, getDiscardClosure(), person);
+					Command checkDeadline = ctx -> LoginDialogDeadline.check(deadline, ctx, getDiscardClosure(), person);
 					Command login = ctx -> loginNewPerson(ctx, person);
 					Command continuation = checkDeadline.andThen(login).andThen(getDiscardClosure());
 					return EnableMultiFactorAuthenticationDialog.informMFAOptional(context, person, continuation,

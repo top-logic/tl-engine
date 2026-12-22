@@ -27,6 +27,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
@@ -89,7 +90,7 @@ public abstract class DeclarativeApplyHandler<E extends ConfigurationItem, M> ex
 	protected void doTransaction(FormComponent formHandler, FormContext formContext, Object model) {
 		Transaction tx;
 		if (model instanceof TLObject) {
-			ResKey commitMessage = ((Config) getConfig()).buildCommandMessage(formHandler, this, model);
+			ResKey commitMessage = CommandHandlerUtil.buildCommandMessage((Config) getConfig(), formHandler, this, model);
 
 			TLObject modelObject = (TLObject) model;
 			KnowledgeBase kb = modelObject.tHandle().getKnowledgeBase();

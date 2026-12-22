@@ -12,6 +12,7 @@ import java.util.Map;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.ControlCommand;
 import com.top_logic.layout.form.FormField;
@@ -158,7 +159,7 @@ public class ColorChooserControl extends AbstractFormFieldControl {
 			PopupDialogControl dialog = ColorChooserSelectionControl.createDialog(commandContext, theControl);
 			
 			// Open Dialog
-			theControl.getFrameScope().getWindowScope().openPopupDialog(dialog);			
+			DialogWindowScope.of(theControl.getFrameScope().getWindowScope()).openPopupDialog(dialog);			
 			
 
 			return result;

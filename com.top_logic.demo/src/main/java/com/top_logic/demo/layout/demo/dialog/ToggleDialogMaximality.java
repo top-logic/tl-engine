@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.structure.DialogModel;
 import com.top_logic.layout.structure.DialogWindowControl;
@@ -34,7 +35,7 @@ public class ToggleDialogMaximality extends AbstractCommandHandler {
 	@Override
 	public HandlerResult handleCommand(DisplayContext aContext, LayoutComponent aComponent, Object model,
 			Map<String, Object> someArguments) {
-		List<DialogWindowControl> dialogs = aContext.getWindowScope().getDialogs();
+		List<DialogWindowControl> dialogs = DialogWindowScope.of(aContext.getWindowScope()).getDialogs();
 		DialogWindowControl topLevelDialog = dialogs.get(dialogs.size() - 1);
 		DialogModel dialogModel = topLevelDialog.getDialogModel();
 		dialogModel.setMaximized(!dialogModel.isMaximized());

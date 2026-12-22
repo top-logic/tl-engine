@@ -18,7 +18,7 @@ import com.top_logic.element.meta.AttributeException;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.BoundChecker;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
-import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.BoundCheckerService;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -201,7 +201,7 @@ public class SecurityFilter<C extends BoundObject> extends BasicCollectionFilter
 		if (this.useDefaultChecker()) {
 			theChecker = this.getDefaultChecker();
 		} else {
-			theChecker = CollectionUtil.getFirst(BoundHelper.getInstance().getDefaultCheckers(anObject, null));
+			theChecker = CollectionUtil.getFirst(BoundCheckerService.getInstance().getDefaultCheckers(anObject, null));
 		}
 
 		if (this.useFirstMatchingChecker()) {
@@ -241,10 +241,10 @@ public class SecurityFilter<C extends BoundObject> extends BasicCollectionFilter
 	 * Return the root checker.
 	 * 
 	 * @return The root checker.
-	 * @see BoundHelper#getRootChecker()
+	 * @see BoundCheckerService#getRootChecker()
 	 */
 	protected BoundChecker getDefaultChecker() {
-		return BoundHelper.getInstance().getRootChecker();
+		return BoundCheckerService.getInstance().getRootChecker();
 	}
 
 	/**

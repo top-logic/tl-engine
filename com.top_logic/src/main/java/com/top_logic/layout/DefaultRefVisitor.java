@@ -69,7 +69,7 @@ public class DefaultRefVisitor implements RefVisitor<LayoutComponent, LayoutComp
 	 */
 	public static LayoutComponent resolveReference(ComponentRef ref, LayoutComponent contextComponent) {
 		LayoutComponent component = contextComponent == null
-			? DefaultDisplayContext.getDisplayContext().getSubSessionContext().getLayoutContext().getMainLayout()
+			? MainLayout.getMainLayout(DefaultDisplayContext.getDisplayContext().getSubSessionContext().getLayoutContext())
 			: contextComponent;
 		return ref == null ? component : ref.visit(DefaultRefVisitor.INSTANCE, component);
 	}

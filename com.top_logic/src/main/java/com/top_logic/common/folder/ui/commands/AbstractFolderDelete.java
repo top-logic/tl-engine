@@ -17,6 +17,7 @@ import com.top_logic.layout.component.ComponentUtil;
 import com.top_logic.layout.messagebox.MessageBox;
 import com.top_logic.layout.messagebox.MessageBox.ButtonType;
 import com.top_logic.layout.messagebox.MessageBox.MessageType;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
 
@@ -41,7 +42,7 @@ public abstract class AbstractFolderDelete extends AbstractFolderAction {
 		Named content = this.getContent();
 		FolderDefinition folder = getFolder();
 		if (!isValid(content)) {
-			return ComponentUtil.errorObjectDeleted(aContext);
+			return CommandHandlerUtil.errorObjectDeleted(aContext);
 		}
 
 		if (isLink(content, folder)) {

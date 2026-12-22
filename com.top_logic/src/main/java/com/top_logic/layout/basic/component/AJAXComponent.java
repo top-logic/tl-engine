@@ -6,12 +6,15 @@
 package com.top_logic.layout.basic.component;
 
 
+import java.util.function.Supplier;
+
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.UpdateWriter;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutComponentVisitor;
+import com.top_logic.mig.html.layout.LayoutUtils;
 
 /**
  * Abstract base class for all {@link com.top_logic.mig.html.layout.LayoutComponent}s that can be
@@ -50,12 +53,12 @@ public abstract class AJAXComponent extends LayoutComponent {
      * @see AJAXSupport#revalidate(DisplayContext, com.top_logic.layout.UpdateQueue)
      */
     public void revalidate(DisplayContext context, UpdateWriter actions) {
-		LayoutComponent currentTargetComponent = actions.getTargetComponent();
-		actions.setTargetComponent(this);
+		Supplier<String> currentTarget = actions.getTargetContext();
+		actions.setTargetContext(() -> LayoutUtils.createActionContext(this));
 		try {
 			ajaxSupport().revalidate(context, actions);
 		} finally {
-			actions.setTargetComponent(currentTargetComponent);
+			actions.setTargetContext(currentTarget);
 		}
 
 	}

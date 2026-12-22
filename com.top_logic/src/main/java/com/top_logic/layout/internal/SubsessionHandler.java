@@ -42,12 +42,15 @@ import com.top_logic.basic.util.StopWatch;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.knowledge.gui.layout.LayoutConfig;
+import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
+import com.top_logic.knowledge.wrap.person.PersonalConfigurationUtil;
 import com.top_logic.layout.CompositeContentHandler;
 import com.top_logic.layout.ContentHandler;
 import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.LayoutContext;
 import com.top_logic.layout.URLParser;
+import com.top_logic.layout.UpdateWriter;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.CommandCommandHandler;
 import com.top_logic.layout.basic.DefaultDisplayContext;
@@ -64,6 +67,7 @@ import com.top_logic.mig.html.layout.LayoutUtils;
 import com.top_logic.mig.html.layout.LoginHook;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.mig.html.layout.ModelEventListener;
+import com.top_logic.mig.html.layout.RevalidationVisitor;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.CommandHandlerUtil;
@@ -83,7 +87,7 @@ import com.top_logic.util.ValidationQueue;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class SubsessionHandler extends WindowHandler implements LayoutContext {
+public class SubsessionHandler extends WindowHandler implements SubsessionWindow {
 
 	/**
 	 * {@link Property} for {@link DisplayContext} to inform the {@link SubsessionHandler} that the
@@ -414,9 +418,21 @@ public class SubsessionHandler extends WindowHandler implements LayoutContext {
 		}
 	}
 
-	@Override
+	/**
+	 * The top-level component displayed in this window, <code>null</code> before the first request.
+	 */
 	public MainLayout getMainLayout() {
 		return _mainLayout;
+	}
+
+	@Override
+	public String createNewID() {
+		return _mainLayout.getEnclosingFrameScope().createNewID();
+	}
+
+	@Override
+	public void updatePersonalConfiguration(PersonalConfiguration config) {
+		PersonalConfigurationUtil.storeStartPage(config, _mainLayout);
 	}
 
 	@Override
@@ -425,7 +441,13 @@ public class SubsessionHandler extends WindowHandler implements LayoutContext {
 		getValidationQueueDispatch().notifyInvalid(o);
 	}
 
-	@Override
+	/**
+	 * Validates the objects registered with {@link #notifyInvalid(ToBeValidated)}.
+	 * 
+	 * @param context
+	 *        The context in which validation is executed.
+	 * @return A result containing potential problems.
+	 */
 	public HandlerResult runValidation(DisplayContext context) {
 		return getValidationQueueDispatch().runValidation(context);
 	}
@@ -490,13 +512,15 @@ public class SubsessionHandler extends WindowHandler implements LayoutContext {
 		Logger.error("State modification during rendering.", new Exception("Stack trace."), MainLayout.class);
 	}
 
-	/**
-	 * Enables or disables global state changes in this session's layout.
-	 * 
-	 * @param enabled
-	 *        Whether to enable or disable updates.
-	 * @return The former enable state.
-	 */
+	@Override
+	public void revalidate(DisplayContext context, UpdateWriter updates) {
+		if (_mainLayout == null) {
+			return;
+		}
+		RevalidationVisitor.runValidation(_mainLayout, updates);
+	}
+
+	@Override
 	public boolean enableUpdate(boolean enabled) {
 		boolean enabledBefore = this.updateEnabled;
 
@@ -588,17 +612,20 @@ public class SubsessionHandler extends WindowHandler implements LayoutContext {
 
 	@Override
 	protected String getClonedWindowLocation(DisplayContext context) {
-		return getSubsessionLocation(context);
+		return ContentHandlersRegistry.getSubsessionLocation(context);
 	}
 
 	/**
-	 * The configured location to redirect to, if a cloned application window is detected.
-	 * 
-	 * @see LayoutConfig#getSubsessionLocation()
+	 * {@link SubsessionWindow.Factory} creating {@link SubsessionHandler}s.
 	 */
-	public static String getSubsessionLocation(DisplayContext context) {
-		final LayoutConfig config = ApplicationConfig.getInstance().getConfig(LayoutConfig.class);
-		return context.getContextPath() + "/" + config.getSubsessionLocation();
+	public static class Factory implements SubsessionWindow.Factory {
+
+		@Override
+		public SubsessionHandler createWindow(ContentHandlersRegistry registry, WindowId windowId,
+				String rootLayoutName, ScheduledFuture<?> cancelTimer) {
+			return new SubsessionHandler(registry, windowId, rootLayoutName, cancelTimer);
+		}
+
 	}
 
 	@Override

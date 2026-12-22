@@ -13,6 +13,7 @@ import java.util.List;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.Maybe;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.WindowScope;
@@ -339,7 +340,7 @@ public class ScriptingUtil {
 	 * The top-level component in the current layout.
 	 */
 	public static MainLayout getMainLayout() {
-		return DefaultDisplayContext.getDisplayContext().getLayoutContext().getMainLayout();
+		return MainLayout.getMainLayout(DefaultDisplayContext.getDisplayContext().getLayoutContext());
 	}
 
 	/**
@@ -359,10 +360,10 @@ public class ScriptingUtil {
 	 * 
 	 * @return <code>null</code>, if no dialog is open.
 	 * 
-	 * @see WindowScope#getActiveDialog()
+	 * @see DialogWindowScope#getActiveDialog()
 	 */
 	public static DialogWindowControl getActiveDialog(MainLayout mainLayout) {
-		return mainLayout.getEnclosingFrameScope().getWindowScope().getActiveDialog();
+		return DialogWindowScope.of(mainLayout.getEnclosingFrameScope().getWindowScope()).getActiveDialog();
 	}
 
 	/**
@@ -370,10 +371,10 @@ public class ScriptingUtil {
 	 * 
 	 * @return <code>null</code>, if no dialog is open.
 	 * 
-	 * @see WindowScope#getDialogs()
+	 * @see DialogWindowScope#getDialogs()
 	 */
 	public static List<DialogWindowControl> getDialogs(MainLayout mainLayout) {
-		return mainLayout.getEnclosingFrameScope().getWindowScope().getDialogs();
+		return DialogWindowScope.of(mainLayout.getEnclosingFrameScope().getWindowScope()).getDialogs();
 	}
 
 	/**

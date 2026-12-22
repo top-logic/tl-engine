@@ -24,13 +24,15 @@ import com.top_logic.basic.SessionContext;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.gui.layout.LayoutConfig;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.basic.DefaultDisplayContext;
-import com.top_logic.layout.internal.SubsessionHandler;
+import com.top_logic.layout.internal.SubsessionWindow;
 import com.top_logic.layout.internal.WindowId;
 import com.top_logic.layout.internal.WindowRegistry;
 import com.top_logic.util.Resources;
@@ -44,7 +46,7 @@ import com.top_logic.util.TLContextManager;
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
+public class ContentHandlersRegistry extends WindowRegistry<SubsessionWindow> {
 
 	private LayoutConfig _config = ApplicationConfig.getInstance().getConfig(LayoutConfig.class);
 
@@ -74,15 +76,25 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 	 * Creates a {@link ContentHandlersRegistry}.
 	 */
 	public ContentHandlersRegistry() {
-		super(SubsessionHandler.class);
+		super(SubsessionWindow.class);
 	}
 
 	private boolean checkSubsessionDeny(DisplayContext context) throws IOException {
 		boolean deny = !allowSubsession();
 		if (deny) {
-			context.asResponse().sendRedirect(SubsessionHandler.getSubsessionLocation(context));
+			context.asResponse().sendRedirect(getSubsessionLocation(context));
 		}
 		return deny;
+	}
+
+	/**
+	 * The configured location to redirect to, if a cloned application window is detected.
+	 * 
+	 * @see LayoutConfig#getSubsessionLocation()
+	 */
+	public static String getSubsessionLocation(DisplayContext context) {
+		final LayoutConfig config = ApplicationConfig.getInstance().getConfig(LayoutConfig.class);
+		return context.getContextPath() + "/" + config.getSubsessionLocation();
 	}
 
 	/**
@@ -131,7 +143,7 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 	 *        The user logging in to the session.
 	 */
 	public void dropWindowsOfOtherUsers(TLSessionContext session, Person user) {
-		for (SubsessionHandler window : new ArrayList<>(getHandlers())) {
+		for (SubsessionWindow window : new ArrayList<>(getHandlers())) {
 			String windowName = getID(window);
 			TLSubSessionContext subSession = session.getSubSession(windowName);
 			if (subSession == null || user.equals(subSession.getPerson())) {
@@ -191,7 +203,7 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 	}
 
 	@Override
-	protected void dispatch(DisplayContext context, SubsessionHandler rootHandler, WindowId windowId,
+	protected void dispatch(DisplayContext context, SubsessionWindow rootHandler, WindowId windowId,
 			URLParser url) throws IOException, ServletException {
 		TLSubSessionContext subSession;
 		if (rootHandler == null) {
@@ -208,7 +220,7 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 		super.dispatch(context, rootHandler, windowId, url);
 	}
 
-	private SubsessionHandler startLogin(DisplayContext context, WindowId subsessionId) throws IOException {
+	private SubsessionWindow startLogin(DisplayContext context, WindowId subsessionId) throws IOException {
 		String layout = context.asRequest().getParameter(ContentHandlersRegistry.LAYOUT_PARAMETER);
 		if (StringServices.isEmpty(layout)) {
 			List<String> layouts = _config.getLayouts();
@@ -235,7 +247,7 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 	}
 
 	/**
-	 * Creates a new {@link SubsessionHandler} to be "displayed" in a new browser window.
+	 * Creates a new {@link SubsessionWindow} to be "displayed" in a new browser window.
 	 * 
 	 * @param session
 	 *        The {@link SessionContext} in which to create a new {@link SubSessionContext}.
@@ -255,8 +267,9 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 	 * @return The newly created subsession. The first request to the new subsession must occur
 	 *         within the next 30 seconds. Otherwise, the subsession is automatically destroyed.
 	 */
-	public SubsessionHandler startLogin(TLSessionContext session, String rootLayoutName, final WindowId subsessionId,
+	public SubsessionWindow startLogin(TLSessionContext session, String rootLayoutName, final WindowId subsessionId,
 			Person person, Locale locale, TimeZone zone) {
+		SubsessionWindow.Factory factory = windowFactory();
 		final String handlerId = subsessionId.getWindowName();
 		Runnable cancelTimeout = new Runnable() {
 			@Override
@@ -268,11 +281,11 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 		ScheduledFuture<?> cancelTimer =
 			SchedulerService.getInstance().schedule(cancelTimeout, 30, TimeUnit.SECONDS);
 
-		SubsessionHandler login = new SubsessionHandler(this, subsessionId, rootLayoutName, cancelTimer);
+		SubsessionWindow login = factory.createWindow(this, subsessionId, rootLayoutName, cancelTimer);
 
-		SubsessionHandler existing = registerIfAbsent(handlerId, login);
+		SubsessionWindow existing = registerIfAbsent(handlerId, login);
 		boolean success = existing == null;
-		SubsessionHandler result = success ? login : existing;
+		SubsessionWindow result = success ? login : existing;
 		if (!success) {
 			cancelTimer.cancel(false);
 		} else {
@@ -295,13 +308,22 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 		return result;
 	}
 
+	private SubsessionWindow.Factory windowFactory() {
+		PolymorphicConfiguration<? extends SubsessionWindow.Factory> factory = _config.getWindowFactory();
+		if (factory == null) {
+			throw new IllegalStateException(
+				"The application displays no layouts, no '" + LayoutConfig.WINDOW_FACTORY + "' is configured.");
+		}
+		return TypedConfigUtil.createInstance(factory);
+	}
+
 	/**
 	 * Removes a window that was not requested in time, unless another window has been registered
 	 * under its name in the meantime.
 	 */
 	void loginCanceled(WindowId subsessionId, TLSessionContext session) {
 		String windowName = subsessionId.getWindowName();
-		SubsessionHandler login = getContentHandler(windowName);
+		SubsessionWindow login = getContentHandler(windowName);
 		if (login == null || login.getWindowId() != subsessionId) {
 			return;
 		}

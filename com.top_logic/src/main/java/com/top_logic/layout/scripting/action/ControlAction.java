@@ -16,6 +16,7 @@ import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.CommandListener;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.ControlCommandListener;
 import com.top_logic.layout.FrameScope;
 import com.top_logic.layout.basic.ControlCommand;
 import com.top_logic.layout.form.FormHandler;
@@ -25,6 +26,7 @@ import com.top_logic.layout.form.control.AbstractFormFieldControlBase;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.layout.scripting.runtime.action.AbstractApplicationActionOp;
 import com.top_logic.layout.scripting.runtime.action.ApplicationAssertions;
 import com.top_logic.mig.html.layout.LayoutComponent;
@@ -138,11 +140,11 @@ public interface ControlAction extends ApplicationAction {
 				component = FormComponent.componentForMember(model);
 			}
 			if (component == null) {
-				component = context.getMainLayout();
+				component = LayoutActionContext.of(context).getMainLayout();
 			}
 
-			CommandListener control =
-				(CommandListener) findControlFor(component.getEnclosingFrameScope(), resolvedModel);
+			ControlCommandListener control =
+				(ControlCommandListener) findControlFor(component.getEnclosingFrameScope(), resolvedModel);
 
 			List<Argument> argumentConfig = actionConfig.getArguments();
 			Map<String, Object> arguments;

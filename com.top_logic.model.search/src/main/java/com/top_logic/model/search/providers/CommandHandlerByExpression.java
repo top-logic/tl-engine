@@ -37,6 +37,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
@@ -193,7 +194,7 @@ public class CommandHandlerByExpression extends AbstractCommandHandler implement
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		Config config = (Config) getConfig();
 		if (config.isInTransaction()) {
-			ResKey message = config.buildCommandMessage(component, this, model);
+			ResKey message = CommandHandlerUtil.buildCommandMessage(config, component, this, model);
 			return kb.beginTransaction(message);
 		} else {
 			return new NoTransaction(kb);

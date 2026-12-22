@@ -18,7 +18,7 @@ import com.top_logic.mig.html.layout.MainLayout;
  * 
  * @author <a href="mailto:jst@top-logic.com">Jan Stolzenburg</a>
  */
-public final class LiveActionContext extends AbstractActionContext {
+public final class LiveActionContext extends AbstractActionContext implements LayoutActionContext {
 
 	private final MainLayout mainLayout;
 

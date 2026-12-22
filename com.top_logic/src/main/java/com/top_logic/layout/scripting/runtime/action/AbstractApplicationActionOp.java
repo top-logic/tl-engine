@@ -12,6 +12,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.scripting.action.ApplicationAction;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.layout.window.WindowComponent;
 import com.top_logic.layout.window.WindowManager;
 import com.top_logic.mig.html.layout.ComponentName;
@@ -71,9 +72,9 @@ public abstract class AbstractApplicationActionOp<S extends ApplicationAction> i
 		ComponentName windowName = getConfig().getWindowName();
 		if (windowName == null) {
 			/* If no window-name has been recorded, the action happened in the main window. */
-			return context.getMainLayout().getWindowScope();
+			return LayoutActionContext.of(context).getMainLayout().getWindowScope();
 		}
-		WindowManager windowManager = context.getMainLayout().getWindowManager();
+		WindowManager windowManager = LayoutActionContext.of(context).getMainLayout().getWindowManager();
 		WindowComponent window = windowManager.getWindowByName(windowName);
 		if (window == null) {
 			List<ComponentName> windowNames =

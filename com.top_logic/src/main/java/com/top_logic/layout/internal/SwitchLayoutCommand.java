@@ -88,7 +88,7 @@ public class SwitchLayoutCommand extends AbstractConfiguredInstance<SwitchLayout
 		Locale locale = currentSubsession.getCurrentLocale();
 		TimeZone timeZone = currentSubsession.getCurrentTimeZone();
 		Person person = currentSubsession.getPerson();
-		SubsessionHandler newLayoutContext =
+		SubsessionWindow newLayoutContext =
 			session.getHandlersRegistry().startLogin(session, layoutName, subsessionId, person, locale, timeZone);
 
 		TLSubSessionContext subSession = TLContextManager.getSession().getSubSession(subsessionId.getWindowName());

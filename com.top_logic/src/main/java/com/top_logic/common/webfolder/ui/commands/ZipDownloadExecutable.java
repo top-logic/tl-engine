@@ -13,6 +13,7 @@ import com.top_logic.layout.SingleSelectionModel;
 import com.top_logic.layout.component.ComponentUtil;
 import com.top_logic.layout.form.model.AbstractDynamicCommand;
 import com.top_logic.layout.tree.model.TLTreeNode;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
 
@@ -40,7 +41,7 @@ public class ZipDownloadExecutable extends AbstractDynamicCommand {
 	public HandlerResult executeCommand(DisplayContext aContext) {
 		WebFolder webFolder = getWebFolder();
 		if (!ComponentUtil.isValid(webFolder)) {
-			return ComponentUtil.errorObjectDeleted(aContext);
+			return CommandHandlerUtil.errorObjectDeleted(aContext);
 		}
 		return new ZipDownloadDialog(webFolder).open(aContext);
     }

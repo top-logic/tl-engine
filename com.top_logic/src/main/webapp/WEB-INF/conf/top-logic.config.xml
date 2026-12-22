@@ -2307,7 +2307,7 @@
 			</customizations>
 		</config>
 		
-		<config config:interface="com.top_logic.util.monitor.SystemEnvironmentBuilder$GlobalConfig">
+		<config config:interface="com.top_logic.util.monitor.ProtectedNames$Config">
 			<protected-alias pattern="(?i)(_PASS|_CRED|_PWD|_API_KEY|_SECRET)[^_]*$" />
 		</config>
 

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Map;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.LayoutContext;
 import com.top_logic.layout.WindowScope;
@@ -92,7 +93,7 @@ public class LegacyModelValidator implements ToBeValidated {
 			// Initial validation before the first rendering: No dialogs are open.
 			return;
 		}
-		Map<LayoutComponent, DialogComponent> openedDialogs = window.getDialogSupport().getOpenedDialogs();
+		Map<LayoutComponent, DialogComponent> openedDialogs = DialogWindowScope.of(window).getDialogSupport().getOpenedDialogs();
 		if (openedDialogs.isEmpty()) {
 			return;
 		}

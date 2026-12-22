@@ -20,7 +20,7 @@ import com.top_logic.layout.form.component.FormComponent;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.HandlerResult;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.InViewModeExecutable;
 import com.top_logic.util.Resources;
 
@@ -44,7 +44,7 @@ public abstract class AbstractCompareCommandHandler<C extends FormComponent> ext
 
 		@Override
 		@ListDefault(InViewModeExecutable.class)
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 		@Override
 		@FormattedDefault(TARGET_NULL)

@@ -22,6 +22,7 @@ import com.top_logic.layout.scripting.action.ApplicationAction;
 import com.top_logic.layout.scripting.action.NamedTabSwitch;
 import com.top_logic.layout.scripting.action.VisitTabs;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutContainer;
@@ -58,7 +59,7 @@ public class VisitTabsOp extends DynamicActionOp<VisitTabs> {
 	public List<ApplicationAction> createActions(ActionContext context) {
 		ArrayList<ApplicationAction> result = new ArrayList<>();
 		LayoutComponent component =
-			ActionUtil.getComponentByName(getConfig().getComponentName(), context.getMainLayout(), getConfig());
+			ActionUtil.getComponentByName(getConfig().getComponentName(), LayoutActionContext.of(context).getMainLayout(), getConfig());
 
 		assert component instanceof LayoutContainer : "This action was called on something that is no LayoutContainer. But only LayoutContainer can contain TabComponents! Component: "
 			+ StringServices.getObjectDescription(component) + "; Action: " + getConfig();

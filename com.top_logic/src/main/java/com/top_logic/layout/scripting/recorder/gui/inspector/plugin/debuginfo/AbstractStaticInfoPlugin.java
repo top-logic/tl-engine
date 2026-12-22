@@ -75,7 +75,7 @@ public abstract class AbstractStaticInfoPlugin<M> extends DebugInfoPlugin<M> {
 		}
 		content.addMember(valueField);
 
-		MainLayout ml = displayContext.getLayoutContext().getMainLayout();
+		MainLayout ml = MainLayout.getMainLayout(displayContext.getLayoutContext());
 		CommandField inspectButton = createInspectButton(getI18nPrefix(), ml, _inspectModel);
 		if (inspectButton != null) {
 			content.addMember(inspectButton);

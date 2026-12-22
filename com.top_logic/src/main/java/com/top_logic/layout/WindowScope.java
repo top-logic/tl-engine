@@ -6,18 +6,11 @@
 package com.top_logic.layout;
 
 import java.io.IOException;
-import java.util.List;
 
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.layout.history.BrowserHistory;
-import com.top_logic.layout.structure.DialogModel;
-import com.top_logic.layout.structure.DialogWindowControl;
-import com.top_logic.layout.structure.PopupDialogControl;
-import com.top_logic.layout.structure.PopupDialogModel;
 import com.top_logic.mig.html.layout.ComponentName;
-import com.top_logic.mig.html.layout.DialogSupport;
-import com.top_logic.mig.html.layout.LayoutComponent;
 
 /**
  * A representative of a browser window.
@@ -30,79 +23,6 @@ public interface WindowScope extends BrowserHistory {
 	 * The (internal, technical) name of the window.
 	 */
 	ComponentName getName();
-
-	/**
-	 * Unmodifiable {@link List} of {@link DialogWindowControl}s which are
-	 * currently logically open.
-	 * 
-	 * <p>
-	 * Dialogs in the returned list are either currently visible at the GUI and
-	 * not being closed in this command, or being
-	 * {@link #openDialog(DialogWindowControl) opened} within the current
-	 * command. Dialogs that were visible at the GUI before the current command,
-	 * and programmatically closed are no longer in the list. The top-most open
-	 * dialog is the last element of the returned list. At position 0 there is
-	 * the first opened dialog.
-	 * </p>
-	 */
-	public List<DialogWindowControl> getDialogs();
-
-	/**
-	 * Unmodifiable {@link List} of {@link PopupDialogControl}s which are
-	 * currently logically open.
-	 * 
-	 * <p>
-	 * Dialogs in the returned list are either currently visible at the GUI and
-	 * not being closed in this command, or being
-	 * {@link #openPopupDialog(PopupDialogControl) opened} within the current
-	 * command. Dialogs that were visible at the GUI before the current command,
-	 * and programmatically closed are no longer in the list. The top-most open
-	 * dialog is the last element of the returned list. At position 0 there is
-	 * the first opened dialog.
-	 * </p>
-	 */
-	public List<PopupDialogControl> getPopupDialogs();
-
-	/**
-	 * Returns the active dialog or null, if there is no dialog.
-	 */
-	public DialogWindowControl getActiveDialog();
-
-	/**
-	 * Returns the active popup dialog or null, if there is no dialog.
-	 */
-	public PopupDialogControl getActivePopupDialog();
-
-	/**
-	 * This method registers and opens a new dialog. The control for
-	 * <code>aDialog</code> is <code>not</code> in the list returned by
-	 * {@link #getDialogs()}.
-	 * 
-	 * @param aDialog
-	 *        a dialog to open. must not be <code>null</code>.
-	 * 
-	 * @see DialogModel#getCloseAction()
-	 * @see DialogModel#isClosed()
-	 */
-	public void openDialog(DialogWindowControl aDialog);
-
-	/**
-	 * This method registers and opens a new popup dialog. The control for
-	 * <code>aPopupDialog</code> is <code>not</code> in the list returned by
-	 * {@link #getDialogs()}.
-	 * 
-	 * @param aPopupDialog
-	 *        a popup dialog to open. must not be <code>null</code>.
-	 * 
-	 * @see PopupDialogModel#isClosed()
-	 */
-	public void openPopupDialog(PopupDialogControl aPopupDialog);
-
-	/**
-	 * {@link DialogSupport} for opening {@link LayoutComponent#getDialogs() dialogs} of
-	 * {@link LayoutComponent}s.
-	 */
-	DialogSupport getDialogSupport();
 
 	/**
 	 * Returns the opener window of this window or <code>null</code> if it is
@@ -205,7 +125,7 @@ public interface WindowScope extends BrowserHistory {
 	 *
 	 * <p>
 	 * The title is sent literally to the browser. Pass <code>null</code> or the empty string to
-	 * clear the title. To restore the title configured on the top-level {@link LayoutComponent},
+	 * clear the title. To restore the title configured for the window,
 	 * the caller must pass the resolved default string.
 	 * </p>
 	 * 

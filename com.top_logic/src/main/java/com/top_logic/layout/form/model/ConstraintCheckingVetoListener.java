@@ -12,6 +12,7 @@ import java.util.List;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.xml.TagWriter;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
@@ -98,7 +99,7 @@ public class ConstraintCheckingVetoListener implements ValueVetoListener {
 
 	void openDialog(WindowScope window, List<String> errors) {
 		DialogWindowControl dialog = createDialog(errors);
-		window.openDialog(dialog);
+		DialogWindowScope.of(window).openDialog(dialog);
 	}
 
 	private DialogWindowControl createDialog(final List<String> errors) {

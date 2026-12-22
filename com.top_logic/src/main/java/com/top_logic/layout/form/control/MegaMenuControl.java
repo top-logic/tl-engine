@@ -21,6 +21,7 @@ import com.top_logic.basic.listener.EventType.Bubble;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
@@ -309,7 +310,7 @@ public class MegaMenuControl extends AbstractFormFieldControl {
 			}
 
 		});
-		getWindowScope().openPopupDialog(_megaMenuPopupDialogControl);
+		DialogWindowScope.of(getWindowScope()).openPopupDialog(_megaMenuPopupDialogControl);
 	}
 
 	private List<Object> createOptionList(OptionModel<?> optionModel) {

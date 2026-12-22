@@ -367,7 +367,7 @@ public class BrowserWindowControl extends WindowControl<BrowserWindowControl>
 	}
 	
 	/** 
-	 * @see com.top_logic.layout.WindowScope#openPopupDialog(com.top_logic.layout.structure.PopupDialogControl)
+	 * @see com.top_logic.layout.DialogWindowScope#openPopupDialog(com.top_logic.layout.structure.PopupDialogControl)
 	 */
 	@Override
 	public void openPopupDialog(PopupDialogControl aPopupDialog) {

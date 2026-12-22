@@ -38,7 +38,7 @@ class ConditionalDisplayControl extends AbstractControlBase implements Visibilit
 	 * @param display
 	 *        The contents to display.
 	 * 
-	 * @see Fragments#conditional(VisibilityModel, Tag)
+	 * @see FormFragments#conditional(VisibilityModel, Tag)
 	 */
 	public ConditionalDisplayControl(VisibilityModel visibility, Tag display) {
 		_visibility = visibility;

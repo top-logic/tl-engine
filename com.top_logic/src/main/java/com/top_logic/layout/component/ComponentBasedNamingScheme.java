@@ -21,6 +21,7 @@ import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.scripting.runtime.action.ApplicationAssertions;
 import com.top_logic.mig.html.layout.DefaultDescendingLayoutVisitor;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.mig.html.layout.QualifiedComponentNameConstraint;
 
 /**
@@ -115,7 +116,7 @@ public abstract class ComponentBasedNamingScheme<M extends NamedModel, N extends
 	 * given {@link TLSessionContext}.
 	 */
 	protected LayoutComponent locateComponent(ActionContext context, ComponentBasedName name) {
-		LayoutComponent componentRoot = context.getDisplayContext().getLayoutContext().getMainLayout();
+		LayoutComponent componentRoot = MainLayout.getMainLayout(context.getDisplayContext().getLayoutContext());
 		com.top_logic.mig.html.layout.ComponentName componentName = name.getComponentName();
 		LayoutComponent component = locateComponent(name, componentRoot, componentName);
 		if (name.getRequireVisible()) {

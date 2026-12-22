@@ -72,7 +72,7 @@ import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
-import com.top_logic.util.error.ErrorHandlingHelper;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -1214,9 +1214,9 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		assertEquals(100, ((Number) _p1.tValueByName("budget")).intValue());
 		assertEquals(200, ((Number) _p2.tValueByName("budget")).intValue());
 
-		assertFalse(ErrorHandlingHelper.isInternalError(ReadDenied.INSTANCE));
-		I18NRuntimeException reported = ErrorHandlingHelper.toReportable(ReadDenied.INSTANCE);
-		assertFalse(ErrorHandlingHelper.isInternalError(reported));
+		assertFalse(ErrorReporting.isInternalError(ReadDenied.INSTANCE));
+		I18NRuntimeException reported = ErrorReporting.toReportable(ReadDenied.INSTANCE);
+		assertFalse(ErrorReporting.isInternalError(reported));
 		HandlerResult result = new HandlerResult();
 		result.setException(reported);
 		assertFalse(result.isSuccess());

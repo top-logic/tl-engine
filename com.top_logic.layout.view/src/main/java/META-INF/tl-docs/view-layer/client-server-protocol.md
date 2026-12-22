@@ -275,7 +275,7 @@ timeout (`SessionActivityFilter`); a poll by token does not.
 ## Classic controls in the same window
 
 `ReactServlet` runs a command inside the window's classic layout engine as well, when the window has
-one (`SubsessionHandler`). A classic control whose model the command changed is repainted, and the
+one (`SubsessionWindow`). A classic control whose model the command changed is repainted, and the
 repaint reaches the browser as one of the DOM events above, on the same stream - no separate AJAX
 round trip.
 

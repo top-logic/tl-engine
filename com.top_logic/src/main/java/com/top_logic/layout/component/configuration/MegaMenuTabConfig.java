@@ -22,6 +22,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.InstanceDefault;
 import com.top_logic.basic.listener.EventType.Bubble;
 import com.top_logic.basic.xml.TagWriter;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.SingleSelectionModel;
 import com.top_logic.layout.VetoException;
@@ -281,7 +282,7 @@ public class MegaMenuTabConfig
 						out.endTag(HTMLConstants.DIV);
 					}
 				});
-				context.getWindowScope().openPopupDialog(popupDialog);
+				DialogWindowScope.of(context.getWindowScope()).openPopupDialog(popupDialog);
 				return HandlerResult.DEFAULT_RESULT;
 			}
 

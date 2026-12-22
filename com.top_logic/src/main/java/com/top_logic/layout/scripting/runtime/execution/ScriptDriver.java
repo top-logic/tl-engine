@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.scripting.runtime.execution;
 
+import static com.top_logic.layout.basic.fragments.FormFragments.*;
 import static com.top_logic.layout.basic.fragments.Fragments.*;
 
 import java.io.IOException;
@@ -13,7 +14,6 @@ import java.util.List;
 
 import com.top_logic.base.services.simpleajax.ClientAction;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
-import com.top_logic.base.services.simpleajax.JSSnipplet;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
@@ -21,6 +21,7 @@ import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayValue;
 import com.top_logic.layout.FrameScope;
+import com.top_logic.layout.LinkGenerator;
 import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.basic.AbstractCommandModel;
 import com.top_logic.layout.basic.Command;
@@ -128,7 +129,7 @@ public class ScriptDriver {
 
 	private void scheduleNextStep() {
 		ClientAction executeNext =
-			JSSnipplet.createServerCallback(new Command() {
+			LinkGenerator.createServerCallback(new Command() {
 				@Override
 				public HandlerResult executeCommand(DisplayContext context) {
 					return next(context);

@@ -12,15 +12,14 @@ import java.io.OutputStreamWriter;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.util.Stack;
+import java.util.function.Supplier;
 
 import com.top_logic.base.services.simpleajax.AJAXConstants;
 import com.top_logic.base.services.simpleajax.ClientAction;
 import com.top_logic.basic.CombinedWriter;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.mig.html.HTMLConstants;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutConstants;
-import com.top_logic.mig.html.layout.LayoutUtils;
 
 /**
  * The class {@link UpdateWriter} is an implementation of {@link UpdateQueue}
@@ -39,7 +38,7 @@ public class UpdateWriter implements UpdateQueue {
 	private boolean dropped;
 	private boolean headerWritten;
 
-	private LayoutComponent targetComponent;
+	private Supplier<String> targetContext;
 
 	/*
 	 * Debug variables
@@ -145,18 +144,25 @@ public class UpdateWriter implements UpdateQueue {
 	}
 
 	/**
-	 * Setter for {@link #getTargetComponent()}.
+	 * Setter for {@link #getTargetContext()}.
 	 */
-	public final void setTargetComponent(LayoutComponent targetComponent) {
-		this.targetComponent = targetComponent;
+	public final void setTargetContext(Supplier<String> targetContext) {
+		this.targetContext = targetContext;
 	}
 
 	/**
-	 * The {@link LayoutComponent} the updates written by this {@link UpdateWriter} are targeted
-	 * at.
+	 * Computes the client-side context the updates written by this {@link UpdateWriter} are targeted
+	 * at, a JavaScript expression resolving to a window.
+	 * 
+	 * <p>
+	 * The context is computed for each {@link #add(ClientAction) added action} anew. The value is
+	 * <code>null</code>, if the updates have no specific target.
+	 * </p>
+	 * 
+	 * @see ClientAction#writeAsXML(DisplayContext, TagWriter, String)
 	 */
-	public final LayoutComponent getTargetComponent() {
-		return targetComponent;
+	public final Supplier<String> getTargetContext() {
+		return targetContext;
 	}
 
 	/**
@@ -172,10 +178,7 @@ public class UpdateWriter implements UpdateQueue {
 		if (action == null) {
 			return;
 		}
-		String targetContext = null;
-		if (getTargetComponent() != null) {
-			targetContext = LayoutUtils.createActionContext(getTargetComponent());
-		}
+		String actionContext = targetContext == null ? null : targetContext.get();
 
 		if (!headerWritten) {
 			try {
@@ -188,7 +191,7 @@ public class UpdateWriter implements UpdateQueue {
 
 		try {
 			Stack<String> openedTags = out.getStack();
-			action.writeAsXML(context, out, targetContext);
+			action.writeAsXML(context, out, actionContext);
 		} catch (IOException ex) {
 			throw new FatalXMLError(ex);
 		}

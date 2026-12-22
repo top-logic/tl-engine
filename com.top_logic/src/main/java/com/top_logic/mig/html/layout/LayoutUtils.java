@@ -36,8 +36,6 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.DescendantDFSIterator;
 import com.top_logic.basic.col.Mapping;
-import com.top_logic.basic.col.TypedAnnotatable;
-import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -66,6 +64,7 @@ import com.top_logic.gui.Theme;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.gui.layout.LayoutConfig;
 import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.FrameScope;
@@ -73,6 +72,7 @@ import com.top_logic.layout.LinkGenerator;
 import com.top_logic.layout.LinkGenerator.Handle;
 import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.WindowScope;
+import com.top_logic.layout.basic.AbstractDisplayContext;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.component.EmbeddedLayoutConfig;
@@ -133,8 +133,6 @@ public class LayoutUtils {
 	/** Suffix to append to {@link ResPrefix} to get the "tabber" I18N Key. */
 	public static final String TABBER = "tabber";
 
-	private static final Property<WindowScope> WINDOW_SCOPE =
-		TypedAnnotatable.property(WindowScope.class, "windowScope");
     
 	private static final char FILE_PATH_SEPARATOR = '/';
 
@@ -454,7 +452,7 @@ public class LayoutUtils {
 	 * @see #getWindowScope(DisplayContext)
 	 */
 	public static void setWindowScope(DisplayContext context, WindowScope windowScope) {
-		context.set(WINDOW_SCOPE, windowScope);
+		AbstractDisplayContext.setWindowScope(context, windowScope);
 	}
 	
 	/**
@@ -463,7 +461,7 @@ public class LayoutUtils {
 	 * @see #setWindowScope(DisplayContext, WindowScope)
 	 */
 	public static WindowScope getWindowScope(DisplayContext context) {
-		return context.get(WINDOW_SCOPE);
+		return AbstractDisplayContext.getInstalledWindowScope(context);
 	}
 
 	/**
@@ -606,7 +604,7 @@ public class LayoutUtils {
 		LayoutComponentScope frameScope = MainLayout.getComponent(context).getEnclosingFrameScope();
 		PopupDialogControl control = new PopupDialogControl(frameScope, popupModel, position);
 		control.setContent(content);
-		context.getWindowScope().openPopupDialog(control);
+		DialogWindowScope.of(context.getWindowScope()).openPopupDialog(control);
 	}
 
 	/**

@@ -10,6 +10,7 @@ import java.util.Map;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.messagebox.MessageBox;
@@ -60,7 +61,7 @@ public abstract class ConfirmCommandHandler extends AbstractCommandHandler {
 	protected void openConfirmDialog(DisplayContext context, LayoutComponent component, Object model,
 			Map<String, Object> someArguments, Command continuation) {
 		DialogWindowControl dialog = createConfirmDialog(context, component, model, someArguments, continuation);
-		context.getWindowScope().openDialog(dialog);
+		DialogWindowScope.of(context.getWindowScope()).openDialog(dialog);
 	}
 
 	/**

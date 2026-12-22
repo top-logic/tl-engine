@@ -10,6 +10,9 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
+import com.top_logic.base.services.simpleajax.ClientAction;
+import com.top_logic.base.services.simpleajax.JSSnipplet;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
@@ -65,10 +68,10 @@ public class LinkGenerator {
 	 * 
 	 * <p>
 	 * The server-side operation is specified by implementing the method
-	 * {@link CommandListener#executeCommand(DisplayContext, String, Map)}.
+	 * {@link ControlCommandListener#executeCommand(DisplayContext, String, Map)}.
 	 * </p>
 	 */
-	public static abstract class Callback implements CommandListener, Handle, UpdateListener {
+	public static abstract class Callback implements ControlCommandListener, Handle, UpdateListener {
 
 		private final String _id;
 
@@ -224,6 +227,63 @@ public class LinkGenerator {
 			(DispatchAction) CommandHandlerFactory.getInstance().getHandler(DispatchAction.COMMAND_NAME);
 		dispatchAction.appendInvokeExpression(out, new JSObject(arguments));
 		return execution;
+	}
+
+	/**
+	 * Creates a one-time client-side call to the given {@link Command}.
+	 * 
+	 * @param command
+	 *        The command to schedule execution for on the client.
+	 * @return The {@link ClientAction} that schedules the given command for execution.
+	 */
+	public static JSSnipplet createServerCallback(final Command command) {
+		return createServerCallback(0L, command);
+	}
+
+	/**
+	 * Creates a one-time client-side call to the given {@link Command}.
+	 * 
+	 * @param timeout
+	 *        The time in milliseconds to wait on the client before sending the new request. A value
+	 *        of <code>0</code> means no timeout at all.
+	 * @param command
+	 *        The command to schedule execution for on the client.
+	 * @return The {@link ClientAction} that schedules the given command for execution.
+	 */
+	public static JSSnipplet createServerCallback(final long timeout, final Command command) {
+		return new JSSnipplet(new AbstractDisplayValue() {
+			@Override
+			public void append(DisplayContext renderContext, Appendable out) throws IOException {
+				boolean hasTimeout = timeout > 0;
+				if (hasTimeout) {
+					out.append("window.setTimeout(function() {");
+				}
+				appendCallback(out, renderContext, command);
+				if (hasTimeout) {
+					out.append("}, ");
+					StringServices.append(out, timeout);
+					out.append(");");
+				}
+			}
+		});
+	}
+
+	private static void appendCallback(Appendable out, DisplayContext renderContext, final Command command) throws IOException {
+		out.append("services.ajax.executeOnCompletion(function() {");
+		appendOneTimeLink(out, renderContext, command);
+		out.append("});");
+	}
+
+	private static void appendOneTimeLink(Appendable out, DisplayContext renderContext, final Command command)
+			throws IOException {
+		final Handle[] handle = new Handle[1];
+		handle[0] = renderLink(renderContext, out, new Command() {
+			@Override
+			public HandlerResult executeCommand(DisplayContext executionContext) {
+				handle[0].dispose();
+				return command.executeCommand(executionContext);
+			}
+		});
 	}
 
 	/**

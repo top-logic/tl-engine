@@ -17,7 +17,7 @@ import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.CollapsibleChild;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
-import com.top_logic.util.error.ErrorHandlingHelper;
+import com.top_logic.util.error.ErrorReporting;
 
 /**
  * The boundary of a unit of the view: a {@link ReactStackControl} that builds its single child
@@ -29,7 +29,7 @@ import com.top_logic.util.error.ErrorHandlingHelper;
  * content is built is logged and replaces only this unit with a placeholder (see
  * {@link ViewLoadError#createBuildErrorControl}), so the enclosing application keeps rendering. A
  * problem the user can be told about - an {@link I18NFailure} that is no
- * {@link ErrorHandlingHelper#isInternalError(Throwable) internal error}, e.g. a script reading a
+ * {@link ErrorReporting#isInternalError(Throwable) internal error}, e.g. a script reading a
  * value the user must not read - is logged at info level only, and the placeholder shows its
  * message ({@link ViewLoadError#createBuildProblemControl}). The placeholder offers to build the
  * unit again ({@link #rebuild()}). {@link Error}s are not caught.
@@ -285,7 +285,7 @@ public class ViewUnitControl extends ReactStackControl implements ViewReloadList
 				ViewUnitControl.class);
 			return ViewLoadError.createControl(_viewContext, _viewPath, failure);
 		}
-		if (!ErrorHandlingHelper.isInternalError(failure)) {
+		if (!ErrorReporting.isInternalError(failure)) {
 			// A problem the user is told about, e.g. a script reading a value the user must not
 			// read: no malfunction worth an error log entry.
 			Logger.info("Rendering the message of a problem for the view unit that could not be built"

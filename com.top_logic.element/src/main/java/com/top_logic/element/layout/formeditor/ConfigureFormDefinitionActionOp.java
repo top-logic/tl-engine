@@ -11,6 +11,7 @@ import com.top_logic.layout.component.ComponentBasedNamingScheme;
 import com.top_logic.layout.form.component.FormComponent;
 import com.top_logic.layout.scripting.recorder.ref.ui.LayoutComponentResolver;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.layout.scripting.runtime.action.AbstractApplicationActionOp;
 import com.top_logic.layout.scripting.runtime.action.ApplicationActionOp;
 import com.top_logic.mig.html.layout.LayoutComponent;
@@ -36,7 +37,7 @@ public class ConfigureFormDefinitionActionOp extends AbstractApplicationActionOp
 	@Override
 	protected Object processInternal(ActionContext context, Object argument) throws Throwable {
 		FormDefinition formDefinition = TypedConfiguration.copy(getConfig().getFormDefinition());
-		LayoutComponent componentRoot = context.getMainLayout();
+		LayoutComponent componentRoot = LayoutActionContext.of(context).getMainLayout();
 		LayoutComponent component =
 			ComponentBasedNamingScheme.locateComponent(getConfig(), componentRoot, getConfig().getLayoutComponent());
 		checkVisible(context, getConfig(), component);

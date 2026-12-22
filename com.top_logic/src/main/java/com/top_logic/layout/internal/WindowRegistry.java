@@ -231,7 +231,7 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 	 */
 	void writeWindowNameInstallerScript(TagWriter out, WindowId windowId, String rawWindowName)
 			throws IOException {
-		SubsessionHandler.writeEncodeFunction(out);
+		WindowHandler.writeEncodeFunction(out);
 		writeJavaScriptContent(out, "function doOnRender() {");
 		writeJavaScriptContent(out, "   var oldWindowName = window.name;");
 		writeJavaScriptContent(out, "   var newSubsessionId;");
@@ -288,7 +288,7 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 	}
 
 	/**
-	 * Server-side implementation of {@link SubsessionHandler#writeEncodeFunction(TagWriter)}.
+	 * Server-side implementation of {@link WindowHandler#writeEncodeFunction(TagWriter)}.
 	 */
 	public static String encodeWindowName(String s) {
 		try {

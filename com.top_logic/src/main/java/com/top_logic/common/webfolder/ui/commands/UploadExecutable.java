@@ -14,6 +14,7 @@ import com.top_logic.layout.component.ComponentUtil;
 import com.top_logic.layout.form.model.AbstractDynamicCommand;
 import com.top_logic.layout.messagebox.AbstractFormDialogBase;
 import com.top_logic.layout.tree.model.TLTreeNode;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
 
@@ -48,7 +49,7 @@ public class UploadExecutable extends AbstractDynamicCommand {
 	public HandlerResult executeCommand(DisplayContext aContext) {
     	FolderDefinition     theFolder  = (FolderDefinition) ((TLTreeNode) this.selectionModel.getSingleSelection()).getBusinessObject();
 		if (!ComponentUtil.isValid(theFolder)) {
-			return ComponentUtil.errorObjectDeleted(aContext);
+			return CommandHandlerUtil.errorObjectDeleted(aContext);
 		}
 
 		AbstractFormDialogBase dialog = getUploadDialog(theFolder);

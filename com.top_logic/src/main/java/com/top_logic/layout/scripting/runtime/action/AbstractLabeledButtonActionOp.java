@@ -16,6 +16,7 @@ import com.top_logic.layout.form.control.ButtonControl;
 import com.top_logic.layout.scripting.action.LabeledButtonAction;
 import com.top_logic.layout.scripting.recorder.ref.ui.button.LabeledButtonNaming;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.mig.html.layout.CommandDispatcher;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.HandlerResult;
@@ -69,7 +70,7 @@ public class AbstractLabeledButtonActionOp<A extends LabeledButtonAction> extend
 					public HandlerResult executeCommand(DisplayContext context) {
 						return execute(button, context);
 					}
-				}), actionContext.getMainLayout(), Collections.<String, Object> emptyMap());
+				}), LayoutActionContext.of(actionContext).getMainLayout(), Collections.<String, Object> emptyMap());
 			}
 			return executeResult;
 		} finally {

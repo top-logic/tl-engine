@@ -35,7 +35,7 @@ public class ForeachControl extends AbstractFormMemberControl implements MemberC
 	private final Tag _content;
 
 	/**
-	 * @see Fragments#foreach(FormContainer, Tag)
+	 * @see FormFragments#foreach(FormContainer, Tag)
 	 */
 	protected ForeachControl(FormContainer container, Tag content) {
 		super(container, COMMANDS);
@@ -167,7 +167,7 @@ public class ForeachControl extends AbstractFormMemberControl implements MemberC
 
 		@Override
 		public void write(DisplayContext context, TagWriter out, FormMember member) throws IOException {
-			Fragments.conditional(member, _template).write(context, out);
+			FormFragments.conditional(member, _template).write(context, out);
 		}
 
 		@Override

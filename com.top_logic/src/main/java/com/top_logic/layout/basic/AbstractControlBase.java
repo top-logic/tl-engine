@@ -28,8 +28,8 @@ import com.top_logic.basic.listener.PropertyObservableBase;
 import com.top_logic.basic.tools.NameBuilder;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.event.infoservice.InfoService;
-import com.top_logic.layout.CommandListener;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.ControlCommandListener;
 import com.top_logic.layout.ControlScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.FrameScope;
@@ -74,7 +74,7 @@ import com.top_logic.tool.boundsec.HandlerResult;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public abstract class AbstractControlBase extends PropertyObservableBase implements Control, HTMLConstants,
-		UpdateListener, CommandListener, ControlScope, WindowScopeProvider, InvalidationListener {
+		UpdateListener, ControlCommandListener, ControlScope, WindowScopeProvider, InvalidationListener {
 
 	/**
 	 * Name of the template variable creating the built-in CSS classes.
@@ -141,7 +141,7 @@ public abstract class AbstractControlBase extends PropertyObservableBase impleme
 	 * {@link ControlCommand}s indexed by their command name.
 	 * 
 	 * @see ControlCommand#getID()
-	 * @see CommandListener#executeCommand(DisplayContext, String, Map)
+	 * @see ControlCommandListener#executeCommand(DisplayContext, String, Map)
 	 */
 	private final Map<String, ControlCommand> commandsByName;
 
@@ -879,7 +879,7 @@ public abstract class AbstractControlBase extends PropertyObservableBase impleme
 	 * 
 	 * @throws IllegalArgumentException
 	 *             if no command with the given name exists.
-	 * @see CommandListener#executeCommand(DisplayContext, String, Map)
+	 * @see ControlCommandListener#executeCommand(DisplayContext, String, Map)
 	 * @return the {@link HandlerResult} returned by the executed command
 	 */
 	@Override

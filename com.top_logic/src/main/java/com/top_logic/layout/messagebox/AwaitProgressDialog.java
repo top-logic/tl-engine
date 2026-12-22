@@ -21,6 +21,7 @@ import com.top_logic.layout.scripting.runtime.action.AbstractApplicationActionOp
 import com.top_logic.layout.scripting.runtime.action.ApplicationAssertions;
 import com.top_logic.layout.structure.DialogModel;
 import com.top_logic.layout.structure.DialogWindowControl;
+import com.top_logic.mig.html.layout.MainLayout;
 
 /**
  * {@link ApplicationAction} that waits until an open {@link ProgressDialog} has finished.
@@ -73,7 +74,7 @@ public interface AwaitProgressDialog extends ApplicationAction {
 		@Override
 		protected Object processInternal(ActionContext context, Object argument) throws Throwable {
 			DialogWindowControl activeDialog =
-				context.getDisplayContext().getLayoutContext().getMainLayout().getWindowScope().getActiveDialog();
+				MainLayout.getMainLayout(context.getDisplayContext().getLayoutContext()).getWindowScope().getActiveDialog();
 
 			if (activeDialog != null) {
 				DialogModel dialogModel = activeDialog.getDialogModel();

@@ -12,6 +12,7 @@ import com.top_logic.layout.SingleSelectionModel;
 import com.top_logic.layout.component.ComponentUtil;
 import com.top_logic.layout.form.model.AbstractDynamicCommand;
 import com.top_logic.layout.tree.model.TLTreeNode;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
 
@@ -39,7 +40,7 @@ public class NewFolderExecutable extends AbstractDynamicCommand {
 	public HandlerResult executeCommand(DisplayContext aContext) {
         WebFolder webFolder = (WebFolder) ((TLTreeNode) this.selectionModel.getSingleSelection()).getBusinessObject();
 		if (!ComponentUtil.isValid(webFolder)) {
-			return ComponentUtil.errorObjectDeleted(aContext);
+			return CommandHandlerUtil.errorObjectDeleted(aContext);
 		}
 
 		new NewFolderDialog(webFolder).open(aContext);

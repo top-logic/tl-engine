@@ -24,6 +24,7 @@ import com.top_logic.basic.col.search.SearchResult;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.basic.DefaultDisplayContext;
@@ -234,7 +235,7 @@ public class FuzzyComponentNaming extends GlobalModelNamingScheme<LayoutComponen
 	}
 
 	private List<DialogWindowControl> getDialogs(WindowScope windowScope) {
-		List<DialogWindowControl> dialogs = CollectionFactory.list(windowScope.getDialogs());
+		List<DialogWindowControl> dialogs = CollectionFactory.list(DialogWindowScope.of(windowScope).getDialogs());
 		/* Change the order from top-most dialog last to top-most dialog first. */
 		Collections.reverse(dialogs);
 		return dialogs;

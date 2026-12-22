@@ -16,6 +16,7 @@ import com.top_logic.knowledge.wrap.person.Homepage;
 import com.top_logic.knowledge.wrap.person.Homepage.Path;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
+import com.top_logic.knowledge.wrap.person.PersonalConfigurationUtil;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.StringField;
@@ -52,7 +53,7 @@ public class CurrentStartPage extends PersonTemplateProvider {
 		}
 		Homepage homepage;
 		try {
-			homepage = pc.getHomepage(getMainLayout());
+			homepage = PersonalConfigurationUtil.getHomepage(pc, getMainLayout());
 		} catch (ConfigurationException ex) {
 			// Home page can not be resolved.
 			return null;

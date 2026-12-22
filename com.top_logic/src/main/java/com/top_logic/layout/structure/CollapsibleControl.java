@@ -200,7 +200,7 @@ public class CollapsibleControl extends AbstractMaximizableControl<CollapsibleCo
 		super.internalNotifyExpansionStateChanged(sender, oldValue, newValue);
 		if (newValue == ExpansionState.HIDDEN) {
 			DisplayContext context = DefaultDisplayContext.getDisplayContext();
-			MainLayout mainLayout = context.getLayoutContext().getMainLayout();
+			MainLayout mainLayout = MainLayout.getMainLayout(context.getLayoutContext());
 			mainLayout.getWindowManager().displayInWindow(context, CollapsibleControl.this,
 				() -> setExpansionState(oldValue));
 		}

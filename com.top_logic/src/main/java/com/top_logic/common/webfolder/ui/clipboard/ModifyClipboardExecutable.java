@@ -20,6 +20,7 @@ import com.top_logic.layout.component.ComponentUtil;
 import com.top_logic.layout.form.model.AbstractDynamicCommand;
 import com.top_logic.layout.form.model.CommandField;
 import com.top_logic.layout.form.model.FormFactory;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
@@ -83,7 +84,7 @@ public class ModifyClipboardExecutable extends AbstractDynamicCommand implements
 	@Override
 	public HandlerResult executeCommand(DisplayContext aContext) {
 		if (!ComponentUtil.isValid(model)) {
-			return ComponentUtil.errorObjectDeleted(aContext);
+			return CommandHandlerUtil.errorObjectDeleted(aContext);
 		}
 
 		HandlerResult theResult = new HandlerResult();

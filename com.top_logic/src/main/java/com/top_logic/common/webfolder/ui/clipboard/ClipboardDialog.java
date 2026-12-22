@@ -71,6 +71,7 @@ import com.top_logic.mig.html.SelectionModelOwner;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLNamed;
 import com.top_logic.model.TLObject;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Utils;
 
@@ -455,7 +456,7 @@ public class ClipboardDialog extends AbstractFormPageDialog {
 	    @Override
 		public HandlerResult executeCommand(DisplayContext context) {
 			if (!ComponentUtil.isValid(folder)) {
-				return ComponentUtil.errorObjectDeleted(context);
+				return CommandHandlerUtil.errorObjectDeleted(context);
 			}
 	
 			HandlerResult theResult = new HandlerResult();

@@ -66,7 +66,7 @@ public class ReloadThemeCommand extends AbstractCommandHandler {
 		}
 
 		// Force reload.
-		MainLayout mainLayout = context.getLayoutContext().getMainLayout();
+		MainLayout mainLayout = MainLayout.getMainLayout(context.getLayoutContext());
 		mainLayout.invalidate();
 
 		return HandlerResult.DEFAULT_RESULT;

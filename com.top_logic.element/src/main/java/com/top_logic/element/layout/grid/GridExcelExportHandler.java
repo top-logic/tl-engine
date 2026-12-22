@@ -16,7 +16,7 @@ import com.top_logic.layout.basic.check.CheckScopeProvider;
 import com.top_logic.layout.basic.check.SelfCheckProvider;
 import com.top_logic.layout.table.export.StreamingExcelExportHandler;
 import com.top_logic.tool.execution.AlwaysExecutable;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.export.ExcelExportHandler;
 
 /**
@@ -45,7 +45,7 @@ public class GridExcelExportHandler extends ExcelExportHandler {
 		 */
 		@Override
 		@ListDefault(AlwaysExecutable.class)
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 		@Override
 		@ImplementationClassDefault(SelfCheckProvider.class)

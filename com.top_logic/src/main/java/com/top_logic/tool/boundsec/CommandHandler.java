@@ -68,6 +68,7 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.CommandHandlerFactory.Config.CliqueConfig;
 import com.top_logic.tool.boundsec.confirm.CommandConfirmation;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutabilityRuleSPI;
 import com.top_logic.tool.execution.ExecutableState;
@@ -96,26 +97,26 @@ public interface CommandHandler
 		String EXECUTABILITY_PROPERTY = "executability";
 
 		/**
-		 * Tag name of an {@link ExecutabilityRule} in a list of rules that is not named by a tag
+		 * Tag name of an {@link ExecutabilityCheck} in a list of rules that is not named by a tag
 		 * of its own, e.g. a rule implemented by a script.
 		 */
-		String RULE_TAG = "rule";
+		String RULE_TAG = ExecutabilityCheck.RULE_TAG;
 
 		/**
-		 * The configuration of the {@link ExecutabilityRule} to use.
+		 * The configuration of the {@link ExecutabilityRule}s and {@link ExecutabilityCheck}s to use.
 		 * 
 		 * @see CommandHandler#isExecutable(LayoutComponent, Object, Map)
 		 */
 		@Name(EXECUTABILITY_PROPERTY)
 		@EntryTag(RULE_TAG)
 		@Format(SimplifiedFormat.class)
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 		/**
 		 * Parser for a simplified {@link ExecutabilityRule} configuration consisting of a
-		 * comma-separated list of either rule IDs or {@link ExecutabilityRule} class names.
+		 * comma-separated list of either rule IDs or {@link ExecutabilityCheck} class names.
 		 */
-		class SimplifiedFormat extends ListConfigValueProvider<PolymorphicConfiguration<? extends ExecutabilityRule>> {
+		class SimplifiedFormat extends ListConfigValueProvider<PolymorphicConfiguration<? extends ExecutabilityCheck>> {
 
 			/**
 			 * Singleton {@link SimplifiedFormat} instance.
@@ -127,17 +128,17 @@ public interface CommandHandler
 			}
 
 			@Override
-			protected List<PolymorphicConfiguration<? extends ExecutabilityRule>> getValueNonEmpty(String propertyName,
+			protected List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getValueNonEmpty(String propertyName,
 					CharSequence propertyValue) throws ConfigurationException {
 				List<String> ruleSpecs = StringServices.toList(propertyValue, ',');
-				List<PolymorphicConfiguration<? extends ExecutabilityRule>> ruleConfigs =
+				List<PolymorphicConfiguration<? extends ExecutabilityCheck>> ruleConfigs =
 					new ArrayList<>(ruleSpecs.size());
 				for (String ruleSpec : ruleSpecs) {
-					PolymorphicConfiguration<? extends ExecutabilityRule> execRuleConfig;
+					PolymorphicConfiguration<? extends ExecutabilityCheck> execRuleConfig;
 					if (ruleSpec.indexOf('.') >= 0) {
 						// implementation class is configured
 						execRuleConfig =
-							newRuleConfig(ConfigUtil.lookupClassForName(ExecutabilityRule.class, ruleSpec));
+							newRuleConfig(ConfigUtil.lookupClassForName(ExecutabilityCheck.class, ruleSpec));
 					} else {
 						execRuleConfig = newRuleReference(ruleSpec);
 					}
@@ -146,12 +147,12 @@ public interface CommandHandler
 				return ruleConfigs;
 			}
 
-			private static PolymorphicConfiguration<ExecutabilityRule> newRuleConfig(
-					Class<? extends ExecutabilityRule> ruleClass) throws ConfigurationException {
+			private static PolymorphicConfiguration<ExecutabilityCheck> newRuleConfig(
+					Class<? extends ExecutabilityCheck> ruleClass) throws ConfigurationException {
 				Factory factory = DefaultConfigConstructorScheme.getFactory(ruleClass);
 				@SuppressWarnings("unchecked")
-				PolymorphicConfiguration<ExecutabilityRule> ruleConfig =
-					(PolymorphicConfiguration<ExecutabilityRule>) TypedConfiguration
+				PolymorphicConfiguration<ExecutabilityCheck> ruleConfig =
+					(PolymorphicConfiguration<ExecutabilityCheck>) TypedConfiguration
 						.newConfigItem((Class<? extends PolymorphicConfiguration<?>>) factory
 						.getConfigurationInterface());
 				ruleConfig.setImplementationClass(ruleClass);
@@ -166,7 +167,7 @@ public interface CommandHandler
 
 			@Override
 			protected String getSpecificationNonNull(
-					List<PolymorphicConfiguration<? extends ExecutabilityRule>> configValue) {
+					List<PolymorphicConfiguration<? extends ExecutabilityCheck>> configValue) {
 				switch (configValue.size()) {
 					case 0: {
 						return StringServices.EMPTY_STRING;
@@ -176,7 +177,7 @@ public interface CommandHandler
 					}
 					default: {
 						StringBuilder specification = new StringBuilder();
-						for (PolymorphicConfiguration<? extends ExecutabilityRule> rule : configValue) {
+						for (PolymorphicConfiguration<? extends ExecutabilityCheck> rule : configValue) {
 							if (specification.length() > 0) {
 								specification.append(',');
 							}
@@ -187,12 +188,12 @@ public interface CommandHandler
 				}
 			}
 
-			private static String ruleId(PolymorphicConfiguration<? extends ExecutabilityRule> config) {
+			private static String ruleId(PolymorphicConfiguration<? extends ExecutabilityCheck> config) {
 				return asReference(config).getRuleId();
 			}
 
 			private static RuleReference.Config asReference(
-					PolymorphicConfiguration<? extends ExecutabilityRule> config) {
+					PolymorphicConfiguration<? extends ExecutabilityCheck> config) {
 				if (isNotReference(config)) {
 					throw new IllegalArgumentException(
 						"Serialization of illegal value: In general, an executability rule cannot be serialized into a plain string.");

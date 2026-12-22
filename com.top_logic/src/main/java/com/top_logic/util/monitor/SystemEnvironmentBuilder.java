@@ -28,13 +28,6 @@ import java.util.stream.Collectors;
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.col.factory.CollectionFactory;
-import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.annotation.DefaultContainer;
-import com.top_logic.basic.config.annotation.EntryTag;
-import com.top_logic.basic.config.annotation.Format;
-import com.top_logic.basic.config.annotation.Mandatory;
-import com.top_logic.basic.config.format.RegExpValueProvider;
 import com.top_logic.html.template.HTMLTemplateFragment;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.template.model.Templates;
@@ -52,44 +45,6 @@ import com.top_logic.util.TLContext;
 public class SystemEnvironmentBuilder implements ModelBuilder {
 
 	private static final Pattern SYS_PROP_ARG_PATTERN = Pattern.compile("-D([^=]+)=(.*)");
-
-	/**
-	 * Configuration of a {@link SystemEnvironmentBuilder}.
-	 * 
-	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
-	 */
-	public interface GlobalConfig extends ConfigurationItem {
-
-		/**
-		 * List of {@link Pattern} that an alias key must match, if its value must not be displayed.
-		 * 
-		 * <p>
-		 * Aliases may hold informations that must not be displayed here, e.g. passwords. If an
-		 * alias matches one of the returned pattern, then not the actual value but a replacement is
-		 * displayed instead.
-		 * </p>
-		 */
-		@DefaultContainer
-		@EntryTag("protected-alias")
-		List<PatternConfig> getProtectedAliases();
-
-	}
-
-	/**
-	 * Configuration of a {@link Pattern}.
-	 * 
-	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
-	 */
-	public interface PatternConfig extends ConfigurationItem {
-
-		/**
-		 * {@link Pattern} that an alias key must match, if its value must not be displayed.
-		 */
-		@Format(RegExpValueProvider.class)
-		@Mandatory
-		Pattern getPattern();
-
-	}
 
 	@Override
 	public Object getModel(Object businessModel, LayoutComponent aComponent) {
@@ -116,7 +71,7 @@ public class SystemEnvironmentBuilder implements ModelBuilder {
 	 *        Created {@link FormContext}.
 	 */
 	protected List<HTMLTemplateFragment> createContents(FormContext context) {
-		Predicate<String> isProtected = protectedNames();
+		Predicate<String> isProtected = ProtectedNames.protectedNames();
 
 		List<HTMLTemplateFragment> content = new ArrayList<>();
 		content.add(classLoader());
@@ -157,26 +112,6 @@ public class SystemEnvironmentBuilder implements ModelBuilder {
 		}
 		return fieldsetBoxWrap(resource(I18NConstants.SYSTEM_ENVIRONMENT_APPLICATION_PROPERTIES), div(tmp),
 			ConfigKey.none());
-	}
-
-	/**
-	 * Test whether the value of a configuration variable, system property or VM argument with a
-	 * given name must not be displayed.
-	 *
-	 * <p>
-	 * A name is protected, if one of the {@link GlobalConfig#getProtectedAliases() protected
-	 * patterns} is found in it.
-	 * </p>
-	 *
-	 * @return A {@link Predicate} accepting the protected names, e.g. <code>%DB_PASSWORD%</code>.
-	 */
-	public static Predicate<String> protectedNames() {
-		List<Pattern> patterns =
-			ApplicationConfig.getInstance().getConfig(GlobalConfig.class).getProtectedAliases()
-				.stream()
-				.map(PatternConfig::getPattern)
-				.collect(Collectors.toList());
-		return name -> patterns.stream().anyMatch(pattern -> pattern.matcher(name).find());
 	}
 
 	/**

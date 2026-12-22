@@ -17,6 +17,7 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.knowledge.gui.layout.ButtonBar;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
@@ -158,7 +159,7 @@ public class TextPopupControl extends PopupEditControl {
 		Control contents = createContents(editorModel, originalField, editField, cancel);
 		editorPopup.setContent(contents);
 
-		commandContext.getWindowScope().openPopupDialog(editorPopup);
+		DialogWindowScope.of(commandContext.getWindowScope()).openPopupDialog(editorPopup);
 
 		return HandlerResult.DEFAULT_RESULT;
 	}

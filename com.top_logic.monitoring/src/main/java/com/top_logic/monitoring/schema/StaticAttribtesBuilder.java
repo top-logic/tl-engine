@@ -37,6 +37,7 @@ import com.top_logic.mig.html.DefaultResourceProvider;
 import com.top_logic.mig.html.ListModelBuilder;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
@@ -338,7 +339,7 @@ public class StaticAttribtesBuilder implements ListModelBuilder {
 			@Override
 			public HandlerResult executeCommand(DisplayContext context) {
 				LayoutComponent targetComponent =
-					context.getSubSessionContext().getLayoutContext().getMainLayout().getComponentByName(_component);
+					MainLayout.getMainLayout(context.getSubSessionContext().getLayoutContext()).getComponentByName(_component);
 				((Selectable) targetComponent).setSelected(_object);
 				targetComponent.makeVisible();
 				return HandlerResult.DEFAULT_RESULT;

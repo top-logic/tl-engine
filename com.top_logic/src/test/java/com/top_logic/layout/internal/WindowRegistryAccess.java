@@ -17,7 +17,7 @@ public class WindowRegistryAccess {
 	 */
 	public static SubsessionHandler registerWindow(ContentHandlersRegistry registry, String windowName) {
 		SubsessionHandler result = new SubsessionHandler(registry, new WindowId(windowName), "root", null);
-		SubsessionHandler existing = ((WindowRegistry<SubsessionHandler>) registry).registerIfAbsent(windowName, result);
+		SubsessionWindow existing = ((WindowRegistry<SubsessionWindow>) registry).registerIfAbsent(windowName, result);
 		if (existing != null) {
 			throw new IllegalStateException("Window exists: " + windowName);
 		}

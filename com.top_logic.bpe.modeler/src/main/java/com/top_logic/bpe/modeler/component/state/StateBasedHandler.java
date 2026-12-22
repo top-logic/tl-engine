@@ -29,6 +29,7 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.conditional.CommandStep;
 import com.top_logic.tool.boundsec.conditional.Hide;
 import com.top_logic.tool.boundsec.conditional.PreconditionCommandHandler;
@@ -126,7 +127,7 @@ public class StateBasedHandler extends PreconditionCommandHandler {
 		return new Success() {
 			@Override
 			protected void doExecute(DisplayContext context) {
-				ResKey message = ((Config) getConfig()).buildCommandMessage(component, StateBasedHandler.this, model);
+				ResKey message = CommandHandlerUtil.buildCommandMessage((Config) getConfig(), component, StateBasedHandler.this, model);
 				try (Transaction tx = obj.tKnowledgeBase().beginTransaction(message)) {
 					updateState(obj, newState);
 

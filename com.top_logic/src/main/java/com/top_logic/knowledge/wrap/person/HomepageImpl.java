@@ -148,7 +148,7 @@ public class HomepageImpl extends AbstractConfiguredInstance<Homepage> {
 
 	private void resetHomepage(PersonalConfiguration personalConfig, ResKey detail, MainLayout mainLayout) {
 		InfoService.showInfo(I18NConstants.HOMEPAGE_RESTORE_PROBLEM, detail);
-		personalConfig.removeHomepage(mainLayout);
+		PersonalConfigurationUtil.removeHomepage(personalConfig, mainLayout);
 	}
 
 	/**

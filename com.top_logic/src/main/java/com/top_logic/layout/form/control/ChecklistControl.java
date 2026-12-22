@@ -18,6 +18,7 @@ import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.WindowScope;
@@ -230,7 +231,7 @@ public class ChecklistControl extends AbstractControl implements ValueListener, 
 	final HandlerResult openChecklistDialog(WindowScope windowScope) {
 		DefaultDialogModel dialogModel = createDialogModel();
 		DialogWindowControl dialogControl = createDialogControl(dialogModel);
-		windowScope.openDialog(dialogControl);
+		DialogWindowScope.of(windowScope).openDialog(dialogControl);
 		return HandlerResult.DEFAULT_RESULT;
 	}
 

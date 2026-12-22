@@ -17,7 +17,7 @@ import com.top_logic.tool.boundsec.CommandGroupReference;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.OpenModalDialogCommandHandler;
 import com.top_logic.tool.boundsec.OpenModalDialogCommandHandler.Config;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 
 /**
  * {@link Config} for in-app defined dialogs.
@@ -57,6 +57,6 @@ public interface DialogOpenHandlerConfig extends OpenModalDialogCommandHandler.C
 	 */
 	@Override
 	@ListDefault(value = {})
-	List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+	List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 }

@@ -22,6 +22,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.basic.xml.DOMUtil;
 import com.top_logic.gui.ThemeFactory;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
@@ -262,7 +263,7 @@ public class DirtyHandling {
 	public void openConfirmDialog(Command command, Collection<? extends ChangeHandler> affectedFormHandlers,
 			WindowScope scope) {
 		DialogWindowControl dialog = createConfirmDialog(command, Command.DO_NOTHING, affectedFormHandlers);
-		scope.openDialog(dialog);
+		DialogWindowScope.of(scope).openDialog(dialog);
 	}
 
 	/**

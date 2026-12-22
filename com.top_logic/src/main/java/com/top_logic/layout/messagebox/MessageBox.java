@@ -20,6 +20,7 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.gui.ThemeFactory;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
@@ -500,7 +501,7 @@ public class MessageBox extends MessageBoxShortcuts {
 		 * @return {@link HandlerResult} returned by the opening process.
 		 */
 		public HandlerResult confirm(WindowScope window) {
-			window.openDialog(toDialog());
+			DialogWindowScope.of(window).openDialog(toDialog());
 			return HandlerResult.DEFAULT_RESULT;
 		}
 
@@ -772,7 +773,7 @@ public class MessageBox extends MessageBoxShortcuts {
 		
 		DialogWindowControl dialog = confirmDialog(layout, resizable, title, message, buttons);
 
-		windowScope.openDialog(dialog);
+		DialogWindowScope.of(windowScope).openDialog(dialog);
 		return HandlerResult.DEFAULT_RESULT;
 	}
 
@@ -864,7 +865,7 @@ public class MessageBox extends MessageBoxShortcuts {
 	public static HandlerResult open(WindowScope windowScope, DialogModel dialogModel, HTMLFragment content, List<CommandModel> buttons) {
 		final DialogWindowControl dialog = createDialog(dialogModel, content, buttons);
 		
-		windowScope.openDialog(dialog);
+		DialogWindowScope.of(windowScope).openDialog(dialog);
 		
 		return HandlerResult.DEFAULT_RESULT;
 	}

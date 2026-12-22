@@ -20,6 +20,7 @@ import com.top_logic.knowledge.wrap.person.Homepage.ChannelValue;
 import com.top_logic.knowledge.wrap.person.Homepage.Path;
 import com.top_logic.knowledge.wrap.person.NoStartPageAutomatismExecutability;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
+import com.top_logic.knowledge.wrap.person.PersonalConfigurationUtil;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.channel.ModelChannel;
 import com.top_logic.layout.channel.SelectionChannel;
@@ -35,7 +36,7 @@ import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.compound.CompoundSecurityLayout;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 
 /**
  * Class for setting the personal home-page.
@@ -60,7 +61,7 @@ public class CompoundSetHomepageHandler extends AbstractCommandHandler {
 
 		@Override
 		@ListDefault(NoStartPageAutomatismExecutability.class)
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 	}
 
@@ -99,7 +100,7 @@ public class CompoundSetHomepageHandler extends AbstractCommandHandler {
 	public void setHomepage(MainLayout mainLayout) {
 		PersonalConfiguration personalConfiguration = PersonalConfiguration.getPersonalConfiguration();
 		if (personalConfiguration != null) {
-			personalConfiguration.setHomepage(mainLayout, getHomepage(mainLayout));
+			PersonalConfigurationUtil.setHomepage(personalConfiguration, mainLayout, getHomepage(mainLayout));
 		}
     }
 

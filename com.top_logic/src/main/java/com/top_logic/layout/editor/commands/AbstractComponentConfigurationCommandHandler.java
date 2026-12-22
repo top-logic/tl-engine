@@ -32,6 +32,7 @@ import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.I18NConstants;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.HandlerResult;
 
@@ -70,7 +71,7 @@ public abstract class AbstractComponentConfigurationCommandHandler extends Abstr
 		 */
 		public static void recordOkButton(DisplayContext context) {
 			if (ScriptingRecorder.isRecordingActive()) {
-				ComponentName mainLayoutName = context.getLayoutContext().getMainLayout().getName();
+				ComponentName mainLayoutName = MainLayout.getMainLayout(context.getLayoutContext()).getName();
 				ResKey label = ButtonType.OK.getButtonLabelKey();
 				ScriptingRecorder.recordAction(ActionFactory.buttonAction(mainLayoutName, null, label));
 			}

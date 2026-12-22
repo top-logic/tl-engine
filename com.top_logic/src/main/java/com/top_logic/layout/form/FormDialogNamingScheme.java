@@ -66,7 +66,7 @@ public class FormDialogNamingScheme extends AbstractGlobalModelNamingScheme<Abst
 	}
 
 	private MainLayout findMainLayout(DisplayContext context) {
-		MainLayout mainLayout = context.getLayoutContext().getMainLayout();
+		MainLayout mainLayout = MainLayout.getMainLayout(context.getLayoutContext());
 		return requireNonNull(mainLayout, "No main layout found!");
 	}
 

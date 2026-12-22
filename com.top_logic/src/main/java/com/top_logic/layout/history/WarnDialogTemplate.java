@@ -13,6 +13,7 @@ import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.basic.xml.DOMUtil;
 import com.top_logic.gui.ThemeFactory;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
@@ -129,7 +130,7 @@ public class WarnDialogTemplate {
 		buttonsField.addMembers(buttons);
 		ctx.addMember(buttonsField);
 
-		scope.openDialog(createDialog(dialogModel, ctx, messageHeader, message, resPrefix));
+		DialogWindowScope.of(scope).openDialog(createDialog(dialogModel, ctx, messageHeader, message, resPrefix));
 	}
 
 	static DialogWindowControl createDialog(DialogModel dialogModel, FormContext ctx, String messageHeaderKey, String messageKey, ResPrefix resPrefix) {

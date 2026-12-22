@@ -57,6 +57,7 @@ import com.top_logic.layout.scripting.runtime.LiveActionContext;
 import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.component.DefaultTableDataName;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.mig.html.layout.MainLayout;
 
 /**
  * Creates {@link AssertionPlugin}s available for a certain UI model.
@@ -176,9 +177,9 @@ public class GuiInspectorPluginFactory {
 				ModelName ownerName = ((DefaultTableDataName) tableName).getDefaultTableDataOwner();
 				DisplayContext displayContext = DefaultDisplayContext.getDisplayContext();
 				ActionContext context =
-					new LiveActionContext(displayContext.asRequest().getSession(), displayContext
+					new LiveActionContext(displayContext.asRequest().getSession(), MainLayout.getMainLayout(displayContext
 						.getSubSessionContext()
-						.getLayoutContext().getMainLayout(), displayContext);
+						.getLayoutContext()), displayContext);
 				Object owner = ModelResolver.locateModel(context, ownerName);
 				if (owner instanceof LayoutComponent) {
 					createComponentInformation(inspector, (LayoutComponent) owner);

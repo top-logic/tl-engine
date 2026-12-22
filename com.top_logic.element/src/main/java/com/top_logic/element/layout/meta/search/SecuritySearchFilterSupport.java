@@ -16,7 +16,7 @@ import com.top_logic.layout.form.FormHandler;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.model.TLClass;
 import com.top_logic.tool.boundsec.BoundChecker;
-import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.BoundCheckerService;
 
 /**
  * Add {@link SecurityFilter} that delegates security checks to the default checker for objects of
@@ -76,7 +76,7 @@ public class SecuritySearchFilterSupport extends SearchFilterSupport {
 	 * Return {@link SecurityFilter} with default checker for objects of {@link TLClass}-type
 	 */
 	public static SecurityFilter<?> getSecurityFilter(MainLayout rootLayout, TLClass type) {
-		Collection<? extends BoundChecker> defaultCheckers = BoundHelper.getInstance().getDefaultCheckersForType(type);
+		Collection<? extends BoundChecker> defaultCheckers = BoundCheckerService.getInstance().getDefaultCheckersForType(type);
 		BoundChecker checker = CollectionUtil.getFirst(defaultCheckers);
 
 		return (checker != null) ? new SecurityFilter<>(checker) : null;

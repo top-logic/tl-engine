@@ -15,7 +15,7 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.mig.html.layout.Action;
 import com.top_logic.tool.boundsec.HandlerResult;
-import com.top_logic.util.error.ErrorHandlingHelper;
+import com.top_logic.util.error.ErrorReporting;
 
 /**
  * Default implementation of {@link ValidationQueue} storing the {@link ToBeValidated} and
@@ -48,8 +48,7 @@ public class DefaultValidationQueue implements ValidationQueue, ActionQueue<Acti
 	private boolean _queueingForced;
 
 	/**
-	 * whether the {@link ValidationQueue} was requested to
-	 * {@link ValidationQueue#runValidation(DisplayContext)}
+	 * whether the {@link ValidationQueue} was requested to {@link #runValidation(DisplayContext)}
 	 */
 	private boolean _validating;
 
@@ -67,13 +66,13 @@ public class DefaultValidationQueue implements ValidationQueue, ActionQueue<Acti
 	private void notifyException(String message, RuntimeException ex) {
 		if (_result == null) {
 			_result = new HandlerResult();
-			I18NRuntimeException tlEx = ErrorHandlingHelper.toReportable(ex);
+			I18NRuntimeException tlEx = ErrorReporting.toReportable(ex);
 			logProblem(message, tlEx, ex);
 			_result.setException(tlEx);
 		} else {
 			// The text comes from the reportable problem: the raw exception may have no message
 			// (e.g. the signal of a script reading a value the user must not read).
-			I18NRuntimeException reportable = ErrorHandlingHelper.toReportable(ex);
+			I18NRuntimeException reportable = ErrorReporting.toReportable(ex);
 			_result.addErrorText(message + Resources.getInstance().getString(reportable.getErrorKey()));
 			logProblem(message, reportable, ex);
 		}
@@ -84,7 +83,7 @@ public class DefaultValidationQueue implements ValidationQueue, ActionQueue<Acti
 	 * (e.g. the signal of a script reading a value the user must not read) only at info level.
 	 */
 	private void logProblem(String message, I18NRuntimeException reportable, RuntimeException ex) {
-		if (ErrorHandlingHelper.isInternalError(reportable)) {
+		if (ErrorReporting.isInternalError(reportable)) {
 			logError(message, ex);
 		} else {
 			Logger.info(message, DefaultValidationQueue.class);
@@ -96,7 +95,14 @@ public class DefaultValidationQueue implements ValidationQueue, ActionQueue<Acti
 	}
 
 
-	@Override
+	/**
+	 * Starts this {@link ValidationQueue}. It runs as long as any {@link ToBeValidated} is
+	 * registered.
+	 * 
+	 * @param context
+	 *        The context in which validation is executed
+	 * @return A result containing potential problems.
+	 */
 	public HandlerResult runValidation(DisplayContext context) {
 		if (_validating) {
 			assert false : "Validation must not be done nested";

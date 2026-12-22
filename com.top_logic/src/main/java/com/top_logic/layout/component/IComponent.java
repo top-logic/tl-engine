@@ -22,13 +22,14 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * Common interface of components for composing <i>TopLogic</i> applications.
  *
  * @see LayoutComponent
  */
-public interface IComponent extends TypedAnnotatable, ConfiguredInstance<LayoutComponent.Config> {
+public interface IComponent extends TypedAnnotatable, ConfiguredInstance<LayoutComponent.Config>, ApprovalContext {
 
 	/**
 	 * Configuration options for {@link IComponent}.
@@ -63,6 +64,7 @@ public interface IComponent extends TypedAnnotatable, ConfiguredInstance<LayoutC
 	 * If nothing is configured a (unique) synthetic name is returned.
 	 * </p>
 	 */
+	@Override
 	ComponentName getName();
 
 	/**

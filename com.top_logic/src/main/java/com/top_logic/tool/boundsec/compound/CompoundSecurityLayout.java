@@ -22,6 +22,7 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.mig.html.layout.LayoutConstants;
 import com.top_logic.mig.html.layout.LayoutContainer;
 import com.top_logic.mig.html.layout.SubComponentConfig;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
@@ -148,7 +149,7 @@ public class CompoundSecurityLayout extends BoundLayout {
         super.componentsResolved(context);
 
         // Note: Must call super to explicitly store and distribute value.
-		super.initPersBoundComp(SecurityComponentCache.lookupPersBoundComp(this));
+		super.initPersBoundComp(lookupPersBoundComp(this));
 
         try {
             CompoundSecurityLayoutCommandGroupCollector theVisitor = createCommandgroupCollector();
@@ -177,6 +178,43 @@ public class CompoundSecurityLayout extends BoundLayout {
 	@Override
 	public void initPersBoundComp(PersBoundComp persBoundComp) {
 		// Drop ancestor configuration.
+	}
+
+	/**
+	 * Searches for the {@link PersBoundComp} for the given {@link CompoundSecurityLayout}.
+	 * 
+	 * @param securityLayout
+	 *        The {@link CompoundSecurityLayout} to get {@link PersBoundComp} for.
+	 * 
+	 * @return May be <code>null</code>, when there is no {@link PersBoundComp} for the given
+	 *         {@link CompoundSecurityLayout}.
+	 */
+	private static PersBoundComp lookupPersBoundComp(CompoundSecurityLayout securityLayout) {
+		ComponentName theSecID = securityLayout.getSecurityId();
+		if (theSecID != null && !LayoutConstants.isSyntheticName(theSecID)) {
+			PersBoundComp persBoundComp;
+			try {
+				persBoundComp = SecurityComponentCache.getSecurityComponent(theSecID);
+			} catch (Exception e) {
+				Logger.error("failed to setupPersBoundComp '" + theSecID + "'", e, SecurityComponentCache.class);
+				return null;
+			}
+			if (persBoundComp != null) {
+				return persBoundComp;
+			}
+			ComponentName delegateID = ((CompoundSecurityLayout.Config) securityLayout.getConfig()).getSecurityId();
+			if (delegateID != null) {
+				/* The component to delegate to may delegate itself to a different component. */
+				LayoutComponent delegateComponent = securityLayout.getMainLayout().getComponentByName(delegateID);
+				if (delegateComponent instanceof CompoundSecurityLayout delegateSecurityLayout) {
+					return lookupPersBoundComp(delegateSecurityLayout);
+				}
+				Logger.error("Component to delegate to is no " + CompoundSecurityLayout.class.getSimpleName() + ": '"
+						+ delegateComponent + "'",
+					SecurityComponentCache.class);
+			}
+		}
+		return null;
 	}
 
     /**

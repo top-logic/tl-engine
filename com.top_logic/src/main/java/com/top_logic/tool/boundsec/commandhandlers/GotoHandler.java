@@ -51,7 +51,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.BoundChecker;
-import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.BoundCheckerService;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
@@ -246,7 +246,7 @@ public class GotoHandler extends AbstractCommandHandler {
 				return (BoundChecker)targetComponent;
 			}
 		}
-		BoundChecker theChecker = BoundHelper.getInstance().getDefaultChecker(mainLayout, aBoundObject);
+		BoundChecker theChecker = BoundCheckerService.getInstance().getDefaultChecker(mainLayout, aBoundObject);
 		if (theChecker != null) {
 			return theChecker;
 		}
@@ -659,7 +659,7 @@ public class GotoHandler extends AbstractCommandHandler {
 	public static boolean canShow(Object anObject) {
 		anObject = unwrapOverlay(anObject);
 		if (anObject instanceof TLObject) {
-            BoundHelper theHelper = BoundHelper.getInstance();
+            BoundCheckerService theHelper = BoundCheckerService.getInstance();
 			return theHelper.allowView((TLObject) anObject, theHelper.getRootChecker());
         }
         else {

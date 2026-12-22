@@ -35,6 +35,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
@@ -201,7 +202,7 @@ public class TransactionHandlerByExpression extends AbstractFormCommandHandler
 	protected final HandlerResult applyChanges(LayoutComponent component, FormContext formContext, Object model,
 			Map<String, Object> arguments) {
 
-		ResKey message = ((Config) getConfig()).buildCommandMessage(component, this, model);
+		ResKey message = CommandHandlerUtil.buildCommandMessage((Config) getConfig(), component, this, model);
 
 		Object result;
 		if (config().isInTransaction()) {

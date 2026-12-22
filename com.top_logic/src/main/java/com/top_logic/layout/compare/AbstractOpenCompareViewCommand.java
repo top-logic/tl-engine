@@ -41,7 +41,7 @@ import com.top_logic.mig.html.layout.VisibilityListener;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.HandlerResult;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 
@@ -65,7 +65,7 @@ public abstract class AbstractOpenCompareViewCommand extends AbstractCommandHand
 
 		@Override
 		@ListDefault(InCompareModeExecutability.class)
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 	}
 

@@ -18,6 +18,7 @@ import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.knowledge.wrap.person.Homepage;
 import com.top_logic.knowledge.wrap.person.HomepageImpl;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
+import com.top_logic.knowledge.wrap.person.PersonalConfigurationUtil;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutUtils;
@@ -105,7 +106,7 @@ public class TLMainLayout extends BoundMainLayout {
 					restoreHomepage(personalConfig);
 				} catch (RuntimeException ex) {
 					Logger.warn("Failed to restore home page.", ex, TLMainLayout.class);
-					personalConfig.removeHomepage(this);
+					PersonalConfigurationUtil.removeHomepage(personalConfig, this);
 				}
 			}
 		}
@@ -116,7 +117,7 @@ public class TLMainLayout extends BoundMainLayout {
 	private void restoreHomepage(PersonalConfiguration personalConfig) {
 		Homepage homepage;
 		try {
-			homepage = personalConfig.getHomepage(this);
+			homepage = PersonalConfigurationUtil.getHomepage(personalConfig, this);
 		} catch (ConfigurationException ex) {
 			handleHomepageFormatChanged(personalConfig);
 			return;
@@ -135,7 +136,7 @@ public class TLMainLayout extends BoundMainLayout {
 	private void handleHomepageFormatChanged(PersonalConfiguration personalConfig) {
 		ResKey detail = I18NConstants.HOMEPAGE_RESTORE_PROBLEM_SCHEMA_CHANGED;
 		InfoService.showInfo(I18NConstants.HOMEPAGE_RESTORE_PROBLEM, detail);
-		personalConfig.removeHomepage(this);
+		PersonalConfigurationUtil.removeHomepage(personalConfig, this);
 	}
 
     /**

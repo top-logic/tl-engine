@@ -23,6 +23,7 @@ import com.top_logic.html.template.TagTemplate;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
@@ -178,7 +179,7 @@ public class EnableMultiFactorAuthenticationDialog extends AbstractTemplateDialo
 	@Override
 	public Command getApplyClosure() {
 		return checkContextCommand()
-			.andThen(ctx -> _deadline.check(ctx, getDiscardClosure(), _account))
+			.andThen(ctx -> LoginDialogDeadline.check(_deadline, ctx, getDiscardClosure(), _account))
 			.andThen(this::updateMFA);
 	}
 
@@ -240,7 +241,7 @@ public class EnableMultiFactorAuthenticationDialog extends AbstractTemplateDialo
 
 		closeMessageCommand[0] = dialog.getDialogModel().getCloseAction();
 
-		context.getWindowScope().openDialog(dialog);
+		DialogWindowScope.of(context.getWindowScope()).openDialog(dialog);
 		return HandlerResult.DEFAULT_RESULT;
 	}
 
@@ -258,7 +259,7 @@ public class EnableMultiFactorAuthenticationDialog extends AbstractTemplateDialo
 	 * @param continuation
 	 *        Command that is executed either when the user does not start the MFA set up process or
 	 *        when MFA was set up successful. Without a set-up it also runs after the deadline: a
-	 *        continuation that completes the login {@link LoginDeadline#check(DisplayContext, Command, Person)
+	 *        continuation that completes the login {@link LoginDialogDeadline#check(LoginDeadline, DisplayContext, Command, Person)
 	 *        checks} the deadline first.
 	 * @param deadline
 	 *        The time by which the login of the user must be completed, e.g.
@@ -286,7 +287,7 @@ public class EnableMultiFactorAuthenticationDialog extends AbstractTemplateDialo
 		LoginHooks.runOnClose(dialog.getDialogModel(), continuation);
 		closeMessageCommand[0] = dialog.getDialogModel().getCloseAction();
 
-		context.getWindowScope().openDialog(dialog);
+		DialogWindowScope.of(context.getWindowScope()).openDialog(dialog);
 		return HandlerResult.DEFAULT_RESULT;
 	}
 

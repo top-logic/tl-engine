@@ -90,6 +90,7 @@ import com.top_logic.layout.CommandListener;
 import com.top_logic.layout.CompositeControl;
 import com.top_logic.layout.ContentHandler;
 import com.top_logic.layout.ControlScope;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.FrameScope;
 import com.top_logic.layout.InvalidationListener;
@@ -4534,7 +4535,7 @@ public abstract class LayoutComponent extends ModelEventAdapter
 	 * The support for opening and closing a {@link LayoutComponent} as dialog.
 	 */
 	public DialogSupport getDialogSupport() {
-		return DefaultDisplayContext.getDisplayContext().getWindowScope().getDialogSupport();
+		return DialogWindowScope.of(DefaultDisplayContext.getDisplayContext().getWindowScope()).getDialogSupport();
 	}
 
 	/**

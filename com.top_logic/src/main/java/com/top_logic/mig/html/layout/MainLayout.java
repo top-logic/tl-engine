@@ -94,8 +94,8 @@ import com.top_logic.layout.UpdateQueue;
 import com.top_logic.layout.UpdateWriter;
 import com.top_logic.layout.WindowScopeProvider;
 import com.top_logic.layout.basic.CommandModelRegistry;
+import com.top_logic.layout.basic.ComponentErrorUtil;
 import com.top_logic.layout.basic.DefaultDisplayContext;
-import com.top_logic.layout.basic.RenderErrorUtil;
 import com.top_logic.layout.basic.component.AJAXControlSupport;
 import com.top_logic.layout.basic.component.AJAXSupport;
 import com.top_logic.layout.basic.component.BasicAJAXSupport;
@@ -124,7 +124,7 @@ import com.top_logic.mig.html.UserAgent;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.tool.boundsec.BoundChecker;
 import com.top_logic.tool.boundsec.BoundComponent;
-import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.BoundCheckerService;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.OpenModalDialogCommandHandler;
 import com.top_logic.tool.boundsec.commandhandlers.GotoHandler;
@@ -825,7 +825,7 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
     /**
      * The {@link LayoutContext} for this top-level component.
      */
-	public LayoutContext getLayoutContext() {
+	public SubsessionHandler getLayoutContext() {
 		return _layoutContext;
 	}
 
@@ -978,7 +978,7 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
 	private void invalidateBoundCheckerCache(LayoutComponent component) {
 		List<String> defaultForTypes = component.getDefaultForTypes();
 		if (!defaultForTypes.isEmpty()) {
-			BoundHelper.getInstance().invalidateBoundCheckerCache(this);
+			BoundCheckerService.getInstance().invalidateBoundCheckerCache(this);
 		}
 	}
 
@@ -1382,7 +1382,7 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
 		lc.beforeRendering(displayContext);
         try {
 			if (!lc.isVisible()) {
-				RenderErrorUtil.reportComponentRenderingError(displayContext, out, out.getDepth(),
+				ComponentErrorUtil.reportComponentRenderingError(displayContext, out, out.getDepth(),
 					"Component '" + lc.getName() + "' invisible: " + lc.getLocation(), null);
         		return;
         	}
@@ -1423,7 +1423,7 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
 					try {
 						lc.writeBody(context, request, response, out);
 					} catch (Exception ex) {
-						RenderErrorUtil.reportComponentRenderingError(displayContext, out, lc, tagDepthBefore, ex);
+						ComponentErrorUtil.reportComponentRenderingError(displayContext, out, lc, tagDepthBefore, ex);
 					}
 				} else {
 					out.writeText("Reload in Progress, please stand by.");
@@ -1512,11 +1512,22 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
 	 * @return the {@link MainLayout} of the currently logged in user
 	 */
 	public static MainLayout getMainLayout(DisplayContext context) {
-		final LayoutContext layoutContext = context.getLayoutContext();
-		if (layoutContext == null) {
+		return getMainLayout(context.getLayoutContext());
+	}
+
+	/**
+	 * The {@link MainLayout} displayed in the given window.
+	 * 
+	 * @param window
+	 *        The window of the current sub-session, may be <code>null</code>.
+	 * @return The top-level component of the window, or <code>null</code>, if the given window is
+	 *         <code>null</code> or not yet displayed.
+	 */
+	public static MainLayout getMainLayout(LayoutContext window) {
+		if (window == null) {
 			return null;
 		}
-		return layoutContext.getMainLayout();
+		return ((SubsessionHandler) window).getMainLayout();
 	}
 
 	/**
@@ -1623,7 +1634,7 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
      * will be the meta object type.
      * 
      * @return A string describing the type of Object, null for a null object.
-     * @deprecated handled via {@link BoundHelper}
+     * @deprecated handled via {@link BoundCheckerService}
      */
     @Deprecated
     public String getTypeFor(Object anObject) {
@@ -1638,7 +1649,7 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
      * 
      * @param    anObject    The object to be inspected.
      * @return   The super class of that object (not its class!).
-     * @deprecated handled via {@link BoundHelper}
+     * @deprecated handled via {@link BoundCheckerService}
      */
     @Deprecated
     protected Object getSuperImpl(Object anObject) {
@@ -1682,7 +1693,7 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
      */
     public LayoutComponent findDefaultFor(Object anObject) {
 		BoundChecker checker =
-			BoundHelper.getInstance().getDefaultBoundChecker(this, anObject, SimpleBoundCommandGroup.READ);
+			BoundCheckerService.getInstance().getDefaultBoundChecker(this, anObject, SimpleBoundCommandGroup.READ);
 
 		// The checker may also be the default checker.
 		if (checker instanceof LayoutComponent) {
@@ -1784,7 +1795,7 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
 
 			/* register the LegacyModelValidator which inspects the whole component tree for invalid
 			 * components */
-			LayoutContext layoutContext = getLayoutContext();
+			SubsessionHandler layoutContext = getLayoutContext();
 			layoutContext.notifyInvalid(new LegacyModelValidator(this));
 			HandlerResult result = layoutContext.runValidation(context);
 

@@ -51,6 +51,7 @@ import com.top_logic.tool.boundsec.conditional.PreconditionCommandHandler;
 import com.top_logic.tool.boundsec.confirm.CommandConfirmation;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.execution.AlwaysExecutable;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutabilityRuleManager;
 import com.top_logic.tool.execution.ExecutableState;
@@ -191,7 +192,7 @@ public abstract class AbstractCommandHandler implements CommandHandler {
 	}
 
 	private ExecutabilityRule rule(InstantiationContext context, CommandHandler.Config config) {
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> ruleConfigs = config.getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> ruleConfigs = config.getExecutability();
 		int ruleCnt = ruleConfigs.size();
 		if (ruleCnt == 0) {
 			return combine(intrinsicExecutability(), createExecutabilityRule());
@@ -674,7 +675,7 @@ public abstract class AbstractCommandHandler implements CommandHandler {
 	 * @return The given configuration, returned for convenience.
 	 */
 	public static <C extends CommandHandler.Config> C updateExecutability(C config,
-			List<PolymorphicConfiguration<? extends ExecutabilityRule>> ruleConfig) {
+			List<PolymorphicConfiguration<? extends ExecutabilityCheck>> ruleConfig) {
 		return update(config, Config.EXECUTABILITY_PROPERTY, ruleConfig);
 	}
 

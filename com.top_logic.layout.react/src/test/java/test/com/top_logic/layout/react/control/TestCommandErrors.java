@@ -34,7 +34,7 @@ import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
-import com.top_logic.util.error.ErrorHandlingHelper;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -120,7 +120,7 @@ public class TestCommandErrors extends TestCase {
 
 		assertEquals(ErrorSeverity.WARNING, refusal.getSeverity());
 		assertEquals(com.top_logic.layout.basic.I18NConstants.ERROR_COMMAND_NOT_EXECUTABLE, refusal.getErrorKey());
-		assertFalse("A refusal is no internal error.", ErrorHandlingHelper.isInternalError(refusal));
+		assertFalse("A refusal is no internal error.", ErrorReporting.isInternalError(refusal));
 	}
 
 	/**
@@ -197,7 +197,7 @@ public class TestCommandErrors extends TestCase {
 		TopLogicException error = CommandErrors.error(ResKey.text("Refused."),
 			List.of(ResKey.text("First problem."), ResKey.text("Second problem.")));
 		assertEquals(ErrorSeverity.ERROR, error.getSeverity());
-		assertFalse("A refusal is no internal error.", ErrorHandlingHelper.isInternalError(error));
+		assertFalse("A refusal is no internal error.", ErrorReporting.isInternalError(error));
 
 		RecordingSink sink = new RecordingSink();
 		CommandErrors.show(sink, error);

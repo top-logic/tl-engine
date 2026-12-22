@@ -52,8 +52,8 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.CommandHandlerCommand;
+import com.top_logic.layout.basic.ComponentErrorUtil;
 import com.top_logic.layout.basic.DefaultDisplayContext;
-import com.top_logic.layout.basic.RenderErrorUtil;
 import com.top_logic.layout.basic.component.AJAXComponent;
 import com.top_logic.layout.basic.component.ControlSupport;
 import com.top_logic.layout.component.ComponentUtil;
@@ -398,7 +398,7 @@ public class FormComponent extends BuilderComponent implements FormHandler, Form
 
         String pathToPage = this.getPage();
 		if (pathToPage == null) {
-			RenderErrorUtil.reportComponentRenderingError(DefaultDisplayContext.getDisplayContext(request), out,
+			ComponentErrorUtil.reportComponentRenderingError(DefaultDisplayContext.getDisplayContext(request), out,
 				out.getDepth(),
 				"No page defined for component '" + getName() + "': " + getLocation(),
 				null);

@@ -21,6 +21,7 @@ import com.top_logic.basic.util.Utils;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.gui.layout.ButtonBar;
 import com.top_logic.layout.Control;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.KeyCode;
@@ -418,7 +419,7 @@ public class PopupEditControl extends AbstractFormFieldControl {
 		layout.addChild(buttonsLayout);
 
 		dialogControl.setChildControl(layout);
-		commandContext.getWindowScope().openDialog(dialogControl);
+		DialogWindowScope.of(commandContext.getWindowScope()).openDialog(dialogControl);
 		return HandlerResult.DEFAULT_RESULT;
 	}
 

@@ -22,8 +22,8 @@ import com.top_logic.layout.ProcessingKind;
 import com.top_logic.layout.UpdateQueue;
 import com.top_logic.layout.admin.component.PerformanceMonitor;
 import com.top_logic.layout.basic.AbstractControlBase;
+import com.top_logic.layout.basic.ComponentErrorUtil;
 import com.top_logic.layout.basic.ControlCommand;
-import com.top_logic.layout.basic.RenderErrorUtil;
 import com.top_logic.layout.component.SaveScrollPosition;
 import com.top_logic.layout.form.FormConstants;
 import com.top_logic.layout.layoutRenderer.LayoutControlRenderer;
@@ -165,7 +165,7 @@ public abstract class InlineContentView extends AbstractControlBase {
 			}
 		} catch (Throwable ex) {
 			out.endAll(currentDepth);
-			RenderErrorUtil.reportComponentRenderingError(context, out, businessComponent, currentDepth, ex);
+			ComponentErrorUtil.reportComponentRenderingError(context, out, businessComponent, currentDepth, ex);
 		} finally {
 			context.reset(LayoutConstants.ATTRIBUTE_CONTENTS_ONLY);
 			LayoutUtils.setContextComponent(context, mainlayout);

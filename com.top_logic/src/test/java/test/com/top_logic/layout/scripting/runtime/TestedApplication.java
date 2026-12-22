@@ -234,9 +234,8 @@ public class TestedApplication implements Application {
 				processRedirect(client, subsessionId);
 
 				TLSessionContext sessionContext = SessionService.getInstance().getSession(session);
-				MainLayout masterFrame =
-					sessionContext.getHandlersRegistry()
-						.getContentHandler(subsessionId.getWindowName()).getMainLayout();
+				MainLayout masterFrame = MainLayout.getMainLayout(
+					sessionContext.getHandlersRegistry().getContentHandler(subsessionId.getWindowName()));
 				if (masterFrame == null) {
 					throw new AssertionError("No main layout in session.");
 				}

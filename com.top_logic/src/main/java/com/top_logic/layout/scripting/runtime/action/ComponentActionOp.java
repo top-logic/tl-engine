@@ -10,6 +10,7 @@ import com.top_logic.layout.scripting.action.ActionUtil;
 import com.top_logic.layout.scripting.action.ComponentAction;
 import com.top_logic.layout.scripting.recorder.ref.ui.LayoutComponentResolver;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.mig.html.layout.LayoutComponent;
 
 /**
@@ -28,7 +29,7 @@ public abstract class ComponentActionOp<S extends ComponentAction> extends Abstr
 	@Override
 	public final Object processInternal(ActionContext context, Object argument) {
 		LayoutComponent component =
-			ActionUtil.getComponentByName(getConfig().getComponentName(), context.getMainLayout(), getConfig());
+			ActionUtil.getComponentByName(getConfig().getComponentName(), LayoutActionContext.of(context).getMainLayout(), getConfig());
 		checkVisible(context, getConfig(), component);
 		return process(context, component, argument);
 	}

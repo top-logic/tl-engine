@@ -12,6 +12,7 @@ import java.util.List;
 
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.io.binary.BinaryDataSource;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.FrameScope;
 import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.history.HistoryEntry;
@@ -25,7 +26,7 @@ import com.top_logic.mig.html.layout.DialogSupport;
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public final class SimpleWindowScope implements WindowScope {
+public final class SimpleWindowScope implements DialogWindowScope {
 	
 	/**
 	 * The dialogs which are currently visible on the GUI. The dialogs are kept in "open-order": The

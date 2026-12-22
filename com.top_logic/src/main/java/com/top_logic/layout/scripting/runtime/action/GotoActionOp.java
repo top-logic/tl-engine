@@ -11,6 +11,7 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.scripting.action.GotoAction;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.CommandHandler;
@@ -42,7 +43,7 @@ public class GotoActionOp extends AbstractCommandActionOp<GotoAction> {
 
 		ComponentName targetComponent = ((GotoHandler) command).findComponentName(result);
 		if (targetComponent != null) {
-			LayoutComponent resolvedTargetComponent = context.getMainLayout().getComponentByName(targetComponent);
+			LayoutComponent resolvedTargetComponent = LayoutActionContext.of(context).getMainLayout().getComponentByName(targetComponent);
 			if (resolvedTargetComponent == null) {
 				StringBuilder msg = new StringBuilder();
 				msg.append("There is no component named '");

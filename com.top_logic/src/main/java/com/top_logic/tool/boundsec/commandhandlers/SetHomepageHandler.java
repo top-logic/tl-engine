@@ -18,12 +18,13 @@ import com.top_logic.knowledge.wrap.person.Homepage;
 import com.top_logic.knowledge.wrap.person.HomepageImpl;
 import com.top_logic.knowledge.wrap.person.NoStartPageAutomatismExecutability;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
+import com.top_logic.knowledge.wrap.person.PersonalConfigurationUtil;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.HandlerResult;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 
 /**
  * {@link AbstractCommandHandler} setting the personal homepage.
@@ -50,7 +51,7 @@ public class SetHomepageHandler extends AbstractCommandHandler {
 
 		@Override
 		@ListDefault(NoStartPageAutomatismExecutability.class)
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 		/**
 		 * The implementation class for the homepage.
@@ -93,7 +94,7 @@ public class SetHomepageHandler extends AbstractCommandHandler {
 	public void setHomepage(MainLayout mainLayout) {
 		PersonalConfiguration personalConfiguration = PersonalConfiguration.getPersonalConfiguration();
 		if (personalConfiguration != null) {
-			personalConfiguration.setHomepage(mainLayout, getHomepage(mainLayout));
+			PersonalConfigurationUtil.setHomepage(personalConfiguration, mainLayout, getHomepage(mainLayout));
 		}
 	}
 

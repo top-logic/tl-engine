@@ -14,6 +14,7 @@ import com.top_logic.layout.basic.CommandCommandHandler;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.scripting.action.CommandExecution;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.mig.html.layout.CommandDispatcher;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
@@ -40,7 +41,7 @@ public class CommandExecutionOp extends AbstractModelActionOp<CommandExecution> 
 		if (result.isSuspended()) {
 			// This is normally done by CommandDispatcher filling the "click" action. This does not
 			// happend during test, since the command is not triggered by a control.
-			result.initContinuation(CommandCommandHandler.newHandler(resumeContext -> execute(commandModel, resumeContext)), context.getMainLayout(),
+			result.initContinuation(CommandCommandHandler.newHandler(resumeContext -> execute(commandModel, resumeContext)), LayoutActionContext.of(context).getMainLayout(),
 				Collections.<String, Object> emptyMap());
 		}
 

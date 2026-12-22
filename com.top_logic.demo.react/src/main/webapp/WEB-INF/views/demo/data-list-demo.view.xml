@@ -20,7 +20,8 @@
 	
 	"New contact" above the list creates a contact in a dialog and selects it. A right click on an
 	entry opens the menu of the <context-menu> around the list: it selects the entry first (an entry
-	outside the selection), so its commands act on the contact clicked.
+	outside the selection), so its commands act on the contact clicked. "Copy e-mail" copies the
+	address of the contact to the clipboard; it is disabled for a contact without an e-mail.
 -->
 <view>
 	<channels>
@@ -111,6 +112,21 @@
 							<null-input-disabled/>
 						</executability>
 						<open-url url="'mailto:' + $contact.get(`Contacts:PersonContact#email`)"/>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-copy"
+						inputs="contact"
+						placement="CONTEXT_MENU"
+					>
+						<label>
+							<en>Copy e-mail</en>
+							<de>E-Mail-Adresse kopieren</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+							<disabled-if expr="if(isEmpty($contact.get(`Contacts:PersonContact#email`)), #('The contact has no e-mail address.'@en, 'Der Kontakt hat keine E-Mail-Adresse.'@de), null)"/>
+						</executability>
+						<copy-to-clipboard expr="$contact.get(`Contacts:PersonContact#email`)"/>
 					</generic-command>
 					<generic-command
 						image="css:bi bi-trash"

@@ -46,8 +46,13 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * Must be nested inside a {@link FormElement}. Parses a {@code <composition-table>} configuration
  * element with an {@code attribute} reference and an optional {@code <columns>} child containing
  * {@code <column>} elements. Without columns, the table shows the
- * {@link ColumnDeclarations#mainColumns(com.top_logic.model.TLStructuredType) main columns} of the
- * type of the parts.
+ * {@link ColumnDeclarations#defaultColumns(com.top_logic.model.TLStructuredType) default columns} of
+ * the type of the parts.
+ * </p>
+ *
+ * <p>
+ * The column selection of the table offers the remaining attributes of the type of the parts, and
+ * the type of the part where it can be one of several.
  * </p>
  *
  * <p>
@@ -82,6 +87,7 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * </p>
  *
  * @see #forAttribute(String)
+ * @see ColumnDeclarations#offeredColumns(java.util.Collection, List)
  */
 @InApp
 public class CompositionTableElement implements UIElement {
@@ -123,6 +129,12 @@ public class CompositionTableElement implements UIElement {
 
 		/**
 		 * The column definitions for this table.
+		 *
+		 * <p>
+		 * The attributes of the parts no column shows are offered in the column selection. Where the
+		 * parts can be of more than one concrete type, the type of the part is offered as well; a
+		 * column of the attribute <code>tType</code> shows it from the start.
+		 * </p>
 		 */
 		@Name(COLUMNS)
 		@TreeProperty
@@ -231,6 +243,7 @@ public class CompositionTableElement implements UIElement {
 		String attribute = _config.getAttribute();
 		RowSetTableControl control = new RowSetTableControl(
 			context, formModel, new AttributeRowSetBinding(attribute), _columns, RowEditPolicy.ALL);
+		control.setOffersFurtherColumns(true);
 		control.setFallbackTitle(attribute);
 		// Where the place of use names the attribute, the table does not name it again.
 		control.setTitled(!AttributeViewControl.isInsideAttributeView(context, formModel, attribute));

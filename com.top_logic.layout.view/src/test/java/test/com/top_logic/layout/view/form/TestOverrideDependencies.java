@@ -328,6 +328,24 @@ public class TestOverrideDependencies extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * The mode of the field of a parent follows the same attribute of a child of the same type,
+	 * which is edited in a table.
+	 */
+	public void testModeFollowsSameAttributeOfChild() throws Exception {
+		AttributeFieldControl phase = taskField(PHASE);
+		RowSetTableControl table = treeTable(BASE);
+		edit();
+		assertTrue(model(phase).isEditable());
+
+		TLObject row = table.session().findRow(_part);
+		row.tUpdateByName(PHASE, CLOSED);
+		assertFalse(model(phase).isEditable());
+
+		row.tUpdateByName(PHASE, "a");
+		assertTrue(model(phase).isEditable());
+	}
+
+	/**
 	 * A value entered in a field computes neither its options nor its mode again, although both read
 	 * it: the field would be locked while the user types. The same holds for a value code writes.
 	 */

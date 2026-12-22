@@ -371,6 +371,11 @@ public class RowByRowEdit implements StateHandler {
 	 * The rights on the rows were checked after a commit: a row whose unsaved changes were all
 	 * dropped is no longer the {@link #editedRow() edited row}, and its lock is released.
 	 *
+	 * <p>
+	 * A row whose object was deleted by the commit has not lost a right: it stays the edited row until
+	 * the user is told that its input is lost.
+	 * </p>
+	 *
 	 * @see RowSetEditSession.Listener#onRightsChecked(RowSetEditSession)
 	 */
 	public void rightsChecked() {

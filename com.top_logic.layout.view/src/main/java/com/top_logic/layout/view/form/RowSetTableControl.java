@@ -1175,9 +1175,13 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * {@link #setRowEditable(Predicate) row condition} accepts it, and the current user may remove
 	 * it. A table editing its rows itself deletes a removed row at once, see
 	 * {@link RowByRowEdit#mayDelete(Object)}; in a form, the remove semantics of the binding decide,
-	 * see {@link RowSetEditSession#mayRemove(TLObject)}.
+	 * see {@link RowSetEditSession#mayRemove(TLObject)}. Nothing is asked about a row whose object is
+	 * deleted already.
 	 */
 	public boolean isRemovable(Object row) {
+		if (DeletedObjects.isDeleted(row)) {
+			return true;
+		}
 		if (_rowEditable != null && !_rowEditable.test(row)) {
 			return false;
 		}
@@ -2702,7 +2706,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	private <T> T styleAsEdited(TLObject row, Function<RowRecord, Map<String, Decision>> styles, String column,
 			Supplier<T> style) {
-		if (isDeleted(row)) {
+		if (DeletedObjects.isDeleted(row)) {
 			return null;
 		}
 		RowRecord record = record(row);
@@ -2766,7 +2770,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	private void observeVisible(TLObject row, String column, Supplier<?> value) {
 		RowRecord record = record(row);
 		if (record != null) {
-			record.cell(column)._visible.take(() -> isDeleted(row) ? new HashMultiSet<>() : visible(value.get()));
+			record.cell(column)._visible.take(() -> DeletedObjects.isDeleted(row) ? new HashMultiSet<>() : visible(value.get()));
 		}
 	}
 
@@ -2818,17 +2822,13 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	private CellContent renderGroupValue(String groupColumn, Object value, Supplier<CellContent> render) {
 		OverlayLookup overlays = editedOverlays();
-		if (overlays == null || isDeleted(value)) {
+		if (overlays == null || DeletedObjects.isDeleted(value)) {
 			return render.get();
 		}
 		CellRecord cell =
 			_groupValues.computeIfAbsent(new GroupValue(groupColumn, value), x -> new CellRecord(overlays));
 		cell._visible.take(() -> visible(value));
 		return renderAsEdited(cell, render);
-	}
-
-	private static boolean isDeleted(Object value) {
-		return value instanceof TLObject object && !object.tValid();
 	}
 
 	/**
@@ -2844,7 +2844,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		Collection<?> elements = value instanceof Collection<?> collection ? collection : Collections.singletonList(value);
 		MultiSet<Object> result = new HashMultiSet<>();
 		for (Object element : elements) {
-			if (!isDeleted(element)) {
+			if (!DeletedObjects.isDeleted(element)) {
 				result.add(ColumnProviderService.isPlaceholder(element) ? new Withheld(element) : element);
 			}
 		}
@@ -2934,7 +2934,7 @@ public class RowSetTableControl extends ReactPanelControl {
 
 		/** Whether a row of the group was deleted, so that nothing can be computed over the rows. */
 		boolean isOutdated() {
-			return _members.stream().anyMatch(RowSetTableControl::isDeleted);
+			return _members.stream().anyMatch(DeletedObjects::isDeleted);
 		}
 	}
 
@@ -3166,7 +3166,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		_rowRecords.keySet().removeIf(row -> !displayed.contains(_arrangement.key(row)));
 		_groupRecords.keySet().retainAll(displayed);
 		for (TLObject row : new ArrayList<>(_rowRecords.keySet())) {
-			if (!isDeleted(row)) {
+			if (!DeletedObjects.isDeleted(row)) {
 				session().updateCellRights(row);
 			}
 		}
@@ -3231,7 +3231,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		Map<Object, Set<String>> staleCells = new HashMap<>();
 		List<Object> restyled = new ArrayList<>();
 		for (TLObject row : rows) {
-			if (isDeleted(row)) {
+			if (DeletedObjects.isDeleted(row)) {
 				continue;
 			}
 			Object key = _arrangement.key(row);
@@ -3288,7 +3288,7 @@ public class RowSetTableControl extends ReactPanelControl {
 
 		List<GroupValue> staleValues = new ArrayList<>();
 		for (Map.Entry<GroupValue, CellRecord> entry : _groupValues.entrySet()) {
-			if (!isDeleted(entry.getKey().value()) && entry.getValue().isStale(changed, decideAgain)) {
+			if (!DeletedObjects.isDeleted(entry.getKey().value()) && entry.getValue().isStale(changed, decideAgain)) {
 				staleValues.add(entry.getKey());
 			}
 		}
@@ -3441,7 +3441,7 @@ public class RowSetTableControl extends ReactPanelControl {
 
 		@Override
 		public CellContent renderCell(TLObject row) {
-			if (isDeleted(row)) {
+			if (DeletedObjects.isDeleted(row)) {
 				// Deleted elsewhere, displayed only until the rows are replaced.
 				return CellContent.empty();
 			}

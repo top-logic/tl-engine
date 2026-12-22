@@ -1698,6 +1698,132 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		assertEquals(List.of(), w1._messages.shown());
 	}
 
+	/**
+	 * A row deleted by the commit that lets an approval rule refuse to modify it is told about as a
+	 * deleted one, once: no rule is asked about it.
+	 */
+	public void testRowDeletedWithVeto() throws Exception {
+		for (boolean inForm : new boolean[] { false, true }) {
+			TLObject step = newObject(qualified(STEP), "step");
+			TLObject deleted = newObject(qualified(ITEM), "deleted");
+			TLObject kept = newObject(qualified(ITEM), "kept");
+			set(step, ITEMS, List.of(deleted, kept));
+			Window w1 = inForm ? referenceForm(step, ITEMS) : displayed(itemTable("SELECTED"));
+			if (inForm) {
+				assertTrue(w1._form.enterEditMode());
+			} else {
+				w1.click(deleted);
+			}
+			w1.type(deleted, "lost");
+
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				step.tUpdateByName(NAME, LOCKED_STEP);
+				deleted.tDelete();
+				tx.commit();
+			}
+			w1.nextRequest();
+			w1.nextRequest();
+
+			_log.assertNoErrorLogged("In a form: " + inForm);
+			assertEquals(List.of(inputLost()), w1._messages.shown());
+			assertNull(w1._table.session().findRow(deleted));
+			assertNotNull(w1._table.session().findRow(kept));
+			if (inForm) {
+				w1.interaction(w1._form::executeSave);
+				assertFalse(w1._form.isEditMode());
+				assertEquals(List.of(inputLost()), w1._messages.shown());
+			}
+		}
+	}
+
+	/**
+	 * A row the user removed is deleted by the commit that takes the right to change the rows: the
+	 * removal has nothing left to do, so nothing is discarded, and the row does not come back.
+	 */
+	public void testRemovedRowDeletedWithVeto() throws Exception {
+		TLObject deleted = newObject(qualified(STEP), "deleted");
+		set(_project, STEPS, List.of(_step, deleted));
+		Window w1 = referenceForm(_project, STEPS);
+		assertTrue(w1._form.enterEditMode());
+		RowSetEditSession session = w1._table.session();
+		w1.interaction(() -> session.removeRow(session.findRow(deleted)));
+
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(NAME, FROZEN);
+			deleted.tDelete();
+			tx.commit();
+		}
+		w1.nextRequest();
+
+		_log.assertNoErrorLogged("Removed row deleted.");
+		assertEquals(List.of(), w1._messages.shown());
+		assertNull(w1._table.session().findRow(deleted));
+		assertNotNull(w1._table.session().findRow(_step));
+	}
+
+	/**
+	 * When the object of a displayed form is deleted with the rows of a table in it, the input in the
+	 * rows is told as lost once, and no right is asked for.
+	 */
+	public void testFormObjectDeletedWithDisplayedRows() throws Exception {
+		TLObject step = newObject(qualified(STEP), "step");
+		TLObject item = newObject(qualified(ITEM), "item");
+		set(step, ITEMS, List.of(item));
+		Window w1 = referenceForm(step, ITEMS);
+		assertTrue(w1._form.enterEditMode());
+		w1.type(item, "changed");
+		w1.interaction(() -> w1._table.session().addRow(row -> row.tUpdateByName(NAME, "added")));
+
+		delete(step);
+		w1.nextRequest();
+
+		_log.assertNoErrorLogged("Form object deleted.");
+		assertFalse(w1._form.isEditMode());
+		assertEquals(List.of(inputLost()), w1._messages.shown());
+	}
+
+	/**
+	 * A row of which only a part was changed in a dialog stays the edited row when something else is
+	 * committed. When the part itself is deleted, the user is told that its input is lost.
+	 */
+	public void testOnlyPartChanged() throws Exception {
+		for (boolean partDeleted : new boolean[] { false, true }) {
+			String message = "Part deleted: " + partDeleted;
+			TLObject step = newObject(qualified(STEP), "step");
+			TLObject part = newObject(qualified(ITEM), "part");
+			set(step, ITEMS, List.of(part));
+			Window w1 = displayed(table("all(`" + qualified(STEP) + "`)", qualified(STEP), "SELECTED",
+				"<column attribute='" + NAME + "'/><column attribute='" + ITEMS + "'/>"));
+			w1.click(step);
+			ReactControl cell = w1.cellControl(step, ITEMS);
+			w1.interaction(() -> buttons(cell).get(0).executeCommand(CLICK, Map.of()));
+			RowSetEditSession parts =
+				single(descendants(w1._dialogs._open.peek(), RowSetTableControl.class)).session();
+			w1.interaction(() -> parts.findRow(part).tUpdateByName(NAME, "part1"));
+			w1.interaction(() -> dialogActions(w1._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()));
+			assertTrue(message, w1.edit().isDirty());
+
+			if (partDeleted) {
+				delete(part);
+			} else {
+				rename(_a, "other");
+			}
+			w1.nextRequest();
+			assertTrue(message, w1.edit().isDirty());
+			TestFormLocking.assertLocked(step);
+
+			w1.commit(step);
+			_log.assertNoErrorLogged(message);
+			assertFalse(message, w1.edit().isDirty());
+			if (partDeleted) {
+				assertEquals(List.of(inputLost()), w1._messages.shown());
+			} else {
+				assertEquals("part1", name(part));
+				assertEquals(List.of(), w1._messages.shown());
+			}
+		}
+	}
+
 	/** What the user does in a row that is deleted elsewhere. */
 	private enum RowInput {
 		NONE, CHANGED, REJECTED, CHANGED_AFTER_DELETION;

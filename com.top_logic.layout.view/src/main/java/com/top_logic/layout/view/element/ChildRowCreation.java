@@ -109,7 +109,7 @@ public class ChildRowCreation implements RowCreation {
 	 */
 	private Collection<TLClass> candidates(RowSetEditSession session, List<TLObject> selectedRows) {
 		TLObject parent = parent(selectedRows);
-		if (parent == null || !session.isEditable() || session.isRemoved(parent)) {
+		if (parent == null || !parent.tValid() || !session.isEditable() || session.isRemoved(parent)) {
 			return List.of();
 		}
 		Object result;

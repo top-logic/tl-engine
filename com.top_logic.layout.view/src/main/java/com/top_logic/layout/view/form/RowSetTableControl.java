@@ -77,10 +77,12 @@ import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.TypeChoice;
 import com.top_logic.layout.view.element.AttributeTableElement;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.model.TableFilterBinding;
@@ -881,7 +883,8 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	/**
 	 * Publishes the row objects the table displays, in display order, on the given channel
-	 * through a {@link DisplayedRowsBinding}.
+	 * through a {@link DisplayedRowsBinding}: the stored objects of the rows, also while they are
+	 * edited, see {@link RowArrangement#channelObjects()}.
 	 *
 	 * <p>
 	 * To be called before {@link #init()}: the binding is established for each
@@ -938,6 +941,12 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * {@link RowArrangement#bindSelection(TableViewControl, ViewChannel)}.
 	 *
 	 * <p>
+	 * The channel holds the stored objects of the selected rows, in view mode and in edit mode, and
+	 * never a new row that is not saved yet: such a row is selected in the table only, and its
+	 * stored object is written to the channel once it is saved.
+	 * </p>
+	 *
+	 * <p>
 	 * To be called before {@link #init()}: the binding is established for each
 	 * {@link TableViewControl} this control builds.
 	 * </p>
@@ -953,7 +962,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * To be called before {@link #init()}: the mode is part of the initial state of each
 	 * {@link TableViewControl} this control builds, and it decides how the selection reaches the
 	 * {@link #setSelectionChannel(ViewChannel) selection channel} - one selected row as that row's
-	 * object, several as the set of them.
+	 * stored object, several as the set of them.
 	 * </p>
 	 */
 	public void setSelectionMode(SelectionMode selectionMode) {
@@ -1342,37 +1351,21 @@ public class RowSetTableControl extends ReactPanelControl {
 	 *        Where the keyboard focus goes afterwards, {@code null} to leave it where it is.
 	 */
 	private void restartRows(RowByRowEdit.Focus focus) {
-		RowSetEditSession before = session();
-		List<TLObject> selectedObjects = new ArrayList<>();
-		for (TLObject row : selectedRows()) {
-			TLObject base = row instanceof TLObjectOverlay overlay ? overlay.getBase() : row;
-			if (base != null && base.tTransient() && before != null) {
-				base = before.savedObject(row);
-			}
-			if (base != null && base.tValid()) {
-				selectedObjects.add(base);
-			}
-		}
+		List<Object> selectedBefore = new ArrayList<>(_selectedKeys);
 		_editor.restartSession();
 		RowSetEditSession session = session();
 		if (_tableControl == null || session == null) {
 			return;
 		}
-		List<Object> keys = new ArrayList<>(selectedObjects.size());
-		TLObject firstSelected = null;
-		for (TLObject object : selectedObjects) {
-			TLObject row = session.findRow(object);
-			if (row != null) {
-				keys.add(_arrangement.key(row));
-				if (firstSelected == null) {
-					firstSelected = row;
-				}
-			}
-		}
-		_tableControl.selectRows(keys);
+		// Also gives up the selection of the rows that are gone.
+		_tableControl.selectRows(currentKeys(selectedBefore));
 		if (focus != null) {
 			TLObject target = focus.row() == null ? null : session.findRow(focus.row());
-			focusRow(target != null ? target : firstSelected, focus.column());
+			if (target == null) {
+				List<TLObject> selected = selectedRows();
+				target = selected.isEmpty() ? null : selected.get(0);
+			}
+			focusRow(target, focus.column());
 		}
 	}
 
@@ -1921,23 +1914,24 @@ public class RowSetTableControl extends ReactPanelControl {
 		setChild(_tableControl);
 
 		_tableControl.addSelectionListener(this::handleSelectionChanged);
-		// The new table selects what the table before selected as far as it has these rows - the
-		// rows of a tree are keyed alike in view and edit mode -, so that the rows editable under
-		// the SELECTED policy are the ones displayed as selected. The selection channel bound next
-		// has the last word.
-		_tableControl.selectRows(new ArrayList<>(_selectedKeys));
+		// The new table selects what the table before selected as far as it has these rows, so that
+		// the rows editable under the SELECTED policy are the ones displayed as selected. The
+		// selection channel bound next has the last word.
+		List<Object> selectedBefore = new ArrayList<>(_selectedKeys);
+		_tableControl.selectRows(currentKeys(selectedBefore));
 		if (_valueTransfer) {
 			// The selection is decoupled from the channel while values are transferred.
 			_tableControl.setValueTransferHandler(_valueTransferHandler);
 		} else {
-			_arrangement.bindSelection(_tableControl, _selectionChannel);
+			bindSelection(selectedBefore);
 		}
 		if (_activePresetChannel != null || _searchTermChannel != null) {
 			_filterBinding =
 				new TableFilterBinding(_tableControl, _activePresetChannel, _searchTermChannel);
 		}
 		if (_displayedRowsChannel != null) {
-			_displayedRowsBinding = new DisplayedRowsBinding(view, _displayedRowsChannel);
+			_displayedRowsBinding =
+				new DisplayedRowsBinding(view, _displayedRowsChannel, _arrangement.channelObjects());
 		}
 
 		// Let each column contribute any per-session UI (e.g. a custom filter dialog).
@@ -1989,7 +1983,7 @@ public class RowSetTableControl extends ReactPanelControl {
 					}
 				});
 				if (isAttached()) {
-					_arrangement.attach(_context.getModelScope());
+					_arrangement.attachRebuilt(_context.getModelScope());
 				}
 			}
 		} else {
@@ -2004,6 +1998,48 @@ public class RowSetTableControl extends ReactPanelControl {
 		_addRowCommand.fireStateChanged();
 		_removeSelectedRowsCommand.fireStateChanged();
 		_transferValuesCommand.fireStateChanged();
+	}
+
+	/**
+	 * Binds the selection of the table built anew to the selection channel.
+	 *
+	 * <p>
+	 * The channel does not name a new row, see {@link RowChannelObjects}. A selected new row that
+	 * has been saved is therefore dropped from the selection when the channel is applied. Where the
+	 * channel names all else that was selected, nobody chose another selection meanwhile: the saved
+	 * row is selected again, which writes its stored object to the channel.
+	 * </p>
+	 *
+	 * @param selectedBefore
+	 *        The keys of the rows selected in the table before.
+	 */
+	private void bindSelection(List<Object> selectedBefore) {
+		Set<Object> selected = new LinkedHashSet<>(_tableControl.getSelectedKeys());
+		_arrangement.bindSelection(_tableControl, _selectionChannel);
+		if (_selectionChannel == null) {
+			return;
+		}
+		Set<Object> published = new LinkedHashSet<>(selected);
+		for (Object key : selectedBefore) {
+			if (key instanceof TLObject object && EditLevel.isNew(object)) {
+				published.remove(_arrangement.currentKey(key));
+			}
+		}
+		if (published.size() < selected.size() && published.equals(_tableControl.getSelectedKeys())) {
+			_tableControl.selectRows(selected);
+		}
+	}
+
+	/**
+	 * The keys the rows with the given keys in a table built before have now, see
+	 * {@link RowArrangement#currentKey(Object)}.
+	 */
+	private List<Object> currentKeys(Collection<?> keys) {
+		List<Object> result = new ArrayList<>(keys.size());
+		for (Object key : keys) {
+			result.add(_arrangement.currentKey(key));
+		}
+		return result;
 	}
 
 	/**
@@ -2241,10 +2277,35 @@ public class RowSetTableControl extends ReactPanelControl {
 			_columnRefresh.run();
 			clearRecords();
 			_tableControl.refreshData();
+			// The table gives up the selection of removed rows without reporting it.
+			_selectedKeys.retainAll(_tableControl.getSelectedKeys());
 		}
 		// A row set taking a limited number of rows offers a new row depending on the rows it holds.
 		_addRowCommand.fireStateChanged();
 		updateRowChoice();
+		_removeSelectedRowsCommand.fireStateChanged();
+		if (_valueTransfer) {
+			dropRemovedBeforeTransfer();
+		} else {
+			_arrangement.rowsRefreshed();
+		}
+	}
+
+	/**
+	 * Drops the rows that are gone from the {@link #_selectionBeforeTransfer}, which the selection
+	 * channel names while values are transferred, and lets the channel follow.
+	 */
+	private void dropRemovedBeforeTransfer() {
+		if (_tableControl == null) {
+			return;
+		}
+		ChannelObjects channelObjects = _arrangement.channelObjects();
+		boolean onChannel = _selectionChannel != null
+			&& channelObjects.isDisplayed(_selectionBeforeTransfer, _selectionChannel.get());
+		if (_selectionBeforeTransfer.retainAll(_tableControl.getView().containedKeys(_selectionBeforeTransfer))
+			&& onChannel) {
+			_selectionChannel.set(channelObjects.toValue(_selectionBeforeTransfer));
+		}
 	}
 
 	/**
@@ -2289,6 +2350,9 @@ public class RowSetTableControl extends ReactPanelControl {
 		unchanged.retainAll(selectedKeys);
 		flipped.addAll(selectedKeys);
 		flipped.removeAll(unchanged);
+		// The row of a deleted object keeps its cells until the rows are read anew: nothing can be
+		// displayed of an object that is gone.
+		flipped.removeIf(DeletedObjects::isDeleted);
 
 		_selectedKeys.clear();
 		_selectedKeys.addAll(selectedKeys);

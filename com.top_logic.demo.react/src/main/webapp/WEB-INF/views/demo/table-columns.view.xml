@@ -17,7 +17,8 @@
 	it, and gives each of them a copy of its own of the tasks of a ticket. "Edited in place" edits
 	the due dates of the milestones right in the table, each entered date written at once.
 	"Rejected input" edits values in place whose constraints reject some inputs. "Edited
-	row by row" edits the milestones in a table without a form, each row saved on its own.
+	row by row" edits the milestones in a table without a form, each row saved on its own; a command
+	and a read-only table of tickets work on its selection.
 	"Default columns" shows what a table displays when it declares no columns: the main properties
 	of its row type. "Mixed row types" shows milestones and tickets in one table, each attribute
 	column taking its label, sort order and filter from the row type that holds the attribute.
@@ -39,6 +40,8 @@
 		/>
 		<!-- Whether the conditional columns of the "Conditional columns" tab exist. -->
 		<channel name="showApproved"/>
+		<!-- The stored milestones selected in the table of the "Edited row by row" tab. -->
+		<channel name="editedMilestones"/>
 	</channels>
 	<tab-bar active-tab="map-rows">
 		<tabs>
@@ -846,40 +849,98 @@
 					<en>Edited row by row</en>
 					<de>Zeilenweise bearbeitet</de>
 				</label>
-				<panel>
-					<title>
-						<en>Editing the rows of a table without a form</en>
-						<de>Bearbeiten der Zeilen einer Tabelle ohne Formular</de>
-					</title>
-					<!--
-						The table is in no form, so it edits its rows itself: each row is an edit of its own.
-						Selecting a row only checks whether someone else edits it; then the row is shown
-						read-only and the user is told who holds the lock. The first input in the selected
-						row locks the milestone. Selecting another row or pressing Enter saves the row in a
-						transaction of its own and releases the lock; Escape discards its changes. "Save
-						row" and "Discard row" in the toolbar do the same. "Add" adds a row that is created
-						when it is saved; deleting asks first and deletes at once.
-					-->
-					<table
-						create-type="tl.demo.projectManagement:Milestone"
-						observed-types="tl.demo.projectManagement:Milestone"
-						on-remove="DELETE"
-						personalization-key="table-columns-row-by-row"
-						row-edit="SELECTED"
-						selection-mode="multi"
-						types="tl.demo.projectManagement:Milestone"
-					>
-						<columns>
-							<column
-								attribute="name"
-								sort="ASC"
-							/>
-							<column attribute="dueDate"/>
-							<column attribute="approved"/>
-						</columns>
-						<rows><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></rows>
-					</table>
-				</panel>
+				<split-panel
+					orientation="horizontal"
+					resizable="true"
+				>
+					<panes>
+						<pane
+							size="60"
+							unit="%"
+						>
+							<panel>
+								<title>
+									<en>Editing the rows of a table without a form</en>
+									<de>Bearbeiten der Zeilen einer Tabelle ohne Formular</de>
+								</title>
+								<commands>
+									<generic-command
+										image="css:bi bi-check2-circle"
+										inputs="editedMilestones as milestones"
+										placement="TOOLBAR"
+									>
+										<label>
+											<en>Approve</en>
+											<de>Freigeben</de>
+										</label>
+										<executability>
+											<null-input-disabled/>
+										</executability>
+										<with-transaction>
+											<execute-script function="{ $milestones.foreach(m -> $m.set(`tl.demo.projectManagement:Milestone#approved`, true)); null; }"/>
+										</with-transaction>
+									</generic-command>
+								</commands>
+								<!--
+									The table is in no form, so it edits its rows itself: each row is an edit of its own.
+									Selecting a row only checks whether someone else edits it; then the row is shown
+									read-only and the user is told who holds the lock. The first input in the selected
+									row locks the milestone. Selecting another row or pressing Enter saves the row in a
+									transaction of its own and releases the lock; Escape discards its changes. "Save
+									row" and "Discard row" in the toolbar do the same. "Add" adds a row that is created
+									when it is saved; deleting asks first and deletes at once.
+									
+									The selection channel holds the stored milestones, also while a row has unsaved
+									changes, and a milestone being added only once it is saved. "Approve" and the
+									tickets beside the table work on it.
+								-->
+								<table
+									create-type="tl.demo.projectManagement:Milestone"
+									observed-types="tl.demo.projectManagement:Milestone"
+									on-remove="DELETE"
+									personalization-key="table-columns-row-by-row"
+									row-edit="SELECTED"
+									selection="editedMilestones"
+									selection-mode="multi"
+									types="tl.demo.projectManagement:Milestone"
+								>
+									<columns>
+										<column
+											attribute="name"
+											sort="ASC"
+										/>
+										<column attribute="dueDate"/>
+										<column attribute="approved"/>
+									</columns>
+									<rows><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></rows>
+								</table>
+							</panel>
+						</pane>
+						<pane
+							size="40"
+							unit="%"
+						>
+							<panel>
+								<title>
+									<en>Tickets of the selected milestones</en>
+									<de>Tickets der ausgewählten Meilensteine</de>
+								</title>
+								<table
+									inputs="editedMilestones as milestones"
+									observed-types="tl.demo.projectManagement:Milestone, tl.demo.projectManagement:Ticket"
+									personalization-key="table-columns-row-by-row-tickets"
+									types="tl.demo.projectManagement:Ticket"
+								>
+									<columns>
+										<column attribute="title"/>
+										<column attribute="milestone"/>
+									</columns>
+									<rows><![CDATA[$milestones.map(m -> $m.get(`tl.demo.projectManagement:Milestone#tickets`)).flatten()]]></rows>
+								</table>
+							</panel>
+						</pane>
+					</panes>
+				</split-panel>
 			</tab>
 			<tab id="default-columns"
 				icon="css:bi bi-card-checklist"

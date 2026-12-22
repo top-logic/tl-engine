@@ -731,6 +731,35 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
+	 * Whether the given object is the new object of a row added in this session, which nothing
+	 * outside the session knows until it is saved.
+	 *
+	 * <p>
+	 * A transient object that was a row when the session started is no added row.
+	 * </p>
+	 *
+	 * @param object
+	 *        A stored object, the new object of a row, or a buffer standing for one of them.
+	 * @return Whether the object is new; for a transient object also {@code true} when the session
+	 *         is not {@link #isRunning() running} any longer.
+	 */
+	public boolean isAdded(TLObject object) {
+		TLObject base = (TLObject) TLObjectOverlay.originalObject(object);
+		if (!EditLevel.isNew(base)) {
+			return false;
+		}
+		if (_fieldModel == null) {
+			return true;
+		}
+		for (TLObject row : _fieldModel.getOriginalList()) {
+			if (TLObjectOverlay.originalObject(row) == base) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * Whether the given object was removed from the row set in this session, itself or as part of a
 	 * removed row whose removal deletes it.
 	 *

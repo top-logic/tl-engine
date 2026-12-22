@@ -13,6 +13,7 @@ import java.util.function.Function;
 
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.model.TLObject;
@@ -29,7 +30,8 @@ import com.top_logic.table.impl.ListRowSource;
  * Outside an edit session the rows follow the model through a {@link RowSourceObserver}, which
  * computes them again with the row function when an observed object or an input channel changes;
  * an arrangement without row function keeps the rows it was given. The selection is bound through
- * a {@link TableSelectionBinding}.
+ * a {@link TableSelectionBinding}, the channel holding the stored objects of the rows, see
+ * {@link RowChannelObjects}.
  * </p>
  */
 public class ListRowArrangement implements RowArrangement {
@@ -51,6 +53,18 @@ public class ListRowArrangement implements RowArrangement {
 	 * {@link #createSource(List, RowSetEditSession, List)}.
 	 */
 	private ListRowSource<TLObject> _source;
+
+	/** The edit session the rows of {@link #_source} are edited in, {@code null} outside one. */
+	private RowSetEditSession _session;
+
+	/** The channel representation of the rows of {@link #_source}. */
+	private final ChannelObjects _channelObjects = new RowChannelObjects(this, () -> _session);
+
+	/**
+	 * The session before {@link #_session}, which may know the stored objects of its new rows, see
+	 * {@link RowSetEditSession#savedObject(TLObject)}; {@code null} for none.
+	 */
+	private RowSetEditSession _ended;
 
 	/** The selection binding of the table built last, {@code null} without one. */
 	private TableSelectionBinding _selectionBinding;
@@ -106,14 +120,23 @@ public class ListRowArrangement implements RowArrangement {
 	@Override
 	public RowSource<TLObject> createSource(List<? extends TLObject> rows, RowSetEditSession session,
 			List<Column<TLObject, ?>> columns) {
+		if (session != _session) {
+			_ended = _session;
+			_session = session;
+		}
 		_source = new ListRowSource<>(new ArrayList<>(rows), columns);
 		return _source;
 	}
 
 	@Override
+	public ChannelObjects channelObjects() {
+		return _channelObjects;
+	}
+
+	@Override
 	public void bindSelection(TableViewControl<TLObject> table, ViewChannel channel) {
 		if (channel != null) {
-			_selectionBinding = new TableSelectionBinding(table, channel);
+			_selectionBinding = new TableSelectionBinding(table, channel, _channelObjects);
 		}
 	}
 
@@ -125,9 +148,7 @@ public class ListRowArrangement implements RowArrangement {
 		_observer = new RowSourceObserver<>(_source, _rowFunction, _observedTypes, _inputChannels,
 			() -> {
 				display.rowsReplaced();
-				if (_selectionBinding != null) {
-					_selectionBinding.rowsRefreshed();
-				}
+				rowsRefreshed();
 			})
 				.withRowIndependentInputs(_rowIndependentInputs)
 				.withCellInputs(_cellInputs)
@@ -192,9 +213,33 @@ public class ListRowArrangement implements RowArrangement {
 	}
 
 	@Override
+	public void rowsRefreshed() {
+		if (_selectionBinding != null) {
+			_selectionBinding.rowsRefreshed();
+		}
+	}
+
+	@Override
 	public Object key(TLObject row) {
 		// The row source keys rows by identity.
 		return row;
+	}
+
+	@Override
+	public Object currentKey(Object object) {
+		Object current = TLObjectOverlay.originalObject(object);
+		if (!(current instanceof TLObject)) {
+			return current;
+		}
+		TLObject stored = (TLObject) current;
+		if (_ended != null) {
+			TLObject saved = _ended.savedObject(stored);
+			if (saved != null) {
+				stored = saved;
+			}
+		}
+		TLObject row = _session == null ? null : _session.findRow(stored);
+		return row != null ? row : stored;
 	}
 
 	@Override

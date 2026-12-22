@@ -68,7 +68,7 @@
 						<column
 							attribute="heading"
 							sort="ASC"
-							width="230"
+							width="255"
 						/>
 						<column
 							attribute="validity"
@@ -78,7 +78,7 @@
 						<column
 							attribute="approver"
 							hide-when-compact="true"
-							width="140"
+							width="120"
 						/>
 					</columns>
 					<rows>all(`demo.templates:Document`)</rows>

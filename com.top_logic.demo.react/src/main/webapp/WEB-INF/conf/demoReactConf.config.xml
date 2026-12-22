@@ -28,6 +28,7 @@
 					<bundle name="model.demo.process.messages"/>
 					<bundle name="model.demo.assembly.messages"/>
 					<bundle name="model.demo.approval.messages"/>
+					<bundle name="model.demo.templates.messages"/>
 				</bundles>
 			</instance>
 		</config>
@@ -390,6 +391,7 @@
 					<declaration file="/WEB-INF/model/demo.process.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.assembly.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.approval.model.xml"/>
+					<declaration file="/WEB-INF/model/demo.templates.model.xml"/>
 				</declarations>
 			</instance>
 		</config>
@@ -860,6 +862,28 @@
 							roles="demo.react.User"
 						/>
 					</module>
+					<module name="demo.templates">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
 					<module name="demo.documents">
 						<grant
 							inherit="true"
@@ -1254,6 +1278,12 @@
 						<access-parent><container/></access-parent>
 					</class>
 					<class name="demo.react:TripStop">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.templates:Section">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.templates:Template">
 						<access-parent><container/></access-parent>
 					</class>
 					<class name="test.constraints:ConstraintTestItem">
@@ -1659,6 +1689,20 @@
 						<rule id="DndNotesOfUsers"
 							inherit="true"
 							meta-element="demo.dnd:Note"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="TemplateDocumentsOfUsers"
+							inherit="true"
+							meta-element="demo.templates:DocumentBase"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="TemplateDocumentKindsOfUsers"
+							inherit="true"
+							meta-element="demo.templates:DocumentKind"
 							role="demo.react.User"
 						>
 							<group-with-name name="user"/>

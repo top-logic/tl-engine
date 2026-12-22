@@ -5,14 +5,13 @@
  */
 package com.top_logic.layout.view.form;
 
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 
 import com.top_logic.base.security.util.Secret;
+import com.top_logic.basic.col.Sink;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
@@ -23,7 +22,9 @@ import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.OverlayLookup;
+import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.form.definition.FormVisibility;
+import com.top_logic.model.util.Pointer;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
@@ -110,7 +111,7 @@ public class AttributeModeTracker {
 
 	private ModeSelector _modeSelector;
 
-	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
+	private ReadAttributes _dependencies = new ReadAttributes();
 
 	/** Keeps the {@link #_dynamicMode} up to date with commits, {@code null} if not requested. */
 	private ObservedComputation<FormVisibility> _observation;
@@ -319,7 +320,7 @@ public class AttributeModeTracker {
 		}
 		_part = null;
 		_modeSelector = null;
-		_dependencies = Collections.emptySet();
+		_dependencies = new ReadAttributes();
 		_object = null;
 		_dynamicMode = FormVisibility.DEFAULT;
 		if (_observation != null) {
@@ -434,6 +435,15 @@ public class AttributeModeTracker {
 		return _dynamicMode;
 	}
 
+	/**
+	 * The mode the {@link ModeSelector} computes from the values entered in the form, also those of
+	 * other edited objects.
+	 *
+	 * <p>
+	 * The mode depends on what the computation reads and on what the {@link ModeSelector} reports in
+	 * addition. Both are reported to the scope of the {@link #_observation} as well.
+	 * </p>
+	 */
 	private FormVisibility selectMode() {
 		if (_modeSelector == null) {
 			return FormVisibility.DEFAULT;
@@ -442,11 +452,15 @@ public class AttributeModeTracker {
 			// Nothing to decide for an object just deleted.
 			return _dynamicMode;
 		}
-		Set<TLStructuredTypePart> dependencies = new HashSet<>();
-		OverlayLookup overlays = _changes.overlays();
-		FormVisibility mode = _modeSelector.getMode(_object, _part, _editMode);
-		_modeSelector.traceDependencies(_object, _part, _editMode, ObservedComputation.recordAttributes(dependencies),
-			overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);
+		ReadAttributes dependencies = new ReadAttributes();
+		Sink<Pointer> trace = ObservedComputation.recordAttributes(dependencies);
+		OverlayLookup formOverlays = _changes.overlays();
+		OverlayLookup overlays = formOverlays != null ? formOverlays : AttributeOptions.NO_OVERLAYS;
+		FormVisibility mode;
+		try (TracingScope scope = TracingScope.open(trace, overlays)) {
+			mode = _modeSelector.getMode(_object, _part, _editMode);
+		}
+		_modeSelector.traceDependencies(_object, _part, _editMode, trace, overlays);
 		_dependencies = dependencies;
 		return mode;
 	}
@@ -460,12 +474,13 @@ public class AttributeModeTracker {
 		}
 	}
 
-	private void onFieldChanged(TLStructuredTypePart changedPart) {
+	private void onFieldChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
 		if (_part == null || _modeSelector == null) {
 			// Detached, notified from a snapshot of the listeners.
 			return;
 		}
-		if (changedPart == _part || FallbackPlaceholder.isStorageAttribute(changedPart, _part)) {
+		if (ReadValues.sameObject(changedObject, _object) && (ReadValues.sameAttribute(changedPart, _part)
+			|| FallbackPlaceholder.isStorageAttribute(changedPart, _part))) {
 			// The own input does not change the mode of its field, which could lock it while typing.
 			return;
 		}

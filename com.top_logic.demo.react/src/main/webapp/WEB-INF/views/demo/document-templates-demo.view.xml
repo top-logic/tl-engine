@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Documents created from the templates of their kind: a create dialog whose fields follow the choice
+	in an overridden attribute.
+	
+	The tab "Documents" lists the documents with their detail. "New document" opens a dialog on a
+	transient demo.templates:DocumentDraft. This type inherits the kind of the document from
+	DocumentBase and overrides it to make it mandatory. The offered templates, the approver, the
+	heading and the check of the validity read the kind through DocumentBase#kind, and follow a change
+	of the overriding field at once.
+	
+	The tab "Kinds and templates" maintains the kinds with their templates.
+-->
+<view>
+	<tab-bar active-tab="documents">
+		<tabs>
+			<tab id="documents"
+				icon="css:bi bi-file-earmark-text"
+			>
+				<label>
+					<en>Documents</en>
+					<de>Dokumente</de>
+				</label>
+				<view-ref view="demo/document-templates/documents.view.xml"/>
+			</tab>
+			<tab id="kinds"
+				icon="css:bi bi-collection"
+			>
+				<label>
+					<en>Kinds and templates</en>
+					<de>Arten und Vorlagen</de>
+				</label>
+				<view-ref view="demo/document-templates/kinds.view.xml"/>
+			</tab>
+		</tabs>
+	</tab-bar>
+</view>

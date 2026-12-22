@@ -117,8 +117,8 @@ public class TreeRowArrangement implements RowArrangement {
 
 	/**
 	 * For each node whose children were computed over the buffers of the {@link #_followed session},
-	 * the attribute values the computation read; the objects of the values are the objects that are
-	 * edited, never their buffers.
+	 * the attribute values the computation read; the values are identified as by
+	 * {@link #editedValue(TLObject, TLStructuredTypePart)}.
 	 */
 	private final Map<DefaultTreeUINode, Set<Pointer>> _dependencies = new IdentityHashMap<>();
 
@@ -254,7 +254,7 @@ public class TreeRowArrangement implements RowArrangement {
 		Set<Pointer> dependencies = new HashSet<>();
 		Collection<?> children;
 		try (TracingScope scope = TracingScope.open(
-			pointer -> dependencies.add(Pointer.create(editedObject(pointer.object()), pointer.attribute())),
+			pointer -> dependencies.add(editedValue(pointer.object(), pointer.attribute())),
 			session.overlays())) {
 			children = function.apply(node.getBusinessObject());
 		}
@@ -283,7 +283,7 @@ public class TreeRowArrangement implements RowArrangement {
 	 * interaction has completed.
 	 */
 	private void valueWritten(TLObject buffer, TLStructuredTypePart part) {
-		Pointer changed = Pointer.create(editedObject(buffer), part);
+		Pointer changed = editedValue(buffer, part);
 		boolean scheduled = !_stale.isEmpty();
 		for (Map.Entry<DefaultTreeUINode, Set<Pointer>> entry : _dependencies.entrySet()) {
 			if (entry.getValue().contains(changed)) {
@@ -571,6 +571,14 @@ public class TreeRowArrangement implements RowArrangement {
 	 */
 	private static Object storedObject(Object object) {
 		return object instanceof TLObjectOverlay overlay ? overlay.getBase() : object;
+	}
+
+	/**
+	 * The value an attribute has on the object that is edited, the same for a buffer of the object
+	 * and the object itself, and for an attribute and its overrides, which share one value.
+	 */
+	private static Pointer editedValue(TLObject object, TLStructuredTypePart part) {
+		return Pointer.create(editedObject(object), part.getDefinition());
 	}
 
 	private static TLObject editedObject(TLObject object) {

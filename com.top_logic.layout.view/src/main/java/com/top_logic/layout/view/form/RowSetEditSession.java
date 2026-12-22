@@ -449,7 +449,7 @@ public class RowSetEditSession implements FormParticipant {
 					@Override
 					public void onValueWritten(RowSetEditSession session, TLObject buffer,
 							TLStructuredTypePart part) {
-						listener.onFieldChanged(part);
+						listener.onFieldChanged(buffer, part);
 					}
 				};
 				addListener(valueListener);
@@ -494,7 +494,7 @@ public class RowSetEditSession implements FormParticipant {
 					public void onRowValueChanged(RowSetEditSession session, TLObject changedRow,
 							TLStructuredTypePart part) {
 						if (changedRow == row) {
-							listener.onFieldChanged(part);
+							listener.onFieldChanged(changedRow, part);
 						}
 					}
 
@@ -503,7 +503,7 @@ public class RowSetEditSession implements FormParticipant {
 							Collection<TLStructuredTypePart> parts) {
 						if (changedRow == row) {
 							for (TLStructuredTypePart part : parts) {
-								listener.onFieldChanged(part);
+								listener.onFieldChanged(changedRow, part);
 							}
 						}
 					}
@@ -1122,7 +1122,7 @@ public class RowSetEditSession implements FormParticipant {
 			for (Listener listener : new ArrayList<>(_listeners)) {
 				listener.onRowChanged(this, row, List.of(part));
 			}
-			announceToForm(part);
+			announceToForm(row, part);
 		}
 		_owner.valueListenerDispatch().valueChanged(row, part, oldValue, newValue);
 		fireValueWritten(row, part);
@@ -1147,7 +1147,7 @@ public class RowSetEditSession implements FormParticipant {
 			if (validationModel != null) {
 				validationModel.onValueChanged(buffer, part);
 			}
-			announceToForm(part);
+			announceToForm(buffer, part);
 			_owner.valueListenerDispatch().valueChanged(buffer, part, oldValue, newValue);
 		} else if (buffer == _observedOwner && !_publishing && isBoundPart(part)) {
 			followOwnerRows();
@@ -1317,10 +1317,10 @@ public class RowSetEditSession implements FormParticipant {
 	 * Tells the form about a changed value of a row, or of an object edited with the rows: a field
 	 * of the form may be computed from it, or show its object with a label computed from it.
 	 */
-	private void announceToForm(TLStructuredTypePart part) {
+	private void announceToForm(TLObject object, TLStructuredTypePart part) {
 		FormControl form = _owner.form();
 		if (form != null) {
-			form.notifyFieldChanged(part);
+			form.notifyFieldChanged(object, part);
 		}
 	}
 
@@ -3084,7 +3084,7 @@ public class RowSetEditSession implements FormParticipant {
 					for (Listener listener : _listeners) {
 						listener.onRowValueChanged(RowSetEditSession.this, rowObject, part);
 					}
-					announceToForm(part);
+					announceToForm(rowObject, part);
 				}
 			}
 
@@ -3140,7 +3140,7 @@ public class RowSetEditSession implements FormParticipant {
 		// learns about.
 		_owner.updateDirtyState();
 		for (TLStructuredTypePart part : parts) {
-			announceToForm(part);
+			announceToForm(buffer, part);
 			fireValueWritten(buffer, part);
 		}
 	}

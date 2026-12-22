@@ -630,6 +630,15 @@
 							<de>Mitlaufende Auswahl</de>
 						</label>
 					</nav-item>
+					<nav-item id="document-templates"
+						icon="css:bi bi-file-earmark-text"
+					>
+						<view-ref view="demo/document-templates-demo.view.xml"/>
+						<label>
+							<en>Documents from templates</en>
+							<de>Dokumente aus Vorlagen</de>
+						</label>
+					</nav-item>
 					<nav-item id="dnd-demo"
 						icon="css:bi bi-arrows-move"
 					>

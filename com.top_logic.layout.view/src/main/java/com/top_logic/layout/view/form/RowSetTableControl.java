@@ -403,7 +403,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	private boolean _updateScheduled;
 
 	/** Follows the values written elsewhere in the form, while this table is displayed. */
-	private final FormControl.FieldChangeListener _formListener = this::valueChanged;
+	private final FormControl.FieldChangeListener _formListener = (object, part) -> valueChanged(part);
 
 	/**
 	 * The model types of the rows the columns are resolved against, empty for the type of the

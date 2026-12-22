@@ -21,11 +21,11 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.constraint.algorithm.GenericValueDependency;
 import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
@@ -149,7 +149,7 @@ public class ScopedUsageLimit extends AbstractUsageLimit<ScopedUsageLimit.Config
 		 */
 		@Name(WINDOW)
 		@Label("Window")
-		@Mandatory
+		@FormattedDefault("rolling")
 		UsageWindow getWindow();
 
 		/**
@@ -166,7 +166,6 @@ public class ScopedUsageLimit extends AbstractUsageLimit<ScopedUsageLimit.Config
 		@IntDefault(24)
 		@DynamicMode(fun = HoursMode.class, args = @Ref(WINDOW))
 		@Constraint(value = PositiveHours.class, args = @Ref(WINDOW))
-		@Constraint(value = HoursWithoutEffect.class, args = @Ref(WINDOW), asWarning = true)
 		int getHours();
 	}
 
@@ -275,32 +274,6 @@ public class ScopedUsageLimit extends AbstractUsageLimit<ScopedUsageLimit.Config
 		protected void checkValue(PropertyModel<Integer> hours, PropertyModel<UsageWindow> window) {
 			if (window.getValue() == UsageWindow.ROLLING && hours.getValue().intValue() <= 0) {
 				hours.setProblemDescription(I18NConstants.ERROR_HOURS_NOT_POSITIVE);
-			}
-		}
-	}
-
-	/**
-	 * Remarks hours given for a calendar window.
-	 *
-	 * <p>
-	 * No reason to refuse the limit: the hours stay in the configuration when the user changes a
-	 * {@link UsageWindow#ROLLING} window to a day, and their field is not shown then.
-	 * </p>
-	 *
-	 * @see HoursMode
-	 */
-	public static class HoursWithoutEffect extends GenericValueDependency<Integer, UsageWindow> {
-
-		/** Creates a {@link HoursWithoutEffect}. */
-		public HoursWithoutEffect() {
-			super(Integer.class, UsageWindow.class);
-		}
-
-		@Override
-		protected void checkValue(PropertyModel<Integer> hours, PropertyModel<UsageWindow> window) {
-			UsageWindow value = window.getValue();
-			if (hours.isValueSet() && value != null && value != UsageWindow.ROLLING) {
-				hours.setProblemDescription(I18NConstants.WARN_HOURS_WITHOUT_EFFECT);
 			}
 		}
 	}

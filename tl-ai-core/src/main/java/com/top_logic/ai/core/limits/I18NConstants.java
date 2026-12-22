@@ -276,14 +276,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_HOURS_NOT_POSITIVE;
 
-	/**
-	 * Remark on the hours of a limit that counts a calendar day or month.
-	 *
-	 * @en The hours have no effect: only a rolling window has a length to choose.
-	 * @de Die Stunden haben keine Wirkung: Nur ein gleitender Zeitraum hat eine wählbare Länge.
-	 */
-	public static ResKey WARN_HOURS_WITHOUT_EFFECT;
-
 	static {
 		initConstants(I18NConstants.class);
 	}

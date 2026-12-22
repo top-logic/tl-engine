@@ -119,7 +119,7 @@ Neither the cap nor the budgets count a run without a principal (a test context,
 | `per` | empty | what has the ceiling for itself: any combination of `account`, `agent` and `model`, separated by commas; empty means one ceiling for everything the limit applies to |
 | `role` | every account | the limit applies to accounts that hold the role on the security root when the run starts; needs `per="account"` |
 | `agent`, `model` | every one | the limit applies to requests of this agent, or to this model whichever provider serves it, and sums only those |
-| `window` | mandatory | `rolling` (the last `hours`), `day` or `month` (from midnight, in the system time zone of the application) |
+| `window` | `rolling` | `rolling` (the last `hours`), `day` or `month` (from midnight, in the system time zone of the application) |
 | `hours` | `24` | the length of a rolling window; no effect on a day or a month |
 | `tokens`, `money` | no ceiling | the ceilings, money in the system currency; at least one is needed |
 
@@ -140,7 +140,7 @@ Neither the cap nor the budgets count a run without a principal (a test context,
 </budget>
 ```
 
-A limit is refused that has no ceiling, a ceiling that is not positive, a rolling window without a positive number of `hours`, or a `role` without `per="account"`. These rules are constraints of the configuration interfaces: the service editor reports a violation at its field and does not save, and an application with a violation in its configuration files does not start. `hours` for a day or a month only log a warning. A role without the account is refused because a usage record does not name the roles of its account: the sum over all holders of a role cannot be computed. A limit for a role reads "every holder of this role may spend that much".
+A limit is refused that has no ceiling, a ceiling that is not positive, a rolling window without a positive number of `hours`, or a `role` without `per="account"`. These rules are constraints of the configuration interfaces: the service editor reports a violation at its field and does not save, and an application with a violation in its configuration files does not start. A role without the account is refused because a usage record does not name the roles of its account: the sum over all holders of a role cannot be computed. A limit for a role reads "every holder of this role may spend that much".
 
 **A limit is asked for each request.** `BudgetAllowance` asks every limit with the account, agent and model of the request, so a limit holds wherever they change during a run:
 

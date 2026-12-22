@@ -59,6 +59,7 @@ import com.top_logic.ai.core.tools.interaction.DelegationTool;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolSchema;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PropertyDescriptor;
@@ -71,7 +72,9 @@ import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.configedit.ConfigFieldModel;
 import com.top_logic.layout.configedit.ConfigPropertyOptions;
+import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.configedit.PolymorphicOptions;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.Value;
@@ -412,6 +415,7 @@ public class TestUsageLimits extends BasicTestCase {
 	/** Valid limits have no problem, and the service starts with them. */
 	public void testValidLimits() throws Exception {
 		String[] valid = {
+			"<usage-limit tokens='10'/>",
 			"<usage-limit window='rolling' tokens='10'/>",
 			"<usage-limit window='rolling' hours='5' money='0.5'/>",
 			"<usage-limit per='account,model' role='analyst' window='month' tokens='10' money='5'/>",
@@ -431,7 +435,6 @@ public class TestUsageLimits extends BasicTestCase {
 			I18NConstants.ERROR_ROLE_NOT_PER_ACCOUNT);
 		assertInvalid("<usage-limit window='rolling' hours='-1' tokens='10'/>",
 			I18NConstants.ERROR_HOURS_NOT_POSITIVE);
-		assertInvalid("<usage-limit tokens='10'/>", "getWindow()");
 		assertInvalid("<limit class='" + NoCeilingLimit.class.getName() + "' tokens='10'/>", "has no ceiling");
 	}
 
@@ -442,11 +445,7 @@ public class TestUsageLimits extends BasicTestCase {
 		ScopedUsageLimit.Config limit = (ScopedUsageLimit.Config) config.getLimits().get(0);
 		limit.update(limit.descriptor().getProperty(ScopedUsageLimit.Config.WINDOW), UsageWindow.DAY);
 
-		List<ConstraintFailure> remarks = failures(config);
-		assertEquals(1, remarks.size());
-		assertTrue(remarks.get(0).isWarning());
-		assertSame(I18NConstants.WARN_HOURS_WITHOUT_EFFECT, remarks.get(0).getConstraintName());
-
+		assertEquals("Nothing to say about a field that is not shown.", List.of(), failures(config));
 		try (var override = RunLimitSettings.override(config)) {
 			Date now = new Date();
 			assertEquals(UsageWindow.DAY.since(now, 0), RunLimitSettings.limits().get(0).since(now));
@@ -455,15 +454,33 @@ public class TestUsageLimits extends BasicTestCase {
 
 	/** The hours are shown for a rolling window only, and follow the choice of the window. */
 	public void testTheHoursAreShownForARollingWindow() {
-		ScopedUsageLimit.Config limit = TypedConfiguration.newConfigItem(ScopedUsageLimit.Config.class);
+		PropertyDescriptor limits =
+			TypedConfiguration.getConfigurationDescriptor(BudgetConfig.class).getProperty(BudgetConfig.LIMITS);
+		ScopedUsageLimit.Config limit = (ScopedUsageLimit.Config) PolymorphicOptions
+			.compute(RunLimitSettings.newConfig(), limits).create(ScopedUsageLimit.class);
 		Value<FieldMode> mode =
 			ConfigPropertyOptions.modeProvider(limit, property(ScopedUsageLimit.Config.HOURS)).getValue(limit);
-		assertEquals("No window chosen.", FieldMode.INVISIBLE, mode.get());
+		assertEquals("What the field of the window shows.", UsageWindow.ROLLING,
+			new ConfigFieldModel(limit, property(ScopedUsageLimit.Config.WINDOW)).getValue());
+		assertEquals("The hours of the window shown.", FieldMode.ACTIVE, mode.get());
+		assertEquals("A new limit lacks its ceiling only.", List.of(AbstractUsageLimit.Config.TOKENS),
+			ConfigValidation.check(limit).violations().stream()
+				.map(violation -> violation.property().getPropertyName()).toList());
 
+		limit.update(property(ScopedUsageLimit.Config.WINDOW), UsageWindow.DAY);
+		assertEquals(FieldMode.INVISIBLE, mode.get());
 		limit.update(property(ScopedUsageLimit.Config.WINDOW), UsageWindow.ROLLING);
 		assertEquals(FieldMode.ACTIVE, mode.get());
 		limit.update(property(ScopedUsageLimit.Config.WINDOW), UsageWindow.MONTH);
 		assertEquals(FieldMode.INVISIBLE, mode.get());
+	}
+
+	/** The entry of a limit, which has no title of its own, is headed by the label of its type. */
+	public void testTheEntryOfALimitIsNamed() throws Exception {
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(RunLimitSettings.newConfig(),
+			TypedConfiguration.getConfigurationDescriptor(BudgetConfig.class).getProperty(BudgetConfig.LIMITS));
+		ConfigurationItem limit = choices.create(ScopedUsageLimit.class);
+		executeInLocale(Locale.GERMAN, () -> assertEquals("Nutzungslimit", choices.typeLabel(limit)));
 	}
 
 	/** What a limit counts separately is chosen from all dimensions, with labels. */

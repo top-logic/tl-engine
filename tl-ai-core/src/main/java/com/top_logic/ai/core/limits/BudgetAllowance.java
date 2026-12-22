@@ -183,7 +183,7 @@ public final class BudgetAllowance {
 	 * @param budget
 	 *        What the principal may spend in the window; positive.
 	 * @param spentBefore
-	 *        What the principal's recorded runs in the window had cost when this run started.
+	 *        What the principal's requests in the window had cost when this run started.
 	 * @param currency
 	 *        The ISO 4217 code both amounts are in: the system currency.
 	 * @param usdRate

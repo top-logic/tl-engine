@@ -26,7 +26,8 @@ import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
-import com.top_logic.ai.core.execution.AgentExecutionStore.AccountSpend;
+import com.top_logic.ai.core.execution.UsageLedger;
+import com.top_logic.ai.core.execution.UsageLedger.AccountSpend;
 import com.top_logic.ai.core.limits.BudgetAllowance.MoneyBudget;
 import com.top_logic.ai.core.security.AiToolAccessService;
 
@@ -84,7 +85,7 @@ public class RunLimits {
 	 * What one account had spent, read once and asked by every budget check of one send.
 	 *
 	 * <p>
-	 * Reading the spend is a pass over the account's recorded runs. One send asks the budget up to
+	 * Reading the spend is a pass over the account's usage records of the window. One send asks the budget up to
 	 * three times - the pre-check of a regenerate, the pre-check of the send and the start of its
 	 * run - and all of them are about the same moment, so they share one reading rather than each
 	 * reading again (#835). The spend is read when a check first needs it, so a reading for an
@@ -255,7 +256,7 @@ public class RunLimits {
 	 * </p>
 	 *
 	 * <p>
-	 * The budgets are not asked here, because reading them costs a pass over the recorded runs; see
+	 * The budgets are not asked here, because reading them costs a pass over the usage records; see
 	 * {@link #budgetRefusal(Person)}, which an entry point asks separately.
 	 * </p>
 	 *
@@ -291,7 +292,7 @@ public class RunLimits {
 	 *
 	 * <p>
 	 * <b>What it costs.</b> Nothing while no budget is configured. With one, a pass over the account's
-	 * recorded runs; an entry point that asks more than once for one send passes one
+	 * usage records of the window; an entry point that asks more than once for one send passes one
 	 * {@link #spendReading(Person) reading} to {@link #budgetRefusal(Person, SpendReading)} and
 	 * hands it to the run with {@link #reuse(SpendReading)}.
 	 * </p>
@@ -441,9 +442,9 @@ public class RunLimits {
 	 * it cannot be checked.
 	 *
 	 * <p>
-	 * The money budget is stated in the system currency and the runs record US dollars, so it is
-	 * checked only while a rate of today converts the run that starts, and the rates of their days
-	 * converted every run of the window. Without them nobody is refused for a sum nobody could
+	 * The money budget is stated in the system currency and the usage is recorded in US dollars, so it
+	 * is checked only while a rate of today converts the run that starts, and the rates of their days
+	 * converted everything spent in the window. Without them nobody is refused for a sum nobody could
 	 * convert: the budget is not checked, and {@link CostConversion#warnNoRate(String)} tells the
 	 * log. The token budget is checked either way.
 	 * </p>
@@ -462,7 +463,7 @@ public class RunLimits {
 	 *
 	 * <p>
 	 * Names the amounts when it was the money budget: money is a figure the user can relate to their
-	 * own work, unlike a token count. The figures are read again from the recorded runs, so the run
+	 * own work, unlike a token count. The figures are read again from the usage records, so the run
 	 * that just stopped is part of them - which is why this is asked once, after the run ended,
 	 * rather than carried out of the loop.
 	 * </p>
@@ -505,27 +506,27 @@ public class RunLimits {
 	}
 
 	/**
-	 * What the account spent in the window, read from the recorded runs.
+	 * What the account spent in the window, read from the {@link UsageLedger}.
 	 *
 	 * <p>
-	 * Nothing when nothing records runs: an installation without an {@link AgentExecutionStore} has
+	 * Nothing when nothing records usage: an installation without an {@link AgentExecutionStore} has
 	 * no figure to enforce against, and inventing one would refuse runs for a spend nobody measured.
 	 * </p>
 	 */
 	private static AccountSpend spentSince(Person principal, int hours) {
 		if (!AgentExecutionStore.Module.INSTANCE.isActive()) {
-			return new AccountSpend(0, 0, true);
+			return AccountSpend.NOTHING;
 		}
 		Date since = new Date(System.currentTimeMillis() - Duration.ofHours(hours).toMillis());
 		try {
-			return AgentExecutionStore.getInstance().spentSince(principal, since);
+			return AgentExecutionStore.getInstance().usageLedger().spentSince(principal, since);
 		} catch (RuntimeException ex) {
 			// A budget that cannot be read must not stop the installation from working. Admitting the
 			// run is the direction that keeps the product usable; the failure is reported so that an
 			// administrator sees a budget which is not being enforced.
 			Logger.error("Could not read the agent budget of '" + principal.getName()
 				+ "'; the run is admitted without it.", ex, RunLimits.class);
-			return new AccountSpend(0, 0, true);
+			return AccountSpend.NOTHING;
 		}
 	}
 

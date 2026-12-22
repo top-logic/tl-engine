@@ -70,6 +70,9 @@ import com.top_logic.ai.core.cost.RunCosts;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.InteractionRecorder;
 import com.top_logic.ai.core.execution.RunFailure;
+import com.top_logic.ai.core.execution.UsageAttribution;
+import com.top_logic.ai.core.execution.UsageLedger;
+import com.top_logic.ai.core.execution.UsageLedger.Purpose;
 import com.top_logic.ai.core.limits.BoundedWorkerPool;
 import com.top_logic.ai.core.memory.ByteBasedTokenEstimator;
 import com.top_logic.ai.core.memory.CompactionResult;
@@ -1115,6 +1118,7 @@ public class AgentLoop {
 			Money turnCost = RunCosts.costOf(_config.model(), assistantMsg.usage());
 			totalCost = totalCost.plus(turnCost);
 			context.budgetAllowance().record(assistantMsg.usage(), turnCost);
+			recordUsage(context, assistantMsg.usage(), turnCost);
 			if (afterReply != null) {
 				afterReply.accept(assistantMsg);
 			}
@@ -1126,6 +1130,22 @@ public class AgentLoop {
 			_finalTurn = true;
 		}
 		return new TurnReply(assistantMsg, totalUsage, totalCost, null);
+	}
+
+	/**
+	 * Books one answered request in the {@link UsageLedger}, on the model that answered it. A failure
+	 * is logged and does not disturb the run.
+	 */
+	private void recordUsage(ToolContext context, TokenUsage usage, Money cost) {
+		try {
+			UsageLedger.record(
+				UsageAttribution.ofRun(context, providerId(), _config.model(),
+					Purpose.ofRun(context.security().principal())),
+				usage, cost);
+		} catch (RuntimeException ex) {
+			Logger.error("The usage of the run " + context.runInfo().runId() + " could not be recorded.", ex,
+				AgentLoop.class);
+		}
 	}
 
 	/**

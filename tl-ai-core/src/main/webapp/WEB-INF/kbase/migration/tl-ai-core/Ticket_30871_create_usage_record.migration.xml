@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Creates tl.ai.execution:UsageRecord, what an account consumed in one hour with one model, and the
+	enumeration of its purposes. Its table "UsageRecord" is created automatically at startup.
+	
+	A database whose automatic model upgrade already created these model elements keeps them: the
+	processors skip what already exists.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30871_create_usage_record"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29721_widen_flex_varchar"
+			module="tl"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30712_delete_reindexing"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29715_binary_inline"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<create-enumeration name="tl.ai.execution:UsagePurpose"/>
+		<create-classifier name="tl.ai.execution:UsagePurpose#ANSWER"/>
+		<create-classifier name="tl.ai.execution:UsagePurpose#DRAFT"/>
+		<create-classifier name="tl.ai.execution:UsagePurpose#SCRIPT"/>
+		<create-classifier name="tl.ai.execution:UsagePurpose#SUMMARY"/>
+		<create-classifier name="tl.ai.execution:UsagePurpose#TITLE"/>
+		<create-class name="tl.ai.execution:UsageRecord"
+			abstract="false"
+			final="false"
+			without-primary-generalization="true"
+		>
+			<annotations>
+				<table name="UsageRecord"/>
+				<id-column value="startOfHour"/>
+				<main-properties properties="startOfHour,accountName,agent,model,purpose,inputTokens,outputTokens,cost"/>
+			</annotations>
+		</create-class>
+		<add-class-generalizations name="tl.ai.execution:UsageRecord">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-property name="tl.ai.execution:UsageRecord#startOfHour"
+			mandatory="true"
+			type="tl.core:DateTime"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-reference name="tl.ai.execution:UsageRecord#account"
+			type="tl.accounts:Person"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<foreign-key-storage
+						storage-attribute="account"
+						storage-type="UsageRecord"
+					/>
+				</storage-algorithm>
+			</annotations>
+		</create-reference>
+		<create-property name="tl.ai.execution:UsageRecord#accountName"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-reference name="tl.ai.execution:UsageRecord#session"
+			type="tl.ai.execution:AgentSession"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<foreign-key-storage
+						storage-attribute="session"
+						storage-type="UsageRecord"
+					/>
+				</storage-algorithm>
+			</annotations>
+		</create-reference>
+		<create-reference name="tl.ai.execution:UsageRecord#subject"
+			type="tl.model:TLObject"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-reference>
+		<create-property name="tl.ai.execution:UsageRecord#agent"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:UsageRecord#provider"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:UsageRecord#model"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-reference name="tl.ai.execution:UsageRecord#purpose"
+			mandatory="true"
+			type="tl.ai.execution:UsagePurpose"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-reference>
+		<create-property name="tl.ai.execution:UsageRecord#inputTokens"
+			mandatory="true"
+			type="tl.core:Long"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:UsageRecord#outputTokens"
+			mandatory="true"
+			type="tl.core:Long"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:UsageRecord#thinkingTokens"
+			mandatory="true"
+			type="tl.core:Long"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:UsageRecord#cacheReadTokens"
+			mandatory="true"
+			type="tl.core:Long"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:UsageRecord#cacheWriteTokens"
+			mandatory="true"
+			type="tl.core:Long"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:UsageRecord#cost"
+			mandatory="true"
+			type="tl.core:Double"
+		>
+			<annotations>
+				<format>
+					<decimal pattern="#,##0.00##"/>
+				</format>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+	</processors>
+</migration>

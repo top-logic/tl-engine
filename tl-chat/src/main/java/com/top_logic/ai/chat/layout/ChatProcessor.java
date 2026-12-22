@@ -852,7 +852,7 @@ public class ChatProcessor {
 	 * {@link ConversationRuntime#sendLock()}.
 	 *
 	 * <p>
-	 * The reading is a pass over the account's recorded runs on the store's writer thread, and
+	 * The reading is a pass over the account's usage records on the store's writer thread, and
 	 * {@link #noRoomReason(Person, RunLimits.SpendReading)} asks it under the lock. The
 	 * lock orders a send against a wake of the same chat; it does not guard the spend, which runs
 	 * change without it. Read here, the check under the lock finds the reading taken and the other

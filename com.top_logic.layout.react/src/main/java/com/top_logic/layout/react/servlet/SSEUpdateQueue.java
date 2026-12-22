@@ -17,12 +17,9 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HexFormat;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -45,14 +42,18 @@ import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.layout.basic.fragments.Fragments;
+import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.VisibleTree;
+import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.control.overlay.MessageDialogControl;
 import com.top_logic.layout.react.scripting.ScriptRecorder;
+import com.top_logic.layout.react.protocol.CopyTextEvent;
 import com.top_logic.layout.react.protocol.DownloadEvent;
 import com.top_logic.layout.react.protocol.OpenUrlEvent;
 import com.top_logic.layout.react.protocol.ShowShortcutsEvent;
@@ -65,6 +66,7 @@ import com.top_logic.layout.react.routing.RoutingParticipant;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.mig.html.HTMLConstants;
+import com.top_logic.util.Resources;
 
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonWriter;
@@ -286,12 +288,36 @@ public class SSEUpdateQueue {
 	public static final int MAX_PENDING_DOWNLOADS = 10;
 
 	/**
+	 * How long a {@link #copyText(String, boolean) text to copy} is kept for the report of the
+	 * client, in milliseconds.
+	 */
+	public static final long COPY_TIMEOUT = 5 * 60 * 1000;
+
+	/**
+	 * How many {@link #copyText(String, boolean) texts to copy} are kept for the report of the
+	 * client at most, the oldest one is given up first.
+	 */
+	public static final int MAX_PENDING_COPIES = 10;
+
+	/** The number of rows of the field showing a text the browser refused to copy. */
+	private static final int REFUSED_TEXT_ROWS = 10;
+
+	/**
 	 * The files handed to the user of this window that the client has not fetched yet, by the key
 	 * it fetches them under, oldest first.
 	 *
 	 * @see #deliverDownload(BinaryData, Runnable)
 	 */
-	private final Map<String, PendingDownload> _downloads = new LinkedHashMap<>();
+	private final PendingItems<PendingDownload> _downloads =
+		new PendingItems<>(MAX_PENDING_DOWNLOADS, DOWNLOAD_TIMEOUT, PendingDownload::discard);
+
+	/**
+	 * The texts sent to the client to copy, until it reports whether it did, see
+	 * {@link #copyText(String, boolean)}.
+	 */
+	private final PendingItems<String> _copies = new PendingItems<>(MAX_PENDING_COPIES, COPY_TIMEOUT, text -> {
+		// Nothing to release.
+	});
 
 	private final AtomicInteger _nextId = new AtomicInteger(1);
 
@@ -716,18 +742,7 @@ public class SSEUpdateQueue {
 	 * @return The key the client fetches the file under, see {@link #takeDownload(String)}.
 	 */
 	public String deliverDownload(BinaryData data, Runnable discard) {
-		String key = UUID.randomUUID().toString();
-		List<PendingDownload> givenUp = new ArrayList<>();
-		synchronized (_downloads) {
-			collectExpired(System.currentTimeMillis(), givenUp);
-			_downloads.put(key, new PendingDownload(data, discard, System.currentTimeMillis()));
-			while (_downloads.size() > MAX_PENDING_DOWNLOADS) {
-				Iterator<PendingDownload> oldest = _downloads.values().iterator();
-				givenUp.add(oldest.next());
-				oldest.remove();
-			}
-		}
-		discardAll(givenUp);
+		String key = _downloads.add(new PendingDownload(data, discard));
 		String windowName = _windowName == null ? "" : _windowName;
 		enqueue(DownloadEvent.create()
 			.setUrl("react-api/download?windowName=" + URLEncoder.encode(windowName, StandardCharsets.UTF_8)
@@ -819,6 +834,80 @@ public class SSEUpdateQueue {
 				Fragments.text(url)));
 	}
 
+	/**
+	 * Copies the given text to the clipboard of the user of this window.
+	 *
+	 * <p>
+	 * The client receives a {@link CopyTextEvent} and writes the text at once. A browser permits that
+	 * only shortly after an action of the user, so the text is copied from a command the user
+	 * triggered. The client reports the outcome, see {@link #handleCopyOutcome(String, boolean)}: a
+	 * text the browser refused to copy is offered to the user in a dialog.
+	 * </p>
+	 *
+	 * @param text
+	 *        The text to copy, never {@code null}.
+	 * @param confirm
+	 *        Whether the user is told that the text was copied.
+	 */
+	public void copyText(String text, boolean confirm) {
+		enqueue(CopyTextEvent.create().setKey(_copies.add(text)).setText(text).setConfirm(confirm));
+	}
+
+	/**
+	 * Takes up the report of the client whether it copied a {@link #copyText(String, boolean) text}.
+	 *
+	 * <p>
+	 * A success is confirmed with a notice in the {@link ReactContext#getErrorSink() error sink} of
+	 * the window's {@link #getRootControl() root control}. After a refusal, a dialog of its
+	 * {@link ReactContext#getDialogManager() dialog manager} shows the text with a button copying it:
+	 * the browser does not refuse the copy the user's own click starts.
+	 * </p>
+	 *
+	 * @param key
+	 *        The {@link CopyTextEvent#getKey() key} of the text. A key without a waiting text -
+	 *        already reported, or given up after {@link #COPY_TIMEOUT} - is logged and otherwise
+	 *        ignored.
+	 * @param copied
+	 *        Whether the text was copied.
+	 */
+	public void handleCopyOutcome(String key, boolean copied) {
+		String text = _copies.take(key);
+		if (text == null) {
+			Logger.warn("No text waits for the reported outcome of a copy: " + key, SSEUpdateQueue.class);
+			return;
+		}
+		ReactControl root = _rootControl;
+		ReactContext context = root == null ? null : root.getReactContext();
+		if (copied) {
+			ErrorSink sink = context == null ? null : context.getErrorSink();
+			if (sink == null) {
+				Logger.warn("No notice to confirm the copy of a text in.", SSEUpdateQueue.class);
+				return;
+			}
+			sink.showInfo(Fragments.message(I18NConstants.NOTICE_TEXT_COPIED));
+		} else {
+			DialogManager dialogs = context == null ? null : context.getDialogManager();
+			if (dialogs == null) {
+				Logger.warn("No dialog to offer the text in that the browser refused to copy.", SSEUpdateQueue.class);
+				return;
+			}
+			offerRefusedText(context, dialogs, text);
+		}
+	}
+
+	/** Opens the dialog showing the given text with a button copying it. */
+	private static void offerRefusedText(ReactContext context, DialogManager dialogs, String text) {
+		AbstractFieldModel model = new AbstractFieldModel(text);
+		model.setEditable(false);
+		ReactTextInputControl field = new ReactTextInputControl(context, model);
+		field.setMultiline(REFUSED_TEXT_ROWS);
+		field.setPreformatted(true);
+
+		Resources resources = Resources.getInstance();
+		MessageDialogControl.openDialog(context, dialogs, resources.getString(I18NConstants.COPY_TEXT_REFUSED_TITLE),
+			resources.getString(I18NConstants.COPY_TEXT_REFUSED_MESSAGE), field, null, null);
+	}
+
 	private static boolean isWebAddress(String url) {
 		if (url == null) {
 			return false;
@@ -840,17 +929,7 @@ public class SSEUpdateQueue {
 	 * </p>
 	 */
 	public PendingDownload takeDownload(String key) {
-		if (key == null) {
-			return null;
-		}
-		List<PendingDownload> givenUp = new ArrayList<>();
-		PendingDownload result;
-		synchronized (_downloads) {
-			collectExpired(System.currentTimeMillis(), givenUp);
-			result = _downloads.remove(key);
-		}
-		discardAll(givenUp);
-		return result;
+		return _downloads.take(key);
 	}
 
 	/**
@@ -865,28 +944,7 @@ public class SSEUpdateQueue {
 	 *        The current time in milliseconds.
 	 */
 	public void expireDownloads(long now) {
-		List<PendingDownload> givenUp = new ArrayList<>();
-		synchronized (_downloads) {
-			collectExpired(now, givenUp);
-		}
-		discardAll(givenUp);
-	}
-
-	/** Called while holding the {@link #_downloads} lock. */
-	private void collectExpired(long now, List<PendingDownload> out) {
-		for (Iterator<PendingDownload> it = _downloads.values().iterator(); it.hasNext();) {
-			PendingDownload download = it.next();
-			if (now - download.deliveredAt() > DOWNLOAD_TIMEOUT) {
-				out.add(download);
-				it.remove();
-			}
-		}
-	}
-
-	private static void discardAll(List<PendingDownload> downloads) {
-		for (PendingDownload download : downloads) {
-			download.discard();
-		}
+		_downloads.expire(now);
 	}
 
 	/**
@@ -897,10 +955,8 @@ public class SSEUpdateQueue {
 	 *        The file.
 	 * @param release
 	 *        What releases the file once it is sent or given up, {@code null} for nothing.
-	 * @param deliveredAt
-	 *        When the file was delivered, in milliseconds.
 	 */
-	public record PendingDownload(BinaryData data, Runnable release, long deliveredAt) {
+	public record PendingDownload(BinaryData data, Runnable release) {
 
 		/**
 		 * Releases the file: it has been sent, or will never be.
@@ -1796,12 +1852,8 @@ public class SSEUpdateQueue {
 		_routeManager = null;
 		_sessionContext = null;
 		_windowRegistry = null;
-		List<PendingDownload> givenUp;
-		synchronized (_downloads) {
-			givenUp = new ArrayList<>(_downloads.values());
-			_downloads.clear();
-		}
-		discardAll(givenUp);
+		_downloads.clear();
+		_copies.clear();
 	}
 
 	/**
@@ -1973,6 +2025,7 @@ public class SSEUpdateQueue {
 	public void sendHeartbeat() {
 		long now = System.currentTimeMillis();
 		expireDownloads(now);
+		_copies.expire(now);
 		SSEConnection conn = _connection;
 		boolean polled;
 		synchronized (this) {

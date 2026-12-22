@@ -30,6 +30,7 @@ import {
 } from './route-sync';
 import { handlePick, type PickEventData } from './element-picker';
 import { handleDownload, type DownloadEventData } from './download';
+import { handleCopyText, type CopyTextEventData } from './copy-text';
 import { handleOpenUrl, type OpenUrlEventData } from './open-url';
 import { showShortcuts } from './shortcuts';
 import {
@@ -643,6 +644,9 @@ function dispatch(data: unknown): void {
       break;
     case 'OpenUrlEvent':
       handleOpenUrl(payload as unknown as OpenUrlEventData);
+      break;
+    case 'CopyTextEvent':
+      void handleCopyText(payload as unknown as CopyTextEventData);
       break;
     case SHOW_SHORTCUTS_EVENT:
       showShortcuts();

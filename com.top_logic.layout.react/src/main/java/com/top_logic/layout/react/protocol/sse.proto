@@ -280,6 +280,28 @@ message OpenUrlEvent extends SSEEvent {
 }
 
 /**
+ * Tells the client to copy a text a command computed to the clipboard.
+ *
+ * <p>
+ * A browser permits writing to the clipboard only shortly after an action of the user, so the client
+ * reports with the command <code>copyTextOutcome</code> whether the text was copied.
+ * </p>
+ */
+message CopyTextEvent extends SSEEvent {
+	/** The key naming this text in the report of the client. */
+	string key;
+
+	/** The text to copy. */
+	string text;
+
+	/**
+	 * Whether the client reports a success, which the server then confirms to the user. A refusal is
+	 * always reported.
+	 */
+	boolean confirm = true;
+}
+
+/**
  * Tells the client to open the overview of the keyboard shortcuts of the page: the keys in force
  * where the user is, with what they do.
  *

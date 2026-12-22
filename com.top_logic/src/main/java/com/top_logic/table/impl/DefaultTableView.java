@@ -1193,7 +1193,7 @@ public class DefaultTableView<R> implements TableView<R> {
 
 	@Override
 	public boolean isPersonalized() {
-		return _store != null && _id != null;
+		return _store != null && _id != null && _store.isPersistent();
 	}
 
 	@Override

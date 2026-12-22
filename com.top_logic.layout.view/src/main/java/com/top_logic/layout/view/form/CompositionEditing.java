@@ -87,9 +87,10 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	 *
 	 * <p>
 	 * The parts stand in the order of the {@link #previewText(TLStructuredTypePart, Object)
-	 * preview}. The table shows the main columns of the parts, and a composition of a part is displayed the
-	 * same way, so the parts can be viewed as deep as the compositions nest. Nothing is buffered:
-	 * the dialog displays the given parts as they are.
+	 * preview}. The table shows the main columns of the parts and offers the further ones in its
+	 * column selection. A composition of a part is displayed the same way, so the parts can be
+	 * viewed as deep as the compositions nest. Nothing is buffered: the dialog displays the given
+	 * parts as they are.
 	 * </p>
 	 *
 	 * @param context
@@ -184,6 +185,7 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 		protected ReactControl createContent(ReactContext context) {
 			RowSetTableControl table =
 				new RowSetTableControl(new DefaultViewContext(context), _session, List.of(), RowEditPolicy.ALL);
+			table.setOffersFurtherColumns(true);
 			table.init();
 			return table;
 		}

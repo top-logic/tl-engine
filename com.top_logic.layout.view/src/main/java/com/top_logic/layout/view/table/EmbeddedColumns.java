@@ -62,7 +62,8 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * <p>
  * What is embedded are column declarations of any kind, resolved against the type of the embedded
  * object exactly as the columns of a table over that object would be - including the columns the
- * embedded type offers in addition, and another embedding one step further. An embedding declaring
+ * embedded type offers in addition (its remaining attributes, and the type of the embedded object
+ * where it can be of several), and another embedding one step further. An embedding declaring
  * nothing shows the main properties of the embedded type, so naming the reference is all it takes.
  * </p>
  *
@@ -377,7 +378,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 			result.add(embed(setup, target).existingIf(exists));
 		}
 		List<ColumnDeclaration> offered =
-			ColumnDeclarations.offeredColumns(ColumnDeclarations.declaredNames(displayed), target.type());
+			ColumnDeclarations.offeredColumns(ColumnDeclarations.declaredNames(displayed), embedded.rowTypes());
 		for (ColumnSetup setup : ColumnDeclarations.resolve(offered, embedded)) {
 			result.add(embed(setup, target).existingIf(exists));
 		}

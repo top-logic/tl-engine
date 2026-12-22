@@ -111,6 +111,7 @@ import com.top_logic.table.TableViewState;
 import com.top_logic.table.ViewStateStore;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
+import com.top_logic.table.impl.TransientViewStateStore;
 import com.top_logic.tool.export.ExcelCellRenderer;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -128,9 +129,10 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * Data columns come from the declarations the table is built with, and from the
- * {@link ColumnDeclarations#mainColumns(TLStructuredType) main columns} of the row type for a table
- * declaring none (sortable, filterable, cells displayed through the view-mode field display of the
- * column's values). While the form is in edit
+ * {@link ColumnDeclarations#defaultColumns(TLStructuredType) default columns} of the row type for a
+ * table declaring none; the table offers the remaining columns of the row type where its creator
+ * {@link #setOffersFurtherColumns(boolean) asks for it} (sortable, filterable, cells displayed
+ * through the view-mode field display of the column's values). While the form is in edit
  * mode, the cells of rows covered by the {@link RowEditPolicy} render the input the column's
  * {@link CellEditing} builds, where it offers one.
  * An action column for row removal is appended in edit mode when the binding supports removal; a
@@ -201,6 +203,9 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	private final RowEditPolicy _policy;
 
+	/** @see #setOffersFurtherColumns(boolean) */
+	private boolean _offersFurtherColumns;
+
 	private String _fallbackTitle;
 
 	private boolean _framed = true;
@@ -209,9 +214,19 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	private CompositionTableElement.DetailDialogConfig _detailDialogConfig;
 
+	/** The {@link TableId} the choices of the user are kept under in the {@link #_choices}. */
+	private static final TableId CHOICES_ID = new TableId("choices");
+
 	private ViewStateStore _store;
 
 	private TableId _tableId;
+
+	/**
+	 * Hands the choices of the user - the arrangement of the columns, the order, the grouping and
+	 * the filters - from a table to the one replacing it when the content is built again, where no
+	 * {@link #setPersonalization(ViewStateStore, TableId) personalization} does.
+	 */
+	private final ViewStateStore _choices = new TransientViewStateStore();
 
 	/** @see #setNamedFilters(BiFunction, NamedFilterStore, String) */
 	private BiFunction<List<? extends Column<?, ?>>, Set<String>, List<NamedFilter>> _declaredFilters;
@@ -535,6 +550,20 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
+	 * Sets whether the table offers, in addition to its columns, the further columns of its row
+	 * types in the column selection, see
+	 * {@link ColumnDeclarations#offeredColumns(Collection, List)}.
+	 *
+	 * <p>
+	 * By default, the table has the columns it is built with only: a creator deciding itself what
+	 * the table offers passes the offered columns among them.
+	 * </p>
+	 */
+	public void setOffersFurtherColumns(boolean value) {
+		_offersFurtherColumns = value;
+	}
+
+	/**
 	 * Builds the initial table.
 	 *
 	 * <p>
@@ -750,6 +779,11 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	/**
 	 * Enables column personalization (order, widths) under the given key.
+	 *
+	 * <p>
+	 * Without a personalization, the choices of the user last as long as this control: they survive
+	 * the switch between view and edit mode, but are not stored.
+	 * </p>
 	 */
 	public void setPersonalization(ViewStateStore store, TableId tableId) {
 		_store = store;
@@ -1762,8 +1796,11 @@ public class RowSetTableControl extends ReactPanelControl {
 		ColumnExistence existence = ColumnExistence.of(setups);
 		List<NamedFilter> declaredFilters =
 			_declaredFilters == null ? List.of() : _declaredFilters.apply(columns, existence.withheldColumns());
-		DefaultTableView<TLObject> view = new DefaultTableView<>(columns, source, initialState, _store,
-			_tableId, _hiddenByDefault, declaredFilters, _filterStore, _initialFilter);
+		boolean personalized = _store != null && _tableId != null;
+		DefaultTableView<TLObject> view = new DefaultTableView<>(columns, source, initialState,
+			personalized ? _store : _choices, personalized ? _tableId : CHOICES_ID, _hiddenByDefault,
+			// The filters the user saves are stored under the identity of the personalized table.
+			declaredFilters, personalized ? _filterStore : null, _initialFilter);
 		view.setRowCssClass(rowStyle(_rowCssClass, record -> record._cssClasses));
 		view.setRowColor(rowStyle(_rowColor, record -> record._colors));
 		view.setAbsentColumns(existence.absentColumns());
@@ -1974,7 +2011,11 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 		List<Column<TLObject, ?>> columns = new ArrayList<>(_columns.size());
 		List<ColumnDeclaration> declarations =
-			_columns.isEmpty() ? ColumnDeclarations.mainColumns(scope.rowType()) : _columns;
+			new ArrayList<>(_columns.isEmpty() ? ColumnDeclarations.defaultColumns(scope.rowType()) : _columns);
+		if (_offersFurtherColumns) {
+			declarations.addAll(ColumnDeclarations.offeredColumns(
+				ColumnDeclarations.declaredNames(declarations), scope.rowTypes()));
+		}
 		for (ColumnSetup resolved : ColumnDeclarations.resolve(declarations, scope)) {
 			ColumnSetup setup = _rowEditable == null ? resolved : resolved.restrictedTo(_rowEditable);
 			setups.add(setup);

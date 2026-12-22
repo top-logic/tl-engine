@@ -10,8 +10,10 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import com.top_logic.basic.listener.Registration;
@@ -23,15 +25,19 @@ import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
+import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.layout.view.table.ComputedContentColumn;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
+import com.top_logic.table.RowSource;
+import com.top_logic.table.SortSpec;
 import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
@@ -54,6 +60,12 @@ import com.top_logic.table.impl.ListRowSource;
  * column shows each element's label, followed by columns for any object attributes with their
  * type-derived display. These columns are sortable and text-filterable.</li>
  * </ul>
+ *
+ * <p>
+ * Where the objects are of more than one type, either table offers the
+ * {@link TLObject#T_TYPE_ATTR type} of the object in its column selection, hidden until the user
+ * selects it.
+ * </p>
  *
  * <p>
  * A {@link DefaultTableView}'s columns are fixed at construction, so a changed result rebuilds the
@@ -149,13 +161,52 @@ public class ScriptResultControl extends ReactPanelControl {
 		ColumnProviderService columnService = ColumnProviderService.getInstance();
 		List<Column<Object, ?>> columns = new ArrayList<>(parts.size());
 		for (TLStructuredTypePart part : parts.values()) {
-			String name = part.getName();
-			columns.add(columnService.createColumn(name, TLModelNamingConvention.getTypePartLabelKey(part),
-				ColumnType.of(part), row -> ColumnProviderService.attributeValue(row, name)));
+			columns.add(objectColumn(columnService, part));
+		}
+		TLStructuredTypePart typePart = offeredTypePart(elements, parts);
+		if (typePart != null) {
+			columns.add(objectColumn(columnService, typePart));
 		}
 		ListRowSource<Object> source = new ListRowSource<>(elements, columns);
-		DefaultTableView<Object> view = DefaultTableView.create(columns, source);
-		return new TableViewControl<>(_context, view, false);
+		return new TableViewControl<>(_context, createView(columns, source, typePart), false);
+	}
+
+	private static Column<Object, ?> objectColumn(ColumnProviderService columnService, TLStructuredTypePart part) {
+		String name = part.getName();
+		return columnService.createColumn(name, TLModelNamingConvention.getTypePartLabelKey(part),
+			ColumnType.of(part), row -> ColumnProviderService.attributeValue(row, name));
+	}
+
+	/**
+	 * The view displaying the given columns, the one of the given attribute only once the user
+	 * selects it.
+	 *
+	 * @param offered
+	 *        The attribute whose column starts out hidden, {@code null} for none.
+	 */
+	private static <R> DefaultTableView<R> createView(List<Column<R, ?>> columns, RowSource<R> source,
+			TLStructuredTypePart offered) {
+		return DefaultTableView.create(columns, source, null, null, SortSpec.NONE,
+			offered == null ? Set.of() : Set.of(offered.getName()));
+	}
+
+	/**
+	 * The attribute holding the type of the objects, if a column for it is to be offered: the objects
+	 * among the given elements are of more than one type and none of the displayed attributes is that
+	 * attribute already. Otherwise {@code null}.
+	 */
+	private static TLStructuredTypePart offeredTypePart(List<Object> elements,
+			Map<String, TLStructuredTypePart> displayed) {
+		if (displayed.containsKey(TLObject.T_TYPE_ATTR)) {
+			return null;
+		}
+		Set<TLStructuredType> types = new LinkedHashSet<>();
+		for (Object element : elements) {
+			if (isModelObject(element)) {
+				types.add(((TLObject) element).tType());
+			}
+		}
+		return types.size() > 1 ? ColumnDeclarations.typePart(types) : null;
 	}
 
 	/**
@@ -171,14 +222,18 @@ public class ScriptResultControl extends ReactPanelControl {
 
 		List<Column<ScriptResultRow, ?>> columns = new ArrayList<>();
 		columns.add(textColumn(RESULT_COLUMN, I18NConstants.SCRIPT_RESULT_COLUMN, row -> label(row.value())));
-		for (TLStructuredTypePart part : attributeUnion(elements).values()) {
+		Map<String, TLStructuredTypePart> parts = attributeUnion(elements);
+		for (TLStructuredTypePart part : parts.values()) {
 			columns.add(attributeColumn(part));
+		}
+		TLStructuredTypePart typePart = offeredTypePart(elements, parts);
+		if (typePart != null) {
+			columns.add(attributeColumn(typePart));
 		}
 
 		ListRowSource<ScriptResultRow> source =
 			new ListRowSource<>(rows, columns, row -> Integer.valueOf(row.index()));
-		DefaultTableView<ScriptResultRow> view = DefaultTableView.create(columns, source);
-		return new TableViewControl<>(_context, view, false);
+		return new TableViewControl<>(_context, createView(columns, source, typePart), false);
 	}
 
 	/**

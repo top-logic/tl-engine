@@ -9,6 +9,7 @@ import static com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIE
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
@@ -76,6 +77,7 @@ import com.top_logic.layout.view.element.AbstractTableElement;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.element.TreeStructureConfig;
 import com.top_logic.layout.view.element.TreeTableElement;
+import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.AttributeRowSetBinding;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.CompositionRowModel;
@@ -1354,6 +1356,201 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			assertTrue(stored.contains(_z));
 			assertEquals(changed ? List.of(inputLost()) : List.of(), w1._messages.shown());
 		}
+	}
+
+	/** How a window learns about a deletion made elsewhere. */
+	private enum Learned {
+		/** By the save of the form. */
+		ON_SAVE,
+
+		/** By the event of the change, before the form is saved. */
+		BY_EVENT;
+	}
+
+	/**
+	 * A part edited in a table over a composition of the form object is deleted elsewhere: it leaves
+	 * the table, and the user is told once that the input is lost, no matter whether the form learns
+	 * about the changed composition before it is saved.
+	 */
+	public void testDeletedPartInFollowingForm() throws Exception {
+		for (Learned learned : Learned.values()) {
+			for (RowInput input : List.of(RowInput.NONE, RowInput.CHANGED, RowInput.REJECTED)) {
+				for (int tables : new int[] { 1, 2 }) {
+					String message = learned + ", " + input + ", " + tables + " table(s)";
+					TLObject step = newObject(qualified(STEP), "step");
+					TLObject deleted = newObject(qualified(ITEM), "deleted");
+					TLObject kept = newObject(qualified(ITEM), "kept");
+					set(step, ITEMS, List.of(deleted, kept));
+					Window w1 = referenceForm(step, ITEMS);
+					assertTrue(w1._form.enterEditMode());
+					RowSetTableControl other = tables == 1 ? w1._table : referenceTable(w1, ITEMS);
+					if (input == RowInput.CHANGED) {
+						w1.type(deleted, "changed");
+					} else if (input == RowInput.REJECTED) {
+						w1.reject(deleted);
+					}
+
+					// The composition of the form object changes with the deletion of its part.
+					delete(deleted);
+					if (learned == Learned.BY_EVENT) {
+						w1.nextInteraction();
+						for (RowSetTableControl table : List.of(w1._table, other)) {
+							assertNull(message, table.session().findRow(deleted));
+							assertFalse(message, table.session().isDirty());
+						}
+						assertFalse(message, w1._form.isDirty());
+						assertEquals(message, input == RowInput.NONE ? List.of() : List.of(inputLost()),
+							w1._messages.shown());
+					}
+					w1.type(kept, "kept1");
+					w1.interaction(w1._form::executeSave);
+
+					_log.assertNoErrorLogged(message);
+					assertFalse(message, w1._form.isEditMode());
+					assertEquals(message, "kept1", name(kept));
+					assertEquals(message, List.of(kept), step.tValueByName(ITEMS));
+					assertEquals(message, input == RowInput.NONE ? List.of() : List.of(inputLost()),
+						w1._messages.shown());
+				}
+			}
+		}
+	}
+
+	/**
+	 * Dropping a deleted row in one table of a composition is no change of the user in another table
+	 * of it.
+	 */
+	public void testDeletedPartInTwoTables() throws Exception {
+		Window w1 = referenceForm(_step, ITEMS);
+		assertTrue(w1._form.enterEditMode());
+		RowSetTableControl other = referenceTable(w1, ITEMS);
+		w1.type(_x, "changed");
+		delete(_x);
+
+		w1.interaction(() -> assertEquals(List.of(), w1._table.session().checkErrors()));
+
+		assertNull(w1._table.session().findRow(_x));
+		assertNull(other.session().findRow(_x));
+		assertFalse(w1._table.session().isDirty());
+		assertFalse(other.session().isDirty());
+		assertFalse(w1._form.isDirty());
+		assertEquals(List.of(inputLost()), w1._messages.shown());
+		_log.assertNoErrorLogged("Two tables.");
+	}
+
+	/** What the user does with the table of an ordinary reference before one of its objects is deleted. */
+	private enum ReferenceInput {
+		/** Nothing. */
+		NONE,
+
+		/** Another object is added. */
+		OTHER_CHOSEN,
+
+		/** Another object is removed. */
+		OTHER_REMOVED,
+
+		/** The object deleted later is removed. */
+		DELETED_REMOVED,
+
+		/** The object deleted later is added. */
+		DELETED_CHOSEN;
+	}
+
+	/**
+	 * The table of an ordinary reference drops an object deleted elsewhere like the one of a
+	 * composition does: the other changes of the reference are saved.
+	 */
+	public void testReferencedRowDeleted() throws Exception {
+		for (Learned learned : Learned.values()) {
+			for (boolean withField : new boolean[] { false, true }) {
+				for (ReferenceInput input : ReferenceInput.values()) {
+					String message = learned + ", " + input + (withField ? ", with field" : "");
+					TLObject deleted = newObject(qualified(CATEGORY), "deleted");
+					TLObject kept = newObject(qualified(CATEGORY), "kept");
+					TLObject other = newObject(qualified(CATEGORY), "other");
+					Set<TLObject> before = switch (input) {
+						case NONE, OTHER_CHOSEN, DELETED_REMOVED -> Set.of(deleted, kept);
+						case OTHER_REMOVED -> Set.of(deleted, kept, other);
+						case DELETED_CHOSEN -> Set.of(kept);
+					};
+					set(_project, CATEGORIES, before);
+					Window w1 = referenceForm(_project, CATEGORIES);
+					assertTrue(w1._form.enterEditMode());
+					if (withField) {
+						AttributeFieldControl field = new AttributeFieldControl(w1._context, w1._form, w1._form,
+							CATEGORIES, null, false, null);
+						ReactControl chrome = field.createChromeControl();
+						chrome.attach();
+						_controls.add(chrome);
+					}
+					RowSetEditSession session = w1._table.session();
+					w1.interaction(() -> {
+						switch (input) {
+							case NONE:
+								break;
+							case OTHER_CHOSEN:
+								session.chooseRows(List.of(other));
+								break;
+							case OTHER_REMOVED:
+								session.removeRow(session.findRow(other));
+								break;
+							case DELETED_REMOVED:
+								session.removeRow(session.findRow(deleted));
+								break;
+							case DELETED_CHOSEN:
+								session.chooseRows(List.of(deleted));
+								break;
+						}
+					});
+
+					delete(deleted);
+					if (learned == Learned.BY_EVENT) {
+						w1.nextInteraction();
+					}
+					w1.interaction(w1._form::executeSave);
+
+					_log.assertNoErrorLogged(message);
+					assertFalse(message, w1._form.isEditMode());
+					assertEquals(message, input == ReferenceInput.OTHER_CHOSEN ? Set.of(kept, other) : Set.of(kept),
+						Set.copyOf((Collection<?>) _project.tValueByName(CATEGORIES)));
+					if (input != ReferenceInput.DELETED_CHOSEN) {
+						assertEquals("No input is lost: " + message, List.of(), w1._messages.shown());
+					}
+					set(_project, CATEGORIES, Set.of());
+				}
+			}
+		}
+	}
+
+	private void set(TLObject object, String attribute, Object value) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			object.tUpdateByName(attribute, value);
+			tx.commit();
+		}
+	}
+
+	/** A window displaying a form over the given object that follows changes, with the table of a reference. */
+	private Window referenceForm(TLObject object, String reference) {
+		Window result = new Window(object, context -> newReferenceTable(context, reference));
+		result._form.setModelScope(result._scope);
+		result._form.attach();
+		result._table.attach();
+		return result;
+	}
+
+	private static RowSetTableControl newReferenceTable(ViewContext context, String reference) {
+		RowSetTableControl result = new RowSetTableControl(context, context.getFormModel(),
+			new AttributeRowSetBinding(reference), List.of(), RowEditPolicy.ALL);
+		result.init();
+		return result;
+	}
+
+	/** A further table of a reference in the form of the given window. */
+	private RowSetTableControl referenceTable(Window window, String reference) {
+		RowSetTableControl result = newReferenceTable(window._context, reference);
+		result.attach();
+		_controls.add(result);
+		return result;
 	}
 
 	/**

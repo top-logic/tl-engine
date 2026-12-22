@@ -435,11 +435,13 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		}
 		if (_editMode) {
 			// The fields show the stored values where the user has not changed anything.
-			for (FormModelListener listener : new ArrayList<>(_listeners)) {
-				if (listener instanceof FormParticipant participant) {
-					participant.onObjectChanged();
+			_form.reportLossOnce(() -> {
+				for (FormModelListener listener : new ArrayList<>(_listeners)) {
+					if (listener instanceof FormParticipant participant) {
+						participant.onObjectChanged();
+					}
 				}
-			}
+			});
 			_form.fireValidityChanged();
 		} else {
 			for (FormModelListener listener : new ArrayList<>(_listeners)) {

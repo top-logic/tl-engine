@@ -828,7 +828,7 @@ The form reacts as soon as it learns about the deletion:
 
 Cancelling the edit shows no message. A command of the same view that deletes the object while the form holds unsaved input shows it, whereas input the command stores before it deletes the object is not lost. Within a transaction that deletes the object itself, the edit session ends at the commit; after a rollback, the form still holds its input.
 
-The object edited in the fields of a reference (`<object-fields>`) may be deleted as well: the user is told at once when input for it is lost, and the form goes on with everything else. A reference pointing to another object is no deletion. A row-editing table in the form keeps a deleted row with its input until the form is saved: the save stores everything else and tells the user, see [editing rows](doc:view-layer/tables#without-a-form-row-by-row). When these objects are deleted together with the object of the form, there is a single message.
+The object edited in the fields of a reference (`<object-fields>`) may be deleted as well: the user is told at once when input for it is lost, and the form goes on with everything else. A reference pointing to another object is no deletion. The table of an attribute (`<attribute-table>`) drops a deleted row as soon as the form learns that its object changed, and tells the user when input in the row is lost. Any other row-editing table in the form keeps a deleted row with its input until the form is saved. Either way the save stores everything else and tells the user about input it drops, see [editing rows](doc:view-layer/tables#without-a-form-row-by-row). When these objects are deleted together with the object of the form, there is a single message.
 
 ## Validation
 

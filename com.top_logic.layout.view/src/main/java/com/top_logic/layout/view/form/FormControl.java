@@ -935,9 +935,11 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * </p>
 	 */
 	private void followStoredChanges() {
-		for (FormParticipant participant : new ArrayList<>(_participants)) {
-			participant.onObjectChanged();
-		}
+		reportLossOnce(() -> {
+			for (FormParticipant participant : new ArrayList<>(_participants)) {
+				participant.onObjectChanged();
+			}
+		});
 		fireValidityChanged();
 	}
 
@@ -1404,7 +1406,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 *
 	 * <p>
 	 * Participants reporting it while the form lets them {@link #commitPendingInput() commit their
-	 * input} cause a single message.
+	 * input} or follow a {@link #followStoredChanges() stored change} cause a single message.
 	 * </p>
 	 */
 	public void inputLost() {
@@ -1720,6 +1722,26 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			_collectingLosses = false;
 		}
 		return refusal;
+	}
+
+	/**
+	 * Runs the given action, during which several participants may report {@link #inputLost() lost
+	 * input}, and tells the user once.
+	 */
+	void reportLossOnce(Runnable action) {
+		if (_collectingLosses) {
+			action.run();
+			return;
+		}
+		_collectingLosses = true;
+		try {
+			action.run();
+		} finally {
+			_collectingLosses = false;
+		}
+		if (fetchInputLost()) {
+			inputLost();
+		}
 	}
 
 	private boolean fetchInputLost() {

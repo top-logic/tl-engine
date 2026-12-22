@@ -1184,6 +1184,15 @@ public class RowSetEditSession implements FormParticipant {
 			// The rows dropped for the rights of the user are taken out of the value by this session.
 			return;
 		}
+		// Before the rows are compared with the value: a deleted row was not removed by the user.
+		List<CompositionRowModel> deleted = deletedRows();
+		if (!deleted.isEmpty()) {
+			boolean inputLost = dropRows(deleted);
+			rowsChanged();
+			if (inputLost) {
+				_owner.inputLost();
+			}
+		}
 		TLStructuredTypePart boundPart = _binding.getBoundPart();
 		if (!_observedOwner.isChanged(boundPart)) {
 			// The value is the stored one again, see onObjectChanged().
@@ -1260,8 +1269,8 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
-	 * The objects the editing buffer of the owner holds in the given attribute, without the stored
-	 * objects the user may not discover, which are no rows (see
+	 * The objects the editing buffer of the owner holds in the given attribute, without deleted ones
+	 * and without the stored objects the user may not discover, which are no rows (see
 	 * {@link RowSetBinding#updateMembership(TLObject, List)}), in the order the values of the
 	 * attribute are displayed in.
 	 *
@@ -1272,7 +1281,7 @@ public class RowSetEditSession implements FormParticipant {
 	private List<TLObject> ownerValues(TLStructuredTypePart part) {
 		List<TLObject> values = new ArrayList<>();
 		for (Object entry : SearchExpression.asList(_observedOwner.tValue(part))) {
-			if (entry instanceof TLObject value) {
+			if (entry instanceof TLObject value && value.tValid()) {
 				TLObject stored = storedObject(value);
 				if (stored == null || !CompositionEditing.visibleParts(stored).isEmpty()) {
 					values.add(value);
@@ -1433,17 +1442,10 @@ public class RowSetEditSession implements FormParticipant {
 			return;
 		}
 		boolean inputLost = dropDeletedEditedObjects(_editedObjects);
-		List<CompositionRowModel> deleted = new ArrayList<>();
-		for (CompositionRowModel rowModel : _rowModels) {
-			if (!rowModel.getRowObject().tValid()) {
-				deleted.add(rowModel);
-			}
-		}
+		List<CompositionRowModel> deleted = deletedRows();
 		if (!deleted.isEmpty()) {
-			for (CompositionRowModel rowModel : deleted) {
-				inputLost |= rowModel.holdsInput();
-			}
-			dropRows(deleted);
+			inputLost |= dropRows(deleted);
+			membershipChanged(_fieldModel.getCurrentList());
 		}
 		inputLost |= dropDeletedParts(storedBuffers());
 		if (inputLost) {
@@ -1493,13 +1495,36 @@ public class RowSetEditSession implements FormParticipant {
 		}
 	}
 
-	private void dropRows(List<CompositionRowModel> deleted) {
+	/** The rows whose objects were deleted. */
+	private List<CompositionRowModel> deletedRows() {
+		List<CompositionRowModel> result = new ArrayList<>();
+		for (CompositionRowModel rowModel : _rowModels) {
+			if (!rowModel.getRowObject().tValid()) {
+				result.add(rowModel);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Takes the given rows of deleted objects out of this session, together with the input in them.
+	 * The caller announces the changed rows.
+	 *
+	 * @return Whether there was input.
+	 */
+	private boolean dropRows(List<CompositionRowModel> deleted) {
+		boolean inputLost = false;
+		for (CompositionRowModel rowModel : deleted) {
+			inputLost |= rowModel.holdsInput();
+			// Another table of the same attribute shares the buffer: the input is reported once.
+			rowModel.getRowOverlay().reset();
+		}
 		_rowModels.removeAll(deleted);
 		_fieldModel.dropRows(deleted.stream().map(CompositionRowModel::getRowObject).toList());
 		for (CompositionRowModel rowModel : deleted) {
 			dropRowModel(rowModel);
 		}
-		membershipChanged(_fieldModel.getCurrentList());
+		return inputLost;
 	}
 
 	@Override
@@ -1879,13 +1904,19 @@ public class RowSetEditSession implements FormParticipant {
 	 * the rows. A session without changes shows the stored rows: it lets go of the value it wrote
 	 * into the editing buffer of the owner, so that the save of the form writes the stored rows,
 	 * and the other editors of the attribute show them as well, see {@link #followOwnerRows()}. A
-	 * session with changes keeps its rows, which the next save writes.
+	 * session with changes keeps its rows, which the next save writes. Rows whose objects were
+	 * deleted leave the session in either case, and the input lost with them is reported to the
+	 * owner.
 	 * </p>
 	 */
 	@Override
 	public void onObjectChanged() {
 		TLStructuredTypePart part = _binding.getBoundPart();
-		if (_fieldModel == null || _observedOwner == null || part == null || isDirty()) {
+		if (_fieldModel == null || _observedOwner == null || part == null || isOwnerDeleted()) {
+			return;
+		}
+		dropDeletedRows();
+		if (isDirty()) {
 			return;
 		}
 		boolean before = _publishing;
@@ -2724,11 +2755,12 @@ public class RowSetEditSession implements FormParticipant {
 	/**
 	 * Adjusts the field models of the cells of the given row to the rights of the user: the model of
 	 * a cell that cannot be edited any longer is disposed, with an error it has, any other one
-	 * {@link CellEditing#updateRights(Object, BoundFieldModel) follows the rights}.
+	 * {@link CellEditing#updateRights(Object, BoundFieldModel) follows the rights}. The cells of a
+	 * deleted object are left as they are until its row is dropped.
 	 */
 	void updateCellRights(TLObject row) {
 		CompositionRowModel rowModel = findRowModel(row);
-		if (rowModel == null) {
+		if (rowModel == null || !row.tValid()) {
 			return;
 		}
 		for (String column : new ArrayList<>(rowModel.getColumnModels().keySet())) {

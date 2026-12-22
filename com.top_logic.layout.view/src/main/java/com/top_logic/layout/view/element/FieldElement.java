@@ -70,9 +70,10 @@ import com.top_logic.model.util.TLModelUtil;
  * or at its type) or by the <code>display</code> of the {@link SelectControlProvider} chosen as
  * {@link Config#getInputControl() input control}. The field follows the display mode of the
  * attribute as any field does. Any other input control chosen for the attribute - by the field or
- * by a {@link TLInputControl} annotation - edits it instead, see
- * {@link AttributeViewControl#showsTable(TLStructuredTypePart, PolymorphicConfiguration)}.
+ * by a {@link TLInputControl} annotation - edits it instead.
  * </p>
+ *
+ * @see AttributeViewControl#showsTable(TLStructuredTypePart, PolymorphicConfiguration)
  */
 @InApp
 public class FieldElement implements UIElement {

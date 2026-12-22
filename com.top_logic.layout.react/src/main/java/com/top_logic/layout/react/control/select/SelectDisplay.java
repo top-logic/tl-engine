@@ -99,8 +99,10 @@ public enum SelectDisplay implements ExternallyNamed {
 	 * <p>
 	 * The table is the field of an attribute of an object in a form, which builds it instead of a
 	 * select control. A select control offers the options of this shape in a list that opens on
-	 * demand, see {@link #controlShape()}: in the cell of a table, say, where no table fits.
+	 * demand: in the cell of a table, say, where no table fits.
 	 * </p>
+	 *
+	 * @see #controlShape()
 	 */
 	TABLE("table");
 

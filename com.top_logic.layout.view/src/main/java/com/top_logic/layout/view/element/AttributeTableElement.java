@@ -63,8 +63,7 @@ import com.top_logic.model.annotate.ui.ValueColor;
  *
  * <p>
  * The same table is the field of a composition that has no view of its own, and the field of a
- * reference whose values are chosen in a table, see
- * {@link AttributeViewControl#showsTable(com.top_logic.model.TLStructuredTypePart, com.top_logic.basic.config.PolymorphicConfiguration)}.
+ * reference whose values are chosen in a table.
  * </p>
  *
  * <p>
@@ -89,6 +88,8 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * </p>
  *
  * @see #forAttribute(String)
+ * @see AttributeViewControl#showsTable(com.top_logic.model.TLStructuredTypePart,
+ *      com.top_logic.basic.config.PolymorphicConfiguration)
  */
 @InApp
 public class AttributeTableElement implements UIElement {

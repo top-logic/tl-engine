@@ -1,23 +1,27 @@
 #!/usr/bin/env bash
 #
-# Configures the Maven local repository for a git worktree.
+# Configures the Maven local repository of a workspace: the main checkout
+# of a clone or one of its git worktrees.
 #
 # Writes .mvn/maven.config so that Maven:
-#   * WRITES installed artifacts to a worktree-local repository
-#     -> build isolation: branch-specific SNAPSHOTs never pollute the
-#        shared global repository, and parallel worktrees never clash.
+#   * WRITES installed artifacts to a workspace-local repository
+#     -> build isolation: the SNAPSHOTs of a branch never reach the shared
+#        global repository, and parallel workspaces never clash. This also
+#        holds for the main checkout: what it builds from its branch is
+#        not served to the other workspaces.
 #   * READS missing artifacts from the global repository as a read-only
 #     "tail" (maven.repo.local.tail)
-#     -> no full rebuild and no re-download when setting up a worktree;
-#        only modules actually rebuilt here land in the worktree repo.
+#     -> what is the same for all workspaces (third-party libraries,
+#        released versions) is downloaded once.
 #
-# The worktree-local repo also fixes a relative-path problem: a bare
-# ".m2/repository" resolves differently when Maven runs from a module
-# subdirectory (e.g. app modules).
+# The absolute path of the workspace-local repo also fixes a relative-path
+# problem: a bare ".m2/repository" resolves differently when Maven runs
+# from a module subdirectory (e.g. app modules).
 #
 # The read-only tail requires Maven 3.9.0+ (Resolver 1.9+). With older
 # Maven the tail line is silently ignored as an unknown system property,
-# leaving a fully isolated repo that must be populated by a full build.
+# leaving a fully isolated repo into which every artifact is downloaded
+# again.
 #
 # Usage: .claude/scripts/local-m2.sh
 #
@@ -31,17 +35,6 @@ REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 MVN_DIR="${REPO_ROOT}/.mvn"
 LOCAL_REPO="${REPO_ROOT}/.m2/repository"
 GLOBAL_REPO="${TL_GLOBAL_M2:-${HOME}/.m2/repository}"
-
-# This script must only run in a worktree. In the main checkout ".git" is a
-# directory; in a linked worktree it is a regular file ("gitdir: ..."). The
-# main checkout is meant to write to the global repository directly --
-# redirecting it here would wrongly isolate it and leave the tail empty.
-if [[ ! -f "${REPO_ROOT}/.git" ]]; then
-    echo "ERROR: ${REPO_ROOT} is not a git worktree." >&2
-    echo "       Run this only in a linked worktree." >&2
-    echo "       The main checkout should use ${GLOBAL_REPO} directly." >&2
-    exit 1
-fi
 
 mkdir -p "${MVN_DIR}"
 {
@@ -65,7 +58,7 @@ cat "${MVN_DIR}/maven.config"
 if [[ "${LOCAL_REPO}" != "${GLOBAL_REPO}" && ! -d "${GLOBAL_REPO}" ]]; then
     echo >&2
     echo "WARNING: global repository ${GLOBAL_REPO} does not exist." >&2
-    echo "         Populate it with a full build in the main checkout first." >&2
+    echo "         Every artifact is downloaded into ${LOCAL_REPO}." >&2
 fi
 
 # Warn if the active Maven is too old for the read-only tail.
@@ -79,7 +72,7 @@ if command -v mvn >/dev/null 2>&1; then
         echo >&2
         echo "WARNING: Maven ${mvn_ver} is active, but the read-only tail" >&2
         echo "         (maven.repo.local.tail) requires Maven 3.9.0 or newer." >&2
-        echo "         Until you upgrade, the worktree repo is fully isolated" >&2
-        echo "         and must be populated by a full build." >&2
+        echo "         Until you upgrade, the workspace repo is fully isolated" >&2
+        echo "         and every artifact is downloaded into it again." >&2
     fi
 fi

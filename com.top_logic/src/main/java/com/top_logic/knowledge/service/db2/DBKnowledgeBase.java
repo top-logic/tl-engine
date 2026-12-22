@@ -3546,8 +3546,26 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		return moRepository.getConcreteSubtypes(getObjectType());
 	}
 
+	/**
+	 * The types of rows that belong to the objects they refer to, e.g. links and values stored in
+	 * tables of their own.
+	 *
+	 * <p>
+	 * A row of such type is branched, if the objects it refers to are branched. Besides the
+	 * associations, these are all types of items that are no {@link #getObjectTypes()
+	 * objects}.
+	 * </p>
+	 */
 	List<? extends MetaObject> getValueTypes() {
-		return moRepository.getConcreteSubtypes(getAssociationType());
+		MOKnowledgeItem objectType = getObjectType();
+		List<MetaObject> result = new ArrayList<>();
+		for (MetaObject type : moRepository.getConcreteSubtypes(getItemType())) {
+			if (!type.isSubtypeOf(objectType) && !((MOKnowledgeItem) type).isSystem()
+				&& ((MOStructure) type).getDBMapping().multipleBranches()) {
+				result.add(type);
+			}
+		}
+		return result;
 	}
 
 	/**

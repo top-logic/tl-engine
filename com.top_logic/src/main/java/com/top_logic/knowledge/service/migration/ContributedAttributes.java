@@ -6,21 +6,32 @@
 package com.top_logic.knowledge.service.migration;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.basic.StringServices;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.equal.ConfigEquality;
+import com.top_logic.basic.db.schema.setup.config.KeyAttributes;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.sql.DBType;
+import com.top_logic.basic.sql.SQLH;
 import com.top_logic.dob.attr.MOPrimitive;
+import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.schema.config.AttributeConfig;
 import com.top_logic.dob.schema.config.DBConfiguration;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.dob.schema.config.PrimitiveAttributeConfig;
+import com.top_logic.dob.schema.config.ReferenceAttributeConfig;
+import com.top_logic.knowledge.service.xml.annotation.InlineReferences;
+import com.top_logic.knowledge.service.xml.annotation.InlineReferences.InlineReference;
 
 /**
  * Comparison of the {@link AttributeConfig#isContributed() contributed} attributes of a stored
@@ -42,9 +53,10 @@ public class ContributedAttributes {
 	 * The schema of an existing database after its automatic adaption.
 	 *
 	 * <p>
-	 * The result is the configured schema with two additions: a contributed attribute that only the
-	 * stored schema has is retained, and a contributed text attribute keeps the size of the stored
-	 * schema, if this is larger.
+	 * The result is the configured schema with the following additions: a contributed attribute that
+	 * only the stored schema has is retained together with the {@link InlineReferences model
+	 * references} stored in it. A contributed text attribute keeps the size of the stored schema, if
+	 * this is larger, a contributed reference still stores the type of the referenced object.
 	 * </p>
 	 *
 	 * @param stored
@@ -74,8 +86,25 @@ public class ContributedAttributes {
 			}
 			targetType.getAttributes().removeIf(attribute -> attribute.isContributed()
 				&& mergeIntoSuperType(target, targetType, attribute));
+			if (storedType != null) {
+				retainReferences(target, targetType, storedType);
+			}
 		}
+		completeKeyAttributes(target);
 		return target;
+	}
+
+	/**
+	 * Keeps storing the model references of the stored type in its columns.
+	 */
+	private static void retainReferences(SchemaConfiguration target, MetaObjectConfig targetType,
+			MetaObjectConfig storedType) {
+		for (InlineReference reference : references(storedType)) {
+			if (reference(targetType, reference.getName()) == null && InlineReference.attributes(reference).stream()
+				.allMatch(name -> inheritedAttribute(target, targetType, name) != null)) {
+				addReference(targetType, TypedConfiguration.copy(reference));
+			}
+		}
 	}
 
 	private static void retain(SchemaConfiguration target, MetaObjectConfig targetType, AttributeConfig attribute) {
@@ -110,13 +139,19 @@ public class ContributedAttributes {
 	}
 
 	/**
-	 * Gives the attribute the size of the other one, if both store texts and the other one is
-	 * larger.
+	 * Extends the attribute to store all values of the other one: a text gets the size of the other
+	 * one, if this is larger, a reference becomes polymorphic, if the other one is.
 	 */
 	public static void enlarge(AttributeConfig attribute, AttributeConfig other) {
 		if (attribute instanceof PrimitiveAttributeConfig text && other instanceof PrimitiveAttributeConfig otherText
 			&& dbType(text) == DBType.STRING && dbType(otherText) == DBType.STRING && size(otherText) > size(text)) {
 			text.setDBSize(Integer.valueOf(size(otherText)));
+		}
+		if (attribute instanceof ReferenceAttributeConfig reference
+			&& other instanceof ReferenceAttributeConfig otherReference && reference.isMonomorphic()
+			&& !otherReference.isMonomorphic()) {
+			reference.setMonomorphic(false);
+			reference.setValueType(otherReference.getValueType());
 		}
 	}
 
@@ -172,19 +207,128 @@ public class ContributedAttributes {
 					attributes.add(attribute);
 				}
 			}
-			if (same(storedType.getAttributes(), attributes)) {
+			boolean sameAttributes = same(storedType.getAttributes(), attributes);
+			boolean sameReferences = same(references(storedType), references(targetType));
+			if (sameAttributes && sameReferences) {
 				continue;
 			}
 			if (result == null) {
 				result = TypedConfiguration.copy(stored);
 			}
-			List<AttributeConfig> adopted = type(result, name).getAttributes();
-			adopted.clear();
-			for (AttributeConfig attribute : attributes) {
-				adopted.add(TypedConfiguration.copy(attribute));
+			MetaObjectConfig adoptedType = type(result, name);
+			if (!sameAttributes) {
+				List<AttributeConfig> adopted = adoptedType.getAttributes();
+				adopted.clear();
+				for (AttributeConfig attribute : attributes) {
+					adopted.add(TypedConfiguration.copy(attribute));
+				}
+			}
+			if (!sameReferences) {
+				adoptedType.getAnnotations().removeIf(InlineReferences.class::isInstance);
+				references(targetType)
+					.forEach(reference -> addReference(adoptedType, TypedConfiguration.copy(reference)));
 			}
 		}
-		return result == null ? stored : result;
+		if (result == null) {
+			return stored;
+		}
+		completeKeyAttributes(result);
+		return result;
+	}
+
+	/**
+	 * The model references that the given type stores in its columns.
+	 */
+	public static List<InlineReference> references(MetaObjectConfig type) {
+		InlineReferences annotation = type.getAnnotation(InlineReferences.class);
+		return annotation == null ? List.of() : annotation.getReferences();
+	}
+
+	/**
+	 * The columns of the given type for the model reference with the given name, <code>null</code> if
+	 * the type does not store it.
+	 */
+	public static InlineReference reference(MetaObjectConfig type, String name) {
+		return references(type).stream().filter(reference -> name.equals(reference.getName())).findFirst()
+			.orElse(null);
+	}
+
+	/**
+	 * Adds a model reference that the given type stores in its columns.
+	 */
+	public static void addReference(MetaObjectConfig type, InlineReference reference) {
+		InlineReferences annotation = type.getAnnotation(InlineReferences.class);
+		if (annotation == null) {
+			annotation = TypedConfiguration.newConfigItem(InlineReferences.class);
+			type.getAnnotations().add(annotation);
+		}
+		annotation.getReferences().add(reference);
+	}
+
+	/**
+	 * Makes the columns with the container of a part {@link KeyAttributes key attributes}.
+	 *
+	 * <p>
+	 * Each change of a part must contain its container and the composition: a change of the order is a
+	 * change of the container.
+	 * </p>
+	 *
+	 * @param schema
+	 *        The schema to modify.
+	 */
+	public static void completeKeyAttributes(SchemaConfiguration schema) {
+		List<MetaObjectConfig> types = null;
+		for (MetaObjectConfig type : superTypesFirst(schema)) {
+			Set<String> required = new LinkedHashSet<>();
+			for (InlineReference reference : references(type)) {
+				if (InlineReference.isStoredInTarget(reference)) {
+					required.add(reference.getColumn());
+					required.add(reference.getReferenceColumn());
+				}
+			}
+			if (required.isEmpty()) {
+				continue;
+			}
+			if (types == null) {
+				types = superTypesFirst(schema);
+			}
+			for (MetaObjectConfig subType : types) {
+				// Only the most specific annotation counts.
+				if (subType == type
+					|| subType.getAnnotation(KeyAttributes.class) != null && isSubType(schema, subType, type)) {
+					addKeyAttributes(schema, subType, required);
+				}
+			}
+		}
+	}
+
+	private static void addKeyAttributes(SchemaConfiguration schema, MetaObjectConfig type, Set<String> required) {
+		KeyAttributes effective = null;
+		for (MetaObjectConfig owner = type; owner != null && effective == null; owner = superType(schema, owner)) {
+			effective = owner.getAnnotation(KeyAttributes.class);
+		}
+		Set<String> attributes = new LinkedHashSet<>();
+		if (effective != null) {
+			attributes.addAll(effective.getAttributes());
+		}
+		if (!attributes.addAll(required)) {
+			return;
+		}
+		KeyAttributes annotation = type.getAnnotation(KeyAttributes.class);
+		if (annotation == null) {
+			annotation = TypedConfiguration.newConfigItem(KeyAttributes.class);
+			type.getAnnotations().add(annotation);
+		}
+		annotation.setAttributes(attributes);
+	}
+
+	private static boolean isSubType(SchemaConfiguration schema, MetaObjectConfig type, MetaObjectConfig superType) {
+		for (MetaObjectConfig ancestor = type; ancestor != null; ancestor = superType(schema, ancestor)) {
+			if (ancestor == superType) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -207,13 +351,13 @@ public class ContributedAttributes {
 	 */
 	private static AttributeConfig columnOwner(SchemaConfiguration schema, MetaObjectConfig type,
 			AttributeConfig attribute) {
-		if (!(attribute instanceof DBConfiguration column)) {
+		Set<String> columns = columnNames(attribute);
+		if (columns.isEmpty()) {
 			return null;
 		}
 		for (MetaObjectConfig owner = type; owner != null; owner = superType(schema, owner)) {
 			for (AttributeConfig candidate : owner.getAttributes()) {
-				if (candidate instanceof DBConfiguration other
-					&& other.getDBNameEffective().equalsIgnoreCase(column.getDBNameEffective())) {
+				if (!Collections.disjoint(columnNames(candidate), columns)) {
 					return candidate;
 				}
 			}
@@ -221,7 +365,26 @@ public class ContributedAttributes {
 		return null;
 	}
 
-	private static boolean same(List<AttributeConfig> left, List<AttributeConfig> right) {
+	/**
+	 * The names of the database columns of the given attribute in a form that ignores the case.
+	 *
+	 * @return All columns a reference may have, also if its definition does not need them.
+	 */
+	public static Set<String> columnNames(AttributeConfig attribute) {
+		Set<String> result = new HashSet<>();
+		if (attribute instanceof DBConfiguration column) {
+			result.add(column.getDBNameEffective().toUpperCase(Locale.ROOT));
+		} else if (attribute instanceof ReferenceAttributeConfig reference) {
+			String prefix = StringServices.isEmpty(reference.getDBName())
+				? SQLH.mangleDBName(reference.getAttributeName()) : reference.getDBName();
+			for (ReferencePart part : ReferencePart.values()) {
+				result.add(part.getReferenceAspectColumnName(prefix).toUpperCase(Locale.ROOT));
+			}
+		}
+		return result;
+	}
+
+	private static boolean same(List<? extends ConfigurationItem> left, List<? extends ConfigurationItem> right) {
 		if (left.size() != right.size()) {
 			return false;
 		}
@@ -234,12 +397,13 @@ public class ContributedAttributes {
 	}
 
 	/**
-	 * Whether the given schema has a contributed attribute.
+	 * Whether the given schema has a contributed attribute or stores a model reference inline.
 	 */
 	public static boolean hasContributed(SchemaConfiguration schema) {
 		return schema.getMetaObjects().getTypes().values().stream()
 			.anyMatch(type -> type instanceof MetaObjectConfig table
-				&& table.getAttributes().stream().anyMatch(AttributeConfig::isContributed));
+				&& (!references(table).isEmpty()
+					|| table.getAttributes().stream().anyMatch(AttributeConfig::isContributed)));
 	}
 
 	/**
@@ -269,6 +433,21 @@ public class ContributedAttributes {
 			AttributeConfig attribute = attribute(type, attributeName);
 			if (attribute != null) {
 				return attribute.isContributed() ? type : null;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The attribute with the given name of the given type or its super types, <code>null</code> if
+	 * there is none.
+	 */
+	public static AttributeConfig inheritedAttribute(SchemaConfiguration schema, MetaObjectConfig type,
+			String name) {
+		for (MetaObjectConfig owner = type; owner != null; owner = superType(schema, owner)) {
+			AttributeConfig attribute = attribute(owner, name);
+			if (attribute != null) {
+				return attribute;
 			}
 		}
 		return null;

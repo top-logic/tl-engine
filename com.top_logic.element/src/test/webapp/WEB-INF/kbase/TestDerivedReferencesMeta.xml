@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- Tables of TestDerivedReferences. -->
+<objectlist xmlns="http://www.top-logic.com/ns/meta/5.8">
+	<metaobjects>
+		<metaobject
+			object_name="TestDerivedReferencesTarget"
+			super_class="TLObject"
+		/>
+		<metaobject
+			object_name="TestDerivedReferencesOther"
+			super_class="TLObject"
+		/>
+	</metaobjects>
+</objectlist>

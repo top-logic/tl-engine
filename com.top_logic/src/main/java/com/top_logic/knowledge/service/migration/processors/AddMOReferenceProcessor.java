@@ -89,15 +89,29 @@ public class AddMOReferenceProcessor extends AddMOAttributeProcessor {
 
 		SQLProcessor processor = new SQLProcessor(connection);
 		Map<DBAttribute, Object> fillValues = new LinkedHashMap<>();
-		fillValues.put(reference.getColumn(ReferencePart.type), reference.isMandatory() ? "dummyTypeValue" : null);
-		fillValues.put(reference.getColumn(ReferencePart.name), IdentifierUtil.nullIdForMandatoryDatabaseColumns());
-		fillValues.put(reference.getColumn(ReferencePart.revision), KnowledgeReferenceStorageImpl.NULL_REPLACEMENT);
-		if (context.hasBranchSupport()) {
-			fillValues.put(reference.getColumn(ReferencePart.branch), KnowledgeReferenceStorageImpl.NULL_REPLACEMENT);
+		for (ReferencePart part : ReferencePart.values()) {
+			if (part == ReferencePart.branch && !context.hasBranchSupport()) {
+				continue;
+			}
+			fillValues.put(reference.getColumn(part),
+				part == ReferencePart.type && reference.isMandatory() ? "dummyTypeValue" : nullValue(part));
 		}
 		createColumns(log, processor, tableName, fillValues);
 
 		createIndex(log, context.getSQLDialect(), processor, table, tableName, reference);
+	}
+
+	/**
+	 * The value of a column of a reference in a row without value.
+	 *
+	 * @return <code>null</code>, if the column is empty.
+	 */
+	public static Object nullValue(ReferencePart part) {
+		return switch (part) {
+			case type -> null;
+			case name -> IdentifierUtil.nullIdForMandatoryDatabaseColumns();
+			case revision, branch -> KnowledgeReferenceStorageImpl.NULL_REPLACEMENT;
+		};
 	}
 
 	private void createIndex(Log log, DBHelper sqlDialect, SQLProcessor processor, MOClass table,

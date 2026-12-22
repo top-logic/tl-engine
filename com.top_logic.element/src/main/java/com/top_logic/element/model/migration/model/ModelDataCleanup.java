@@ -33,6 +33,7 @@ import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.DBKnowledgeAssociation;
 import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.knowledge.service.migration.MigrationContext;
+import com.top_logic.knowledge.service.xml.annotation.InlineReferences;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.migration.Util;
 import com.top_logic.model.migration.data.BranchIdType;
@@ -45,10 +46,13 @@ import com.top_logic.model.migration.data.TypePart;
  * The values of references are stored in the link tables, the tables derived from
  * {@link ApplicationObjectUtil#WRAPPER_ATTRIBUTE_ASSOCIATION_BASE}. A migration does not know, in
  * which of these tables a reference stores its values. Therefore, all link tables of the
- * {@link MigrationContext#getPersistentRepository() stored schema} are cleaned.
+ * {@link MigrationContext#getPersistentRepository() stored schema} are cleaned. Values of references
+ * that are {@link InlineReferences stored in columns} of the objects are cleared.
  * </p>
  */
 public class ModelDataCleanup {
+
+	private static final String OBJECTS_ALIAS = "obj";
 
 	private final MigrationContext _context;
 
@@ -120,6 +124,11 @@ public class ModelDataCleanup {
 					+ linkTable.getName() + "'.");
 			}
 		}
+		new InlineReferenceMigration(_context, _log, _connection).deleteReferences(branch,
+			parts.stream().filter(part -> references.contains(part.getID())).toList());
+		// The stored schema was updated.
+		_repository = null;
+		_linkTables = null;
 	}
 
 	/**
@@ -164,6 +173,11 @@ public class ModelDataCleanup {
 		// delete are selected through the table of the objects.
 		deleteFlexData(branch, typeTableName, objectMatch);
 		deleteLinks(branch, typeTable, typeTableName, objectMatch);
+
+		// The derived table allows to update the table of the objects itself.
+		new InlineReferenceMigration(_context, _log, _connection).deleteTargets(branch, typeTableName,
+			column -> inSetSelect(column, selectDistinct(columns(columnDef(BasicTypes.IDENTIFIER_DB_NAME)),
+				subQuery(selectInstances(branch, typeTableDBName, typeColumn, types), OBJECTS_ALIAS))));
 
 		CompiledStatement deleteObjects = query(
 			delete(

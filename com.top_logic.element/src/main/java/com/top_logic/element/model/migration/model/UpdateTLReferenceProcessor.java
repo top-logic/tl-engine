@@ -100,14 +100,14 @@ public class UpdateTLReferenceProcessor extends TLModelBaseLineMigrationProcesso
 	public boolean migrateTLModel(MigrationContext context, Log log, PooledConnection connection, Document tlModel) {
 		try {
 			_util = context.getSQLUtils();
-			return internalDoMigration(log, connection, tlModel);
+			return internalDoMigration(context, log, connection, tlModel);
 		} catch (Exception ex) {
 			log.error("Updating reference migration failed at " + getConfig().location(), ex);
 			return false;
 		}
 	}
 
-	private boolean internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
+	private boolean internalDoMigration(MigrationContext context, Log log, PooledConnection connection, Document tlModel) throws Exception {
 		QualifiedPartName referenceName = getConfig().getName();
 		Reference reference;
 		try {
@@ -168,6 +168,10 @@ public class UpdateTLReferenceProcessor extends TLModelBaseLineMigrationProcesso
 				updateModelBaseline = true;
 			}
 			log.info("Updated reference " + _util.qualifiedName(referenceName));
+			if (newName != null) {
+				new InlineReferenceMigration(context, log, connection)
+					.renameReference(_util.qualifiedName(referenceName), _util.qualifiedName(newName));
+			}
 		} else {
 			_util.updateInverseReference(connection,
 				reference,

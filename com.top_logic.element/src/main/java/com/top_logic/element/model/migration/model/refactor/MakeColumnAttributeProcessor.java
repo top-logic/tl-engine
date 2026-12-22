@@ -191,7 +191,7 @@ public class MakeColumnAttributeProcessor extends AbstractConfiguredInstance<Mak
 		try {
 			DBHelper sqlDialect = connection.getSQLDialect();
 			move(context, log, connection, table, flexTable, FlexToColumnMove.flexDataReader(sqlDialect),
-				new FlexToColumnMove.Target() {
+				new ValuesToColumnsMove.Target() {
 					private final DBAttribute[] _columns = { dbColumn };
 
 					@Override
@@ -214,7 +214,7 @@ public class MakeColumnAttributeProcessor extends AbstractConfiguredInstance<Mak
 	}
 
 	private void move(MigrationContext context, Log log, PooledConnection connection, MOStructure table,
-			MOStructure sourceTable, FlexToColumnMove.ValueReader reader, FlexToColumnMove.Target target)
+			MOStructure sourceTable, FlexToColumnMove.ValueReader reader, ValuesToColumnsMove.Target target)
 			throws SQLException, IOException, MigrationException {
 		Set<TLID> changedTypes = MakeFlexAttributeProcessor.resolveObjectTypeIds(context, connection, getConfig());
 		log.info("Moving values of objects with concrete type IDs: " + changedTypes);
@@ -250,7 +250,7 @@ public class MakeColumnAttributeProcessor extends AbstractConfiguredInstance<Mak
 			BinaryPlacement placement = BinaryPlacement.of(target);
 			move(context, log, connection, table, binaryTable,
 				new BinaryReader(connection, table, binaryTable, context.hasBranchSupport()),
-				new FlexToColumnMove.Target() {
+				new ValuesToColumnsMove.Target() {
 					@Override
 					public DBAttribute[] getColumns() {
 						return target.getDbMapping();
@@ -306,7 +306,7 @@ public class MakeColumnAttributeProcessor extends AbstractConfiguredInstance<Mak
 		}
 
 		@Override
-		public Object read(ResultSet result, int index, FlexToColumnMove.SourceValue source) throws SQLException {
+		public Object read(ResultSet result, int index, ValuesToColumnsMove.SourceValue source) throws SQLException {
 			long size = result.getLong(index + _columns.indexOf(_content.getSizeColumn()));
 			if (result.wasNull()) {
 				return null;

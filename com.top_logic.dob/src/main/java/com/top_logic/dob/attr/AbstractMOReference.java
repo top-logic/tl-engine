@@ -79,7 +79,7 @@ public abstract class AbstractMOReference extends AbstractMOAttribute implements
 	 * The column in the database responsible for the id of the target object. Never
 	 * <code>null</code>.
 	 */
-	private final DBAttribute idColumn = newDBAttribute(ReferencePart.name);
+	private DBAttribute idColumn;
 
 	/** @see #getDbMapping() */
 	private DBAttribute[] dbMapping;
@@ -95,6 +95,9 @@ public abstract class AbstractMOReference extends AbstractMOAttribute implements
 
 	private boolean _targetTypeHasBranchColumn = false;
 
+	/** @see #getDBNamePrefix() */
+	private String _dbNamePrefix;
+
 	/**
 	 * Creates a new {@link AbstractMOReference}.
 	 * 
@@ -108,6 +111,7 @@ public abstract class AbstractMOReference extends AbstractMOAttribute implements
 		if (targetType == null) {
 			throw new IllegalArgumentException("targetType must not be null.");
 		}
+		idColumn = newDBAttribute(ReferencePart.name);
 		handleDBMappingChanged();
 	}
 
@@ -128,6 +132,8 @@ public abstract class AbstractMOReference extends AbstractMOAttribute implements
 		}
 		setMetaObject(new DeferredMetaObject(targetType));
 
+		_dbNamePrefix = StringServices.nonEmpty(config.getDBName());
+		idColumn = newDBAttribute(ReferencePart.name);
 		setBranchGlobal(config.isBranchGlobal());
 		setHistoryType(config.getHistoryType());
 		setMonomorphic(config.isMonomorphic());
@@ -485,16 +491,24 @@ public abstract class AbstractMOReference extends AbstractMOAttribute implements
 	protected void initFrom(AbstractMOReference orig) {
 		super.initFrom(orig);
 
+		_dbNamePrefix = orig._dbNamePrefix;
+		idColumn = newDBAttribute(ReferencePart.name);
+
 		this.setBranchGlobal(orig.isBranchGlobal());
 		this.setHistoryType(orig.getHistoryType());
 		this.setMonomorphic(orig.isMonomorphic());
 		this.setContainer(orig.isContainer());
 		this.setDeletionPolicy(orig.getDeletionPolicy());
 		this.useDefaultIndex(orig.useDefaultIndex());
+
+		handleDBMappingChanged();
 	}
 
+	/**
+	 * Common prefix of the names of all columns of this reference.
+	 */
 	private String getDBNamePrefix() {
-		return SQLH.mangleDBName(getName());
+		return _dbNamePrefix != null ? _dbNamePrefix : SQLH.mangleDBName(getName());
 	}
 
 	/**

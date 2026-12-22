@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -30,24 +31,32 @@ import com.top_logic.basic.db.schema.setup.SchemaSetup;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
+import com.top_logic.basic.sql.SQLH;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.dob.meta.MOClass;
+import com.top_logic.dob.meta.MOReference.HistoryType;
+import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.schema.config.AttributeConfig;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.dob.schema.config.MetaObjectName;
 import com.top_logic.dob.schema.config.PrimitiveAttributeConfig;
+import com.top_logic.dob.schema.config.ReferenceAttributeConfig;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.dob.xml.DOXMLConstants;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.element.meta.kbbased.storage.StorageAttributeName;
 import com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping;
+import com.top_logic.element.model.schema.InlineReferenceDerivation.InlineColumn;
+import com.top_logic.element.model.schema.InlineReferenceDerivation.Retained;
 import com.top_logic.knowledge.objects.meta.DefaultMOFactory;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.PersistentObject;
+import com.top_logic.knowledge.service.migration.ContributedAttributes;
+import com.top_logic.knowledge.service.xml.annotation.InlineReferences.InlineReference;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassPart;
 import com.top_logic.model.TLModel;
@@ -55,6 +64,7 @@ import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLProperty;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
@@ -84,6 +94,10 @@ import com.top_logic.model.util.TLModelUtil;
  * {@link DBType#CLOB}. A binary value has no derived column: a column would copy its content to
  * each version of the row.
  * </p>
+ *
+ * <p>
+ * The columns of references are described at {@link InlineReferenceDerivation}.
+ * </p>
  */
 public class DBColumnDerivation {
 
@@ -91,7 +105,7 @@ public class DBColumnDerivation {
 
 	private static final Pattern TABLE_NAME = Pattern.compile(MetaObjectName.OBJECT_NAME_REXEXP_PATTERN);
 
-	private static final String ANNOTATION = "<" + WithDBColumns.TAG_NAME + ">";
+	static final String ANNOTATION = "<" + WithDBColumns.TAG_NAME + ">";
 
 	/**
 	 * The type of a column.
@@ -180,7 +194,7 @@ public class DBColumnDerivation {
 	/**
 	 * A table that stores objects of concrete types.
 	 */
-	private static class Table {
+	static class Table {
 
 		final String _name;
 
@@ -196,6 +210,12 @@ public class DBColumnDerivation {
 
 		/** The columns that are added to this table. */
 		final Map<String, Column> _derived = new TreeMap<>();
+
+		/** The attributes for references that are added to this table. */
+		final Map<String, InlineColumn> _inlineColumns = new TreeMap<>();
+
+		/** A property for each name under which a value is stored. */
+		final Map<String, TLStructuredTypePart> _propertyNames = new TreeMap<>();
 
 		Table(String name, MOClass declaration, boolean declared) {
 			_name = name;
@@ -216,11 +236,15 @@ public class DBColumnDerivation {
 
 	private final Map<TLStructuredTypePart, ColumnType> _columnTypes = new HashMap<>();
 
-	private DBColumnDerivation(Log log, TLModel model, MORepository repository, DBHelper dialect) {
+	private final InlineReferenceDerivation _references;
+
+	private DBColumnDerivation(Log log, TLModel model, MORepository repository, DBHelper dialect,
+			Map<String, Retained> retained) {
 		_log = log;
 		_model = model;
 		_repository = repository;
 		_dialect = dialect;
+		_references = new InlineReferenceDerivation(this, repository, retained);
 	}
 
 	/**
@@ -240,7 +264,21 @@ public class DBColumnDerivation {
 	 * @see #addTo(SchemaConfiguration, Collection)
 	 */
 	public static List<MetaObjectConfig> derive(Log log, TLModel model, SchemaConfiguration schema, DBHelper dialect) {
-		return new DBColumnDerivation(log, model, declaredTypes(schema), dialect).derive();
+		return derive(log, model, schema, dialect, Map.of());
+	}
+
+	/**
+	 * Computes the columns requested by the given model, and those of references that are stored in
+	 * columns without being requested any longer.
+	 *
+	 * @param retained
+	 *        The columns of these references by the qualified name of the reference.
+	 *
+	 * @see #derive(Log, TLModel, SchemaConfiguration, DBHelper)
+	 */
+	static List<MetaObjectConfig> derive(Log log, TLModel model, SchemaConfiguration schema, DBHelper dialect,
+			Map<String, Retained> retained) {
+		return new DBColumnDerivation(log, model, declaredTypes(schema), dialect, retained).derive();
 	}
 
 	/**
@@ -260,10 +298,17 @@ public class DBColumnDerivation {
 				List<AttributeConfig> columns = new ArrayList<>(copy.getAttributes());
 				copy.getAttributes().clear();
 				declared.getAttributes().addAll(columns);
+				List<InlineReference> references = new ArrayList<>(ContributedAttributes.references(copy));
+				for (InlineReference reference : references) {
+					if (ContributedAttributes.reference(declared, reference.getName()) == null) {
+						ContributedAttributes.addReference(declared, TypedConfiguration.copy(reference));
+					}
+				}
 			} else {
 				types.put(copy.getObjectName(), copy);
 			}
 		}
+		ContributedAttributes.completeKeyAttributes(schema);
 	}
 
 	private static MORepository declaredTypes(SchemaConfiguration schema) {
@@ -298,7 +343,12 @@ public class DBColumnDerivation {
 		for (TLStructuredType type : types) {
 			if (type instanceof TLClass classType && !classType.isAbstract()) {
 				addType(classType);
+				_references.addType(classType, TLAnnotations.getTable(classType));
 			}
+		}
+		_references.checkOwners();
+		for (String table : _references.tables()) {
+			_tables.computeIfAbsent(table, this::createTable);
 		}
 		warnGenericTable(types);
 
@@ -307,14 +357,16 @@ public class DBColumnDerivation {
 		tables.sort(Comparator.comparingInt(table -> table._declared ? depth(table._declaration) : Integer.MAX_VALUE));
 		for (Table table : tables) {
 			deriveColumns(table);
+			_references.deriveColumns(table);
 		}
 		for (Table table : tables) {
+			_references.checkProperties(table);
 			checkNames(table);
 		}
 		if (_log.hasErrors()) {
 			return Collections.emptyList();
 		}
-		return tables.stream().filter(this::isContributed).map(DBColumnDerivation::createDefinition)
+		return tables.stream().filter(this::isContributed).map(this::createDefinition)
 			.collect(Collectors.toList());
 	}
 
@@ -349,30 +401,37 @@ public class DBColumnDerivation {
 	}
 
 	private void checkPartAnnotation(TLStructuredTypePart part) {
+		if (part instanceof TLReference reference && part.getOwner() instanceof TLClass) {
+			_references.check(reference);
+		}
 		WithDBColumns annotation = part.getAnnotationLocal(WithDBColumns.class);
 		if (annotation == null) {
 			return;
 		}
-		if (!(part instanceof TLProperty) || !(part.getOwner() instanceof TLClass)) {
+		if (!(part.getOwner() instanceof TLClass)
+			|| !(part instanceof TLProperty) && !(part instanceof TLReference)) {
 			_log.error("The annotation " + ANNOTATION + " of " + quoted(part)
-				+ " is not supported: only the properties of a class can request a column.");
+				+ " is not supported: only the properties and references of a class can request a column.");
 			return;
 		}
 		String name = annotation.getName();
 		if (name != null && !COLUMN_NAME.matcher(name).matches()) {
-			_log.error("Invalid column name '" + name + "' of the property " + quoted(part)
+			_log.error("Invalid column name '" + name + "' of " + quoted(part)
 				+ ": a name consists of letters, digits and underscores and starts with a letter.");
+		}
+		if (part instanceof TLReference && !annotation.getValue()) {
+			return;
 		}
 		String effectiveName = storageName(part);
 		for (TLClassPart overridden : TLModelUtil.getOverriddenParts((TLClassPart) part)) {
 			String overriddenName = storageName(overridden);
 			if (!Objects.equals(effectiveName, overriddenName)) {
-				_log.error("The property " + quoted(part) + " with the column name '" + effectiveName
-					+ "' overrides the property " + quoted(overridden) + " with the column name '" + overriddenName
+				_log.error(quoted(part) + " with the column name '" + effectiveName
+					+ "' overrides " + quoted(overridden) + " with the column name '" + overriddenName
 					+ "'. Both must have the same name.");
 			}
 		}
-		if (annotation.getValue() && !part.isAbstract() && columnType(part) == null) {
+		if (part instanceof TLProperty && annotation.getValue() && !part.isAbstract() && columnType(part) == null) {
 			warn("The annotation " + ANNOTATION + " of the property " + quoted(part) + " has no effect: "
 				+ (isBinary(part)
 					? "binary content is stored in " + AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME
@@ -409,6 +468,10 @@ public class DBColumnDerivation {
 				storage.getStorageAttribute() == null && DBColumnRequests.getColumnName(part) != null;
 			String attributeName = StorageAttributeName.of(storage, part).getRequestedName();
 
+			table._propertyNames.putIfAbsent(attributeName, part);
+			if (storage.getStorageAttribute() == null) {
+				table._propertyNames.putIfAbsent(part.getName(), part);
+			}
 			TLStructuredTypePart clash = partsByAttribute.put(attributeName, part);
 			if (clash != null && (requested || DBColumnRequests.requestsColumn(type, clash))) {
 				_log.error("The properties " + quoted(clash) + " and " + quoted(part) + " of the type " + quoted(type)
@@ -533,7 +596,7 @@ public class DBColumnDerivation {
 				continue;
 			}
 
-			Column inherited = inheritedColumn(table, column._name);
+			Column inherited = inherited(table, superTable -> superTable._derived.get(column._name));
 			if (inherited != null) {
 				inherited._usages.addAll(column._usages);
 				checkTypes(table, inherited);
@@ -545,17 +608,21 @@ public class DBColumnDerivation {
 	}
 
 	/**
-	 * The column with the given name derived for a super table of the given table.
+	 * Searches the super tables of the given table.
+	 *
+	 * @param finder
+	 *        Function delivering the result for a table, or <code>null</code>.
 	 */
-	private Column inheritedColumn(Table table, String name) {
+	<T> T inherited(Table table, Function<Table, T> finder) {
 		if (!table._declared) {
 			return null;
 		}
 		for (MOClass ancestor = table._declaration.getSuperclass(); ancestor != null; ancestor =
 			ancestor.getSuperclass()) {
 			Table superTable = _tables.get(ancestor.getName());
-			if (superTable != null && superTable._derived.containsKey(name)) {
-				return superTable._derived.get(name);
+			T result = superTable == null ? null : finder.apply(superTable);
+			if (result != null) {
+				return result;
 			}
 		}
 		return null;
@@ -594,21 +661,67 @@ public class DBColumnDerivation {
 				addSubTable(owners, table, subTable);
 			}
 		}
-		for (Column column : table._derived.values()) {
-			String dbName = createColumn(column).getDBNameEffective();
-			String description = "the column of the property " + quoted(column.property());
-			String clash = owners.put(key(dbName), description);
-			if (clash != null) {
-				_log.error("The database name '" + dbName + "' of the column of the property "
-					+ quoted(column.property()) + " in the table '" + table._name + "' is also used by " + clash + ". "
-					+ suggestName(column.property()));
-			}
-			if (_dialect != null && dbName.length() > _dialect.getMaxNameLength()) {
-				_log.error("The database name '" + dbName + "' of the column of the property "
-					+ quoted(column.property()) + " is longer than the " + _dialect.getMaxNameLength()
-					+ " characters the database allows. " + suggestName(column.property()));
+		for (DerivedAttribute attribute : derivedAttributes(table)) {
+			for (String dbName : attribute.columnNames()) {
+				String clash = owners.put(key(dbName), attribute.description());
+				if (clash != null) {
+					_log.error("The database name '" + dbName + "' of " + attribute.description() + " in the table '"
+						+ table._name + "' is also used by " + clash + ". " + suggestName(attribute.part()));
+				}
+				if (_dialect != null && dbName.length() > _dialect.getMaxNameLength()) {
+					_log.error("The database name '" + dbName + "' of " + attribute.description()
+						+ " is longer than the " + _dialect.getMaxNameLength() + " characters the database allows. "
+						+ suggestName(attribute.part()));
+				}
 			}
 		}
+	}
+
+	/**
+	 * An attribute that is added to a table.
+	 *
+	 * @param part
+	 *        The part requesting the attribute.
+	 */
+	private record DerivedAttribute(TLStructuredTypePart part, AttributeConfig definition) {
+
+		String name() {
+			return definition().getAttributeName();
+		}
+
+		String description() {
+			return "the column of the " + kind(part()) + " " + quoted(part());
+		}
+
+		/** The names of the database columns. */
+		List<String> columnNames() {
+			if (!(definition() instanceof ReferenceAttributeConfig reference)) {
+				return List.of(((PrimitiveAttributeConfig) definition()).getDBNameEffective());
+			}
+			String prefix = reference.getDBName() == null ? SQLH.mangleDBName(name()) : reference.getDBName();
+			List<ReferencePart> parts = new ArrayList<>(List.of(ReferencePart.name));
+			if (!reference.isMonomorphic()) {
+				parts.add(ReferencePart.type);
+			}
+			if (reference.getHistoryType() != HistoryType.CURRENT) {
+				parts.add(ReferencePart.revision);
+			}
+			if (reference.getHistoryType() != HistoryType.CURRENT || reference.isBranchGlobal()) {
+				parts.add(ReferencePart.branch);
+			}
+			return parts.stream().map(part -> part.getReferenceAspectColumnName(prefix)).toList();
+		}
+	}
+
+	private static List<DerivedAttribute> derivedAttributes(Table table) {
+		List<DerivedAttribute> result = new ArrayList<>();
+		for (Column column : table._derived.values()) {
+			result.add(new DerivedAttribute(column.property(), createColumn(column)));
+		}
+		for (InlineColumn column : table._inlineColumns.values()) {
+			result.add(new DerivedAttribute(column.user(), column.createDefinition()));
+		}
+		return result;
 	}
 
 	/**
@@ -616,17 +729,19 @@ public class DBColumnDerivation {
 	 */
 	private void addSubTable(Map<String, String> owners, Table table, MOClass subTable) {
 		String location = " of the sub table '" + subTable.getName() + "'";
-		for (Column column : table._derived.values()) {
-			if (subTable.getDeclaredAttributeOrNull(column._name) != null) {
-				_log.error("The column of the property " + quoted(column.property()) + " in the table '" + table._name
-					+ "' has the same name as the declared column '" + column._name + "'" + location
-					+ ". Either this declaration must be moved to the table '" + table._name
-					+ "', or another column name is required. " + suggestName(column.property()));
+		List<DerivedAttribute> derived = derivedAttributes(table);
+		Set<String> derivedNames = derived.stream().map(DerivedAttribute::name).collect(Collectors.toSet());
+		for (DerivedAttribute attribute : derived) {
+			if (subTable.getDeclaredAttributeOrNull(attribute.name()) != null) {
+				_log.error("The column of the " + kind(attribute.part()) + " " + quoted(attribute.part())
+					+ " in the table '" + table._name + "' has the same name as the declared column '"
+					+ attribute.name() + "'" + location + ". Either this declaration must be moved to the table '"
+					+ table._name + "', or another column name is required. " + suggestName(attribute.part()));
 			}
 		}
 		for (MOAttribute attribute : subTable.getAttributes()) {
 			if (table._declaration.getAttributeOrNull(attribute.getName()) != null
-				|| table._derived.containsKey(attribute.getName())) {
+				|| derivedNames.contains(attribute.getName())) {
 				continue;
 			}
 			for (DBAttribute declared : attribute.getDbMapping()) {
@@ -636,9 +751,10 @@ public class DBColumnDerivation {
 		}
 		Table other = _tables.get(subTable.getName());
 		if (other != null) {
-			for (Column column : other._derived.values()) {
-				owners.putIfAbsent(key(createColumn(column).getDBNameEffective()),
-					"the column of the property " + quoted(column.property()) + location);
+			for (DerivedAttribute attribute : derivedAttributes(other)) {
+				for (String dbName : attribute.columnNames()) {
+					owners.putIfAbsent(key(dbName), attribute.description() + location);
+				}
 			}
 		}
 	}
@@ -678,18 +794,21 @@ public class DBColumnDerivation {
 	 * Whether the given table is changed or created by this derivation.
 	 */
 	private boolean isContributed(Table table) {
-		return !table._derived.isEmpty() || (!table._declared && table._types.stream()
+		return !table._derived.isEmpty() || !_references.references(table._name).isEmpty() || (!table._declared && table._types.stream()
 			.anyMatch(type -> Boolean.TRUE.equals(DBColumnRequests.getDefault(type))));
 	}
 
-	private static MetaObjectConfig createDefinition(Table table) {
+	private MetaObjectConfig createDefinition(Table table) {
 		MetaObjectConfig result = TypedConfiguration.newConfigItem(MetaObjectConfig.class);
 		set(result, MetaObjectName.OBJECT_NAME_ATTRIBUTE, table._name);
 		if (!table._declared) {
 			set(result, MetaObjectConfig.SUPERCLASS_PROPERTY, PersistentObject.OBJECT_TYPE);
 		}
-		for (Column column : table._derived.values()) {
-			result.getAttributes().add(createColumn(column));
+		for (DerivedAttribute attribute : derivedAttributes(table)) {
+			result.getAttributes().add(attribute.definition());
+		}
+		for (InlineReference reference : _references.references(table._name)) {
+			ContributedAttributes.addReference(result, reference);
 		}
 		return result;
 	}
@@ -730,7 +849,7 @@ public class DBColumnDerivation {
 				annotated.add(type);
 			}
 			for (TLStructuredTypePart part : type.getLocalParts()) {
-				if (isEnabled(part)) {
+				if (part instanceof TLProperty && isEnabled(part)) {
 					annotated.add(part);
 				}
 			}
@@ -764,13 +883,21 @@ public class DBColumnDerivation {
 		return found;
 	}
 
-	private void warn(String message) {
+	void warn(String message) {
 		_log.info(message, Log.WARN);
 	}
 
-	private static String suggestName(TLStructuredTypePart property) {
+	void error(String message) {
+		_log.error(message);
+	}
+
+	private static String kind(TLStructuredTypePart part) {
+		return part instanceof TLReference ? "reference" : "property";
+	}
+
+	static String suggestName(TLStructuredTypePart part) {
 		return "Another column name can be given with <" + WithDBColumns.TAG_NAME + " " + WithDBColumns.NAME
-			+ "=\"...\"/> at the property " + quoted(property) + ".";
+			+ "=\"...\"/> at the " + kind(part) + " " + quoted(part) + ".";
 	}
 
 	/**

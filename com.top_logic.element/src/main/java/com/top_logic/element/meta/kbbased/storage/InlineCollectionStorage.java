@@ -28,9 +28,13 @@ import com.top_logic.element.meta.AttributeException;
 import com.top_logic.element.meta.ReferenceStorage;
 import com.top_logic.element.meta.SeparateTableStorage;
 import com.top_logic.element.meta.kbbased.AttributeUtil;
+import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.objects.identifier.ObjectBranchId;
+import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.composite.CompositeStorage;
 import com.top_logic.model.composite.ContainerStorage;
 import com.top_logic.model.composite.MonomorphicContainerColumn;
@@ -69,6 +73,7 @@ public abstract class InlineCollectionStorage<C extends InlineCollectionStorage.
 	@DisplayOrder({
 		StoreInTargetConfig.CONTAINER_COLUMN,
 		StoreInTargetConfig.REFERENCE_COLUMN,
+		StoreInTargetConfig.TARGET_TABLE,
 	})
 	public interface StoreInTargetConfig extends ConfigurationItem {
 
@@ -83,6 +88,11 @@ public abstract class InlineCollectionStorage<C extends InlineCollectionStorage.
 		String REFERENCE_COLUMN = "reference-column";
 
 		/**
+		 * Configuration name of {@link #getTargetTable()}.
+		 */
+		String TARGET_TABLE = "target-table";
+
+		/**
 		 * Name of the column in the target table which holds the ID of the referencing object
 		 * (typically the container of a composition).
 		 * 
@@ -90,7 +100,8 @@ public abstract class InlineCollectionStorage<C extends InlineCollectionStorage.
 		 * If the values compatible with the {@link TLReference} implemented by this storage can be
 		 * stored in different tables, all those tables must define this container column. All
 		 * potential tables must derive from the table that is declared for the target type of the
-		 * {@link TLReference reference} of this storage, see {@link TableName}.
+		 * {@link TLReference reference} of this storage, see {@link TableName}, or from the
+		 * {@link #getTargetTable()}.
 		 * </p>
 		 */
 		@Name(CONTAINER_COLUMN)
@@ -125,6 +136,51 @@ public abstract class InlineCollectionStorage<C extends InlineCollectionStorage.
 		 * Setter for{@link #getReferenceColumn()}.
 		 */
 		void setReferenceColumn(String value);
+
+		/**
+		 * Name of the table that stores the referenced objects.
+		 *
+		 * <p>
+		 * Without a value, this is the table of the target type of the reference. A table is required,
+		 * if the target type is abstract and does not select the table of its specializations.
+		 * </p>
+		 */
+		@Name(TARGET_TABLE)
+		@Nullable
+		@Options(fun = TableName.AllTLObjectTables.class)
+		String getTargetTable();
+
+		/**
+		 * Setter for {@link #getTargetTable()}.
+		 */
+		void setTargetTable(String value);
+	}
+
+	/**
+	 * The table with the columns that store the given reference.
+	 */
+	static String targetTable(StoreInTargetConfig config, TLStructuredTypePart attribute) {
+		String table = config.getTargetTable();
+		return table == null ? TLAnnotations.getTable(attribute.getType()) : table;
+	}
+
+	/**
+	 * The values that the columns of a referenced object must have besides the container.
+	 */
+	static Map<String, KnowledgeItem> targetFilter(StoreInTargetConfig config, TLStructuredTypePart attribute) {
+		String referenceColumn = config.getReferenceColumn();
+		return referenceColumn == null ? Collections.emptyMap()
+			: Collections.singletonMap(referenceColumn, attribute.getDefinition().tHandle());
+	}
+
+	/**
+	 * Checks that the columns with the container and the reference are key attributes.
+	 */
+	static void checkTargetKeyAttributes(StoreInTargetConfig config, TLStructuredTypePart attribute,
+			AssociationStorageDescriptor descriptor) {
+		if (config.getReferenceColumn() != null) {
+			descriptor.checkKeyAttributes(attribute, config.getReferenceColumn(), config.getContainerColumn());
+		}
 	}
 
 	/**
@@ -140,6 +196,33 @@ public abstract class InlineCollectionStorage<C extends InlineCollectionStorage.
 	 */
 	public InlineCollectionStorage(InstantiationContext context, C config) {
 		super(context, config);
+	}
+
+	/**
+	 * Stores the reference in an object that is added to the value of the given attribute.
+	 */
+	protected final void setReference(TLObject value, TLStructuredTypePart attribute) {
+		String referenceColumn = getConfig().getReferenceColumn();
+		if (referenceColumn == null) {
+			return;
+		}
+		KnowledgeItem reference = attribute.getDefinition().tHandle();
+		Object previousValue = value.tHandle().setAttributeValue(referenceColumn, reference);
+		if (previousValue != null && previousValue != reference) {
+			value.tHandle().setAttributeValue(referenceColumn, previousValue);
+			throw new IllegalArgumentException("Value '" + value + "' for reference '" + attribute
+				+ "' is already assigned to reference '" + ((KnowledgeItem) previousValue).getWrapper() + "'.");
+		}
+	}
+
+	/**
+	 * Removes the reference from an object that is no longer part of the value.
+	 */
+	protected final void clearReference(TLObject value) {
+		String referenceColumn = getConfig().getReferenceColumn();
+		if (referenceColumn != null) {
+			value.tHandle().setAttributeValue(referenceColumn, null);
+		}
 	}
 
 	@Override
@@ -211,8 +294,10 @@ public abstract class InlineCollectionStorage<C extends InlineCollectionStorage.
 					+ MOReference.class.getName() + " holding the container reference of " + item + ", but got "
 					+ referenceColumn + ".");
 		}
-		if (reference.getDefinition().tId()
-			.equals(item.tHandle().getReferencedKey((MOReference) referenceColumn))) {
+		ObjectKey storedReference = item.tHandle().getReferencedKey((MOReference) referenceColumn);
+		// A historic item refers to the historic version of the reference.
+		if (storedReference != null && ObjectBranchId.toObjectBranchId(storedReference)
+			.equals(ObjectBranchId.toObjectBranchId(reference.getDefinition().tId()))) {
 			return container;
 		} else {
 			/* self is part of a different attribute. */

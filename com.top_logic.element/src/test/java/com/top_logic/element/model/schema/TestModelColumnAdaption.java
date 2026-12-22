@@ -7,95 +7,31 @@ package com.top_logic.element.model.schema;
 
 import static com.top_logic.knowledge.service.KBUtils.*;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.sql.Clob;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Date;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
-import java.util.function.Function;
 
 import junit.framework.Test;
 
-import test.com.top_logic.TLTestSetup;
-import test.com.top_logic.basic.BasicTestCase;
-import test.com.top_logic.basic.CustomPropertiesDecorator;
-import test.com.top_logic.basic.CustomPropertiesSetup;
-import test.com.top_logic.basic.ReflectionUtils;
-import test.com.top_logic.basic.TestUtils;
-import test.com.top_logic.knowledge.KBSetup;
-
 import com.top_logic.basic.BufferingProtocol;
-import com.top_logic.basic.DateUtil;
-import com.top_logic.basic.FileManager;
-import com.top_logic.basic.FileManagerDelegate;
-import com.top_logic.basic.Log;
 import com.top_logic.basic.LongID;
-import com.top_logic.basic.TLID;
-import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationDescriptor;
-import com.top_logic.basic.config.ConfigurationReader;
-import com.top_logic.basic.config.DefaultInstantiationContext;
-import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.logging.Level;
-import com.top_logic.basic.db.schema.setup.SchemaSetup;
-import com.top_logic.basic.db.schema.setup.config.ApplicationTypes;
-import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
-import com.top_logic.basic.db.schema.setup.config.SchemaContributor;
-import com.top_logic.basic.io.FileUtilities;
-import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.basic.io.character.CharacterContents;
-import com.top_logic.basic.module.ModuleUtil;
-import com.top_logic.basic.sql.ConnectionPool;
-import com.top_logic.basic.sql.ConnectionPoolRegistry;
-import com.top_logic.basic.sql.DBHelper;
-import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.attr.MOPrimitive;
-import com.top_logic.dob.identifier.DefaultObjectKey;
-import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
-import com.top_logic.dob.schema.config.MetaObjectConfig;
-import com.top_logic.dob.schema.config.MetaObjectName;
 import com.top_logic.dob.schema.config.PrimitiveAttributeConfig;
 import com.top_logic.element.meta.form.constraint.ColumnSizeCheck;
-import com.top_logic.element.model.DynamicModelService;
-import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.HistoryUtils;
-import com.top_logic.knowledge.service.InitialTableSetup;
 import com.top_logic.knowledge.security.SecurityStorage;
-import com.top_logic.knowledge.service.KnowledgeBase;
-import com.top_logic.knowledge.service.KnowledgeBaseFactory;
-import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Revision;
-import com.top_logic.knowledge.event.ChangeSet;
-import com.top_logic.knowledge.event.EventWriter;
-import com.top_logic.knowledge.event.convert.EventRewriter;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.KBSchemaUtil;
-import com.top_logic.knowledge.service.migration.MigrationConfig;
-import com.top_logic.knowledge.service.migration.MigrationContext;
-import com.top_logic.knowledge.service.migration.MigrationService;
-import com.top_logic.knowledge.service.migration.MigrationUtil;
-import com.top_logic.knowledge.service.migration.Version;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.config.annotation.WithDBColumns;
-import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
@@ -103,477 +39,7 @@ import com.top_logic.model.util.TLModelUtil;
  * annotations} by restarting the application with another model.
  */
 @SuppressWarnings("javadoc")
-public class TestModelColumnAdaption extends BasicTestCase {
-
-	private static final Class<TestModelColumnAdaption> THIS_CLASS = TestModelColumnAdaption.class;
-
-	private static final String MODEL_FILE = "TestModelColumnAdaption.model.xml";
-
-	private static final String EMPTY_MODEL =
-		"<model xmlns=\"http://www.top-logic.com/ns/dynamic-types/6.0\"/>";
-
-	/** Number of tables, at least one for each test. */
-	private static final int TABLES = 40;
-
-	private static final Date DAY = DateUtil.createDate(2026, 0, 15);
-
-	private static final String ON = "<with-db-columns/>";
-
-	/** Each test uses its own module and its own tables. */
-	private static int _nextId = 1;
-
-	private int _id;
-
-	private FileManager _fileManager;
-
-	/** Replaced contents by file name. */
-	private final Map<String, String> _files = new HashMap<>();
-
-	/** The objects created by the test, the key without revision, and the name of the properties. */
-	private final Map<ObjectId, List<String>> _objects = new LinkedHashMap<>();
-
-	private long _firstRev;
-
-	private record ObjectId(String name, String table, long branch, TLID id) {
-		// Pure data.
-	}
-
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
-		_id = _nextId++;
-		_files.put(MODEL_FILE, EMPTY_MODEL);
-		_fileManager = FileManager.getInstance();
-		FileManager.setInstance(new FileManagerDelegate(_fileManager) {
-			@Override
-			public BinaryData getDataOrNull(String name) {
-				for (Map.Entry<String, String> file : _files.entrySet()) {
-					if (name.endsWith(file.getKey())) {
-						return BinaryDataFactory.createBinaryData(file.getValue().getBytes(StandardCharsets.UTF_8),
-							"text/xml", file.getKey());
-					}
-				}
-				return super.getDataOrNull(name);
-			}
-
-			@Override
-			public InputStream getStreamOrNull(String name) throws IOException {
-				BinaryData data = getDataOrNull(name);
-				return data == null ? null : data.getStream();
-			}
-		});
-	}
-
-	@Override
-	protected void tearDown() throws Exception {
-		try {
-			for (ObjectId id : _objects.keySet()) {
-				TLObject object = object(id, Revision.CURRENT_REV);
-				if (object != null) {
-					inTransaction(object::tDelete);
-				}
-			}
-			_declaredColumns.clear();
-			start(EMPTY_MODEL);
-		} finally {
-			FileManager.setInstance(_fileManager);
-		}
-		super.tearDown();
-	}
-
-	/** Names of declared text columns by the table. */
-	private static final Map<String, String> _declaredColumns = new HashMap<>();
-
-	/**
-	 * The declared tables.
-	 */
-	public static class Tables implements SchemaContributor {
-		@Override
-		public void contribute(Log log, SchemaConfiguration schema) {
-			for (int n = 1; n <= TABLES; n++) {
-				add(schema, table(n), "TLObject");
-				add(schema, subTable(n), table(n));
-			}
-		}
-
-		private static void add(SchemaConfiguration schema, String name, String superType) {
-			MetaObjectConfig table = TypedConfiguration.newConfigItem(MetaObjectConfig.class);
-			DBColumnDerivation.set(table, MetaObjectName.OBJECT_NAME_ATTRIBUTE, name);
-			DBColumnDerivation.set(table, MetaObjectConfig.SUPERCLASS_PROPERTY, superType);
-			String column = _declaredColumns.get(name);
-			if (column != null) {
-				PrimitiveAttributeConfig attribute = TypedConfiguration.newConfigItem(PrimitiveAttributeConfig.class);
-				attribute.setAttributeName(column);
-				attribute.setValueType(MOPrimitive.STRING);
-				attribute.setDBSize(100);
-				table.getAttributes().add(attribute);
-			}
-			schema.getMetaObjects().getTypes().put(name, table);
-		}
-	}
-
-	private static String table(int id) {
-		return "TestAdaption" + id;
-	}
-
-	private static String subTable(int id) {
-		return "TestAdaptionSub" + id;
-	}
-
-	private String module() {
-		return "TestModelColumnAdaption" + _id;
-	}
-
-	private String type(String localName) {
-		return module() + ":" + localName;
-	}
-
-	private String model(String... types) {
-		return "<model xmlns=\"http://www.top-logic.com/ns/dynamic-types/6.0\"><modules><module name=\"" + module()
-			+ "\"><types>" + String.join("", types) + "</types></module></modules></model>";
-	}
-
-	private String item(String annotations, String... properties) {
-		return type("Item", table(_id), annotations, "", properties);
-	}
-
-	private static String type(String name, String table, String annotations, String generalizations,
-			String... properties) {
-		return "<class name=\"" + name + "\"><annotations><table name=\"" + table + "\"/>" + annotations
-			+ "</annotations>" + generalizations + "<attributes>" + String.join("", properties)
-			+ "</attributes></class>";
-	}
-
-	private static String property(String name, String type, String... annotations) {
-		return "<property name=\"" + name + "\" type=\"tl.core:" + type + "\"><annotations>"
-			+ String.join("", annotations) + "</annotations></property>";
-	}
-
-	private static String column(String name) {
-		return "<with-db-columns name=\"" + name + "\"/>";
-	}
-
-	private static String size(int size) {
-		return "<size-constraint upper-bound=\"" + size + "\"/>";
-	}
-
-	private static String[] properties(String... annotations) {
-		return new String[] {
-			property("text", "String", annotations),
-			property("number", "Integer"),
-			property("flag", "Boolean"),
-			property("day", "Day"),
-			property("ratio", "Double"),
-			"<property name=\"values\" type=\"tl.core:Long\" multiple=\"true\" ordered=\"true\" bag=\"true\"/>" };
-	}
-
-	/** The migration service as started by an application. */
-	private static class StartableMigrationService extends MigrationService {
-
-		private final Map<String, Map<Version, MigrationConfig>> _scripts;
-
-		StartableMigrationService(InstantiationContext context, Config config,
-				Map<String, Map<Version, MigrationConfig>> scripts) {
-			super(context, config);
-			_scripts = scripts;
-		}
-
-		@Override
-		protected Map<String, Map<Version, MigrationConfig>> readMigrationScripts(Log log, List<String> modules) {
-			Map<String, Map<Version, MigrationConfig>> result =
-				new HashMap<>(super.readMigrationScripts(log, modules));
-			result.putAll(_scripts);
-			return result;
-		}
-
-		void start() {
-			startUp();
-			applicationStarted();
-		}
-	}
-
-	private void start(String model) throws Exception {
-		start(model, null);
-	}
-
-	/**
-	 * Restarts the application.
-	 *
-	 * @param processors
-	 *        The processors of a pending migration, <code>null</code> for a start without migration.
-	 */
-	private void start(String model, String processors) throws Exception {
-		Throwable problem = tryStart(model, processors);
-		if (problem != null) {
-			throw new AssertionError("Start failed.", problem);
-		}
-	}
-
-	/** Restarts the application, with the former model if the adaption stops the start. */
-	private Throwable tryStart(String model, String processors) throws Exception {
-		Throwable[] problem = { null };
-		ModuleUtil.INSTANCE.restart(KnowledgeBaseFactory.Module.INSTANCE, () -> {
-			String oldModel = _files.put(MODEL_FILE, model);
-			resetContributors();
-			String noTableSetup = System.clearProperty(InitialTableSetup.NO_DATABASE_TABLE_SETUP);
-			try {
-				MigrationService.Config config =
-					TypedConfiguration.copy((MigrationService.Config) ApplicationConfig.getInstance()
-						.getServiceConfiguration(MigrationService.class));
-				new StartableMigrationService(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config,
-					scripts(processors)).start();
-			} catch (Exception ex) {
-				problem[0] = ex;
-				_files.put(MODEL_FILE, oldModel);
-				resetContributors();
-			} finally {
-				if (noTableSetup != null) {
-					System.setProperty(InitialTableSetup.NO_DATABASE_TABLE_SETUP, noTableSetup);
-				}
-			}
-		});
-		return problem[0];
-	}
-
-	/** In place of processors: the whole history is written again. */
-	private static final String REPLAY = "<migration><type-mapping/><steps><step name=\"replay\"><rewriter class=\""
-		+ IdentityRewriter.class.getName() + "\"/></step></steps></migration>";
-
-	/** {@link EventRewriter} without changes. */
-	public static class IdentityRewriter implements EventRewriter {
-		@Override
-		public void rewrite(ChangeSet cs, EventWriter out) {
-			out.write(cs);
-		}
-	}
-
-	private static int _nextVersion = 1;
-
-	/** All migrations of the tests, since the stored version must be known. */
-	private static Map<Version, MigrationConfig> _migrations;
-
-	private static final String MIGRATION_MODULE = "tl-element";
-
-	/** The derived columns are computed once per configuration. */
-	private static void resetContributors() {
-		SchemaSetup setup =
-			ApplicationConfig.getInstance().getConfig(ApplicationTypes.class).getTypeSystem("Default");
-		for (Object contributor : (List<?>) ReflectionUtils.getValue(setup, "_contributors")) {
-			if (contributor instanceof ModelSchemaContributor) {
-				ReflectionUtils.setValue(contributor, "_derived", null);
-			}
-		}
-	}
-
-	private static Map<String, Map<Version, MigrationConfig>> scripts(String processors) throws Exception {
-		if (_migrations == null) {
-			_migrations = new LinkedHashMap<>(MigrationUtil
-				.readMigrationScripts(new BufferingProtocol(), List.of(MIGRATION_MODULE)).get(MIGRATION_MODULE));
-		}
-		if (processors == null) {
-			return Map.of(MIGRATION_MODULE, _migrations);
-		}
-		StringBuilder dependencies = new StringBuilder();
-		PooledConnection connection = pool().borrowReadConnection();
-		try {
-			for (Version version : MigrationUtil.readStoredVersions(connection, List.of("tl", MIGRATION_MODULE))
-				.values()) {
-				dependencies.append("<dependency name=\"" + version.getName() + "\" module=\"" + version.getModule()
-					+ "\"/>");
-			}
-		} finally {
-			pool().releaseReadConnection(connection);
-		}
-		String xml = "<migration><version name=\"TestModelColumnAdaption" + _nextVersion++ + "\" module=\""
-			+ MIGRATION_MODULE + "\"/><dependencies>" + dependencies + "</dependencies>" + (processors.equals(REPLAY)
-				? processors : "<processors>" + processors + "</processors>") + "</migration>";
-		InstantiationContext context = new DefaultInstantiationContext(THIS_CLASS);
-		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(MigrationConfig.class);
-		MigrationConfig migration =
-			(MigrationConfig) new ConfigurationReader(context, Collections.singletonMap(MigrationUtil.ROOT_TAG_NAME, descriptor))
-				.setSource(CharacterContents.newContent(xml)).read();
-		context.checkErrors();
-		_migrations.put(migration.getVersion(), migration);
-		return Map.of(MIGRATION_MODULE, _migrations);
-	}
-
-	private static KnowledgeBase kb() {
-		return PersistencyLayer.getKnowledgeBase();
-	}
-
-	private static ConnectionPool pool() {
-		return ConnectionPoolRegistry.getDefaultConnectionPool();
-	}
-
-	private ObjectId create(String name, String typeName, Map<String, Object> values, String... properties) {
-		TLObject[] result = { null };
-		inTransaction(() -> {
-			TLClass type = (TLClass) TLModelUtil.findType(type(typeName));
-			result[0] = DynamicModelService.getInstance().createObject(type);
-			values.forEach(result[0]::tUpdateByName);
-		});
-		if (_objects.isEmpty()) {
-			_firstRev = HistoryUtils.getLastRevision().getCommitNumber();
-		}
-		ObjectId id = new ObjectId(name, result[0].tTable().getName(), result[0].tHandle().getBranchContext(),
-			result[0].tIdLocal());
-		_objects.put(id, properties.length == 0 ? new ArrayList<>(values.keySet()) : List.of(properties));
-		return id;
-	}
-
-	private static TLObject object(ObjectId id, long revision) {
-		ObjectKey key = new DefaultObjectKey(id.branch(), revision, kb().getMORepository().getTypeOrNull(id.table()),
-			id.id());
-		KnowledgeItem item = kb().resolveObjectKey(key);
-		return item == null || !item.isAlive() ? null : item.getWrapper();
-	}
-
-	private static void set(ObjectId id, String property, Object value) {
-		inTransaction(() -> object(id, Revision.CURRENT_REV).tUpdateByName(property, value));
-	}
-
-	private static long lastRevision() {
-		return HistoryUtils.getLastRevision().getCommitNumber();
-	}
-
-	/** The values of all objects in all revisions. */
-	private Map<String, Object> state(long lastRev) {
-		return state(lastRev, Map.of());
-	}
-
-	private Map<String, Object> state(long lastRev, Map<String, String> renamed) {
-		return state(lastRev, id -> renamed);
-	}
-
-	private Map<String, Object> state(long lastRev, Function<ObjectId, Map<String, String>> renamedOf) {
-		Map<String, Object> result = new TreeMap<>();
-		_objects.forEach((id, properties) -> {
-			Map<String, String> renamed = renamedOf.apply(id);
-			for (long rev = _firstRev; rev <= lastRev + 1; rev++) {
-				TLObject object = object(id, rev > lastRev ? Revision.CURRENT_REV : rev);
-				for (String property : properties) {
-					result.put(id.name() + "@" + (rev > lastRev ? "current" : Long.toString(rev)) + "." + property,
-						object == null ? "deleted" : object.tValueByName(renamed.getOrDefault(property, property)));
-				}
-			}
-		});
-		return result;
-	}
-
-	private List<List<Object>> sql(String statement) throws SQLException {
-		PooledConnection connection = pool().borrowWriteConnection();
-		try (Statement sql = connection.createStatement()) {
-			List<List<Object>> result = new ArrayList<>();
-			if (sql.execute(statement)) {
-				try (ResultSet rows = sql.getResultSet()) {
-					while (rows.next()) {
-						List<Object> row = new ArrayList<>();
-						for (int n = 1; n <= rows.getMetaData().getColumnCount(); n++) {
-							Object value = rows.getObject(n);
-							row.add(value instanceof Clob ? rows.getString(n) : value);
-						}
-						result.add(row);
-					}
-				}
-			}
-			connection.commit();
-			return result;
-		} finally {
-			pool().releaseWriteConnection(connection);
-		}
-	}
-
-	private static String column(String table, String attribute) {
-		return ref(((MOClass) kb().getMORepository().getTypeOrNull(table)).getAttribute(attribute).getDbMapping()[0]
-			.getDBName());
-	}
-
-	private static String ref(String name) {
-		try {
-			DBHelper sql = pool().getSQLDialect();
-			return sql.columnRef(name);
-		} catch (SQLException ex) {
-			throw new RuntimeException(ex);
-		}
-	}
-
-	private static String dbTable(String table) {
-		return ref(((MOClass) kb().getMORepository().getTypeOrNull(table)).getDBMapping().getDBName());
-	}
-
-	private String table() {
-		return table(_id);
-	}
-
-	private boolean hasColumn(String table, String attribute) {
-		return ((MOClass) kb().getMORepository().getTypeOrNull(table)).getAttributeOrNull(attribute) != null;
-	}
-
-	/** The names of the attributes in the flex table. */
-	private List<Object> flexAttributes() throws SQLException {
-		return sql("SELECT DISTINCT " + ref(AbstractFlexDataManager.ATTRIBUTE_DBNAME) + " FROM "
-			+ ref(AbstractFlexDataManager.FLEX_DATA_DB_NAME) + " WHERE "
-			+ ref(AbstractFlexDataManager.TYPE_DBNAME) + " IN ('" + table() + "', '" + subTable(_id) + "') ORDER BY 1")
-				.stream().map(row -> row.get(0)).toList();
-	}
-
-	private static void assertTables() throws SQLException {
-		BufferingProtocol log = new BufferingProtocol();
-		KBSchemaUtil.checkTables(log, kb());
-		assertEquals(List.of(), log.getErrors());
-	}
-
-	private static String storedSchema() throws SQLException {
-		PooledConnection connection = pool().borrowReadConnection();
-		try {
-			return KBSchemaUtil.loadSchemaRaw(connection, PersistencyLayer.DEFAULT_KNOWLEDGE_BASE_NAME);
-		} finally {
-			pool().releaseReadConnection(connection);
-		}
-	}
-
-	private static void storeSchema(String schema) throws SQLException {
-		PooledConnection connection = pool().borrowWriteConnection();
-		try {
-			KBSchemaUtil.storeSchemaRaw(connection, PersistencyLayer.DEFAULT_KNOWLEDGE_BASE_NAME, schema);
-			connection.commit();
-		} finally {
-			pool().releaseWriteConnection(connection);
-		}
-	}
-
-	private List<List<Object>> dump(String table) throws SQLException {
-		return sql("SELECT * FROM " + ref(table) + " ORDER BY " + ref(BasicTypes.IDENTIFIER_DB_NAME) + ", "
-			+ ref(BasicTypes.REV_MAX_DB_NAME)
-			+ (table.equals(AbstractFlexDataManager.FLEX_DATA_DB_NAME)
-				? ", " + ref(AbstractFlexDataManager.ATTRIBUTE_DBNAME) : ""));
-	}
-
-	private static boolean isPending() throws Exception {
-		PooledConnection connection = pool().borrowReadConnection();
-		try {
-			BufferingProtocol log = new BufferingProtocol();
-			return new ModelColumnAdaption(null, null).isPending(new MigrationContext(log, connection), log,
-				connection);
-		} finally {
-			pool().releaseReadConnection(connection);
-		}
-	}
-
-	/** Asserts that a further start does not find anything to do. */
-	private void assertComplete() throws Exception {
-		assertTables();
-		assertFalse(isPending());
-		String schema = storedSchema();
-		List<List<Object>> rows = dump(dbName(table()));
-		start(_files.get(MODEL_FILE));
-		assertEquals(schema, storedSchema());
-		assertEquals(rows, dump(dbName(table())));
-	}
-
-	private static String dbName(String table) {
-		return ((MOClass) kb().getMORepository().getTypeOrNull(table)).getDBMapping().getDBName();
-	}
+public class TestModelColumnAdaption extends AbstractColumnAdaptionTest {
 
 	/** Creates objects with a history that contains all kinds of changes. */
 	private void createHistory() {
@@ -710,19 +176,6 @@ public class TestModelColumnAdaption extends BasicTestCase {
 			assertEquals(before, state(rev));
 			resetMigration();
 		}
-	}
-
-	/** The progress of a failed migration must not influence the next start. */
-	private void resetMigration() throws SQLException {
-		sql("DELETE FROM TL_PROPERTIES WHERE \"propKey\" LIKE 'migration%'");
-	}
-
-	private static void assertContains(Throwable problem, String expected) {
-		StringBuilder messages = new StringBuilder();
-		for (Throwable ex = problem; ex != null; ex = ex.getCause()) {
-			messages.append(ex.getMessage()).append('\n');
-		}
-		assertTrue("Missing '" + expected + "' in: " + messages, messages.toString().contains(expected));
 	}
 
 	/** The data type changes together with the annotation. */
@@ -1056,7 +509,11 @@ public class TestModelColumnAdaption extends BasicTestCase {
 		long rev = lastRevision();
 		Map<String, Object> before = state(rev);
 		String schema = storedSchema();
-		_declaredColumns.put(table(), "text");
+		PrimitiveAttributeConfig declared = TypedConfiguration.newConfigItem(PrimitiveAttributeConfig.class);
+		declared.setAttributeName("text");
+		declared.setValueType(MOPrimitive.STRING);
+		declared.setDBSize(100);
+		_declaredColumns.put(table(), List.of(declared));
 		start(model(item("", property("text", "String"))));
 		assertFalse(hasColumn(table(), "text"));
 		assertEquals(schema, storedSchema());
@@ -1064,10 +521,7 @@ public class TestModelColumnAdaption extends BasicTestCase {
 	}
 
 	public static Test suite() {
-		String configFileName = THIS_CLASS.getSimpleName() + FileUtilities.XML_FILE_ENDING;
-		Test customConfigSetup = TestUtils.doNotMerge(new CustomPropertiesSetup(KBSetup.getSingleKBTest(THIS_CLASS),
-			CustomPropertiesDecorator.createFileName(THIS_CLASS, configFileName), true));
-		return TLTestSetup.createTLTestSetup(customConfigSetup);
+		return suite(TestModelColumnAdaption.class);
 	}
 
 }

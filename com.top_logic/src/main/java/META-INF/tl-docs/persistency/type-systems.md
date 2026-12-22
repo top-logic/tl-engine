@@ -1,5 +1,5 @@
 ---
-description: Read before declaring database tables for an application or changing them on an existing database - the type system (ApplicationTypes, <type-system name="Default">, <declaration resource="webinf://kbase/...Meta.xml">), table declarations (<metaobject>, <mo_attribute>, <reference>), the <table> annotation and column versus FLEX_DATA storage, the annotation <with-db-columns> that derives the database columns of properties from the model (default of a type, column name, size), where binary attributes (tl.core:Binary) are stored and why a Blob column in an object table suits small values only, the schema stored in TL_PROPERTIES, what happens on an existing database when <with-db-columns>, its name, a size constraint or the name of a property changes, and which schema changes are automatic and which need a *.migration.xml, and the startup log entries about properties without a column and about tables that differ from their definition.
+description: Read before declaring database tables for an application or changing them on an existing database - the type system (ApplicationTypes, <type-system name="Default">, <declaration resource="webinf://kbase/...Meta.xml">), table declarations (<metaobject>, <mo_attribute>, <reference>), the <table> annotation and column versus FLEX_DATA storage, the annotation <with-db-columns> that derives the database columns of properties from the model (default of a type, column name, size) and stores single references and compositions in columns instead of a link table, where binary attributes (tl.core:Binary) are stored and why a Blob column in an object table suits small values only, the schema stored in TL_PROPERTIES, what happens on an existing database when <with-db-columns>, its name, a size constraint or the name of a property or reference changes, and which schema changes are automatic and which need a *.migration.xml, and the startup log entries about properties without a column and about tables that differ from their definition.
 order: 10
 ---
 
@@ -194,7 +194,7 @@ A link table normally holds the values of many attributes and tells them apart b
 
 A filter column must be a string column whose value does not change after the link is created, and a `<column>` without `value` stands for a column without value.
 
-`PrimitiveStorage` decides column versus `FLEX_DATA` when the attribute is initialized, by asking the knowledge base whether the table has an attribute of that name. `FLEX_DATA` holds one row per object and attribute (`BRANCH`, `TYPE`, `IDENTIFIER`, `ATTR`, the revision range, `DATA_TYPE` and one value column per kind: `LONG_DATA`, `DOUBLE_DATA`, `VARCHAR_DATA`, `CLOB_DATA`). A text of up to 1333 characters is stored in `VARCHAR_DATA`, a longer one in `CLOB_DATA`; the limit is the same on every database. A column is faster to load, to sort and to query and can be indexed; `FLEX_DATA` needs no schema change. A reference is put into a column of the object's table with an explicit `foreign-key-storage`:
+`PrimitiveStorage` decides column versus `FLEX_DATA` when the attribute is initialized, by asking the knowledge base whether the table has an attribute of that name. `FLEX_DATA` holds one row per object and attribute (`BRANCH`, `TYPE`, `IDENTIFIER`, `ATTR`, the revision range, `DATA_TYPE` and one value column per kind: `LONG_DATA`, `DOUBLE_DATA`, `VARCHAR_DATA`, `CLOB_DATA`). A text of up to 1333 characters is stored in `VARCHAR_DATA`, a longer one in `CLOB_DATA`; the limit is the same on every database. A column is faster to load, to sort and to query and can be indexed; `FLEX_DATA` needs no schema change. A reference is stored in columns with [`<with-db-columns/>`](#references-in-columns), or in a declared column of the object's table with an explicit `foreign-key-storage`:
 
 ```xml
 <reference name="inlineReference" type="DemoTypes.All" ...>
@@ -202,7 +202,6 @@ A filter column must be a string column whose value does not change after the li
 		<storage-algorithm>
 			<foreign-key-storage
 				storage-attribute="inlineReference"
-				storage-type="DemoTypes"
 			/>
 		</storage-algorithm>
 	</annotations>
@@ -257,9 +256,46 @@ The columns are added to the table of each concrete type, unless the table or on
 
 Several properties of types in the same table with the same column name share the column, which gets the largest of the sizes. If their types differ, or if a name is already used by another column, the start fails with an error naming both; `name` resolves the conflict. An annotation at a property that cannot have a column is reported as warning.
 
-The annotation is supported for properties; at a reference it is an error. Only the model files configured for the `ModelService` are considered.
+The default of a type applies to properties only. A reference is stored in columns if it has the annotation itself, see [references in columns](#references-in-columns). Only the model files configured for the `ModelService` are considered.
 
 The derived columns are part of the resolved configuration like declared ones: they are created with a new database and stored in the [stored schema](#the-stored-schema), and an existing database is [adapted at startup](#derived-columns-in-an-existing-database).
+
+### References in columns
+
+The annotation `<with-db-columns/>` at a reference stores it in columns instead of a link table:
+
+```xml
+<class name="Contract">
+	<annotations>
+		<table name="Contract"/>
+	</annotations>
+	<attributes>
+		<reference name="customer" type="Customer">
+			<annotations>
+				<with-db-columns name="CUSTOMER"/>
+			</annotations>
+		</reference>
+		<reference name="positions" type="Position" composite="true" multiple="true" ordered="true">
+			<annotations>
+				<with-db-columns/>
+			</annotations>
+		</reference>
+	</attributes>
+</class>
+```
+
+| Reference | Columns |
+|---|---|
+| Single, no composition | In the table of the object: the ID of the target, its type only if the targets can be in several tables, its revision only if the reference is historic. Deletion policy, history type and branch behavior are those of the link storage. |
+| Composition, single or multiple | In the table of the parts: ID and type of the container, the composition reference, and the position if the reference is ordered. All compositions with parts in this table share these columns, since a part has one container. The table gets an index on the container, and the columns are part of its key attributes, so that the change log finds the container of a changed part. |
+| Multiple without composition, backward reference | None, the annotation is an error. |
+
+- **`name`** is the prefix of the columns in the database, used unchanged: `CUSTOMER` results in `CUSTOMER_ID`, `CUSTOMER_TYPE` and `CUSTOMER_REV`. A composition with a `name` gets columns of its own instead of the shared ones.
+- The default of a type never applies to a reference. Without the annotation, or with `value="false"`, the reference uses a link table.
+- An explicit `<storage-algorithm>` of the reference takes precedence.
+- All part types of an annotated composition must be stored in one table other than `GenericObject`. If this table is versioned, the tables of the owners must be versioned, too, since an object with a history cannot refer to a container without one. The start fails otherwise, and also if column names collide or are too long; the message suggests a `name`.
+
+The schema records the references of a table in the annotation `<inline-references>`. It decides about the storage, not the annotation in the model: that is why a reference keeps its columns when `<with-db-columns/>` is removed.
 
 ### Derived columns in an existing database
 
@@ -284,7 +320,26 @@ The type of the object decides about the column of a value: properties of the sa
 
 The stored schema marks a derived column with `contributed="true"`. Only such columns are adapted automatically; a column [declared in a `*Meta.xml` file](#table-declarations-metaxml) is part of the application and still needs a migration.
 
-An interrupted adaption is completed by the next start: the plan compares with the real tables, a value is deleted from `FLEX_DATA` in the transaction that writes it to the column, and the stored schema is written last. Only one node of a cluster adapts the tables, see [the migration lock](doc:persistency/migrations#lock-progress-and-resuming). The log contains the number of columns and values and the duration for each table. Without a change of the schema or of a model file, the start only compares them.
+The columns of a [reference](#references-in-columns) are adapted in the same way:
+
+| Change in the model | Effect at the next start |
+|---|---|
+| Annotation added | The columns and the index are created, and the links move from the link table to the rows of the objects or of the parts in all revisions and branches. |
+| Annotation removed, or `value="false"` | The reference keeps using its columns. |
+| `name` added, changed or removed | The columns are renamed. |
+| Type of the reference changed so that targets can be in several tables | The column with the type of the target is added. |
+| Reference renamed | See [renaming a property](doc:persistency/migrations#renaming-a-property). |
+
+The start fails before anything is changed, if
+
+- a part has two containers at the same time, also in a former revision or in different compositions,
+- an object has several links of a reference with a single value at the same time,
+- a link refers to an object in a table that the model does not allow,
+- the links of an ordered composition have no position,
+- a changed definition needs other columns, and there are values: a composition becomes a plain reference or the other way round, a composition becomes ordered, the history type changes, or all targets are in another table,
+- only some of the compositions that share their columns get a `name`.
+
+An interrupted adaption is completed by the next start: the plan compares with the real tables, a value is deleted from `FLEX_DATA` or the link table in the transaction that writes it to the column, and the stored schema is written last. Only one node of a cluster adapts the tables, see [the migration lock](doc:persistency/migrations#lock-progress-and-resuming). The log contains the number of columns and values and the duration for each table. Without a change of the schema or of a model file, the start only compares them.
 
 ### Binary attributes
 

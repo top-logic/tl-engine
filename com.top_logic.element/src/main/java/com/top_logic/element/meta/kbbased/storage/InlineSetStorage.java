@@ -7,7 +7,6 @@ package com.top_logic.element.meta.kbbased.storage;
 
 import java.util.AbstractSet;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
@@ -29,7 +28,6 @@ import com.top_logic.knowledge.service.db2.IndexedLinkQuery;
 import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.model.export.SinglePreloadContribution;
 import com.top_logic.model.v5.AssociationCachePreload;
@@ -65,21 +63,12 @@ public class InlineSetStorage<C extends InlineSetStorage.Config<?>> extends Inli
 	@Override
 	public void init(TLStructuredTypePart attribute) {
 		super.init(attribute);
-		String table = TLAnnotations.getTable(attribute.getType());
-		Map<String, KnowledgeItem> filter;
-		if (getConfig().getReferenceColumn() != null) {
-			filter = Collections.singletonMap(getConfig().getReferenceColumn(), attribute.getDefinition().tHandle());
-		} else {
-			filter = Collections.emptyMap();
-		}
+		String table = targetTable(getConfig(), attribute);
+		Map<String, KnowledgeItem> filter = targetFilter(getConfig(), attribute);
 		_outgoingQuery = IndexedLinkQuery.indexedLinkQuery(new NamedConstant(attribute.getName() + " liveQuery"),
 			TLObject.class, table, getConfig().getContainerColumn(), null, TLObject.class, filter, true);
 
-		String partCol = getConfig().getReferenceColumn();
-		if (partCol != null) {
-			String baseObjectCol = getConfig().getContainerColumn();
-			checkKeyAttributes(attribute, partCol, baseObjectCol);
-		}
+		checkTargetKeyAttributes(getConfig(), attribute, this);
 	}
 
 	@Override
@@ -101,28 +90,9 @@ public class InlineSetStorage<C extends InlineSetStorage.Config<?>> extends Inli
 	}
 
 	private Set<TLObject> liveSet(TLObject object, TLStructuredTypePart attribute) {
-		String referenceColumn = getConfig().getReferenceColumn();
-		Consumer<TLObject> addCallback;
-		if (referenceColumn != null) {
-			addCallback = value -> checkAndSetReference(value, referenceColumn, attribute);
-		} else {
-			addCallback = value -> {
-				// Nothing to do here.
-			};
-		}
 		return new ReferenceSettingLiveSet<>(internalValue(object).values(),
-			addCallback,
-			value -> value.tHandle().setAttributeValue(referenceColumn, null));
-	}
-
-	private void checkAndSetReference(TLObject value, String refColumn, TLStructuredTypePart reference) {
-		KnowledgeItem refKI = reference.getDefinition().tHandle();
-		Object previousValue = value.tHandle().setAttributeValue(refColumn, refKI);
-		if (previousValue != null && previousValue != refKI) {
-			value.tHandle().setAttributeValue(refColumn, previousValue);
-			throw new IllegalArgumentException("Value '" + value + "' for reference '" + reference
-					+ "' is already assigned to reference '" + ((KnowledgeItem) previousValue).getWrapper() + "'.");
-		}
+			value -> setReference(value, attribute),
+			this::clearReference);
 	}
 
 	@Override
@@ -245,7 +215,7 @@ public class InlineSetStorage<C extends InlineSetStorage.Config<?>> extends Inli
 				_base.add(cast(o));
 				throw ex;
 			}
-			return false;
+			return true;
 		}
 
 		@SuppressWarnings("unchecked")

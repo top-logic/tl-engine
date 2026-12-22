@@ -7,6 +7,7 @@ package com.top_logic.knowledge.service.migration;
 
 import static com.top_logic.basic.db.sql.SQLFactory.*;
 
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collection;
 import java.util.Collections;
@@ -46,6 +47,7 @@ import com.top_logic.knowledge.service.KnowledgeBaseFactory;
 import com.top_logic.knowledge.service.KnowledgeBaseFactoryConfig;
 import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.db2.DBKnowledgeTypeFactory;
 import com.top_logic.knowledge.service.db2.KBSchemaUtil;
 import com.top_logic.knowledge.service.db2.RevisionXref;
@@ -323,6 +325,10 @@ public class MigrationContext extends TypedAnnotationContainer {
 	/**
 	 * Re-builds the {@link RevisionXref} table for those tables that have been
 	 * {@link #invalidateXRef(MOStructure) invalidated}.
+	 *
+	 * <p>
+	 * A table has an entry for each revision in which one of its rows starts or ends.
+	 * </p>
 	 */
 	public void revalidateXRef(Log log, PooledConnection connection) throws SQLException {
 		resolveInvalidatedTables();
@@ -350,12 +356,38 @@ public class MigrationContext extends TypedAnnotationContainer {
 						table(table.getDBMapping().getDBName())))).toSql(connection.getSQLDialect());
 
 			int readded = fillXref.executeUpdate(connection);
+			addEndRevisions(connection, table);
 			log.info("Re-added " + readded + " rows for table '" + table.getName() + "' to '"
 				+ RevisionXref.REVISION_XREF_TYPE_NAME + ".");
 		}
 
 		_xrefInvalidates.clear();
 		_xrefDeleted.clear();
+	}
+
+	/**
+	 * Adds the revisions in which a row of the given table ends without a successor: a revision may
+	 * only delete objects.
+	 */
+	private void addEndRevisions(PooledConnection connection, MOStructure table) throws SQLException {
+		CompiledStatement endRevisions = query(
+			selectDistinct(
+				columns(
+					columnDef(BasicTypes.REV_MAX_DB_NAME),
+					getSQLUtils().branchColumnDef()),
+				table(table.getDBMapping().getDBName()),
+				lt(column(BasicTypes.REV_MAX_DB_NAME), literalLong(Revision.CURRENT_REV))))
+					.toSql(connection.getSQLDialect());
+		Map<Long, Set<Long>> revisionsByBranch = new HashMap<>();
+		try (ResultSet result = endRevisions.executeQuery(connection)) {
+			while (result.next()) {
+				revisionsByBranch.computeIfAbsent(Long.valueOf(result.getLong(2)), key -> new TreeSet<>())
+					.add(Long.valueOf(result.getLong(1) + 1));
+			}
+		}
+		for (Map.Entry<Long, Set<Long>> entry : revisionsByBranch.entrySet()) {
+			RevisionXref.addEntries(connection, entry.getKey().longValue(), Map.of(table.getName(), entry.getValue()));
+		}
 	}
 
 	private void resolveInvalidatedTables() {

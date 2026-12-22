@@ -37,12 +37,15 @@ import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.schema.setup.SchemaSetup;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.db.sql.CompiledStatement;
+import com.top_logic.basic.db.sql.SQLExpression;
+import com.top_logic.basic.db.sql.SQLSelect;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.knowledge.service.migration.processors.SQLProcessor;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
+import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOReference;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
@@ -56,6 +59,7 @@ import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.element.meta.kbbased.storage.StorageAttributeName;
 import com.top_logic.element.model.migration.model.refactor.FlexToColumnMove;
+import com.top_logic.element.model.migration.model.refactor.ValuesToColumnsMove;
 import com.top_logic.element.model.schema.DBColumnDerivation.ColumnType;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
@@ -66,10 +70,12 @@ import com.top_logic.knowledge.service.migration.ContributedAttributes;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationUtil;
 import com.top_logic.knowledge.service.migration.processors.AddMOAttributeProcessor;
+import com.top_logic.knowledge.service.migration.processors.AddMOReferenceProcessor;
 import com.top_logic.knowledge.service.migration.processors.AlignTableLayoutProcessor;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModule;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.WithStorageAttribute;
@@ -98,7 +104,7 @@ import com.top_logic.util.TLContext;
  */
 class ColumnAdaptionPlan {
 
-	private static final String MIGRATION_REQUIRED = " A migration is required.";
+	static final String MIGRATION_REQUIRED = " A migration is required.";
 
 	/**
 	 * A property of a concrete type and the place of its values.
@@ -122,6 +128,11 @@ class ColumnAdaptionPlan {
 		String nameIn(MOClass tableType) {
 			return tableType.getAttributeOrNull(newName) != null ? newName : ownName;
 		}
+
+		/** Whether the column belongs to a reference, see {@link ReferenceAdaption}. */
+		boolean isReference() {
+			return property instanceof TLReference;
+		}
 	}
 
 	/**
@@ -141,8 +152,21 @@ class ColumnAdaptionPlan {
 	 *        The definition of the existing column, <code>null</code> to create the column.
 	 * @param renamed
 	 *        Whether the real column has its final name already.
+	 * @param fillValue
+	 *        The value of a created column in existing rows.
 	 */
-	private record ColumnChange(DBAttribute before, DBAttribute after, boolean exists, boolean renamed) {
+	private record ColumnChange(DBAttribute before, DBAttribute after, boolean exists, boolean renamed,
+			Object fillValue) {
+		// Pure data.
+	}
+
+	/**
+	 * The assignment of the type to the values of a reference that gets targets in several tables.
+	 *
+	 * @param targetTable
+	 *        The table of all targets so far.
+	 */
+	private record TypeAssignment(DBAttribute typeColumn, DBAttribute idColumn, String targetTable) {
 		// Pure data.
 	}
 
@@ -155,11 +179,16 @@ class ColumnAdaptionPlan {
 
 		final List<ColumnChange> _columns = new ArrayList<>();
 
+		final List<TypeAssignment> _typeAssignments = new ArrayList<>();
+
+		/** Whether the columns of a reference change. */
+		boolean _changesReferences;
+
 		/** Dynamic attributes to move for all types without a different assignment. */
-		final Map<String, FlexToColumnMove.Target> _moves = new TreeMap<>();
+		final Map<String, ValuesToColumnsMove.Target> _moves = new TreeMap<>();
 
 		/** Columns by attribute name for the objects of some types. */
-		final Map<TLID, Map<String, FlexToColumnMove.Target>> _movesByType = new HashMap<>();
+		final Map<TLID, Map<String, ValuesToColumnsMove.Target>> _movesByType = new HashMap<>();
 
 		TableChange(MOClass type) {
 			_type = type;
@@ -175,8 +204,8 @@ class ColumnAdaptionPlan {
 			return result;
 		}
 
-		FlexToColumnMove.Target target(TLID type, String attribute) {
-			Map<String, FlexToColumnMove.Target> moves = _movesByType.get(type);
+		ValuesToColumnsMove.Target target(TLID type, String attribute) {
+			Map<String, ValuesToColumnsMove.Target> moves = _movesByType.get(type);
 			if (moves != null && moves.containsKey(attribute)) {
 				return moves.get(attribute);
 			}
@@ -201,6 +230,8 @@ class ColumnAdaptionPlan {
 	private final MORepository _configuredTypes;
 
 	private final List<Usage> _usages = new ArrayList<>();
+
+	private final ReferenceAdaption _references;
 
 	/** The old names of renamed attributes by owner and new name. */
 	private final Map<ColumnId, String> _oldNames = new HashMap<>();
@@ -235,8 +266,12 @@ class ColumnAdaptionPlan {
 		_sqlUtil = context.getSQLUtils();
 		_stored = context.getPersistentSchema();
 		_storedTypes = types(_stored);
-		_configured = context.getApplicationSchema();
+		_references = new ReferenceAdaption(this, context, log, connection, model, _stored, _storedTypes);
+		_configured = _references.complete(context.getApplicationSchema());
 		_configuredTypes = types(_configured);
+		if (reportProblems()) {
+			return;
+		}
 
 		collectUsages(oldModel, model);
 		SchemaConfiguration renamed = rename();
@@ -247,6 +282,7 @@ class ColumnAdaptionPlan {
 		if (target == _configured) {
 			target = TypedConfiguration.copy(target);
 		}
+		_references.removeUnused(target);
 		checkTypesAndSizes(target);
 		if (reportProblems()) {
 			return;
@@ -254,6 +290,7 @@ class ColumnAdaptionPlan {
 		_adopted = ContributedAttributes.adopt(renamed, target);
 		_adoptedTypes = types(_adopted);
 		planTables();
+		_references.planMoves(_adoptedTypes);
 		reportProblems();
 	}
 
@@ -285,7 +322,29 @@ class ColumnAdaptionPlan {
 		return AlignTableLayoutProcessor.tableType(types.getTypeOrNull(name));
 	}
 
-	private void collectUsages(TLModel oldModel, TLModel model) {
+	/**
+	 * Reports a reason, why the tables cannot be adapted.
+	 */
+	void addProblem(String problem) {
+		if (!_problems.contains(problem)) {
+			_problems.add(problem);
+		}
+	}
+
+	/**
+	 * Adds a column of the stored schema that stores a reference.
+	 *
+	 * @param type
+	 *        The type of the objects in the table.
+	 */
+	void addColumnUser(TLClass type, TLReference reference, String table, String oldColumn, String column) {
+		Usage usage = new Usage(type, reference, table, oldColumn, oldColumn, column, column);
+		if (!_usages.contains(usage)) {
+			_usages.add(usage);
+		}
+	}
+
+	private void collectUsages(TLModel oldModel, TLModel model) throws SQLException {
 		for (TLModule module : model.getModules()) {
 			for (TLType type : module.getTypes()) {
 				if (type instanceof TLClass classType && !classType.isAbstract()) {
@@ -295,7 +354,7 @@ class ColumnAdaptionPlan {
 		}
 	}
 
-	private void collectUsages(TLModel oldModel, TLClass type) {
+	private void collectUsages(TLModel oldModel, TLClass type) throws SQLException {
 		String tableName = TLAnnotations.getTable(type);
 		MOClass stored = tableType(_storedTypes, tableName);
 		if (stored == null || TLAnnotations.GENERIC_TABLE_NAME.equals(tableName)) {
@@ -307,8 +366,12 @@ class ColumnAdaptionPlan {
 			// There are no objects.
 			return;
 		}
+		_references.addType(oldType, type, tableName);
 		MOClass configured = tableType(_configuredTypes, tableName);
 		for (TLStructuredTypePart part : type.getAllParts()) {
+			if (part instanceof TLReference) {
+				continue;
+			}
 			TLStructuredTypePart oldPart = oldType.getPart(part.getName());
 			WithStorageAttribute storage = columnStorage(part);
 			WithStorageAttribute oldStorage = oldPart == null ? null : columnStorage(oldPart);
@@ -425,9 +488,7 @@ class ColumnAdaptionPlan {
 	private boolean hasForeignValues(String tableName, String columnName, List<Usage> users) throws SQLException {
 		MOClass table = tableType(_storedTypes, tableName);
 		String dbName = table.getDBMapping().getDBName();
-		String dbColumn = dbColumn(table, columnName).getDBName();
-		DBTable existing = existingTable(dbName);
-		if (existing == null || realColumn(existing, dbColumn) == null) {
+		if (!hasColumns(table, columnName)) {
 			return false;
 		}
 		Set<TLID> known = new HashSet<>();
@@ -437,7 +498,7 @@ class ColumnAdaptionPlan {
 		String typeColumn =
 			((MOReference) table.getAttribute(PersistentObject.TYPE_REF)).getColumn(ReferencePart.name).getDBName();
 		CompiledStatement types = query(selectDistinct(columns(columnDef(typeColumn)), table(dbName),
-			not(isNull(column(dbColumn))))).toSql(_connection.getSQLDialect());
+			hasValue(table, columnName))).toSql(_connection.getSQLDialect());
 		try (ResultSet result = types.executeQuery(_connection)) {
 			while (result.next()) {
 				if (!known.contains(IdentifierUtil.getId(result, 1))) {
@@ -446,6 +507,46 @@ class ColumnAdaptionPlan {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Whether the database has the columns of the given attributes.
+	 */
+	boolean hasColumns(MOClass table, String... attributes) throws SQLException {
+		DBTable existing = existingTable(table.getDBMapping().getDBName());
+		if (existing == null) {
+			return false;
+		}
+		for (String attribute : attributes) {
+			for (DBAttribute column : table.getAttributeOrNull(attribute).getDbMapping()) {
+				if (realColumn(existing, column.getDBName()) == null) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Whether a row matching the condition has a value of the given attribute.
+	 */
+	boolean exists(MOClass table, String attribute, SQLExpression condition) throws SQLException {
+		if (!hasColumns(table, attribute)) {
+			return false;
+		}
+		SQLSelect select = select(columns(columnDef(BasicTypes.IDENTIFIER_DB_NAME)),
+			table(table.getDBMapping().getDBName()), and(hasValue(table, attribute), condition));
+		select.setLimit(limit(literalInteger(0), literalInteger(1)));
+		try (ResultSet rows = query(select).toSql(_connection.getSQLDialect()).executeQuery(_connection)) {
+			return rows.next();
+		}
+	}
+
+	private static SQLExpression hasValue(MOClass table, String attribute) {
+		if (table.getAttributeOrNull(attribute) instanceof MOReference reference) {
+			return ReferenceAdaption.hasValue(column(reference.getColumn(ReferencePart.name).getDBName()));
+		}
+		return not(isNull(column(dbColumn(table, attribute).getDBName())));
 	}
 
 	private void renameAttribute(SchemaConfiguration schema, ColumnId column, Usage usage) {
@@ -457,7 +558,7 @@ class ColumnAdaptionPlan {
 		MetaObjectConfig configuredOwner =
 			ContributedAttributes.contributedOwner(_configured, column.owner(), newName);
 		boolean explicitName = configuredOwner != null
-			? ((PrimitiveAttributeConfig) ContributedAttributes.attribute(configuredOwner, newName)).getDBName() != null
+			? ReferenceAdaption.hasExplicitName(ContributedAttributes.attribute(configuredOwner, newName))
 			: newName.equals(DBColumnRequests.getColumnName(usage.property()));
 		DBColumnDerivation.set(attribute, DOXMLConstants.DB_NAME_ATTRIBUTE, explicitName ? newName : null);
 		_oldNames.put(new ColumnId(column.owner(), newName), column.name());
@@ -469,6 +570,9 @@ class ColumnAdaptionPlan {
 	private void checkTypesAndSizes(SchemaConfiguration target) {
 		Set<ColumnId> reported = new HashSet<>();
 		for (Usage usage : _usages) {
+			if (usage.isReference()) {
+				continue;
+			}
 			for (String name : new LinkedHashSet<>(List.of(usage.newName(), usage.ownName()))) {
 				MetaObjectConfig owner = ContributedAttributes.contributedOwner(target, usage.table(), name);
 				if (owner == null) {
@@ -514,10 +618,8 @@ class ColumnAdaptionPlan {
 				}
 				String oldName = _oldNames.getOrDefault(new ColumnId(owner.getObjectName(), attribute.getName()),
 					attribute.getName());
-				DBAttribute after = dbColumn(adopted, attribute.getName());
-				DBAttribute before =
-					stored.getAttributeOrNull(oldName) == null ? null : dbColumn(stored, oldName);
-				if (before != null && sameColumn(before, after)) {
+				MOAttribute oldAttribute = stored.getAttributeOrNull(oldName);
+				if (oldAttribute != null && sameColumns(oldAttribute, attribute)) {
 					continue;
 				}
 				if (existing == null) {
@@ -527,10 +629,19 @@ class ColumnAdaptionPlan {
 						break;
 					}
 				}
-				if (before == null) {
-					added.add(attribute.getName());
+				if (attribute instanceof MOReference reference) {
+					planReference(change, stored, existing, oldAttribute, reference);
+					continue;
 				}
-				planColumn(change, existing, before, after);
+				if (oldAttribute == null) {
+					added.add(attribute.getName());
+				} else if (oldAttribute instanceof MOReference) {
+					_problems.add("The column '" + attribute.getName() + "' of the table '" + adopted.getName()
+						+ "' stores a reference, but the model requires another type." + MIGRATION_REQUIRED);
+					continue;
+				}
+				planColumn(change, existing, oldAttribute == null ? null : oldAttribute.getDbMapping()[0],
+					attribute.getDbMapping()[0], null);
 			}
 			planMoves(change, added);
 			if (!change._columns.isEmpty() || !change.movedAttributes().isEmpty()) {
@@ -539,21 +650,68 @@ class ColumnAdaptionPlan {
 		}
 	}
 
-	private void planColumn(TableChange change, DBTable existing, DBAttribute before, DBAttribute after)
-			throws SQLException {
+	/**
+	 * Plans the change of the columns of a reference.
+	 */
+	private void planReference(TableChange change, MOClass stored, DBTable existing, MOAttribute oldAttribute,
+			MOReference reference) throws SQLException {
+		change._changesReferences = true;
+		if (oldAttribute != null && !(oldAttribute instanceof MOReference)) {
+			_problems.add("The column '" + reference.getName() + "' of the table '" + change._type.getName()
+				+ "' stores a property, but the model requires a reference." + MIGRATION_REQUIRED);
+			return;
+		}
+		MOReference old = (MOReference) oldAttribute;
+		boolean hasValues = old != null && exists(stored, old.getName(), literalTrueLogical());
+		if (hasValues && old.isMonomorphic() && reference.isMonomorphic()
+			&& !old.getMetaObject().getName().equals(reference.getMetaObject().getName())) {
+			_problems.add("The reference in the column '" + reference.getName() + "' of the table '"
+				+ change._type.getName() + "' has targets in the table '" + old.getMetaObject().getName()
+				+ "', but the model requires targets in the table '" + reference.getMetaObject().getName() + "'."
+				+ MIGRATION_REQUIRED);
+			return;
+		}
+		for (ReferencePart part : ReferencePart.values()) {
+			DBAttribute before = old == null ? null : old.getColumn(part);
+			DBAttribute after = reference.getColumn(part);
+			if (before == null && after == null) {
+				continue;
+			}
+			if (after == null || before == null && hasValues && part != ReferencePart.type) {
+				_problems.add("The reference in the column '" + reference.getName() + "' of the table '"
+					+ change._type.getName() + "' stores another kind of revision than the model requires."
+					+ MIGRATION_REQUIRED);
+				return;
+			}
+			if (before == null || !sameColumn(before, after)) {
+				planColumn(change, existing, before, after, AddMOReferenceProcessor.nullValue(part));
+			}
+			if (hasValues && before == null) {
+				change._typeAssignments.add(new TypeAssignment(after, reference.getColumn(ReferencePart.name),
+					old.getMetaObject().getName()));
+			}
+		}
+	}
+
+	private void planColumn(TableChange change, DBTable existing, DBAttribute before, DBAttribute after,
+			Object fillValue) throws SQLException {
 		String location = "The column '" + after.getDBName() + "' of the table '" + change.dbName() + "'";
 		DBColumn real = realColumn(existing, after.getDBName());
 		if (before == null) {
 			if (real != null) {
 				BufferingProtocol problems = new BufferingProtocol();
-				DBSchemaUtils.checkCompatible(problems, _connection.getSQLDialect(), SchemaSetup.createColumn(after),
-					real, false);
+				DBColumn required = SchemaSetup.createColumn(after);
+				if (fillValue != null) {
+					// An interrupted creation is completed.
+					required.setMandatory(real.isMandatory());
+				}
+				DBSchemaUtils.checkCompatible(problems, _connection.getSQLDialect(), required, real, false);
 				if (problems.hasErrors()) {
 					_problems.add(location + " exists, but does not match its definition: "
 						+ String.join(" ", problems.getErrors()) + MIGRATION_REQUIRED);
 				}
 			}
-			change._columns.add(new ColumnChange(null, after, real != null, true));
+			change._columns.add(new ColumnChange(null, after, real != null, true, fillValue));
 			return;
 		}
 
@@ -579,7 +737,7 @@ class ColumnAdaptionPlan {
 			}
 			renamed = hasNew;
 		}
-		change._columns.add(new ColumnChange(before, after, true, renamed));
+		change._columns.add(new ColumnChange(before, after, true, renamed, fillValue));
 	}
 
 	/**
@@ -590,13 +748,13 @@ class ColumnAdaptionPlan {
 	 */
 	private void planMoves(TableChange change, Set<String> added) throws SQLException {
 		MOClass table = change._type;
-		Map<String, FlexToColumnMove.Target> targets = new HashMap<>();
+		Map<String, ValuesToColumnsMove.Target> targets = new HashMap<>();
 		for (String name : added) {
 			// The storage of an object uses a column for each attribute of the same name.
 			change._moves.put(name, target(targets, table, name));
 		}
 
-		Map<TLID, Map<String, FlexToColumnMove.Target>> inherited = new HashMap<>();
+		Map<TLID, Map<String, ValuesToColumnsMove.Target>> inherited = new HashMap<>();
 		for (Usage usage : _usages) {
 			if (usage.oldColumn() != null || !usage.table().equals(table.getName())) {
 				continue;
@@ -610,7 +768,7 @@ class ColumnAdaptionPlan {
 			if (type == null) {
 				continue;
 			}
-			FlexToColumnMove.Target target = target(targets, table, column);
+			ValuesToColumnsMove.Target target = target(targets, table, column);
 			change._movesByType.computeIfAbsent(type.getID(), key -> new HashMap<>()).put(usage.oldName(), target);
 			for (TLID specialization : specializations(usage.type())) {
 				inherited.computeIfAbsent(specialization, key -> new HashMap<>()).put(usage.oldName(), target);
@@ -687,7 +845,7 @@ class ColumnAdaptionPlan {
 				}
 
 				@Override
-				public Object read(ResultSet result, int index, FlexToColumnMove.SourceValue source) {
+				public Object read(ResultSet result, int index, ValuesToColumnsMove.SourceValue source) {
 					return null;
 				}
 			}, binaries, change::target);
@@ -698,7 +856,7 @@ class ColumnAdaptionPlan {
 		}
 	}
 
-	private static FlexToColumnMove.Target target(Map<String, FlexToColumnMove.Target> targets, MOClass table,
+	private static ValuesToColumnsMove.Target target(Map<String, ValuesToColumnsMove.Target> targets, MOClass table,
 			String name) {
 		return targets.computeIfAbsent(name, key -> new LosslessColumn(dbColumn(table, key)));
 	}
@@ -710,6 +868,7 @@ class ColumnAdaptionPlan {
 		for (TableChange change : _changes) {
 			checkValues(change);
 		}
+		_references.check();
 		reportProblems();
 	}
 
@@ -724,7 +883,7 @@ class ColumnAdaptionPlan {
 
 		String _example;
 
-		void add(FlexToColumnMove.SourceValue value, LosslessColumn column, String description) {
+		void add(ValuesToColumnsMove.SourceValue value, LosslessColumn column, String description) {
 			if (_count++ == 0) {
 				_example = description + " (object " + value.getId() + ", revision " + value.getRevMin() + ")";
 			}
@@ -798,6 +957,7 @@ class ColumnAdaptionPlan {
 				}
 			}
 		}
+		_references.move();
 		MigrationUtil.analyzeTables(_log, _connection, retyped);
 
 		if (_adopted != _stored) {
@@ -818,7 +978,9 @@ class ColumnAdaptionPlan {
 		for (ColumnChange column : change._columns) {
 			if (column.before() == null) {
 				if (!column.exists()) {
-					added.put(column.after(), null);
+					added.put(column.after(), column.fillValue());
+				} else if (column.fillValue() != null) {
+					completeColumn(table, column);
 				}
 				continue;
 			}
@@ -835,8 +997,41 @@ class ColumnAdaptionPlan {
 		if (!added.isEmpty()) {
 			AddMOAttributeProcessor.createColumns(_log, new SQLProcessor(_connection), table, added);
 		}
+		for (TypeAssignment assignment : change._typeAssignments) {
+			String typeColumn = assignment.typeColumn().getDBName();
+			query(update(table(table),
+				and(isNull(column(typeColumn)), ReferenceAdaption.hasValue(column(assignment.idColumn().getDBName()))),
+				List.of(typeColumn), List.of(literalString(assignment.targetTable()))))
+					.toSql(_connection.getSQLDialect()).executeUpdate(_connection);
+		}
+		if (change._changesReferences) {
+			DBSchemaUtils.alignIndexes(_log, _connection,
+				tableDefinition(tableType(_storedTypes, change._type.getName())), tableDefinition(change._type));
+		}
 		_log.info("Adapted " + change._columns.size() + " columns of the table '" + table + "' ("
 			+ (System.nanoTime() - start) / 1000000 + " ms).");
+	}
+
+	/**
+	 * Completes the creation of a mandatory column.
+	 */
+	private void completeColumn(String table, ColumnChange change) throws SQLException {
+		DBAttribute column = change.after();
+		String name = column.getDBName();
+		query(update(table(table), isNull(column(name)), List.of(name),
+			List.of(literal(column.getSQLType(), change.fillValue()))))
+				.toSql(_connection.getSQLDialect()).executeUpdate(_connection);
+		DBColumn real = realColumn(existingTable(table), name);
+		if (!real.isMandatory()) {
+			query(modifyColumnMandatory(table(table), SchemaSetup.createColumn(column)))
+				.toSql(_connection.getSQLDialect()).executeUpdate(_connection);
+		}
+	}
+
+	private static DBTable tableDefinition(MOClass type) {
+		DBTable result = SchemaSetup.createTable(type);
+		DBSchemaUtils.newDBSchema().getTables().add(result);
+		return result;
 	}
 
 	/**
@@ -865,6 +1060,24 @@ class ColumnAdaptionPlan {
 		}
 	}
 
+	private static boolean sameColumns(MOAttribute left, MOAttribute right) {
+		DBAttribute[] leftColumns = left.getDbMapping();
+		DBAttribute[] rightColumns = right.getDbMapping();
+		if (leftColumns.length != rightColumns.length) {
+			return false;
+		}
+		for (int n = 0; n < leftColumns.length; n++) {
+			if (!sameColumn(leftColumns[n], rightColumns[n])) {
+				return false;
+			}
+		}
+		// The type of the target is no column of a monomorphic reference.
+		return !(left instanceof MOReference leftReference && right instanceof MOReference rightReference)
+			|| leftReference.isMonomorphic() == rightReference.isMonomorphic()
+				&& (!leftReference.isMonomorphic()
+					|| left.getMetaObject().getName().equals(right.getMetaObject().getName()));
+	}
+
 	private static boolean sameColumn(DBAttribute left, DBAttribute right) {
 		return left.getDBName().equals(right.getDBName()) && left.getSQLType() == right.getSQLType()
 			&& left.isBinary() == right.isBinary() && left.getSQLSize() == right.getSQLSize()
@@ -891,7 +1104,7 @@ class ColumnAdaptionPlan {
 	/**
 	 * The persistent type, <code>null</code> if it is not yet created.
 	 */
-	private Type typeId(TLClass type) throws SQLException {
+	Type typeId(TLClass type) throws SQLException {
 		if (_typeIds.containsKey(type)) {
 			return _typeIds.get(type);
 		}
@@ -906,7 +1119,7 @@ class ColumnAdaptionPlan {
 		return result;
 	}
 
-	private Collection<TLID> specializations(TLClass type) throws SQLException {
+	Collection<TLID> specializations(TLClass type) throws SQLException {
 		Type persistentType = typeId(type);
 		return persistentType == null ? Set.of()
 			: _sqlUtil.getTransitiveSpecializations(_connection, persistentType);
@@ -917,7 +1130,9 @@ class ColumnAdaptionPlan {
 		for (Usage usage : usages) {
 			names.add(DBColumnDerivation.quoted(usage.property()));
 		}
-		return (names.size() == 1 ? "the property " : "the properties ") + String.join(", ", names);
+		boolean references = usages.stream().allMatch(Usage::isReference);
+		return (names.size() == 1 ? references ? "the reference " : "the property "
+			: references ? "the references " : "the properties ") + String.join(", ", names);
 	}
 
 }

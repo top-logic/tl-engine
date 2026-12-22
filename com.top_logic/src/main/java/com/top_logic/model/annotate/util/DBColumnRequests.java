@@ -12,6 +12,7 @@ import java.util.Set;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassPart;
 import com.top_logic.model.TLModelPart;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.config.annotation.WithDBColumns;
@@ -53,6 +54,19 @@ public class DBColumnRequests {
 			}
 		}
 		return Boolean.TRUE.equals(getDefault(owner));
+	}
+
+	/**
+	 * Whether the values of the given reference are requested to be stored in a table column instead
+	 * of a link table.
+	 *
+	 * <p>
+	 * Only an annotation of the reference itself or of the part it overrides decides, the defaults of
+	 * the types do not apply to references.
+	 * </p>
+	 */
+	public static boolean requestsInlineStorage(TLReference reference) {
+		return Boolean.TRUE.equals(getDecision(reference));
 	}
 
 	/**

@@ -15,12 +15,12 @@ import java.time.ZoneId;
 import java.util.Date;
 
 import com.top_logic.dob.sql.DBAttribute;
-import com.top_logic.element.model.migration.model.refactor.FlexToColumnMove;
+import com.top_logic.element.model.migration.model.refactor.ValuesToColumnsMove;
 
 /**
- * {@link FlexToColumnMove.Target} that only accepts values, which the column stores without loss.
+ * {@link ValuesToColumnsMove.Target} that only accepts values, which the column stores without loss.
  */
-class LosslessColumn implements FlexToColumnMove.Target {
+class LosslessColumn implements ValuesToColumnsMove.Target {
 
 	private final DBAttribute[] _column;
 

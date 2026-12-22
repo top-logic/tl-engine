@@ -18,7 +18,7 @@
 						<contributor name="testTables"
 							config:position="begin"
 						>
-							<impl class="com.top_logic.element.model.schema.TestModelColumnAdaption$Tables"/>
+							<impl class="com.top_logic.element.model.schema.AbstractColumnAdaptionTest$Tables"/>
 						</contributor>
 					</contributors>
 				</type-system>

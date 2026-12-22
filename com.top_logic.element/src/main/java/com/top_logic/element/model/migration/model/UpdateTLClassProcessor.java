@@ -119,14 +119,14 @@ public class UpdateTLClassProcessor extends TLModelBaseLineMigrationProcessor<Up
 	public boolean migrateTLModel(MigrationContext context, Log log, PooledConnection connection, Document tlModel) {
 		try {
 			_util = context.getSQLUtils();
-			return internalDoMigration(log, connection, tlModel);
+			return internalDoMigration(context, log, connection, tlModel);
 		} catch (Exception ex) {
 			log.error("Update class migration failed at " + getConfig().location(), ex);
 			return false;
 		}
 	}
 
-	private boolean internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
+	private boolean internalDoMigration(MigrationContext context, Log log, PooledConnection connection, Document tlModel) throws Exception {
 		QualifiedTypeName typeName = getConfig().getName();
 		Type type;
 		try {
@@ -159,6 +159,8 @@ public class UpdateTLClassProcessor extends TLModelBaseLineMigrationProcessor<Up
 		log.info("Updated type " + _util.qualifiedName(typeName));
 
 		if (newModule != null || className != null) {
+			new InlineReferenceMigration(context, log, connection)
+				.renameType(_util.qualifiedName(typeName), _util.qualifiedName(newName));
 			String assNamePrefix = TLStructuredTypeColumns.syntheticAssociationName(typeName.getTypeName(), "");
 			List<Type> allTypes = new ArrayList<>();
 			_util.addTLStructuredTypeIdentifiers(connection, type.getModule(), allTypes);

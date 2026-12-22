@@ -9,6 +9,7 @@ import com.top_logic.basic.config.Decision;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
@@ -48,6 +49,11 @@ public interface ReferenceAttributeConfig extends AttributeConfig {
 	String getValueType();
 
 	/**
+	 * @see #getValueType()
+	 */
+	void setValueType(String value);
+
+	/**
 	 * Cache strategy for this reference.
 	 * 
 	 * <p>
@@ -83,6 +89,11 @@ public interface ReferenceAttributeConfig extends AttributeConfig {
 	boolean isBranchGlobal();
 
 	/**
+	 * @see #isBranchGlobal()
+	 */
+	void setBranchGlobal(boolean value);
+
+	/**
 	 * Whether this reference can point to historic objects.
 	 * 
 	 * <p>
@@ -97,6 +108,11 @@ public interface ReferenceAttributeConfig extends AttributeConfig {
 	@Name(DOXMLConstants.HISTORIC_ATTRIBUTE)
 	@NonNullable
 	HistoryType getHistoryType();
+
+	/**
+	 * @see #getHistoryType()
+	 */
+	void setHistoryType(HistoryType value);
 	
 	/**
 	 * Whether this reference is monomorphic.
@@ -112,6 +128,11 @@ public interface ReferenceAttributeConfig extends AttributeConfig {
 	@Name(DOXMLConstants.MONOMORPHIC_ATTRIBUTE)
 	@BooleanDefault(true)
 	boolean isMonomorphic();
+
+	/**
+	 * @see #isMonomorphic()
+	 */
+	void setMonomorphic(boolean value);
 	
 	/**
 	 * Whether the referenced object is the contents of the referring object. The contents of a
@@ -132,6 +153,11 @@ public interface ReferenceAttributeConfig extends AttributeConfig {
 	@Name(DOXMLConstants.DELETION_POLICY_ATTRIBUTE)
 	@NonNullable
 	DeletionPolicy getDeletionPolicy();
+
+	/**
+	 * @see #getDeletionPolicy()
+	 */
+	void setDeletionPolicy(DeletionPolicy value);
 	
 	/**
 	 * Whether a default index is created for this reference.
@@ -147,5 +173,24 @@ public interface ReferenceAttributeConfig extends AttributeConfig {
 	@Name(DOXMLConstants.USE_DEFAULT_INDEX_ATTRIBUTE)
 	@BooleanDefault(true)
 	boolean isUseDefaultIndex();
-}
 
+	/**
+	 * Prefix of the names of the columns that store the reference in the database.
+	 *
+	 * <p>
+	 * The prefix is used unchanged, e.g. <code>OWNER</code> for the columns <code>OWNER_ID</code> and
+	 * <code>OWNER_TYPE</code>. Without a value, the prefix is derived from the
+	 * {@link #getAttributeName() name of the attribute}.
+	 * </p>
+	 *
+	 * @see MOReference#getColumn(com.top_logic.dob.meta.MOReference.ReferencePart)
+	 */
+	@Name(DOXMLConstants.DB_NAME_ATTRIBUTE)
+	@Nullable
+	String getDBName();
+
+	/**
+	 * @see #getDBName()
+	 */
+	void setDBName(String value);
+}

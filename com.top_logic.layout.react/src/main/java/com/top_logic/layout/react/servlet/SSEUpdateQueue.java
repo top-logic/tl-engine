@@ -14,9 +14,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -246,6 +248,13 @@ public class SSEUpdateQueue {
 	 * Guarded by {@link #_mergeLock}.
 	 */
 	private final Map<String, MergedPatch> _mergedPatches = new HashMap<>();
+
+	/**
+	 * The patches handed to {@link #enqueueSeparately(PatchEvent)} on their way through
+	 * {@link #enqueue(SSEEvent)}, which adds them to the {@link #_pendingEvents} without merging.
+	 * Guarded by {@link #_mergeLock}.
+	 */
+	private final Set<PatchEvent> _separatePatches = Collections.newSetFromMap(new IdentityHashMap<>());
 
 	/**
 	 * Guards {@link #_mergedPatches} and the patches it holds: a patch is not merged into while it
@@ -1224,20 +1233,23 @@ public class SSEUpdateQueue {
 	 * interaction, the patch is written at once.
 	 * </p>
 	 *
+	 * <p>
+	 * The patch enters the queue through {@link #enqueue(SSEEvent)}, like every other event.
+	 * </p>
+	 *
 	 * @see #enqueue(SSEEvent)
 	 */
 	public void enqueueSeparately(PatchEvent event) {
-		if (rejected()) {
-			return;
-		}
-		String controlId = event.getControlId();
 		synchronized (_mergeLock) {
-			// In one step, so that no patch of another thread is merged into this one or this one
-			// into it in between.
-			_mergedPatches.remove(controlId);
-			_pendingEvents.add(event);
+			_separatePatches.add(event);
 		}
-		deliver();
+		try {
+			enqueue(event);
+		} finally {
+			synchronized (_mergeLock) {
+				_separatePatches.remove(event);
+			}
+		}
 	}
 
 	/**
@@ -1248,6 +1260,13 @@ public class SSEUpdateQueue {
 		synchronized (_mergeLock) {
 			if (event instanceof PatchEvent patch) {
 				String controlId = patch.getControlId();
+				if (_separatePatches.remove(patch)) {
+					// In one step, so that no patch of another thread is merged into this one or this
+					// one into it in between.
+					_mergedPatches.remove(controlId);
+					_pendingEvents.add(event);
+					return;
+				}
 				MergedPatch waiting = _mergedPatches.get(controlId);
 				if (waiting != null && waiting.merge(patch.getPatch())) {
 					return;

@@ -39,7 +39,9 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Ref;
+import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.customization.AnnotationCustomizations;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.func.GenericFunction;
 import com.top_logic.basic.func.IGenericFunction;
@@ -853,6 +855,12 @@ public class Fields {
 	 * property, i.e. options with an {@link ImplOptionMapping}.
 	 * </p>
 	 * 
+	 * <p>
+	 * The {@link OptionModel#getDefaultValue() default} of the generic options, the type a new value
+	 * or a new collection element is created as, is the {@link ImplementationClassDefault} of the
+	 * property, see {@link #implementationClassDefault(AnnotationCustomizations, PropertyDescriptor)}.
+	 * </p>
+	 * 
 	 * @see #optionMapping(DerivedProperty)
 	 * @see EditorFactory#formOptions(PropertyDescriptor)
 	 */
@@ -885,6 +893,7 @@ public class Fields {
 				|| kind == PropertyKind.MAP)
 				&& (itemDisplay(customizations, property) == ItemDisplay.ItemDisplayType.POLYMORPHIC)) {
 				final Class<?> instanceType = property.getInstanceType();
+				final Class<?> defaultOption = implementationClassDefault(customizations, property);
 
 				OptionMapping optionMapping;
 				IGenericFunction<OptionModel<Class<?>>> fun;
@@ -898,7 +907,7 @@ public class Fields {
 								TypeIndex.getInstance()
 									.getSpecializations(property.getElementType(), true, true, false);
 							
-							return new DefaultListOptionModel<>(filterHidden(customizations, configTypes));
+							return withDefault(filterHidden(customizations, configTypes), defaultOption);
 						}
 					};
 					optionMapping = ItemOptionMapping.INSTANCE;
@@ -909,15 +918,16 @@ public class Fields {
 					fun = new Function0<>() {
 						@Override
 						public OptionModel<Class<?>> apply() {
-							List<Class<?>> implTypes = implementationClasses(customizations, property);
+							List<Class<?>> implTypes = implementationOptions(customizations, property);
 							if (scriptMapping != null) {
 								@SuppressWarnings({ "unchecked", "rawtypes" })
 								OptionModel<Class<?>> withAdditional =
-									(OptionModel) scriptMapping.withAdditionalOptions(implTypes, null);
+									(OptionModel) scriptMapping.withAdditionalOptions(implTypes,
+										implTypes.contains(defaultOption) ? defaultOption : null);
 								return withAdditional;
 							}
 
-							return new DefaultListOptionModel<>(implTypes);
+							return withDefault(implTypes, defaultOption);
 						}
 					};
 					optionMapping = scriptMapping != null ? scriptMapping : ImplOptionMapping.INSTANCE;
@@ -960,57 +970,6 @@ public class Fields {
 			DerivedProperty.createDerivedProperty(Iterable.class, descriptor, spec, property, location);
 		derivedValue.set(OPTION_MAPPING, optionMapping);
 		return derivedValue;
-	}
-
-	/**
-	 * The implementation classes the given instance configuration property offers as its generic
-	 * options.
-	 *
-	 * <p>
-	 * These are the concrete specializations of the {@link PropertyDescriptor#getInstanceType()
-	 * instance type} of the property that are not {@link Hidden hidden}, that are
-	 * {@link JavaTypeUtil#isCompatibleImplementation(Class, Type) compatible} with its
-	 * {@link ConfigUtil#getGenericInstanceType(PropertyDescriptor) generic instance type}, and that
-	 * can be configured. An {@link Options} function that offers these classes together with other
-	 * options uses this method, so that it offers the same classes as a property without
-	 * {@link Options}.
-	 * </p>
-	 *
-	 * @param customizations
-	 *        The annotations of the application, deciding which classes are hidden.
-	 * @param property
-	 *        An instance configuration property.
-	 * @return The implementation classes, in the order of the {@link TypeIndex}.
-	 *
-	 * @see #optionProvider(DeclarativeFormOptions)
-	 */
-	public static List<Class<?>> implementationClasses(AnnotationCustomizations customizations,
-			PropertyDescriptor property) {
-		Class<?> instanceType = property.getInstanceType();
-		Type genericInstanceType = ConfigUtil.getGenericInstanceType(property);
-		Collection<Class<?>> implClasses =
-			TypeIndex.getInstance().getSpecializations(instanceType, true, false, false);
-
-		List<Class<?>> result = new ArrayList<>(implClasses.size());
-		for (Class<?> implType : implClasses) {
-			if (isHidden(customizations, implType)) {
-				continue;
-			}
-			if (!JavaTypeUtil.isCompatibleImplementation(implType, genericInstanceType)) {
-				// Does not fit the type arguments of the property.
-				continue;
-			}
-
-			try {
-				DefaultConfigConstructorScheme.getFactory(implType);
-			} catch (NoClassDefFoundError | ConfigurationException ex) {
-				// Ignore problematic class.
-				continue;
-			}
-
-			result.add(implType);
-		}
-		return result;
 	}
 
 	/**
@@ -1085,6 +1044,95 @@ public class Fields {
 			result.add(type);
 		}
 		return result;
+	}
+
+	/**
+	 * The option a new value of the given polymorphic property is created as: the
+	 * {@link ImplementationClassDefault} declared at the property, or else at the
+	 * {@link PropertyDescriptor#getInstanceType() instance type} of its configurations.
+	 *
+	 * <p>
+	 * For a collection property, the annotation names the type of a new element.
+	 * </p>
+	 *
+	 * @return The implementation class (or configuration interface of a pure configuration), or
+	 *         <code>null</code> if none is declared.
+	 */
+	public static Class<?> implementationClassDefault(AnnotationCustomizations customizations, PropertyDescriptor property) {
+		ImplementationClassDefault annotation = customizations.getAnnotation(property, ImplementationClassDefault.class);
+		if (annotation == null) {
+			annotation = TypedConfigUtil.instanceTypeImplementationClassDefault(property);
+		}
+		return annotation == null ? null : annotation.value();
+	}
+
+	/**
+	 * The implementation classes offered for a property holding polymorphic configurations of an
+	 * instance type.
+	 *
+	 * <p>
+	 * These are the public, concrete specializations of the {@link PropertyDescriptor#getInstanceType()
+	 * instance type} the {@link TypeIndex} knows, that are not {@link Hidden}, fit the type arguments
+	 * of the property and can be created from configuration. An {@link Options} function offering a
+	 * selection of them starts from this list.
+	 * </p>
+	 *
+	 * @param customizations
+	 *        The customizations through which {@link Hidden} is resolved.
+	 * @param property
+	 *        The property holding polymorphic configurations.
+	 * @return The implementation classes, in the order of the {@link TypeIndex}.
+	 */
+	public static List<Class<?>> implementationOptions(AnnotationCustomizations customizations,
+			PropertyDescriptor property) {
+		Class<?> instanceType = property.getInstanceType();
+		Type genericInstanceType = ConfigUtil.getGenericInstanceType(property);
+		Collection<Class<?>> implClasses =
+			TypeIndex.getInstance().getSpecializations(instanceType, true, false, false);
+
+		ArrayList<Class<?>> implTypes = new ArrayList<>(implClasses.size());
+		for (Class<?> implType : implClasses) {
+			if (isHidden(customizations, implType)) {
+				continue;
+			}
+			if (!JavaTypeUtil.isCompatibleImplementation(implType, genericInstanceType)) {
+				// Does not fit the type arguments of the property.
+				continue;
+			}
+
+			try {
+				DefaultConfigConstructorScheme.getFactory(implType);
+			} catch (NoClassDefFoundError | ConfigurationException ex) {
+				// Ignore problematic class.
+				continue;
+			}
+
+			implTypes.add(implType);
+		}
+		return implTypes;
+	}
+
+	/**
+	 * The given type options with the given {@link OptionModel#getDefaultValue() default}.
+	 *
+	 * @param options
+	 *        The types offered.
+	 * @param defaultOption
+	 *        The default, e.g. the
+	 *        {@link #implementationClassDefault(AnnotationCustomizations, PropertyDescriptor)} of
+	 *        the property. It is the default of the result only if it is one of the given options,
+	 *        otherwise the result names no default.
+	 */
+	public static OptionModel<Class<?>> withDefault(List<Class<?>> options, Class<?> defaultOption) {
+		if (defaultOption == null || !options.contains(defaultOption)) {
+			return new DefaultListOptionModel<>(options);
+		}
+		return new DefaultListOptionModel<>(options) {
+			@Override
+			public Class<?> getDefaultValue() {
+				return defaultOption;
+			}
+		};
 	}
 
 	static boolean isHidden(AnnotationCustomizations customizations, Class<?> type) {

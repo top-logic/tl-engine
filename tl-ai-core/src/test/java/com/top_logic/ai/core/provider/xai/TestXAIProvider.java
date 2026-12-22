@@ -21,6 +21,7 @@ import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ToolCall;
@@ -158,7 +159,7 @@ public class TestXAIProvider extends TestCase {
 	private static LLMProvider createProvider(String apiKey) {
 		ResponsesProviderConfig.Config config = TypedConfiguration.newConfigItem(ResponsesProviderConfig.Config.class);
 		config.setBaseUrl(XAI_BASE_URL);
-		config.setApiKey(FixedSecretSource.config(apiKey));
+		config.getAuthentication().add(ApiKey.config(FixedSecretSource.config(apiKey)));
 		return TestResources.closeAfterTest(
 			new ResponsesProviderConfig(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config)
 				.createProvider());

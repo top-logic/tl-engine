@@ -28,7 +28,8 @@ import com.top_logic.ai.core.provider.catalog.CatalogApi;
  * <p>
  * Configures a {@link BedrockConverseProvider} against any Bedrock-compatible endpoint, including
  * API gateways that expose the Bedrock Converse API and direct regional AWS Bedrock endpoints
- * ({@code https://bedrock-runtime.{region}.amazonaws.com}). An API key is sent as bearer token.
+ * ({@code https://bedrock-runtime.{region}.amazonaws.com}). An API key entry of the
+ * {@link Config#getAuthentication() authentication} is sent as bearer token.
  * </p>
  *
  * <p>

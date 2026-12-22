@@ -16,14 +16,27 @@ import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.AuthenticationConfig;
+import com.top_logic.basic.credential.BasicCredentials;
+import com.top_logic.basic.credential.HeaderCredentials;
+import com.top_logic.basic.credential.NamedSecretSource;
+import com.top_logic.basic.credential.SecretSource;
+import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.configedit.ConfigPropertyOptions;
+import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.configedit.PolymorphicOptions;
+import com.top_logic.layout.form.values.Fields;
+import com.top_logic.layout.form.values.ImplOptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.annotate.AccessRightsConfig;
@@ -168,6 +181,86 @@ public class TestConfigPropertyOptions extends TestCase {
 		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
 
 		assertEquals(Set.of(AccessGrant.class, AccessRevoke.class), Set.copyOf(choices.options()));
+	}
+
+	/**
+	 * The default of a polymorphic collection is the
+	 * {@link com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault} of the
+	 * collection property, not whichever implementation the type index lists first.
+	 */
+	public void testNewEntryFollowsTheImplementationClassDefault() {
+		AuthenticationConfig config = TypedConfiguration.newConfigItem(AuthenticationConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(AuthenticationConfig.AUTHENTICATION);
+
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
+
+		List<Object> keys = choices.options();
+		assertTrue(keys.contains(ApiKey.class));
+		assertTrue(keys.contains(HeaderCredentials.class));
+		assertEquals(ApiKey.class, choices.validDefault());
+	}
+
+	/**
+	 * A declared default that is not among the options, e.g. because it is hidden, is no default:
+	 * no value is created as a type the user is not offered.
+	 */
+	public void testDefaultNotAmongTheOptions() {
+		List<Class<?>> options = List.of(HeaderCredentials.class, BasicCredentials.class);
+
+		assertNull(Fields.withDefault(options, ApiKey.class).getDefaultValue());
+		assertEquals(BasicCredentials.class, Fields.withDefault(options, BasicCredentials.class).getDefaultValue());
+		assertNull(new PolymorphicOptions.Choices(List.of(HeaderCredentials.class, BasicCredentials.class),
+			ImplOptionMapping.INSTANCE, null, ApiKey.class).validDefault());
+		assertEquals(BasicCredentials.class,
+			new PolymorphicOptions.Choices(List.of(HeaderCredentials.class, BasicCredentials.class),
+				ImplOptionMapping.INSTANCE, null, BasicCredentials.class).validDefault());
+	}
+
+	/** Configuration with a mandatory and an optional polymorphic item. */
+	public interface SecretHolder extends ConfigurationItem {
+
+		String REQUIRED = "required";
+
+		String OPTIONAL = "optional";
+
+		@Name(REQUIRED)
+		@Mandatory
+		@Format(SecretSourceFormat.class)
+		PolymorphicConfiguration<? extends SecretSource> getRequired();
+
+		@Name(OPTIONAL)
+		@Format(SecretSourceFormat.class)
+		PolymorphicConfiguration<? extends SecretSource> getOptional();
+
+	}
+
+	/**
+	 * A configuration created in the editor gets a value of the declared default type for a
+	 * mandatory polymorphic item, and none for an optional one.
+	 */
+	public void testWithDefaultsFillsMandatoryItems() {
+		SecretHolder holder = PolymorphicOptions.withDefaults(TypedConfiguration.newConfigItem(SecretHolder.class));
+
+		assertTrue(holder.getRequired() instanceof NamedSecretSource.Config);
+		assertNull(holder.getOptional());
+	}
+
+	/**
+	 * A new entry of the authentication list is an API key whose secret is created as named secret,
+	 * and the still missing name of the secret is reported like any mandatory value.
+	 */
+	public void testNewApiKeyEntryHasNamedSecret() {
+		AuthenticationConfig config = TypedConfiguration.newConfigItem(AuthenticationConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(AuthenticationConfig.AUTHENTICATION);
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
+
+		ApiKey.Config entry =
+			PolymorphicOptions.withDefaults((ApiKey.Config) choices.create(choices.validDefault()));
+
+		assertTrue(entry.getSecret() instanceof NamedSecretSource.Config);
+		List<ConfigValidation.Violation> violations = ConfigValidation.check(entry).violations();
+		assertEquals(1, violations.size());
+		assertEquals(NamedSecretSource.Config.NAME, violations.get(0).property().getPropertyName());
 	}
 
 	public static Test suite() {

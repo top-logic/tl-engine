@@ -16,6 +16,7 @@ import java.util.Map;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
@@ -54,6 +55,12 @@ public class OpenAIResponsesProvider extends AbstractStreamingProvider {
 	 * </p>
 	 */
 	private static final String PROVIDER_ID = "openai";
+
+	/** Field of {@link ResponseInfo#getIncompleteDetails()} that names why a response is incomplete. */
+	static final String INCOMPLETE_REASON = "reason";
+
+	/** {@link #INCOMPLETE_REASON} of a response that reached its output limit. */
+	static final String INCOMPLETE_MAX_OUTPUT_TOKENS = "max_output_tokens";
 
 
 	/** The root of the API of <code>OpenAI</code>, including its version. */
@@ -219,7 +226,7 @@ public class OpenAIResponsesProvider extends AbstractStreamingProvider {
 						}
 					}
 					String finishReason = "response.incomplete".equals(eventType)
-						? "max_tokens"
+						? incompleteReason(r)
 						: mapFinishReason(r != null ? r.getStatus() : "completed");
 					TokenUsage usage = extractUsage(r != null ? r.getUsage() : null);
 					List<ContentPart> content = accumulator.buildContentParts(PROVIDER_ID);
@@ -292,10 +299,24 @@ public class OpenAIResponsesProvider extends AbstractStreamingProvider {
 	private String mapFinishReason(String status) {
 		return switch (status) {
 			case "completed" -> "end_turn";
-			case "incomplete" -> "max_tokens";
+			case "incomplete" -> AssistantMessage.FINISH_MAX_TOKENS;
 			case "cancelled" -> "end_turn";
 			default -> status;
 		};
+	}
+
+	/**
+	 * The finish reason of an incomplete response: {@code max_tokens} for one that reached its
+	 * output limit, the reason the provider named for one that stopped otherwise (e.g.
+	 * {@code content_filter}).
+	 */
+	static String incompleteReason(ResponseInfo response) {
+		if (response != null && response.getIncompleteDetails() instanceof Map<?, ?> details
+				&& details.get(INCOMPLETE_REASON) instanceof String reason && !reason.isEmpty()
+				&& !INCOMPLETE_MAX_OUTPUT_TOKENS.equals(reason)) {
+			return reason;
+		}
+		return AssistantMessage.FINISH_MAX_TOKENS;
 	}
 
 	/**

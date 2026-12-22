@@ -26,6 +26,7 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.credential.SecretAssertions;
+import test.com.top_logic.basic.credential.TestAuthentications;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -35,8 +36,12 @@ import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.AuthenticationConfig;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.HeaderCredentials;
+import com.top_logic.basic.credential.NoCredentials;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.thread.LiveThreads;
 import com.top_logic.basic.util.ResKey;
@@ -48,8 +53,9 @@ import com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig;
 import com.top_logic.ai.core.provider.openai.ResponsesProviderConfig;
 
 /**
- * Tests how the LLM providers authenticate their requests: with the <code>api-key</code> shorthand
- * in the header the provider's API expects, with configured <code>credentials</code>, or not at all.
+ * Tests how the LLM providers authenticate their requests: with the entries of their
+ * <code>authentication</code>, an API key in the header the provider's API expects, other entries
+ * in their own headers, a client certificate for the connection, or not at all.
  *
  * <p>
  * A local HTTP server records the headers of the requests the providers send.
@@ -62,6 +68,12 @@ public class TestProviderCredentials extends TestCase {
 	private static final String X_API_KEY = "x-api-key";
 
 	private static final String AZURE_API_KEY = "api-key";
+
+	/** System property holding the API key of {@link #testMissingApiKeyMakesProviderInactive()}. */
+	private static final String KEY_VARIABLE = "test.provider.credentials.key";
+
+	/** System property marking the client TLS material of {@link #testClientTLSNotAvailable()} available. */
+	private static final String TLS_VARIABLE = "test.provider.credentials.tls";
 
 	private HttpServer _server;
 
@@ -91,6 +103,8 @@ public class TestProviderCredentials extends TestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		TestResources.closeAll();
+		System.clearProperty(KEY_VARIABLE);
+		System.clearProperty(TLS_VARIABLE);
 		_server.stop(0);
 		ModelDiscoveryHelper.clearCache();
 		super.tearDown();
@@ -117,43 +131,74 @@ public class TestProviderCredentials extends TestCase {
 		return "http://127.0.0.1:" + _server.getAddress().getPort();
 	}
 
-	/** The <code>api-key</code> attribute of Anthropic is sent as bare <code>x-api-key</code>. */
+	/** An API key entry of Anthropic is sent as bare <code>x-api-key</code>. */
 	public void testAnthropicApiKey() throws Exception {
 		Map<String, String> headers = streamOnce(provider(AnthropicProviderConfig.class, "",
-			FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "ant-key")));
+			FixedSecretSource.apiKeyAuthentication("ant-key")));
 
 		assertEquals("ant-key", headers.get(X_API_KEY));
 		assertNull(headers.get(AUTHORIZATION));
 		assertEquals("2023-06-01", headers.get(AnthropicMessagesProvider.VERSION_HEADER));
 	}
 
-	/** The <code>api-key</code> attribute of OpenAI is sent as bearer token. */
+	/** An API key entry of OpenAI is sent as bearer token. */
 	public void testOpenAIApiKey() throws Exception {
 		Map<String, String> headers = streamOnce(provider(ResponsesProviderConfig.class, "",
-			FixedSecretSource.element(ResponsesProviderConfig.Config.API_KEY, "oai-key")));
+			FixedSecretSource.apiKeyAuthentication("oai-key")));
 
 		assertEquals("Bearer oai-key", headers.get(AUTHORIZATION));
 	}
 
-	/** Azure OpenAI sends its <code>api-key</code> as bearer token by default. */
+	/** A local server is sent an API key entry as bearer token, as the OpenAI API expects it. */
+	public void testLocalApiKey() throws Exception {
+		Map<String, String> headers = streamOnce(provider(ChatCompletionsProviderConfig.class, "",
+			FixedSecretSource.apiKeyAuthentication("local-key")));
+
+		assertEquals("Bearer local-key", headers.get(AUTHORIZATION));
+	}
+
+	/** Azure OpenAI sends an API key entry as bearer token by default. */
 	public void testAzureBearer() throws Exception {
 		Map<String, String> headers = streamOnce(provider(AzureOpenAIProviderConfig.class, "",
-			FixedSecretSource.element(AzureOpenAIProviderConfig.Config.API_KEY, "az-key")));
+			FixedSecretSource.apiKeyAuthentication("az-key")));
 
 		assertEquals("Bearer az-key", headers.get(AUTHORIZATION));
 		assertNull(headers.get(AZURE_API_KEY));
 	}
 
-	/** Azure OpenAI with the subscription-key scheme sends its key in the <code>api-key</code> header. */
+	/** Azure OpenAI with the subscription-key scheme sends an API key entry in the <code>api-key</code> header. */
 	public void testAzureApiKeyScheme() throws Exception {
 		Map<String, String> headers = streamOnce(provider(AzureOpenAIProviderConfig.class,
-			"auth-scheme='API_KEY'", FixedSecretSource.element(AzureOpenAIProviderConfig.Config.API_KEY, "az-key")));
+			AzureOpenAIProviderConfig.Config.AUTH_SCHEME + "='" + AuthScheme.API_KEY.name() + "'",
+			FixedSecretSource.apiKeyAuthentication("az-key")));
 
 		assertEquals("az-key", headers.get(AZURE_API_KEY));
 		assertNull(headers.get(AUTHORIZATION));
 	}
 
-	/** A provider without API key and credentials sends no credentials. */
+	/** The authentication scheme of Azure OpenAI does not apply to an entry naming its own header. */
+	public void testAzureApiKeySchemeLeavesHeaderEntry() throws Exception {
+		Map<String, String> headers = streamOnce(provider(AzureOpenAIProviderConfig.class,
+			AzureOpenAIProviderConfig.Config.AUTH_SCHEME + "='" + AuthScheme.API_KEY.name() + "'",
+			authentication(headerCredentials("scheme='Bearer'", "gateway-token"))));
+
+		assertEquals("Bearer gateway-token", headers.get(AUTHORIZATION));
+		assertNull(headers.get(AZURE_API_KEY));
+	}
+
+	/** A provider with an empty authentication sends no credentials. */
+	public void testNoAuthentication() throws Exception {
+		LLMProviderConfig provider = provider(ResponsesProviderConfig.class, "", authentication(""));
+		assertTrue(provider.getCredentials() instanceof NoCredentials);
+		assertNull(provider.getClientTLS());
+		assertTrue(provider.isAvailable());
+
+		Map<String, String> headers = streamOnce(provider);
+
+		assertNull(headers.get(AUTHORIZATION));
+	}
+
+	/** A provider without authentication sends no credentials. */
 	public void testNoApiKey() throws Exception {
 		Map<String, String> headers = streamOnce(provider(ResponsesProviderConfig.class, ""));
 
@@ -162,49 +207,95 @@ public class TestProviderCredentials extends TestCase {
 
 	/**
 	 * An API key given as attribute value is rejected without reporting it, also an empty one:
-	 * without API key, the element is omitted.
+	 * without API key, the entry is omitted.
 	 */
 	public void testApiKeyAttributeRejected() {
-		SecretAssertions.assertSecretRejected(() -> provider(AnthropicProviderConfig.class,
-			AnthropicProviderConfig.Config.API_KEY + "='attribute-key'"), "attribute-key");
-		SecretAssertions.assertSecretRejected(() -> provider(AnthropicProviderConfig.class,
-			AnthropicProviderConfig.Config.API_KEY + "=''"), "");
+		SecretAssertions.assertSecretRejected(() -> provider(AnthropicProviderConfig.class, "",
+			authentication("<" + ApiKey.Config.TAG_NAME + " " + ApiKey.Config.SECRET + "='attribute-key'/>")),
+			"attribute-key");
+		SecretAssertions.assertSecretRejected(() -> provider(AnthropicProviderConfig.class, "",
+			authentication("<" + ApiKey.Config.TAG_NAME + " " + ApiKey.Config.SECRET + "=''/>")), "");
 	}
 
-	/** Configured credentials define the header themselves. */
-	public void testCredentials() throws Exception {
+	/** An entry naming its own header is sent there, not in the header of the API key. */
+	public void testHeaderCredentials() throws Exception {
 		Map<String, String> headers = streamOnce(provider(AnthropicProviderConfig.class, "",
-			"<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>"
-				+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "gateway-token")
-				+ "</credentials>"));
+			authentication(headerCredentials("scheme='Bearer'", "gateway-token"))));
 
 		assertEquals("Bearer gateway-token", headers.get(AUTHORIZATION));
 		assertNull(headers.get(X_API_KEY));
 	}
 
-	/** A provider without API key accepts credentials too. */
-	public void testCredentialsOfLocalProvider() throws Exception {
+	/** A provider without API key of its own accepts other entries too. */
+	public void testHeaderCredentialsOfLocalProvider() throws Exception {
 		Map<String, String> headers = streamOnce(provider(ChatCompletionsProviderConfig.class, "",
-			"<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Token'>"
-				+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "local-token")
-				+ "</credentials>"));
+			authentication(headerCredentials("header='X-Token'", "local-token"))));
 
 		assertEquals("local-token", headers.get("x-token"));
 	}
 
-	/** Credentials and an API key at the same time are refused. */
-	public void testCredentialsAndApiKey() throws Exception {
+	/** An API key and a gateway token in another header are sent together. */
+	public void testApiKeyAndHeaderCredentials() throws Exception {
+		Map<String, String> headers = streamOnce(provider(AnthropicProviderConfig.class, "",
+			authentication(apiKey(FixedSecretSource.element(ApiKey.Config.SECRET, "ant-key"))
+				+ headerCredentials("header='X-Gateway' scheme='Bearer'", "gateway-token"))));
+
+		assertEquals("ant-key", headers.get(X_API_KEY));
+		assertEquals("Bearer gateway-token", headers.get("x-gateway"));
+		assertNull(headers.get(AUTHORIZATION));
+	}
+
+	/** A client certificate and an API key are used together: the one for the connection, the other per request. */
+	public void testClientTLSAndApiKey() throws Exception {
+		LLMProviderConfig provider = provider(ResponsesProviderConfig.class, "",
+			authentication(clientTLS(null) + apiKey(FixedSecretSource.element(ApiKey.Config.SECRET, "oai-key"))));
+
+		assertTrue(provider.getClientTLS() instanceof TestAuthentications.TestingClientTLS);
+		Map<String, String> headers = new TreeMap<>();
+		provider.getCredentials().authenticate(headers::put);
+		assertEquals(Map.of(CredentialProvider.AUTHORIZATION, "Bearer oai-key"), headers);
+		assertTrue(provider.isAvailable());
+	}
+
+	/** A provider is inactive until the material of its client certificate is available. */
+	public void testClientTLSNotAvailable() throws Exception {
+		LLMProviderConfig provider = provider(ResponsesProviderConfig.class, "",
+			authentication(clientTLS(TLS_VARIABLE) + apiKey(FixedSecretSource.element(ApiKey.Config.SECRET, "oai-key"))));
+
+		assertFalse(provider.isAvailable());
+		System.setProperty(TLS_VARIABLE, "present");
+		assertTrue(provider.isAvailable());
+	}
+
+	/** A connection presents one client certificate: a second one is refused, naming the provider. */
+	public void testTwoClientTLSRefused() {
 		try {
-			provider(ResponsesProviderConfig.class, "",
-				FixedSecretSource.element(ResponsesProviderConfig.Config.API_KEY, "oai-key")
-					+ "<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>"
-					+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "gateway-token")
-					+ "</credentials>");
-			fail("Credentials and API key must not be accepted together.");
-		} catch (RuntimeException ex) {
-			assertTrue("Not refused for credentials and API key: " + ex,
-				isRefused(ex, com.top_logic.basic.credential.I18NConstants.ERROR_CREDENTIALS_AND_API_KEY__OWNER.fill("test")));
+			provider(ResponsesProviderConfig.class, "", authentication(clientTLS(null) + clientTLS(null)));
+			fail("Two client certificates must not be accepted.");
+		} catch (RuntimeException | ConfigurationException ex) {
+			assertTrue("Not refused for two client certificates: " + ex,
+				isRefused(ex, com.top_logic.basic.credential.I18NConstants.ERROR_SEVERAL_CLIENT_TLS__OWNER.fill("test")));
 		}
+	}
+
+	/**
+	 * A provider is inactive while its API key is missing, naming the secret, and becomes active
+	 * when the secret is provided.
+	 */
+	public void testMissingApiKeyMakesProviderInactive() throws Exception {
+		LLMProviderConfig provider = provider(AnthropicProviderConfig.class, "",
+			authentication(headerCredentials("header='X-Gateway'", "gateway-token")
+				+ apiKey("<" + ApiKey.Config.SECRET + " class='" + EnvironmentSecretSource.class.getName()
+					+ "' name='" + KEY_VARIABLE + "'/>")));
+
+		assertFalse(provider.isAvailable());
+		assertNotNull("The missing secret is named.", provider.credentialsReference());
+
+		System.setProperty(KEY_VARIABLE, "provided-later");
+		assertTrue(provider.isAvailable());
+		Map<String, String> headers = streamOnce(provider);
+		assertEquals("provided-later", headers.get(X_API_KEY));
+		assertEquals("gateway-token", headers.get("x-gateway"));
 	}
 
 	/** Model discovery uses the credentials, together with the provider's additional headers. */
@@ -212,7 +303,7 @@ public class TestProviderCredentials extends TestCase {
 		_status = headers -> HttpURLConnection.HTTP_OK;
 
 		List<String> models =
-			provider(AnthropicProviderConfig.class, "", FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "ant-key"))
+			provider(AnthropicProviderConfig.class, "", FixedSecretSource.apiKeyAuthentication("ant-key"))
 				.discoverModels();
 
 		assertEquals(List.of("m1"), models);
@@ -310,6 +401,30 @@ public class TestProviderCredentials extends TestCase {
 
 		assertFalse("The request reached the server.", _requests.isEmpty());
 		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the discovery", before);
+	}
+
+	private static String authentication(String entries) {
+		return "<" + AuthenticationConfig.AUTHENTICATION + ">" + entries + "</" + AuthenticationConfig.AUTHENTICATION + ">";
+	}
+
+	private static String apiKey(String secret) {
+		return "<" + ApiKey.Config.TAG_NAME + ">" + secret + "</" + ApiKey.Config.TAG_NAME + ">";
+	}
+
+	private static String headerCredentials(String attributes, String secret) {
+		return "<" + HeaderCredentials.Config.TAG_NAME + " " + attributes + ">"
+			+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, secret)
+			+ "</" + HeaderCredentials.Config.TAG_NAME + ">";
+	}
+
+	/**
+	 * A client TLS entry, available while the given system property is set, always if
+	 * <code>null</code>.
+	 */
+	private static String clientTLS(String variable) {
+		return "<" + TestAuthentications.TestingClientTLS.Config.TAG_NAME
+			+ (variable == null ? "" : " " + TestAuthentications.TestingClientTLS.Config.VARIABLE + "='" + variable + "'")
+			+ "/>";
 	}
 
 	private LLMProviderConfig provider(Class<? extends LLMProviderConfig> type, String attributes)

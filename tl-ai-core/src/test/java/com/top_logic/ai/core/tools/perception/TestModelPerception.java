@@ -214,14 +214,14 @@ public class TestModelPerception extends TestCase {
 			throws ConfigurationException {
 		return parse(ChatCompletionsProviderConfig.Config.class, ChatCompletionsProviderConfig.class, name,
 			attributes + " models='" + models + "'",
-			FixedSecretSource.element(ChatCompletionsProviderConfig.Config.API_KEY, "key"));
+			FixedSecretSource.apiKeyAuthentication("key"));
 	}
 
 	private static LLMProviderConfig.Config anthropic(String name, String attributes, String models)
 			throws ConfigurationException {
 		return parse(AnthropicProviderConfig.Config.class, AnthropicProviderConfig.class, name,
 			attributes + " models='" + models + "'",
-			FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "key"));
+			FixedSecretSource.apiKeyAuthentication("key"));
 	}
 
 	private static LLMProviderConfig.Config parse(Class<?> configInterface, Class<?> implementation, String name,

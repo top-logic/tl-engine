@@ -57,8 +57,8 @@ import com.top_logic.ai.core.provider.catalog.CatalogApi;
  * </p>
  *
  * <p>
- * Requests are authenticated with the {@link Config#getApiKey() API key} as bearer token, or with
- * the configured {@link Config#getCredentials() credentials}.
+ * Requests are authenticated as {@link Config#getAuthentication() configured}: an API key entry is
+ * sent as bearer token, the other entries define their header themselves.
  * </p>
  */
 @Label("Google Vertex AI")
@@ -106,8 +106,7 @@ public class VertexProviderConfig extends AbstractLLMProviderConfig<VertexProvid
 		Config.PROJECT,
 		Config.LOCATION,
 		LLMProviderConfig.Config.BASE_URL,
-		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
+		LLMProviderConfig.Config.AUTHENTICATION,
 		LLMProviderConfig.Config.MODELS,
 		Config.MODEL_SETTINGS,
 		Config.TOOL_CHOICE,

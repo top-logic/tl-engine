@@ -92,6 +92,7 @@ import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
+import com.top_logic.ai.core.provider.OutputLimit;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
@@ -149,6 +150,12 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	private static final AgentEventListener NO_LISTENER = event -> {
 		// TL-Script functions have no streaming surface.
 	};
+
+	/**
+	 * Name of the argument of {@link #chat(List, String, Object, Collection, Integer)} that sets the
+	 * output limit of the call; the name of its Java parameter, from which TL-Script takes it.
+	 */
+	public static final String MAX_TOKENS_ARGUMENT = "maxTokens";
 
 	/** Key of a {@link #modelCatalog()} row: the name of the configured provider. */
 	public static final String MODEL_PROVIDER = "provider";
@@ -250,7 +257,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * Returns a list of all available model names from the {@link LLMProviderService}.
 	 *
 	 * <p>
-	 * Model names can be passed to the {@link #chat(List, String, Object, Collection)} function to
+	 * Model names can be passed to the {@link #chat(List, String, Object, Collection, Integer)} function to
 	 * select which AI model to use. The returned list maintains a consistent order across calls.
 	 * </p>
 	 *
@@ -267,7 +274,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Tool names are in the qualified format {@code factory-name.tool-name}. These names can be
-	 * passed to the {@link #chat(List, String, Object, Collection)} function to make tools
+	 * passed to the {@link #chat(List, String, Object, Collection, Integer)} function to make tools
 	 * available to the AI agent.
 	 * </p>
 	 *
@@ -452,13 +459,25 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        A collection of qualified tool names to make available to the AI agent (e.g.,
 	 *        {@code ["mytools.calculateSum", "texttools.formatText"]}), or {@code null} to provide
 	 *        no tools.
+	 * @param maxTokens
+	 *        The most tokens the model may answer with, its thinking included, or {@code null} for
+	 *        the output limit of the model. A number above the output limit of the model is cut to
+	 *        it. Without this argument the output limit of the model in the model catalog applies,
+	 *        which {@code max-output} in &lt;model-overrides&gt; of the LLM provider service sets for
+	 *        a model the catalog does not list; a model without known output limit is asked without
+	 *        limit where the protocol of its provider allows that, and otherwise for what its context
+	 *        window leaves beside the input.
 	 * @return The assistant's response text.
 	 * @throws TopLogicException
-	 *         If the acting account may not use the model, with the reason of the policy, before
-	 *         any request is sent. If the run did not reach an answer - an HTTP error, a stream
-	 *         error, a refusal, a cancellation or an exhausted turn budget - carrying the provider's
-	 *         error kind and message. It never returns the empty string for a failed call: a caller
-	 *         cannot tell that apart from a model that answered nothing. A call with tools whose turn
+	 *         If {@code maxTokens} is zero or negative, or if the acting account may not use the
+	 *         model, with the reason of the policy, before any request is sent. If the run did not
+	 *         reach an answer - an HTTP error, a stream error, a refusal, a cancellation or an
+	 *         exhausted turn budget - carrying the provider's error kind and message. If the answer
+	 *         was cut off at the output limit, also after some text, naming the limit and where it
+	 *         comes from; if it was cut off because input and answer fill the context window of the
+	 *         model, saying so, since a higher limit does not help there. It never returns the empty
+	 *         string for a failed call: a caller cannot tell that apart from a model that answered
+	 *         nothing. A call with tools whose turn
 	 *         spends the rest of the budget of the account stops after that turn, before the next
 	 *         request, and fails with the reason {@code BUDGET_EXHAUSTED}. An admitted call always
 	 *         gets its first turn.
@@ -468,7 +487,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *         it is made inside another run. The model is not called.
 	 */
 	public static String chat(List<Object> messages, String model, Object responseFormat,
-			Collection<String> tools) {
+			Collection<String> tools, Integer maxTokens) {
+		int outputLimit = outputLimit(maxTokens);
 		LLMProviderService registry = LLMProviderService.getInstance();
 		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
 		// Also for a call that names a model: the policy decides against the default model. Without a
@@ -540,8 +560,12 @@ public class AIScriptFunctions extends TLScriptFunctions {
 					// the answer comes after the tool results, so a one-turn budget would stop the loop
 					// with the tool calls made and nothing said.
 					toolRegistry.tools().isEmpty() ? 1 : AgentRuntimeService.maxTurns(),
-					AgentParams.DEFAULT_MAX_OUTPUT_TOKENS,
+					// The loop combines it with the output limit of the model, as for an agent.
+					outputLimit,
 					Map.of(),
+					AgentFactory.modelInfo(modelName).limits().contextWindow(),
+					AgentParams.DEFAULT_MAX_RETRIES, AgentParams.DEFAULT_TIMEOUT_SECONDS,
+					null, msg -> true, null, null,
 					toResponseFormat(responseFormat));
 
 				AgentLoop loop = new AgentLoop(config, provider, toolRegistry);
@@ -569,7 +593,27 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Refuses a call of {@link #chat(List, String, Object, Collection)} on a model the acting account
+	 * The explicit output limit of a call of {@link #chat(List, String, Object, Collection, Integer)}.
+	 *
+	 * @param maxTokens
+	 *        The argument {@value #MAX_TOKENS_ARGUMENT}, <code>null</code> if not given.
+	 * @return The limit, {@link OutputLimit#NONE} if none is given.
+	 * @throws TopLogicException
+	 *         If the argument is zero or negative.
+	 */
+	static int outputLimit(Integer maxTokens) {
+		if (maxTokens == null) {
+			return OutputLimit.NONE;
+		}
+		if (maxTokens.intValue() <= 0) {
+			throw new TopLogicException(
+				I18NConstants.ERROR_MAX_TOKENS_NOT_POSITIVE__ARGUMENT_VALUE.fill(MAX_TOKENS_ARGUMENT, maxTokens));
+		}
+		return maxTokens.intValue();
+	}
+
+	/**
+	 * Refuses a call of {@link #chat(List, String, Object, Collection, Integer)} on a model the acting account
 	 * may not use.
 	 *
 	 * <p>
@@ -603,7 +647,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Translates the {@code responseFormat} argument of {@link #chat(List, String, Object, Collection)}
+	 * Translates the {@code responseFormat} argument of {@link #chat(List, String, Object, Collection, Integer)}
 	 * into the typed {@link ResponseFormat} the provider request carries.
 	 *
 	 * @param responseFormat
@@ -662,7 +706,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * Every stop reason but {@link StopReason#COMPLETE} is a failure here. The response text of
 	 * such a run is the empty string, which a script cannot tell apart from a model that answered
 	 * nothing - so the failure is raised, with the provider's own kind and message where there is
-	 * one (Gitea #389).
+	 * one (Gitea #389). A run that ended at the output limit names the limit of its last request,
+	 * also when the model wrote some text before; a run whose input and answer filled the context
+	 * window says so instead.
 	 * </p>
 	 *
 	 * @param result
@@ -671,6 +717,16 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	static void checkRunSucceeded(AgentResult result) {
 		if (result == null || result.isComplete()) {
 			return;
+		}
+		if (result.stopReason() == StopReason.OUTPUT_LIMIT) {
+			// Also with text: an answer cut off is no answer, and a script cannot tell it is cut off.
+			if (result.contextWindowFull()) {
+				// A higher output limit would not help: the input is what has to shrink.
+				throw new TopLogicException(I18NConstants.ERROR_CONTEXT_WINDOW_FULL);
+			}
+			throw new TopLogicException(OutputLimit.isSet(result.outputLimit())
+				? I18NConstants.ERROR_OUTPUT_LIMIT_REACHED__TOKENS.fill(Integer.valueOf(result.outputLimit()))
+				: I18NConstants.ERROR_MODEL_OUTPUT_LIMIT_REACHED);
 		}
 		String kind = result.errorKind() != null ? result.errorKind() : result.stopReason().name();
 		if (result.errorMessage() != null && !result.errorMessage().isBlank()) {
@@ -745,13 +801,13 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        The agent name as configured in the knowledge base.
 	 * @param userMessage
 	 *        The user message to send to the agent: a text, binary data, or a list of both, as in
-	 *        {@link #chat(List, String, Object, Collection)}.
+	 *        {@link #chat(List, String, Object, Collection, Integer)}.
 	 * @param subject
 	 *        The object the run is about; optional. Without Read on it, the run has no subject.
 	 * @return The agent's final text response.
 	 * @throws TopLogicException
 	 *         If the run did not reach an answer, carrying the provider's error kind and message -
-	 *         as {@link #chat(List, String, Object, Collection)} does, and for the same reason.
+	 *         as {@link #chat(List, String, Object, Collection, Integer)} does, and for the same reason.
 	 * @see #agentChatAsync(String, Object, TLObject)
 	 * @see ToolContext#forCurrentUser(TLObject)
 	 */
@@ -862,7 +918,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        The agent name as configured in the knowledge base.
 	 * @param userMessage
 	 *        The user message to send to the agent: a text, binary data, or a list of both, as in
-	 *        {@link #chat(List, String, Object, Collection)}.
+	 *        {@link #chat(List, String, Object, Collection, Integer)}.
 	 * @param subject
 	 *        The object the run is about; optional. Without Read on it, the run has no subject.
 	 * @return The session's persistent id as a {@link String} handle to poll for status and result.

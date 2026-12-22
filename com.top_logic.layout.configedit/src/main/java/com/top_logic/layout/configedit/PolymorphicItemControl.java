@@ -210,10 +210,11 @@ public class PolymorphicItemControl extends ReactFormGroupControl {
 	}
 
 	/**
-	 * Sets the property to a value created from the given option.
+	 * Sets the property to a value created from the given option, with the defaults of its
+	 * mandatory polymorphic properties, see {@link PolymorphicOptions#withDefaults(ConfigurationItem)}.
 	 */
 	private void setValue(Object option) {
-		_parentConfig.update(_property, _choices.create(option));
+		_parentConfig.update(_property, PolymorphicOptions.withDefaults(_choices.create(option)));
 		rebuild();
 		// The first field of the created value is where the user goes on.
 		requestFocus();

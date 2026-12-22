@@ -32,7 +32,7 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * The provider classes are the implementation classes the property offers without options (see
- * {@link Fields#implementationClasses(AnnotationCustomizations, PropertyDescriptor)}). A catalog
+ * {@link Fields#implementationOptions(AnnotationCustomizations, PropertyDescriptor)}). A catalog
  * provider is offered as {@link CatalogProviderTemplate} with the first class that serves it, see
  * {@link CatalogProviderTemplate#of(CatalogProvider, java.util.Collection)}; the catalog is the one
  * the running {@link LLMProviderService} applies.
@@ -58,7 +58,7 @@ public class ProviderOptions extends Function0<List<?>> {
 
 	@Override
 	public List<?> apply() {
-		List<Class<?>> classes = Fields.implementationClasses(_customizations, _property);
+		List<Class<?>> classes = Fields.implementationOptions(_customizations, _property);
 		List<Object> result = new ArrayList<>(classes);
 		LLMProviderService service = LLMProviderService.getInstance();
 		if (service != null) {

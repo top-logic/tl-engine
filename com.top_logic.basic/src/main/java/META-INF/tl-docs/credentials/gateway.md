@@ -197,7 +197,7 @@ The gateway speaks plain HTTP; in production it runs behind a TLS-terminating in
 
 ## The application side
 
-The provider of the application gets the gateway route as `base-url` and credentials for the gateway instead of an `api-key`. The provider appends its API path to the `base-url`, so the route prefix is all the gateway needs: the Anthropic provider appends `/v1/messages`; the OpenAI-style providers append `/responses` or `/chat/completions` to the API root including its version, so their route ends with the version (`/openai/v1`).
+The provider of the application gets the gateway route as `base-url` and, in its `<authentication>`, credentials for the gateway instead of an `<api-key>` entry. The provider appends its API path to the `base-url`, so the route prefix is all the gateway needs: the Anthropic provider appends `/v1/messages`; the OpenAI-style providers append `/responses` or `/chat/completions` to the API root including its version, so their route ends with the version (`/openai/v1`).
 
 The OAuth credential providers come from the module `tl-credential-oauth`, which the application adds as dependency. An application in Kubernetes authenticates with its service account token (no secret in the application at all):
 
@@ -207,14 +207,16 @@ The OAuth credential providers come from the module `tl-credential-oauth`, which
 	base-url="https://llm-gateway.example.com/anthropic"
 	models="claude-sonnet-4-6"
 >
-	<credentials class="com.top_logic.credential.oauth.ClientCredentialsProvider"
-		issuer="https://login.example.com/realms/my-realm"
-		client-id="my-app"
-	>
-		<client-authentication class="com.top_logic.credential.oauth.ClientAssertionAuthentication">
-			<assertion class="com.top_logic.basic.credential.FileSecretSource" path="/var/run/secrets/tokens/keycloak"/>
-		</client-authentication>
-	</credentials>
+	<authentication>
+		<client-credentials
+			issuer="https://login.example.com/realms/my-realm"
+			client-id="my-app"
+		>
+			<client-authentication class="com.top_logic.credential.oauth.ClientAssertionAuthentication">
+				<assertion class="com.top_logic.basic.credential.FileSecretSource" path="/var/run/secrets/tokens/keycloak"/>
+			</client-authentication>
+		</client-credentials>
+	</authentication>
 </provider>
 ```
 
@@ -225,15 +227,17 @@ A developer's application uses the device login; the developer confirms one logi
 ```xml
 <provider class="com.top_logic.ai.core.provider.openai.ResponsesProviderConfig"
 	name="openai"
-	base-url="https://llm-gateway.example.com/openai"/v1
+	base-url="https://llm-gateway.example.com/openai/v1"
 >
-	<credentials class="com.top_logic.credential.oauth.DeviceLoginProvider"
-		issuer="https://login.example.com/realms/my-realm"
-		client-id="dev-gateway"
-		scope="openid offline_access"
-	>
-		<refresh-token-store class="com.top_logic.credential.oauth.FileRefreshTokenStore"/>
-	</credentials>
+	<authentication>
+		<device-login
+			issuer="https://login.example.com/realms/my-realm"
+			client-id="dev-gateway"
+			scope="openid offline_access"
+		>
+			<refresh-token-store class="com.top_logic.credential.oauth.FileRefreshTokenStore"/>
+		</device-login>
+	</authentication>
 </provider>
 ```
 

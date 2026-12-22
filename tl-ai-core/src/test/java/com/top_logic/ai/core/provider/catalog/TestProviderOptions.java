@@ -11,6 +11,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -24,7 +25,6 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
-import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.LLMProviderServiceFixture;
@@ -40,6 +40,8 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.customization.AnnotationCustomizations;
 import com.top_logic.basic.config.customization.ConfiguredAnnotationCustomizations;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResourcesModule;
@@ -73,6 +75,9 @@ public class TestProviderOptions extends TestCase {
 	private HttpServer _server;
 
 	private final List<String> _requests = new ArrayList<>();
+
+	/** The <code>Authorization</code> headers of the requests, <code>null</code> for none. */
+	private final List<String> _authorizations = new ArrayList<>();
 
 	private List<String> _listedModels = List.of();
 
@@ -110,6 +115,7 @@ public class TestProviderOptions extends TestCase {
 
 	private void answer(HttpExchange exchange) throws IOException {
 		_requests.add(exchange.getRequestURI().getPath());
+		_authorizations.add(exchange.getRequestHeaders().getFirst(CredentialProvider.AUTHORIZATION));
 		String body = "{\"data\": ["
 			+ _listedModels.stream().map(id -> "{\"id\": \"" + id + "\"}").collect(Collectors.joining(", "))
 			+ "]}";
@@ -180,9 +186,9 @@ public class TestProviderOptions extends TestCase {
 		assertEquals(hetzner.api(), config.getBaseUrl());
 		assertEquals(List.of("Aleph-Alpha/Kolibri-1", "zai-org/GLM-5.3", "zai-org/GLM-5.3-Flash", "Qwen/Qwen4-35B-A3B"),
 			config.getModels());
-		NamedSecretSource.Config apiKey =
-			(NamedSecretSource.Config) ((AbstractLLMProviderConfig.Config) config).getApiKey();
-		assertEquals("tl_hetzner_api_key", apiKey.getName());
+		assertEquals("One API key entry.", 1, config.getAuthentication().size());
+		ApiKey.Config apiKey = (ApiKey.Config) config.getAuthentication().get(0);
+		assertEquals("tl_hetzner_api_key", ((NamedSecretSource.Config) apiKey.getSecret()).getName());
 
 		assertEquals("The preview is the same without asking anybody.", config.getModels(), template.preview().getModels());
 	}
@@ -201,6 +207,8 @@ public class TestProviderOptions extends TestCase {
 		LLMProviderConfig.Config config = template.create();
 
 		assertEquals(List.of("/v1/models"), _requests);
+		assertEquals("The discovery is sent without the API key.", Collections.singletonList(null), _authorizations);
+		assertEquals(1, config.getAuthentication().size());
 		assertEquals(List.of(STACKIT_CHAT_MODEL, UNKNOWN_MODEL), config.getModels());
 		assertEquals(stackit.api(), config.getBaseUrl());
 	}
@@ -218,7 +226,7 @@ public class TestProviderOptions extends TestCase {
 		LLMProviderConfig.Config customConfig = (LLMProviderConfig.Config) custom;
 		assertTrue("No base URL.", customConfig.getBaseUrl() == null || customConfig.getBaseUrl().isEmpty());
 		assertTrue(customConfig.getModels().isEmpty());
-		assertNull(((AbstractLLMProviderConfig.Config) customConfig).getApiKey());
+		assertTrue(customConfig.getAuthentication().isEmpty());
 
 		List<?> options = options();
 		CatalogProviderTemplate hetzner = template(options, HETZNER);

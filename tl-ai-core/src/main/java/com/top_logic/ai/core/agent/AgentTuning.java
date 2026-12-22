@@ -39,7 +39,8 @@ public final class AgentTuning {
 
 	/**
 	 * How often in a row a run asks the model to continue after a reply that held no text and called
-	 * no tool, before it ends the run with {@link StopReason#NO_ANSWER}.
+	 * no tool, before it ends the run with {@link StopReason#NO_ANSWER} (or
+	 * {@link StopReason#OUTPUT_LIMIT}, if the last reply ended at the output limit).
 	 *
 	 * <p>
 	 * In a row: a reply that calls a tool is progress and starts the count again, so a long run can

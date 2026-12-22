@@ -9,6 +9,8 @@ import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.credential.Authentications;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.ai.core.provider.ScriptedModel.Script;
 
@@ -35,8 +37,8 @@ import com.top_logic.ai.core.provider.ScriptedModel.Script;
  * </p>
  *
  * <p>
- * Configured {@link LLMProviderConfig.Config#getCredentials() credentials} are honored: while they
- * are not available, the provider is inactive, as a real one would be.
+ * The configured {@link LLMProviderConfig.Config#getAuthentication() authentication} is honored:
+ * while its material is not available, the provider is inactive, as a real one would be.
  * </p>
  */
 public class ScriptedProvider implements LLMProviderConfig {
@@ -61,11 +63,16 @@ public class ScriptedProvider implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** Creates a {@link ScriptedProvider} from configuration. */
 	@CalledByReflection
 	public ScriptedProvider(InstantiationContext context, Config config) {
 		_config = config;
-		_credentials = LLMProviderConfig.createCredentials(context, config);
+		Authentications.Resolved authentication = LLMProviderConfig.createAuthentication(context, config,
+			CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+		_credentials = authentication.credentials();
+		_tls = authentication.tls();
 	}
 
 	/**
@@ -87,6 +94,11 @@ public class ScriptedProvider implements LLMProviderConfig {
 	@Override
 	public CredentialProvider getCredentials() {
 		return _credentials;
+	}
+
+	@Override
+	public ClientTLS getClientTLS() {
+		return _tls;
 	}
 
 	@Override

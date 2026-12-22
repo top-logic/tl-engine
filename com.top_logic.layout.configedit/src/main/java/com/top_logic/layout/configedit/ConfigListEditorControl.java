@@ -832,11 +832,20 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	/**
 	 * Creates a new element from the given option, see {@link PolymorphicOptions.Choices#create(Object)}.
 	 *
+	 * <p>
+	 * The entry is created with the defaults of its mandatory polymorphic properties, see
+	 * {@link PolymorphicOptions#withDefaults(ConfigurationItem)}.
+	 * </p>
+	 *
 	 * @param option
 	 *        The option, {@code null} for the only one - or for an element of the element type,
 	 *        where there is no option at all.
 	 */
 	private ConfigurationItem newEntry(Object option) {
+		return PolymorphicOptions.withDefaults(newEntryOfType(option));
+	}
+
+	private ConfigurationItem newEntryOfType(Object option) {
 		Object only = option != null ? option : ConfigTypeChoice.of(_choices).single();
 		if (only == null) {
 			return _value.newElement();

@@ -9,7 +9,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 
-import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 import com.top_logic.basic.Logger;
@@ -21,6 +20,7 @@ import com.top_logic.basic.config.NamedConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.ApiKey;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.layout.form.values.ImplOptionMapping;
 
@@ -31,8 +31,9 @@ import com.top_logic.layout.form.values.ImplOptionMapping;
  * <p>
  * The configuration it {@link #create() creates} is prefilled from the catalog: the
  * {@link CatalogProvider#id() ID} as name and {@link LLMProviderConfig.Config#getCatalogProviderId()
- * catalog provider ID}, the base URL, the API key as reference to the secret {@link #secretName()
- * tl_&lt;ID&gt;_api_key}, and the models.
+ * catalog provider ID}, the base URL, an {@link ApiKey} entry of the
+ * {@link LLMProviderConfig.Config#getAuthentication() authentication} referencing the secret
+ * {@link #secretName() tl_&lt;ID&gt;_api_key}, and the models.
  * </p>
  *
  * @param provider
@@ -182,10 +183,10 @@ public record CatalogProviderTemplate(CatalogProvider provider, Class<?> impleme
 		if (baseUrl != null) {
 			set(config, LLMProviderConfig.Config.BASE_URL, baseUrl);
 		}
-		if (takesApiKey() && config.descriptor().getProperty(AbstractLLMProviderConfig.Config.API_KEY) != null) {
-			NamedSecretSource.Config apiKey = TypedConfiguration.newConfigItem(NamedSecretSource.Config.class);
-			apiKey.setName(secretName());
-			set(config, AbstractLLMProviderConfig.Config.API_KEY, apiKey);
+		if (takesApiKey()) {
+			NamedSecretSource.Config secret = TypedConfiguration.newConfigItem(NamedSecretSource.Config.class);
+			secret.setName(secretName());
+			config.getAuthentication().add(ApiKey.config(secret));
 		}
 		return config;
 	}
@@ -204,10 +205,7 @@ public record CatalogProviderTemplate(CatalogProvider provider, Class<?> impleme
 	 */
 	private static List<String> discoverWithoutCredentials(LLMProviderConfig.Config config) {
 		LLMProviderConfig.Config anonymous = TypedConfiguration.copy(config);
-		PropertyDescriptor apiKey = anonymous.descriptor().getProperty(AbstractLLMProviderConfig.Config.API_KEY);
-		if (apiKey != null) {
-			anonymous.update(apiKey, null);
-		}
+		anonymous.getAuthentication().clear();
 		try {
 			LLMProviderConfig instance = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(anonymous);
 			return instance.discoverModels();

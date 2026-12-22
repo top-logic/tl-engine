@@ -498,13 +498,13 @@ public class TestPdfInput extends TestCase {
 			throws ConfigurationException {
 		return parse(ChatCompletionsProviderConfig.Config.class, ChatCompletionsProviderConfig.class,
 			"chat", attributes + " models='" + model + "'",
-			FixedSecretSource.element(ChatCompletionsProviderConfig.Config.API_KEY, "key"));
+			FixedSecretSource.apiKeyAuthentication("key"));
 	}
 
 	private LLMProviderConfig.Config anthropicConfig(String attributes) throws ConfigurationException {
 		return parse(AnthropicProviderConfig.Config.class, AnthropicProviderConfig.class, "anthropic",
 			attributes + " models='" + MODEL + "'",
-			FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "key"));
+			FixedSecretSource.apiKeyAuthentication("key"));
 	}
 
 	private LLMProviderConfig.Config parse(Class<?> configInterface, Class<?> implementation, String name,

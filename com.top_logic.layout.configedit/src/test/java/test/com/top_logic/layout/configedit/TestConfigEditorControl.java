@@ -3171,7 +3171,7 @@ public class TestConfigEditorControl extends TestCase {
 		PropertyDescriptor property = config.descriptor().getProperty(PolymorphicTestConfig.HANDLER);
 		PolymorphicOptions.Choices computed = PolymorphicOptions.compute(config, property);
 		PolymorphicOptions.Choices labelled = new PolymorphicOptions.Choices(computed.options(), computed.mapping(),
-			option -> "Custom " + option);
+			option -> "Custom " + option, null);
 
 		ConfigurationItem value = labelled.create(HandlerB.class);
 		assertEquals(ClassLabelProvider.plainLabel(HandlerB.class), labelled.typeLabel(value));

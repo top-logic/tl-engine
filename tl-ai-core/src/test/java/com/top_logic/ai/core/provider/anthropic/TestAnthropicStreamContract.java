@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.top_logic.ai.core.junit.TestResources;
+import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -232,6 +233,36 @@ public class TestAnthropicStreamContract extends AbstractProviderStreamTest {
 	public void testOutputTokensAreCumulative() throws Exception {
 		assertEquals(348, usage("{\"output_tokens\":348}").outputTokens());
 		assertEquals("A final usage without the count keeps the first one.", 3, usage("{}").outputTokens());
+	}
+
+	/**
+	 * A reply the context window cut off ends with the finish reason the loop knows for it; the other
+	 * stop reasons stay as Anthropic names them.
+	 */
+	public void testStopReasons() throws Exception {
+		assertEquals(AssistantMessage.FINISH_CONTEXT_WINDOW,
+			finishReason(AnthropicMessagesProvider.STOP_CONTEXT_WINDOW_EXCEEDED));
+		assertEquals(AssistantMessage.FINISH_MAX_TOKENS, finishReason("max_tokens"));
+		assertEquals("end_turn", finishReason("end_turn"));
+	}
+
+	/** The finish reason of a response whose {@code message_delta} event names the given stop reason. */
+	private String finishReason(String stopReason) throws Exception {
+		String sse = ""
+			+ "event: message_start\n"
+			+ "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_06\",\"type\":\"message\","
+			+ "\"role\":\"assistant\",\"model\":\"claude-sonnet-4-20250514\","
+			+ "\"usage\":{\"input_tokens\":12,\"output_tokens\":3}}}\n\n"
+
+			+ "event: message_delta\n"
+			+ "data: {\"type\":\"message_delta\","
+			+ "\"delta\":{\"stop_reason\":\"" + stopReason + "\"},\"usage\":{\"output_tokens\":5}}\n\n"
+
+			+ "event: message_stop\n"
+			+ "data: {\"type\":\"message_stop\"}\n\n";
+		return parseStream(toStream(sse)).stream()
+			.filter(StreamEvent.MessageComplete.class::isInstance).map(StreamEvent.MessageComplete.class::cast)
+			.findFirst().orElseThrow().finishReason();
 	}
 
 	/** The usage of a response whose final {@code message_delta} event carries the given one. */

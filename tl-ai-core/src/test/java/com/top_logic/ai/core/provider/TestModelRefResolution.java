@@ -217,19 +217,19 @@ public class TestModelRefResolution extends TestCase {
 			throws ConfigurationException {
 		return provider(AnthropicProviderConfig.Config.class, AnthropicProviderConfig.class, name,
 			(baseUrl == null ? "" : " base-url='" + baseUrl + "'"),
-			FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "key"), models);
+			FixedSecretSource.apiKeyAuthentication("key"), models);
 	}
 
 	private static LLMProviderConfig.Config vertex(String name, String models) throws ConfigurationException {
 		return provider(VertexProviderConfig.Config.class, VertexProviderConfig.class, name,
 			" project='my-project' location='eu'",
-			FixedSecretSource.element(VertexProviderConfig.Config.API_KEY, "key"), models);
+			FixedSecretSource.apiKeyAuthentication("key"), models);
 	}
 
 	private static LLMProviderConfig.Config gateway(String name, String models) throws ConfigurationException {
 		return provider(ChatCompletionsProviderConfig.Config.class, ChatCompletionsProviderConfig.class, name,
 			" base-url='https://gateway.example.com/v1'",
-			FixedSecretSource.element(ChatCompletionsProviderConfig.Config.API_KEY, "key"), models);
+			FixedSecretSource.apiKeyAuthentication("key"), models);
 	}
 
 	private static LLMProviderConfig.Config provider(Class<?> configInterface, Class<?> implementation, String name,

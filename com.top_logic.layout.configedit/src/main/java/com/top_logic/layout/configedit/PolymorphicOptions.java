@@ -5,14 +5,18 @@
  */
 package com.top_logic.layout.configedit;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.LabelProvider;
+import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.DerivedProperty;
 import com.top_logic.layout.form.values.Fields;
@@ -51,17 +55,40 @@ public class PolymorphicOptions {
 	 *        The labels of the options the property declares, see
 	 *        {@link com.top_logic.layout.form.values.edit.annotation.OptionLabels}, {@code null}
 	 *        for the default labels - see {@link #labelOf(Object)}.
+	 * @param defaultOption
+	 *        The option a value is created as where the user has no choice to make, {@code null}
+	 *        if the options name none - see {@link #validDefault()}.
 	 */
-	public record Choices(List<Object> options, OptionMapping mapping, LabelProvider optionLabels) {
+	public record Choices(List<Object> options, OptionMapping mapping, LabelProvider optionLabels,
+			Object defaultOption) {
 
 		/** Empty {@link Choices} (no options, {@code null} mapping). */
 		public static final Choices NONE = new Choices(List.of(), null);
 
 		/**
-		 * Creates {@link Choices} whose options are labelled as by default.
+		 * Creates {@link Choices} whose options are labelled as by default and name no default.
 		 */
 		public Choices(List<Object> options, OptionMapping mapping) {
-			this(options, mapping, null);
+			this(options, mapping, null, null);
+		}
+
+		/**
+		 * The {@link #defaultOption()}, if it is one of the {@link #options()}.
+		 *
+		 * <p>
+		 * A declared default that is not offered, e.g. because it is hidden, is no default: a value
+		 * is not created as a type the user is not offered.
+		 * </p>
+		 *
+		 * @return The default option, {@code null} if there is none among the options.
+		 *
+		 * @see PolymorphicOptions#withDefaults(ConfigurationItem)
+		 */
+		public Object validDefault() {
+			if (!hasOptions() || defaultOption == null || !options.contains(defaultOption)) {
+				return null;
+			}
+			return defaultOption;
 		}
 
 		/** Whether the property has polymorphic options at all. */
@@ -185,7 +212,18 @@ public class PolymorphicOptions {
 		Iterable<?> computed = provider.get(parentConfig);
 		List<Object> options = ConfigPropertyOptions.toList(computed);
 		OptionMapping mapping = Fields.optionMapping(provider);
-		return new Choices(options, mapping, ConfigPropertyOptions.optionLabels(parentConfig, property));
+		return new Choices(options, mapping, ConfigPropertyOptions.optionLabels(parentConfig, property),
+			defaultOf(computed));
+	}
+
+	/**
+	 * The default the given options name, as an {@link OptionModel} does, e.g. the
+	 * {@link com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault} of the
+	 * property, see {@link Fields#optionProvider(DeclarativeFormOptions)}; {@code null} for plain
+	 * options.
+	 */
+	private static Object defaultOf(Iterable<?> options) {
+		return options instanceof OptionModel<?> model ? model.getDefaultValue() : null;
 	}
 
 	/**
@@ -281,6 +319,51 @@ public class PolymorphicOptions {
 			}
 		}
 		return item.descriptor().getConfigurationInterface();
+	}
+
+	/**
+	 * Gives a configuration the user creates in the editor a value for each mandatory polymorphic
+	 * item property that its options name a {@link Choices#defaultOption() default} for.
+	 *
+	 * <p>
+	 * A new value is created as the user would create it by picking the default type, e.g. a secret
+	 * source as the {@link com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault
+	 * implementation class default} of {@link com.top_logic.basic.credential.SecretSource}, and is
+	 * given its own defaults in the same way. So the usual case needs no type picked by hand, while
+	 * what the default type still requires, e.g. the name of the secret, is reported as missing
+	 * like any other mandatory value. A property that already has a value, an optional property,
+	 * and a property whose options name no default stay as they are: its editor offers the choice
+	 * of the type.
+	 * </p>
+	 *
+	 * @param item
+	 *        The new configuration, not yet part of a stored configuration.
+	 * @return The given configuration.
+	 */
+	public static <C extends ConfigurationItem> C withDefaults(C item) {
+		fillDefaults(item, new HashSet<>());
+		return item;
+	}
+
+	private static void fillDefaults(ConfigurationItem item, Set<Class<?>> path) {
+		if (item == null || !path.add(item.descriptor().getConfigurationInterface())) {
+			// A default containing a default of its own type would never end.
+			return;
+		}
+		for (PropertyDescriptor property : item.descriptor().getProperties()) {
+			if (property.kind() != PropertyKind.ITEM || !property.isMandatory() || item.value(property) != null) {
+				continue;
+			}
+			Choices choices = compute(item, property);
+			Object option = choices.validDefault();
+			if (option == null) {
+				continue;
+			}
+			ConfigurationItem value = choices.create(option);
+			fillDefaults(value, path);
+			item.update(property, value);
+		}
+		path.remove(item.descriptor().getConfigurationInterface());
 	}
 
 	/**

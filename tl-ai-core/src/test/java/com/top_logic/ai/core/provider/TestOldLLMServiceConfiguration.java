@@ -38,8 +38,12 @@ public class TestOldLLMServiceConfiguration extends TestCase {
 								models="app-model"
 								name="anthropic"
 							>
-								<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
-									value="test"/>
+								<authentication>
+									<api-key>
+										<secret class="test.com.top_logic.basic.credential.FixedSecretSource"
+											value="test"/>
+									</api-key>
+								</authentication>
 							</provider>
 						</providers>
 						<agent-execution chat-entry-point="App_Agent" default-model="app-model">

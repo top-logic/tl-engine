@@ -126,10 +126,14 @@ public class ChatCompletionsRequestBuilder {
 			req.setStreamOptions(Map.of("include_usage", Boolean.TRUE));
 		}
 
-		if (tokenLimitParam == TokenLimitParam.MAX_COMPLETION_TOKENS) {
-			req.setMaxCompletionTokens(request.maxOutputTokens());
-		} else {
-			req.setMaxTokens(request.maxOutputTokens());
+		// A request without limit leaves the field out: the server then answers as long as the
+		// model allows.
+		if (request.hasOutputLimit()) {
+			if (tokenLimitParam == TokenLimitParam.MAX_COMPLETION_TOKENS) {
+				req.setMaxCompletionTokens(request.maxOutputTokens());
+			} else {
+				req.setMaxTokens(request.maxOutputTokens());
+			}
 		}
 
 		writeSamplingParams(req, request.modelOptions());

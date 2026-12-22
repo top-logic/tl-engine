@@ -33,7 +33,7 @@ import com.top_logic.ai.core.provider.health.FailoverConfig;
  * <p>
  * The default model of the agent runtime is set as well, so that a {@code tl_ai_default_model} of
  * the environment cannot name a model the scripted provider does not serve. The catalog is switched
- * off, so that the start sends no request for model metadata.
+ * off, or replaced by one a test gives, so that the start sends no request for model metadata.
  * </p>
  */
 public final class ScriptedProviderOverride {
@@ -86,6 +86,27 @@ public final class ScriptedProviderOverride {
 	 */
 	public static ScriptedProviderOverride install(String defaultModel, List<LLMProviderConfig.Config> entries,
 			FailoverConfig failover) throws ConfigurationException, RestartException {
+		return install(defaultModel, entries, failover, null);
+	}
+
+	/**
+	 * Serves models from the given providers with the given model catalog until {@link #restore()}.
+	 *
+	 * @param defaultModel
+	 *        The default model of the agent runtime; served by one of the providers.
+	 * @param entries
+	 *        The providers, e.g. {@link #scriptedProvider(List)}.
+	 * @param failover
+	 *        Where a run goes when its model cannot answer; <code>null</code> to leave that as
+	 *        configured.
+	 * @param catalog
+	 *        The model catalog, e.g. with {@code <model-overrides>} that describe the served models;
+	 *        <code>null</code> for none. It should not load the remote catalog.
+	 * @return The handle that puts the configured providers back.
+	 */
+	public static ScriptedProviderOverride install(String defaultModel, List<LLMProviderConfig.Config> entries,
+			FailoverConfig failover, LLMProviderService.ModelCatalogConfig catalog)
+			throws ConfigurationException, RestartException {
 		LLMProviderService.Config<?> providers = providerConfig();
 		AgentRuntimeService.Config<?> runtime = runtimeConfig();
 		ScriptedProviderOverride result = new ScriptedProviderOverride(
@@ -100,7 +121,7 @@ public final class ScriptedProviderOverride {
 		if (failover != null) {
 			set(providers, LLMProviderService.Config.FAILOVER, failover);
 		}
-		set(providers, LLMProviderService.Config.MODEL_CATALOG, null);
+		set(providers, LLMProviderService.Config.MODEL_CATALOG, catalog);
 		set(runtime, AgentRuntimeService.Config.DEFAULT_MODEL, ModelRef.parse(defaultModel));
 		try {
 			ModuleUtil.INSTANCE.restart(LLMProviderService.Module.INSTANCE);

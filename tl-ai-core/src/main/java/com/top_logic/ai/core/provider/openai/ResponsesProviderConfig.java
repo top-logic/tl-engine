@@ -17,7 +17,7 @@ import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} for a server speaking the <code>OpenAI</code> Responses API
- * (<code>/v1/responses</code>).
+ * (<code>/responses</code> below the root of the API).
  *
  * <p>
  * The API of <code>OpenAI</code> itself and of <code>xAI</code>. The requests are sent by an

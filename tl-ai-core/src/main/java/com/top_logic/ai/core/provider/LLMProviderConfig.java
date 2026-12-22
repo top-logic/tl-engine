@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.ai.core.pdf.PdfPages;
-import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
@@ -25,12 +24,15 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.Positive;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.Authentication;
+import com.top_logic.basic.credential.AuthenticationConfig;
+import com.top_logic.basic.credential.Authentications;
 import com.top_logic.basic.credential.ClientTLS;
-import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
-import com.top_logic.basic.credential.NoCredentials;
-import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.values.edit.AuthenticationImplementations;
+import com.top_logic.layout.form.values.edit.annotation.Options;
 
 /**
  * Factory contract for LLM provider instances.
@@ -54,7 +56,7 @@ public interface LLMProviderConfig {
 	 * an optional {@link #getModels() models} allowlist.
 	 * </p>
 	 */
-	interface Config extends PolymorphicConfiguration<LLMProviderConfig>, NamedConfigMandatory, ClientTLSConfig {
+	interface Config extends PolymorphicConfiguration<LLMProviderConfig>, NamedConfigMandatory, AuthenticationConfig {
 
 		/** Configuration property name for {@link #getModels()}. */
 		String MODELS = "models";
@@ -73,9 +75,6 @@ public interface LLMProviderConfig {
 
 		/** Configuration property name for {@link #getBaseUrl()}. */
 		String BASE_URL = "base-url";
-
-		/** Configuration property name for {@link #getCredentials()}. */
-		String CREDENTIALS = "credentials";
 
 		/** Configuration property name for {@link #getPdfInput()}. */
 		String PDF_INPUT = "pdf-input";
@@ -161,18 +160,17 @@ public interface LLMProviderConfig {
 		 * How the requests to the provider are authenticated.
 		 *
 		 * <p>
-		 * E.g. an access token from an OAuth2 authorization server, the managed identity of the
-		 * cloud environment, or no credentials at all, when a gateway in between adds them. If not
-		 * set, the requests are authenticated with the API key of the provider, if one is
-		 * configured. Configuring both is an error.
+		 * E.g. the API key of the provider, an access token from an OAuth2 authorization server,
+		 * the managed identity of the cloud environment, a client certificate, or nothing at all,
+		 * when a gateway in between adds the credentials. An API key entry is sent as bearer token
+		 * in the <code>Authorization</code> header, unless the provider expects it elsewhere.
+		 * Several entries are applied together, e.g. a client certificate and an API key. If
+		 * empty, the requests are sent without authentication.
 		 * </p>
 		 */
-		@Name(CREDENTIALS)
-		@Nullable
-		PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
-
-		/** @see #getCredentials() */
-		void setCredentials(PolymorphicConfiguration<? extends CredentialProvider> value);
+		@Override
+		@Options(fun = AuthenticationImplementations.class)
+		List<PolymorphicConfiguration<? extends Authentication>> getAuthentication();
 
 		/**
 		 * How a PDF attached to a message or returned by a tool reaches the model.
@@ -207,45 +205,26 @@ public interface LLMProviderConfig {
 	}
 
 	/**
-	 * Creates the {@link CredentialProvider} authenticating the requests of a provider without
-	 * API key.
+	 * Instantiates the {@link Config#getAuthentication() authentication} of a provider.
 	 *
 	 * @param context
-	 *        The context for instantiating the credentials.
+	 *        The context for instantiating the entries.
 	 * @param config
 	 *        The provider configuration.
-	 * @return The configured {@link Config#getCredentials() credentials}, or
-	 *         {@link NoCredentials}.
-	 */
-	static CredentialProvider createCredentials(InstantiationContext context, Config config) {
-		return createCredentials(context, config, null, null, null);
-	}
-
-	/**
-	 * Creates the {@link CredentialProvider} authenticating the requests of a provider.
+	 * @param apiKeyHeader
+	 *        The request header in which the API of the provider expects an {@link ApiKey}, e.g.
+	 *        {@link CredentialProvider#AUTHORIZATION}.
+	 * @param apiKeyScheme
+	 *        The authentication scheme written before an {@link ApiKey}, e.g.
+	 *        {@link CredentialProvider#BEARER}, <code>null</code> for sending the bare key.
+	 * @return The credentials and the client TLS of the provider.
 	 *
-	 * @param context
-	 *        The context for instantiating the credentials.
-	 * @param config
-	 *        The provider configuration.
-	 * @param apiKey
-	 *        The API key of the provider, <code>null</code> if none is configured.
-	 * @param header
-	 *        The request header in which the provider expects the API key.
-	 * @param scheme
-	 *        The authentication scheme written before the API key, <code>null</code> for sending
-	 *        the bare key.
-	 * @return The configured {@link Config#getCredentials() credentials}; if there are none, the
-	 *         API key in the given header; without API key, {@link NoCredentials}.
-	 * @throws ConfigurationError
-	 *         If both credentials and an API key are configured.
-	 *
-	 * @see CredentialProvider#create(InstantiationContext, String, PolymorphicConfiguration,
-	 *      PolymorphicConfiguration, String, String)
+	 * @see Authentications#create(InstantiationContext, String, List, String, String)
 	 */
-	static CredentialProvider createCredentials(InstantiationContext context, Config config,
-			PolymorphicConfiguration<? extends SecretSource> apiKey, String header, String scheme) {
-		return CredentialProvider.create(context, config.getName(), config.getCredentials(), apiKey, header, scheme);
+	static Authentications.Resolved createAuthentication(InstantiationContext context, Config config,
+			String apiKeyHeader, String apiKeyScheme) {
+		return Authentications.create(context, config.getName(), config.getAuthentication(), apiKeyHeader,
+			apiKeyScheme);
 	}
 
 	/**
@@ -322,8 +301,8 @@ public interface LLMProviderConfig {
 	/**
 	 * The client TLS of the connections to the API of this provider.
 	 *
-	 * @return The {@link Config#getTls() configured} client TLS, <code>null</code> for the default
-	 *         TLS settings of the JVM.
+	 * @return The client TLS {@link Config#getAuthentication() configured} as authentication,
+	 *         <code>null</code> for the default TLS settings of the JVM.
 	 */
 	default ClientTLS getClientTLS() {
 		return null;

@@ -34,7 +34,6 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
-import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
@@ -219,7 +218,7 @@ public class TestOpenAIProviderConfigs extends TestCase {
 		String xml = "<provider xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + type.getName() + "$Config'"
 			+ " class='" + type.getName() + "' name='test' base-url='" + baseUrl + "' models='m1'>"
-			+ (apiKey ? FixedSecretSource.element(AbstractLLMProviderConfig.Config.API_KEY, API_KEY_VALUE) : "")
+			+ (apiKey ? FixedSecretSource.apiKeyAuthentication(API_KEY_VALUE) : "")
 			+ "</provider>";
 		LLMProviderConfig.Config config =
 			(LLMProviderConfig.Config) TypedConfiguration.parse(CharacterContents.newContent(xml));

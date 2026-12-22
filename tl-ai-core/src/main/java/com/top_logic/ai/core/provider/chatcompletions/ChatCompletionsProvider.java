@@ -20,6 +20,7 @@ import java.util.Objects;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
@@ -650,7 +651,7 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 	private String mapFinishReason(String reason) {
 		return switch (reason) {
 			case "stop" -> "end_turn";
-			case "length" -> "max_tokens";
+			case "length" -> AssistantMessage.FINISH_MAX_TOKENS;
 			case "tool_calls" -> "tool_use";
 			default -> reason;
 		};

@@ -19,11 +19,12 @@ import com.top_logic.ai.core.provider.catalog.CatalogApi;
 
 /**
  * {@link LLMProviderConfig} for a server speaking the <code>OpenAI</code> Chat Completions API
- * (<code>/v1/chat/completions</code>).
+ * (<code>/chat/completions</code> below the root of the API).
  *
  * <p>
  * Many providers and gateways offer this API, as do local servers (Ollama, LM Studio,
- * <code>vLLM</code>), which take requests without API key. The requests are sent by a
+ * <code>vLLM</code>), which take requests without authentication: their
+ * {@link Config#getAuthentication() authentication} stays empty. The requests are sent by a
  * {@link ChatCompletionsProvider}.
  * </p>
  */

@@ -11,10 +11,13 @@ import java.util.Map;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.Authentication;
 import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
@@ -42,8 +45,7 @@ public class AnthropicProviderConfig extends AbstractLLMProviderConfig<Anthropic
 	@DisplayOrder({
 		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
 		LLMProviderConfig.Config.BASE_URL,
-		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
+		LLMProviderConfig.Config.AUTHENTICATION,
 		LLMProviderConfig.Config.MODELS,
 		Config.VERSION,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
@@ -57,6 +59,19 @@ public class AnthropicProviderConfig extends AbstractLLMProviderConfig<Anthropic
 
 		/** Configuration property name for {@link #getVersion()}. */
 		String VERSION = "version";
+
+		/**
+		 * How the requests to the Anthropic API are authenticated.
+		 *
+		 * <p>
+		 * An {@link ApiKey API key} entry is sent as the bare key in the
+		 * {@value AnthropicMessagesProvider#API_KEY_HEADER} header. The other entries define their
+		 * header themselves, e.g. a bearer token for a gateway in front of the API. If empty, the
+		 * requests are sent without authentication.
+		 * </p>
+		 */
+		@Override
+		List<PolymorphicConfiguration<? extends Authentication>> getAuthentication();
 
 		@Override
 		@StringDefault("https://api.anthropic.com")

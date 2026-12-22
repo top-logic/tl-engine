@@ -18,6 +18,9 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.Authentication;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.junit.TestResources;
@@ -199,10 +202,14 @@ public class TestShippedProviders extends TestCase {
 	}
 
 	/**
-	 * The API key of the given provider, a property of the same name in each provider type.
+	 * The API key of the given provider, the only entry of its authentication.
 	 */
 	private static NamedSecretSource.Config apiKey(LLMProviderConfig.Config provider) {
-		Object apiKey = provider.value(provider.descriptor().getProperty(AnthropicProviderConfig.Config.API_KEY));
+		List<PolymorphicConfiguration<? extends Authentication>> authentication = provider.getAuthentication();
+		assertEquals(provider.getName() + ": " + authentication, 1, authentication.size());
+		Object entry = authentication.get(0);
+		assertTrue(provider.getName() + ": " + entry, entry instanceof ApiKey.Config);
+		Object apiKey = ((ApiKey.Config) entry).getSecret();
 		assertTrue(provider.getName() + ": " + apiKey, apiKey instanceof NamedSecretSource.Config);
 		return (NamedSecretSource.Config) apiKey;
 	}

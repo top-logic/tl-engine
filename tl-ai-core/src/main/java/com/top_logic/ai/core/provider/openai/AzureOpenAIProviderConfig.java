@@ -20,7 +20,8 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.basic.credential.SecretSource;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.Authentication;
 import com.top_logic.ai.core.provider.AbstractLLMProviderConfig;
 import com.top_logic.ai.core.provider.AuthScheme;
 import com.top_logic.ai.core.provider.LLMProvider;
@@ -64,8 +65,7 @@ public class AzureOpenAIProviderConfig extends AbstractLLMProviderConfig<AzureOp
 	@DisplayOrder({
 		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
 		LLMProviderConfig.Config.BASE_URL,
-		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
+		LLMProviderConfig.Config.AUTHENTICATION,
 		Config.API_VERSION,
 		Config.AUTH_SCHEME,
 		LLMProviderConfig.Config.MODELS,
@@ -84,13 +84,18 @@ public class AzureOpenAIProviderConfig extends AbstractLLMProviderConfig<AzureOp
 		String AUTH_SCHEME = "auth-scheme";
 
 		/**
-		 * The API key for authentication.
+		 * How the requests to the deployment are authenticated.
 		 *
-		 * <p>For Azure <code>OpenAI</code> with {@link AuthScheme#API_KEY} this is the Azure subscription key.
-		 * For gateway deployments using {@link AuthScheme#BEARER} this is the bearer token.</p>
+		 * <p>
+		 * An {@link ApiKey API key} entry is sent in the header given by the
+		 * {@link #getAuthScheme() authentication scheme}: the Azure subscription key with
+		 * {@link AuthScheme#API_KEY}, the bearer token of a gateway with {@link AuthScheme#BEARER}.
+		 * The other entries define their header themselves. If empty, the requests are sent
+		 * without authentication.
+		 * </p>
 		 */
 		@Override
-		PolymorphicConfiguration<? extends SecretSource> getApiKey();
+		List<PolymorphicConfiguration<? extends Authentication>> getAuthentication();
 
 		@Override
 		@Mandatory
@@ -113,15 +118,15 @@ public class AzureOpenAIProviderConfig extends AbstractLLMProviderConfig<AzureOp
 		void setApiVersion(String value);
 
 		/**
-		 * The HTTP authentication scheme used to send the {@link #getApiKey() API key}.
+		 * The HTTP authentication scheme used to send an {@link ApiKey API key} entry of the
+		 * {@link #getAuthentication() authentication}.
 		 *
 		 * <p>{@link AuthScheme#BEARER} (the default) places the key in the {@code Authorization}
 		 * header, which is what Nexus and Carina gateways expect. {@link AuthScheme#API_KEY}
 		 * places it in the {@code api-key} header, which is required by real Azure
 		 * <code>OpenAI</code> resource endpoints.</p>
 		 *
-		 * <p>Not used for {@link #getCredentials() credentials}, which define their header
-		 * themselves.</p>
+		 * <p>Not used for the other entries, which define their header themselves.</p>
 		 */
 		@Name(AUTH_SCHEME)
 		@ComplexDefault(BearerDefault.class)

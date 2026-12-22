@@ -8,20 +8,15 @@ package com.top_logic.ai.core.provider;
 import java.util.List;
 
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.annotation.Format;
-import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ApiKey;
+import com.top_logic.basic.credential.Authentications;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
-import com.top_logic.basic.credential.SecretSource;
-import com.top_logic.basic.credential.SecretSourceFormat;
 
 /**
  * Base class of an {@link LLMProviderConfig} that sends its requests over HTTP to the API of a
- * provider, authenticated with an {@link Config#getApiKey() API key} or the configured
- * {@link Config#getCredentials() credentials}.
+ * provider, authenticated by the entries of its {@link Config#getAuthentication() authentication}.
  *
  * <p>
  * Holds the configuration, the credentials and the client TLS, and lists the models of the provider
@@ -41,8 +36,7 @@ public abstract class AbstractLLMProviderConfig<C extends AbstractLLMProviderCon
 	@DisplayOrder({
 		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
 		LLMProviderConfig.Config.BASE_URL,
-		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
+		LLMProviderConfig.Config.AUTHENTICATION,
 		LLMProviderConfig.Config.MODELS,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
@@ -51,25 +45,7 @@ public abstract class AbstractLLMProviderConfig<C extends AbstractLLMProviderCon
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
-
-		/** Configuration property name for {@link #getApiKey()}. */
-		String API_KEY = "api-key";
-
-		/**
-		 * The API key authenticating the requests to the provider.
-		 *
-		 * <p>
-		 * Not needed for a server that takes requests without authentication, e.g. a local one, and
-		 * not to be given together with {@link #getCredentials() credentials}.
-		 * </p>
-		 */
-		@Name(API_KEY)
-		@Nullable
-		@Format(SecretSourceFormat.class)
-		PolymorphicConfiguration<? extends SecretSource> getApiKey();
-
-		/** @see #getApiKey() */
-		void setApiKey(PolymorphicConfiguration<? extends SecretSource> value);
+		// Pure sum interface.
 	}
 
 	private final C _config;
@@ -79,8 +55,8 @@ public abstract class AbstractLLMProviderConfig<C extends AbstractLLMProviderCon
 	private final ClientTLS _tls;
 
 	/**
-	 * Creates a provider configuration that sends the API key as bearer token in the
-	 * {@link CredentialProvider#AUTHORIZATION} header.
+	 * Creates a provider configuration that sends an {@link ApiKey} entry of its authentication as
+	 * bearer token in the {@link CredentialProvider#AUTHORIZATION} header.
 	 *
 	 * @param context
 	 *        The context for instantiating the credentials and the client TLS.
@@ -99,15 +75,18 @@ public abstract class AbstractLLMProviderConfig<C extends AbstractLLMProviderCon
 	 * @param config
 	 *        The configuration.
 	 * @param header
-	 *        The request header in which the provider expects the API key.
+	 *        The request header in which the provider expects an {@link ApiKey} entry of its
+	 *        authentication.
 	 * @param scheme
 	 *        The authentication scheme written before the API key, <code>null</code> for sending
 	 *        the bare key.
 	 */
 	protected AbstractLLMProviderConfig(InstantiationContext context, C config, String header, String scheme) {
 		_config = config;
-		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), header, scheme);
-		_tls = context.getInstance(config.getTls());
+		Authentications.Resolved authentication =
+			LLMProviderConfig.createAuthentication(context, config, header, scheme);
+		_credentials = authentication.credentials();
+		_tls = authentication.tls();
 	}
 
 	@Override

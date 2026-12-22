@@ -11,7 +11,22 @@ const { useContext, useMemo, useRef } = React;
  * The width in pixels a column needs to hold a label beside its input. In a form with the label position "auto" whose
  * columns, as the browser laid them out, are narrower, the labels stand above the inputs.
  */
-const LABEL_SIDE_MIN_WIDTH = 320;
+const LABEL_SIDE_MIN_WIDTH = 400;
+
+/** The greatest number of columns up to which a form keeps its columns wide enough for labels beside the inputs. */
+const MAX_WIDE_COLUMNS = 3;
+
+/**
+ * The width a column has at least, as a CSS length: the more columns the form may have, the narrower they may get.
+ *
+ * Up to {@link MAX_WIDE_COLUMNS}, a column is only added where every column stays at least
+ * {@link LABEL_SIDE_MIN_WIDTH} wide. A form growing wider therefore does not move its labels above the inputs just
+ * because it places another column. A form asking for more columns is meant to be dense and gets narrow ones.
+ */
+function minColumnWidth(maxColumns: number): string {
+  const share = `${Math.max(16, Math.floor(64 / maxColumns))}rem`;
+  return maxColumns <= MAX_WIDE_COLUMNS ? `max(${LABEL_SIDE_MIN_WIDTH}px, ${share})` : share;
+}
 
 /**
  * The gap between the columns, the same as the rule of tl-form-layout in the design system reads (form.css); the column
@@ -95,8 +110,7 @@ const TLFormLayout: React.FC<TLCellProps> = ({ controlId }) => {
       insideForm: true,
     }), [inline, readOnly, resolvedPosition, outerLayout.readOnly, outerLayout.resolvedLabelPosition]);
 
-  // The width a column has at least: the more columns the form may have, the narrower they may get.
-  const minColWidth = `${Math.max(16, Math.floor(64 / maxColumns))}rem`;
+  const minColWidth = minColumnWidth(maxColumns);
 
   const style: React.CSSProperties = insideForm
     ? { gridTemplateColumns: responsiveColumns('auto-fill', minColWidth, maxColumns, FORM_GAP), gridColumn: '1 / -1' }

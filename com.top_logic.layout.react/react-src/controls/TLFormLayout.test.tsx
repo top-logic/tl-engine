@@ -144,7 +144,9 @@ describe('greatest number of columns', () => {
     `repeat(${repeat}, minmax(max(min(${minWidth}, 100%), `
       + `calc((100% - ${maxColumns - 1} * var(--tl-space-md)) / ${maxColumns})), 1fr))`;
 
-  it.each([[1, '64rem'], [2, '32rem'], [3, '21rem']])('bounds the columns to %i', (maxColumns, minWidth) => {
+  it.each([
+    [1, 'max(400px, 64rem)'], [2, 'max(400px, 32rem)'], [3, 'max(400px, 21rem)'], [4, '16rem'],
+  ])('bounds the columns to %i', (maxColumns, minWidth) => {
     const nested = { controlId: NESTED_ID, module: 'TLFormLayout', state: { maxColumns, children: [] } };
     const element = document.createElement('div');
     element.setAttribute(MOUNT_ATTRIBUTE, FORM_ID);
@@ -225,17 +227,17 @@ describe('label position', () => {
   });
 
   it('changes with the width of the form', () => {
-    layout = { width: 400, tracks: '400px' };
+    layout = { width: 500, tracks: '500px' };
     mountFields({ maxColumns: 1 });
     expect(position()).toBe('side');
-    resize(319, '319px');
+    resize(399, '399px');
     expect(position()).toBe('top');
-    resize(320, '320px');
+    resize(400, '400px');
     expect(position()).toBe('side');
   });
 
   it('is decided by the columns shown, not by the greatest number of columns', () => {
-    layout = { width: 800, tracks: '400px 400px' };
+    layout = { width: 900, tracks: '442px 442px' };
     mountFields({ maxColumns: 3 });
     expect(position()).toBe('side');
   });

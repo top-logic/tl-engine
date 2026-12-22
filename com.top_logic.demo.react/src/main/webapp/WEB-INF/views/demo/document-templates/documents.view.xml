@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The documents with their detail, see demo/document-templates-demo.view.xml.
+	
+	The kind of a document is chosen when it is created, since its sections are copied from the
+	templates of that kind; the form shows it read-only.
+-->
+<view>
+	<channels>
+		<channel name="document"
+			type="demo.templates:Document"
+		/>
+	</channels>
+	<adaptive-detail selection="document">
+		<home-label>
+			<en>Documents</en>
+			<de>Dokumente</de>
+		</home-label>
+		<selector
+			min-size="300"
+			size="45"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Documents</en>
+					<de>Dokumente</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New document</en>
+							<de>Neues Dokument</de>
+						</label>
+						<create-transient type="demo.templates:DocumentDraft">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="demo/create-document.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="document"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<inset>
+					<text>
+						<label>
+							<en>A document is composed from the templates of its kind. In the dialog "New document", the kind decides which templates are offered, whether an approver is asked for, how the heading reads and how long the document may be valid. All of this follows the field "Kind" at once, also when you switch it back and forth.</en>
+							<de>Ein Dokument wird aus den Vorlagen seiner Art zusammengestellt. Im Dialog „Neues Dokument“ entscheidet die Art, welche Vorlagen angeboten werden, ob ein Freigebender anzugeben ist, wie die Überschrift lautet und wie lange das Dokument höchstens gilt. Alles folgt sofort dem Feld „Art“, auch wenn Sie zwischen den Arten hin und her wechseln.</de>
+						</label>
+					</text>
+				</inset>
+				<table
+					observed-types="demo.templates:Document,demo.templates:DocumentKind"
+					selection="document"
+					types="demo.templates:Document"
+				>
+					<columns>
+						<column
+							attribute="heading"
+							sort="ASC"
+							width="230"
+						/>
+						<column
+							attribute="validity"
+							hide-when-compact="true"
+							width="160"
+						/>
+						<column
+							attribute="approver"
+							hide-when-compact="true"
+							width="140"
+						/>
+					</columns>
+					<rows>all(`demo.templates:Document`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail>
+			<panel>
+				<title>
+					<en>Document</en>
+					<de>Dokument</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="document"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<confirm expr="#('Delete document &quot;{0}&quot;?'@en, 'Dokument „{0}“ löschen?'@de).fill($document.get(`demo.templates:DocumentBase#heading`))"/>
+						<delete-object/>
+						<write-channel name="document"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
+				<form
+					input="document"
+					with-inset="true"
+				>
+					<field attribute="heading"/>
+					<field
+						attribute="kind"
+						readonly="true"
+					/>
+					<field attribute="name"/>
+					<field attribute="validity"/>
+					<field attribute="approver"/>
+					<composition-table attribute="sections">
+						<columns>
+							<column
+								attribute="name"
+								width="220"
+							/>
+							<column attribute="text"/>
+						</columns>
+					</composition-table>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
+</view>

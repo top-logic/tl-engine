@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model>
+	<module name="TestReferersSupported">
+		<class name="Target">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<reference name="items"
+					inverse-reference="plain"
+					kind="backwards"
+					multiple="true"
+					navigate="true"
+					type="Item"
+				/>
+			</attributes>
+		</class>
+
+		<class name="Item">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<reference name="plain"
+					navigate="true"
+					type="Target"
+				/>
+				<reference name="multi"
+					multiple="true"
+					type="Target"
+				/>
+				<reference name="computed"
+					type="Target"
+				>
+					<annotations>
+						<storage-algorithm>
+							<query expr="x -> $x.get(`TestReferersSupported:Item#plain`)"/>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="fallback"
+					type="Target"
+				>
+					<annotations>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="plain"
+								storage-attribute="fallbackStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="fallbackStorage"
+					type="Target"
+				/>
+				<reference name="fallbackComputed"
+					type="Target"
+				>
+					<annotations>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="computed"
+								storage-attribute="fallbackComputedStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="fallbackComputedStorage"
+					type="Target"
+				/>
+			</attributes>
+		</class>
+	</module>
+</model>

@@ -56,4 +56,12 @@ public interface SelectFieldModel extends FieldModel {
 	 * Removes a previously added options listener.
 	 */
 	void removeOptionsListener(SelectOptionsListener listener);
+
+	/**
+	 * A buffer offering the options of this model, see {@link BufferedSelectFieldModel}.
+	 */
+	@Override
+	default AbstractFieldModel createBuffer(Object value) {
+		return new BufferedSelectFieldModel(this, value);
+	}
 }

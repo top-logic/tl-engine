@@ -21,6 +21,7 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.json.JsonUtilities;
+import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.io.binary.BinaryDataSourceProxy;
@@ -186,7 +187,14 @@ public class Binary extends GenericMethod {
 		};
 	}
 
-	private abstract static class CustomData implements BinaryData {
+	/**
+	 * {@link BinaryData} written by {@link #deliverTo(OutputStream)}, of unknown size.
+	 * 
+	 * <p>
+	 * Equality is the one of every {@link BinaryData}: name, content type and content.
+	 * </p>
+	 */
+	private abstract static class CustomData extends AbstractBinaryData {
 		private final String _name;
 
 		private final MimeType _contentType;

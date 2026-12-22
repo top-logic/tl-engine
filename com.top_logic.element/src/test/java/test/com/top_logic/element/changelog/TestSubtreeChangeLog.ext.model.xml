@@ -8,6 +8,9 @@
 					mandatory="true"
 					type="tl.core:String"
 				/>
+				<property name="file"
+					type="tl.core:Binary"
+				/>
 				<reference name="children"
 					composite="true"
 					multiple="true"

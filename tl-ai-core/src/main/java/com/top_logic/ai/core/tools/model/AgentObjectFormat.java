@@ -93,7 +93,7 @@ public class AgentObjectFormat extends AbstractConfigurationValueProvider<TLObje
 	 * The rights an identifier is resolved with: the ones {@link #withSecurity(ModelSecurity)
 	 * bound}, otherwise the read rights of the current user.
 	 */
-	private static ModelSecurity security() {
+	static ModelSecurity security() {
 		ModelSecurity bound = SECURITY.get();
 		if (bound != null) {
 			return bound;

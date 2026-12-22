@@ -461,6 +461,23 @@ public class TestControlStateSchema extends TestCase {
 	}
 
 	/**
+	 * Chips lay the blocks of grouped options out in the direction asked for, so it is sent for
+	 * them; the list opening on demand has no direction and gets none.
+	 */
+	public void testChipsSendOrientation() {
+		ReactDropdownSelectControl chips = new ReactDropdownSelectControl(createContext(),
+			new SimpleSelectFieldModel(List.of("b"), List.of("a", "b"), false), String::valueOf, null, false,
+			SelectDisplay.CHIPS, Orientation.HORIZONTAL);
+		assertEquals(DropdownSelectState.Orientation.HORIZONTAL.protocolName(),
+			state(chips).get(DropdownSelectState.ORIENTATION__PROP));
+
+		ReactDropdownSelectControl dropdown = new ReactDropdownSelectControl(createContext(),
+			new SimpleSelectFieldModel(List.of("b"), List.of("a", "b"), false), String::valueOf, null, false,
+			SelectDisplay.DROPDOWN, Orientation.HORIZONTAL);
+		assertFalse(state(dropdown).containsKey(DropdownSelectState.ORIENTATION__PROP));
+	}
+
+	/**
 	 * A list that opens on demand offers an input to filter it by unless asked otherwise; that
 	 * default is not sent, and the request for no filter is declared in {@link DropdownSelectState}.
 	 */

@@ -48,9 +48,9 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.anthropic.AnthropicMessagesProvider;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
-import com.top_logic.ai.core.provider.local.LocalProviderConfig;
 import com.top_logic.ai.core.provider.openai.AzureOpenAIProviderConfig;
-import com.top_logic.ai.core.provider.openai.OpenAIProviderConfig;
+import com.top_logic.ai.core.provider.openai.ChatCompletionsProviderConfig;
+import com.top_logic.ai.core.provider.openai.ResponsesProviderConfig;
 
 /**
  * Tests how the LLM providers authenticate their requests: with the entries of their
@@ -143,7 +143,7 @@ public class TestProviderCredentials extends TestCase {
 
 	/** An API key entry of OpenAI is sent as bearer token. */
 	public void testOpenAIApiKey() throws Exception {
-		Map<String, String> headers = streamOnce(provider(OpenAIProviderConfig.class, "",
+		Map<String, String> headers = streamOnce(provider(ResponsesProviderConfig.class, "",
 			FixedSecretSource.apiKeyAuthentication("oai-key")));
 
 		assertEquals("Bearer oai-key", headers.get(AUTHORIZATION));
@@ -151,7 +151,7 @@ public class TestProviderCredentials extends TestCase {
 
 	/** A local server is sent an API key entry as bearer token, as the OpenAI API expects it. */
 	public void testLocalApiKey() throws Exception {
-		Map<String, String> headers = streamOnce(provider(LocalProviderConfig.class, "",
+		Map<String, String> headers = streamOnce(provider(ChatCompletionsProviderConfig.class, "",
 			FixedSecretSource.apiKeyAuthentication("local-key")));
 
 		assertEquals("Bearer local-key", headers.get(AUTHORIZATION));
@@ -188,7 +188,7 @@ public class TestProviderCredentials extends TestCase {
 
 	/** A provider with an empty authentication sends no credentials. */
 	public void testNoAuthentication() throws Exception {
-		LLMProviderConfig provider = provider(OpenAIProviderConfig.class, "", authentication(""));
+		LLMProviderConfig provider = provider(ResponsesProviderConfig.class, "", authentication(""));
 		assertTrue(provider.getCredentials() instanceof NoCredentials);
 		assertNull(provider.getClientTLS());
 		assertTrue(provider.isAvailable());
@@ -200,7 +200,7 @@ public class TestProviderCredentials extends TestCase {
 
 	/** A provider without authentication sends no credentials. */
 	public void testNoApiKey() throws Exception {
-		Map<String, String> headers = streamOnce(provider(OpenAIProviderConfig.class, ""));
+		Map<String, String> headers = streamOnce(provider(ResponsesProviderConfig.class, ""));
 
 		assertNull(headers.get(AUTHORIZATION));
 	}
@@ -228,7 +228,7 @@ public class TestProviderCredentials extends TestCase {
 
 	/** A provider without API key of its own accepts other entries too. */
 	public void testHeaderCredentialsOfLocalProvider() throws Exception {
-		Map<String, String> headers = streamOnce(provider(LocalProviderConfig.class, "",
+		Map<String, String> headers = streamOnce(provider(ChatCompletionsProviderConfig.class, "",
 			authentication(headerCredentials("header='X-Token'", "local-token"))));
 
 		assertEquals("local-token", headers.get("x-token"));
@@ -247,7 +247,7 @@ public class TestProviderCredentials extends TestCase {
 
 	/** A client certificate and an API key are used together: the one for the connection, the other per request. */
 	public void testClientTLSAndApiKey() throws Exception {
-		LLMProviderConfig provider = provider(OpenAIProviderConfig.class, "",
+		LLMProviderConfig provider = provider(ResponsesProviderConfig.class, "",
 			authentication(clientTLS(null) + apiKey(FixedSecretSource.element(ApiKey.Config.SECRET, "oai-key"))));
 
 		assertTrue(provider.getClientTLS() instanceof TestAuthentications.TestingClientTLS);
@@ -259,7 +259,7 @@ public class TestProviderCredentials extends TestCase {
 
 	/** A provider is inactive until the material of its client certificate is available. */
 	public void testClientTLSNotAvailable() throws Exception {
-		LLMProviderConfig provider = provider(OpenAIProviderConfig.class, "",
+		LLMProviderConfig provider = provider(ResponsesProviderConfig.class, "",
 			authentication(clientTLS(TLS_VARIABLE) + apiKey(FixedSecretSource.element(ApiKey.Config.SECRET, "oai-key"))));
 
 		assertFalse(provider.isAvailable());
@@ -270,7 +270,7 @@ public class TestProviderCredentials extends TestCase {
 	/** A connection presents one client certificate: a second one is refused, naming the provider. */
 	public void testTwoClientTLSRefused() {
 		try {
-			provider(OpenAIProviderConfig.class, "", authentication(clientTLS(null) + clientTLS(null)));
+			provider(ResponsesProviderConfig.class, "", authentication(clientTLS(null) + clientTLS(null)));
 			fail("Two client certificates must not be accepted.");
 		} catch (RuntimeException | ConfigurationException ex) {
 			assertTrue("Not refused for two client certificates: " + ex,

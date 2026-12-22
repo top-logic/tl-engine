@@ -23,6 +23,7 @@ import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.CorrectableInput;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
@@ -81,7 +82,7 @@ import com.top_logic.util.error.TopLogicException;
  * observers {@link #observeDirty(Runnable) waiting} for that.
  * </p>
  */
-public class ConfigFormControl extends ReactFormLayoutControl {
+public class ConfigFormControl extends ReactFormLayoutControl implements CorrectableInput {
 
 	/** {@link CommandModel#getName() Name} of the command starting edit mode. */
 	public static final String EDIT_COMMAND = "configFormEdit";
@@ -193,6 +194,12 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 	private final List<ConfigFormCommand> _toolbarCommands;
 
 	private final ConfigFieldIndex _index = new ConfigFieldIndex();
+
+	/**
+	 * The actions waiting for the input of this form to be correct, see
+	 * {@link #whenCorrected(Runnable)}.
+	 */
+	private final List<Runnable> _whenCorrected = new ArrayList<>();
 
 	/**
 	 * Whether editing the item is offered.
@@ -624,6 +631,7 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 	 */
 	private void rebuild() {
 		_onFieldChange.disarmed();
+		corrected();
 
 		for (ReactControl child : getChildren()) {
 			child.cleanupTree();
@@ -740,7 +748,33 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 			return;
 		}
 		ConfigurationItem edited = _model.edited();
-		ConfigValidation.recheckWhileEditing(edited, _index, mandatory(edited));
+		List<ConfigValidation.Violation> violations =
+			ConfigValidation.recheckWhileEditing(edited, _index, mandatory(edited));
+		if (violations.isEmpty() && !_index.hasInputError()) {
+			corrected();
+		}
+	}
+
+	/**
+	 * The action runs once a recheck while editing finds no error any more, or when the form is
+	 * rebuilt for another configuration or mode, which discards the input the errors were about.
+	 */
+	@Override
+	public void whenCorrected(Runnable action) {
+		_whenCorrected.add(action);
+	}
+
+	/**
+	 * Runs the actions waiting for the input of this form to be correct, see
+	 * {@link #whenCorrected(Runnable)}.
+	 */
+	private void corrected() {
+		if (_whenCorrected.isEmpty()) {
+			return;
+		}
+		List<Runnable> actions = new ArrayList<>(_whenCorrected);
+		_whenCorrected.clear();
+		actions.forEach(Runnable::run);
 	}
 
 
@@ -791,8 +825,8 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 		ConfigValidation.Refusal refusal = checkForHandOver();
 		if (refusal != null) {
 			// The reason is the snackbar's headline, the details name what has to change, one line
-			// each.
-			throw CommandErrors.error(refusal.message(), refusal.details());
+			// each. Taken back once the form is correct, see whenCorrected(Runnable).
+			throw CommandErrors.invalidInput(refusal.message(), refusal.details(), this);
 		}
 		ConfigurationItem edited = _model.edited();
 		if (_onSave == null) {

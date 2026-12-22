@@ -962,6 +962,53 @@ describe('an input kept in its cell while the table is updated', () => {
   });
 });
 
+describe('the density switch of a table scrolling its body', () => {
+  /** The row height of each density, as the token gives it below the page root. */
+  const ROW = { normal: 36, compact: 24 };
+
+  /** The token of the row height follows the density of the page; jsdom does not cascade it. */
+  function stubRowToken(): void {
+    const original = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element: Element, pseudo?: string | null) => {
+      const style = original(element, pseudo);
+      return new Proxy(style, {
+        get(target, property) {
+          if (property === 'getPropertyValue') {
+            return (name: string) => name === '--tl-size-row'
+              ? `${element.closest('[data-tl-density="compact"]') ? ROW.compact : ROW.normal}px`
+              : target.getPropertyValue(name);
+          }
+          const value = Reflect.get(target, property);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+  }
+
+  it('keeps the first visible row: the scroll position follows the row height', async () => {
+    stubRowToken();
+    try {
+      const rows = Array.from({ length: 100 }, (_, index) => row(index));
+      mountTable({ rows, totalRowCount: 100 });
+      await settle();
+      const body = document.querySelector<HTMLElement>(`#${TABLE_ID} .tl-table__body`)!;
+      scrollable(body);
+      body.scrollTop = 61 * ROW.normal;
+      act(() => body.dispatchEvent(new Event('scroll')));
+
+      act(() => document.documentElement.setAttribute('data-tl-density', 'compact'));
+      await vi.waitFor(() => expect(body.scrollTop).toBe(61 * ROW.compact));
+
+      act(() => document.documentElement.setAttribute('data-tl-density', 'normal'));
+      await vi.waitFor(() => expect(body.scrollTop).toBe(61 * ROW.normal));
+    } finally {
+      act(() => unmount(TABLE_ID));
+      document.documentElement.removeAttribute('data-tl-density');
+      vi.restoreAllMocks();
+    }
+  });
+});
+
 describe('the keys of a table in the overview of the keyboard shortcuts', () => {
   /** The keys the overview lists for the table, with their names. */
   function tableShortcuts(): string[] | undefined {

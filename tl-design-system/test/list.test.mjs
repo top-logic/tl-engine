@@ -79,7 +79,7 @@ test('tl-list: Specimen — gewählter Eintrag, Avatar und Badge als Parts, Ausl
   assert.match(html, /<button type="button" class="tl-list__main" aria-current="true"/);
   assert.match(html, /<span class="tl-list__leading"><span class="tl-avatar /);
   assert.match(html, /<span class="tl-list__trailing"><span class="tl-badge /);
-  assert.match(html, /tl-reveal-on-hover" aria-haspopup="menu" aria-label="Aktionen: /);
+  assert.match(html, /tl-reveal-on-hover tl-type-body" aria-haspopup="menu" aria-label="Aktionen: /);
   assert.doesNotMatch(html, /data-tl-state="collapsed"|tl-toggle/);
 });
 

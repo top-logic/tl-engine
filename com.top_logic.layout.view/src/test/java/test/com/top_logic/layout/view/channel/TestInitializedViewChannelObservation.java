@@ -16,6 +16,8 @@ import test.com.top_logic.knowledge.service.db2.AbstractDBKnowledgeBaseTest;
 import test.com.top_logic.knowledge.wrap.SimpleWrapperFactoryTestScenario.BObj;
 
 import com.top_logic.basic.Protocol;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateChain;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
@@ -89,6 +91,28 @@ public class TestInitializedViewChannelObservation extends AbstractDBKnowledgeBa
 		change(b1, CLOSED);
 
 		assertEquals("The channel follows the attribute stored on that object.", CLOSED, channel.get());
+	}
+
+	/**
+	 * Tests that a computed file with another name fills the channel, also if its content is equal,
+	 * while the same file keeps the value written into the channel.
+	 */
+	public void testRenamedFileRefills() throws Exception {
+		BObj b1 = create(OPEN);
+		_input.set(b1);
+		InitializedViewChannel channel = new InitializedViewChannel("channel");
+		channel.bind(List.of(_input),
+			args -> BinaryDataFactory.createBinaryData(new byte[] { 1 }, "text/plain", ((BObj) args[0]).getA1()),
+			Set.of());
+		channel.attach(_scope);
+		channel.set(WRITTEN);
+
+		channel.detach();
+		channel.attach(_scope);
+		assertEquals(WRITTEN, channel.get());
+
+		change(b1, CLOSED);
+		assertEquals(CLOSED, ((BinaryData) channel.get()).getName());
 	}
 
 	/**

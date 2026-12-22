@@ -28,13 +28,13 @@
   <template id="read">
     <div class="tl-stack tl-stack--row tl-stack--gap-compact tl-stack--align-center tl-stack--grow-first tl-compact-field">
       <span class="tl-text tl-text--truncate tl-compact-field__preview">Abnahme mit Prüfprotokoll, zwei Nachträgen und einer Begründung, die nicht in die Zeile passt</span>
-      <button type="button" class="tl-button tl-button--ghost tl-button--icon tl-button--sm tl-compact-field__opener tl-reveal-on-hover" aria-label="Ganzen Wert anzeigen"><i class="tl-button__icon tl-icon-sm bi bi-arrows-angle-expand" aria-hidden="true"></i></button>
+      <button type="button" class="tl-button tl-button--ghost tl-button--icon tl-button--sm tl-compact-field__opener tl-reveal-on-hover tl-type-body" aria-label="Ganzen Wert anzeigen"><i class="tl-button__icon tl-icon-sm bi bi-arrows-angle-expand" aria-hidden="true"></i></button>
     </div>
   </template>
   <template id="edit">
     <div class="tl-stack tl-stack--row tl-stack--gap-compact tl-stack--align-center tl-stack--grow-first tl-compact-field tl-field" data-tl-state="edit">
       <span class="tl-text tl-text--truncate tl-compact-field__preview">Abnahme mit Prüfprotokoll, zwei Nachträgen und einer Begründung, die nicht in die Zeile passt</span>
-      <button type="button" class="tl-button tl-button--ghost tl-button--icon tl-button--sm tl-compact-field__opener" aria-label="Wert bearbeiten"><i class="tl-button__icon tl-icon-sm bi bi-pencil" aria-hidden="true"></i></button>
+      <button type="button" class="tl-button tl-button--ghost tl-button--icon tl-button--sm tl-compact-field__opener tl-type-body" aria-label="Wert bearbeiten"><i class="tl-button__icon tl-icon-sm bi bi-pencil" aria-hidden="true"></i></button>
     </div>
   </template>
 
@@ -70,7 +70,7 @@
                   <div class="tl-table__cell" role="gridcell">
                     <div class="tl-stack tl-stack--row tl-stack--gap-compact tl-stack--align-center tl-stack--grow-first tl-compact-field">
                       <span class="tl-text tl-text--truncate tl-compact-field__preview">Kurz</span>
-                      <button type="button" class="tl-button tl-button--ghost tl-button--icon tl-button--sm tl-compact-field__opener tl-reveal-on-hover" aria-label="Ganzen Wert anzeigen" hidden><i class="tl-button__icon tl-icon-sm bi bi-arrows-angle-expand" aria-hidden="true"></i></button>
+                      <button type="button" class="tl-button tl-button--ghost tl-button--icon tl-button--sm tl-compact-field__opener tl-reveal-on-hover tl-type-body" aria-label="Ganzen Wert anzeigen" hidden><i class="tl-button__icon tl-icon-sm bi bi-arrows-angle-expand" aria-hidden="true"></i></button>
                     </div>
                   </div>
                   <div class="tl-table__cell" role="gridcell">11.111,11</div>
@@ -87,11 +87,11 @@
     <p class="tl-type-heading-sm">Im Formular</p>
     <div class="specimen__row specimen__row--narrow">
       <span class="tl-type-label">Lesend</span>
-      <div data-slot="read"></div>
+      <div class="tl-type-body" data-slot="read"></div>
     </div>
     <div class="specimen__row specimen__row--narrow">
       <span class="tl-type-label">Bearbeitbar</span>
-      <div data-slot="edit"></div>
+      <div class="tl-type-body" data-slot="edit"></div>
     </div>
   </section>
 </main>

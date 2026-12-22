@@ -105,6 +105,9 @@
 				/>
 				<field attribute="tags"/>
 				<field attribute="phases"/>
+				<!-- Classifiers of the chosen enumerations, in one block per enumeration; the blocks follow the choice above. -->
+				<field attribute="classifierSources"/>
+				<field attribute="classifiers"/>
 			</group>
 			<group
 				border="subtle"
@@ -181,6 +184,19 @@
 				<!-- The prerequisites are displayed by name, the work sequence in the order given by the user. -->
 				<field attribute="prerequisites"/>
 				<field attribute="workSequence"/>
+				<!-- Follow-ups in groups by priority: the dropdown shows a heading per group, the chips a block per group. -->
+				<field attribute="followUps"/>
+				<field attribute="followUps">
+					<label>
+						<en>Follow-ups (chips)</en>
+						<de>Folgeobjekte (Chips)</de>
+					</label>
+					<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+						display="chips"
+						group-by="option -> $option.get(`demo.react:Demo#priority`)"
+						orientation="horizontal"
+					/>
+				</field>
 			</group>
 			<group
 				border="subtle"

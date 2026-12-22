@@ -544,6 +544,16 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	}
 
 	/**
+	 * Makes the field unchanged after the input in the bound object was dropped, because the user may
+	 * not write the attribute: the field drops a rejected input as well, and is dirty against the
+	 * value it shows now, which the same commit may have stored.
+	 */
+	final void discardInput() {
+		discardRejectedInput();
+		setDefaultValue(unchangedValue(getValue()));
+	}
+
+	/**
 	 * The value the field is dirty against: the one of the object being edited where the bound
 	 * object holds an input, made in this field before it was bound again, or in a field that was
 	 * hidden meanwhile.

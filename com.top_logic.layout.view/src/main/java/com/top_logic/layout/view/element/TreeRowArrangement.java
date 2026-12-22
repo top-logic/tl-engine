@@ -21,9 +21,11 @@ import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.RowArrangement;
+import com.top_logic.layout.view.form.RowChannelObjects;
 import com.top_logic.layout.view.form.RowSetEditSession;
 import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLObjectOverlay;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.TreeSelectionBinding;
 import com.top_logic.model.TLObject;
@@ -72,9 +74,8 @@ import com.top_logic.table.impl.TreeRowSource;
  * </p>
  *
  * <p>
- * The selection is that of a tree, see {@link TreeSelectionBinding}. While the session runs, the
- * channel holds the rows the session edits - as the selection of a flat row-editing table does -,
- * outside it the stored objects; either is found in the tree.
+ * The selection is that of a tree, see {@link TreeSelectionBinding}. The channel holds the stored
+ * objects of the selected rows, also while the session runs, see {@link RowChannelObjects}.
  * </p>
  */
 public class TreeRowArrangement implements RowArrangement {
@@ -95,6 +96,9 @@ public class TreeRowArrangement implements RowArrangement {
 
 	/** The edit session the rows of {@link #_source} are edited in, {@code null} outside one. */
 	private RowSetEditSession _session;
+
+	/** The channel representation of the rows of {@link #_source}. */
+	private final ChannelObjects _channelObjects = new RowChannelObjects(this, () -> _session);
 
 	/** What the tree reports its changes to, {@code null} while it is not observed for a table. */
 	private Display _display;
@@ -131,8 +135,9 @@ public class TreeRowArrangement implements RowArrangement {
 	private boolean _changedInSession;
 
 	/**
-	 * The session followed last, which may know the stored objects of its new rows, see
-	 * {@link RowSetEditSession#savedObject(TLObject)}; {@code null} while one is followed.
+	 * The session followed before the {@link #_followed current one}, which may know the stored
+	 * objects of its new rows, see {@link RowSetEditSession#savedObject(TLObject)}; {@code null}
+	 * for none.
 	 */
 	private RowSetEditSession _ended;
 
@@ -192,7 +197,7 @@ public class TreeRowArrangement implements RowArrangement {
 		follow(session != null && session.isRunning() ? session : null);
 		List<Object> expanded = new ArrayList<>(expandedBefore.size());
 		for (Object key : expandedBefore) {
-			expanded.add(savedKey(key));
+			expanded.add(currentKey(key));
 		}
 		_source = _tree.createSource(columns, this::rowObject, expanded);
 		return _source;
@@ -208,7 +213,7 @@ public class TreeRowArrangement implements RowArrangement {
 	 * it ends, the child lists are computed from the stored objects again where the session changed
 	 * the tree: the new rows it added are stored or discarded, and the rows it removed are deleted
 	 * or back. A new row that was saved is then keyed by its stored object, which takes over its
-	 * expansion and its selection, see {@link #savedKey(Object)}.
+	 * expansion and its selection, see {@link #currentKey(Object)}.
 	 * </p>
 	 */
 	private void follow(RowSetEditSession session) {
@@ -362,39 +367,16 @@ public class TreeRowArrangement implements RowArrangement {
 	}
 
 	@Override
+	public ChannelObjects channelObjects() {
+		return _channelObjects;
+	}
+
+	@Override
 	public void bindSelection(TableViewControl<TLObject> table, ViewChannel channel) {
 		if (channel == null) {
 			return;
 		}
-		TreeSelectionBinding.ChannelObjects channelObjects = new TreeSelectionBinding.ChannelObjects() {
-			@Override
-			public Object toChannel(Object businessObject) {
-				RowSetEditSession session = _session;
-				if (session != null && businessObject instanceof TLObject stored) {
-					TLObject row = session.findRow(stored);
-					if (row != null) {
-						return row;
-					}
-				}
-				return businessObject;
-			}
-
-			@Override
-			public Object fromChannel(Object channelObject) {
-				return savedKey(storedObject(channelObject));
-			}
-		};
-		_tree.bindSelection(table, channel, channelObjects);
-
-		// A new row that was saved is selected as its stored object, which the channel names from
-		// now on.
-		Object selected = channel.get();
-		if (selected instanceof TLObject) {
-			Object saved = channelObjects.fromChannel(selected);
-			if (saved != storedObject(selected)) {
-				channel.set(channelObjects.toChannel(saved));
-			}
-		}
+		_tree.bindSelection(table, channel, _channelObjects);
 	}
 
 	@Override
@@ -463,6 +445,13 @@ public class TreeRowArrangement implements RowArrangement {
 	public void attach(ModelScope scope) {
 		if (_display != null) {
 			_tree.attach(scope);
+		}
+	}
+
+	@Override
+	public void attachRebuilt(ModelScope scope) {
+		if (_display != null) {
+			_tree.attachRebuilt(scope);
 		}
 	}
 
@@ -553,6 +542,18 @@ public class TreeRowArrangement implements RowArrangement {
 	}
 
 	@Override
+	public Object currentKey(Object object) {
+		Object key = storedObject(object);
+		if (_ended != null && key instanceof TLObject newObject) {
+			TLObject saved = _ended.savedObject(newObject);
+			if (saved != null) {
+				return saved;
+			}
+		}
+		return key;
+	}
+
+	@Override
 	public TLObject row(Object key) {
 		RowSetEditSession session = _session;
 		if (!(key instanceof TLObject stored)) {
@@ -570,21 +571,6 @@ public class TreeRowArrangement implements RowArrangement {
 	 */
 	private static Object storedObject(Object object) {
 		return object instanceof TLObjectOverlay overlay ? overlay.getBase() : object;
-	}
-
-	/**
-	 * The key a row has now that had the given key before the session followed last ended: the
-	 * stored object of a new row that was saved, the given key otherwise.
-	 */
-	private Object savedKey(Object key) {
-		RowSetEditSession ended = _ended;
-		if (_followed == null && ended != null && key instanceof TLObject object && object.tTransient()) {
-			TLObject saved = ended.savedObject(object);
-			if (saved != null) {
-				return saved;
-			}
-		}
-		return key;
 	}
 
 	/**

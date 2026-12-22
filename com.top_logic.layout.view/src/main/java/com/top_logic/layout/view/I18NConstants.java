@@ -7,6 +7,7 @@ package com.top_logic.layout.view;
 
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
+import com.top_logic.basic.util.ResKey3;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.I18NConstantsBase;
 
@@ -44,6 +45,26 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en The object is shown read-only.
 	 */
 	public static ResKey FORM_SHOWN_READ_ONLY;
+
+	/**
+	 * @en Your input was discarded because you are not allowed to save it.
+	 */
+	public static ResKey INPUT_DISCARDED;
+
+	/**
+	 * @en {0}, {1}: {2}
+	 */
+	public static ResKey3 INPUT_DISCARDED_VALUES__OBJECT_ATTRIBUTES_REASON;
+
+	/**
+	 * @en New object of type "{0}": {1}
+	 */
+	public static ResKey2 INPUT_DISCARDED_CREATION__TYPE_REASON;
+
+	/**
+	 * @en Deletion of "{0}": {1}
+	 */
+	public static ResKey2 INPUT_DISCARDED_DELETION__OBJECT_REASON;
 
 	/**
 	 * @en The value was not saved.

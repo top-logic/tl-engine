@@ -7,6 +7,7 @@ package com.top_logic.layout.view.form;
 
 import java.util.List;
 
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 
@@ -63,6 +64,16 @@ public interface RowCreation {
 	 *         the selection, so that the add command is not executable.
 	 */
 	List<TLClass> createTypes(RowSetEditSession session, List<TLObject> selectedRows);
+
+	/**
+	 * Why {@link #createTypes(RowSetEditSession, List) no type} is offered for the given selection,
+	 * although a row could be created: the refusal of the access rights or of an approval rule.
+	 *
+	 * @return The reason the disabled add command gives, {@code null} for none.
+	 */
+	default ResKey createRefusal(RowSetEditSession session, List<TLObject> selectedRows) {
+		return null;
+	}
 
 	/**
 	 * Adds a new row of the given type for the given selection.

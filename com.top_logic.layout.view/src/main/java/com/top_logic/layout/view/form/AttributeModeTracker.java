@@ -64,7 +64,8 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * the owner asked for last (see {@link #checkDisplayable(TLObject, TLStructuredTypePart)}), and the
  * right to write it, once it has limited or allowed an edit of the displayed object. An input in the
  * edited object that the user may not write any longer is dropped then: the user could neither save
- * nor take back an input of a value displayed read-only or not at all.
+ * nor take back an input of a value displayed read-only or not at all. The user is told what was
+ * dropped, see {@link RightsRecheck}.
  * An input the user may still write stays and is saved, also while its value is not displayed.
  * </p>
  */
@@ -147,6 +148,9 @@ public class AttributeModeTracker {
 	 */
 	private Boolean _writable;
 
+	/** Receives the input dropped by {@link #recheckRights()}, {@code null} if it is not called. */
+	private DroppedInputs _dropped;
+
 	/**
 	 * Creates an {@link AttributeModeTracker} for an attribute of the object of a form.
 	 *
@@ -180,7 +184,7 @@ public class AttributeModeTracker {
 	 * The objects the {@link ModeSelector} reads are observed while the given control is displayed.
 	 * An attribute without a {@link ModeSelector} causes no such observation. The rights are checked
 	 * by the single observation the form has for all its attributes, see
-	 * {@link FormControl#followRights(java.util.function.BooleanSupplier)}.
+	 * {@link FormControl#rights()}.
 	 * </p>
 	 *
 	 * @param control
@@ -193,7 +197,8 @@ public class AttributeModeTracker {
 		_observation =
 			new ObservedComputation<>(control, form::getModelScope, () -> _modeSelector != null && _object != null,
 				this::selectMode, () -> true, this::onDynamicMode);
-		control.addCleanupAction(form.followRights(this::recheckRights));
+		_dropped = form.rights().dropped();
+		control.addCleanupAction(form.rights().follow(this::recheckRights));
 	}
 
 	/**
@@ -248,22 +253,28 @@ public class AttributeModeTracker {
 		boolean displayed = Boolean.TRUE.equals(readable);
 		if (forbidden != null && displayed) {
 			// The owner displays the stored value.
-			dropInput(forbidden, part);
+			dropInput(forbidden, part, _dropped);
 		}
 		_onModeDependencyChanged.run();
 		if (forbidden != null && !displayed) {
 			// Only now that the owner displays no value any longer, the stored value may take the place
 			// of the input.
-			dropInput(forbidden, part);
+			dropInput(forbidden, part, _dropped);
 		}
 		return true;
 	}
 
 	/**
-	 * Drops the input the given overlay holds for the given attribute.
+	 * Drops the input the given overlay holds for the given attribute, as the user may not write it.
+	 *
+	 * @param dropped
+	 *        Receives the input, if its value is not the stored one.
 	 */
-	static void dropInput(TLObjectOverlay overlay, TLStructuredTypePart part) {
+	static void dropInput(TLObjectOverlay overlay, TLStructuredTypePart part, DroppedInputs dropped) {
 		if (holdsInput(overlay, part)) {
+			if (overlay.isModified(part)) {
+				dropped.addValue(overlay, part);
+			}
 			overlay.revert(part);
 		}
 	}

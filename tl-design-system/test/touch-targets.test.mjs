@@ -42,7 +42,8 @@ async function open(page, { density = 'normal', dir = 'ltr' } = {}) {
       + (e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label') + ']' : '');
     const hits = (t, x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === t || t.contains(e)); };
     // Die Punkte in der Box von b (bis 30 px um t), die t treffen, ohne t selbst und ohne einen Rand von 1 px um t und
-    // in b: die Trefferprüfung rastet gebrochene Kanten auf ganze Pixel ein.
+    // in b: die Trefferprüfung rastet gebrochene Kanten auf ganze Pixel ein. Schwebt t auf einer eigenen Fläche
+    // (tl-overlay__action) über b, gilt deren Box: was sie verdeckt, ist von b nicht zu sehen und gehört zu t.
     // Der sichtbare Teil der Box von b: ein Rollbereich (overflow) schneidet ab, was aus ihm herausragt - ein Eintrag,
     // der aus der Liste eines gedeckelten Popovers ragt, ist dort nicht zu treffen und kein Nachbar.
     const visible = (b) => {
@@ -57,7 +58,7 @@ async function open(page, { density = 'normal', dir = 'ltr' } = {}) {
       return r;
     };
     const over = (t, b) => {
-      const tr = t.getBoundingClientRect(), r = visible(b);
+      const tr = (t.closest('.tl-overlay__action') ?? t).getBoundingClientRect(), r = visible(b);
       let n = 0;
       for (let x = Math.max(r.left + 1, tr.left - 30) + 0.5; x < Math.min(r.right - 1, tr.right + 30); x++)
         for (let y = Math.max(r.top + 1, tr.top - 30) + 0.5; y < Math.min(r.bottom - 1, tr.bottom + 30); y++) {
@@ -279,6 +280,52 @@ test('Scrollknopf der Reiterleiste: 44 px je Achse, so groß wie seine Fläche',
   assert.ok(m.length > 0, 'kein sichtbarer Scrollknopf');
   assert.deepEqual(m.filter((t) => t.width < TOUCH - 0.5 || t.height < TOUCH - 0.5).map((t) => `${t.name}: ${t.width}x${t.height}`), []);
 });
+
+// Der Scrollknopf schwebt über den Reitern: jeder Punkt seiner sichtbaren Fläche scrollt, jeder daneben trifft, was dort
+// zu sehen ist, den Reiter. Beide Knöpfe werden dafür gezeigt, die Reihe steht in der Mitte ihres Rollwegs.
+for (const density of ['normal', 'compact'])
+  for (const dir of ['ltr', 'rtl'])
+    test(`Scrollknopf der Reiterleiste [${density}, ${dir}]: die Trefffläche ist die sichtbare Fläche, daneben trifft ein Tipp den Reiter`, async () => {
+      await open('/src/components/tabs/tabs.spec.html', { density, dir });
+      const m = await browser.evaluate(`(async () => {
+        const { hits } = window.__touch;
+        const list = [...document.querySelectorAll('.tl-tabs__list')].find((l) => l.scrollWidth > l.clientWidth + 1);
+        const strip = list.parentElement;
+        strip.scrollIntoView({ block: 'center' });
+        list.scrollLeft = (${JSON.stringify(dir)} === 'rtl' ? -1 : 1) * (list.scrollWidth - list.clientWidth) / 2;
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return [...strip.querySelectorAll('.tl-tabs__scroll')].map((face) => {
+          face.hidden = false;
+          const button = face.querySelector('.tl-button'), f = face.getBoundingClientRect();
+          let tot = 0, aussen = 0, reiter = 0;
+          // Die Ecken sind gerundet: die Fläche wird auf ihren Mittellinien gemessen, 1 px für gebrochene Kanten.
+          const cx = (f.left + f.right) / 2, cy = (f.top + f.bottom) / 2;
+          for (let x = f.left + 1; x < f.right - 1; x++) if (!hits(button, x, cy)) tot++;
+          for (let y = f.top + 1; y < f.bottom - 1; y++) if (!hits(button, cx, y)) tot++;
+          for (let x = f.left - 20.5; x < f.right + 20; x++) for (let y = f.top - 20.5; y < f.bottom + 20; y++) {
+            if (x > f.left - 1 && x < f.right + 1 && y > f.top - 1 && y < f.bottom + 1) continue;
+            if (hits(button, x, y)) aussen++;
+            if (document.elementFromPoint(x, y)?.closest('.tl-tabs__tab')) reiter++;
+          }
+          return { edge: face.dataset.tlEdge, width: f.width, height: f.height, tot, aussen, reiter };
+        });
+      })()`);
+      assert.deepEqual(m.map((f) => f.edge), ['start', 'end']);
+      for (const f of m) {
+        assert.ok(f.width >= TOUCH - 0.5 && f.height >= TOUCH - 0.5, `${f.edge}: Fläche ${f.width}x${f.height}`);
+        assert.equal(f.tot, 0, `${f.edge}: ${f.tot} Punkte der Fläche treffen den Knopf nicht`);
+        assert.equal(f.aussen, 0, `${f.edge}: ${f.aussen} Punkte neben der Fläche scrollen`);
+        assert.ok(f.reiter > 100, `${f.edge}: nur ${f.reiter} Punkte daneben treffen einen Reiter`);
+      }
+    });
+
+for (const density of ['normal', 'compact'])
+  test(`Fuß der Werteliste [${density}]: die Aktionen sind ${TOUCH} px hoch`, async () => {
+    await open('/src/components/filter-list/filter-list.spec.html', { density });
+    const m = await browser.evaluate(EXTENTS('.tl-filter-list__footer > .tl-button'));
+    assert.ok(m.length > 1, `nur ${m.length} Aktionen im Fuß`);
+    assert.deepEqual(m.filter((t) => t.height < TOUCH - 0.5).map((t) => `${t.name}: ${t.height} px`), []);
+  });
 
 for (const density of ['normal', 'compact'])
   test(`Aktion im Feld [${density}]: so hoch wie das Feld, der letzte Knopf bis an dessen Ende`, async () => {

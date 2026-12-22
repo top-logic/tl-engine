@@ -52,6 +52,15 @@
   display: contents;
 }
 
+/* Reine Finger-Geräte: der Knopf der Gruppe bricht unter die Chips um, und seine Trefffläche reicht nach oben und unten
+   auf size-touch-target (button.css). Die Reihen rücken so weit auseinander, dass sie keinen Chip darüber erreicht
+   (#30940); nie enger als sonst. */
+@media (hover: none) and (pointer: coarse) {
+  .tl-chip-group:has(> .tl-chip-group__chips) {
+    row-gap: max(var(--tl-space-xs), calc((var(--tl-size-touch-target) - var(--tl-size-control)) / 2));
+  }
+}
+
 /* Kompakt, etwa in der Tabellenzelle (#29852): eine Zeile, nicht höher als ein Chip. Die Chips rollen seitwärts —
    mit Rad und Trackpad, ohne eigenen Balken wie der Kopf der Tabelle —, der Knopf bleibt am Ende der Zeile außerhalb
    der rollenden Reihe. */

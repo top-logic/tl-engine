@@ -48,6 +48,7 @@ Aussehen; wer ins Bild passen will, liest die Tokens.
 | Ebene | `--tl-layer-tooltip` — über dem Popover, in dem das erklärte Element liegen kann, und über dem Toast |
 | Ecke | `--tl-radius-md` |
 | Breite | höchstens `--tl-size-13` |
+| Breite am schmalen Fenster | höchstens `--tl-size-viewport-width` abzüglich `--tl-space-xs` je Rand |
 | Abstände | `--tl-space-2xs` oben und unten, `--tl-space-sm` seitlich; Einzug einer Liste im Text `--tl-space-sm` |
 | Einblenden | `--tl-duration-fast` mit `--tl-easing-entrance` |
 

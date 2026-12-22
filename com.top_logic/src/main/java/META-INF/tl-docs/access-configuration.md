@@ -846,7 +846,7 @@ an add. This needs only the `Write` right on the composition. The TL-Script func
 The view layer deletes the part that the user removes from a composition. This delete needs the
 `Delete` right on the part, as `delete()` does, in addition to the `Write` right on the
 composition. The check runs before the save changes anything: the save of a form, of a
-`<composition-table>` and of a row-editing `<table>` or `<tree-table>` with `on-remove="DELETE"`
+`<attribute-table>` and of a row-editing `<table>` or `<tree-table>` with `on-remove="DELETE"`
 (also for the parts removed in the dialogs that edit the compositions of the rows, at any depth),
 and the delete of rows in a row-editing `<table>` without a form, which deletes them at once.
 A refusal has the message of `delete()`, and nothing changes. For a part the user may not discover

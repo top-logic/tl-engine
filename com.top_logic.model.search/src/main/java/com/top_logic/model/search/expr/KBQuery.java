@@ -179,11 +179,15 @@ public class KBQuery extends SearchExpressionWithSecurity {
 		if (_filters.isEmpty()) {
 			return objects;
 		}
+		List<SearchExpression> functions = new ArrayList<>(_filters.size());
+		for (SearchExpression filter : _filters) {
+			functions.add(filter.evalFunction(definitions));
+		}
 		List<TLObject> result = new ArrayList<>();
 		candidates:
 		for (TLObject candidate : objects) {
-			for (SearchExpression filter : _filters) {
-				if (!Filter.matches(filter, definitions, candidate)) {
+			for (SearchExpression function : functions) {
+				if (!Filter.matches(function, definitions, candidate)) {
 					continue candidates;
 				}
 			}

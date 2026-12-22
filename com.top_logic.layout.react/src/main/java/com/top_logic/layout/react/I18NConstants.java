@@ -1181,6 +1181,12 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.table.key.open")
 	public static ResKey JS_TABLE_KEY_OPEN;
 
+	/**
+	 * @en Move the row
+	 */
+	@CustomKey("js.table.key.moveRow")
+	public static ResKey JS_TABLE_KEY_MOVE_ROW;
+
 	// -- Table client-side i18n keys --
 
 	/**
@@ -1412,6 +1418,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_UNGROUP_COLUMN;
 
 	/**
+	 * @en Remove sorting by this column
+	 */
+	@CustomKey("js.table.unsortColumn")
+	public static ResKey JS_TABLE_UNSORT_COLUMN;
+
+	/**
 	 * @en The rows are grouped by this column
 	 */
 	@CustomKey("js.table.grouped")
@@ -1577,6 +1589,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.dropdownSelect.filterPlaceholder")
 	public static ResKey JS_DROPDOWN_SELECT_FILTER_PLACEHOLDER;
+
+	/**
+	 * @en Filter options
+	 */
+	@CustomKey("js.dropdownSelect.filterLabel")
+	public static ResKey JS_DROPDOWN_SELECT_FILTER_LABEL;
 
 	/**
 	 * @en Remove {0}
@@ -2071,6 +2089,27 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#offerRefusedUrl(String)
 	 */
 	public static ResKey NOTICE_OPEN_URL_REFUSED;
+
+	/**
+	 * @en Copied to the clipboard.
+	 *
+	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#handleCopyOutcome(String, boolean)
+	 */
+	public static ResKey NOTICE_TEXT_COPIED;
+
+	/**
+	 * @en Copy to clipboard
+	 *
+	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#handleCopyOutcome(String, boolean)
+	 */
+	public static ResKey COPY_TEXT_REFUSED_TITLE;
+
+	/**
+	 * @en The browser did not copy the text to the clipboard. Copy it with the button next to it:
+	 *
+	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#handleCopyOutcome(String, boolean)
+	 */
+	public static ResKey COPY_TEXT_REFUSED_MESSAGE;
 
 	static {
 		initConstants(I18NConstants.class);

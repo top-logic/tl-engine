@@ -27,13 +27,17 @@ public class Icons extends IconsBase {
 	public static ThemeImage FORM_CANCEL;
 
 	@DefaultValue("css:fas fa-info-circle")
-	public static ThemeImage COMPOSITION_TABLE_DETAIL;
+	public static ThemeImage ATTRIBUTE_TABLE_DETAIL;
 
 	@DefaultValue("css:fas fa-trash")
-	public static ThemeImage COMPOSITION_TABLE_DELETE;
+	public static ThemeImage ATTRIBUTE_TABLE_DELETE;
+
+	/** The row action removing an object from a table without deleting it. */
+	@DefaultValue("css:fas fa-link-slash")
+	public static ThemeImage ATTRIBUTE_TABLE_UNLINK;
 
 	@DefaultValue("css:fas fa-plus")
-	public static ThemeImage COMPOSITION_TABLE_ADD;
+	public static ThemeImage ATTRIBUTE_TABLE_ADD;
 
 	@DefaultValue("css:fas fa-copy")
 	public static ThemeImage TABLE_TRANSFER_VALUES;

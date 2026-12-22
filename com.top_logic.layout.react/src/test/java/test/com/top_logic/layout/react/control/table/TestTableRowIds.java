@@ -36,6 +36,7 @@ import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.table.Column;
 import com.top_logic.table.Selection;
 import com.top_logic.table.SelectionMode;
+import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.TableViewState;
 import com.top_logic.table.impl.DefaultColumn;
@@ -195,6 +196,30 @@ public class TestTableRowIds extends TestCase {
 		Map<String, Object> third = rows.get(2);
 		assertEquals(ScriptingModelKey.toKey(null, name(2)), third.get(ScriptingModelKey.KEY));
 		assertFalse("A row with a key carries no session-bound id.", third.containsKey(ROW_ID));
+	}
+
+	/**
+	 * Removing a column from the sort leaves the others; without a column left, the rows stand in the
+	 * order the table is defined with: unsorted for a table defined without a sort.
+	 */
+	public void testRemovingAColumnFromTheSort() {
+		sortDescending();
+		assertEquals(name(ROW_COUNT - 1), _table.getView().rows(0, 1).get(0).data());
+
+		_table.executeClientCommand(TableViewControl.CMD_SORT,
+			Map.of(SortArguments.COLUMN, NAME, SortArguments.MODE, SortArguments.MODE_REMOVE));
+		assertEquals(List.of(), _table.getView().state().getSort());
+		assertEquals(name(0), _table.getView().rows(0, 1).get(0).data());
+
+		TableViewState state =
+			DefaultTableView.initialState(columns(), new SortSpec(List.of(new SortColumn(NAME, false))), List.of());
+		TestTable sorted = new TestTable(new DefaultReactContext("", "test", new SSEUpdateQueue(),
+			new ReactWindowRegistry("test")), new DefaultTableView<>(columns(),
+				new ListRowSource<>(List.of(name(0), name(1)), columns()), state));
+		sorted.executeClientCommand(TableViewControl.CMD_SORT,
+			Map.of(SortArguments.COLUMN, NAME, SortArguments.MODE, SortArguments.MODE_REMOVE));
+		assertEquals("The default sort is back.", List.of(new SortColumn(NAME, false)),
+			sorted.getView().state().getSort());
 	}
 
 	private ObjectIdentities identities() {

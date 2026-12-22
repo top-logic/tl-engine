@@ -24,9 +24,11 @@ final class RowSetCommandModel implements CommandModel {
 
 	private final String _name;
 
-	private final String _label;
+	private String _label;
 
-	private final ThemeImage _image;
+	private String _tooltip;
+
+	private ThemeImage _image;
 
 	private final Supplier<ExecutableState> _state;
 
@@ -58,6 +60,28 @@ final class RowSetCommandModel implements CommandModel {
 	}
 
 	/**
+	 * Sets how the command is displayed.
+	 *
+	 * <p>
+	 * A button already showing the command takes the new display with the next
+	 * {@link #fireStateChanged() state change}.
+	 * </p>
+	 *
+	 * @param label
+	 *        The {@link #getLabel() label}.
+	 * @param tooltip
+	 *        The {@link #getTooltip() tooltip} while the command gives no reason for being disabled,
+	 *        {@code null} for none.
+	 * @param image
+	 *        The {@link #getImage() image}.
+	 */
+	void setDisplay(String label, String tooltip, ThemeImage image) {
+		_label = label;
+		_tooltip = tooltip;
+		_image = image;
+	}
+
+	/**
 	 * Notifies the listeners that the {@link #getExecutableState() state} may have changed.
 	 */
 	void fireStateChanged() {
@@ -83,7 +107,8 @@ final class RowSetCommandModel implements CommandModel {
 
 	@Override
 	public String getTooltip() {
-		return FormCommandModel.disabledReason(getExecutableState());
+		String reason = FormCommandModel.disabledReason(getExecutableState());
+		return reason != null ? reason : _tooltip;
 	}
 
 	@Override

@@ -57,11 +57,8 @@
 .tl-tabs__scroll[data-tl-edge="end"] { inset-inline-end: 0; }
 .tl-tabs__scroll:dir(rtl) .tl-icon-sm { scale: -1 1; }
 
-/* Auf reinen Finger-Geräten wächst die Trefffläche des Scrollknopfs nur zum Rand der Leiste hin, so weit wie die Fläche
-   von tl-overlay__action: der Knopf liegt über den Reitern, und wie breit diese sind, hängt an Text und Dichte. Über
-   und neben dem Knopf trifft ein Tipp den Reiter darunter. */
-/* @tl-touch-target: .tl-tabs__scroll[data-tl-edge="start"] > .tl-button within 0 0 0 calc(var(--tl-space-2xs) + var(--tl-border-width-sm)) */
-/* @tl-touch-target: .tl-tabs__scroll[data-tl-edge="end"] > .tl-button within 0 calc(var(--tl-space-2xs) + var(--tl-border-width-sm)) 0 0 */
+/* Auf reinen Finger-Geräten ist die Trefffläche des Scrollknopfs genau die sichtbare Fläche von tl-overlay__action,
+   size-touch-target groß (overlay.css): ein Tipp auf die Fläche scrollt, einer daneben trifft den Reiter darunter. */
 
 /* Reset ohne Spezifität: die Typo-Klasse am Element gewinnt. */
 :where(.tl-tabs__tab) { font: inherit; }
@@ -80,6 +77,12 @@
   cursor: pointer;
 }
 .tl-tabs__tab[hidden] { display: none; }
+
+/* Auf reinen Finger-Geräten ist ein Reiter size-touch-target hoch, und die Scrollknöpfe über ihm finden in der Reihe
+   Platz (tl-overlay__action misst dort ebenso viel, overlay.css). */
+@media (hover: none) and (pointer: coarse) {
+  .tl-tabs__tab { min-height: var(--tl-size-touch-target); }
+}
 
 /* Die Reiterreihe scrollt und schneidet: der Ring liegt innen. */
 .tl-tabs__tab:focus-visible {

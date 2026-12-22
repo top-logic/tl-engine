@@ -59,7 +59,7 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.element.AttributeViewEditing;
-import com.top_logic.layout.view.element.CompositionTableElement;
+import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.AttributeFieldModel;
 import com.top_logic.layout.view.form.AttributeModeTracker;
@@ -101,7 +101,7 @@ import com.top_logic.util.error.TopLogicException;
  * the user may still write is kept and saved, also while it is not displayed; an input the user may
  * not write any longer is dropped; and no input is offered that the save would refuse.
  *
- * @see TestCompositionTableVisibility The display of a composition.
+ * @see TestAttributeTableVisibility The display of a composition.
  * @see TestAttributeFieldAccessRights The field of an attribute.
  */
 @SuppressWarnings("javadoc")
@@ -644,9 +644,9 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		TLObject first = newCategory(OWN_CATEGORIES);
 		TLObject second = newObject(qualified(CATEGORY), "second");
 		setReader(second, _responsible);
-		set(_project, CATEGORIES, Set.of(first, second));
+		set(_project, OWN_CATEGORIES, List.of(first, second));
 		editProject();
-		RowSetTableControl table = table(CATEGORIES);
+		RowSetTableControl table = table(OWN_CATEGORIES);
 		TLObject firstRow = table.session().findRow(first);
 		TLObject secondRow = table.session().findRow(second);
 		AbstractFieldModel firstInput = input(table, firstRow);
@@ -952,10 +952,10 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		TLObject first = newCategory(OWN_CATEGORIES);
 		TLObject second = newObject(qualified(CATEGORY), "second");
 		setReader(second, _responsible);
-		set(_project, CATEGORIES, Set.of(first, second));
+		set(_project, OWN_CATEGORIES, List.of(first, second));
 		editProject();
 		RowSetTableControl table = new RowSetTableControl(new DefaultViewContext(_reactContext), _form,
-			new AttributeRowSetBinding(CATEGORIES), List.of(), RowEditPolicy.ALL);
+			new AttributeRowSetBinding(OWN_CATEGORIES), List.of(), RowEditPolicy.ALL);
 		table.setRowEditable(row -> false);
 		table.init();
 		_controls.add(table);
@@ -1158,9 +1158,9 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		editProject();
 		String valuation = "$row.container().get(" + PARTS + ").firstElement().get(" + VALUATION + ")";
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestInputsFollowRights.class);
-		CompositionTableElement.Config config = (CompositionTableElement.Config) read(context,
-			CompositionTableElement.Config.TAG_NAME, CompositionTableElement.Config.class,
-			"<" + CompositionTableElement.Config.TAG_NAME + " row-class=\"" + valuation + "\" row-role=\"" + valuation
+		AttributeTableElement.Config config = (AttributeTableElement.Config) read(context,
+			AttributeTableElement.Config.TAG_NAME, AttributeTableElement.Config.class,
+			"<" + AttributeTableElement.Config.TAG_NAME + " row-class=\"" + valuation + "\" row-role=\"" + valuation
 				+ " == null ? null : 'warning'\" attribute='" + OWN_CATEGORIES + "'/>");
 		RowSetTableControl table = new RowSetTableControl(new DefaultViewContext(_reactContext), _form,
 			new AttributeRowSetBinding(OWN_CATEGORIES), List.of(computedColumn("text", null, "", "'shown'")),
@@ -1413,7 +1413,7 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		context.setFormModel(_form);
 		AttributeViewControl result = new AttributeViewControl(context, _form, composition, x -> {
 			throw new AssertionError("The composition is shown by a table.");
-		}, false, null, true, null, false, true);
+		}, false, null, true, null, false, null);
 		result.attach();
 		_controls.add(result);
 		return result;

@@ -159,7 +159,7 @@ public class TestCompositionRemoveDeleteRight extends AbstractModelAccessTest {
 	 * The save of a composition table without a row the user may not delete is refused, and the
 	 * form stays in edit mode.
 	 */
-	public void testCompositionTableRefused() {
+	public void testAttributeTableRefused() {
 		becomeUser(_responsible);
 		FormControl form = newForm();
 		CompositionControl reports = new CompositionControl(form, REPORTS);

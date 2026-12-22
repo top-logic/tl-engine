@@ -43,14 +43,14 @@
 				<field attribute="currency"/>
 				<field attribute="taxRate"/>
 			</grid>
-			<composition-table attribute="lines">
+			<attribute-table attribute="lines">
 				<columns>
 					<column attribute="description"/>
 					<column attribute="quantity"/>
 					<column attribute="unitPrice"/>
 					<column attribute="lineTotal"/>
 				</columns>
-			</composition-table>
+			</attribute-table>
 			<field attribute="scan"/>
 		</form>
 	</panel>

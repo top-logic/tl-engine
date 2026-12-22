@@ -521,6 +521,11 @@ public interface TableView<R> {
 	void sort(SortSpec spec);
 
 	/**
+	 * The sort order the table is defined with, which {@link #resetToDefaults()} restores.
+	 */
+	SortSpec defaultSort();
+
+	/**
 	 * Applies (or clears, when {@link FilterState#isEmpty() empty}) the filter of one
 	 * column.
 	 */

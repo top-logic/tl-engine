@@ -39,25 +39,36 @@ import com.top_logic.layout.view.table.RowRoleConfig;
 import com.top_logic.model.annotate.ui.ValueColor;
 
 /**
- * Declarative {@link UIElement} that creates a {@link RowSetTableControl} for an inline
- * composition table within a form.
+ * Declarative {@link UIElement} that creates a {@link RowSetTableControl} showing the values of a
+ * reference attribute as a table within a form.
  *
  * <p>
- * Must be nested inside a {@link FormElement}. Parses a {@code <composition-table>} configuration
+ * Must be nested inside a {@link FormElement}. Parses an {@code <attribute-table>} configuration
  * element with an {@code attribute} reference and an optional {@code <columns>} child containing
  * {@code <column>} elements. Without columns, the table shows the
- * {@link ColumnDeclarations#mainColumns(com.top_logic.model.TLStructuredType) main columns} of the
- * type of the parts.
+ * {@link ColumnDeclarations#defaultColumns(com.top_logic.model.TLStructuredTypePart, com.top_logic.model.TLStructuredType)
+ * default columns} of the reference: those it names in its <code>&lt;main-properties&gt;</code>
+ * annotation, else those of the type of its values.
  * </p>
  *
  * <p>
- * The rows are the parts of the object of the enclosing form model: of the form's own object, or,
- * inside an {@link ObjectFieldsElement <code>&lt;object-fields&gt;</code>}, of the referenced
- * object, whose parts are saved with the form as well.
+ * The column selection of the table offers the remaining attributes of the type of the values, and
+ * the type of the value where it can be one of several.
  * </p>
  *
  * <p>
- * The same table is the field of a composition that has no view of its own.
+ * The rows are the values of the reference of the object of the enclosing form model: of the
+ * form's own object, or, inside an {@link ObjectFieldsElement <code>&lt;object-fields&gt;</code>},
+ * of the referenced object, whose values are saved with the form as well. The parts of a
+ * composition are edited in the rows and created by the Add button; the values of any other
+ * reference are chosen by the Add button among the options of the reference and are not edited,
+ * removing such a row unlinks the object (see {@link AttributeRowSetBinding}). An attribute that is
+ * no reference cannot be shown.
+ * </p>
+ *
+ * <p>
+ * The same table is the field of a composition that has no view of its own, and the field of a
+ * reference whose values are chosen in a table.
  * </p>
  *
  * <p>
@@ -65,13 +76,13 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * </p>
  *
  * <pre>
- * &lt;composition-table attribute="items"&gt;
+ * &lt;attribute-table attribute="items"&gt;
  *     &lt;columns&gt;
  *         &lt;column attribute="name"/&gt;
  *         &lt;column attribute="quantity"/&gt;
  *         &lt;column attribute="unitPrice" readonly="true"/&gt;
  *     &lt;/columns&gt;
- * &lt;/composition-table&gt;
+ * &lt;/attribute-table&gt;
  * </pre>
  *
  * <p>
@@ -82,22 +93,25 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * </p>
  *
  * @see #forAttribute(String)
+ * @see AttributeViewControl#showsTable(com.top_logic.model.TLStructuredTypePart,
+ *      com.top_logic.basic.config.PolymorphicConfiguration)
+ * @see ColumnDeclarations#offeredColumns(java.util.Collection, List)
  */
 @InApp
-public class CompositionTableElement implements UIElement {
+public class AttributeTableElement implements UIElement {
 
 	/**
-	 * Configuration for {@link CompositionTableElement}.
+	 * Configuration for {@link AttributeTableElement}.
 	 */
 	@TagName(Config.TAG_NAME)
 	@TypeIcon("css:bi bi-table")
 	public interface Config extends UIElement.Config, RowClassConfig, RowRoleConfig, RowAsConfig {
 
 		/** Tag name of the element in a view configuration. */
-		String TAG_NAME = "composition-table";
+		String TAG_NAME = "attribute-table";
 
 		@Override
-		@ClassDefault(CompositionTableElement.class)
+		@ClassDefault(AttributeTableElement.class)
 		Class<? extends UIElement> getImplementationClass();
 
 		/** Configuration name for {@link #getAttribute()}. */
@@ -110,7 +124,7 @@ public class CompositionTableElement implements UIElement {
 		String DETAIL_DIALOG = "detail-dialog";
 
 		/**
-		 * The name of the composition reference attribute on the parent object.
+		 * The name of the reference attribute on the parent object.
 		 */
 		@Name(ATTRIBUTE)
 		@Mandatory
@@ -123,6 +137,12 @@ public class CompositionTableElement implements UIElement {
 
 		/**
 		 * The column definitions for this table.
+		 *
+		 * <p>
+		 * The attributes of the rows no column shows are offered in the column selection. Where the
+		 * rows can be of more than one concrete type, the type of the row is offered as well; a
+		 * column of the attribute <code>tType</code> shows it from the start.
+		 * </p>
 		 */
 		@Name(COLUMNS)
 		@TreeProperty
@@ -142,7 +162,7 @@ public class CompositionTableElement implements UIElement {
 	}
 
 	/**
-	 * Configuration for the detail dialog opened from a composition table row.
+	 * Configuration for the detail dialog opened from a row of an attribute table.
 	 */
 	@TagName("detail-dialog")
 	public interface DetailDialogConfig extends ConfigurationItem {
@@ -197,10 +217,20 @@ public class CompositionTableElement implements UIElement {
 	private final RowFunction<ValueColor> _rowRole;
 
 	/**
-	 * Creates a new {@link CompositionTableElement} from configuration.
+	 * Whether the table is the field of its attribute, see {@link #forField(String, String)}.
+	 */
+	private boolean _field;
+
+	/**
+	 * The title of the table {@link #_field as field}, {@code null} for the label of the attribute.
+	 */
+	private String _fieldTitle;
+
+	/**
+	 * Creates a new {@link AttributeTableElement} from configuration.
 	 */
 	@CalledByReflection
-	public CompositionTableElement(InstantiationContext context, Config config) {
+	public AttributeTableElement(InstantiationContext context, Config config) {
 		_config = config;
 		_columns = ColumnDeclarations.instantiate(context, config.getColumns());
 		_rowClass = RowFunction.rowClass(context, config);
@@ -208,16 +238,34 @@ public class CompositionTableElement implements UIElement {
 	}
 
 	/**
-	 * The table of the parts of the given composition, as a <code>&lt;composition-table&gt;</code>
-	 * declaring nothing but the attribute shows it: in the main columns of the type of the parts.
+	 * The table of the values of the given reference, as an <code>&lt;attribute-table&gt;</code>
+	 * declaring nothing but the attribute shows it: in the main columns of the reference.
 	 *
 	 * @param attribute
-	 *        The name of the composition on the object of the enclosing form model.
+	 *        The name of the reference on the object of the enclosing form model.
 	 */
-	public static CompositionTableElement forAttribute(String attribute) {
+	public static AttributeTableElement forAttribute(String attribute) {
 		Config config = TypedConfiguration.newConfigItem(Config.class);
 		config.setAttribute(attribute);
-		return new CompositionTableElement(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+		return new AttributeTableElement(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+	}
+
+	/**
+	 * The table of the values of the given reference as the field of the reference shows it: as
+	 * {@link #forAttribute(String)}, titled in its own title bar - with the toolbar and the
+	 * explanation of the attribute in it - also inside the view of the attribute, where the field
+	 * stands.
+	 *
+	 * @param attribute
+	 *        The name of the reference on the object of the enclosing form model.
+	 * @param title
+	 *        The title of the table, {@code null} for the label of the attribute.
+	 */
+	public static AttributeTableElement forField(String attribute, String title) {
+		AttributeTableElement result = forAttribute(attribute);
+		result._field = true;
+		result._fieldTitle = title;
+		return result;
 	}
 
 	@Override
@@ -225,15 +273,21 @@ public class CompositionTableElement implements UIElement {
 		FormModel formModel = context.getFormModel();
 		if (formModel == null) {
 			throw new IllegalStateException(
-				"CompositionTableElement must be nested inside a FormElement. No FormModel found in ViewContext.");
+				"AttributeTableElement must be nested inside a FormElement. No FormModel found in ViewContext.");
 		}
 
 		String attribute = _config.getAttribute();
 		RowSetTableControl control = new RowSetTableControl(
 			context, formModel, new AttributeRowSetBinding(attribute), _columns, RowEditPolicy.ALL);
+		control.setOffersFurtherColumns(true);
 		control.setFallbackTitle(attribute);
-		// Where the place of use names the attribute, the table does not name it again.
-		control.setTitled(!AttributeViewControl.isInsideAttributeView(context, formModel, attribute));
+		if (_field) {
+			control.setFieldTitle(_fieldTitle);
+			control.setTitled(true);
+		} else {
+			// Where the place of use names the attribute, the table does not name it again.
+			control.setTitled(!AttributeViewControl.isInsideAttributeView(context, formModel, attribute));
+		}
 		control.setDetailDialog(_config.getDetailDialog());
 		control.setCssClass(_config.getCssClass());
 		control.setRowCssClass(_rowClass.bind(List.of()));

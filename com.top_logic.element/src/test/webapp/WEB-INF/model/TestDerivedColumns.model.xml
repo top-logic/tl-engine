@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestDerivedColumns">
+			<types>
+				<class name="Item">
+					<annotations>
+						<table name="TestDerivedColumnsItem"/>
+						<with-db-columns/>
+					</annotations>
+					<attributes>
+						<property name="text"
+							type="tl.core:String"
+						>
+							<annotations>
+								<size-constraint upper-bound="20"/>
+							</annotations>
+						</property>
+						<property name="shortName"
+							type="tl.core:Name"
+						>
+							<annotations>
+								<with-db-columns name="itemName"/>
+							</annotations>
+						</property>
+						<property name="number"
+							type="tl.core:Integer"
+						/>
+						<property name="small"
+							type="tl.core:Short"
+						/>
+						<property name="tiny"
+							type="tl.core:Byte"
+						/>
+						<property name="flag"
+							type="tl.core:Boolean"
+						/>
+						<property name="day"
+							type="tl.core:Day"
+						/>
+						<property name="values"
+							bag="true"
+							multiple="true"
+							ordered="true"
+							type="tl.core:Long"
+						/>
+						<property name="flex"
+							type="tl.core:String"
+						>
+							<annotations>
+								<with-db-columns value="false"/>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				<class name="SpecialItem">
+					<annotations>
+						<table name="TestDerivedColumnsSpecial"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+					<attributes>
+						<property name="extra"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

@@ -33,6 +33,7 @@ import com.top_logic.element.meta.ChangeLocator;
 import com.top_logic.element.meta.DefaultAssociationStorageDescriptor;
 import com.top_logic.element.meta.kbbased.storage.AbstractStorage;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
+import com.top_logic.element.meta.kbbased.storage.StorageAttributeName;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.wysiwyg.ui.StructuredText;
@@ -65,7 +66,7 @@ public class StructuredTextAttributeStorage<C extends StructuredTextAttributeSto
 	/** Name of the database table storing the images. */
 	public static final String HTML_ATTRIBUTE_STORAGE = "HTMLAttributeStorage";
 
-	private String _storageAttribute;
+	private StorageAttributeName _storageAttribute;
 
 	private List<DefaultAssociationStorageDescriptor> _storageDescriptors =
 		Collections.singletonList(newImageDescriptor(HTML_ATTRIBUTE_STORAGE));
@@ -79,23 +80,24 @@ public class StructuredTextAttributeStorage<C extends StructuredTextAttributeSto
 	 */
 	public StructuredTextAttributeStorage(InstantiationContext context, C config) {
 		super(context, config);
-		_storageAttribute = config.getStorageAttribute();
 	}
 
 	@Override
 	public void init(TLStructuredTypePart attribute) {
 		super.init(attribute);
 
-		if (_storageAttribute == null) {
-			// Default, if no database column is defined.
-			_storageAttribute = attribute.getName();
-		}
+		_storageAttribute = StorageAttributeName.of(getConfig(), attribute);
 		_storageDescriptors.forEach(descriptor -> descriptor.checkKeyAttributes(attribute));
 	}
 
 	@Override
 	public String getStorageAttribute() {
-		return _storageAttribute;
+		return _storageAttribute.inOwnerTable(getAttribute());
+	}
+
+	@Override
+	public String getStorageAttribute(MetaObject table) {
+		return _storageAttribute.inTable(table);
 	}
 
 	@Override
@@ -168,12 +170,12 @@ public class StructuredTextAttributeStorage<C extends StructuredTextAttributeSto
 	}
 
 	private String getSourceCode(TLObject owner, TLStructuredTypePart attribute) {
-		return (String) owner.tGetData(_storageAttribute);
+		return (String) owner.tGetData(_storageAttribute.inObject(owner));
 	}
 
 	private void updateSourceCode(TLObject owner, String sourceCode) {
 		// Do not store empty value.
-		owner.tSetData(_storageAttribute, StringServices.nonEmpty(sourceCode));
+		owner.tSetData(_storageAttribute.inObject(owner), StringServices.nonEmpty(sourceCode));
 	}
 
 	private void addImages(TLObject self, TLStructuredTypePart attribute, Set<KnowledgeItem> cachedImages,

@@ -28,6 +28,7 @@ import com.top_logic.basic.shared.io.StringR;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.common.json.gstream.JsonReader;
 import com.top_logic.common.json.gstream.JsonWriter;
+import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.meta.MORepository;
@@ -35,6 +36,7 @@ import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.AttributeException;
 import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.element.meta.form.constraint.ColumnSizeCheck;
 import com.top_logic.element.meta.kbbased.AttributeUtil;
 import com.top_logic.element.meta.kbbased.StorageImplementationFactory;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -50,11 +52,14 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.access.WithStorageAttribute;
+import com.top_logic.model.annotate.util.DBColumnRequests;
 import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.config.DatatypeConfig;
 import com.top_logic.model.export.EmptyPreloadContribution;
 import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.util.error.TopLogicException;
+import com.top_logic.util.model.check.AttributeChecker;
+import com.top_logic.util.model.check.InstanceCheck;
 
 /**
  * {@link AbstractStorage} for primitive values directly stored to persistency-layer attributes.
@@ -104,7 +109,7 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 		void setStorageMapping(PolymorphicConfiguration<? extends StorageMapping<?>> value);
 	}
 
-	private String _storageAttribute;
+	private StorageAttributeName _storageAttribute;
 
 	private StorageMapping<?> _storageMapping;
 
@@ -216,7 +221,9 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 		if (!(part instanceof TLProperty) || part.isAbstract()) {
 			return null;
 		}
-		return systemColumnError(part.getOwner(), part.getName(), storageConfig(part));
+		String columnName = DBColumnRequests.getColumnName(part);
+		return systemColumnError(part.getOwner(), columnName == null ? part.getName() : columnName,
+			storageConfig(part));
 	}
 
 	/**
@@ -274,10 +281,7 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 	public void init(TLStructuredTypePart attribute) {
 		super.init(attribute);
 
-		_storageAttribute = getConfig().getStorageAttribute();
-		if (_storageAttribute == null) {
-			_storageAttribute = attribute.getName();
-		}
+		_storageAttribute = StorageAttributeName.of(getConfig(), attribute);
 		if (_storageMapping == null) {
 			_storageMapping = ((TLPrimitive) attribute.getType()).getStorageMapping();
 		}
@@ -289,7 +293,7 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 		try {
 			MOStructure tableType =
 				(MOStructure) attribute.tHandle().getKnowledgeBase().getMORepository().getMetaObject(tableName);
-			isRowAttribute = tableType.hasAttribute(_storageAttribute);
+			isRowAttribute = tableType.hasAttribute(_storageAttribute.inTable(tableType));
 		} catch (UnknownTypeException ex) {
 			Logger.warn("Storage table '" + tableName + "' for type '" + ownerType + "' does not exist.",
 				PrimitiveStorage.class);
@@ -319,18 +323,32 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 
 	@Override
 	public String getStorageAttribute() {
-		return _storageAttribute;
+		return _storageAttribute.inOwnerTable(getAttribute());
+	}
+
+	@Override
+	public String getStorageAttribute(MetaObject table) {
+		return _storageAttribute.inTable(table);
 	}
 
 	@Override
 	public Object getAttributeValue(TLObject object, TLStructuredTypePart attribute)
 			throws AttributeException {
-		Object storageValue = object.tGetData(_storageAttribute);
+		Object storageValue = object.tGetData(_storageAttribute.inObject(object));
 		StorageMapping<?> storageMapping = getStorageMapping();
 		if (isMultiple(attribute)) {
 			return fromJson(attribute, storageMapping, (String) storageValue);
 		} else {
 			return storageMapping.getBusinessObject(storageValue);
+		}
+	}
+
+	@Override
+	public void addConstraints(TLStructuredTypePart attribute, List<InstanceCheck> checks) {
+		super.addConstraints(attribute, checks);
+
+		if (ColumnSizeCheck.appliesTo(attribute)) {
+			checks.add(new AttributeChecker(ColumnSizeCheck.INSTANCE, attribute));
 		}
 	}
 
@@ -468,10 +486,10 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 		if (isMultiple(attribute)) {
 			Collection<?> values = toCollection(value);
 			String stringValue = toJson(attribute, storageMapping, values);
-			aMetaAttributed.tSetData(_storageAttribute, stringValue);
+			aMetaAttributed.tSetData(_storageAttribute.inObject(aMetaAttributed), stringValue);
 		} else {
 			Object persistentValue = storageMapping.getStorageObject(value);
-			aMetaAttributed.tSetData(_storageAttribute, persistentValue);
+			aMetaAttributed.tSetData(_storageAttribute.inObject(aMetaAttributed), persistentValue);
 		}
 		AttributeOperations.touch(aMetaAttributed, attribute);
 	}

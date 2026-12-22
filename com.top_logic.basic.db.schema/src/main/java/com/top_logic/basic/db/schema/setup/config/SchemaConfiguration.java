@@ -59,6 +59,9 @@ public interface SchemaConfiguration extends PolymorphicConfiguration<SchemaSetu
 	/** Attribute name of the "declarations" property. */
 	String DECLARATIONS_ATTRIBUTE = "declarations";
 
+	/** @see #getContributors() */
+	String CONTRIBUTORS_ATTRIBUTE = "contributors";
+
 	/** @see #getSchemas() */
 	String SCHEMAS_ATTRIBUTE = "schemas";
 
@@ -110,6 +113,20 @@ public interface SchemaConfiguration extends PolymorphicConfiguration<SchemaSetu
 	 */
 	@Key(NamedPolymorphicConfiguration.NAME_ATTRIBUTE)
 	List<NamedInstanceConfig<? extends TypeProvider>> getProviders();
+
+	/**
+	 * Algorithms that add type definitions to {@link #getMetaObjects()}.
+	 *
+	 * <p>
+	 * The algorithms are applied in the given order, after the {@link #getDeclarations()} have been
+	 * read. Like the {@link #getDeclarations()}, they are not part of the resolved configuration.
+	 * </p>
+	 *
+	 * @see SchemaSetup#resolve(com.top_logic.basic.config.InstantiationContext)
+	 */
+	@Name(CONTRIBUTORS_ATTRIBUTE)
+	@Key(NamedPolymorphicConfiguration.NAME_ATTRIBUTE)
+	List<NamedInstanceConfig<? extends SchemaContributor>> getContributors();
 
 	/**
 	 * Whether the types support more branches than trunk.
@@ -189,7 +206,8 @@ public interface SchemaConfiguration extends PolymorphicConfiguration<SchemaSetu
 	 * The {@link MetaObject} declarations for this {@link SchemaSetup}.
 	 * 
 	 * <p>
-	 * This value is filled from {@link #getDeclarations()} during a resolve process.
+	 * This value is filled from {@link #getDeclarations()} and {@link #getContributors()} during a
+	 * resolve process.
 	 * </p>
 	 * 
 	 * @see SchemaSetup#resolve(com.top_logic.basic.config.InstantiationContext)

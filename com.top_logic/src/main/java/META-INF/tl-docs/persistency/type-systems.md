@@ -1,11 +1,11 @@
 ---
-description: Read before declaring database tables for an application or changing them on an existing database - the type system (ApplicationTypes, <type-system name="Default">, <declaration resource="webinf://kbase/...Meta.xml">), table declarations (<metaobject>, <mo_attribute>, <reference>), the <table> annotation and column versus FLEX_DATA storage, where binary attributes (tl.core:Binary) are stored and why a Blob column in an object table suits small values only, the schema stored in TL_PROPERTIES, and which schema changes are automatic and which need a *.migration.xml, and the startup log entries about properties without a column and about tables that differ from their definition.
+description: Read before declaring database tables for an application or changing them on an existing database - the type system (ApplicationTypes, <type-system name="Default">, <declaration resource="webinf://kbase/...Meta.xml">), table declarations (<metaobject>, <mo_attribute>, <reference>), the <table> annotation and column versus FLEX_DATA storage, the annotation <with-db-columns> that derives the database columns of properties from the model (default of a type, column name, size), where binary attributes (tl.core:Binary) are stored and why a Blob column in an object table suits small values only, the schema stored in TL_PROPERTIES, and which schema changes are automatic and which need a *.migration.xml, and the startup log entries about properties without a column and about tables that differ from their definition.
 order: 10
 ---
 
 # Type systems: tables, declarations and schema changes
 
-The knowledge base stores objects in tables that are declared in configuration, not derived from the model. This article describes where the tables are declared, how a model attribute ends up in a column or in the generic attribute table, which schema the knowledge base actually boots on, and what happens when a declaration changes on an existing database.
+The knowledge base stores objects in tables that are declared in configuration. The model adds columns to these tables only where the annotation `<with-db-columns/>` requests them. This article describes where the tables are declared, how a model attribute ends up in a column or in the generic attribute table, which schema the knowledge base actually boots on, and what happens when a declaration changes on an existing database.
 
 ## The type system
 
@@ -46,6 +46,7 @@ The tables of the knowledge base form a *type system*: a named set of table decl
 | `declarations` | `SchemaConfiguration` | `<declaration resource="…"/>` entries, each a table declaration file (`*Meta.xml`, see below). |
 | `schemas` | `SchemaConfiguration` | `<schema name="…" resource="schema://…"/>` entries: low-level tables that are not object types (locks, cluster state, journal, `TL_PROPERTIES`). |
 | `providers` | `SchemaConfiguration` | `TypeProvider`s that create types programmatically. |
+| `contributors` | `SchemaConfiguration` | `SchemaContributor`s that add table declarations to the resolved configuration, after the `declarations` are read. `com.top_logic.element` registers `ModelSchemaContributor`, which adds the [columns requested by the model](#columns-derived-from-the-model). |
 | `multiple-branches` | `SchemaConfiguration` | Whether the tables support branches other than trunk; default `true`. See the article on branches of this chapter. |
 | `branch-last` | `SchemaConfiguration` | Whether the branch column follows the identifying columns in primary keys and indexes instead of leading them; without a value, the SQL dialect decides (`true` on H2, `false` on all other databases); a set value overrides the dialect. See [table layout](doc:persistency/table-layout). |
 | `data` | `TypeSystemConfiguration` | `<definition resource="…"/>` entries: initial objects imported once, when the database is created. |
@@ -64,7 +65,7 @@ The configuration is a typed-configuration list keyed by `name`, so every module
 
 The knowledge base names its type system with the `KnowledgeBaseConfiguration` property `type-system`, default `Default`. The engine configures one knowledge base `Default` (`KnowledgeBaseFactory` in `top-logic.config.xml`), so an application adds its tables to the type system `Default`.
 
-When the knowledge base starts, `SchemaSetup.resolve()` reads all declaration files and merges them into one configuration whose `meta-objects` hold every table declaration; the `schemas` are resolved into `additional-tables`. This resolved configuration is what is stored in the database (see [The stored schema](#the-stored-schema)).
+When the knowledge base starts, `SchemaSetup.resolve()` reads all declaration files and merges them into one configuration whose `meta-objects` hold every table declaration, and applies the `contributors` to it; the `schemas` are resolved into `additional-tables`. This resolved configuration is what is stored in the database (see [The stored schema](#the-stored-schema)).
 
 ## How an application contributes tables
 
@@ -210,6 +211,56 @@ A filter column must be a string column whose value does not change after the li
 
 A storage set on a datatype applies to every attribute of that type; the article on custom primitive types of the *Model types in applications* chapter shows one.
 
+### Columns derived from the model
+
+The annotation `<with-db-columns/>` requests a column for a property without a declaration in a `*Meta.xml` file:
+
+```xml
+<class name="Contract">
+	<annotations>
+		<table name="Contract"/>
+		<with-db-columns/>
+	</annotations>
+	<attributes>
+		<property name="title" type="tl.core:String">
+			<annotations>
+				<size-constraint upper-bound="200"/>
+			</annotations>
+		</property>
+		<property name="shortName" type="tl.core:String">
+			<annotations>
+				<with-db-columns name="SHORT_NAME"/>
+			</annotations>
+		</property>
+		<property name="remark" type="tl.core:Text">
+			<annotations>
+				<with-db-columns value="false"/>
+			</annotations>
+		</property>
+	</attributes>
+</class>
+```
+
+- **On a type**, it is the default for all properties stored with the objects of the type, including the inherited ones and those that subtypes add. A subtype with `<with-db-columns value="false"/>` switches it off for the properties it adds itself; inherited properties keep their column. A type whose generalizations have contradicting defaults must have the annotation itself, otherwise the start fails.
+- **On a property**, it overrides the default of the type, in both directions. An overriding property without the annotation uses the decision for the overridden one.
+- **`name`** is the name of the column in the database, used unchanged. Renaming the property then does not change the table. Without it, the column is named like a declared column with the name of the property (`shortName` becomes `SHORT_NAME`). An explicit `storage-attribute` of the storage takes precedence.
+
+The columns are added to the table of each concrete type, unless the table or one of its super tables has the column already: a column declared for the attribute in a `*Meta.xml` file takes precedence. A subtype with its own `<table>` also gets the columns of the inherited properties. If the table itself is not declared, it is derived as well, as a versioned table with the super type `TLObject`. The table `GenericObject` never gets a column; annotate the type with `<table>` too.
+
+| Property | Derived column |
+|---|---|
+| Single value | The database type, size and precision of the datatype, always nullable. |
+| Text in a string column | The size is the upper bound of the `<size-constraint>` of the property, otherwise the size of the datatype (`tl.core:String`: 1333 characters). A form rejects a longer text. |
+| Multiple values | A `CLOB` column, since all values are stored as one text. |
+| Binary | None, the content stays in `FLEX_BINARY`. A binary column can be [declared](#binary-attributes). |
+| Derived, abstract, or with a storage in tables of its own | None. |
+
+Several properties of types in the same table with the same column name share the column, which gets the largest of the sizes. If their types differ, or if a name is already used by another column, the start fails with an error naming both; `name` resolves the conflict. An annotation at a property that cannot have a column is reported as warning.
+
+The annotation is supported for properties; at a reference it is an error. Only the model files configured for the `ModelService` are considered.
+
+The derived columns are part of the resolved configuration like declared ones: they are created with a new database and stored in the [stored schema](#the-stored-schema), and an annotation added to a type with an existing table is a [new column](#changing-the-schema-of-an-existing-database).
+
 ### Binary attributes
 
 A `tl.core:Binary` attribute follows the same rule, but its values without a column of their own are rows of the table `FLEX_BINARY` instead of `FLEX_DATA`: the flex key columns (`BRANCH`, `TYPE`, `IDENTIFIER`, `ATTR`, the revision range) plus the columns of one `binary-hybrid` attribute. Content below the threshold (default 64 KB) is stored in the BLOB column of the row, larger content in a blob store (`BlobStoreService`), the row keeping its key and SHA-256 hash; size, content type and name are always stored in the row. The defaults are set on `FlexDataManagerFactory` (`binary-kind`, `binary-store`, `binary-threshold`); the annotation `<binary-storage kind="..." store="..." threshold="..."/>` of the model attribute overrides them.
@@ -232,13 +283,13 @@ Table 'PERSON' with 13 columns, properties without a column: 5. Stored in FLEX_D
 
 The table of the concrete type decides: an inherited property is listed for the table of each subtype that has no column for it. Derived and abstract properties are not listed, nor are properties with a storage in tables of its own. The entry describes a regular state, not a defect; it shows which properties are candidates for a column. `FlexStorageAnalysis.analyze(model, repository)` delivers the same information as objects.
 
-The consequence: a change in `*.model.xml` alone - a new class, a new attribute, a removed attribute - never changes the database schema. Its values go to the link tables or to `FLEX_DATA`. Giving an attribute a column of its own, or taking its column away, is a schema change of the table declaration plus a data move.
+The consequence: without `<with-db-columns/>`, a change in `*.model.xml` alone - a new class, a new attribute, a removed attribute - never changes the database schema. Its values go to the link tables or to `FLEX_DATA`. Giving an attribute a column of its own, or taking its column away, is a schema change (of the table declaration or of the annotation) plus a data move.
 
 ## The stored schema
 
 At the first start, when the sequence table does not exist yet, `InitialTableSetup` runs the configured setup actions: it creates all tables of the type system, imports the initial `data`, stores the resolved schema in the database and records the current migration versions. The automatic setup can be suppressed with the system property or environment variable `tl_noAutomaticalDatabaseSetup`.
 
-The resolved schema is stored as XML in the table `TL_PROPERTIES` (`DBProperties`) under the key `KnowledgeBase.Default.schemaSetup` (`KBSchemaUtil`). The stored schema states the layout option `branch-last` explicitly, resolved against the database when it is stored; a stored schema without it describes the branch-first layout. On every later start `DBKnowledgeBase` reads its tables from this stored schema, not from the `*Meta.xml` files. The `KnowledgeBaseConfiguration` property `override-persistent-type-definitions` makes it use the configuration files instead; it changes no table.
+The resolved schema is stored as XML in the table `TL_PROPERTIES` (`DBProperties`) under the key `KnowledgeBase.Default.schemaSetup` (`KBSchemaUtil`). The stored schema states the layout option `branch-last` explicitly, resolved against the database when it is stored; a stored schema without it describes the branch-first layout. On every later start `DBKnowledgeBase` reads its tables from this stored schema, not from the `*Meta.xml` files and the model. The `KnowledgeBaseConfiguration` property `override-persistent-type-definitions` makes it use the configuration files instead; it changes no table.
 
 Before the knowledge base starts, `MigrationService` compares the configured schema with the stored one, type by type:
 
@@ -318,7 +369,7 @@ Processors are written with their tag name, or as `<processor class="…"/>` for
 | New table in a `*Meta.xml` | Automatic. |
 | New low-level table in `schemas` | Migration: `create-tables` with the `<schema>` entries. |
 | Table removed from the declarations | Kept automatically and recovered into `WEB-INF/autoconf`. To drop it: migration with `<processor class="com.top_logic.knowledge.service.migration.processors.RemoveApplicationTypesProcessor">` listing it in `application-tables`, or `<delete-table>`; for the tables of a module removed from the application see [removing a module with persistent types](doc:persistency/migrations#removing-a-module-with-persistent-types). |
-| New column | Declaration plus migration: `add-mo-attribute` (a primitive column) or `add-mo-reference` (a reference column). |
+| New column (declared or requested by `<with-db-columns/>`) | Declaration or annotation plus migration: `add-mo-attribute` (a primitive column) or `add-mo-reference` (a reference column). |
 | Changed column size or type | Declaration plus migration: `alter-column` (`table`, `column`, the new `db_size`, …). |
 | Removed column | Declaration plus migration: `drop-column`. |
 | Move a model attribute from `FLEX_DATA` into a column | Declare the column, then `add-mo-attribute` and `make-column-attribute` (`table`, `attribute`, `types`). |

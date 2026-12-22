@@ -133,7 +133,7 @@ public abstract class CompiledExpression extends CompiledValue {
 
 			StorageImplementation storageImplementation = AttributeOperations.getStorageImplementation(part);
 			if (storageImplementation instanceof ColumnStorage columnStorage) {
-				MOAttribute attr = tableType.getAttributeOrNull(columnStorage.getStorageAttribute());
+				MOAttribute attr = tableType.getAttributeOrNull(columnStorage.getStorageAttribute(tableType));
 				if (attr != null) {
 					switch (part.getModelKind()) {
 						case PROPERTY:

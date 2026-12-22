@@ -1122,6 +1122,11 @@
 							<impl class="com.top_logic.element.boundsec.ElementSecurityStorageTypes"/>
 						</provider>
 					</providers>
+					<contributors>
+						<contributor name="modelColumns">
+							<impl class="com.top_logic.element.model.schema.ModelSchemaContributor"/>
+						</contributor>
+					</contributors>
 				</type-system>
 			</type-systems>
 		</config>

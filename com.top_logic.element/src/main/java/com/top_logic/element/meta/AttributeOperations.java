@@ -711,7 +711,7 @@ public class AttributeOperations {
 				throw new IllegalArgumentException(
 					"Not a primitive attribute stored with its object: '" + attributeName + "' of '" + type + "'.");
 			}
-			String storageAttribute = storage.getStorageAttribute();
+			String storageAttribute = storage.getStorageAttribute(table);
 			MOAttribute column = table.getAttributeOrNull(storageAttribute);
 			StoredValue stored = (operation, value) -> {
 				Object storageValue = primitive.getStorageMapping().getStorageObject(value);

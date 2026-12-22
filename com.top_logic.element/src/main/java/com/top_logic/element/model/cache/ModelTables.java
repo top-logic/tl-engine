@@ -198,11 +198,13 @@ public class ModelTables {
 
 		if (partByColumn == null) {
 			partByColumn = new HashMap<>();
+			MetaObject table = type.tTransient() ? null
+				: type.tKnowledgeBase().getMORepository().getTypeOrNull(TLAnnotations.getTable(type));
 			List<? extends TLStructuredTypePart> parts = type.getAllParts();
 			for (TLStructuredTypePart part : parts) {
 				StorageDetail storage = part.getStorageImplementation();
 				if (storage instanceof ColumnStorage columnStorage) {
-					partByColumn.put(columnStorage.getStorageAttribute(), part);
+					partByColumn.put(columnStorage.getStorageAttribute(table), part);
 				}
 			}
 			partByColumn = MapUtil.putIfAbsent(_columnBindingByType, type, partByColumn);

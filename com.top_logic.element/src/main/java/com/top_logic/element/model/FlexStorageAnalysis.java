@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
@@ -37,7 +38,7 @@ import com.top_logic.model.util.TLModelUtil;
  *
  * <p>
  * A property with a {@link ColumnStorage} stores its value in the column with the name of its
- * {@link ColumnStorage#getStorageAttribute() storage attribute}, if the table of the object has
+ * {@link ColumnStorage#getStorageAttribute(MetaObject) storage attribute}, if the table of the object has
  * such a column. Otherwise, the value is a row of {@value AbstractFlexDataManager#FLEX_DATA_DB_NAME}
  * or, for a binary value, of {@value AbstractFlexDataManager#FLEX_BINARY_DATA_DB_NAME}. The table is
  * the one of the concrete type of the object. The same inherited property can therefore have a
@@ -182,7 +183,7 @@ public class FlexStorageAnalysis {
 			}
 			return property.getStorageImplementation() instanceof ColumnStorage storage
 				&& !storage.isReadOnly()
-				&& table.getAttributeOrNull(storage.getStorageAttribute()) == null;
+				&& table.getAttributeOrNull(storage.getStorageAttribute(table)) == null;
 		} catch (RuntimeException ex) {
 			// Safety. An invalid property must not prevent the analysis of the others.
 			Logger.warn("Cannot analyze the storage of property '" + TLModelUtil.qualifiedName(property) + "'.", ex,

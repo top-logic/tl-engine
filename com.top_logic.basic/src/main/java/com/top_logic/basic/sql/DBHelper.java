@@ -1664,7 +1664,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 				setTimestampFromJava(pstm, val, col);
 				break;
 			case SHORT:
-				pstm.setShort(col, ((Short) val).shortValue());
+				pstm.setShort(col, ((Number) val).shortValue());
 				break;
 			case CHAR:
 				setCharFromJava(pstm, val, col);

@@ -11,7 +11,6 @@ import java.util.List;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
-import com.top_logic.basic.config.ConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Container;
@@ -25,6 +24,8 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.i18n.log.I18NLog;
+import com.top_logic.dob.MetaObject;
+import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.StorageDetail;
@@ -33,7 +34,6 @@ import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
-import com.top_logic.model.access.WithStorageAttribute;
 import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.config.annotation.TableName;
 import com.top_logic.model.instance.exporter.ResolverByColumnAttribute;
@@ -169,14 +169,9 @@ public class InstanceResolverByAttribute extends AbstractConfiguredInstance<Inst
 		StorageDetail storage = idAttribute.getStorageImplementation();
 
 		String idColumn = idAttribute.getName();
-		if (storage instanceof ConfiguredInstance<?> configuredInstance) {
-			PolymorphicConfiguration<?> storageConfig = configuredInstance.getConfig();
-			if (storageConfig instanceof WithStorageAttribute columnStorageConfig) {
-				idColumn = columnStorageConfig.getStorageAttribute();
-				if (idColumn == null) {
-					idColumn = idAttribute.getName();
-				}
-			}
+		if (storage instanceof ColumnStorage columnStorage) {
+			MetaObject table = type.tKnowledgeBase().getMORepository().getTypeOrNull(tableName);
+			idColumn = columnStorage.getStorageAttribute(table);
 		}
 
 		TLType idType = idAttribute.getType();

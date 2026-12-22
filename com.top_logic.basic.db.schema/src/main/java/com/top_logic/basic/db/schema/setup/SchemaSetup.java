@@ -32,6 +32,7 @@ import com.top_logic.basic.db.model.DBTable;
 import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.schema.io.MORepositoryBuilder;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
+import com.top_logic.basic.db.schema.setup.config.SchemaContributor;
 import com.top_logic.basic.db.schema.setup.config.TypeProvider;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.DBHelper;
@@ -72,6 +73,8 @@ public class SchemaSetup implements ConfiguredInstance<SchemaConfiguration> {
 
 	private final SchemaConfiguration _schemaConfig;
 
+	private final List<SchemaContributor> _contributors;
+
 	/**
 	 * Creates a {@link SchemaSetup} from configuration.
 	 * 
@@ -83,6 +86,7 @@ public class SchemaSetup implements ConfiguredInstance<SchemaConfiguration> {
 	@CalledByReflection
 	public SchemaSetup(InstantiationContext context, SchemaConfiguration config) {
 		_schemaConfig = config;
+		_contributors = TypedConfiguration.getInstanceListNamed(context, config.getContributors());
 	}
 
 	@Override
@@ -97,6 +101,7 @@ public class SchemaSetup implements ConfiguredInstance<SchemaConfiguration> {
 	 * This method fetches the {@link MetaObjectsConfig} stored in the resources given in
 	 * {@link SchemaConfiguration#getDeclarations()}. A new {@link SchemaConfiguration} is created
 	 * with the fetched {@link MetaObjectsConfig} as {@link SchemaConfiguration#getMetaObjects()}.
+	 * Then, the {@link SchemaConfiguration#getContributors()} add their definitions.
 	 * </p>
 	 * 
 	 * <p>
@@ -127,8 +132,18 @@ public class SchemaSetup implements ConfiguredInstance<SchemaConfiguration> {
 	protected SchemaSetup internalResolve(InstantiationContext context) throws ConfigurationException {
 		SchemaConfiguration copy = TypedConfiguration.copy(getConfig());
 		resolveDeclarations(context, copy);
+		applyContributors(context, copy);
 		addAdditionalTables(copy);
 		return context.getInstance(copy);
+	}
+
+	private void applyContributors(InstantiationContext context, SchemaConfiguration copy) {
+		// Mark as resolved.
+		copy.getContributors().clear();
+
+		for (SchemaContributor contributor : _contributors) {
+			contributor.contribute(context, copy);
+		}
 	}
 
 	private void addAdditionalTables(SchemaConfiguration copy) {
@@ -163,7 +178,7 @@ public class SchemaSetup implements ConfiguredInstance<SchemaConfiguration> {
 	}
 
 	private boolean isResolved() {
-		return getConfig().getDeclarations().isEmpty();
+		return getConfig().getDeclarations().isEmpty() && getConfig().getContributors().isEmpty();
 	}
 
 	/**
@@ -564,7 +579,10 @@ public class SchemaSetup implements ConfiguredInstance<SchemaConfiguration> {
 		return indexAttributes;
 	}
 
-	static MetaObject toPrimitive(DBType type) {
+	/**
+	 * The value type of an attribute that is stored in a column of the given type.
+	 */
+	public static MetaObject toPrimitive(DBType type) {
 		switch (type) {
 			case BLOB:
 				return MOPrimitive.BLOB;

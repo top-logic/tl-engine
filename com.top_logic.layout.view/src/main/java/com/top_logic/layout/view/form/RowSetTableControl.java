@@ -1982,7 +1982,7 @@ public class RowSetTableControl extends ReactPanelControl {
 					}
 				});
 				if (isAttached()) {
-					_arrangement.attach(_context.getModelScope());
+					_arrangement.attachRebuilt(_context.getModelScope());
 				}
 			}
 		} else {

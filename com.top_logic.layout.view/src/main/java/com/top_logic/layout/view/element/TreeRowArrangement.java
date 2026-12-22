@@ -449,6 +449,13 @@ public class TreeRowArrangement implements RowArrangement {
 	}
 
 	@Override
+	public void attachRebuilt(ModelScope scope) {
+		if (_display != null) {
+			_tree.attachRebuilt(scope);
+		}
+	}
+
+	@Override
 	public void detach() {
 		_tree.detach();
 	}

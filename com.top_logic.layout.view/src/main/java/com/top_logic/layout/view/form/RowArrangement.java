@@ -170,6 +170,20 @@ public interface RowArrangement {
 	void attach(ModelScope scope);
 
 	/**
+	 * Begins or resumes the {@link #followModel(Display) observation} on the given scope for a table
+	 * that has just been built from the rows as they are now.
+	 *
+	 * <p>
+	 * The {@link Display} is not told about changes it may have missed before: it builds the table
+	 * anew when the rows are {@link Display#rowsReplaced() replaced}, so it would be built over and
+	 * over again.
+	 * </p>
+	 */
+	default void attachRebuilt(ModelScope scope) {
+		attach(scope);
+	}
+
+	/**
 	 * Suspends the {@link #observe(Display) observation}: the rows stay as they are until the
 	 * arrangement is {@link #attach(ModelScope) attached} again.
 	 */

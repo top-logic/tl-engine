@@ -455,6 +455,17 @@ public final class RowTree {
 	}
 
 	/**
+	 * Begins or resumes {@link #observe observing} the model on the given scope for a table that has
+	 * just been built from the tree as it is now, see
+	 * {@link ObservableTreeModel#attachRebuilt(ModelScope)}.
+	 */
+	public void attachRebuilt(ModelScope scope) {
+		if (_observation != null) {
+			_observation.attachRebuilt(scope);
+		}
+	}
+
+	/**
 	 * Suspends the {@link #observe observation}: the tree stays as it is until it is
 	 * {@link #attach(ModelScope) attached} again.
 	 */

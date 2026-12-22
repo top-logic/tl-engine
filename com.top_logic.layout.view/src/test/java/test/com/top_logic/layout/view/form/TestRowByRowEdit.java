@@ -738,6 +738,38 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A displayed tree table reads its rows anew once after a row was saved, and once when it is
+	 * displayed again and catches up with what changed meanwhile.
+	 */
+	public void testDisplayedTreeTable() throws Exception {
+		DefaultViewChannel project = new DefaultViewChannel(PROJECT_CHANNEL);
+		project.set(_project);
+		Window w1 = new Window(treeTable(), project);
+		w1._table.attach();
+
+		w1.click(_x);
+		w1.type(_x, "x1");
+		w1.commit(_x);
+		assertEquals("x1", name(_x));
+		assertNotNull("The tree is shown again after the save.", w1.row(_x));
+		w1.nextRequest();
+
+		w1.interaction(() -> w1._table.detach());
+		delete(_y);
+		w1.interaction(() -> w1._table.attach());
+		assertNull("Deleted while the table was not displayed.", w1._table.session().findRow(_y));
+		assertNotNull(w1.row(_z));
+
+		w1.click(_z);
+		w1.type(_z, "z1");
+		w1.commit(_z);
+		assertEquals("The table follows the edit again.", "z1", name(_z));
+		delete(_x);
+		w1.nextRequest();
+		assertNull("The table follows the model.", w1._table.session().findRow(_x));
+	}
+
+	/**
 	 * The selection channel holds the stored object of the selected row: when it is selected, while
 	 * it holds unsaved changes, and after they were saved or discarded.
 	 */
@@ -1097,6 +1129,13 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			} finally {
 				DeliveryScope.exit();
 			}
+		}
+
+		/** Begins another request, which delivers the changes the one before committed. */
+		void nextRequest() {
+			interaction(() -> {
+				// Nothing but the delivery.
+			});
 		}
 
 		/** The row of the table editing the given stored object. */

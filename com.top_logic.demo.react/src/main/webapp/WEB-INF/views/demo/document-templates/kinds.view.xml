@@ -107,7 +107,7 @@
 					<field attribute="name"/>
 					<field attribute="approvalRequired"/>
 					<field attribute="maxValidity"/>
-					<composition-table attribute="templates">
+					<attribute-table attribute="templates">
 						<columns>
 							<column
 								attribute="name"
@@ -115,7 +115,7 @@
 							/>
 							<column attribute="text"/>
 						</columns>
-					</composition-table>
+					</attribute-table>
 				</form>
 			</panel>
 		</detail>

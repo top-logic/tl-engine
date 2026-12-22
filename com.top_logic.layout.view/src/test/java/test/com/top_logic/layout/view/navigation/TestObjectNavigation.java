@@ -22,6 +22,7 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
+import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.react.routing.RouteChangeListener;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RouteMatch;
@@ -32,11 +33,14 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.element.PopoverElement;
 import com.top_logic.layout.view.element.SidebarElement;
+import com.top_logic.layout.view.element.TabBarElement;
 import com.top_logic.layout.view.navigation.Binding;
 import com.top_logic.layout.view.navigation.DisplayTarget;
 import com.top_logic.layout.view.navigation.DisplayTargets;
@@ -469,6 +473,98 @@ public class TestObjectNavigation extends AbstractNavigationTest {
 		assertRefused(root, targets, newObject());
 		assertEquals(SIDEBAR_OPEN, sidebar.getActiveItemId());
 		assertSame("The view displayed before keeps its value.", first, itemOf(item));
+	}
+
+	/**
+	 * A view displayed both on a tab and in a popover is opened in the popover when the request comes
+	 * from neither: the popover shows it on top of the page, whereas opening the tab would replace
+	 * what the user looks at.
+	 */
+	public void testOverlayPlaceWinsOverReplacingPlace() throws Exception {
+		OverlayScenario scenario = new OverlayScenario();
+		scenario._tabs.selectTab(TAB_FIRST);
+		ViewContext caller = scenario._window.withScope(RevealPath.class,
+			RevealPath.ROOT.append(scenario._tabBar, TAB_FIRST));
+
+		TLObject object = newObject();
+		Recorder chain = new Recorder();
+		ObjectNavigation.show(caller, scenario._targets, object, chain);
+
+		assertEquals("The page the user is on stays displayed.", TAB_FIRST, scenario._tabs.getActiveTabId());
+		assertSame("The view in the popover received the object.", object,
+			itemOf(scenario.popoverInstance()));
+		assertNull("The tab holding the view was not opened.", scenario.tabInstance());
+		assertEquals(List.of(object), chain._resumed);
+	}
+
+	/**
+	 * A request coming from within the replacing container's content still opens the view there:
+	 * the place sharing the longer way with the request wins, whether or not it replaces something.
+	 */
+	public void testNearerReplacingPlaceWinsOverOverlay() throws Exception {
+		OverlayScenario scenario = new OverlayScenario();
+		ViewContext caller = scenario._window.withScope(RevealPath.class,
+			RevealPath.ROOT.append(scenario._tabBar, TAB_SECOND));
+
+		TLObject object = newObject();
+		ObjectNavigation.show(caller, scenario._targets, object, new Recorder());
+
+		assertEquals(TAB_SECOND, scenario._tabs.getActiveTabId());
+		assertSame(object, itemOf(scenario.tabInstance()));
+		assertNull("The popover was not opened.", scenario.popoverInstance());
+	}
+
+	/**
+	 * Of two places that both replace what is displayed and are equally near, the one found first
+	 * is opened.
+	 */
+	public void testFirstReplacingPlaceWinsTie() {
+		ViewContext caller = _root.withScope(RevealPath.class, RevealPath.ROOT.append(_tabBar, TAB_FIRST));
+
+		ObjectNavigation.show(caller, targets(showing(ITEM_VIEW)), newObject(), new Recorder());
+
+		assertEquals(TAB_SECOND, activeTab());
+		assertNull(instanceOf(ITEM_VIEW, TAB_THIRD));
+	}
+
+	/**
+	 * The window of the {@link #OVERLAY_VIEW}, displaying the {@link #ITEM_VIEW} on a tab and in a
+	 * popover.
+	 */
+	private final class OverlayScenario {
+
+		final ViewContext _window;
+
+		final TabBarElement _tabBar;
+
+		final ReactTabBarControl _tabs;
+
+		final PopoverElement _popover;
+
+		final DisplayTargets _targets;
+
+		OverlayScenario() throws Exception {
+			ViewElement view = ViewLoader.getOrLoadView(ViewLoader.fullPath(OVERLAY_VIEW));
+			_window = new DefaultViewContext(new DefaultReactContext("", "test", new SSEUpdateQueue(),
+				new ReactWindowRegistry("test")), OVERLAY_VIEW);
+			view.createControl(_window);
+			UIElement stack = ((ChildGroup.Elements) view.getChildGroups().get(0)).children().get(0);
+			List<UIElement> children = ((ChildGroup.Elements) stack.getChildGroups().get(0)).children();
+			_tabBar = (TabBarElement) children.get(0);
+			_popover = (PopoverElement) children.get(1);
+			_tabs = (ReactTabBarControl) _window.getRevealRegistry().getContainer(_tabBar, RevealPath.ROOT);
+			ViewMounts mounts = ViewMounts.forRootView(OVERLAY_VIEW);
+			_targets = new DisplayTargets(List.of(showing(ITEM_VIEW)), () -> mounts);
+		}
+
+		ViewContext tabInstance() {
+			return _window.getRevealRegistry().getView(ITEM_VIEW, RevealPath.ROOT.append(_tabBar, TAB_SECOND));
+		}
+
+		ViewContext popoverInstance() {
+			return _window.getRevealRegistry().getView(ITEM_VIEW,
+				RevealPath.ROOT.append(_popover, PopoverElement.CONTENT_KEY));
+		}
 	}
 
 	private static void assertRefused(ViewContext root, DisplayTargets targets, TLObject object) {

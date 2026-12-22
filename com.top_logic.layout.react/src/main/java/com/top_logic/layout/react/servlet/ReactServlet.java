@@ -228,6 +228,25 @@ public class ReactServlet extends TopLogicServlet {
 	/** Name of the {@link #CMD_OPEN_URL_REFUSED} argument holding the refused address. */
 	private static final String ARG_REFUSED_URL = "url";
 
+	/**
+	 * Global command reporting whether the browser copied a text to the clipboard, see
+	 * {@link SSEUpdateQueue#handleCopyOutcome(String, boolean)}. Must match
+	 * {@code CMD_COPY_TEXT_OUTCOME} in {@code copy-text.ts}.
+	 */
+	private static final String CMD_COPY_TEXT_OUTCOME = "copyTextOutcome";
+
+	/**
+	 * Name of the {@link #CMD_COPY_TEXT_OUTCOME} argument holding the key of the text. Must match
+	 * {@code ARG_COPY_KEY} in {@code copy-text.ts}.
+	 */
+	private static final String ARG_COPY_KEY = "key";
+
+	/**
+	 * Name of the {@link #CMD_COPY_TEXT_OUTCOME} argument telling whether the text was copied. Must
+	 * match {@code ARG_COPIED} in {@code copy-text.ts}.
+	 */
+	private static final String ARG_COPIED = "copied";
+
 	/** Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the name of the refused file. */
 	private static final String ARG_FILE_NAME = "fileName";
 
@@ -725,6 +744,10 @@ public class ReactServlet extends TopLogicServlet {
 		}
 		if (CMD_OPEN_URL_REFUSED.equals(commandName)) {
 			handleOpenUrlRefused(request, response, session, windowName, arguments);
+			return;
+		}
+		if (CMD_COPY_TEXT_OUTCOME.equals(commandName)) {
+			handleCopyTextOutcome(request, response, session, windowName, arguments);
 			return;
 		}
 
@@ -1325,6 +1348,32 @@ public class ReactServlet extends TopLogicServlet {
 		}
 		try (Interaction interaction = ReactWindowRegistry.forSession(session).beginInteraction()) {
 			window.queue().offerRefusedUrl(address);
+		}
+		sendSuccess(response);
+	}
+
+	/**
+	 * Handles the {@link #CMD_COPY_TEXT_OUTCOME} global command: the browser copied a text the server
+	 * asked the client to copy, or refused to.
+	 */
+	private void handleCopyTextOutcome(HttpServletRequest request, HttpServletResponse response,
+			HttpSession session, String windowName, Map<String, Object> arguments) throws IOException {
+		WindowContext window = resolveWindow(request, session, windowName);
+		if (window.queue() == null) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown window: " + windowName);
+			return;
+		}
+		Object keyArgument = arguments != null ? arguments.get(ARG_COPY_KEY) : null;
+		if (!(keyArgument instanceof String key)) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing argument: " + ARG_COPY_KEY);
+			return;
+		}
+		if (!(arguments.get(ARG_COPIED) instanceof Boolean copied)) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing argument: " + ARG_COPIED);
+			return;
+		}
+		try (Interaction interaction = ReactWindowRegistry.forSession(session).beginInteraction()) {
+			window.queue().handleCopyOutcome(key, copied.booleanValue());
 		}
 		sendSuccess(response);
 	}

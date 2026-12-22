@@ -10,7 +10,7 @@ import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.api.messages.RunWaitingEvent;
 import com.top_logic.ai.chat.layout.ChatProcessor;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.api.messages.DraftEvent;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEvent;
@@ -18,7 +18,8 @@ import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.session.Turn;
 
 /**
- * A chat UI that observes a running agent, bound to one {@link TaskProgressTracker}.
+ * A chat UI that observes the runs of a conversation, registered with its
+ * {@link com.top_logic.ai.chat.layout.ConversationRuntime}.
  *
  * <p>
  * Beyond the raw {@link AgentEvent} stream inherited from {@link AgentEventListener}, a chat UI
@@ -29,29 +30,23 @@ import com.top_logic.ai.core.session.Turn;
  * </p>
  *
  * <p>
- * {@link ChatSSEHandler} is the implementation used by this module's SSE servlet. An application
- * that renders its chat differently implements this interface and registers the implementation
- * with {@link ChatEventHandlerRegistry}; {@link ChatProcessor} routes a run's events through the
- * registry and therefore reaches it in exactly the same places.
+ * {@link ConversationFrames} is the implementation used by this module's chat controls. An application
+ * that renders its chat differently implements this interface and registers it with the runtime of
+ * the conversation it shows
+ * ({@link com.top_logic.ai.chat.layout.ConversationRuntime#addHandler(ChatEventHandler)});
+ * {@link ChatProcessor} tells
+ * the observers of a conversation's {@link com.top_logic.ai.chat.layout.ConversationRuntime} what
+ * its runs do, and therefore reaches it in exactly the same places.
  * </p>
- *
- * @see ChatEventHandlerRegistry
  */
 public interface ChatEventHandler extends AgentEventListener {
-
-	/**
-	 * The tracker this handler observes; the key it is registered and looked up under.
-	 *
-	 * @return Never {@code null} for a registered handler.
-	 */
-	TaskProgressTracker getTracker();
 
 	/**
 	 * Whether this handler can still deliver events.
 	 *
 	 * <p>
-	 * A handler whose underlying connection is gone returns {@code false} and is skipped by
-	 * {@link ChatEventHandlerRegistry#find(TaskProgressTracker)}.
+	 * A handler whose underlying connection is gone returns {@code false} and is no longer told what
+	 * a run does.
 	 * </p>
 	 */
 	boolean isActive();
@@ -245,4 +240,40 @@ public interface ChatEventHandler extends AgentEventListener {
 		// No notice to show.
 	}
 
+	/**
+	 * Tells this chat UI that the account changed what it has not sent yet in the conversation: the
+	 * text, in another place showing it, or the files, in any place.
+	 *
+	 * <p>
+	 * Called on the thread of the change. Must not block.
+	 * </p>
+	 *
+	 * @param event
+	 *        The unsent text and files as they stand now.
+	 * @param textChanged
+	 *        Whether the text changed; <code>false</code> when only the files did, so that a place
+	 *        whose composer holds newer text than the server keeps it.
+	 *
+	 * <p>
+	 * Default: nothing, for a chat UI without a composer.
+	 * </p>
+	 */
+	default void sendDraft(DraftEvent event, boolean textChanged) {
+		// No composer.
+	}
+
+	/**
+	 * Tells this chat UI that a chat UI started or stopped observing the conversation.
+	 *
+	 * <p>
+	 * Called on the thread that registers or unregisters the other chat UI. Must not block.
+	 * </p>
+	 *
+	 * <p>
+	 * Default: nothing.
+	 * </p>
+	 */
+	default void observersChanged() {
+		// Nothing depends on the others.
+	}
 }

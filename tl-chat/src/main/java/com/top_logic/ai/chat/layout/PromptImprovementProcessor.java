@@ -12,7 +12,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
-import com.top_logic.ai.chat.layout.TaskProgressTracker.PromptImprovementState;
+import com.top_logic.ai.chat.layout.PromptImprovements.PromptImprovementState;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
@@ -156,7 +156,7 @@ public final class PromptImprovementProcessor {
 	}
 
 	/**
-	 * Improves the given draft with the agent configured on the tracker.
+	 * Improves the given draft with the agent of the composer.
 	 *
 	 * <p>
 	 * The run is one of an {@link InfrastructureAgent}: it cannot append to the chat transcript or
@@ -166,19 +166,19 @@ public final class PromptImprovementProcessor {
 	 * @throws PromptImprovementException
 	 *         If the request or the administrator configuration is invalid.
 	 */
-	public static Result improve(TaskProgressTracker tracker, String requestId, String draft) {
-		return improve(tracker, requestId, draft, InfrastructureAgent::exists,
+	public static Result improve(PromptImprovements improvements, String requestId, String draft) {
+		return improve(improvements, requestId, draft, InfrastructureAgent::exists,
 			InfrastructureAgent::run);
 	}
 
-	static Result improve(TaskProgressTracker tracker, String requestId, String draft,
+	static Result improve(PromptImprovements improvements, String requestId, String draft,
 			Predicate<String> agentExists, InfrastructureAgent.Invocation invocation) {
-		return run(tracker, prepare(tracker, requestId, draft, agentExists), invocation);
+		return run(improvements, prepare(improvements, requestId, draft, agentExists), invocation);
 	}
 
 	/**
-	 * Starts improving the given draft with the agent configured on the tracker, on a chat worker,
-	 * and returns at once; what {@link #improve(TaskProgressTracker, String, String)} answers is
+	 * Starts improving the given draft with the agent of the composer, on a chat worker,
+	 * and returns at once; what {@link #improve(PromptImprovements, String, String)} answers is
 	 * handed to {@code done} when the run is over.
 	 *
 	 * <p>
@@ -193,31 +193,31 @@ public final class PromptImprovementProcessor {
 	 *         If the request or the administrator configuration is invalid, or there is no room for
 	 *         the run right now ({@link Failure#NO_ROOM}); nothing is started then.
 	 */
-	public static void start(TaskProgressTracker tracker, String requestId, String draft,
+	public static void start(PromptImprovements improvements, String requestId, String draft,
 			TLSubSessionContext subSession, Consumer<Result> done) {
-		start(tracker, requestId, draft, subSession, done, InfrastructureAgent::exists,
+		start(improvements, requestId, draft, subSession, done, InfrastructureAgent::exists,
 			InfrastructureAgent::run);
 	}
 
-	static void start(TaskProgressTracker tracker, String requestId, String draft, TLSubSessionContext subSession,
+	static void start(PromptImprovements improvements, String requestId, String draft, TLSubSessionContext subSession,
 			Consumer<Result> done, Predicate<String> agentExists, InfrastructureAgent.Invocation invocation) {
-		Prepared prepared = prepare(tracker, requestId, draft, agentExists);
+		Prepared prepared = prepare(improvements, requestId, draft, agentExists);
 		try {
-			ChatRunExecutor.submit(() -> done.accept(runInContext(tracker, prepared, subSession, invocation)));
+			ChatRunExecutor.submit(() -> done.accept(runInContext(improvements, prepared, subSession, invocation)));
 		} catch (ChatRunExecutor.NoRoom ex) {
-			tracker.clearPromptImprovementState(prepared.state());
+			improvements.clearState(prepared.state());
 			throw new PromptImprovementException(Failure.NO_ROOM, ex.getMessage());
 		}
 	}
 
 	/** Runs a started improvement in a sub-session derived from the window's; never throws. */
-	private static Result runInContext(TaskProgressTracker tracker, Prepared prepared,
+	private static Result runInContext(PromptImprovements improvements, Prepared prepared,
 			TLSubSessionContext subSession, InfrastructureAgent.Invocation invocation) {
 		String requestId = prepared.state().getRequestId();
 		try {
 			return ThreadContextManager.inDerivedContext(subSession, () -> {
 				try {
-					return run(tracker, prepared, invocation);
+					return run(improvements, prepared, invocation);
 				} catch (ToolSecurityException ex) {
 					// A refusal, not a failure: it gets a reason the user reads and no ERROR line.
 					// The improver itself is exempt from the agent allowlist (InfrastructureAgent), so
@@ -234,20 +234,20 @@ public final class PromptImprovementProcessor {
 		}
 	}
 
-	/** A checked request whose state is registered on the tracker, ready to run. */
+	/** A checked request whose state is registered as the composer's improvement, ready to run. */
 	private record Prepared(PromptImprovementState state, String agentName, String draft) {
 		// Pure data.
 	}
 
 	/**
-	 * Checks the request and registers it as the tracker's improvement in progress, cancelling the
+	 * Checks the request and registers it as the composer's improvement in progress, cancelling the
 	 * one before.
 	 */
-	private static Prepared prepare(TaskProgressTracker tracker, String requestId, String draft,
+	private static Prepared prepare(PromptImprovements improvements, String requestId, String draft,
 			Predicate<String> agentExists) {
 		String normalizedRequestId = requireRequestId(requestId);
 		String normalizedDraft = requireDraft(draft);
-		String agentName = configuredAgent(tracker);
+		String agentName = configuredAgent(improvements);
 		if (!agentExists.test(agentName)) {
 			throw new PromptImprovementException(Failure.MISSING_AGENT,
 				"Configured prompt-improver agent '" + agentName + "' does not exist.");
@@ -256,14 +256,14 @@ public final class PromptImprovementProcessor {
 		CancellationToken cancellationToken = new CancellationToken();
 		PromptImprovementState state =
 			new PromptImprovementState(normalizedRequestId, cancellationToken);
-		PromptImprovementState previous = tracker.replacePromptImprovementState(state);
+		PromptImprovementState previous = improvements.replaceState(state);
 		if (previous != null) {
 			previous.getCancellationToken().cancel();
 		}
 		return new Prepared(state, agentName, normalizedDraft);
 	}
 
-	private static Result run(TaskProgressTracker tracker, Prepared prepared, InfrastructureAgent.Invocation invocation) {
+	private static Result run(PromptImprovements improvements, Prepared prepared, InfrastructureAgent.Invocation invocation) {
 		PromptImprovementState state = prepared.state();
 		String normalizedRequestId = state.getRequestId();
 		String agentName = prepared.agentName();
@@ -271,7 +271,7 @@ public final class PromptImprovementProcessor {
 		CancellationToken cancellationToken = state.getCancellationToken();
 		try {
 			String improved = invocation.run(agentName, normalizedDraft, cancellationToken);
-			if (tracker.getPromptImprovementState() != state) {
+			if (improvements.getState() != state) {
 				return new Result(normalizedRequestId, "", STATUS_STALE);
 			}
 			if (cancellationToken.isCancelled()) {
@@ -289,14 +289,14 @@ public final class PromptImprovementProcessor {
 			return new Result(normalizedRequestId, keepOrFallBack(normalizedDraft, cleaned),
 				STATUS_COMPLETED);
 		} catch (CancellationException ex) {
-			return cancelledOrStale(tracker, state);
+			return cancelledOrStale(improvements, state);
 		} catch (RuntimeException ex) {
 			if (cancellationToken.isCancelled()) {
-				return cancelledOrStale(tracker, state);
+				return cancelledOrStale(improvements, state);
 			}
 			throw ex;
 		} finally {
-			tracker.clearPromptImprovementState(state);
+			improvements.clearState(state);
 		}
 	}
 
@@ -426,8 +426,8 @@ public final class PromptImprovementProcessor {
 		return trimmed.isEmpty() ? 0 : trimmed.split("\\s+").length;
 	}
 
-	private static Result cancelledOrStale(TaskProgressTracker tracker, PromptImprovementState state) {
-		String status = tracker.getPromptImprovementState() == state ? STATUS_CANCELLED : STATUS_STALE;
+	private static Result cancelledOrStale(PromptImprovements improvements, PromptImprovementState state) {
+		String status = improvements.getState() == state ? STATUS_CANCELLED : STATUS_STALE;
 		return new Result(state.getRequestId(), "", status);
 	}
 
@@ -451,8 +451,8 @@ public final class PromptImprovementProcessor {
 		return draft.strip();
 	}
 
-	private static String configuredAgent(TaskProgressTracker tracker) {
-		String agentName = tracker.getPromptImproverAgentName();
+	private static String configuredAgent(PromptImprovements improvements) {
+		String agentName = improvements.getAgentName();
 		if (agentName == null || agentName.isBlank()) {
 			throw new PromptImprovementException(Failure.DISABLED,
 				"Prompt improvement is not enabled for this chat.");

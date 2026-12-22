@@ -207,15 +207,14 @@ describe('where the prompt cards are rendered', () => {
   afterEach(() => resetTLBridge())
 
   /** Renders a new chat that offers one card, without a browser. */
-  function render(chatId: string): string {
+  function render(controlId: string): string {
     const state = {
-      chatId,
       authenticated: true,
       language: 'en',
       prompts: [{ label: 'Summarise', icon: '', text: 'Please summarise the newest invoices.' }],
     }
     setTLState(state)
-    return renderToStaticMarkup(React.createElement(TLChatConversation, { controlId: chatId, state }))
+    return renderToStaticMarkup(React.createElement(TLChatConversation, { controlId, state }))
   }
 
   it('puts the cards under the greeting and above the composer', () => {
@@ -235,7 +234,6 @@ describe('where the prompt cards are rendered', () => {
 
   it('writes the css-class of the element on its root, after its own classes', () => {
     setTLState({
-      chatId: 'css-class-test',
       authenticated: true,
       language: 'en',
       cssClass: 'appChat',
@@ -252,7 +250,6 @@ describe('the commands of the head of the transcript', () => {
 
   it('renders the toolbar the view configured at the end of the head', () => {
     setTLState({
-      chatId: 'header-commands-test',
       authenticated: true,
       language: 'en',
       [HEADER_COMMANDS]: { controlId: 'c-toolbar', module: 'TLToolbar', state: {} },
@@ -266,7 +263,7 @@ describe('the commands of the head of the transcript', () => {
   })
 
   it('renders no end of the head without commands', () => {
-    setTLState({ chatId: 'no-header-commands-test', authenticated: true, language: 'en' })
+    setTLState({ authenticated: true, language: 'en' })
     const markup = renderToStaticMarkup(
       React.createElement(TLChatConversation, { controlId: 'no-header-commands-test', state: {} }),
     )
@@ -309,16 +306,14 @@ describe('the turn-setting channels', () => {
 })
 
 /**
- * What the `draft` channel says, read the same way a turn setting is.
+ * What a channel of a turn setting says.
  *
  * `undefined` is "the channel says nothing" - it is unwired or holds nothing - and the composer
- * keeps what the user typed. The empty string is the opposite: an instruction to clear the draft.
+ * keeps what the user chose. The empty string is a value of its own: no effort level, say.
  */
-describe('the draft channel', () => {
-  it('reads the text a host wrote, the empty one included', () => {
-    expect(channelName('Bitte erkläre die Rechnung R-2024-014.')).toBe(
-      'Bitte erkläre die Rechnung R-2024-014.',
-    )
+describe('the name a channel holds', () => {
+  it('reads the name a host wrote, the empty one included', () => {
+    expect(channelName('claude-opus-5-5')).toBe('claude-opus-5-5')
     expect(channelName('')).toBe('')
   })
 

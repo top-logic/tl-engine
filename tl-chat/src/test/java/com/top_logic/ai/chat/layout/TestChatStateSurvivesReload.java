@@ -43,8 +43,8 @@ import com.top_logic.util.model.ModelService;
  * spent, and the agent's plan.
  *
  * <p>
- * A reload is a window that never held the chat - another window, or any window after a restart:
- * it reads the chat from the database alone.
+ * A reload is a runtime of the conversation that never held the chat - after the runtime was let go,
+ * or after a restart: it reads the chat from the database alone.
  * </p>
  */
 public class TestChatStateSurvivesReload extends BasicTestCase {
@@ -103,26 +103,25 @@ public class TestChatStateSurvivesReload extends BasicTestCase {
 		recordRun(null, "Und jetzt?", "Vier.", new TokenUsage(200, 20, 5, 50, 7));
 		recordRun(first, "Zähle.", "Gezählt.", new TokenUsage(1000, 1000, 0, 0, 0));
 
-		ChatSessionManager window = new ChatSessionManager();
-		assertTrue(window.switchSession(_chatId, owner));
-		ChatState chat = window.getActiveChatState();
+		ConversationRuntime window = ConversationRuntimes.of(_chatId);
+		ChatState chat = window.chatState(owner);
 		chat.addApprovedTool(TOOL);
 		chat.addLoadedSkill(SKILL_FIRST);
 		chat.addLoadedSkill(SKILL_SECOND);
 		chat.setEffort("high");
-		window.persistActiveSession();
+		window.persistSettings(owner);
 		// What the switch does: the mode is written on its own.
 		ChatHistoryService.setApprovalMode(_chat, ApprovalMode.AUTO_APPROVE);
 		assertTrue(ChatHistoryService.rate(_chat, 1, ChatHistoryService.RATING_DOWN, "Falsch gezählt."));
 		HistoryUtils.updateSessionRevision();
 
 		long revision = lastRevision();
-		window.persistActiveSession();
+		window.persistSettings(owner);
 		assertEquals("Saving unchanged settings writes nothing.", revision, lastRevision());
 
-		ChatSessionManager reloaded = new ChatSessionManager();
-		assertTrue(reloaded.switchSession(_chatId, owner));
-		ChatState restored = reloaded.getActiveChatState();
+		// Another life of the process: nothing of the chat is in memory.
+		ConversationRuntimes.deleted(_chatId);
+		ChatState restored = ConversationRuntimes.of(_chatId).chatState(owner);
 		assertEquals(ApprovalMode.AUTO_APPROVE, restored.approvalMode());
 		assertEquals(Set.of(TOOL), restored.approvedTools());
 		assertEquals(List.of(SKILL_FIRST, SKILL_SECOND), new ArrayList<>(restored.loadedSkills()));
@@ -169,8 +168,7 @@ public class TestChatStateSurvivesReload extends BasicTestCase {
 
 		revision = lastRevision();
 		ChatHistoryService.markSeen(_chat);
-		ChatSessionManager window = new ChatSessionManager();
-		assertTrue(window.switchSession(_chatId, owner));
+		ConversationRuntimes.of(_chatId).chatState(owner);
 		assertEquals("Seen news is no news: showing the chat again writes nothing.", revision, lastRevision());
 	}
 
@@ -180,9 +178,7 @@ public class TestChatStateSurvivesReload extends BasicTestCase {
 	 * behind, and its ID is not handed out again.
 	 */
 	public void testThePlanSurvivesAReload() throws Exception {
-		ChatSessionManager window = new ChatSessionManager();
-		assertTrue(window.switchSession(_chatId, owner));
-		TaskStore plan = window.getActiveTaskStore();
+		TaskStore plan = ConversationRuntimes.of(_chatId).chatState(owner).taskStore();
 		try (AgentTaskMirror mirror = AgentTaskMirror.attach(plan, _chat, null)) {
 			plan.createTask("Anmeldungen lesen", "Alle Anmeldungen lesen.", "Lese Anmeldungen");
 			plan.createTask("Anmeldungen zählen", "Je Veranstaltung zählen.", "Zähle Anmeldungen");
@@ -200,9 +196,9 @@ public class TestChatStateSurvivesReload extends BasicTestCase {
 		}
 		HistoryUtils.updateSessionRevision();
 
-		ChatSessionManager reloaded = new ChatSessionManager();
-		assertTrue(reloaded.switchSession(_chatId, owner));
-		TaskStore restored = reloaded.getActiveTaskStore();
+		// Another life of the process: nothing of the chat is in memory.
+		ConversationRuntimes.deleted(_chatId);
+		TaskStore restored = ConversationRuntimes.of(_chatId).chatState(owner).taskStore();
 		assertEquals(List.of("1", "2", "3", "5"), idsOf(restored.getAllTasks()));
 
 		AgentTask read = restored.getTask("1");
@@ -260,7 +256,8 @@ public class TestChatStateSurvivesReload extends BasicTestCase {
 		Test test = new TestSuite(TestChatStateSurvivesReload.class);
 		test = ServiceTestSetup.createSetup(test,
 			ModelService.Module.INSTANCE,
-			AgentExecutionStore.Module.INSTANCE);
+			AgentExecutionStore.Module.INSTANCE,
+			ConversationRuntimes.Module.INSTANCE);
 		return PersonManagerSetup.createPersonManagerSetup(test);
 	}
 }

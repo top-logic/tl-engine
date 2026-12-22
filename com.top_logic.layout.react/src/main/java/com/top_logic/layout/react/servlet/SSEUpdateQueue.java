@@ -14,15 +14,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HexFormat;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -45,14 +44,18 @@ import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.layout.basic.fragments.Fragments;
+import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.VisibleTree;
+import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.control.overlay.MessageDialogControl;
 import com.top_logic.layout.react.scripting.ScriptRecorder;
+import com.top_logic.layout.react.protocol.CopyTextEvent;
 import com.top_logic.layout.react.protocol.DownloadEvent;
 import com.top_logic.layout.react.protocol.OpenUrlEvent;
 import com.top_logic.layout.react.protocol.ShowShortcutsEvent;
@@ -65,6 +68,7 @@ import com.top_logic.layout.react.routing.RoutingParticipant;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.mig.html.HTMLConstants;
+import com.top_logic.util.Resources;
 
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonWriter;
@@ -250,6 +254,13 @@ public class SSEUpdateQueue {
 	private final Map<String, MergedPatch> _mergedPatches = new HashMap<>();
 
 	/**
+	 * The patches handed to {@link #enqueueSeparately(PatchEvent)} on their way through
+	 * {@link #enqueue(SSEEvent)}, which adds them to the {@link #_pendingEvents} without merging.
+	 * Guarded by {@link #_mergeLock}.
+	 */
+	private final Set<PatchEvent> _separatePatches = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/**
 	 * Guards {@link #_mergedPatches} and the patches it holds: a patch is not merged into while it
 	 * is written. A lock of its own, so that enqueuing does not wait for a connection being written
 	 * to. Taken after {@code this}, never the other way round.
@@ -257,11 +268,6 @@ public class SSEUpdateQueue {
 	private final Object _mergeLock = new Object();
 
 	private final Map<String, ReactCommandTarget> _controls = new ConcurrentHashMap<>();
-
-	/**
-	 * The ids the browser listens to that belong to no control, see {@link #registerListener(String)}.
-	 */
-	private final Set<String> _listeners = ConcurrentHashMap.newKeySet();
 
 	/**
 	 * The link types of a link opening a page outside the application in a window of its own: the
@@ -286,12 +292,36 @@ public class SSEUpdateQueue {
 	public static final int MAX_PENDING_DOWNLOADS = 10;
 
 	/**
+	 * How long a {@link #copyText(String, boolean) text to copy} is kept for the report of the
+	 * client, in milliseconds.
+	 */
+	public static final long COPY_TIMEOUT = 5 * 60 * 1000;
+
+	/**
+	 * How many {@link #copyText(String, boolean) texts to copy} are kept for the report of the
+	 * client at most, the oldest one is given up first.
+	 */
+	public static final int MAX_PENDING_COPIES = 10;
+
+	/** The number of rows of the field showing a text the browser refused to copy. */
+	private static final int REFUSED_TEXT_ROWS = 10;
+
+	/**
 	 * The files handed to the user of this window that the client has not fetched yet, by the key
 	 * it fetches them under, oldest first.
 	 *
 	 * @see #deliverDownload(BinaryData, Runnable)
 	 */
-	private final Map<String, PendingDownload> _downloads = new LinkedHashMap<>();
+	private final PendingItems<PendingDownload> _downloads =
+		new PendingItems<>(MAX_PENDING_DOWNLOADS, DOWNLOAD_TIMEOUT, PendingDownload::discard);
+
+	/**
+	 * The texts sent to the client to copy, until it reports whether it did, see
+	 * {@link #copyText(String, boolean)}.
+	 */
+	private final PendingItems<String> _copies = new PendingItems<>(MAX_PENDING_COPIES, COPY_TIMEOUT, text -> {
+		// Nothing to release.
+	});
 
 	private final AtomicInteger _nextId = new AtomicInteger(1);
 
@@ -579,36 +609,6 @@ public class SSEUpdateQueue {
 	}
 
 	/**
-	 * Registers an id the browser listens to that belongs to no control, so that the patches an
-	 * interaction addresses to it are delivered.
-	 *
-	 * <p>
-	 * The bridge's {@code subscribe} lets client code listen to {@link PatchEvent}s under any id, not
-	 * only under the id of a mounted control - a stream of frames a server-side producer writes for
-	 * one listener, say. When the interaction completes, a patch to an id that names no displayed
-	 * control is taken for an update of a control the interaction stopped displaying and is dropped
-	 * (see {@link #settle()}); a registered listener id is exempt from that until it is
-	 * {@link #unregisterListener(String) unregistered}.
-	 * </p>
-	 *
-	 * @param listenerId
-	 *        The id the browser subscribed to; it must not be the id of a control.
-	 */
-	public void registerListener(String listenerId) {
-		_listeners.add(listenerId);
-	}
-
-	/**
-	 * Undoes {@link #registerListener(String)}.
-	 *
-	 * @param listenerId
-	 *        The id that was registered.
-	 */
-	public void unregisterListener(String listenerId) {
-		_listeners.remove(listenerId);
-	}
-
-	/**
 	 * Whether any control is registered with this queue.
 	 *
 	 * <p>
@@ -716,18 +716,7 @@ public class SSEUpdateQueue {
 	 * @return The key the client fetches the file under, see {@link #takeDownload(String)}.
 	 */
 	public String deliverDownload(BinaryData data, Runnable discard) {
-		String key = UUID.randomUUID().toString();
-		List<PendingDownload> givenUp = new ArrayList<>();
-		synchronized (_downloads) {
-			collectExpired(System.currentTimeMillis(), givenUp);
-			_downloads.put(key, new PendingDownload(data, discard, System.currentTimeMillis()));
-			while (_downloads.size() > MAX_PENDING_DOWNLOADS) {
-				Iterator<PendingDownload> oldest = _downloads.values().iterator();
-				givenUp.add(oldest.next());
-				oldest.remove();
-			}
-		}
-		discardAll(givenUp);
+		String key = _downloads.add(new PendingDownload(data, discard));
 		String windowName = _windowName == null ? "" : _windowName;
 		enqueue(DownloadEvent.create()
 			.setUrl("react-api/download?windowName=" + URLEncoder.encode(windowName, StandardCharsets.UTF_8)
@@ -819,6 +808,80 @@ public class SSEUpdateQueue {
 				Fragments.text(url)));
 	}
 
+	/**
+	 * Copies the given text to the clipboard of the user of this window.
+	 *
+	 * <p>
+	 * The client receives a {@link CopyTextEvent} and writes the text at once. A browser permits that
+	 * only shortly after an action of the user, so the text is copied from a command the user
+	 * triggered. The client reports the outcome, see {@link #handleCopyOutcome(String, boolean)}: a
+	 * text the browser refused to copy is offered to the user in a dialog.
+	 * </p>
+	 *
+	 * @param text
+	 *        The text to copy, never {@code null}.
+	 * @param confirm
+	 *        Whether the user is told that the text was copied.
+	 */
+	public void copyText(String text, boolean confirm) {
+		enqueue(CopyTextEvent.create().setKey(_copies.add(text)).setText(text).setConfirm(confirm));
+	}
+
+	/**
+	 * Takes up the report of the client whether it copied a {@link #copyText(String, boolean) text}.
+	 *
+	 * <p>
+	 * A success is confirmed with a notice in the {@link ReactContext#getErrorSink() error sink} of
+	 * the window's {@link #getRootControl() root control}. After a refusal, a dialog of its
+	 * {@link ReactContext#getDialogManager() dialog manager} shows the text with a button copying it:
+	 * the browser does not refuse the copy the user's own click starts.
+	 * </p>
+	 *
+	 * @param key
+	 *        The {@link CopyTextEvent#getKey() key} of the text. A key without a waiting text -
+	 *        already reported, or given up after {@link #COPY_TIMEOUT} - is logged and otherwise
+	 *        ignored.
+	 * @param copied
+	 *        Whether the text was copied.
+	 */
+	public void handleCopyOutcome(String key, boolean copied) {
+		String text = _copies.take(key);
+		if (text == null) {
+			Logger.warn("No text waits for the reported outcome of a copy: " + key, SSEUpdateQueue.class);
+			return;
+		}
+		ReactControl root = _rootControl;
+		ReactContext context = root == null ? null : root.getReactContext();
+		if (copied) {
+			ErrorSink sink = context == null ? null : context.getErrorSink();
+			if (sink == null) {
+				Logger.warn("No notice to confirm the copy of a text in.", SSEUpdateQueue.class);
+				return;
+			}
+			sink.showInfo(Fragments.message(I18NConstants.NOTICE_TEXT_COPIED));
+		} else {
+			DialogManager dialogs = context == null ? null : context.getDialogManager();
+			if (dialogs == null) {
+				Logger.warn("No dialog to offer the text in that the browser refused to copy.", SSEUpdateQueue.class);
+				return;
+			}
+			offerRefusedText(context, dialogs, text);
+		}
+	}
+
+	/** Opens the dialog showing the given text with a button copying it. */
+	private static void offerRefusedText(ReactContext context, DialogManager dialogs, String text) {
+		AbstractFieldModel model = new AbstractFieldModel(text);
+		model.setEditable(false);
+		ReactTextInputControl field = new ReactTextInputControl(context, model);
+		field.setMultiline(REFUSED_TEXT_ROWS);
+		field.setPreformatted(true);
+
+		Resources resources = Resources.getInstance();
+		MessageDialogControl.openDialog(context, dialogs, resources.getString(I18NConstants.COPY_TEXT_REFUSED_TITLE),
+			resources.getString(I18NConstants.COPY_TEXT_REFUSED_MESSAGE), field, null, null);
+	}
+
 	private static boolean isWebAddress(String url) {
 		if (url == null) {
 			return false;
@@ -840,17 +903,7 @@ public class SSEUpdateQueue {
 	 * </p>
 	 */
 	public PendingDownload takeDownload(String key) {
-		if (key == null) {
-			return null;
-		}
-		List<PendingDownload> givenUp = new ArrayList<>();
-		PendingDownload result;
-		synchronized (_downloads) {
-			collectExpired(System.currentTimeMillis(), givenUp);
-			result = _downloads.remove(key);
-		}
-		discardAll(givenUp);
-		return result;
+		return _downloads.take(key);
 	}
 
 	/**
@@ -865,28 +918,7 @@ public class SSEUpdateQueue {
 	 *        The current time in milliseconds.
 	 */
 	public void expireDownloads(long now) {
-		List<PendingDownload> givenUp = new ArrayList<>();
-		synchronized (_downloads) {
-			collectExpired(now, givenUp);
-		}
-		discardAll(givenUp);
-	}
-
-	/** Called while holding the {@link #_downloads} lock. */
-	private void collectExpired(long now, List<PendingDownload> out) {
-		for (Iterator<PendingDownload> it = _downloads.values().iterator(); it.hasNext();) {
-			PendingDownload download = it.next();
-			if (now - download.deliveredAt() > DOWNLOAD_TIMEOUT) {
-				out.add(download);
-				it.remove();
-			}
-		}
-	}
-
-	private static void discardAll(List<PendingDownload> downloads) {
-		for (PendingDownload download : downloads) {
-			download.discard();
-		}
+		_downloads.expire(now);
 	}
 
 	/**
@@ -897,10 +929,8 @@ public class SSEUpdateQueue {
 	 *        The file.
 	 * @param release
 	 *        What releases the file once it is sent or given up, {@code null} for nothing.
-	 * @param deliveredAt
-	 *        When the file was delivered, in milliseconds.
 	 */
-	public record PendingDownload(BinaryData data, Runnable release, long deliveredAt) {
+	public record PendingDownload(BinaryData data, Runnable release) {
 
 		/**
 		 * Releases the file: it has been sent, or will never be.
@@ -1215,12 +1245,28 @@ public class SSEUpdateQueue {
 	 * </p>
 	 */
 	public void enqueue(SSEEvent event) {
-		if (_shutdown) {
-			Logger.debug(() -> "Event rejected, the queue of window '" + _windowName + "' is shut down.",
-				SSEUpdateQueue.class);
+		if (rejected()) {
 			return;
 		}
 		addPending(event);
+		deliver();
+	}
+
+	/** Whether this queue is shut down and takes no more events. */
+	private boolean rejected() {
+		if (_shutdown) {
+			Logger.debug(() -> "Event rejected, the queue of window '" + _windowName + "' is shut down.",
+				SSEUpdateQueue.class);
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Delivers the pending events now, or notes them for the end of the interaction that is open on
+	 * the calling thread.
+	 */
+	private void deliver() {
 		DeliveryScope scope = DeliveryScope.current();
 		if (scope == null) {
 			flush();
@@ -1240,16 +1286,27 @@ public class SSEUpdateQueue {
 	 * the client, where merging would keep the later one only.
 	 * </p>
 	 *
+	 * <p>
+	 * Like {@link #enqueue(SSEEvent)}, this may be called from any thread. Called outside an
+	 * interaction, the patch is written at once.
+	 * </p>
+	 *
+	 * <p>
+	 * The patch enters the queue through {@link #enqueue(SSEEvent)}, like every other event.
+	 * </p>
+	 *
 	 * @see #enqueue(SSEEvent)
 	 */
 	public void enqueueSeparately(PatchEvent event) {
-		String controlId = event.getControlId();
 		synchronized (_mergeLock) {
-			_mergedPatches.remove(controlId);
+			_separatePatches.add(event);
 		}
-		enqueue(event);
-		synchronized (_mergeLock) {
-			_mergedPatches.remove(controlId);
+		try {
+			enqueue(event);
+		} finally {
+			synchronized (_mergeLock) {
+				_separatePatches.remove(event);
+			}
 		}
 	}
 
@@ -1284,14 +1341,20 @@ public class SSEUpdateQueue {
 		synchronized (_mergeLock) {
 			if (event instanceof PatchEvent patch) {
 				String controlId = patch.getControlId();
+				if (_separatePatches.remove(patch)) {
+					// In one step, so that no patch of another thread is merged into this one or this
+					// one into it in between.
+					_mergedPatches.remove(controlId);
+					_pendingEvents.add(event);
+					return;
+				}
 				MergedPatch waiting = _mergedPatches.get(controlId);
 				if (waiting != null && waiting.merge(patch.getPatch())) {
 					return;
 				}
 				_pendingEvents.add(event);
 				if (_controls.get(controlId) instanceof ReactControl) {
-					// Only the state of a control is patched by name. What else listens to patches - a
-					// chat stream, say - may send changes, which must not be merged.
+					// Only the state of a control is patched by name.
 					_mergedPatches.put(controlId, new MergedPatch(patch));
 				} else {
 					_mergedPatches.remove(controlId);
@@ -1380,8 +1443,7 @@ public class SSEUpdateQueue {
 	/**
 	 * Whether the given event addresses a control that this window no longer displays, i.e. one
 	 * that is not {@link #registerControl(ReactCommandTarget) registered}: a container detached or
-	 * disposed it. An id {@link #registerListener(String) registered as a listener} addresses no
-	 * control and is never retired.
+	 * disposed it.
 	 */
 	private boolean addressesRetiredControl(SSEEvent event) {
 		String controlId;
@@ -1392,7 +1454,7 @@ public class SSEUpdateQueue {
 		} else {
 			return false;
 		}
-		return !_controls.containsKey(controlId) && !_listeners.contains(controlId);
+		return !_controls.containsKey(controlId);
 	}
 
 	/**
@@ -1796,12 +1858,8 @@ public class SSEUpdateQueue {
 		_routeManager = null;
 		_sessionContext = null;
 		_windowRegistry = null;
-		List<PendingDownload> givenUp;
-		synchronized (_downloads) {
-			givenUp = new ArrayList<>(_downloads.values());
-			_downloads.clear();
-		}
-		discardAll(givenUp);
+		_downloads.clear();
+		_copies.clear();
 	}
 
 	/**
@@ -1973,6 +2031,7 @@ public class SSEUpdateQueue {
 	public void sendHeartbeat() {
 		long now = System.currentTimeMillis();
 		expireDownloads(now);
+		_copies.expire(now);
 		SSEConnection conn = _connection;
 		boolean polled;
 		synchronized (this) {

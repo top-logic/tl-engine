@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	A command of the page that starts a chat about the selected event and shows the Albert tab
-	(chatStart). The Albert tab opens the started chat, also when it is already loaded with another
-	one.
+	A command of the page that starts a chat about the selected event (chatStart) and shows it in the
+	Albert tab: the command's result becomes the model of the tab's component, whose <model-channel>
+	binding opens it in the chat, also when the chat already shows another one.
 -->
 <config:template-call
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"

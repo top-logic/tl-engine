@@ -24,6 +24,25 @@
   border-block-end: var(--tl-border-width-sm) solid var(--tl-border-separator);
 }
 
+/* Kompakt (ein Telefon) bricht die Leiste um: Heute, Zurück, Vor und das Anlegen in der ersten Zeile, der Titel in
+   einer Zeile für sich, darunter die Wahl der Ansicht. So breit wie der Kalender zeigen Titel und Wahl ihren ganzen
+   Text (ein Zeitraum wie „21. Dez. – 27. Dez. 2026“), statt sich einen schmalen Rest der Leiste zu teilen (#30940). Ist
+   auch die Zeile zu schmal, kürzt der Titel mit Ellipse und rollt die Wahl wie sonst (choice.css). */
+[data-tl-display~="compact"] .tl-calendar__toolbar {
+  flex-wrap: wrap;
+}
+[data-tl-display~="compact"] .tl-calendar__toolbar > .tl-calendar__title {
+  flex: 1 0 100%;
+  order: 1;
+}
+[data-tl-display~="compact"] .tl-calendar__toolbar > .tl-segmented {
+  flex: 1 0 100%;
+  order: 2;
+}
+[data-tl-display~="compact"] .tl-calendar__toolbar > .tl-toolbar__group:last-child:not(:first-child) {
+  margin-inline-start: auto;
+}
+
 .tl-calendar__title {
   flex: 1;
   min-width: 0;
@@ -129,12 +148,17 @@
 }
 .tl-calendar__all-day[hidden] { display: none; }
 
+/* Die Beschriftung bleibt in der Spalte der Uhrzeiten: ein Wort, das länger ist als sie, trennt nur an einer
+   Trennstelle mit Bindestrich - nach der Sprache des Dokuments oder an einem weichen Trennstrich der Übersetzung
+   („Ganz­tägig“) -, nie mitten in einer Silbe (#30940). */
 .tl-calendar__all-day-label {
   display: flex;
   align-items: center;
   justify-content: end;
-  padding-inline-end: var(--tl-space-2xs);
+  padding-inline: var(--tl-space-2xs);
   color: var(--tl-text-secondary);
+  text-align: end;
+  hyphens: auto;
 }
 .tl-calendar__all-day-label[hidden] { display: none; }
 
@@ -716,4 +740,15 @@
 .tl-calendar__mini-day[aria-pressed="true"][aria-current="date"] {
   box-shadow: inset 0 0 0 var(--tl-border-width-md) var(--tl-surface-brand),
     inset 0 0 0 calc(var(--tl-border-width-md) + var(--tl-border-width-sm)) var(--tl-text-on-brand);
+}
+
+/* Reine Finger-Geräte (#30940): ein Tag des Mini-Monats ist size-touch-target groß. Die Tage stehen dicht (Lücke
+   space-2xs), eine unsichtbare Fläche reichte in den Nachbartag; darum wächst der Kreis selbst. In einer Spalte, die
+   schmaler ist (die Monate der Jahresansicht), ist er so breit wie die Spalte. */
+@media (hover: none) and (pointer: coarse) {
+  .tl-calendar__mini-day {
+    inline-size: var(--tl-size-touch-target);
+    max-inline-size: 100%;
+    block-size: var(--tl-size-touch-target);
+  }
 }

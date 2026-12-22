@@ -20,11 +20,9 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.ChatStatusReply;
 import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
-import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
-import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.ChatThreads;
-import com.top_logic.ai.chat.layout.TaskProgressTracker;
+import com.top_logic.ai.chat.layout.ConversationRuntimes;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
@@ -52,7 +50,6 @@ import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.Resources;
-import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -123,7 +120,6 @@ public class TestChatReadAccess extends BasicTestCase {
 				tx.commit();
 			}
 		}
-		ChatSessionRegistry.register(TLContextManager.getSubSession(), null, new TaskProgressTracker());
 	}
 
 	/** A reader opens the chat and reads its history, and the conversation shows it read-only. */
@@ -131,8 +127,8 @@ public class TestChatReadAccess extends BasicTestCase {
 		ChatCommandDriver driver = driver();
 		ChatCommandDriver.Conversation conversation = driver.conversation(ben);
 		try {
-			assertEquals(Boolean.TRUE, open(driver, conversation).get(SessionOpenReply.OPENED__PROP));
-			assertEquals(id(), ChatCommandDriver.tracker(conversation).getActiveSessionId());
+			assertTrue(open(driver, conversation));
+			assertEquals(id(), ChatCommandDriver.shownSessionId(conversation));
 			assertNotNull("The history is delivered over the data route.",
 				driver.data(conversation, sessionKey()));
 
@@ -192,8 +188,7 @@ public class TestChatReadAccess extends BasicTestCase {
 		ChatCommandDriver.Conversation conversation = driver.conversation(ben);
 		try {
 			open(driver, conversation);
-			assertEquals(Boolean.TRUE, driver.command(conversation, ChatControl.CMD_SELECT_SESSION,
-				Map.of(ChatControl.ARG_SESSION_ID, ChatSessionIds.idOf(bensOwn))).get(SessionOpenReply.OPENED__PROP));
+			assertTrue(open(driver, conversation, bensOwn));
 			HistoryUtils.updateSessionRevision();
 
 			assertEquals("The reader's window wrote on the chat.", before, annasChat.tHandle().getLastUpdate());
@@ -211,8 +206,8 @@ public class TestChatReadAccess extends BasicTestCase {
 		ChatCommandDriver driver = driver();
 		ChatCommandDriver.Conversation conversation = driver.conversation(carl);
 		try {
-			assertEquals(Boolean.FALSE, open(driver, conversation).get(SessionOpenReply.OPENED__PROP));
-			assertNull(ChatCommandDriver.tracker(conversation).getActiveSessionId());
+			assertFalse(open(driver, conversation));
+			assertNull(ChatCommandDriver.shownSessionId(conversation));
 			assertNull(driver.data(conversation, sessionKey()));
 
 			assertEquals(ChatControl.STATUS_NOT_FOUND, status(driver.command(conversation, ChatControl.CMD_SEND,
@@ -223,11 +218,9 @@ public class TestChatReadAccess extends BasicTestCase {
 			assertEquals(Boolean.FALSE, driver.command(conversation, ChatControl.CMD_DELETE_SESSION,
 				Map.of(ChatControl.ARG_SESSION_ID, id())).get(SessionDeleteReply.DELETED__PROP));
 
-			driver.command(conversation, ChatConversationControl.CMD_PUBLISH_SESSION,
-				Map.of(ChatConversationControl.ARG_PUBLISHED_ID, id()));
-			assertEquals("A chat the account may not read is not selected.", "",
-				conversation.state(SessionSelection.SELECTED));
-			assertEquals(Boolean.TRUE, conversation.state(SessionSelection.NONE_CHOSEN));
+			assertEquals("A chat the account may not read counts as none.", "",
+				conversation.snapshot().getSessionId());
+			assertEquals(Boolean.TRUE, conversation.state(ChatConversationControl.STATE_NONE_CHOSEN));
 			assertEquals(Boolean.TRUE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
 		} finally {
 			conversation.cleanupTree();
@@ -413,7 +406,7 @@ public class TestChatReadAccess extends BasicTestCase {
 			assertEquals(Resources.getInstance().getString(I18NConstants.ERROR_NEW_CONVERSATION_NOT_WRITABLE),
 				reply.get(ChatSendReply.REASON__PROP));
 			assertNull("No chat: " + reply, reply.get(ChatSendReply.SESSION_ID__PROP));
-			assertNull("No run.", ChatCommandDriver.tracker(conversation).getActiveSessionId());
+			assertNull("No run.", ChatCommandDriver.shownSessionId(conversation));
 
 			assertEquals(Map.of(), driver.upload(conversation, "plan.png", "image/png", new byte[] { 1 }));
 			assertEquals("No file is attached.", List.of(),
@@ -511,7 +504,7 @@ public class TestChatReadAccess extends BasicTestCase {
 			Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND,
 				Map.of(ChatControl.ARG_TEXT, "Über nichts"));
 			assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, status(reply));
-			assertNull(ChatCommandDriver.tracker(conversation).getActiveSessionId());
+			assertNull(ChatCommandDriver.shownSessionId(conversation));
 		} finally {
 			conversation.cleanupTree();
 			driver.close();
@@ -554,7 +547,7 @@ public class TestChatReadAccess extends BasicTestCase {
 		Set<? extends TLObject> chats = chatsAbout(subject);
 		assertEquals(chats.toString(), 1, chats.size());
 		assertEquals(ChatSessionIds.idOf(chats.iterator().next()),
-			ChatCommandDriver.tracker(conversation).getActiveSessionId());
+			ChatCommandDriver.shownSessionId(conversation));
 	}
 
 	/** The chats about the given subject. */
@@ -600,31 +593,25 @@ public class TestChatReadAccess extends BasicTestCase {
 	}
 
 	/**
-	 * Opens {@link #annasChat} in the conversation as the browser does: the pick, then the report of
-	 * what it shows.
+	 * Opens {@link #annasChat} in the conversation as a pick in the chat list does, and answers
+	 * whether the conversation shows it.
 	 */
-	private static Map<String, Object> open(ChatCommandDriver driver, ChatCommandDriver.Conversation conversation) {
+	private static boolean open(ChatCommandDriver driver, ChatCommandDriver.Conversation conversation) {
 		return open(driver, conversation, annasChat);
 	}
 
 	/**
-	 * Opens the given chat in the conversation as the browser does: the pick, then the report of
-	 * what it shows.
+	 * Opens the given chat in the conversation as a pick in the chat list does, and answers whether
+	 * the conversation shows it: a chat the account may not read counts as none.
 	 */
-	private static Map<String, Object> open(ChatCommandDriver driver, ChatCommandDriver.Conversation conversation,
+	private static boolean open(ChatCommandDriver driver, ChatCommandDriver.Conversation conversation,
 			TLObject chat) {
-		String id = ChatSessionIds.idOf(chat);
-		Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SELECT_SESSION,
-			Map.of(ChatControl.ARG_SESSION_ID, id));
-		if (Boolean.TRUE.equals(reply.get(SessionOpenReply.OPENED__PROP))) {
-			driver.command(conversation, ChatConversationControl.CMD_PUBLISH_SESSION,
-				Map.of(ChatConversationControl.ARG_PUBLISHED_ID, id));
-		}
-		return reply;
+		driver.open(conversation, chat);
+		return ChatSessionIds.idOf(chat).equals(ChatCommandDriver.shownSessionId(conversation));
 	}
 
 	private ChatCommandDriver driver() {
-		return new ChatCommandDriver(WINDOW, "read-access-" + getName());
+		return new ChatCommandDriver(WINDOW);
 	}
 
 	private static String status(Map<String, Object> reply) {
@@ -649,6 +636,7 @@ public class TestChatReadAccess extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ConversationRuntimes.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,

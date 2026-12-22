@@ -27,9 +27,9 @@ import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
  * only the window that started it.
  *
  * <p>
- * A run hangs on the {@link ChatProcessor.AIProcessingState} of one browser window's
- * {@link TaskProgressTracker}, and both things a user does to a running run reach it from there.
- * Without this register they reach it only from that one window:
+ * A run hangs on the {@link ChatProcessor.AIProcessingState} it was started with, which the window
+ * that started it and the {@link ConversationRuntime} of its chat know. The two things a user does
+ * to a running run are, however, addressed to the account, whatever window or chat they come from:
  * </p>
  *
  * <ul>
@@ -56,8 +56,8 @@ import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
  * <p>
  * Entries live for the duration of one run: {@link ChatProcessor} registers a run when it creates
  * its interaction store and drops it in the same {@code finally} that unbinds the store, so a
- * finished, failed or cancelled run leaves nothing behind. Nothing here keeps a window alive - the
- * run's own background task already holds its tracker while it is working.
+ * finished, failed or cancelled run leaves nothing behind. Nothing here keeps a window alive: an entry
+ * holds the conversation, not a window.
  * </p>
  *
  * <p>
@@ -65,7 +65,8 @@ import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
  * than for the turn that started it: that turn ends while the subagent goes on, and a question or an
  * approval it raises afterwards waits in the {@link SubagentJob#interactionStore() job's own store}.
  * {@link #subagentListener} registers a job when its work starts, and drops it when it ends - with
- * {@link #forgetEndedOf} also when the window that registered it has stopped listening meanwhile.
+ * {@link #forgetEndedOf} also when the conversation that registered it has stopped listening
+ * meanwhile.
  * {@link #findWaiting(Person, String)} finds a request in either kind of store, and
  * {@link #subagentStores(Person, String)} lists the stores of the subagents working for a chat.
  * </p>
@@ -86,15 +87,15 @@ public final class PendingInteractionRegistry {
 	 *        The run's task id; the key this entry is registered under.
 	 * @param responder
 	 *        The account whose windows may answer this run's requests. Never <code>null</code>.
-	 * @param tracker
-	 *        The tracker of the window the run was started in.
+	 * @param runtime
+	 *        The conversation the run belongs to.
 	 * @param state
 	 *        The run's processing state, holding the {@link UserInteractionStore} the answer
 	 *        completes and the run's chat, where
 	 *        "approve for this session" is recorded - not in the chat of whichever window happens
 	 *        to answer.
 	 */
-	public record PendingRun(String taskId, Person responder, TaskProgressTracker tracker,
+	public record PendingRun(String taskId, Person responder, ConversationRuntime runtime,
 			AIProcessingState state) {
 		// Plain data.
 	}
@@ -106,16 +107,19 @@ public final class PendingInteractionRegistry {
 	 *        The subagent's job, holding the store its questions and approvals wait in.
 	 * @param responder
 	 *        The account whose windows may answer it. Never <code>null</code>.
-	 * @param tracker
-	 *        The tracker of the window whose run started it, which holds the chat "approve for this
-	 *        session" is recorded in. <code>null</code> once that window has ended: the subagent
-	 *        stays answerable from the account's other windows, but no longer holds the window's
-	 *        state in memory.
+	 * @param runtime
+	 *        The conversation whose run started it, which holds the chat "approve for this session" is
+	 *        recorded in. <code>null</code> for a subagent of a run without a chat window: it is
+	 *        answerable all the same, but keeps no chat to record an approval for the session in.
 	 * @param sessionId
 	 *        The chat the run that started it belongs to; may be <code>null</code>.
 	 */
-	public record PendingSubagent(SubagentJob job, Person responder, TaskProgressTracker tracker,
+	public record PendingSubagent(SubagentJob job, Person responder, ConversationRuntime runtime,
 			String sessionId) {
+		/** The state of the chat "approve for this session" is recorded in, <code>null</code> for none. */
+		ChatState chat() {
+			return runtime == null ? null : runtime.loadedChatState();
+		}
 		// Plain data.
 	}
 
@@ -189,21 +193,21 @@ public final class PendingInteractionRegistry {
 	 *        The run's task id; must not be <code>null</code>.
 	 * @param responder
 	 *        The account the run is waiting on; may be <code>null</code>.
-	 * @param tracker
-	 *        The tracker of the window the run was started in.
+	 * @param runtime
+	 *        The conversation the run belongs to.
 	 * @param state
 	 *        The run's processing state.
 	 */
-	public static void register(String taskId, Person responder, TaskProgressTracker tracker,
+	public static void register(String taskId, Person responder, ConversationRuntime runtime,
 			AIProcessingState state) {
-		if (taskId == null || responder == null || tracker == null || state == null) {
+		if (taskId == null || responder == null || runtime == null || state == null) {
 			if (taskId != null && responder == null) {
 				Logger.info("Run " + taskId + " has no responder; its approvals and questions can be "
 					+ "answered only in the window that started it.", PendingInteractionRegistry.class);
 			}
 			return;
 		}
-		PendingRun before = RUNS.put(taskId, new PendingRun(taskId, responder, tracker, state));
+		PendingRun before = RUNS.put(taskId, new PendingRun(taskId, responder, runtime, state));
 		if (before != null && !before.responder().equals(responder)) {
 			removeFromIndex(RUNS_BY_RESPONDER, before.responder(), taskId);
 		}
@@ -281,10 +285,7 @@ public final class PendingInteractionRegistry {
 		for (PendingSubagent subagent : subagentsOf(responder)) {
 			UserInteractionStore store = subagent.job().interactionStore();
 			if (store.isPending(requestId)) {
-				TaskProgressTracker window = subagent.tracker();
-				ChatState chat =
-					window == null ? null : window.getSessionManager().getChatState(subagent.sessionId());
-				return new Waiting(subagent.responder(), chat, store);
+				return new Waiting(subagent.responder(), subagent.chat(), store);
 			}
 		}
 		return null;
@@ -319,26 +320,26 @@ public final class PendingInteractionRegistry {
 	 *
 	 * @param responder
 	 *        The account the subagents work for; may be <code>null</code>.
-	 * @param tracker
-	 *        The window whose run starts them; <code>null</code> when that window has ended, for a
-	 *        subagent that starts afterwards: it is answerable all the same, but keeps no chat to
-	 *        record an approval for the session in.
+	 * @param runtime
+	 *        The conversation whose runs start them; <code>null</code> for a run without a chat
+	 *        window: its subagents are answerable all the same, but keep no chat to record an
+	 *        approval for the session in.
 	 * @param sessionId
 	 *        The chat the run belongs to.
 	 */
 	public static SubagentJobRegistry.Listener subagentListener(Person responder,
-			TaskProgressTracker tracker, String sessionId) {
+			ConversationRuntime runtime, String sessionId) {
 		if (responder == null) {
 			return SubagentJobRegistry.Listener.NONE;
 		}
 		return new SubagentJobRegistry.Listener() {
 			@Override
 			public void started(SubagentJob job) {
-				PendingSubagent before = SUBAGENTS.put(job, new PendingSubagent(job, responder, tracker, sessionId));
+				PendingSubagent before = SUBAGENTS.put(job, new PendingSubagent(job, responder, runtime, sessionId));
 				addToIndex(SUBAGENTS_BY_RESPONDER, responder, job);
 				if (before == null) {
-					// Once per job, also when several windows of the account listen to its registry.
-					job.interactionStore().addListener(new ChatWindowsInteractionListener(responder));
+					// Once per job, also when it is registered again.
+					job.interactionStore().addListener(new ChatWindowsInteractionListener(responder, runtime));
 				}
 			}
 
@@ -347,16 +348,6 @@ public final class PendingInteractionRegistry {
 				removeSubagent(job);
 			}
 		};
-	}
-
-	/**
-	 * The given window has ended: the subagents its runs started stay answerable from the account's
-	 * other windows, but no longer refer to it.
-	 */
-	public static void windowClosed(TaskProgressTracker tracker) {
-		SUBAGENTS.replaceAll((job, subagent) -> subagent.tracker() == tracker
-			? new PendingSubagent(job, subagent.responder(), null, subagent.sessionId())
-			: subagent);
 	}
 
 	/**
@@ -411,9 +402,8 @@ public final class PendingInteractionRegistry {
 			}
 		}
 		for (PendingSubagent subagent : subagentsOf(owner)) {
-			TaskProgressTracker window = subagent.tracker();
-			if (window != null && sessionId.equals(subagent.sessionId())) {
-				ChatState chat = window.getSessionManager().getChatState(sessionId);
+			if (sessionId.equals(subagent.sessionId())) {
+				ChatState chat = subagent.chat();
 				if (chat != null) {
 					chats.add(chat);
 				}

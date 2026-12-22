@@ -14,6 +14,7 @@ import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.gui.ThemeFactory;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.table.TableViewControl;
@@ -32,7 +33,7 @@ import com.top_logic.table.TableView;
 
 /**
  * Tests the columns of the table a {@link ScriptResultControl} shows for a result: the type of the
- * objects is offered, but not displayed, where the result holds objects of more than one type.
+ * objects and their label are displayed where the result holds objects of more than one type.
  */
 public class TestScriptResultControl extends AbstractSearchExpressionTest {
 
@@ -45,7 +46,7 @@ public class TestScriptResultControl extends AbstractSearchExpressionTest {
 	/** An attribute of a {@link #MEMO} only. */
 	private static final String SUBJECT = "subject";
 
-	private static final String RESULT = "result";
+	private static final String RESULT = ScriptResultControl.RESULT_COLUMN;
 
 	private DefaultViewChannel _data;
 
@@ -75,20 +76,21 @@ public class TestScriptResultControl extends AbstractSearchExpressionTest {
 		super.tearDown();
 	}
 
-	/** Objects of two types offer their type; what is displayed are their attributes. */
+	/** Objects of two types are introduced by their label and type, followed by their attributes. */
 	public void testObjectsOfTwoTypes() {
-		List<String> memoColumns = shown(show(List.of(_memo)));
 		TableView<?> view = show(List.of(_memo, _item));
 
-		assertEquals(List.of(TLObject.T_TYPE_ATTR), offered(view));
-		List<String> shown = shown(view);
-		assertEquals("The attributes in the order of the types.", memoColumns, shown.subList(0, memoColumns.size()));
-		assertFalse(shown.contains(TLObject.T_TYPE_ATTR));
-		assertFalse(shown.contains(RESULT));
+		assertEquals(List.of(RESULT, TLObject.T_TYPE_ATTR, NAME, SUBJECT), shown(view).subList(0, 4));
+		assertEquals(List.of(), offered(view));
+
 		assertEquals(_memo, view.rows(0, 1).get(0).data());
+		assertEquals(MetaLabelProvider.INSTANCE.getLabel(_memo), cell(view, RESULT, 0));
+		assertEquals(MetaLabelProvider.INSTANCE.getLabel(_item), cell(view, RESULT, 1));
+		assertEquals(_memo.tType(), cell(view, TLObject.T_TYPE_ATTR, 0));
+		assertEquals(_item.tType(), cell(view, TLObject.T_TYPE_ATTR, 1));
 	}
 
-	/** Objects of a single type offer nothing beyond their attributes. */
+	/** Objects of a single type show their attributes only. */
 	public void testObjectsOfOneType() {
 		TableView<?> view = show(List.of(_memo, newObject(MEMO, "other")));
 
@@ -96,23 +98,23 @@ public class TestScriptResultControl extends AbstractSearchExpressionTest {
 		assertEquals(List.of(), offered(view));
 	}
 
-	/** Among primitive values, the type is offered as well; a primitive value has an empty cell. */
+	/** Among primitive values, the type is displayed as well; a primitive value has an empty cell. */
 	public void testObjectsAndPrimitives() {
 		TableView<?> view = show(List.of("text", _memo, _item));
 
-		assertEquals(List.of(RESULT, NAME, SUBJECT), shown(view).subList(0, 3));
-		assertEquals(List.of(TLObject.T_TYPE_ATTR), offered(view));
+		assertEquals(List.of(RESULT, TLObject.T_TYPE_ATTR, NAME, SUBJECT), shown(view).subList(0, 4));
+		assertEquals(List.of(), offered(view));
 
-		assertNull(typeCell(view, 0));
-		assertEquals(_memo.tType(), typeCell(view, 1));
-		assertEquals(_item.tType(), typeCell(view, 2));
+		assertNull(cell(view, TLObject.T_TYPE_ATTR, 0));
+		assertEquals(_memo.tType(), cell(view, TLObject.T_TYPE_ATTR, 1));
+		assertEquals(_item.tType(), cell(view, TLObject.T_TYPE_ATTR, 2));
 
 		TableView<?> oneType = show(List.of("text", _memo));
 		assertEquals(List.of(RESULT, NAME, SUBJECT), shown(oneType));
 		assertEquals(List.of(), offered(oneType));
 	}
 
-	/** Primitive values have no type to offer. */
+	/** Primitive values are shown in a single column. */
 	public void testPrimitivesOnly() {
 		TableView<?> view = show(List.of("text", Integer.valueOf(1)));
 
@@ -130,10 +132,10 @@ public class TestScriptResultControl extends AbstractSearchExpressionTest {
 		throw new AssertionError("No table is shown.");
 	}
 
-	/** The value of the type column in the given row, {@code null} for an empty cell. */
-	private static <R> Object typeCell(TableView<R> view, int index) {
+	/** The value of the given column in the given row, {@code null} for an empty cell. */
+	private static <R> Object cell(TableView<R> view, String column, int index) {
 		Row<R> row = view.rows(index, index + 1).get(0);
-		return view.column(TLObject.T_TYPE_ATTR).value(row.data());
+		return view.column(column).value(row.data());
 	}
 
 	private static List<String> shown(TableView<?> view) {

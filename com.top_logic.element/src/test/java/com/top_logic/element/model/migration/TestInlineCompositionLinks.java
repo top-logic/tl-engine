@@ -7,6 +7,7 @@ package com.top_logic.element.model.migration;
 
 import static com.top_logic.knowledge.service.KBUtils.*;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -15,6 +16,7 @@ import junit.framework.Test;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.dob.meta.MOReference.DeletionPolicy;
+import com.top_logic.dob.schema.config.AttributeConfig;
 import com.top_logic.dob.schema.config.PrimitiveAttributeConfig;
 import com.top_logic.element.model.schema.AbstractColumnAdaptionTest;
 import com.top_logic.knowledge.KIReferenceConfig;
@@ -32,6 +34,15 @@ public class TestInlineCompositionLinks extends AbstractColumnAdaptionTest {
 	private static final String REFERENCE_COLUMN = "ownerReference";
 
 	private static final String ORDER_COLUMN = "position";
+
+	/** The columns created by all tests of this class, since they stay in the database. */
+	private static final Map<String, List<AttributeConfig>> CREATED_COLUMNS = new HashMap<>();
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		_declaredColumns.putAll(CREATED_COLUMNS);
+	}
 
 	public void testMove() throws Exception {
 		start(model(owner(""), part()));
@@ -55,13 +66,62 @@ public class TestInlineCompositionLinks extends AbstractColumnAdaptionTest {
 		Map<String, Object> before = state(rev);
 
 		declareColumns();
-		start(model(owner("<storage-algorithm><inline-list-storage container-column=\"" + OWNER_COLUMN
-			+ "\" reference-column=\"" + REFERENCE_COLUMN + "\" order-column=\"" + ORDER_COLUMN
-			+ "\"/></storage-algorithm>"), part()), processors());
+		start(model(owner(inlineStorage()), part()), processors());
 		assertState(before, state(rev));
 		assertEquals(List.of(List.of(0L)), sql("SELECT COUNT(*) FROM " + ref("HAS_STRUCTURE_CHILD") + " WHERE "
 			+ ref("DEST_TYPE") + "='" + table() + "'"));
 		assertTables();
+	}
+
+	/**
+	 * The links of an overridden reference are stored with the definition that is shared with other
+	 * structures. The tables of their parts have no column for the container.
+	 */
+	public void testOtherStructureWithSameDefinition() throws Exception {
+		start(structures(""));
+		ObjectId owner = create("owner", "Owner", Map.of("name", "owner"), "parts");
+		ObjectId part = create("part", "Part", Map.of("name", "part"), "name", CONTAINER);
+		ObjectId folder = create("folder", "Folder", Map.of("name", "folder"), "parts");
+		ObjectId document = create("document", "Document", Map.of("name", "document"), "name", CONTAINER);
+		setParts(owner, part);
+		setParts(folder, document);
+		long rev = lastRevision();
+		Map<String, Object> before = state(rev);
+		assertEquals(2, structureLinks());
+
+		declareColumns();
+		start(structures(inlineStorage()), processors());
+		assertState(before, state(rev));
+		assertEquals("Only the link of the other structure is left.", 1, structureLinks());
+		assertTables();
+	}
+
+	private int structureLinks() throws Exception {
+		return ((Number) sql("SELECT COUNT(*) FROM " + ref("HAS_STRUCTURE_CHILD") + " WHERE " + ref("DEST_TYPE")
+			+ " IN ('" + table() + "', '" + otherTable() + "')").get(0).get(0)).intValue();
+	}
+
+	private String structures(String ownerAnnotations) {
+		String container = "<generalizations><generalization type=\"Container\"/></generalizations>";
+		String content = "<generalizations><generalization type=\"Content\"/></generalizations>";
+		String override = "override=\"true\"";
+		return model(
+			"<interface name=\"Content\"/>",
+			"<interface name=\"Container\"><attributes>"
+				+ reference("parts", "Content", "composite=\"true\" multiple=\"true\" ordered=\"true\" abstract=\"true\"")
+				+ "</attributes></interface>",
+			type("Owner", otherTable(), "", container, property("name", "String"),
+				reference("parts", "Part", override, ownerAnnotations)),
+			type("Part", table(), "", content, property("name", "String")),
+			type("Folder", otherTable(), "", container, property("name", "String"),
+				reference("parts", "Document", override)),
+			type("Document", otherTable(), "", content, property("name", "String")));
+	}
+
+	private static String inlineStorage() {
+		return "<storage-algorithm><inline-list-storage container-column=\"" + OWNER_COLUMN
+			+ "\" reference-column=\"" + REFERENCE_COLUMN + "\" order-column=\"" + ORDER_COLUMN
+			+ "\"/></storage-algorithm>";
 	}
 
 	private static TLObject object(ObjectId id) {
@@ -83,10 +143,11 @@ public class TestInlineCompositionLinks extends AbstractColumnAdaptionTest {
 	}
 
 	private void declareColumns() {
-		_declaredColumns.put(table(), List.of(
+		CREATED_COLUMNS.put(table(), List.of(
 			reference(OWNER_COLUMN, "Object", false),
 			reference(REFERENCE_COLUMN, "MetaAttribute", true),
 			order()));
+		_declaredColumns.putAll(CREATED_COLUMNS);
 	}
 
 	private static KIReferenceConfig reference(String name, String type, boolean monomorphic) {

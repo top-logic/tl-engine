@@ -21,9 +21,10 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.basic.db.sql.CompiledStatement;
+import com.top_logic.basic.db.sql.SQLSelect;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOReference;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
@@ -32,6 +33,7 @@ import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.model.migration.model.refactor.LinkColumns;
 import com.top_logic.element.model.migration.model.refactor.LinkToColumnMove;
 import com.top_logic.knowledge.service.db2.DBKnowledgeAssociation;
+import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
@@ -48,6 +50,12 @@ import com.top_logic.model.migration.data.TypePart;
  */
 public class InlineCompositionLinks extends AbstractConfiguredInstance<InlineCompositionLinks.Config>
 		implements MigrationProcessor {
+
+	private static final String LINK = "l";
+
+	private static final String CONTAINER = "c";
+
+	private static final String PART_TABLE = "partTable";
 
 	/**
 	 * Configuration of {@link InlineCompositionLinks}.
@@ -107,7 +115,8 @@ public class InlineCompositionLinks extends AbstractConfiguredInstance<InlineCom
 		Set<TLID> containerTypes = util.getTransitiveSpecializations(connection, composition.getOwner());
 		MORepository tables = context.getPersistentRepository();
 		MOClass linkTable = (MOClass) tables.getMetaObject(getConfig().getSourceTable());
-		Set<String> partTables = partTables(connection, linkTable, composition.getDefinition());
+		Set<String> partTables =
+			partTables(connection, tables, linkTable, composition.getDefinition(), containerTypes);
 		log.info("Moving the links of the composition '" + getConfig().getReference().getName() + "' from the table '"
 			+ getConfig().getSourceTable() + "' to the tables of the parts " + partTables + ".");
 		for (String partTable : partTables) {
@@ -122,21 +131,56 @@ public class InlineCompositionLinks extends AbstractConfiguredInstance<InlineCom
 		}
 	}
 
-	private static Set<String> partTables(PooledConnection connection, MOClass linkTable, TLID definition)
-			throws SQLException {
+	/**
+	 * The tables of the parts in containers of the given types.
+	 *
+	 * <p>
+	 * The links of all references with the same definition are stored with the identifier of this
+	 * definition. The parts of other containers may be stored in tables without container columns.
+	 * </p>
+	 */
+	private static Set<String> partTables(PooledConnection connection, MORepository tables, MOClass linkTable,
+			TLID definition, Set<TLID> containerTypes) throws SQLException {
+		MOReference container = (MOReference) linkTable.getAttribute(DBKnowledgeAssociation.REFERENCE_SOURCE_NAME);
 		MOReference part = (MOReference) linkTable.getAttribute(DBKnowledgeAssociation.REFERENCE_DEST_NAME);
 		MOReference reference = (MOReference) linkTable.getAttribute(ApplicationObjectUtil.META_ATTRIBUTE_ATTR);
-		CompiledStatement statement = query(
-			parameters(parameterDef(DBType.ID, "reference")),
-			selectDistinct(
-				columns(columnDef(part.getColumn(ReferencePart.type).getDBName())),
-				table(linkTable.getDBMapping().getDBName()),
-				eqSQL(column(reference.getColumn(ReferencePart.name).getDBName()),
-					parameter(DBType.ID, "reference")))).toSql(connection.getSQLDialect());
+		String linkTableName = linkTable.getDBMapping().getDBName();
+		String containerTypeColumn = container.getColumn(ReferencePart.type).getDBName();
+		String definitionColumn = reference.getColumn(ReferencePart.name).getDBName();
+
+		Set<String> containerTables = readNames(connection, selectDistinct(
+			columns(columnDef(containerTypeColumn)),
+			table(linkTableName),
+			eqSQL(column(definitionColumn), literal(DBType.ID, definition))));
+
 		Set<String> result = new TreeSet<>();
-		try (ResultSet types = statement.executeQuery(connection, definition)) {
-			while (types.next()) {
-				result.add(types.getString(1));
+		for (String containerTable : containerTables) {
+			if (!(tables.getTypeOrNull(containerTable) instanceof MOStructure table)
+				|| !(table.getAttributeOrNull(PersistentObject.TYPE_REF) instanceof MOReference type)) {
+				continue;
+			}
+			result.addAll(readNames(connection, selectDistinct(
+				columns(columnDef(part.getColumn(ReferencePart.type).getDBName(), LINK, PART_TABLE)),
+				innerJoin(
+					table(linkTableName, LINK),
+					table(table.getDBMapping().getDBName(), CONTAINER),
+					eqSQL(
+						column(LINK, container.getColumn(ReferencePart.name).getDBName()),
+						column(CONTAINER, BasicTypes.IDENTIFIER_DB_NAME))),
+				and(
+					eqSQL(column(LINK, definitionColumn), literal(DBType.ID, definition)),
+					eqSQL(column(LINK, containerTypeColumn), literalString(containerTable)),
+					inSet(column(CONTAINER, type.getColumn(ReferencePart.name).getDBName()), containerTypes,
+						DBType.ID)))));
+		}
+		return result;
+	}
+
+	private static Set<String> readNames(PooledConnection connection, SQLSelect select) throws SQLException {
+		Set<String> result = new TreeSet<>();
+		try (ResultSet rows = query(select).toSql(connection.getSQLDialect()).executeQuery(connection)) {
+			while (rows.next()) {
+				result.add(rows.getString(1));
 			}
 		}
 		return result;

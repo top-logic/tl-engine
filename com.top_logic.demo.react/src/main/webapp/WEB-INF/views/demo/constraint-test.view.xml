@@ -160,7 +160,7 @@
 					<field attribute="freeText"/>
 					<field attribute="category"/>
 					<field attribute="codeInCategory"/>
-					<composition-table attribute="items">
+					<attribute-table attribute="items">
 						<columns>
 							<column attribute="name"/>
 							<column attribute="quantity"/>
@@ -174,7 +174,7 @@
 							layout="demo/edit-constraint-test-item.view.xml"
 							width="500"
 						/>
-					</composition-table>
+					</attribute-table>
 				</form>
 			</panel>
 		</detail>

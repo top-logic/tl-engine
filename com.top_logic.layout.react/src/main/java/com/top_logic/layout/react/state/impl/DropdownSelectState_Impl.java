@@ -222,6 +222,8 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 
 	private String _buttonImage = "";
 
+	private boolean _buttonLabelShown = false;
+
 	private final java.util.List<com.top_logic.layout.react.state.DropdownSelectState.Option> _options = new java.util.ArrayList<>();
 
 	private final java.util.List<com.top_logic.layout.react.state.DropdownSelectState.OptionGroup> _groups = new java.util.ArrayList<>();
@@ -297,6 +299,22 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 	/** Internal setter for {@link #getButtonImage()} without chain call utility. */
 	protected final void internalSetButtonImage(String value) {
 		_buttonImage = value;
+	}
+
+	@Override
+	public final boolean isButtonLabelShown() {
+		return _buttonLabelShown;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DropdownSelectState setButtonLabelShown(boolean value) {
+		internalSetButtonLabelShown(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isButtonLabelShown()} without chain call utility. */
+	protected final void internalSetButtonLabelShown(boolean value) {
+		_buttonLabelShown = value;
 	}
 
 	@Override
@@ -589,6 +607,8 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 		getOrientation().writeTo(out);
 		out.name(BUTTON_IMAGE__PROP);
 		out.value(getButtonImage());
+		out.name(BUTTON_LABEL_SHOWN__PROP);
+		out.value(isButtonLabelShown());
 		out.name(OPTIONS__PROP);
 		out.beginArray();
 		for (com.top_logic.layout.react.state.DropdownSelectState.Option x : getOptions()) {
@@ -623,6 +643,7 @@ public class DropdownSelectState_Impl extends com.top_logic.layout.react.state.i
 			case DISPLAY__PROP: setDisplay(com.top_logic.layout.react.state.DropdownSelectState.Display.readDisplay(in)); break;
 			case ORIENTATION__PROP: setOrientation(com.top_logic.layout.react.state.DropdownSelectState.Orientation.readOrientation(in)); break;
 			case BUTTON_IMAGE__PROP: setButtonImage(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case BUTTON_LABEL_SHOWN__PROP: setButtonLabelShown(in.nextBoolean()); break;
 			case OPTIONS__PROP: {
 				java.util.List<com.top_logic.layout.react.state.DropdownSelectState.Option> newValue = new java.util.ArrayList<>();
 				in.beginArray();

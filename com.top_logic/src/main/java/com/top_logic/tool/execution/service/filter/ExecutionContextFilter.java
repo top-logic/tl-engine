@@ -39,9 +39,18 @@ public interface ExecutionContextFilter {
 		 * It is unknown, whether the context matches.
 		 * 
 		 * <p>
-		 * This is the case, if the filter must check special context (e.g. the command ID) but this
-		 * context is not available during check.
+		 * This is the case, if the filter must check special context but this context is not
+		 * available during check. A missing command ID is no such case: An operation without
+		 * command ID is not matched by a filter that names a command ID.
 		 * </p>
+		 * 
+		 * <p>
+		 * An undecided result stays undecided in every combination with other results and finally
+		 * counts as no match. A rule is therefore not applied, if one of
+		 * its excluded contexts is undecided.
+		 * </p>
+		 * 
+		 * @see #toBoolean()
 		 */
 		UNDECIDED;
 
@@ -132,8 +141,9 @@ public interface ExecutionContextFilter {
 	 *        The command group of the executed command.
 	 * @param commandId
 	 *        The concrete ID of the executed command. A value of
-	 *        <code>null</code> means to check, if some command with the given command group can be
-	 *        executed.
+	 *        <code>null</code> means that the checked operation is no command with an ID (e.g. a
+	 *        drop, or a general access check for the given command group). Such an operation is not
+	 *        matched by a condition that names a command ID.
 	 * @return Whether the given context is relevant, see {@link MatchResult#fromBoolean(boolean)}.
 	 */
 	MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup, String commandId);

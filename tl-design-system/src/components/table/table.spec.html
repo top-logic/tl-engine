@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/dist/components.css">
 <link rel="stylesheet" href="/specimen/specimen.css">
 <style>
+  .at-min { height: 18rem; }
   /* Die Tabelle füllt ihren Behälter (Fill-Vertrag); im Specimen begrenzt ihn die Seite. Die Tabelle trägt ihren Rand
      und Schatten selbst; nur die füllende (tl-fill) bekommt den Rahmen vom Behälter. */
   .specimen__table { height: 24rem; }
@@ -94,15 +95,18 @@
                   <span class="tl-table__resize" role="separator" tabindex="0" aria-valuenow="160" aria-valuemin="50" aria-orientation="vertical" aria-label="Breite von Status ändern"></span>
                 </div>
                 <div class="tl-table__header-cell" role="columnheader" draggable="true">
+                  <span class="tl-table__resize-lead" aria-hidden="true"></span>
                   <button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Region</span><i class="tl-icon-sm bi bi-arrow-down tl-table__mark" aria-hidden="true"></i><span class="tl-badge tl-type-label-strong tl-nums" role="img" aria-label="Sortierstufe 2">2</span></button>
                   <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-table__filter tl-reveal-on-hover tl-type-body" aria-label="Filter" title="Filter"><i class="tl-icon-sm bi bi-funnel tl-button__icon" aria-hidden="true"></i></button>
                   <span class="tl-table__resize" role="separator" tabindex="0" aria-valuenow="160" aria-valuemin="50" aria-orientation="vertical" aria-label="Breite von Region ändern"></span>
                 </div>
                 <div class="tl-table__header-cell" role="columnheader" draggable="true">
+                  <span class="tl-table__resize-lead" aria-hidden="true"></span>
                   <button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Betrag</span></button>
                   <span class="tl-table__resize" role="separator" tabindex="0" aria-valuenow="160" aria-valuemin="50" aria-orientation="vertical" aria-label="Breite von Betrag ändern"></span>
                 </div>
                 <div class="tl-table__header-cell" role="columnheader" draggable="true">
+                  <span class="tl-table__resize-lead" aria-hidden="true"></span>
                   <button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Verantwortlich, eine Überschrift, die mit Ellipse endet</span></button>
                   <span class="tl-table__resize" role="separator" tabindex="0" aria-valuenow="160" aria-valuemin="50" aria-orientation="vertical" aria-label="Breite von Verantwortlich ändern"></span>
                 </div>
@@ -195,8 +199,8 @@
       <div class="tl-table tl-type-body" data-tl-striped data-tl-column-lines>
         <div class="tl-table__filter-bar">
           <div class="tl-chip-group" role="group" aria-label="Gespeicherte Filter">
-            <span class="tl-chip tl-type-label tl-table__preset"><button type="button" aria-pressed="true" class="tl-chip__toggle"><span class="tl-chip__label">Offen</span></button></span>
-            <span class="tl-chip tl-type-label tl-table__preset"><button type="button" aria-pressed="false" class="tl-chip__toggle"><span class="tl-chip__label">Meine Aufträge</span></button></span>
+            <button type="button" aria-pressed="true" class="tl-chip tl-type-label tl-table__preset"><span class="tl-chip__label">Offen</span></button>
+            <button type="button" aria-pressed="false" class="tl-chip tl-type-label tl-table__preset"><span class="tl-chip__label">Meine Aufträge</span></button>
             <span class="tl-chip tl-type-label tl-table__preset"><button type="button" aria-pressed="false" class="tl-chip__toggle" title="Offene Aufträge der Region Nord mit Liefertermin im laufenden Quartal"><span class="tl-chip__label">Offene Aufträge der Region Nord mit Liefertermin im laufenden Quartal</span></button><button type="button" class="tl-chip__remove tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Diesen Filter löschen" title="Diesen Filter löschen"><i class="tl-icon-sm bi bi-x-lg" aria-hidden="true"></i></button></span>
             <button type="button" class="tl-chip tl-type-label tl-table__more" aria-haspopup="menu" aria-expanded="false"><span class="tl-chip__label">+ 3 weitere<i class="tl-icon-sm bi bi-chevron-down" aria-hidden="true"></i></span></button>
           </div>
@@ -474,6 +478,15 @@
     </div>
   </section>
 
+  <section class="specimen__base"><p class="tl-type-heading-sm">Füllende Tabelle an ihrem Minimum unter einer Zeile zum Hochladen, in einem niedrigen Panel (table-min.test.mjs misst): der Körper des Panels scrollt, die drei Zeilen passen ganz in die Tabelle - ein Rollbereich</p>
+    <div class="tl-panel at-min" id="table-at-min">
+      <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Dokumente</h2></div>
+      <div class="tl-panel__body">
+        <div class="tl-inset tl-inset--panel"><p class="tl-type-body">Laden Sie eine Datei hoch, um sie der Liste hinzuzufügen.</p><button type="button" class="tl-button tl-button--secondary"><span class="tl-button__label">Datei wählen...</span></button></div>
+        <div class="tl-table tl-type-body tl-fill"><div class="tl-table__frame"><div class="tl-table__grid" role="grid" aria-label="Dokumente" aria-rowcount="4" tabindex="0"><div class="tl-table__header" role="rowgroup"><div class="tl-table__header-row" role="row" aria-rowindex="1"><div class="tl-table__header-cell" role="columnheader"><span class="tl-table__label tl-type-overline">Name</span></div></div></div><div class="tl-table__body" role="rowgroup" tabindex="-1"><div class="tl-table__canvas"><div class="tl-table__row" role="row" aria-rowindex="2"><div class="tl-table__cell" role="gridcell">Dokument 1</div></div><div class="tl-table__row" role="row" aria-rowindex="3"><div class="tl-table__cell" role="gridcell">Dokument 2</div></div><div class="tl-table__row" role="row" aria-rowindex="4"><div class="tl-table__cell" role="gridcell">Dokument 3</div></div></div></div></div></div><div class="tl-table__footer tl-type-label" role="status"><span class="tl-table__row-count">3 Zeilen</span></div></div>
+      </div>
+    </div>
+  </section>
 </main>
 <script>
   // Breiten und Versätze sind Daten (Zustand columns[].width, frozenColumnCount): das TSX setzt sie inline, hier das Skript.

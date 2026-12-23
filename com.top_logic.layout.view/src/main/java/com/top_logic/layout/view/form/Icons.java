@@ -27,15 +27,31 @@ public class Icons extends IconsBase {
 	public static ThemeImage FORM_CANCEL;
 
 	@DefaultValue("css:fas fa-info-circle")
-	public static ThemeImage COMPOSITION_TABLE_DETAIL;
+	public static ThemeImage ATTRIBUTE_TABLE_DETAIL;
 
 	@DefaultValue("css:fas fa-trash")
-	public static ThemeImage COMPOSITION_TABLE_DELETE;
+	public static ThemeImage ATTRIBUTE_TABLE_DELETE;
+
+	/** The row action removing an object from a table without deleting it. */
+	@DefaultValue("css:fas fa-link-slash")
+	public static ThemeImage ATTRIBUTE_TABLE_UNLINK;
 
 	@DefaultValue("css:fas fa-plus")
-	public static ThemeImage COMPOSITION_TABLE_ADD;
+	public static ThemeImage ATTRIBUTE_TABLE_ADD;
 
+	/**
+	 * The row action adding a copy of a row to a table: the copy icon of the theme (theme variable
+	 * {@code ICON_COPY}), which the row copy of a classic composition table shows as well.
+	 */
 	@DefaultValue("css:fas fa-copy")
+	public static ThemeImage ATTRIBUTE_TABLE_COPY;
+
+	/**
+	 * The mode of a table setting the value of a cell into the same column of the selected rows:
+	 * values going down into the rows. The button of a cell transferring its value shows the same
+	 * glyph.
+	 */
+	@DefaultValue("css:fas fa-arrows-down-to-line")
 	public static ThemeImage TABLE_TRANSFER_VALUES;
 
 }

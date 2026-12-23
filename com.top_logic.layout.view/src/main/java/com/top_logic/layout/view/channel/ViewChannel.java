@@ -55,6 +55,24 @@ public interface ViewChannel {
 	boolean set(Object newValue);
 
 	/**
+	 * Whether a writer asked for the current value through {@link #set(Object)}.
+	 *
+	 * <p>
+	 * A value the channel took on its own - from the inputs it is initialized from, or by dropping
+	 * deleted objects (see {@link DeletedObjects}) - is not asked for. A selector tells a request
+	 * to select nothing apart from the announcement of a deletion this way: both may leave the same
+	 * value, the selection without the deleted objects, but only the announcement is answered with
+	 * the selector's next selection. A command deleting the selected object and then clearing the
+	 * channel thus leaves nothing selected.
+	 * </p>
+	 *
+	 * @return {@code false} unless the channel knows that the value was written.
+	 */
+	default boolean isRequested() {
+		return false;
+	}
+
+	/**
 	 * The declared model class of the values of this channel, {@code null} if none is declared.
 	 *
 	 * <p>

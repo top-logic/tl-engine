@@ -9,11 +9,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;
 
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl.GroupBorder;
+import com.top_logic.layout.react.control.select.SelectDisplay;
+import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.view.ReferenceElement;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -22,9 +25,11 @@ import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.form.AttributeModeTracker;
 import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
 import com.top_logic.layout.view.form.AttributeOptions;
+import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
+import com.top_logic.layout.view.form.SelectControlProvider;
 import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.layout.view.form.SwitchableFormModel;
@@ -35,7 +40,7 @@ import com.top_logic.util.Resources;
 
 /**
  * Shows an attribute of the object of a form either by the view its {@link TLAttributeView} names, by
- * the table of its parts, or by a default content, deciding anew whenever the form shows another
+ * the table of its values, or by a default content, deciding anew whenever the form shows another
  * object.
  *
  * <p>
@@ -43,10 +48,14 @@ import com.top_logic.util.Resources;
  * {@link TLAttributeView}, the named view is embedded (see
  * {@link ReferenceElement#of(com.top_logic.layout.view.form.EmbeddedViewAnnotation)}, which shows a
  * placeholder for a view file that cannot be loaded and binds the self channel of the annotation),
- * optionally framed by a group titled with the label of the attribute. A composition without {@link TLAttributeView} is shown in the same
- * way by the table of its parts, see {@link CompositionTableElement#forAttribute(String)}, unless an
- * input control is chosen for it - by the place of use or by a {@link TLInputControl} annotation.
- * Otherwise - and while the form shows no object - the default content is shown, e.g. the input of
+ * optionally framed by a group titled with the label of the attribute. A composition without
+ * {@link TLAttributeView} is shown by the table of its parts, and a reference asking for a
+ * {@link SelectDisplay#TABLE table} by the table of the referenced objects, see
+ * {@link AttributeTableElement#forField(String, String)}: framed, the table carries the title in
+ * its own title bar, as an <code>&lt;attribute-table&gt;</code> does, instead of standing in a
+ * group. The control chosen for the attribute - by the
+ * place of use or by a {@link TLInputControl} annotation - decides, see
+ * {@link #showsTable(TLStructuredTypePart, PolymorphicConfiguration)}. Otherwise - and while the form shows no object - the default content is shown, e.g. the input of
  * the attribute. The default content stays when the form shows an object of another type whose
  * attribute is shown by its default content as well: it follows the object by itself.
  * </p>
@@ -56,7 +65,7 @@ import com.top_logic.util.Resources;
  * form's object. Inside it, the attribute is
  * {@link #isInsideAttributeView(ViewContext, FormModel, String) marked}, so that an element showing the same attribute does not repeat what the place of use
  * shows: a <code>&lt;field&gt;</code> shows the input without label instead of embedding the view
- * again, a <code>&lt;composition-table&gt;</code> shows no title.
+ * again, an <code>&lt;attribute-table&gt;</code> shows no title.
  * </p>
  *
  * <p>
@@ -89,7 +98,7 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 		/** The view of the attribute. */
 		VIEW,
 
-		/** The table of the parts of a composition. */
+		/** The table of the values of the attribute. */
 		PARTS,
 
 		/** Nothing: the attribute must not be displayed. */
@@ -112,7 +121,8 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 
 	private final boolean _readOnly;
 
-	private final boolean _partsTable;
+	/** The control the place of use chooses for the attribute, {@code null} for none. */
+	private final PolymorphicConfiguration<? extends ReactFieldControlProvider> _inputControl;
 
 	private final AttributeModeTracker _modeTracker;
 
@@ -146,22 +156,25 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	 *        The content shown for an attribute without {@link TLAttributeView}.
 	 * @param frame
 	 *        Whether the view of the attribute is framed by a group titled with the label of the
-	 *        attribute; otherwise it is embedded bare.
+	 *        attribute, the table of its values titled in its own title bar; otherwise it is
+	 *        embedded bare.
 	 * @param label
-	 *        The title of the frame, {@code null} for the label of the attribute.
+	 *        The title of the frame or of the table, {@code null} for the label of the attribute.
 	 * @param fullLine
 	 *        Whether the frame spans all columns of the surrounding form grid.
 	 * @param viewCssClass
 	 *        The CSS class of the frame, or of the bare view, {@code null} for none.
 	 * @param readOnly
 	 *        Whether the view displays the values only, also while the form is edited.
-	 * @param partsTable
-	 *        Whether a composition without {@link TLAttributeView} is shown by the table of its parts,
-	 *        framed as a view; otherwise by the default content. The place of use declines the
-	 *        table where it chooses an input control for the attribute.
+	 * @param inputControl
+	 *        The control the place of use chooses for the attribute, {@code null} for none. It
+	 *        decides whether an attribute without {@link TLAttributeView} is shown by the table of
+	 *        its values, framed as a view, or by the default content, see
+	 *        {@link #showsTable(TLStructuredTypePart, PolymorphicConfiguration)}.
 	 */
 	public AttributeViewControl(ViewContext context, FormModel formModel, String attribute, UIElement defaultContent,
-			boolean frame, ResKey label, boolean fullLine, String viewCssClass, boolean readOnly, boolean partsTable) {
+			boolean frame, ResKey label, boolean fullLine, String viewCssClass, boolean readOnly,
+			PolymorphicConfiguration<? extends ReactFieldControlProvider> inputControl) {
 		super(context);
 		_formModel = formModel;
 		_attribute = attribute;
@@ -171,7 +184,7 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 		_fullLine = fullLine;
 		_viewCssClass = viewCssClass;
 		_readOnly = readOnly;
-		_partsTable = partsTable;
+		_inputControl = inputControl;
 		FormControl formControl = formModel.getFormControl();
 		_modeTracker = new AttributeModeTracker(formControl, () -> update(false));
 		_modeTracker.followCommits(this, formControl);
@@ -189,12 +202,11 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	 * view, of a dialog, or the decoration of the view embedding it without frame. An element
 	 * showing the attribute itself does not name it again: a <code>&lt;field&gt;</code> shows the
 	 * input of the attribute without its label instead of embedding the view again, a
-	 * <code>&lt;composition-table&gt;</code> shows no title.
+	 * <code>&lt;attribute-table&gt;</code> shows no title.
 	 * </p>
 	 *
 	 * <p>
-	 * The same holds inside the frame of the table of the parts of a composition shown for the
-	 * composition.
+	 * The same holds inside the frame of the table of the values shown for the attribute.
 	 * </p>
 	 */
 	public static boolean isInsideAttributeView(ViewContext context, FormModel formModel, String attribute) {
@@ -263,7 +275,7 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 		TLStructuredTypePart part =
 			object == null || !object.tValid() ? null : object.tType().getPart(_attribute);
 		TLAttributeView attributeView = part == null ? null : part.getAnnotation(TLAttributeView.class);
-		boolean parts = attributeView == null && _partsTable && showsPartsTable(part);
+		boolean parts = attributeView == null && showsTable(part, _inputControl);
 		if (attributeView == null && !parts) {
 			_modeTracker.detach();
 			_modeTracker.forgetRights();
@@ -308,7 +320,7 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 				contentModel, _attribute);
 			viewContext.setFormModel(contentModel);
 			_shownViewOnly = viewOnly;
-			UIElement content = parts ? partsElement(part) : viewElement(attributeView, part);
+			UIElement content = parts ? partsElement() : viewElement(attributeView, part);
 			show(kind, part, viewPath, List.of(content), viewContext);
 		}
 		setHidden(!mode.visible());
@@ -334,15 +346,44 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	}
 
 	/**
-	 * Whether the given attribute is shown by the table of its parts where the place of use
-	 * chooses no input control for it: a composition for which no {@link TLInputControl} is
-	 * annotated.
+	 * Whether the given attribute is shown by the table of its values, see
+	 * {@link AttributeTableElement#forAttribute(String)}.
+	 *
+	 * <p>
+	 * The control chosen for the attribute decides: the one of the place of use, else the one of a
+	 * {@link TLInputControl} annotation of the attribute. Without either, a composition is shown by
+	 * the table of its parts, and a reference whose annotations ask for a
+	 * {@link SelectDisplay#TABLE table} by the table of the referenced objects, see
+	 * {@link FieldControlService#selectDisplay(TLStructuredTypePart)}. A
+	 * {@link SelectControlProvider} shows the table where its {@link SelectControlProvider.Config#getDisplay()
+	 * display} asks for it, or, saying nothing, where the annotations do. Any other control edits
+	 * the attribute itself.
+	 * </p>
 	 *
 	 * @param part
 	 *        The attribute, {@code null} for none.
+	 * @param inputControl
+	 *        The control the place of use chooses for the attribute, {@code null} for none.
 	 */
-	public static boolean showsPartsTable(TLStructuredTypePart part) {
-		return part != null && AttributeOptions.isComposition(part) && part.getAnnotation(TLInputControl.class) == null;
+	public static boolean showsTable(TLStructuredTypePart part,
+			PolymorphicConfiguration<? extends ReactFieldControlProvider> inputControl) {
+		if (part == null) {
+			return false;
+		}
+		PolymorphicConfiguration<? extends ReactFieldControlProvider> control = inputControl;
+		if (control == null) {
+			TLInputControl annotation = part.getAnnotation(TLInputControl.class);
+			control = annotation == null ? null : annotation.getImpl();
+		}
+		if (control == null) {
+			return AttributeOptions.isComposition(part)
+				|| FieldControlService.selectDisplay(part) == SelectDisplay.TABLE;
+		}
+		if (control instanceof SelectControlProvider.Config select) {
+			SelectDisplay display = select.getDisplay();
+			return (display != null ? display : FieldControlService.selectDisplay(part)) == SelectDisplay.TABLE;
+		}
+		return false;
 	}
 
 	/**
@@ -355,16 +396,24 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	}
 
 	/**
-	 * The element showing the table of the parts of the given composition: the table itself, or
-	 * the table in a group titled with the label of the composition.
+	 * The element showing the table of the values of the attribute: the table without title, or
+	 * the table titled in its own title bar - the look of an <code>&lt;attribute-table&gt;</code>,
+	 * with the toolbar and the explanation of the attribute in the title bar - in place of a group.
 	 *
 	 * <p>
 	 * A table spans all columns of a form grid anyway.
 	 * </p>
 	 */
-	private UIElement partsElement(TLStructuredTypePart part) {
-		CompositionTableElement table = CompositionTableElement.forAttribute(_attribute);
-		return framed(part, (context, fullLine) -> (ReactControl) context.createControl(table));
+	private UIElement partsElement() {
+		AttributeTableElement table = _frame
+			? AttributeTableElement.forField(_attribute,
+				_label != null ? Resources.getInstance().getString(_label) : null)
+			: AttributeTableElement.forAttribute(_attribute);
+		return context -> {
+			ReactControl result = (ReactControl) context.createControl(table);
+			result.setCssClass(_viewCssClass);
+			return result;
+		};
 	}
 
 	/**

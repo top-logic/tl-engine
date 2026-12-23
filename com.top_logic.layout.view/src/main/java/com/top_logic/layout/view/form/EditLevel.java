@@ -94,6 +94,17 @@ public class EditLevel {
 			// No reaction by default.
 		}
 
+		/**
+		 * Whether this listener edits the given buffer of the observed level: holds it as a row or
+		 * as an object edited with one, so that the buffer stays registered with the validation
+		 * while this listener shows it.
+		 *
+		 * @see EditLevel#isHeld(TLObject, Listener)
+		 */
+		default boolean holds(TLObject buffer) {
+			return false;
+		}
+
 	}
 
 	private final EditLevel _parent;
@@ -144,6 +155,30 @@ public class EditLevel {
 	 */
 	public void removeListener(Listener listener) {
 		_listeners.remove(listener);
+	}
+
+	/**
+	 * Whether a {@link Listener} of this level other than the given one {@link Listener#holds(TLObject)
+	 * holds} the given buffer.
+	 *
+	 * <p>
+	 * Several editors of one object - a table and the field of the same composition, for
+	 * instance - share one level, see {@link FormControl#rowLevel()}. An editor letting go of a
+	 * buffer asks whether another one still edits it before it ends the checks of the buffer.
+	 * </p>
+	 *
+	 * @param buffer
+	 *        A buffer of this level.
+	 * @param except
+	 *        The listener asking.
+	 */
+	public boolean isHeld(TLObject buffer, Listener except) {
+		for (Listener listener : _listeners) {
+			if (listener != except && listener.holds(buffer)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

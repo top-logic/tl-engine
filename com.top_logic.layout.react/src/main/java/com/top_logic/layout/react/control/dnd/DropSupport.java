@@ -224,16 +224,20 @@ public final class DropSupport {
 	 *        The client drop.
 	 */
 	public Dragged dragged(AcceptedKinds accepted, DropArguments args) {
-		ReactControl sourceControl = registeredControl(args.getSource());
+		return dragged(accepted, registeredControl(args.getSource()), args.getKeys(), args.isSelection());
+	}
+
+	private Dragged dragged(AcceptedKinds accepted, ReactControl sourceControl, List<String> keys,
+			boolean selection) {
 		if (!(sourceControl instanceof DragSourceControl source)) {
 			return Dragged.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 		}
 		if (!source.isDragEnabled() || !accepted.accepts(source.dragKind())) {
 			return Dragged.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 		}
-		List<?> objects = args.isSelection() ? source.dragSelection() : source.dragObjects(args.getKeys());
+		List<?> objects = selection ? source.dragSelection() : source.dragObjects(keys);
 		if (objects.isEmpty()) {
-			return Dragged.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(args.getKeys()));
+			return Dragged.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(keys));
 		}
 		for (Object object : objects) {
 			if (!source.isDraggable(object)) {
@@ -309,7 +313,17 @@ public final class DropSupport {
 		if (target == null) {
 			return Resolved.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 		}
-		Dragged dragged = dragged(target.acceptedKinds(), args);
+		return resolve(target, dragged(target.acceptedKinds(), args), args.getTargetKey(),
+			DropZone.fromWire(args.getZone()), point(args), places);
+	}
+
+	/**
+	 * Resolves a drop of the given objects at the item of the given key and the given zone of it.
+	 *
+	 * @see #resolve(DropArguments, DropPlace.Resolver)
+	 */
+	private Resolved resolve(DropTarget target, Dragged dragged, String targetKey, DropZone targetZone,
+			DropPoint point, DropPlace.Resolver places) {
 		if (dragged.refusal() != null) {
 			return Resolved.refused(dragged.refusal());
 		}
@@ -317,11 +331,10 @@ public final class DropSupport {
 		String itemKey = null;
 		DropZone zone = DropZone.NONE;
 		if (!target.dropModes().stream().allMatch(mode -> mode == DropMode.CONTROL)) {
-			zone = DropZone.fromWire(args.getZone());
+			zone = targetZone;
 			if (zone == null) {
 				return Resolved.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 			}
-			String targetKey = args.getTargetKey();
 			if (targetKey != null && !targetKey.isEmpty()) {
 				itemKey = targetKey;
 			} else {
@@ -332,7 +345,6 @@ public final class DropSupport {
 		if (place == null) {
 			return Resolved.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(itemKey));
 		}
-		DropPoint point = point(args);
 		Function<DropMode, DropLocation> locations = point == null ? place::location : mode -> {
 			DropLocation location = place.location(mode);
 			return location == null ? null : location.at(point);
@@ -373,6 +385,38 @@ public final class DropSupport {
 	 */
 	public void drop(DropArguments args, DropPlace.Resolver places) {
 		Resolved resolved = resolve(args, places);
+		if (resolved.refusal() != null) {
+			throw refused(resolved.refusal());
+		}
+		apply(resolved.request());
+	}
+
+	/**
+	 * Applies a drop of the owner's own items at another place of the owner, made by the keyboard
+	 * instead of the mouse.
+	 *
+	 * <p>
+	 * The owner is the {@link DragSourceControl drag source} of the items, the drop goes the way of
+	 * one made by the mouse at the same place (see {@link #drop(DropArguments, DropPlace.Resolver)}):
+	 * the same resolution, the same {@link DropTarget#check(DropRequest) check} and the same refusal.
+	 * </p>
+	 *
+	 * @param keys
+	 *        The client-side keys of the moved items.
+	 * @param targetKey
+	 *        The client-side key of the item the items are dropped at.
+	 * @param zone
+	 *        The zone of that item the items are dropped in.
+	 * @param places
+	 *        Resolves the item into the place the drop is made at.
+	 */
+	public void dropOwn(List<String> keys, String targetKey, DropZone zone, DropPlace.Resolver places) {
+		DropTarget target = _target;
+		if (target == null) {
+			throw refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
+		}
+		Resolved resolved =
+			resolve(target, dragged(target.acceptedKinds(), _owner, keys, false), targetKey, zone, null, places);
 		if (resolved.refusal() != null) {
 			throw refused(resolved.refusal());
 		}

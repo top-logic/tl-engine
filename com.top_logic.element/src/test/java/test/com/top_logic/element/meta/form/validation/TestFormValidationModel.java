@@ -5,7 +5,14 @@
  */
 package test.com.top_logic.element.meta.form.validation;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import junit.framework.Test;
 import junit.framework.TestCase;
+
+import test.com.top_logic.TLTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.StringID;
 import com.top_logic.dob.identifier.DefaultObjectKey;
@@ -13,10 +20,20 @@ import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.meta.MOClassImpl;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.knowledge.service.Revision;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLFormObjectBase;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLPrimitive;
+import com.top_logic.model.TLPrimitive.Kind;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TransientObject;
+import com.top_logic.model.access.IdentityMapping;
+import com.top_logic.model.annotate.util.AttributeSettings;
+import com.top_logic.model.impl.TLModelImpl;
+import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.model.CompatibilityService;
 
 /**
  * Tests for {@link FormValidationModel}.
@@ -82,6 +99,49 @@ public class TestFormValidationModel extends TestCase {
 	}
 
 	/**
+	 * Tests that an attribute and the one it overrides are the same for the validation: a change of
+	 * either one checks the value again, both have the same result, and the listeners are told the
+	 * attribute of the type of the object.
+	 */
+	public void testOverriddenAttribute() {
+		TLModelImpl types = new TLModelImpl();
+		TLModule module = TLModelUtil.addModule(types, "test");
+		TLPrimitive string = TLModelUtil.addDatatype(module, module, "String", Kind.STRING, IdentityMapping.INSTANCE);
+		TLClass base = TLModelUtil.addClass(module, "Base");
+		TLStructuredTypePart overridden = TLModelUtil.addProperty(base, "name", string);
+		TLStructuredTypePart other = TLModelUtil.addProperty(base, "other", string);
+		TLClass sub = TLModelUtil.addClass(module, "Sub");
+		sub.getGeneralizations().add(base);
+		TLStructuredTypePart overriding = TLModelUtil.addProperty(sub, "name", string);
+		overriding.setMandatory(true);
+		assertSame(overridden, overriding.getDefinition());
+
+		MockTypedObject object = new MockTypedObject(sub);
+		object._name = "initial";
+		FormValidationModel model = new FormValidationModel();
+		model.addOverlay(object, null);
+		List<TLStructuredTypePart> announced = new ArrayList<>();
+		model.addConstraintValidationListener((overlay, attribute, result) -> announced.add(attribute));
+		assertTrue(model.isValid());
+
+		object._name = null;
+		model.onValueChanged(object, other);
+		assertEquals("Another attribute checks nothing.", List.of(), announced);
+
+		model.onValueChanged(object, overridden);
+		assertEquals(List.of(overriding), announced);
+		assertFalse(model.getValidation(object, overriding).isValid());
+		assertFalse(model.getValidation(object, overridden).isValid());
+		assertTrue(model.getValidation(object, other).isValid());
+
+		object._name = "changed";
+		model.onValueChanged(object, overriding);
+		assertEquals(List.of(overriding, overriding), announced);
+		assertTrue(model.getValidation(object, overriding).isValid());
+		assertTrue(model.getValidation(object, overridden).isValid());
+	}
+
+	/**
 	 * Creates an {@link ObjectKey} identifying a mock object.
 	 */
 	private static ObjectKey objectKey(String id) {
@@ -107,6 +167,33 @@ public class TestFormValidationModel extends TestCase {
 		@Override
 		public ObjectKey tId() {
 			return _id;
+		}
+	}
+
+	/**
+	 * Mock object of a given type with a value for its attribute <code>name</code>.
+	 */
+	private static class MockTypedObject extends TransientObject {
+
+		private final TLClass _type;
+
+		String _name;
+
+		/**
+		 * Creates a {@link MockTypedObject}.
+		 */
+		MockTypedObject(TLClass type) {
+			_type = type;
+		}
+
+		@Override
+		public TLStructuredType tType() {
+			return _type;
+		}
+
+		@Override
+		public Object tValue(TLStructuredTypePart part) {
+			return "name".equals(part.getName()) ? _name : null;
 		}
 	}
 
@@ -159,5 +246,13 @@ public class TestFormValidationModel extends TestCase {
 		public Object defaultValue(TLStructuredTypePart part) {
 			return _base.tValue(part);
 		}
+	}
+
+	/**
+	 * The test suite, starting the services the attributes of a model need.
+	 */
+	public static Test suite() {
+		return TLTestSetup.createTLTestSetup(ServiceTestSetup.createSetup(TestFormValidationModel.class,
+			AttributeSettings.Module.INSTANCE, CompatibilityService.Module.INSTANCE));
 	}
 }

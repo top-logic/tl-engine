@@ -7,13 +7,14 @@
 	is left out.
 -->
 <view>
-	<composition-table attribute="stops">
+	<attribute-table attribute="stops">
 		<columns>
 			<column attribute="place"/>
-			<column attribute="arrival"
+			<column
+				attribute="arrival"
 				width="160"
 			/>
 			<column attribute="nights"/>
 		</columns>
-	</composition-table>
+	</attribute-table>
 </view>

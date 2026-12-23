@@ -25,6 +25,7 @@ import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ColumnResolution;
 import com.top_logic.layout.view.table.ColumnSetup;
+import com.top_logic.layout.view.table.OfferColumnsConfig;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.annotate.DisplayAnnotations;
@@ -109,6 +110,20 @@ public class TestTableColumns extends TestCase {
 			List.copyOf(ColumnDeclarations.hiddenByDefault(columns)));
 	}
 
+	/**
+	 * A table with <code>offer-columns="false"</code> has its declared columns only, also where it
+	 * states its types.
+	 */
+	public void testOfferSwitchedOff() {
+		TableElement.Config config = tableConfig("description");
+		set(config, OfferColumnsConfig.OFFER_COLUMNS, Boolean.FALSE);
+
+		List<ColumnSetup> columns = resolve(table(config));
+
+		assertEquals(List.of("description"), names(columns));
+		assertEquals(List.of(), List.copyOf(ColumnDeclarations.hiddenByDefault(columns)));
+	}
+
 	/** The columns of the given table over the row type, in display order. */
 	private List<ColumnSetup> resolve(TableElement table) {
 		List<ColumnDeclaration> declarations = table.columns(table.types(new Object[0]), _rowType);
@@ -127,6 +142,11 @@ public class TestTableColumns extends TestCase {
 
 	/** A {@code <table>} over the row type showing the given attributes. */
 	private static TableElement tableWithColumns(String... attributes) {
+		return table(tableConfig(attributes));
+	}
+
+	/** The configuration of a {@code <table>} showing the given attributes. */
+	private static TableElement.Config tableConfig(String... attributes) {
 		TableElement.Config config = TypedConfiguration.newConfigItem(TableElement.Config.class);
 		com.top_logic.layout.view.table.ColumnsConfig columns =
 			TypedConfiguration.newConfigItem(com.top_logic.layout.view.table.ColumnsConfig.class);
@@ -137,7 +157,7 @@ public class TestTableColumns extends TestCase {
 			columns.getColumns().add(column);
 		}
 		set(config, TableElement.Config.COLUMNS, columns);
-		return table(config);
+		return config;
 	}
 
 	/** The instantiated table over the row type, with the given columns. */

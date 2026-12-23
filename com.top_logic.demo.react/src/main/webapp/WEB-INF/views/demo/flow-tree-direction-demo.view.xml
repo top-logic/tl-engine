@@ -46,7 +46,7 @@ label = text -> reactFlowDecoration(content: reactFlowPadding(all: 2, content: r
 link = parent -> child -> texts -> reactFlowConnection(
   parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
   child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
-  decorations: $texts.map(text -> $label($text)));
+  decorations: $texts.map($label));
 company = $node(#"demo.flowTreeDirection.node.company");
 sales = $node(#"demo.flowTreeDirection.node.sales");
 engineering = $node(#"demo.flowTreeDirection.node.engineering");
@@ -109,7 +109,7 @@ label = text -> reactFlowDecoration(content: reactFlowPadding(all: 2, content: r
 link = parent -> child -> texts -> reactFlowConnection(
   parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
   child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
-  decorations: $texts.map(text -> $label($text)));
+  decorations: $texts.map($label));
 company = $node(#"demo.flowTreeDirection.node.company");
 sales = $node(#"demo.flowTreeDirection.node.sales");
 engineering = $node(#"demo.flowTreeDirection.node.engineering");
@@ -172,7 +172,7 @@ label = text -> reactFlowDecoration(content: reactFlowPadding(all: 2, content: r
 link = parent -> child -> texts -> reactFlowConnection(
   parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
   child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
-  decorations: $texts.map(text -> $label($text)));
+  decorations: $texts.map($label));
 company = $node(#"demo.flowTreeDirection.node.company");
 sales = $node(#"demo.flowTreeDirection.node.sales");
 engineering = $node(#"demo.flowTreeDirection.node.engineering");
@@ -235,7 +235,7 @@ label = text -> reactFlowDecoration(content: reactFlowPadding(all: 2, content: r
 link = parent -> child -> texts -> reactFlowConnection(
   parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
   child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
-  decorations: $texts.map(text -> $label($text)));
+  decorations: $texts.map($label));
 company = $node(#"demo.flowTreeDirection.node.company");
 sales = $node(#"demo.flowTreeDirection.node.sales");
 engineering = $node(#"demo.flowTreeDirection.node.engineering");

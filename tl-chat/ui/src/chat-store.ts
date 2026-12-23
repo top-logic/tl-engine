@@ -476,6 +476,11 @@ export interface ChatState {
   model: string
   mcp: string[]
   mcpDirty: boolean
+  /**
+   * Whether the agent, the model and the effort are what the chat on screen last ran with, taken over
+   * when it was opened and not changed since.
+   */
+  settingsOfChat: boolean
   effort: string
   autoApprove: boolean
   traceMode: TraceMode
@@ -727,6 +732,11 @@ interface ElementLink {
   upload?: ChatUpload
 }
 
+/** The agent a conversation starts with when none is chosen: the entry point, else the first offered; empty for none. */
+function defaultAgent(caps: Capabilities): string {
+  return (caps.agents.find((item) => item.name === caps.entryPointAgent) ?? caps.agents[0])?.name ?? ''
+}
+
 /**
  * The state of the conversation one chat element shows, and the only thing that changes it.
  *
@@ -895,6 +905,19 @@ export class ChatStore {
     runStore.set(this.runs.get())
   }
 
+  /**
+   * The agent and the model of the last chat opened before the capabilities arrived, empty where it
+   * named none: they are what the capabilities must not replace.
+   */
+  private restored = { agent: '', model: '' }
+
+  /**
+   * Whether the context figures are the ones the opened chat was measured with. They belong to the
+   * model of that request, so the catalogue's window of the selected model does not replace them
+   * until another model is selected.
+   */
+  private measuredFigures = false
+
   private composerApi: ComposerApi | null = null
 
   /**
@@ -975,6 +998,7 @@ export class ChatStore {
       model: '',
       mcp: [],
       mcpDirty: false,
+      settingsOfChat: false,
       effort: readEffort() ?? '',
       autoApprove: boot.autoApprove,
       // The stored choice wins over the configured default: the element's trace-mode is what a new
@@ -1056,7 +1080,9 @@ export class ChatStore {
    * The first capabilities choose the agent: one already chosen wins over the entry point - the
    * `agent` channel may have named one before they arrived, and so may the user. Re-applying it
    * against the catalogue is what gives it its model and its servers, which it could not have had
-   * until now. Later ones - a render in another language - leave the turn settings alone.
+   * until now. The agent and the model an opened chat brought are kept even when the catalogue does
+   * not offer them; a new conversation takes only what it can be sent with ({@link selectOffered}).
+   * Later ones - a render in another language - leave the turn settings alone.
    */
   takeLists = (capabilities: unknown, sessions: unknown): void => {
     const caps = readCapabilities(capabilities)
@@ -1064,11 +1090,13 @@ export class ChatStore {
       this.patch({ caps })
       if (!this.capsTaken) {
         this.capsTaken = true
-        const chosen = caps.agents.find((a) => a.name === this.state.agent)?.name
-        const initial =
-          chosen ?? caps.agents.find((a) => a.name === caps.entryPointAgent)?.name ?? caps.agents[0]?.name ?? ''
-        if (initial) this.applyAgent(initial, caps.agents)
+        const { agent, model } = this.restored
+        const chosen = agent || caps.agents.find((a) => a.name === this.state.agent)?.name
+        const initial = chosen ?? defaultAgent(caps)
+        if (initial) this.applyAgent(initial, caps.agents, model)
+        else if (model) this.patch({ model })
         else if (caps.models[0]) this.patch({ model: caps.models[0].id })
+        if (this.state.sessionId === null) this.selectOffered()
       }
     }
     const list = readSessions(sessions)
@@ -1144,6 +1172,7 @@ export class ChatStore {
       ...(adopted ? { notice: this.state.notice, noticeDetail: this.state.noticeDetail, noticeTone: this.state.noticeTone } : {}),
       busy: adopted ? this.state.busy : false,
       regenerating: false,
+      settingsOfChat: false,
       draftAttachments: snapshot.draftAttachments,
       // A conversation not stored yet starts with the person's last choice, never with a reset: a
       // person who has switched auto-approve on is not asked again because they started another one.
@@ -1151,10 +1180,16 @@ export class ChatStore {
       messages:
         adopted && !snapshot.transcript ? this.state.messages : chatReducer(this.state.messages, { type: 'RESET' }),
     })
-    // The model does not change with the conversation, so its window survives; only what the
-    // previous conversation measured is dropped.
+    // The window of the selected model survives; only what the previous conversation measured is
+    // dropped. A chat that brings a model of its own brings the window with it.
     this.setRun((s) => ({ ...EMPTY_RUN, busy: adopted && s.busy, model: s.model, contextWindow: s.contextWindow }))
+    if (id === null) this.selectOffered()
+    if (this.measuredFigures) {
+      this.measuredFigures = false
+      this.resetWindow()
+    }
     if (id !== null && snapshot.transcript) {
+      if (!adopted) this.restoreSettings(snapshot.transcript)
       this.showOpened(id, snapshot.transcript, snapshot.runState)
     } else if (snapshot.runState) {
       // An element that shows no transcript - the dock's launcher - only follows the run.
@@ -1348,24 +1383,19 @@ export class ChatStore {
       {
         deps: (s) => [s.caps.models, s.model],
         run: () => {
-          const { caps, model } = this.state
-          const known = caps.models.find((item) => item.id === model)
-          if (!known?.contextWindow) return
-          this.setRun((snapshot) => ({
-            ...snapshot,
-            model: model || snapshot.model,
-            contextWindow: known.contextWindow ?? snapshot.contextWindow,
-          }))
+          if (!this.measuredFigures) this.showSelectedWindow()
         },
       },
       // A model that cannot be asked to think harder must not carry a level: the provider would
       // reject it. Switching to such a model drops the choice; switching back leaves the user to
-      // pick again.
+      // pick again. A model the catalogue does not list says nothing about its levels, so the choice
+      // stays: the catalogue may not have arrived, or an opened chat selects a model it does not offer.
       {
-        deps: (s) => [s.effortLevels],
+        deps: (s) => [s.caps.models, s.model, s.effort],
         run: () => {
-          const { effort, effortLevels } = this.state
-          if (effort && !effortLevels.includes(effort)) this.patch({ effort: '' })
+          const { caps, model, effort, effortLevels } = this.state
+          if (!effort || !caps.models.some((item) => item.id === model)) return
+          if (!effortLevels.includes(effort)) this.patch({ effort: '' })
         },
       },
       {
@@ -1986,14 +2016,79 @@ export class ChatStore {
     this.showNotice('')
   }
 
-  private applyAgent(name: string, agents: AgentOption[]): void {
+  /**
+   * Selects an agent with its own MCP servers and its own model.
+   *
+   * @param chosenModel The model to select instead of the agent's own; empty for none.
+   */
+  private applyAgent(name: string, agents: AgentOption[], chosenModel = ''): void {
     const found = agents.find((a) => a.name === name)
+    const model = chosenModel || found?.model
     this.patch({
       agent: name,
       mcp: found?.mcpServers ?? [],
       mcpDirty: false,
-      ...(found?.model ? { model: found.model } : {}),
+      ...(model ? { model } : {}),
     })
+  }
+
+  /**
+   * Selects the agent, the model and the effort an opened chat last ran with, as the server names
+   * them: also an agent or a model the catalogue does not offer, which the next send is refused for
+   * until the user picks another. The agent brings its own MCP servers.
+   *
+   * A chat that names none of the three - it never ran, or a backend answers it - leaves the
+   * selection alone.
+   *
+   * Called for the opening of a chat only: a chat that is read again must not overwrite what the user
+   * picked in the meantime.
+   */
+  private restoreSettings(detail: SessionDetail): void {
+    const { lastAgent = '', lastModel = '', lastEffort = '' } = detail
+    if (!lastAgent && !lastModel && !lastEffort) return
+    if (lastAgent) this.applyAgent(lastAgent, this.state.caps.agents, lastModel)
+    else if (lastModel) this.patch({ model: lastModel })
+    this.patch({ effort: lastEffort, settingsOfChat: true })
+    if (!this.capsTaken) {
+      if (lastAgent) this.restored = { agent: lastAgent, model: lastModel }
+      else if (lastModel) this.restored = { ...this.restored, model: lastModel }
+    }
+    this.resetWindow()
+  }
+
+  /**
+   * Replaces a selection a new conversation could not be sent with: the default agent takes the place
+   * of an agent that is not offered, the agent's own model that of a model that is not offered.
+   *
+   * An opened chat may have selected such an agent or model ({@link restoreSettings}). There it says
+   * what the chat ran with; a new conversation has run with nothing, and where the page hides the
+   * pickers the user could not get rid of it. Without a catalogue nothing can be said yet:
+   * {@link takeLists} asks again.
+   */
+  private selectOffered(): void {
+    if (!this.capsTaken) return
+    const { caps, agent, model, offeredModels } = this.state
+    const selected = caps.agents.find((item) => item.name === agent)
+    if (!selected) {
+      const initial = defaultAgent(caps)
+      if (initial) this.applyAgent(initial, caps.agents)
+    } else if (selected.model && !offeredModels.some((item) => item.id === model)) {
+      this.patch({ model: selected.model })
+    }
+  }
+
+  /** Shows the window of the selected model in the context ring, none when the catalogue does not know it. */
+  private resetWindow(): void {
+    this.setRun((snapshot) => ({ ...snapshot, model: this.state.model, contextWindow: 0 }))
+    this.showSelectedWindow()
+  }
+
+  /** Shows the window of the selected model in the context ring, when the catalogue knows it. */
+  private showSelectedWindow(): void {
+    const { caps, model } = this.state
+    const contextWindow = caps.models.find((item) => item.id === model)?.contextWindow
+    if (!contextWindow) return
+    this.setRun((snapshot) => ({ ...snapshot, model, contextWindow }))
   }
 
   /**
@@ -2425,18 +2520,19 @@ export class ChatStore {
       ),
       feedback: detail.feedback ?? [],
       features: readFeatures(detail.features),
-      ...(detail.lastEffort ? { effort: detail.lastEffort } : {}),
       // The switch shows the mode the server now runs this chat with, not the one the
       // previous chat or the page load left behind (#658); a chat that stores none is
       // manual (#808).
       autoApprove: detail.approvalMode === 'AUTO_APPROVE',
     })
     this.joinRun(detail.inFlight)
-    // A re-opened session shows what its last request really cost, not a fresh estimate.
+    // A re-opened session shows what its last request really cost, not a fresh estimate. A measured
+    // model without a window has none here; the window of another model would not be its own.
+    this.measuredFigures = Boolean(detail.promptModel || detail.contextWindow)
     this.setRun((snapshot) => ({
       ...snapshot,
-      model: detail.lastModel || snapshot.model,
-      contextWindow: detail.contextWindow || snapshot.contextWindow,
+      model: detail.promptModel || snapshot.model,
+      contextWindow: detail.contextWindow || (detail.promptModel ? 0 : snapshot.contextWindow),
       lastUsage: detail.lastPromptUsage ?? snapshot.lastUsage,
       measuredTokens: promptTokens(detail.lastPromptUsage),
       composition: detail.lastComposition ?? undefined,
@@ -2546,9 +2642,20 @@ export class ChatStore {
         void cancelRun(this.command, this.state.sessionId)
       },
 
-      selectAgent: (name: string) => this.applyAgent(name, this.state.caps.agents),
+      selectAgent: (name: string) => {
+        const { model } = this.state
+        // The choice takes the place of what an opened chat brought.
+        this.restored = { agent: '', model: '' }
+        this.applyAgent(name, this.state.caps.agents)
+        if (this.state.model !== model) this.measuredFigures = false
+        this.patch({ settingsOfChat: false })
+      },
 
-      selectModel: (id: string) => this.patch({ model: id }),
+      selectModel: (id: string) => {
+        if (this.restored.agent || this.restored.model) this.restored = { ...this.restored, model: id }
+        if (this.state.model !== id) this.measuredFigures = false
+        this.patch({ model: id, settingsOfChat: false })
+      },
 
       selectMcpServers: (names: string[]) => {
         this.patch({ mcpDirty: true, mcp: [...names] })
@@ -2563,7 +2670,7 @@ export class ChatStore {
       },
 
       selectEffort: (level: string) => {
-        this.patch({ effort: level })
+        this.patch({ effort: level, settingsOfChat: false })
         writeEffort(level || null)
       },
 

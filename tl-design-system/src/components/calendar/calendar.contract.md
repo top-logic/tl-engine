@@ -54,7 +54,7 @@ Verschieben und Länge ändern sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §
 
 | Element | Rolle und Attribute |
 |---|---|
-| Leiste | `tl-toolbar` mit `tl-calendar__toolbar`, `role="toolbar"`, Name `js.calendar.toolbar`; Heute, zurück, vor als Part `Button` (`toolbar.contract.md`); nach der Ansichtswahl in einer eigenen Gruppe „+“ (`js.calendar.newEvent`, nur `editable`) |
+| Leiste | `tl-toolbar` mit `tl-calendar__toolbar`, `role="toolbar"`, Name `js.calendar.toolbar`; Heute, zurück, vor als Part `Button` (`toolbar.contract.md`); nach der Ansichtswahl in einer eigenen Gruppe „+“ (`js.calendar.newEvent`, nur `editable`); kompakt (`data-tl-display~="compact"`) bricht die Leiste um: die Knöpfe in der ersten Zeile, darunter der Titel und die Ansichtswahl je in einer Zeile für sich |
 | Ansichtswahl | `tl-segmented` mit `role="radiogroup"`, Name `js.calendar.view`; je Ansicht `tl-segmented__segment` mit `aria-checked` |
 | Termin-Liste | `role="listbox"`, Name `js.calendar.events`; eine je Raster: `tl-calendar__events` in Ganztagszeile und Zeitraster, `tl-calendar__layer` im Monat. Sie enthält nur Termine — keine Tagesknöpfe, kein „+n weitere“, kein Anlegen-Feld |
 | Tage des Monats | `tl-calendar__days` mit `role="group"`, Name: Monat und Jahr (Intl, `locale`) |
@@ -81,7 +81,7 @@ Verschieben und Länge ändern sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §
 | `tl-calendar__weekday` | Wochentag im Tageskopf, `tl-type-label`, Großbuchstaben |
 | `tl-calendar__day-number` | Tageszahl, `tl-type-heading-sm`; im Tageskopf `span`, im Monat `button` |
 | `tl-calendar__all-day` | die Ganztagszeile |
-| `tl-calendar__all-day-label` | „ganztägig“ in der Stundenspalte, mit `tl-calendar__gutter`, `tl-type-label` |
+| `tl-calendar__all-day-label` | „ganztägig“ in der Stundenspalte, mit `tl-calendar__gutter`, `tl-type-label`: rechtsbündig, `--tl-space-2xs` Abstand zu beiden Seiten; ein längeres Wort bricht nur an einer Trennstelle um (nach der Sprache des Dokuments oder an einem weichen Trennstrich der Übersetzung), nie mitten in einer Silbe |
 | `tl-calendar__all-day-days` | die Tage der Ganztagszeile: Raster, Spaltenzahl inline; Termine und Anlegen-Feld darin nach Tag und Zeile (inline), jede Zeile so hoch wie ihr Inhalt — reichen sie nicht, rollt die Ganztagszeile |
 | `tl-calendar__all-day-cell` | Zelle eines Tages in der Ganztagszeile: Rand und Klickfläche, in einer `tl-calendar__layer` unter den Terminen |
 | `tl-calendar__scroll` | der Rollbereich der Stunden |
@@ -158,6 +158,7 @@ außerhalb des Pakets.
 | Ränder, Stundenlinien | `--tl-border-width-sm` in `--tl-border-separator` |
 | Tagesspalte, arbeitsfreier Tag | `--tl-surface-base` |
 | Arbeitszeit | `--tl-surface-layer` |
+| Tag im Monatsblatt (`__mini-day`) | auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) `--tl-size-touch-target` hoch und so breit, wie die Spalte es erlaubt |
 | Jetzt-Linie | `--tl-border-width-md` in `--tl-status-error-border`, Punkt `--tl-size-2` |
 | Wochentag, Stunde, anderer Monat, Zeit im Chip | `--tl-text-secondary` |
 | Termin | Ecke `--tl-radius-sm`, Innenabstand `--tl-space-2xs` `--tl-space-xs` |

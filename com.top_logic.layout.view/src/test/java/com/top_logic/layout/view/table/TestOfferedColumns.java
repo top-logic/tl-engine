@@ -42,13 +42,13 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
-import com.top_logic.layout.view.element.CompositionTableElement;
+import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.element.TreeTableElement;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowSetTableControl;
-import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.search.expr.config.SearchBuilder;
@@ -79,6 +79,9 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 	/** The {@link #PROJECT} composition of {@link #DELIVERABLE}s. */
 	private static final String DELIVERABLES = "deliverables";
 
+	/** The {@link #PROJECT} reference to several {@link #DELIVERABLE}s, which is no composition. */
+	private static final String REVIEWED_DELIVERABLES = "reviewedDeliverables";
+
 	/** An abstract type with a single concrete specialization. */
 	private static final String ARCHIVE = "Archive";
 
@@ -99,8 +102,8 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 
 	private DefaultViewContext _context;
 
-	/** The type {@link #setMainProperties(TLClass, List) annotated} by a test. */
-	private TLClass _annotated;
+	/** The type or reference {@link #setMainProperties(TLModelPart, List) annotated} by a test. */
+	private TLModelPart _annotated;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -193,7 +196,7 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 		assertEquals(List.of(NAME, T_TYPE_ATTR), shown(polymorphic));
 		assertFalse(offered(polymorphic).contains(T_TYPE_ATTR));
 
-		assertEquals(List.of(NAME, T_TYPE_ATTR), shown(compositionTable(TASKS, "")));
+		assertEquals(List.of(NAME, T_TYPE_ATTR), shown(attributeTable(TASKS, "")));
 	}
 
 	/** A tree table follows the same rule. */
@@ -220,21 +223,21 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A composition table shows what it declares, and offers the remaining attributes of its parts,
-	 * in view and in edit mode.
+	 * The table of a composition shows what it declares, and offers the remaining attributes of its
+	 * parts, in view and in edit mode.
 	 */
-	public void testCompositionTable() throws Exception {
+	public void testAttributeTable() throws Exception {
 		Set<String> remaining = new TreeSet<>(offered(table(types(TASK), NAME_COLUMN)));
 		assertFalse(remaining.isEmpty());
 
-		RowSetTableControl control = compositionControl(TASKS, NAME_COLUMN);
+		RowSetTableControl control = attributeControl(TASKS, NAME_COLUMN);
 		TableView<?> view = control.getTableControl().getView();
 		assertEquals(List.of(NAME), shown(view));
 		assertEquals(remaining, new TreeSet<>(offered(view)));
 
 		assertTrue(form().enterEditMode());
 		TableView<?> edited = control.getTableControl().getView();
-		assertEquals(List.of(NAME, RowSetTableControl.COLUMN_DELETE), shown(edited));
+		assertEquals(List.of(NAME, RowSetTableControl.COLUMN_COPY, RowSetTableControl.COLUMN_DELETE), shown(edited));
 		assertEquals(remaining, new TreeSet<>(offered(edited)));
 
 		// The offered columns take no part in the edit.
@@ -245,38 +248,89 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 		assertEquals("renamed", _task.tValueByName(NAME));
 	}
 
-	/** Without columns, a composition table shows the main columns and offers the others. */
-	public void testCompositionTableWithoutColumns() throws Exception {
-		assertEquals("All attributes are shown.", List.of(), offered(compositionTable(TASKS, "")));
+	/** Without columns, the table of a composition shows the main columns and offers the others. */
+	public void testAttributeTableWithoutColumns() throws Exception {
+		assertEquals("All attributes are shown.", List.of(), offered(attributeTable(TASKS, "")));
 
 		setMainProperties(type(TASK), List.of(NAME));
 
-		TableView<?> view = compositionTable(TASKS, "");
+		TableView<?> view = attributeTable(TASKS, "");
 		assertEquals(List.of(NAME), shown(view));
 		assertTrue(offered(view).contains(SECRET));
 		assertFalse(offered(view).contains(T_TYPE_ATTR));
 	}
 
-	/** A composition table offers the type of its parts by the type of the composition. */
+	/** The table of a composition offers the type of its parts by the type of the composition. */
 	public void testTypeOfParts() throws Exception {
-		TableView<?> polymorphic = compositionTable(DELIVERABLES, "");
+		TableView<?> polymorphic = attributeTable(DELIVERABLES, "");
 		assertEquals("Parts without attributes are shown themselves.", List.of(ColumnDeclarations.OBJECT_COLUMN),
 			shown(polymorphic));
 		assertEquals(List.of(T_TYPE_ATTR), offered(polymorphic));
 
-		TableView<?> monomorphic = compositionTable(ARCHIVE_REF, "");
+		TableView<?> monomorphic = attributeTable(ARCHIVE_REF, "");
 		assertEquals(List.of(ColumnDeclarations.OBJECT_COLUMN), shown(monomorphic));
 		assertEquals(List.of(), offered(monomorphic));
 
-		TableView<?> declared = compositionTable(DELIVERABLES, TYPE_COLUMN);
+		TableView<?> declared = attributeTable(DELIVERABLES, TYPE_COLUMN);
 		assertEquals(List.of(T_TYPE_ATTR), shown(declared));
 		assertEquals(List.of(), offered(declared));
+	}
+
+	/**
+	 * The table of a reference that is no composition shows the main properties the reference names,
+	 * and offers the remaining attributes of its values, in view and in edit mode.
+	 */
+	public void testAttributeTableOfReference() throws Exception {
+		setCategories(_category);
+		setMainProperties(type(PROJECT).getPart(CATEGORIES), List.of(READER));
+
+		RowSetTableControl control = attributeControl(CATEGORIES, "");
+		assertEquals(List.of(READER), shown(view(control)));
+		List<String> remaining = offered(view(control));
+		assertTrue("Got: " + remaining, remaining.contains(NAME));
+		assertFalse("The values are of a single type.", remaining.contains(T_TYPE_ATTR));
+
+		view(control).setColumnVisible(NAME, true);
+		assertTrue(form().enterEditMode());
+		assertEquals("The choice of the user survives the switch.",
+			List.of(READER, NAME, RowSetTableControl.COLUMN_DELETE), shown(view(control)));
+
+		// The rows are not edited, neither in a declared nor in an offered column.
+		Row<TLObject> row = view(control).rows(0, 1).get(0);
+		for (String column : List.of(READER, NAME)) {
+			if (view(control).cell(row, column) instanceof CellContent.Raw raw
+				&& raw.payload() instanceof CellControlFactory factory) {
+				factory.create(_context).cleanupTree();
+			}
+		}
+		assertTrue("The cells have no input.",
+			control.session().findRowModel(row.data()).getColumnModels().isEmpty());
+
+		form().executeCancel();
+		assertEquals(List.of(READER, NAME), shown(view(control)));
+	}
+
+	/** The table of a reference that is no composition offers the type of its values. */
+	public void testTypeOfReferencedObjects() throws Exception {
+		TableView<?> polymorphic = attributeTable(REVIEWED_DELIVERABLES, "");
+		assertEquals("Values without attributes are shown themselves.",
+			List.of(ColumnDeclarations.OBJECT_COLUMN), shown(polymorphic));
+		assertEquals(List.of(T_TYPE_ATTR), offered(polymorphic));
+
+		TableView<?> declared = attributeTable(REVIEWED_DELIVERABLES, TYPE_COLUMN);
+		assertEquals(List.of(T_TYPE_ATTR), shown(declared));
+		assertEquals(List.of(), offered(declared));
+
+		setMainProperties(type(PROJECT).getPart(REVIEWED_DELIVERABLES), List.of(T_TYPE_ATTR));
+		TableView<?> annotated = attributeTable(REVIEWED_DELIVERABLES, "");
+		assertEquals(List.of(T_TYPE_ATTR), shown(annotated));
+		assertEquals(List.of(), offered(annotated));
 	}
 
 	/** The type of a part is displayed read-only while the parts are edited, also of a new part. */
 	public void testTypeIsNotEdited() throws Exception {
 		TLObject spec = newDeliverable(SPEC);
-		RowSetTableControl control = compositionControl(DELIVERABLES, TYPE_COLUMN);
+		RowSetTableControl control = attributeControl(DELIVERABLES, TYPE_COLUMN);
 		assertTrue(form().enterEditMode());
 		TLObject added = control.addRowOfType(type(PLAN));
 		assertNotNull(added);
@@ -305,12 +359,13 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 	/** The column showing the parts themselves has no input while the parts are edited. */
 	public void testObjectColumnIsNotEdited() throws Exception {
 		newDeliverable(SPEC);
-		RowSetTableControl control = compositionControl(DELIVERABLES, "");
+		RowSetTableControl control = attributeControl(DELIVERABLES, "");
 		assertTrue(form().enterEditMode());
 		assertNotNull(control.addRowOfType(type(PLAN)));
 
 		TableView<TLObject> view = control.getTableControl().getView();
-		assertEquals(List.of(ColumnDeclarations.OBJECT_COLUMN, RowSetTableControl.COLUMN_DELETE), shown(view));
+		assertEquals(List.of(ColumnDeclarations.OBJECT_COLUMN, RowSetTableControl.COLUMN_COPY,
+			RowSetTableControl.COLUMN_DELETE), shown(view));
 		assertEquals(2, view.rowCount());
 		for (Row<TLObject> row : view.rows(0, view.rowCount())) {
 			if (view.cell(row, ColumnDeclarations.OBJECT_COLUMN) instanceof CellContent.Raw raw
@@ -327,29 +382,32 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 		assertEquals(List.of(ColumnDeclarations.OBJECT_COLUMN), shown(control.getTableControl().getView()));
 	}
 
-	/** A column the user shows stays when the form switches between view and edit mode. */
+	/**
+	 * A column the user shows stays when the form switches between view and edit mode, and in another
+	 * display of the table.
+	 */
 	public void testShownColumnSurvivesModeSwitch() throws Exception {
-		RowSetTableControl control = compositionControl(TASKS, NAME_COLUMN);
+		RowSetTableControl control = attributeControl(TASKS, NAME_COLUMN);
 		view(control).setColumnVisible(SECRET, true);
 		assertEquals(List.of(NAME, SECRET), shown(view(control)));
 
 		assertTrue(form().enterEditMode());
-		assertEquals("The removal column is the last one.",
-			List.of(NAME, SECRET, RowSetTableControl.COLUMN_DELETE), shown(view(control)));
-		assertFalse("The choice is not stored.", view(control).isPersonalized());
+		assertEquals("The action columns are the last ones.",
+			List.of(NAME, SECRET, RowSetTableControl.COLUMN_COPY,
+			RowSetTableControl.COLUMN_DELETE), shown(view(control)));
+		assertTrue("The choice is stored.", view(control).isPersonalized());
 
 		form().executeCancel();
 		assertEquals(List.of(NAME, SECRET), shown(view(control)));
-		assertFalse(view(control).isPersonalized());
 
-		assertEquals("Another display of the table starts with its configured columns.", List.of(NAME),
-			shown(compositionTable(TASKS, NAME_COLUMN)));
+		assertEquals("Another display of the table shows the stored choice.", List.of(NAME, SECRET),
+			shown(attributeTable(TASKS, NAME_COLUMN)));
 	}
 
 	/** A declared column the user hides while editing stays hidden, also in the next edit. */
 	public void testHiddenColumnSurvivesModeSwitch() throws Exception {
 		RowSetTableControl control =
-			compositionControl(TASKS, NAME_COLUMN + "<column attribute='" + SECRET + "'/>");
+			attributeControl(TASKS, NAME_COLUMN + "<column attribute='" + SECRET + "'/>");
 		assertTrue(form().enterEditMode());
 		view(control).setColumnVisible(SECRET, false);
 
@@ -358,13 +416,14 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 		assertTrue(offered(view(control)).contains(SECRET));
 
 		assertTrue(form().enterEditMode());
-		assertEquals(List.of(NAME, RowSetTableControl.COLUMN_DELETE), shown(view(control)));
+		assertEquals(List.of(NAME, RowSetTableControl.COLUMN_COPY,
+			RowSetTableControl.COLUMN_DELETE), shown(view(control)));
 	}
 
 	/** The order, the widths, the frozen columns, the sort and the search survive the switch. */
 	public void testArrangementSurvivesModeSwitch() throws Exception {
 		RowSetTableControl control =
-			compositionControl(TASKS, NAME_COLUMN + "<column attribute='" + SECRET + "'/>");
+			attributeControl(TASKS, NAME_COLUMN + "<column attribute='" + SECRET + "'/>");
 		SortSpec sort = new SortSpec(List.of(new SortColumn(NAME, false)));
 		view(control).moveColumn(SECRET, 0);
 		view(control).resizeColumn(NAME, 321);
@@ -374,7 +433,8 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 		view(control).search(search);
 
 		assertTrue(form().enterEditMode());
-		assertEquals(List.of(SECRET, NAME, RowSetTableControl.COLUMN_DELETE), shown(view(control)));
+		assertEquals(List.of(SECRET, NAME, RowSetTableControl.COLUMN_COPY,
+			RowSetTableControl.COLUMN_DELETE), shown(view(control)));
 		assertArrangement(view(control), sort, search);
 
 		form().executeCancel();
@@ -426,14 +486,21 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 		}
 	}
 
-	private void setMainProperties(TLClass type, List<String> names) {
+	private void setCategories(TLObject category) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(CATEGORIES, List.of(category));
+			tx.commit();
+		}
+	}
+
+	private void setMainProperties(TLModelPart part, List<String> names) {
 		MainProperties annotation = TypedConfiguration.newConfigItem(MainProperties.class);
 		annotation.update(annotation.descriptor().getProperty(MainProperties.PROPERTIES), names);
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			type.setAnnotation(annotation);
+			part.setAnnotation(annotation);
 			tx.commit();
 		}
-		_annotated = type;
+		_annotated = part;
 	}
 
 	private static String types(String... types) {
@@ -454,15 +521,15 @@ public class TestOfferedColumns extends AbstractModelAccessTest {
 		return ((TableViewControl<?>) element.createControl(_context)).getView();
 	}
 
-	private TableView<?> compositionTable(String attribute, String columns) throws ConfigurationException {
-		return compositionControl(attribute, columns).getTableControl().getView();
+	private TableView<?> attributeTable(String attribute, String columns) throws ConfigurationException {
+		return attributeControl(attribute, columns).getTableControl().getView();
 	}
 
-	/** The composition table of the given attribute in a form displaying the project. */
-	private RowSetTableControl compositionControl(String attribute, String columns) throws ConfigurationException {
+	/** The table of the given attribute in a form displaying the project. */
+	private RowSetTableControl attributeControl(String attribute, String columns) throws ConfigurationException {
 		_context.setFormModel(new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE));
-		return (RowSetTableControl) element("composition-table", CompositionTableElement.Config.class,
-			"<composition-table attribute='" + attribute + "'>" + columns(columns) + "</composition-table>")
+		return (RowSetTableControl) element("attribute-table", AttributeTableElement.Config.class,
+			"<attribute-table attribute='" + attribute + "'>" + columns(columns) + "</attribute-table>")
 				.createControl(_context);
 	}
 

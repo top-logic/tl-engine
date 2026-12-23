@@ -35,6 +35,11 @@ public class CommandOfComponent extends AbstractConfiguredInstance<CommandOfComp
 		 * <p>
 		 * If no command ID is given, all commands of the given {@link #getComponent()} match.
 		 * </p>
+		 * 
+		 * <p>
+		 * If a command ID is given, only the command with this ID matches. An operation that is no
+		 * command with an ID (e.g. a drop) does not match.
+		 * </p>
 		 */
 		@Nullable
 		String getCommandId();
@@ -73,13 +78,8 @@ public class CommandOfComponent extends AbstractConfiguredInstance<CommandOfComp
 	@Override
 	public MatchResult matchesExecutionContext(ApprovalContext component, BoundCommandGroup commandGroup,
 			String commandId) {
-		// If the actual command ID is unknown (null), but a concrete command ID is checked, the
-		// match result is UNDECIDED. This happens if general component access is checked (where no
-		// command ID is available). In such a case, the final check must not match.
-		if (commandId == null && _commandId != null) {
-			return MatchResult.UNDECIDED;
-		}
-
+		// An operation without command ID (null) is no command with an ID. Therefore, it does not
+		// match a configured command ID.
 		return MatchResult.fromBoolean((_commandId == null || _commandId.equals(commandId))
 			&& (_componentName == null || _componentName.equals(componentName(component))));
 	}

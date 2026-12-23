@@ -217,6 +217,221 @@
 						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
 					</annotations>
 				</type>
+				<type name="com.top_logic.model.search.ui.model.AssociationFilter">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.AttributeFilter">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.CombinedFilter">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.CombinedOperator">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.ContextFilter">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.IncomingReferenceFilter">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.NavigationValue">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.SpanResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.QueryValue">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.Search">
+					<annotations>
+						<template-provider value="com.top_logic.model.search.ui.model.SearchTemplate"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.SubQuery">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.EmbeddedResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.TupleSearch">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.TupleSearch$CoordDef">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.TupleSearch$CoordDef$InlineTypeSearch">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.SpanResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.TypeSearch">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.literal.LiteralBooleanValue">
+					<annotations>
+						<template-provider value="com.top_logic.model.search.ui.model.literal.LiteralPrimitiveValueTemplate"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.literal.LiteralDateTimeValue">
+					<annotations>
+						<template-provider value="com.top_logic.model.search.ui.model.literal.LiteralPrimitiveValueTemplate"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.literal.LiteralDateValue">
+					<annotations>
+						<template-provider value="com.top_logic.model.search.ui.model.literal.LiteralPrimitiveValueTemplate"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.literal.LiteralFloatValue">
+					<annotations>
+						<template-provider value="com.top_logic.model.search.ui.model.literal.LiteralPrimitiveValueTemplate"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.literal.LiteralIntegerValue">
+					<annotations>
+						<template-provider value="com.top_logic.model.search.ui.model.literal.LiteralPrimitiveValueTemplate"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.literal.LiteralObjectSet">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.SpanResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.literal.LiteralObjectValue">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.SpanResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.literal.LiteralPrimitiveValue">
+					<annotations>
+						<template-provider value="com.top_logic.model.search.ui.model.literal.LiteralPrimitiveValueTemplate"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.literal.LiteralStringValue">
+					<annotations>
+						<template-provider value="com.top_logic.model.search.ui.model.literal.LiteralPrimitiveValueTemplate"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.BooleanCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.ComparableCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.ComparableRangeCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.DateCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.DateRangeCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.Empty">
+					<annotations>
+						<template-provider value="com.top_logic.model.search.ui.model.operator.EmptyTemplate"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.FilterCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.FilterCompareSingleton">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.FloatCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.FloatRangeCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.IntegerCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.IntegerRangeCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.NotEmpty">
+					<annotations>
+						<template-provider value="com.top_logic.model.search.ui.model.operator.NotEmptyTemplate"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.PrimitiveCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.SetCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.SingletonCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.SpanResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.StringCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.StringRangeCompare">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<type name="com.top_logic.model.search.ui.model.operator.TypeCheck">
+					<annotations>
+						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
+					</annotations>
+				</type>
+				<property name="com.top_logic.model.search.ui.model.literal.LiteralDateTimeValue#compare-value">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.DateTimeEditor"/>
+					</annotations>
+				</property>
 			</customizations>
 		</config>
 	</configs>

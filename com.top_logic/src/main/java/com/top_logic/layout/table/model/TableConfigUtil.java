@@ -40,6 +40,7 @@ import com.top_logic.layout.table.component.TableFilterProvider;
 import com.top_logic.layout.table.dnd.TableDragSource;
 import com.top_logic.layout.table.dnd.TableDropTarget;
 import com.top_logic.layout.table.filter.CellExistenceTester;
+import com.top_logic.layout.table.provider.ContextCellClassProvider;
 import com.top_logic.layout.table.renderer.TableRendererUtil;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.annotate.ui.ColumnExtension;
@@ -425,7 +426,8 @@ public class TableConfigUtil {
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.CSS_CLASS_PROVIDER))) {
 			CellClassProvider instance =
-				createInstance(context, CellClassProvider.class, config, ColumnBaseConfig.CSS_CLASS_PROVIDER, config.getCssClassProvider());
+				createInstance(context, CellClassProvider.class, config, ColumnBaseConfig.CSS_CLASS_PROVIDER,
+					ContextCellClassProvider.adapt(config.getCssClassProvider()));
 			settings.add(column -> column.setCssClassProvider(instance));
 		}
 		if (config.valueSet(desc.getProperty(ColumnBaseConfig.COLUMN_WIDTH))) {

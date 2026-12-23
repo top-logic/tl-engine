@@ -121,7 +121,9 @@ public class ConfigurationStorageMapping
 		try {
 			StringWriter buffer = new StringWriter();
 			try (ConfigurationWriter w = new ConfigurationWriter(buffer)) {
-				w.write(CONFIG_TAG, ConfigurationItem.class, (ConfigurationItem) aBusinessObject);
+				// The type the reader expects: Only what differs from it (and from the configured
+				// defaults) is stored.
+				w.write(CONFIG_TAG, getConfig().getConfigInterface(), (ConfigurationItem) aBusinessObject);
 			}
 			return buffer.toString();
 		} catch (XMLStreamException ex) {

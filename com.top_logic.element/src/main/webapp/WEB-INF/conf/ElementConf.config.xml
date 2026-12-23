@@ -16,14 +16,6 @@
 			</instance>
 		</config>
 		
-		<config service-class="com.top_logic.layout.table.provider.generic.TableConfigModelService">
-			<instance class="com.top_logic.layout.table.provider.generic.TableConfigModelService">
-				<model-info-provider>
-					<model-info-factory class="com.top_logic.element.layout.table.provider.generic.ElementTableConfigModelInfoFactory"/>
-				</model-info-provider>
-			</instance>
-		</config>
-		
 		<config service-class="com.top_logic.model.cache.TLModelCacheService">
 			<instance class="com.top_logic.element.model.cache.ElementModelCacheService"/>
 		</config>
@@ -31,7 +23,6 @@
 		<config service-class="com.top_logic.layout.scripting.recorder.ref.ValueNamingSchemeRegistry">
 			<instance class="com.top_logic.layout.scripting.recorder.ref.ValueNamingSchemeRegistry">
 				<schemes>
-					<scheme type="com.top_logic.element.layout.grid.NewObject" provider="com.top_logic.element.layout.grid.NewObject$Naming" />
 					<scheme type="com.top_logic.element.model.imagegallery.impl.GalleryImageImpl" provider="com.top_logic.layout.image.gallery.scripting.GalleryImageNaming" />
 				</schemes>
 			</instance>
@@ -51,9 +42,6 @@
 		            <provider kind="CODE" type="com.top_logic.knowledge.wrap.Wrapper" implementation="com.top_logic.knowledge.gui.WrapperResourceProvider" />
 					<provider kind="CODE" type="com.top_logic.element.boundsec.manager.rule.RoleRule" implementation="com.top_logic.element.boundsec.manager.rule.RoleRuleResourceProvider" />
 					<provider kind="CODE" type="com.top_logic.element.boundsec.manager.coverage.CoverageStatus" implementation="com.top_logic.element.boundsec.manager.coverage.CoverageStatusResourceProvider" />
-					<provider kind="CODE" type="com.top_logic.element.layout.grid.GridTreeTableNode" implementation="com.top_logic.element.layout.grid.GridTreeTableNodeResourceProvider">
-						<!-- Is used by the scripting for creating and resolving CompactLabelPaths in the TreeGrid. -->
-					</provider>
 
 					<provider kind="MODEL" type="tl.model:TLModelPart" implementation="com.top_logic.model.resources.TLPartResourceProvider" />
 					
@@ -68,7 +56,6 @@
                 </label-providers>
                 <resource-providers>
 					<provider kind="CODE" type="com.top_logic.element.structured.StructuredElement" implementation="com.top_logic.knowledge.gui.WrapperResourceProvider" />
-		            <provider kind="CODE" type="com.top_logic.element.layout.meta.MetaElementTreeModelBuilder$ModuleContainer" implementation="com.top_logic.element.layout.meta.ModuleContainerResourceProvider" />
                 </resource-providers>
 				<excel-renderers>
 					<!-- Note: Excel renderers must be configured with model type, since only this type is known for a column during generic table configuration. -->
@@ -81,12 +68,6 @@
             </instance>
         </config>
 
-		<config service-class="com.top_logic.common.webfolder.ui.WebFolderUIFactory">
-			<instance
-				zip-folder-name-provider="com.top_logic.element.layout.provider.ZipFolderNameProvider"
-			/>
-		</config>
-		
 		<config service-class="com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocatorFactory">
 			<instance class="com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocatorFactory">
 				<locators>
@@ -133,11 +114,6 @@
 						<ancestors aspect="structure" kind="shared" />
 					</operation>
 				</model>
-				<java impl="com.top_logic.element.layout.meta.MetaElementTreeModelBuilder$ModuleContainer">
-					<operation name="editValues">
-						<global aspect="values" kind="exclusive"/>
-					</operation>
-				</java>
 			</instance>
 		</config>
 
@@ -183,24 +159,6 @@
 			<instance class="com.top_logic.element.util.model.ElementCompatibilityService" />
 		</config>
 		
-		<config service-class="com.top_logic.tool.boundsec.SecurityObjectProviderManager">
-			<instance>
-				<providers>
-		            <provider name="searchSecurityObjectProvider">
-		             	<impl class="com.top_logic.tool.boundsec.DispatchingSecurityObjectProvider"
-		             		default="model"
-		             	>
-		             		<providers>
-		             			<provider command-group="publish" impl="securityRoot" />
-		             			<provider command-group="Read" impl="securityRoot" />
-		             			<provider command-group="Create" impl="securityRoot" />
-		             		</providers>
-		             	</impl>
-		            </provider>
-				</providers>
-			</instance>
-		</config>
-
 		<config service-class="com.top_logic.basic.util.ResourcesModule">
 			<instance>
 				<bundles>
@@ -322,7 +280,6 @@
 						<column-info>
 							<comparator class=""/>
 							<filterProvider class=""/>
-							<editControlProvider class="com.top_logic.element.meta.form.tag.PasswordTagProvider"/>
 						</column-info>
 					</attribute-setting>
 
@@ -352,9 +309,6 @@
 						</export-binding>
 
 						<column-info>
-							<filterProvider class="com.top_logic.layout.table.filter.DateTimeTableFilterProvider"
-								separate-option-display-threshold="3"
-							/>
 							<comparator class="com.top_logic.basic.col.NullSafeComparator">
 								<base-comparator class="com.top_logic.basic.col.ComparableComparator"/>
 							</comparator>
@@ -363,9 +317,6 @@
 									<base-comparator class="com.top_logic.basic.col.ComparableComparator"/>
 								</base-comparator>
 							</descendingComparator>
-							<configurators>
-								<configurator class="com.top_logic.layout.table.provider.generic.FormatLabelProviderConfigurator"/>
-							</configurators>
 						</column-info>
 					</attribute-setting>
 
@@ -390,16 +341,10 @@
 							/>
 						</export-binding>
 						<column-info>
-							<filterProvider class="com.top_logic.layout.table.filter.TimeTableFilterProvider"
-								separate-option-display-threshold="3"
-							/>
 							<comparator class="com.top_logic.basic.col.TimeComparator$UserTimeComparator"/>
 							<descendingComparator class="com.top_logic.basic.col.InverseComparator">
 								<base-comparator class="com.top_logic.basic.col.TimeComparator$UserTimeComparator"/>
 							</descendingComparator>
-							<configurators>
-								<configurator class="com.top_logic.layout.table.provider.generic.FormatLabelProviderConfigurator"/>
-							</configurators>
 						</column-info>
 						<format>
 							<format-ref format-id="short-time"/>
@@ -537,11 +482,7 @@
 
 					<attribute-setting config-name="LIST"/>
 
-					<attribute-setting config-name="COMPOSITION">
-						<column-info>
-							<controlProvider class="com.top_logic.element.meta.form.controlprovider.CompositionControlProvider"/>
-						</column-info>
-					</attribute-setting>
+					<attribute-setting config-name="COMPOSITION"/>
 
 					<attribute-setting config-name="GALLERY">
 						<label-position value="above-value"/>
@@ -565,9 +506,6 @@
 						<fulltext-relevant value="false"/>
 						<column-info>
 							<comparator class="com.top_logic.layout.table.provider.WebFolderAttributeComparator"/>
-							<filterProvider class="com.top_logic.layout.table.provider.WebFolderAttributeFilterProvider"/>
-							<cellRenderer class="com.top_logic.layout.table.provider.WebFolderAttributeRenderer"/>
-							<editControlProvider class="com.top_logic.layout.table.provider.WebFolderSizeControl$CP"/>
 						</column-info>
 					</attribute-setting>
 
@@ -600,9 +538,6 @@
 						config-name="BINARY"
 						legacy-type-code="17"
 					>
-						<column-info>
-							<renderer class="com.top_logic.knowledge.wrap.DocumentDownloadRenderer"/>
-						</column-info>
 						<fulltext-relevant value="false"/>
 					</attribute-setting>
 
@@ -611,9 +546,7 @@
 					<attribute-setting
 						config-name="URL"
 						legacy-type-code="1"
-					>
-						<column-info renderer="com.top_logic.element.meta.form.tag.URLRenderer"/>
-					</attribute-setting>
+					/>
 					<attribute-setting
 						config-name="JSON"
 						legacy-type-code="1"
@@ -674,7 +607,6 @@
 							<comparator class="com.top_logic.basic.col.MappedComparator"
 								mapping="com.top_logic.layout.Resource$UserObject"
 							/>
-							<renderer class="com.top_logic.layout.Resource$IconResourceRenderer"/>
 						</column-info>
 					</attribute-setting>
 				</attribute-settings>
@@ -727,227 +659,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.tool.execution.ExecutabilityRuleManager">
-			<instance>
-				<definitions>
-					<definition id="CreateElementRule">
-						<executability>
-							<rule class="com.top_logic.element.layout.structured.StructuredElementNoSubTypeRule"/>
-						</executability>
-					</definition>
-					<definition id="HasCustomizedForm" executability="com.top_logic.element.layout.formeditor.HasCustomizedForm" />
-				</definitions>
-			</instance>
-		</config>
-
-		<config service-class="com.top_logic.tool.boundsec.CommandHandlerFactory">
-			<instance>
-				<cliques>
-					<clique name="tableSelection" display="menu"/>
-				</cliques>
-			
-				<handlers>
-					<handler id="deleteTLModelPart" class="com.top_logic.element.layout.meta.TLModelPartDeleteHandler" 
-						clique="delete" resourceKey="tl.command.delete" group="Delete" 
-						confirmation="com.top_logic.tool.boundsec.confirm.DefaultConfirmation"
-					/>
-					<handler id="createAttributed" class="com.top_logic.element.meta.gui.DefaultCreateAttributedCommandHandler"
-						clique="create"/>
-		            <handler id="createElement" class="com.top_logic.element.layout.structured.CreateAttributedStructuredElementComponent$CreateAttributedStructuredElementCommandHandler"
-						clique="create"/>
-		            <handler id="createTag" class="com.top_logic.element.layout.version.CreateTagComponent$CreateTagCommandHandler"
-						clique="create"/>
-
-					<!-- DEPRECATED: Use "genericCreateStructure" -->
-		            <handler id="elementCreate" class="com.top_logic.element.layout.structured.StructuredElementCreateHandler"
-						clique="create"/>
-
-		            <handler id="genericCreateStructure" class="com.top_logic.element.layout.create.GenericStructureCreateHandler"/>
-		            <handler id="elementRemove" class="com.top_logic.element.layout.structured.StructuredElementRemoveHandler"
-						clique="delete"/>
-		            <handler id="elementApply" class="com.top_logic.element.layout.structured.StructuredElementApplyHandler"
-						clique="apply" group="System"/>
-		            <handler id="applyTLStructuredTypePart" class="com.top_logic.element.layout.meta.TLStructuredTypePartApplyHandler"
-						clique="additional-apply" group="System" resourceKey="tl.command.apply">
-						<executability>
-							<reference rule-id="InEditMode"/>
-						</executability>
-					</handler>
-		            <handler id="applyModuleContainer" class="com.top_logic.element.layout.meta.ModuleContainerApplyHandler"
-						clique="additional-apply" group="System" resourceKey="tl.command.apply">
-						<executability>
-							<reference rule-id="InEditMode"/>
-						</executability>
-					</handler>
-		            <handler id="applyTLModule" class="com.top_logic.element.layout.meta.TLModuleApplyHandler"
-						clique="additional-apply" group="System" resourceKey="tl.command.apply">
-						<executability>
-							<reference rule-id="InEditMode"/>
-						</executability>
-					</handler>
-		            <handler id="applyTLEnumeration" class="com.top_logic.element.layout.meta.TLEnumerationApplyHandler"
-						clique="additional-apply" group="System" resourceKey="tl.command.apply">
-						<executability>
-							<reference rule-id="InEditMode"/>
-						</executability>
-					</handler>
-		            <handler id="newMandator" class="com.top_logic.element.layout.structured.MandatorAdminComponent$NewMandatorCommandHandler"
-						clique="create"/>
-		            <handler id="touchMetaAttribute" class="com.top_logic.element.meta.form.component.TouchMetaAttributeCommandHandler"/>
-		            <handler id="touchAllMetaAttributes" class="com.top_logic.element.meta.form.component.TouchAllMetaAttributesCommandHandler"/>
-		            <handler id="storeAttributes" class="com.top_logic.element.meta.form.component.DefaultApplyAttributedCommandHandler"
-						clique="apply" group="System"/>
-		
-		            <handler id="searchAttributed" class="com.top_logic.element.layout.meta.search.SearchCommandHandler"
-						clique="main"
-						image="theme:ICONS_BUTTON_SEARCH"
-						/>
-		            <handler id="resetAttributedQuery" class="com.top_logic.element.layout.meta.search.ResetSearchCommandHandler"
-						clique="main"
-						image="theme:ICONS_BUTTON_CANCEL"
-					/>
-		            <handler id="switchAttributedSearchScope" class="com.top_logic.element.layout.meta.search.SwitchSearchScopeCommandHandler"
-		            	image="theme:ICONS_BUTTON_EXPERT"
-		            />
-		            <handler id="newAttributedQuery" class="com.top_logic.element.layout.meta.search.NewQueryComponent$NewQueryCommandHandler"
-						clique="create"/>
-		            <handler id="saveAttributedQuery" class="com.top_logic.element.layout.meta.search.SaveQueryCommandHandler"
-						clique="save" group="System"/>
-		            <handler id="publishableSaveAttributedQuery" class="com.top_logic.element.layout.meta.search.PublishableSaveQueryCommandHandler"
-						clique="save" group="System"/>
-		            <handler id="deleteAttributedQuery" class="com.top_logic.element.layout.meta.search.DeleteQueryCommandHandler"
-						clique="delete"/>
-		            <handler id="publishStoredQuery" class="com.top_logic.element.layout.meta.search.PublishableNewQueryComponent$PublishableNewQueryCommandHandler"
-						clique="create"
-						image="theme:ICONS_BUTTON_SAVE"
-					/>
-		
-		            <handler id="ElementSwitchEditCommand" class="com.top_logic.element.layout.structured.AdminElementComponent$StructuredElementSwitchEditCommandHandler"
-						clique="edit"/>
-		
-		            <handler id="addSelectedToClipboard" class="com.top_logic.element.layout.grid.GridComponent$AddSelectedToClipboard"
-						clique="clipboard"
-		            	image="theme:ICONS_ADD2_CLIPBOARD" disabledImage="theme:ICONS_ADD2_CLIPBOARD_DISABLED"
-		            />
-		            <handler id="gridApplyRowObject" class="com.top_logic.element.layout.grid.GridComponent$GridApplyCommandHandler"
-						clique="apply" group="System"
-						target="selection(self())"
-					/>
-					<handler id="gridDiscard" class="com.top_logic.layout.form.component.EditComponent$DiscardCommand"
-						resourceKey="tl.command.discard"
-						clique="reset"
-						target="selection(self())"
-					/>
-		            <handler id="gridEdit" class="com.top_logic.layout.form.component.SwitchEditCommandHandler"
-						group="Write"
-						clique="edit"
-						target="selection(self())"
-					>
-						<executability>
-							<reference rule-id="InViewMode"/>
-						</executability>
-					</handler>
-		            <handler id="gridSave" class="com.top_logic.element.layout.grid.DefaultGridSaveCommandHandler"
-						group="Write"
-						clique="save"
-						target="selection(self())"
-					>
-						<executability>
-							<reference rule-id="InEditMode"/>
-						</executability>
-					</handler>
-		            <handler id="gridCancelEdit" class="com.top_logic.layout.form.component.EditComponent$CancelCommand"
-						clique="cancel"
-						target="selection(self())"
-					/>
-		            <handler id="clearSelectedCheckboxes" class="com.top_logic.element.layout.grid.GridComponent$ClearSelectedCheckboxes"
-						clique="tableSelection"
-		            />
-		            <handler id="selectAllCheckboxes" class="com.top_logic.element.layout.grid.GridComponent$SelectAllCheckboxes"
-						clique="tableSelection"
-		            />
-		
-		            <handler id="attributeClassificationApply" class="com.top_logic.element.layout.security.AttributeSecurityEditComponent$AttributeClassificationApplyHandler"
-						clique="apply" group="System"/>
-		            <handler id="attributeClassifierRolesApply" class="com.top_logic.element.layout.security.AttributeClassifierRolesComponent$AttributeClassifirRolesApplyHandler"
-						clique="apply" group="System"/>
-		            <handler id="deleteMandator" class="com.top_logic.element.layout.structured.MandatorAdminComponent$MandatorDeleteCommandhandler"
-						clique="delete"/>
-					<handler id="configureCreateFormDefinitionCommand" class="com.top_logic.element.layout.formeditor.ConfigureCreateFormDefinitionCommand"
-						image="theme:com.top_logic.layout.Icons.CONFIGURE_FORM_DEFINITION_COMMAND"
-						disabledImage="theme:com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand.disabledImage"
-						clique="layout-editor-form"
-						group="System"
-		            >
-						<executability>
-							<reference rule-id="InDesignModeExecutable" />
-						</executability>
-					</handler>
-					<handler id="configureEditFormDefinitionCommand" class="com.top_logic.element.layout.formeditor.ConfigureEditFormDefinitionCommand"
-						image="theme:com.top_logic.layout.Icons.CONFIGURE_FORM_DEFINITION_COMMAND"
-						disabledImage="theme:com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand.disabledImage"
-						clique="layout-editor-form"
-						group="System"
-		            >
-						<executability>
-							<reference rule-id="InDesignModeExecutable" />
-						</executability>
-					</handler>
-					<handler id="deleteCreateFormDefinitionCommand" class="com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand"
-						image="theme:com.top_logic.layout.Icons.DELETE_FORM_DEFINITION_COMMAND"
-						disabledImage="theme:com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand.disabledImage"
-						clique="layout-editor-reset"
-						confirmation="com.top_logic.tool.boundsec.confirm.DefaultConfirmation"
-						group="System"
-						resourceKey="tl.command.deleteFormDefinitionCommand"
-		            >
-						<executability>
-							<reference rule-id="InDesignModeExecutable" />
-							<reference rule-id="HasCustomizedForm" />
-						</executability>
-					</handler>
-					<handler id="deleteEditFormDefinitionCommand" class="com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand"
-						image="theme:com.top_logic.layout.Icons.DELETE_FORM_DEFINITION_COMMAND"
-						disabledImage="theme:com.top_logic.element.layout.formeditor.DeleteFormDefinitionCommand.disabledImage"
-						clique="layout-editor-reset"
-						confirmation="com.top_logic.tool.boundsec.confirm.DefaultConfirmation"
-						group="System"
-						resourceKey="tl.command.deleteFormDefinitionCommand"
-		            >
-						<executability>
-							<rule class="com.top_logic.tool.execution.NullModelDisabled" />
-							<reference rule-id="InDesignModeExecutable" />
-							<reference rule-id="HasCustomizedForm" />
-						</executability>
-					</handler>
-				</handlers>
-			</instance>		
-		</config>
-
-		<config service-class="com.top_logic.layout.scripting.recorder.ref.ModelResolver">
-			<instance>
-				<schemes>
-					<scheme class="com.top_logic.element.meta.form.overlay.TLFormObjectNaming"/>
-					<scheme class="com.top_logic.element.layout.grid.GridTreeTableNode$GridTreeTableNodeNaming"/>
-					<scheme class="com.top_logic.element.layout.grid.GridTreeTableNodeLabelNaming"/>
-					<scheme class="com.top_logic.element.layout.grid.OpenDetailDialog$Naming"/>
-					<scheme class="com.top_logic.element.layout.scripting.ChildNamingScheme"/>
-					<scheme class="com.top_logic.element.layout.scripting.StructurePathNamingScheme"/>
-					<scheme class="com.top_logic.element.layout.scripting.MetaAttributeNaming"/>
-					<scheme class="com.top_logic.element.layout.scripting.StructuredElementNaming"/>
-					<scheme class="com.top_logic.element.layout.scripting.GridNewObjectNaming"/>
-					<scheme class="com.top_logic.element.layout.scripting.SearchResultNamingScheme"/>
-					<!-- Position the TLObjectByLabelNaming at the beginning
-					     to reduce its priority below that of the IndexedObjectNaming. -->
-					<scheme class="com.top_logic.element.layout.scripting.TLObjectByLabelNaming"
-						priority="fallback"
-						config:position="begin"/>
-
-					<scheme class="com.top_logic.element.layout.grid.GridBusinessObjectNaming" priority="resolve-only"/>
-					<scheme class="com.top_logic.element.meta.form.fieldprovider.CompositionFieldProvider$OpenDetailsCommand$Naming"/>
-				</schemes>
-			</instance>
-		</config>
 	</services>
 	<configs>
 		<config config:interface="com.top_logic.basic.db.schema.setup.config.ApplicationTypes">
@@ -969,50 +680,14 @@
 			</type-systems>
 		</config>
 		
-		<config config:interface="com.top_logic.element.layout.formeditor.DisplayFormEditorBuilder$GlobalConfig">
-			<buttons>
-				<button value="com.top_logic.element.layout.formeditor.definition.GroupDefinition" />
-				<button value="com.top_logic.element.layout.formeditor.definition.TabbarDefinition" />
-				<button value="com.top_logic.element.layout.formeditor.definition.OtherAttributes" />
-				<button value="com.top_logic.model.form.definition.ColumnsDefinition" />
-				<button value="com.top_logic.model.form.definition.FrameDefinition" />
-				<button value="com.top_logic.element.layout.formeditor.definition.TitleDefinition" />
-				<button value="com.top_logic.model.form.definition.SeparatorDefinition" />
-				<button value="com.top_logic.model.form.definition.EmptyCellDefinition" />
-				<button value="com.top_logic.model.form.implementation.ProgrammaticFormDefinitionProvider$Config" />
-			</buttons>			
-		</config>
-		
 		<config config:interface="com.top_logic.element.meta.kbbased.KBBasedMetaAttribute$GlobalConfig"	>
 			<!-- Activate the attribute classification in security framework. -->
 			<use-classification>true</use-classification>
 		</config>
 		
-		<config config:interface="com.top_logic.element.meta.form.fieldprovider.AbstractWrapperFieldProvider$Config">
-			<show-table-dialog>true</show-table-dialog>
-		</config>
-
-		<config config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.FieldAnalyzers">
-			<analyzers>
-				<!-- Use label matcher first. -->
-				<analyzer 
-					config:position="before"
-					config:reference="com.top_logic.layout.scripting.recorder.ref.ui.form.FieldLabelMatcher$Analyzer"
-					class="com.top_logic.element.layout.scripting.AttributeFieldMatcher$Analyzer"
-				/>
-			</analyzers>
-		</config>
 	</configs>
 	
 	<defaults>
-		<config interface="com.top_logic.element.layout.grid.GridComponent$Config">
-			<property name="editCommand" value="gridEdit"/>
-			<property name="saveCommand" value="gridSave"/>
-			<property name="applyCommand" value="gridApplyRowObject"/>
-			<property name="discardCommand" value="gridDiscard"/>
-			<property name="cancelCommand" value="gridCancelEdit"/>
-			<property name="deleteCommand" value="dispatchingDelete"/>
-		</config>
 		<config interface="com.top_logic.knowledge.service.KnowledgeBaseConfiguration">
 			<property name="context-factory" value="com.top_logic.element.knowledge.ElementContextFactory"/>
 		</config>

@@ -8,9 +8,6 @@ package com.top_logic.layout.table.model;
 import com.top_logic.basic.config.NamedConfiguration;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.layout.form.template.ControlProvider;
-import com.top_logic.layout.form.values.edit.AllInAppImplementations;
-import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.table.CellClassProvider;
 import com.top_logic.layout.table.CellRenderer;
 import com.top_logic.layout.table.component.TableFilterProvider;
 
@@ -50,9 +47,5 @@ public interface ColumnConfig extends ColumnBaseConfig, ColumnContainerConfig, N
 
 	@Override
 	PolymorphicConfiguration<? extends ControlProvider> getEditControlProvider();
-
-	@Override
-	@Options(fun = AllInAppImplementations.class)
-	PolymorphicConfiguration<? extends CellClassProvider> getCssClassProvider();
 
 }

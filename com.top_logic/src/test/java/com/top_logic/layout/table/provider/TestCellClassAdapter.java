@@ -17,6 +17,7 @@ import com.top_logic.layout.table.TableRenderer.Cell;
 import com.top_logic.layout.tree.model.DefaultMutableTLTreeModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.ContextCssClassProvider;
 import com.top_logic.model.annotate.ui.CssClassProvider;
 import com.top_logic.model.util.TypePartContext;
 
@@ -106,6 +107,27 @@ public class TestCellClassAdapter extends TestCase {
 		}
 		Both provider = new Both();
 		assertSame(provider, CellClassAdapter.wrap(new TypePartContext(_attribute), provider));
+	}
+
+	/**
+	 * A {@link ContextCssClassProvider} gets the value and the business object of any row.
+	 */
+	public void testContextProvider() {
+		class Both implements CssClassProvider, ContextCssClassProvider {
+			@Override
+			public String getCssClass(TLObject model, TLStructuredTypePart attribute, Object value) {
+				throw new AssertionError("Not called for a table cell.");
+			}
+
+			@Override
+			public String getCssClass(Object value, Object row, Object contextModel) {
+				_calls.add(Arrays.asList(value, row, contextModel));
+				return CSS_CLASS;
+			}
+		}
+		CellClassProvider adapter = CellClassAdapter.wrap(new TypePartContext(_attribute), new Both());
+		assertEquals(CSS_CLASS, adapter.getCellClass(cell(new DefaultMutableTLTreeModel("no object").getRoot())));
+		assertEquals(List.of(Arrays.asList(VALUE, "no object", null)), _calls);
 	}
 
 	private static Cell cell(Object rowObject) {

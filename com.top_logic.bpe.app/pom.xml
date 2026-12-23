@@ -38,6 +38,14 @@
 			<groupId>com.top-logic</groupId>
 			<artifactId>tl-layout-themeedit</artifactId>
 		</dependency>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-element-classic</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-model-search-classic</artifactId>
+		</dependency>
 		
 		<dependency>
 			<groupId>com.top-logic</groupId>

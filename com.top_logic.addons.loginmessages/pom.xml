@@ -42,5 +42,9 @@
       <groupId>com.top-logic</groupId>
       <artifactId>ext-com-fontawesome</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-element-classic</artifactId>
+    </dependency>
   </dependencies>
 </project>

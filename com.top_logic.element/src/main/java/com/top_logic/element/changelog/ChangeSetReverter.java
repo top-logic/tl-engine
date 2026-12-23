@@ -57,9 +57,8 @@ import com.top_logic.util.model.ModelService;
  * </p>
  *
  * <p>
- * The command handlers {@link RevertCommandHandler}, {@link UndoCommandHandler} and
- * {@link RedoCommandHandler} are built on it, as are higher-level operations such as
- * {@link #revertSubtreeTo(TLObject, Revision, ResKey) subtree rollback}.
+ * The commands of the user interface for reverting, undoing and redoing changes are built on it, as
+ * are higher-level operations such as {@link #revertSubtreeTo(TLObject, Revision, ResKey) subtree rollback}.
  * </p>
  */
 public final class ChangeSetReverter {

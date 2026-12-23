@@ -14,7 +14,6 @@
 						<label-position value="above-input"/>
 						<column-info>
 							<renderer class="com.top_logic.layout.form.control.ConfiguredFirstLineRenderer"/>
-							<editControlProvider class="com.top_logic.element.i18n.I18NStringTextPopupControl$CP"/>
 							<sortKeyProvider class="com.top_logic.layout.provider.ResKeyResourceProvider"/>
 						</column-info>
 						<pdf-renderer impl="com.top_logic.element.i18n.I18NPDFRenderer"/>

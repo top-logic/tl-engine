@@ -6,8 +6,6 @@
 package com.top_logic.model.search.ui.model.operator;
 
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.layout.form.template.util.ResourceDisplay;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.ui.model.FilterContainer;
 import com.top_logic.model.search.ui.model.exec.ExpressionBuilder;
@@ -18,7 +16,6 @@ import com.top_logic.model.search.ui.model.structure.SearchFilter;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(ResourceDisplay.class)
 public interface TypeCheck extends Operator<TypeCheck.Impl>, TypeCheckBased, SearchFilter, FilterContainer {
 
 	/**

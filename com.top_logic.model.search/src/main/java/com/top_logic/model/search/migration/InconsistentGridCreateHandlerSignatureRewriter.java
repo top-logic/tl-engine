@@ -12,7 +12,6 @@ import com.top_logic.basic.LogProtocol;
 import com.top_logic.basic.StringServices;
 import com.top_logic.layout.tools.rewrite.DescendingDocumentRewrite;
 import com.top_logic.layout.tools.rewrite.DocumentRewrite;
-import com.top_logic.model.search.providers.GridCreateHandlerByExpression;
 
 /**
  * {@link DocumentRewrite} migrating layout template arguments making the create handler by
@@ -21,6 +20,9 @@ import com.top_logic.model.search.providers.GridCreateHandlerByExpression;
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */
 public class InconsistentGridCreateHandlerSignatureRewriter extends DescendingDocumentRewrite {
+
+	/** Attribute of the create handler that holds the function initializing a created object. */
+	private static final String INIT_OPERATION = "initOperation";
 
 	private Log _log = new LogProtocol(InconsistentGridCreateHandlerSignatureRewriter.class);
 
@@ -32,12 +34,10 @@ public class InconsistentGridCreateHandlerSignatureRewriter extends DescendingDo
 	@Override
 	protected boolean rewriteElement(Element element) {
 		if (isGridCreateHandler(element)) {
-			String initOperationName = GridCreateHandlerByExpression.Config.INIT_OPERATION;
-
-			String initOperation = element.getAttribute(initOperationName);
+			String initOperation = element.getAttribute(INIT_OPERATION);
 
 			if (!StringServices.isEmpty(initOperation)) {
-				element.setAttribute(initOperationName, createSwappedArgumentInitOperation(initOperation));
+				element.setAttribute(INIT_OPERATION, createSwappedArgumentInitOperation(initOperation));
 			} else {
 				_log.info("Empty init operation in grid create handler by expression.");
 			}

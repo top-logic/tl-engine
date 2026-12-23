@@ -75,6 +75,7 @@
 		<module>../com.top_logic.doc.app</module>
 		<module>../com.top_logic.dsa</module>
 		<module>../com.top_logic.element</module>
+		<module>../tl-element-classic</module>
 		<module>../com.top_logic.graph.common</module>
 		<module>../com.top_logic.graph.diagramjs</module>
 		<module>../com.top_logic.graph.diagramjs.server</module>

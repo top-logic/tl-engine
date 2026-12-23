@@ -31,11 +31,19 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-element</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-element-classic</artifactId>
+    </dependency>
 
     <!-- The TL-Script providers and the create dialog template the layouts are configured with. -->
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-model-search</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-model-search-classic</artifactId>
     </dependency>
 
     <!-- The Chart.js component of the four charts of the agent activity monitor (admin/agentActivity). -->

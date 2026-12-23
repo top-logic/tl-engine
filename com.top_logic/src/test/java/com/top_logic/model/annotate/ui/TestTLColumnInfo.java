@@ -30,7 +30,6 @@ import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.Accessor;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.template.ControlProvider;
-import com.top_logic.layout.table.CellClassProvider;
 import com.top_logic.layout.table.CellRenderer;
 import com.top_logic.layout.table.component.TableFilterProvider;
 import com.top_logic.layout.table.filter.SimpleDateFilterProvider;
@@ -69,7 +68,7 @@ public class TestTLColumnInfo extends TestCase {
 		COLUMN_TYPES.put(ColumnBaseConfig.CELL_RENDERER, CellRenderer.class);
 		COLUMN_TYPES.put(ColumnBaseConfig.FIELD_PROVIDER, FieldProvider.class);
 		COLUMN_TYPES.put(ColumnBaseConfig.FILTER_PROVIDER, TableFilterProvider.class);
-		COLUMN_TYPES.put(ColumnBaseConfig.CSS_CLASS_PROVIDER, CellClassProvider.class);
+		COLUMN_TYPES.put(ColumnBaseConfig.CSS_CLASS_PROVIDER, ColumnCssClassProvider.class);
 	}
 
 	private final BufferingProtocol _log = new BufferingProtocol();

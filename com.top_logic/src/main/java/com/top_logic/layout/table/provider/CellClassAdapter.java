@@ -10,6 +10,7 @@ import com.top_logic.layout.table.TableRenderer.Cell;
 import com.top_logic.layout.tree.model.TLTreeModelUtil;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.ContextCssClassProvider;
 import com.top_logic.model.annotate.ui.CssClassProvider;
 import com.top_logic.model.util.TLTypeContext;
 
@@ -51,6 +52,9 @@ final class CellClassAdapter implements CellClassProvider {
 	public static CellClassProvider wrap(TLTypeContext contentType, CssClassProvider provider) {
 		if (provider instanceof CellClassProvider cellClassProvider) {
 			return cellClassProvider;
+		}
+		if (provider instanceof ContextCssClassProvider contextProvider) {
+			return cell -> ContextCellClassProvider.getCellClass(contextProvider, cell, null);
 		}
 
 		TLStructuredTypePart attribute = (TLStructuredTypePart) contentType.getTypePart();

@@ -12,12 +12,11 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.layout.form.values.edit.AllInAppImplementations;
-import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.table.CellClassProvider;
 import com.top_logic.layout.table.model.ColumnConfiguration;
 import com.top_logic.layout.table.model.ColumnConfigurator;
 import com.top_logic.layout.table.model.WithColumnCssClasses;
+import com.top_logic.layout.table.provider.ContextCellClassProvider;
 
 /**
  * Configures CSS classes to add to a column's cells.
@@ -41,9 +40,7 @@ public class ColumnCssClasses extends AbstractConfiguredInstance<ColumnCssClasse
 	@TagName("css-classes")
 	public interface Config<I extends ColumnCssClasses> extends PolymorphicConfiguration<I>, WithColumnCssClasses {
 
-		@Override
-		@Options(fun = AllInAppImplementations.class)
-		PolymorphicConfiguration<? extends CellClassProvider> getCssClassProvider();
+		// Pure sum interface.
 
 	}
 
@@ -61,7 +58,8 @@ public class ColumnCssClasses extends AbstractConfiguredInstance<ColumnCssClasse
 	public ColumnCssClasses(InstantiationContext context, Config<?> config) {
 		super(context, config);
 
-		_provider = context.getInstance(config.getCssClassProvider());
+		_provider =
+			(CellClassProvider) context.getInstance(ContextCellClassProvider.adapt(config.getCssClassProvider()));
 	}
 
 	@Override

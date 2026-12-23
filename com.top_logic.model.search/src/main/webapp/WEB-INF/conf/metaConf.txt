@@ -1,2 +1,1 @@
 modelSearchConf.xml
-tl-model-search-ui-classic.config.xml if-exists tl-core-classic.conf.config.xml

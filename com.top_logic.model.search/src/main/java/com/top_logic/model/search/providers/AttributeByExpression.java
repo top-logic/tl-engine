@@ -22,12 +22,10 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.element.meta.AttributeException;
 import com.top_logic.element.meta.AttributeUpdate;
-import com.top_logic.element.meta.AttributeUpdateContainer;
-import com.top_logic.element.meta.AttributeUpdateContainer.Handle;
-import com.top_logic.element.meta.form.overlay.FormObjectOverlay;
+import com.top_logic.element.meta.form.overlay.ObservableOverlays;
+import com.top_logic.element.meta.form.overlay.ObservableOverlays.Handle;
+import com.top_logic.element.meta.form.overlay.TLFormObject;
 import com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocator;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.ValueListener;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
@@ -100,24 +98,27 @@ public class AttributeByExpression<C extends AttributeByExpression.Config<?>> ex
 	public void initUpdate(TLObject object, TLStructuredTypePart attribute, AttributeUpdate update) {
 		super.initUpdate(object, attribute, update);
 		
-		FormObjectOverlay overlay = FormObjectOverlay.of(update.getOverlay());
-		AttributeUpdateContainer updateContainer = overlay.getScope();
+		TLFormObject overlay = update.getOverlay();
+		if (!(overlay.getScope() instanceof ObservableOverlays overlays)) {
+			// The form updates computed values itself.
+			return;
+		}
 		
-		class Observer implements ValueListener, Sink<Pointer> {
+		class Observer implements Runnable, Sink<Pointer> {
 			private List<Handle> _handles = new ArrayList<>();
 
 			@Override
 			public void add(Pointer pointer) {
-				_handles.add(updateContainer.addValueListener(pointer.object(), pointer.attribute(), this));
+				_handles.add(overlays.addChangeListener(pointer.object(), pointer.attribute(), this));
 			}
 
 			@Override
-			public void valueChanged(FormField field, Object oldValue, Object newValue) {
+			public void run() {
 				_handles.forEach(Handle::release);
 
 				Object result = _analyzer.execute(attribute.tKnowledgeBase(), x -> {
 					// empty - setting up listeners happens after the update
-				}, updateContainer, overlay);
+				}, overlays, overlay);
 
 				overlay.tUpdate(attribute, convertAndCheck(overlay, attribute, result));
 
@@ -125,7 +126,7 @@ public class AttributeByExpression<C extends AttributeByExpression.Config<?>> ex
 			}
 
 			public Object listen() {
-				return _analyzer.execute(attribute.tKnowledgeBase(), this, updateContainer, overlay);
+				return _analyzer.execute(attribute.tKnowledgeBase(), this, overlays, overlay);
 			}
 		}
 		

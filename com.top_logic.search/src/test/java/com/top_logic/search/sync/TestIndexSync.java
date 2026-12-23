@@ -8,6 +8,7 @@ package com.top_logic.search.sync;
 import static com.top_logic.search.config.IndexTestModel.*;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -303,10 +304,10 @@ public class TestIndexSync extends BasicTestCase {
 			TLClass noteType = (TLClass) module.getType("Note");
 			String withNotes = awaitModel(index, before);
 			assertNotNull(index.types().forClass(noteType));
-			int generation = generations();
 			TLObject note = note(noteType, Map.of("title", "Omicron title", "body", "Omicron body"));
 			notes.add(note);
 			awaitSwitch(index);
+			int generation = generations();
 			assertEquals(List.of("Omicron body"), texts(index, note, "body"));
 
 			committed(() -> {
@@ -329,6 +330,42 @@ public class TestIndexSync extends BasicTestCase {
 			assertEquals(List.of("Omicron changed title"), texts(index, note, "title"));
 			assertEquals(List.of("Omicron later title"), texts(index, later, "title"));
 		} finally {
+			deleteModule(module, notes);
+		}
+	}
+
+	/**
+	 * When the new generation for a changed model cannot be created, the worker tries it again
+	 * instead of serving the generation of the former model forever.
+	 */
+	public void testFailedGenerationForModelChangeIsRepeated() throws IOException {
+		SearchIndex index = start(CONFIG, HashingEmbedder.create(32));
+		await(index);
+		String before = index.sync().fingerprint();
+		int generation = generations();
+		Path blocked = new Generations(_dir).path(generation + 1);
+		Files.createFile(blocked);
+		TLModule module = createNotes(Map.of("title", "tl.core:String"));
+		List<TLObject> notes = new ArrayList<>();
+		try {
+			long deadline = System.currentTimeMillis() + WAIT;
+			while (index.sync().status().lastError() == null && System.currentTimeMillis() < deadline) {
+				index.awaitProgress(50);
+			}
+			assertNotNull("The generation cannot be created.", index.sync().status().lastError());
+			Files.delete(blocked);
+
+			awaitModel(index, before);
+			awaitSwitch(index);
+			assertTrue("A new generation serves.", generations() > generation);
+			TLObject note = note((TLClass) module.getType("Note"), Map.of("title", "Sigma title"));
+			notes.add(note);
+			await(index);
+			assertEquals(List.of("Sigma title"), texts(index, note, "title"));
+		} finally {
+			if (Files.isRegularFile(blocked)) {
+				Files.delete(blocked);
+			}
 			deleteModule(module, notes);
 		}
 	}

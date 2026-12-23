@@ -2155,7 +2155,8 @@ public class TLDoclet implements Doclet {
 				String propertyName = propertyName(original);
 
 				String key = qualifiedName(type) + "." + propertyName;
-				if (method == original || isPlainInterface(containingClass(original))) {
+				if (method == original
+					|| (isPlainInterface(containingClass(original)) && !isLabeledInOtherModule(method))) {
 					// Only produce name property for the original method. No not repeat the
 					// property
 					// name for an overridden property. Only update a potentially updated
@@ -2173,6 +2174,37 @@ public class TLDoclet implements Doclet {
 					_configDoc.setProperty(tooltipKey(key), doc);
 				}
 			}
+		}
+
+		/**
+		 * Whether the given method overrides the getter of a configuration interface of another
+		 * module.
+		 *
+		 * <p>
+		 * The property inherits the label from there. That label may be customized in the resources
+		 * of an application, a label of its own would hide the customization.
+		 * </p>
+		 */
+		private boolean isLabeledInOtherModule(ExecutableElement method) {
+			return hasLabeledGetter(containingClass(method).asType(), method.getSimpleName());
+		}
+
+		private boolean hasLabeledGetter(TypeMirror type, Name getterName) {
+			for (TypeMirror superType : directSupertypes(type)) {
+				TypeElement superInterface = asTypeElement(types().asElement(superType));
+				if (superInterface.getKind().isInterface() && !isPlainInterface(superInterface)) {
+					for (ExecutableElement getter : methodsIn(superInterface)) {
+						if (getter.getSimpleName().contentEquals(getterName) && getter.getParameters().isEmpty()
+							&& isInterfaceMethodWithoutSource(getter)) {
+							return true;
+						}
+					}
+				}
+				if (hasLabeledGetter(superType, getterName)) {
+					return true;
+				}
+			}
+			return false;
 		}
 
 		/**

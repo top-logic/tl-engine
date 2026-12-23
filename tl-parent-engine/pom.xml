@@ -65,6 +65,7 @@
 		<module>../com.top_logic.config.diff</module>
 		<module>../com.top_logic.config.xdiff</module>
 		<module>../com.top_logic.contact</module>
+		<module>../tl-contact-classic</module>
 		<module>../com.top_logic.convert</module>
 		<module>../com.top_logic.credential.azure</module>
 		<module>../com.top_logic.credential.oauth</module>
@@ -87,6 +88,7 @@
 		<module>../com.top_logic.ide.jetty</module>
 		<module>../com.top_logic.importer</module>
 		<module>../com.top_logic.kafka</module>
+		<module>../tl-kafka-classic</module>
 		<module>../com.top_logic.kafka.server</module>
 		<module>../com.top_logic.kafka.sync</module>
 		<module>../com.top_logic.layout.codeedit</module>
@@ -111,6 +113,7 @@
 		<module>../com.top_logic.layout.wysiwyg.highlighter</module>
 		<module>../com.top_logic.layout.wysiwyg.youtube</module>
 		<module>../com.top_logic.mail</module>
+		<module>../tl-mail-classic</module>
 		<module>../tl-mail-smtp</module>
 		<module>../com.top_logic.model.search</module>
 		<module>../tl-model-search-classic</module>
@@ -128,6 +131,7 @@
 		<module>../com.top_logic.reporting.flex</module>
 		<module>../com.top_logic.reporting.office</module>
 		<module>../com.top_logic.search</module>
+		<module>../tl-search-classic</module>
 		<module>../com.top_logic.search.view</module>
 		<module>../com.top_logic.security.auth.pac4j</module>
 		<module>../com.top_logic.storage.azure</module>
@@ -141,8 +145,11 @@
 
         <!-- Service modules. -->
  		<module>../com.top_logic.service.openapi.common</module>
+ 		<module>../tl-service-openapi-common-classic</module>
  		<module>../com.top_logic.service.openapi.client</module>
+ 		<module>../tl-service-openapi-client-classic</module>
 		<module>../com.top_logic.service.openapi.server</module>
+		<module>../tl-service-openapi-server-classic</module>
 		<module>../tl-service-jms</module>
 		<module>../tl-service-jms-activemq</module>
 		<module>../tl-service-jms-ibmmq</module>
@@ -150,6 +157,7 @@
 		<module>../tl-security-selfservice</module>
 		<module>../tl-security-passkey</module>
 		<module>../tl-security-captcha</module>
+		<module>../tl-security-captcha-classic</module>
 		<module>../tl-security-captcha-view</module>
 
 		<!-- AI modules -->

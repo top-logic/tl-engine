@@ -1,4 +1,3 @@
 contactConf.config.xml
-tl-contact-classic.config.xml if-exists tl-core-classic.conf.config.xml
 orgStructureConf.xml
 personalProfileContactSecurity.config.xml

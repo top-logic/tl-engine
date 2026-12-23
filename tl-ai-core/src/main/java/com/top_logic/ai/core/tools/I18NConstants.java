@@ -235,7 +235,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 *
 	 * @en Layout ''{0}'' created
 	 * @de Layout „{0}“ angelegt
-	 * @see com.top_logic.ai.core.tools.config.LayoutTemplateTool#createLayout
 	 */
 	public static ResKey1 LAYOUT_CREATED__LAYOUT;
 

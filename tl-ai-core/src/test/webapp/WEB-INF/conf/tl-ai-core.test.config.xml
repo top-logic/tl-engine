@@ -125,7 +125,6 @@
 				<entry value="com.top_logic.ai.core.tools.refusal.messages" />
 				<entry value="com.top_logic.ai.core.tools.script.messages" />
 				<entry value="com.top_logic.ai.core.agent.handoff" />
-				<entry value="com.top_logic.ai.core.tools.config.messages" />
 				<entry value="com.top_logic.ai.core.tools.interaction.messages" />
 				<entry value="com.top_logic.ai.core.tools.integration.messages" />
 				<entry value="com.top_logic.ai.core.tools.web.messages" />

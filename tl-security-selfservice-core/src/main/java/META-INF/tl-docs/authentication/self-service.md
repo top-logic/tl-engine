@@ -13,7 +13,7 @@ without an invitation. The flows live in three modules:
 | Module (artifact) | UI | Contents |
 |---|---|---|
 | `tl-security-selfservice-core` | none | `InvitationModule` with the invitation lifecycle and the self-registration, `sendInvitation`, the mail scripts and their texts, the `Invitation` and `Registration` models, their schema and migrations |
-| `tl-security-selfservice` | classic | the dialogs for password reset, MFA reset, account creation and registration, the admin dialogs for invitations and registrations; depends on `tl-security-selfservice-core` and on `tl-security-captcha` for the captcha field |
+| `tl-security-selfservice` | classic | the dialogs for password reset, MFA reset, account creation and registration, the admin dialogs for invitations and registrations; depends on `tl-security-selfservice-core` and on `tl-security-captcha-classic` for the captcha field |
 | `com.top_logic.layout.view.selfservice` (`tl-layout-view-selfservice`) | React view UI | password reset, reset of a lost authenticator app at the login, the page accepting an invitation, the registration, the administration of the invitations and registrations; depends on `tl-security-selfservice-core` for `InvitationModule` and on `tl-security-captcha-view` for the captcha |
 
 The second factor itself is described in [Multi-factor authentication](doc:authentication/mfa).
@@ -636,7 +636,7 @@ follows.
    toolbar of the login dialog through `LoginViewDialog$Config`. It is shown while
    `SelfRegistration.isEnabled()` holds.
 2. `RegisterDialog` asks for the e-mail address and, if `isCaptchaRequired()` holds, shows the
-   captcha field of `tl-security-captcha` (see
+   captcha field of `tl-security-captcha-classic` (see
    [Captcha](doc:authentication/captcha#the-captcha-in-the-classic-ui)).
 3. "Send code" calls `requestCode(email, captchaPayload, clientAddress)` with the network address of
    the client and resets the captcha field afterwards, so the captcha gets a new challenge for a

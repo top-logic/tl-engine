@@ -72,6 +72,10 @@
 		</dependency>
 		<dependency>
 			<groupId>com.top-logic</groupId>
+			<artifactId>tl-search-classic</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>com.top-logic</groupId>
 			<artifactId>tl-model-search</artifactId>
 		</dependency>
 		<dependency>
@@ -81,6 +85,10 @@
 		<dependency>
 			<groupId>com.top-logic</groupId>
 			<artifactId>tl-contact</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-contact-classic</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>com.top-logic</groupId>

@@ -5,6 +5,8 @@
  */
 package com.top_logic.service.openapi.server.utils;
 
+import java.io.IOError;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -13,8 +15,10 @@ import java.util.regex.Pattern;
 
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.layout.DisplayContext;
 import com.top_logic.service.openapi.server.OpenApiServer;
 import com.top_logic.service.openapi.server.conf.PathItem;
+import com.top_logic.util.ApplicationURL;
 
 /**
  * Utility class for {@link OpenApiServer}.
@@ -66,5 +70,24 @@ public class OpenAPIServerUtils {
 		return parameters;
 	}
 
-}
+	/**
+	 * Creates the full base <i>OpenAPI</i> URL.
+	 * 
+	 * @param context
+	 *        Render context to determine host and context path of the link.
+	 * @param relBasePath
+	 *        Path relative to the application URL where the <i>OpenAPI</i> server can be reached.
+	 */
+	public static String createFullBaseURL(DisplayContext context, String relBasePath) {
+		StringBuilder url = new StringBuilder();
+		try {
+			ApplicationURL.appendHostURL(context.asRequest(), url);
+		} catch (IOException ex) {
+			throw new IOError(ex);
+		}
+		url.append(context.getContextPath());
+		url.append(relBasePath);
+		return url.toString();
+	}
 
+}

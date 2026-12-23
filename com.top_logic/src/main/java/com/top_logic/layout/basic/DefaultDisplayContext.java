@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.basic;
 
+import java.nio.charset.StandardCharsets;
+
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,7 +21,6 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.mig.html.UserAgent;
-import com.top_logic.mig.html.layout.LayoutConstants;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -65,7 +66,7 @@ public class DefaultDisplayContext extends AbstractDisplayContext {
 	}
 	
 	/**
-	 * The character encoding of the response, or {@link LayoutConstants#UTF_8}, if this
+	 * The character encoding of the response, or {@link StandardCharsets#UTF_8}, if this
 	 * interaction has no response.
 	 */
 	@Override
@@ -73,7 +74,7 @@ public class DefaultDisplayContext extends AbstractDisplayContext {
 		checkNotInvalid();
 		HttpServletResponse response = asResponse();
 		if (response == null) {
-			return LayoutConstants.UTF_8;
+			return StandardCharsets.UTF_8.name();
 		}
 		return response.getCharacterEncoding();
 	}

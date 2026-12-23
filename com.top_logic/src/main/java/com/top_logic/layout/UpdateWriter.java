@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.StringWriter;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.util.Stack;
 import java.util.function.Supplier;
 
@@ -19,7 +20,6 @@ import com.top_logic.base.services.simpleajax.ClientAction;
 import com.top_logic.basic.CombinedWriter;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.mig.html.HTMLConstants;
-import com.top_logic.mig.html.layout.LayoutConstants;
 
 /**
  * The class {@link UpdateWriter} is an implementation of {@link UpdateQueue}
@@ -118,7 +118,7 @@ public class UpdateWriter implements UpdateQueue {
 			}
 			fileWriter =
 				new OutputStreamWriter(new FileOutputStream(new File(folder, "updateWriter.xml")),
-					LayoutConstants.UTF_8);
+					StandardCharsets.UTF_8.name());
 			writer = new CombinedWriter(new Writer[] { originalWriter, stringWriter, fileWriter });
 		} catch (IOException ex) {
 			writer = new CombinedWriter(new Writer[] { originalWriter, stringWriter });

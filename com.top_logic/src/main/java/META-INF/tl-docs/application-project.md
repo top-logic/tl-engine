@@ -46,8 +46,8 @@ Without `-DinteractiveMode=false`, Maven asks for every property, proposing its 
 | `useChartJS` | `true` | Charts: `tl-layout-react-chartjs` (React), `tl-chart-chartjs` (classic). |
 | `useSelfService` | `true` | Account self-service: `tl-layout-view-selfservice` (React), `tl-security-selfservice` (classic). |
 | `useBPE` | `true` | The process engine: `tl-bpe-view` (React), `tl-bpe-app` (classic). `tl-bpe-view` adds no navigation item; the application places the task page `bpe/tasks.view.xml`, see the article `bpe/react-ui` of `tl-bpe-view`. |
-| `useApiClient` | `true` | Calling REST services through OpenAPI definitions: `tl-service-openapi-client`. |
-| `useApiServer` | `true` | Providing REST services through OpenAPI definitions: `tl-service-openapi-server`. |
+| `useApiClient` | `true` | Calling REST services through OpenAPI definitions: `tl-service-openapi-client`, with `ui=classic` or `ui=both` also `tl-service-openapi-client-classic`. |
+| `useApiServer` | `true` | Providing REST services through OpenAPI definitions: `tl-service-openapi-server`, with `ui=classic` or `ui=both` also `tl-service-openapi-server-classic`. |
 | `useAI` | `false` | The AI agents: `tl-starter-ai`, with `ui=classic` or `ui=both` also the chat tab `tl-chat-classic`. |
 | `useAISearch` | `false` | The hybrid (full-text and semantic) search: `tl-starter-ai-search`. Requires `useAI=true`. |
 | `useSSO` | `false` | Single sign-on through pac4j (OpenID Connect, SAML, ...): `tl-security-auth-pac4j`. An application also gets the login through any OpenID Connect provider configured by environment variables, see [the generic OpenID Connect login](#the-generic-openid-connect-login). |
@@ -235,7 +235,7 @@ A feature starter is a POM bundling the TopLogic modules of a feature. It is dec
 | Starter | Modules |
 |---|---|
 | `tl-starter-react` | `tl-layout-view`, `tl-layout-view-contact`, `tl-layout-react-codeedit`, `tl-layout-react-wysiwyg`, `tl-model-wysiwyg-core`, `tl-model-search-react`, `tl-react-flow-server`, `tl-dev-tools` |
-| `tl-starter-classic` | `tl-themes-core`, `tl-layout-scripting-template`, `tl-layout-formeditor`, `tl-layout-themeedit`, `tl-graph-diagramjs-server`, `tl-graphic-blocks-server`, `tl-monitoring`, `tl-doc`, `tl-model-search`, `tl-model-search-classic`, `tl-contact`, `tl-model-wysiwyg` |
+| `tl-starter-classic` | `tl-themes-core`, `tl-layout-scripting-template`, `tl-layout-formeditor`, `tl-layout-themeedit`, `tl-graph-diagramjs-server`, `tl-graphic-blocks-server`, `tl-monitoring`, `tl-doc`, `tl-model-search`, `tl-model-search-classic`, `tl-contact`, `tl-contact-classic`, `tl-search-classic`, `tl-model-wysiwyg` |
 | `tl-starter-ai` | `tl-ai-core`, `tl-chat`, `tl-ai-views`, `tl-ai-mcp-server`, `tl-ai-a2a`, `tl-layout-view-agent` |
 | `tl-starter-ai-search` | `tl-search`, `tl-ai-index`, `tl-ai-index-onnx` |
 
@@ -256,7 +256,11 @@ The remaining features are single modules, declared like any other dependency (w
 | Chat tab of the AI agents | (part of `tl-starter-ai`) | `tl-chat-classic` |
 | Browser tools of the AI agents (a real Chromium through Playwright) | `tl-ai-browser` | `tl-ai-browser` |
 | Single sign-on (pac4j) | `tl-security-auth-pac4j` | `tl-security-auth-pac4j` |
-| OpenAPI client / server | `tl-service-openapi-client` / `tl-service-openapi-server` | same |
+| OpenAPI client / server | `tl-service-openapi-client` / `tl-service-openapi-server` | `tl-service-openapi-client-classic` / `tl-service-openapi-server-classic` (with the import and export in the service administration) |
+| Contacts | (part of `tl-starter-react`) | `tl-contact-classic` (part of `tl-starter-classic`) |
+| Mail folders | (none, `tl-mail` contains the service) | `tl-mail-classic` |
+| Captcha in a form | `tl-security-captcha-view` | `tl-security-captcha-classic` |
+| Kafka monitor | (none, `tl-kafka` contains the service) | `tl-kafka-classic` |
 
 A feature is added later by adding its dependency and removed by deleting it; a module brings its
 own configuration, model and views along. Switching the user interface also means

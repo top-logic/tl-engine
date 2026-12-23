@@ -20,17 +20,12 @@ import com.top_logic.basic.CalledFromJSP;
 import com.top_logic.basic.Configuration;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.StringServices;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.service.Branch;
-import com.top_logic.knowledge.service.HistoryUtils;
-import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.wrap.Wrapper;
-import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.LinkGenerator;
 import com.top_logic.layout.basic.CommandModel;
@@ -85,10 +80,10 @@ public class GotoHandler extends AbstractCommandHandler {
 	public static final String COMMAND = "gotoCmd";
     
     /** The constant for the ID parameter. */
-	public static final String COMMAND_PARAM_ID = "id";
+	public static final String COMMAND_PARAM_ID = TechnicalBookmark.PARAM_ID;
     
     /** The constant for the branch parameter. */
-	public static final String COMMAND_PARAM_REVISION = "revision";
+	public static final String COMMAND_PARAM_REVISION = TechnicalBookmark.PARAM_REVISION;
     
 	/**
 	 * Argument key for the object to go to.
@@ -96,10 +91,10 @@ public class GotoHandler extends AbstractCommandHandler {
 	private static final String COMMAND_PARAM_GOTO_OBJECT = "goto_object";
 
     /** The constant for the branch parameter. */
-	public static final String COMMAND_PARAM_BRANCH = "branch";
+	public static final String COMMAND_PARAM_BRANCH = TechnicalBookmark.PARAM_BRANCH;
     
     /** The constant for the KO type parameter. */    
-	public static final String COMMAND_PARAM_TYPE = "type";
+	public static final String COMMAND_PARAM_TYPE = TechnicalBookmark.PARAM_TYPE;
     
     /** The constant for the component name parameter. */    
 	public static final String COMMAND_PARAM_COMPONENT = "view";
@@ -714,7 +709,7 @@ public class GotoHandler extends AbstractCommandHandler {
 	 *        The arguments described above.
 	 * @return The identified object, or <code>null</code>, if the object could not be found.
 	 * 
-	 * @see #findObjectByInternalIdentity(String, TLID, String, String)
+	 * @see TechnicalBookmark#findObject(String, TLID, String, String)
 	 */
 	protected static Wrapper findObjectByReferenceManager(Map<String, Object> arguments) throws ObjectNotFound {
 		TLID theGotoId =
@@ -723,44 +718,7 @@ public class GotoHandler extends AbstractCommandHandler {
 		String theGotoBranch = LayoutComponent.getParameter(arguments, GotoHandler.COMMAND_PARAM_BRANCH);
 		String theGotoType = LayoutComponent.getParameter(arguments, GotoHandler.COMMAND_PARAM_TYPE);
 		
-		return GotoHandler.findObjectByInternalIdentity(theGotoType, theGotoId, theGotoBranch, theGotoRevision);
-	}
-
-	/**
-	 * Resolve the target object by its internal textual identification.
-	 * 
-	 * @param objectType
-	 *        The name of the target object type.
-	 * @param objectName
-	 *        The object name of the target object.
-	 * @param branchId
-	 *        The branch of the requested object.
-	 * @param revisionId
-	 *        The revision number of the requested object.
-	 * @return The identified object.
-	 * 
-	 * @throws ObjectNotFound
-	 *         iff the both the <code>objectType</code> and the <code>objectName</code> are given,
-	 *         but no wrapper was found.
-	 */
-	public static Wrapper findObjectByInternalIdentity(String objectType, TLID objectName, String branchId,
-			String revisionId) throws ObjectNotFound {
-		if (!StringServices.isEmpty(objectName) && !StringServices.isEmpty(objectType)) {
-			Revision revision =
-				(StringServices.isEmpty(revisionId)) ?
-					Revision.CURRENT :
-					HistoryUtils.getRevision(Long.parseLong(revisionId));
-			Branch branch =
-				(branchId != null) ? HistoryUtils.getBranch(Long.parseLong(branchId)) : HistoryUtils.getTrunk();
-
-			Wrapper result = WrapperFactory.getWrapper(branch, revision, objectName, objectType);
-			if (result == null) {
-				throw new ObjectNotFound(I18NConstants.GOTO_TARGET_OBJECT_NOT_FOUND);
-			}
-			return result;
-		} else {
-			return null;
-		}
+		return TechnicalBookmark.findObject(theGotoType, theGotoId, theGotoBranch, theGotoRevision);
 	}
 
 	@Override

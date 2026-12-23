@@ -54,6 +54,8 @@ def expectedDependencies = [
 	"tl-starter-ai-search": true,
 	"tl-security-auth-pac4j": true,
 	"tl-license-professional": false,
+	"tl-service-openapi-client-classic": true,
+	"tl-service-openapi-server-classic": true,
 	"tl-layout-scripting-template": true
 ];
 expectedDependencies.each { artifactId, present ->
@@ -87,7 +89,12 @@ def classicModules = [
 	"ext-com-ckeditor",
 	"tl-ai-classic",
 	"tl-model-search-classic",
-	"tl-layout-codeedit"
+	"tl-layout-codeedit",
+	"tl-contact-classic",
+	"tl-search-classic",
+	"tl-security-captcha-classic",
+	"tl-service-openapi-client-classic",
+	"tl-service-openapi-server-classic"
 ];
 def missing = classicModules.findAll { !resolved.contains(it) };
 if (!missing.isEmpty()) {

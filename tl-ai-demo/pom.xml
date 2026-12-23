@@ -82,10 +82,18 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-service-openapi-client</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-client-classic</artifactId>
+    </dependency>
     <!-- Provide REST services through OpenAPI interface definitions. -->
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-service-openapi-server</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-server-classic</artifactId>
     </dependency>
     <!-- OAuth authorization server with the consent page of the React UI: MCP clients sign the user in through the browser. -->
     <dependency>

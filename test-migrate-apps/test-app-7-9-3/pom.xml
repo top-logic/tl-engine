@@ -100,10 +100,18 @@
                 <groupId>com.top-logic</groupId>
                 <artifactId>tl-service-openapi-client</artifactId>
         </dependency>
+        <dependency>
+                <groupId>com.top-logic</groupId>
+                <artifactId>tl-service-openapi-client-classic</artifactId>
+        </dependency>
 		<!-- Provide REST services through OpenAPI interface definitions. -->
         <dependency>
                 <groupId>com.top-logic</groupId>
                 <artifactId>tl-service-openapi-server</artifactId>
+        </dependency>
+        <dependency>
+                <groupId>com.top-logic</groupId>
+                <artifactId>tl-service-openapi-server-classic</artifactId>
         </dependency>
 
 		<!-- Tests -->

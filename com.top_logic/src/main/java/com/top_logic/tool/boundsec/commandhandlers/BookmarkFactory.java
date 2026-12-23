@@ -251,14 +251,7 @@ public class BookmarkFactory {
 			CommandHandler handler =
 				CommandHandlerFactory.getInstance().getHandler(DefaultBookmarkHandler.COMMAND_RESOLVE_BOOKMARK);
 			if (handler != null) {
-				BookmarkHandler provider = BookmarkService.getInstance().getBookmarkHandler(targetObject);
-				first = provider.appendIdentificationArguments(url, first, targetObject);
-				
-				if (first) {
-					Logger.warn(
-						"Could not create bookmark URL for object of class '" + targetObject.getClass().getName()
-							+ "' using handler '" + handler.getClass().getName() + "'.", BookmarkFactory.class);
-				}
+				first = BookmarkService.getInstance().appendIdentificationArguments(url, first, targetObject);
 			}
 		}
 		if (componentName != null) {

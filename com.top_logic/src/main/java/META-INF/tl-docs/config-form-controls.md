@@ -224,8 +224,9 @@ public class ApplicationRelativeURLProvider implements AnnotationControlProvider
 }
 ```
 
-The property is annotated (`@ApplicationRelativeURL String getBaseURL();`) and the module's
-`tl-service-openapi-server-classic.config.xml` adds the `<annotation-control>` entry. Rules:
+The property is annotated (`@ApplicationRelativeURL String getBaseURL();`). The provider and its
+`<annotation-control>` entry are in the module for the classic UI, `tl-service-openapi-server-classic`
+(`tl-service-openapi-server-classic.conf.config.xml`). Rules:
 
 - Mark it with `@ControlAnnotation`, or no map accepts an entry for it.
 - Name the annotation after what the value *is*, not after the control. The control is the

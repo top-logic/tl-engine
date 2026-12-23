@@ -10,11 +10,6 @@
 						<property-editor value="com.top_logic.layout.form.values.edit.editor.TokenEditor"/>
 					</annotations>
 				</property>
-				<property name="com.top_logic.service.openapi.common.layout.ImportOpenAPIConfiguration$ImportConfiguration#open-api-configuration">
-					<annotations>
-						<property-editor value="com.top_logic.layout.form.values.edit.editor.BinaryDataEditor"/>
-					</annotations>
-				</property>
 			</customizations>
 		</config>
 	</configs>

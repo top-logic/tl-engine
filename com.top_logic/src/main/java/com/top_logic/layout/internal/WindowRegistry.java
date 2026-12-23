@@ -11,6 +11,7 @@ import static com.top_logic.mig.html.HTMLUtil.*;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,7 +35,6 @@ import com.top_logic.layout.WindowContext;
 import com.top_logic.layout.servlet.CacheControl;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.mig.html.HTMLUtil;
-import com.top_logic.mig.html.layout.LayoutConstants;
 import com.top_logic.util.AbstractTopLogicServlet;
 
 /**
@@ -185,7 +185,7 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 	private void writeWindowNameInstaller(DisplayContext context, WindowId windowId, String rawWindowName)
 			throws IOException {
 		HttpServletResponse response = context.asResponse();
-		response.setCharacterEncoding(LayoutConstants.UTF_8);
+		response.setCharacterEncoding(StandardCharsets.UTF_8.name());
 		response.setContentType(HTMLConstants.CONTENT_TYPE_TEXT_HTML);
 		CacheControl.setNoCache(response);
 
@@ -292,7 +292,7 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 	 */
 	public static String encodeWindowName(String s) {
 		try {
-			return URLEncoder.encode(s, LayoutConstants.UTF_8)
+			return URLEncoder.encode(s, StandardCharsets.UTF_8.name())
 				.replaceAll("\\+", "%20")
 				.replaceAll("\\%21", "!")
 				.replaceAll("\\%27", "'")
@@ -301,7 +301,7 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 				.replaceAll("\\%7E", "~")
 				.replaceAll("[-%'\\.]", "_");
 		} catch (UnsupportedEncodingException ex) {
-			throw new UnreachableAssertion(LayoutConstants.UTF_8 + " not supported.");
+			throw new UnreachableAssertion(StandardCharsets.UTF_8.name() + " not supported.");
 		}
 	}
 

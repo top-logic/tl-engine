@@ -36,5 +36,9 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-importer</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-contact-classic</artifactId>
+    </dependency>
   </dependencies>
 </project>

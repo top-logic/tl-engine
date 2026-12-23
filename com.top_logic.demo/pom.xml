@@ -37,6 +37,10 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-mail-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-addons-loginmessages</artifactId>
     </dependency>
     <dependency>
@@ -77,7 +81,15 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-server-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-service-openapi-client</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-client-classic</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -124,6 +136,10 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-kafka</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-kafka-classic</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>

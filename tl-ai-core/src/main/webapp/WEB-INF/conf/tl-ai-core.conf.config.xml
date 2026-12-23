@@ -3383,11 +3383,6 @@ Reply: `Begrüßung`]]></system-prompt>
 							tool-class="com.top_logic.ai.core.tools.config.ConfigSchemaTool"
 						/>
 					</factory>
-					<factory name="layout-templates">
-						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
-							tool-class="com.top_logic.ai.core.tools.config.LayoutTemplateTool"
-						/>
-					</factory>
 					<factory name="lock">
 						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
 							tool-class="com.top_logic.ai.core.tools.model.LockTool"

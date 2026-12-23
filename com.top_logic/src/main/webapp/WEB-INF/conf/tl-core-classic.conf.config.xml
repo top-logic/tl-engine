@@ -169,6 +169,14 @@
 						<property-editor value="com.top_logic.layout.form.values.edit.editor.InternationalizationEditor"/>
 					</annotations>
 				</type>
+				<type name="com.top_logic.mig.html.layout.ComponentName">
+					<annotations>
+						<options fun="com.top_logic.layout.editor.AllComponents"
+							mapping="com.top_logic.layout.editor.ComponentNameMapping"
+						/>
+						<option-labels value="com.top_logic.layout.provider.ComponentNameLabelProvider"/>
+					</annotations>
+				</type>
 				<type name="com.top_logic.basic.io.binary.BinaryData">
 					<annotations>
 						<property-editor value="com.top_logic.layout.form.values.edit.editor.BinaryDataEditor"/>

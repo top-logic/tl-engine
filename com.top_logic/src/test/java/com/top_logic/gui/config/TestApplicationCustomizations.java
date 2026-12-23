@@ -23,16 +23,21 @@ import com.top_logic.basic.config.customization.ConfiguredAnnotationCustomizatio
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.layout.editor.AllComponents;
 import com.top_logic.layout.form.control.IconChooserEditor;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
+import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
+import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
 import com.top_logic.layout.form.values.edit.editor.Editor;
 import com.top_logic.layout.form.values.edit.editor.InternationalizationEditor;
 import com.top_logic.layout.form.values.edit.editor.InternationalizationEditor.WithTooltipConfiguration;
 import com.top_logic.layout.form.values.edit.initializer.InitializerIndex;
 import com.top_logic.layout.help.UseHelpEditor;
+import com.top_logic.layout.provider.ComponentNameLabelProvider;
+import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.tool.boundsec.InAppSecurityLayoutConfig;
 import com.top_logic.util.ResKeyUtil;
 
@@ -50,11 +55,16 @@ public class TestApplicationCustomizations extends TestCase {
 
 		String TEXT = "text";
 
+		String COMPONENT = "component";
+
 		@Name(ICON)
 		ThemeImage getIcon();
 
 		@Name(TEXT)
 		ResKey getText();
+
+		@Name(COMPONENT)
+		ComponentName getComponent();
 	}
 
 	/** Configuration inheriting a property with configured annotations. */
@@ -81,6 +91,13 @@ public class TestApplicationCustomizations extends TestCase {
 	public void testAnnotationsOfValueType() {
 		assertEditor(IconChooserEditor.class, Values.class, Values.ICON);
 		assertEditor(InternationalizationEditor.class, Values.class, Values.TEXT);
+	}
+
+	/** The classic UI offers the components of the layout as options of a component name. */
+	public void testOptionsOfComponentName() {
+		assertEquals(AllComponents.class, annotation(Values.class, Values.COMPONENT, Options.class).fun());
+		assertEquals(ComponentNameLabelProvider.class,
+			annotation(Values.class, Values.COMPONENT, OptionLabels.class).value());
 	}
 
 	/**

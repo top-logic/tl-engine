@@ -148,17 +148,6 @@ public enum LabelPosition implements ExternallyNamed {
 	}
 
 	/**
-	 * Whether the label is rendered above its value.
-	 */
-	public boolean isAbove() {
-		return switch (this) {
-			case DEFAULT -> com.top_logic.layout.form.boxes.reactive_tag.Icons.LABEL_ABOVE.get();
-			case ABOVE -> true;
-			default -> false;
-		};
-	}
-
-	/**
 	 * Whether the label should be strictly kept on the same line as its value.
 	 */
 	public boolean isInline() {

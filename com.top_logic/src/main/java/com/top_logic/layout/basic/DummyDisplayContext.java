@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.basic;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 import jakarta.servlet.ServletContext;
@@ -15,7 +16,6 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DummyControlScope;
 import com.top_logic.mig.html.Media;
 import com.top_logic.mig.html.UserAgent;
-import com.top_logic.mig.html.layout.LayoutConstants;
 import com.top_logic.util.TLContext;
 
 /**
@@ -66,7 +66,7 @@ public class DummyDisplayContext extends AbstractDisplayContext {
 	
 	@Override
 	public String getCharacterEncoding() {
-		return LayoutConstants.UTF_8;
+		return StandardCharsets.UTF_8.name();
 	}
 
 	@Override

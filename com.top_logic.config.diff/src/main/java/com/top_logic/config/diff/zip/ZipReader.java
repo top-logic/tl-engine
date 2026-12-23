@@ -11,6 +11,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -35,7 +36,6 @@ import com.top_logic.config.diff.CompareStatistics;
 import com.top_logic.config.diff.RootCompareStatistic;
 import com.top_logic.config.diff.RootCompareStatistic.CompareExecutedListener;
 import com.top_logic.knowledge.wrap.Document;
-import com.top_logic.mig.html.layout.LayoutConstants;
 
 /**
  * Compares the entries of two ZIP archives.
@@ -56,7 +56,7 @@ public class ZipReader {
 	/**
 	 * Encoding used for reading the contents of the compared ZIP entries.
 	 */
-	public static final String ENCODING = Configuration.getConfiguration(ZipReader.class).getValue("DefaultEncoding", LayoutConstants.UTF_8 /* StreamUtilities.ENCODING*/);
+	public static final String ENCODING = Configuration.getConfiguration(ZipReader.class).getValue("DefaultEncoding", StandardCharsets.UTF_8.name() /* StreamUtilities.ENCODING*/);
 	
 	private CompareExecutedListener listener = null;
 	

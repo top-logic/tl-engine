@@ -25,8 +25,10 @@ import com.top_logic.model.annotate.ui.ContextCssClassProvider;
  *
  * <p>
  * The context model is the model of the {@link LayoutComponent} displaying the table. The row passed
- * is the business object of the row, see {@link TLTreeModelUtil#getInnerBusinessObject(Object)}.
+ * is the business object of the row.
  * </p>
+ *
+ * @see TLTreeModelUtil#getInnerBusinessObject(Object)
  */
 public class ContextCellClassProvider extends AbstractConfiguredInstance<ContextCellClassProvider.Config<?>>
 		implements CellClassProvider {

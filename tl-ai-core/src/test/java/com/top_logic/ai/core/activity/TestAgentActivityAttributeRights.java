@@ -28,13 +28,13 @@ import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UsagePurpose;
 import com.top_logic.ai.core.execution.model.UsageRecord;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.element.boundsec.ElementBoundHelper;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
-import com.top_logic.tool.boundsec.securityObjectProvider.SecurityRootObjectProvider;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
@@ -123,7 +123,7 @@ public class TestAgentActivityAttributeRights extends BasicTestCase {
 			labels(AgentActivityFunctions.tokensByAgentChart(null, false, true))));
 
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			BoundedRole.assignRole(SecurityRootObjectProvider.INSTANCE.getSecurityRoot(), _owner,
+			BoundedRole.assignRole(ElementBoundHelper.getSecurityRoot(), _owner,
 				BoundedRole.getRoleByName("TestAgentActivity.UsageReader"));
 			tx.commit();
 		}

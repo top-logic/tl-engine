@@ -144,6 +144,32 @@
           </execution>
         </executions>
       </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+
+        <executions>
+          <execution>
+            <id>enforce-banned-dependencies</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <!-- An application with the React UI only contains no module of the classic UI; each of them depends on tl-core-classic. -->
+                <bannedDependencies>
+                  <message>The React demo must not depend on a module of the classic UI. Remove the dependency that brings it in.</message>
+                  <excludes>
+                    <exclude>com.top-logic:*-classic</exclude>
+                  </excludes>
+                </bannedDependencies>
+              </rules>
+              <fail>true</fail>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
 

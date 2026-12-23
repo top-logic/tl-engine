@@ -203,6 +203,17 @@
                     <exclude>*:bcprov-jdk14</exclude>
                   </excludes>
                 </bannedDependencies>
+                <!-- An application with the classic UI only contains no module of the React UI. -->
+                <bannedDependencies>
+                  <message>The classic demo must not depend on a module of the React UI. Remove the dependency that brings it in.</message>
+                  <excludes>
+                    <exclude>com.top-logic:tl-layout-react*</exclude>
+                    <exclude>com.top-logic:tl-layout-view*</exclude>
+                    <exclude>com.top-logic:tl-react-*</exclude>
+                    <exclude>com.top-logic:*-react</exclude>
+                    <exclude>com.top-logic:*-view</exclude>
+                  </excludes>
+                </bannedDependencies>
               </rules>
               <fail>true</fail>
             </configuration>

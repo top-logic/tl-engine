@@ -111,6 +111,17 @@ public abstract class AbstractKBCache<E> {
 	private volatile SoftReference<KBCacheValue<E>> _cacheReference = uninitialized();
 
 	/**
+	 * Reference holding the value for sessions that have reached a revision, this cache is currently
+	 * being updated to.
+	 * 
+	 * <p>
+	 * The value is only used by sessions at exactly its {@link KBCacheValue#minValidity() revision},
+	 * see {@link #getValueAhead(long)}. It is dropped, when the {@link UpdateEvent} is processed.
+	 * </p>
+	 */
+	private volatile SoftReference<KBCacheValue<E>> _aheadReference = uninitialized();
+
+	/**
 	 * The {@link KnowledgeBase} this caches bases on.
 	 */
 	protected abstract DBKnowledgeBase kb();
@@ -125,7 +136,16 @@ public abstract class AbstractKBCache<E> {
 	 */
 	public E getValue() {
 		long sessionRevision = kb().getSessionRevision();
+		/* Must be checked before accessing the value: If the update is done, the updated value has
+		 * already been installed. */
+		boolean updated = kb().areCachesUpdated(sessionRevision);
 		KBCacheValue<E> responsibleCache = getCurrentCache();
+		if (!updated && sessionRevision > responsibleCache.minValidity()) {
+			/* The session has already reached a revision, the caches are currently being updated to.
+			 * Changes between the start of the validity of the latest value and the session revision
+			 * may be missing. */
+			return validate(adaptToTransaction(getValueAhead(sessionRevision).globalCacheValue()));
+		}
 		while (true) {
 			if (sessionRevision >= responsibleCache.minValidity()) {
 				/* This cache contains values for the revision. */
@@ -140,6 +160,27 @@ public abstract class AbstractKBCache<E> {
 			}
 		}
 
+	}
+
+	/**
+	 * The value for the given session revision, this cache is currently being updated to.
+	 * 
+	 * <p>
+	 * The value is shared by all sessions at that revision, because a session may access the cache
+	 * many times before the update is done. Threads that miss the value at the same time compute it
+	 * independently of each other.
+	 * </p>
+	 */
+	private KBCacheValue<E> getValueAhead(long sessionRevision) {
+		KBCacheValue<E> shared = _aheadReference.get();
+		if (shared != null && shared.minValidity() == sessionRevision) {
+			return shared;
+		}
+		KBCacheValue<E> result = newCache(sessionRevision, newGlobalCacheValue());
+		if (shared == null || shared.minValidity() < sessionRevision) {
+			_aheadReference = new SoftReference<>(result);
+		}
+		return result;
 	}
 
 	/**
@@ -301,10 +342,16 @@ public abstract class AbstractKBCache<E> {
 	protected abstract E adaptToTransaction(E cacheValue);
 
 	void handleUpdateEvent(UpdateEvent event) {
+		KBCacheValue<E> valueAhead = _aheadReference.get();
+		if (valueAhead != null && valueAhead.minValidity() <= event.getCommitNumber()) {
+			_aheadReference = uninitialized();
+		}
+
 		KBCacheValue<E> currentCache = _cacheReference.get();
 		if (currentCache == null) {
 			/* Cache was removed due to memory problems, or not yet requested. No update of cache
 			 * necessary, because it will be reinstalled during next access. */
+			updateSkipped();
 			return;
 		}
 		if (currentCache.minValidity() >= event.getCommitNumber()) {
@@ -313,13 +360,32 @@ public abstract class AbstractKBCache<E> {
 			 * this cache is requested. In this case the cache is created for r15. The cache
 			 * installs itself as listener such that it is informed about the change r15. In this
 			 * case the cache is already up to date and must not be updated. */
+			updateSkipped();
 			return;
 		}
-		KBCacheValue<E> newCache = newCache(event, currentCache);
+		KBCacheValue<E> newCache;
+		try {
+			newCache = newCache(event, currentCache);
+		} catch (Throwable ex) {
+			/* The current value lacks the changes of the event. The next access computes a new
+			 * value. */
+			_cacheReference = uninitialized();
+			throw ex;
+		}
 		if (newCache == null) {
 			return;
 		}
 		_cacheReference = new SoftReference<>(newCache);
+	}
+
+	/**
+	 * Called in the thread that sends an {@link UpdateEvent}, if there is no value that must be
+	 * adapted to that event.
+	 * 
+	 * @see #newGlobalCacheValue(Object, UpdateEvent)
+	 */
+	void updateSkipped() {
+		// Nothing to do by default.
 	}
 
 	/**

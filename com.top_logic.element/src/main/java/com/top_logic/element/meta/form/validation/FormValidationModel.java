@@ -22,6 +22,7 @@ import com.top_logic.element.meta.form.constraint.DynamicMandatoryConstraintChec
 import com.top_logic.element.meta.form.constraint.MandatoryConstraintCheck;
 import com.top_logic.element.meta.form.constraint.RangeConstraintCheck;
 import com.top_logic.element.meta.form.constraint.SizeConstraintCheck;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -36,6 +37,7 @@ import com.top_logic.model.annotate.util.ValueCountConstraintCheck;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.form.OverlayLookup;
+import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.form.ValidationResult;
 import com.top_logic.model.util.Pointer;
 
@@ -152,6 +154,9 @@ public class FormValidationModel implements OverlayLookup {
 
 	/**
 	 * Returns the validation result for the given overlay and attribute.
+	 *
+	 * @param attribute
+	 *        The attribute of the type of the overlay, or one it overrides.
 	 */
 	public ValidationResult getValidation(TLObject overlay, TLStructuredTypePart attribute) {
 		ValidationResult result = _validationResults.get(new PointerKey(overlay, attribute));
@@ -195,17 +200,12 @@ public class FormValidationModel implements OverlayLookup {
 	 * @param overlay
 	 *        The overlay whose value changed.
 	 * @param attribute
-	 *        The attribute whose value changed.
+	 *        The attribute whose value changed, as attribute of the type of the overlay or as one it
+	 *        overrides.
 	 */
 	public void onValueChanged(TLObject overlay, TLStructuredTypePart attribute) {
-		Set<ConstraintEntry> toValidate = new HashSet<>();
-
 		// Constraints that depend on this attribute (cross-field dependencies).
-		PointerKey key = new PointerKey(overlay, attribute);
-		Set<ConstraintEntry> dependents = _dependencyMap.get(key);
-		if (dependents != null) {
-			toValidate.addAll(dependents);
-		}
+		Set<ConstraintEntry> toValidate = dependents(overlay, attribute);
 
 		// Constraints owned by this attribute itself.
 		PointerKey ownerKey = new PointerKey(overlay, attribute);
@@ -352,7 +352,7 @@ public class FormValidationModel implements OverlayLookup {
 					}
 
 					// Execute check.
-					ResKey result = entry.getCheck().check(object, attribute);
+					ResKey result = check(entry);
 
 					// Trace dependencies.
 					Set<Pointer> newDeps = traceDependencies(entry);
@@ -388,19 +388,29 @@ public class FormValidationModel implements OverlayLookup {
 					}
 					// Cascading: if result changed, check if any other constraints
 					// depend on this (object, attribute) and haven't been evaluated yet.
-					PointerKey changedKey = new PointerKey(object, attribute);
-					Set<ConstraintEntry> cascaded = _dependencyMap.get(changedKey);
-					if (cascaded != null) {
-						for (ConstraintEntry dep : cascaded) {
-							if (!evaluated.contains(dep)) {
-								next.add(dep);
-							}
+					for (ConstraintEntry dep : dependents(object, attribute)) {
+						if (!evaluated.contains(dep)) {
+							next.add(dep);
 						}
 					}
 				}
 			}
 
 			current = next;
+		}
+	}
+
+	/**
+	 * Executes the given check on the values entered in the form: an attribute of another edited
+	 * object is read from the overlay of this object.
+	 *
+	 * @implNote The reads are not reported to a scope open outside: the result is announced to the
+	 *           {@link ConstraintValidationListener}s, and what it depends on is recorded by
+	 *           {@link #traceDependencies(ConstraintEntry)}.
+	 */
+	private ResKey check(ConstraintEntry entry) {
+		try (TracingScope scope = TracingScope.open(null, this)) {
+			return entry.getCheck().check(entry.getObject(), entry.getAttribute());
 		}
 	}
 
@@ -416,7 +426,7 @@ public class FormValidationModel implements OverlayLookup {
 	 *
 	 * <p>
 	 * A derived attribute is computed over an overlay by reading the overlay's base object (see
-	 * {@link com.top_logic.model.form.TracingScope#computeOnOverlay(TLObject, TLObject, TLStructuredTypePart)}),
+	 * {@link TracingScope#computeOnOverlay(TLObject, TLObject, TLStructuredTypePart)}),
 	 * whereas a change is announced for the overlay. Each dependency is therefore recorded for the
 	 * overlay of the object read.
 	 * </p>
@@ -480,38 +490,66 @@ public class FormValidationModel implements OverlayLookup {
 		if (type == null) return affected;
 
 		for (TLStructuredTypePart part : type.getAllParts()) {
-			PointerKey key = new PointerKey(overlay, part);
-			Set<ConstraintEntry> deps = _dependencyMap.get(key);
-			if (deps != null) {
-				affected.addAll(deps);
-			}
+			affected.addAll(dependents(overlay, part));
 		}
 		return affected;
 	}
 
 	/**
-	 * Hashable key for (TLObject, TLStructuredTypePart) pairs used in the
-	 * dependency map.
+	 * The constraints that depend on the value of the given attribute of the given overlay.
+	 *
+	 * <p>
+	 * A constraint evaluated before the overlay was added depends on the edited object itself: its
+	 * value is the one of the overlay since then.
+	 * </p>
+	 *
+	 * @return A new modifiable set.
+	 */
+	private Set<ConstraintEntry> dependents(TLObject overlay, TLStructuredTypePart attribute) {
+		Set<ConstraintEntry> result = new HashSet<>();
+		addDependents(result, overlay, attribute);
+		if (overlay instanceof TLFormObjectBase buffer && buffer.getEditedObject() != null) {
+			addDependents(result, buffer.getEditedObject(), attribute);
+		}
+		return result;
+	}
+
+	private void addDependents(Set<ConstraintEntry> result, TLObject object, TLStructuredTypePart attribute) {
+		Set<ConstraintEntry> entries = _dependencyMap.get(new PointerKey(object, attribute));
+		if (entries != null) {
+			result.addAll(entries);
+		}
+	}
+
+	/**
+	 * Hashable key for the value of an attribute of an object.
+	 *
+	 * <p>
+	 * An attribute and its overrides share one value per object, so the key is the same for all of
+	 * them.
+	 * </p>
 	 */
 	private static class PointerKey {
 		private final TLObject _object;
-		private final TLStructuredTypePart _attribute;
+
+		/** The {@link TLStructuredTypePart#getDefinition() definition} of the attribute. */
+		private final TLStructuredTypePart _definition;
 
 		PointerKey(TLObject object, TLStructuredTypePart attribute) {
 			_object = object;
-			_attribute = attribute;
+			_definition = attribute.getDefinition();
 		}
 
 		@Override
 		public boolean equals(Object obj) {
 			if (!(obj instanceof PointerKey)) return false;
 			PointerKey other = (PointerKey) obj;
-			return _object == other._object && _attribute.equals(other._attribute);
+			return _object == other._object && _definition.equals(other._definition);
 		}
 
 		@Override
 		public int hashCode() {
-			return System.identityHashCode(_object) * 31 + _attribute.hashCode();
+			return System.identityHashCode(_object) * 31 + _definition.hashCode();
 		}
 	}
 }

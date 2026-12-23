@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!-- The kinds of documents: only a contract requires an approval, only an offer has a maximum validity. -->
+	<object id="kind-offer"
+		type="demo.templates:DocumentKind"
+	>
+		<attribute name="name"
+			value="Offer"
+		/>
+		<attribute name="approvalRequired"
+			value="false"
+		/>
+		<attribute name="maxValidity"
+			value="30"
+		/>
+		<attribute name="templates">
+			<object id="kind-offer-1"
+				type="demo.templates:Template"
+			>
+				<attribute name="name"
+					value="Scope of services"
+				/>
+				<attribute name="text"
+					value="The offer comprises the services listed in the annex."
+				/>
+			</object>
+			<object id="kind-offer-2"
+				type="demo.templates:Template"
+			>
+				<attribute name="name"
+					value="Prices and payment"
+				/>
+				<attribute name="text"
+					value="All prices are net prices. Invoices are payable within 14 days."
+				/>
+			</object>
+			<object id="kind-offer-3"
+				type="demo.templates:Template"
+			>
+				<attribute name="name"
+					value="Acceptance"
+				/>
+				<attribute name="text"
+					value="The offer is accepted by returning a signed copy."
+				/>
+			</object>
+		</attribute>
+	</object>
+	<object id="kind-contract"
+		type="demo.templates:DocumentKind"
+	>
+		<attribute name="name"
+			value="Contract"
+		/>
+		<attribute name="approvalRequired"
+			value="true"
+		/>
+		<attribute name="templates">
+			<object id="kind-contract-1"
+				type="demo.templates:Template"
+			>
+				<attribute name="name"
+					value="Services and remuneration"
+				/>
+				<attribute name="text"
+					value="The contractor renders the services listed in the annex for the agreed remuneration."
+				/>
+			</object>
+			<object id="kind-contract-2"
+				type="demo.templates:Template"
+			>
+				<attribute name="name"
+					value="Term and termination"
+				/>
+				<attribute name="text"
+					value="Either party may terminate the contract with three months' notice."
+				/>
+			</object>
+			<object id="kind-contract-3"
+				type="demo.templates:Template"
+			>
+				<attribute name="name"
+					value="Confidentiality"
+				/>
+				<attribute name="text"
+					value="Both parties keep the information they receive confidential."
+				/>
+			</object>
+			<object id="kind-contract-4"
+				type="demo.templates:Template"
+			>
+				<attribute name="name"
+					value="Final provisions"
+				/>
+				<attribute name="text"
+					value="Amendments of this contract must be made in writing."
+				/>
+			</object>
+		</attribute>
+	</object>
+	<object id="kind-minutes"
+		type="demo.templates:DocumentKind"
+	>
+		<attribute name="name"
+			value="Meeting minutes"
+		/>
+		<attribute name="approvalRequired"
+			value="false"
+		/>
+		<attribute name="templates">
+			<object id="kind-minutes-1"
+				type="demo.templates:Template"
+			>
+				<attribute name="name"
+					value="Attendees"
+				/>
+				<attribute name="text"
+					value="Present:"
+				/>
+			</object>
+			<object id="kind-minutes-2"
+				type="demo.templates:Template"
+			>
+				<attribute name="name"
+					value="Decisions"
+				/>
+				<attribute name="text"
+					value="The following decisions were made:"
+				/>
+			</object>
+			<object id="kind-minutes-3"
+				type="demo.templates:Template"
+			>
+				<attribute name="name"
+					value="Next steps"
+				/>
+				<attribute name="text"
+					value="The following tasks were assigned:"
+				/>
+			</object>
+		</attribute>
+	</object>
+	<!-- Documents composed from some of the templates of their kind. -->
+	<object id="doc-offer"
+		type="demo.templates:Document"
+	>
+		<attribute name="name"
+			value="Office relocation"
+		/>
+		<attribute name="kind">
+			<ref id="kind-offer"/>
+		</attribute>
+		<attribute name="validity"
+			value="30"
+		/>
+		<attribute name="sections">
+			<object id="doc-offer-1"
+				type="demo.templates:Section"
+			>
+				<attribute name="name"
+					value="Scope of services"
+				/>
+				<attribute name="text"
+					value="The offer comprises the services listed in the annex."
+				/>
+			</object>
+			<object id="doc-offer-2"
+				type="demo.templates:Section"
+			>
+				<attribute name="name"
+					value="Prices and payment"
+				/>
+				<attribute name="text"
+					value="All prices are net prices. Invoices are payable within 14 days."
+				/>
+			</object>
+		</attribute>
+	</object>
+	<object id="doc-contract"
+		type="demo.templates:Document"
+	>
+		<attribute name="name"
+			value="Heating maintenance"
+		/>
+		<attribute name="kind">
+			<ref id="kind-contract"/>
+		</attribute>
+		<attribute name="validity"
+			value="365"
+		/>
+		<attribute name="approver">
+			<global-ref id="root"
+				kind="tl.accounts:Person"
+			/>
+		</attribute>
+		<attribute name="sections">
+			<object id="doc-contract-1"
+				type="demo.templates:Section"
+			>
+				<attribute name="name"
+					value="Services and remuneration"
+				/>
+				<attribute name="text"
+					value="The contractor renders the services listed in the annex for the agreed remuneration."
+				/>
+			</object>
+			<object id="doc-contract-2"
+				type="demo.templates:Section"
+			>
+				<attribute name="name"
+					value="Term and termination"
+				/>
+				<attribute name="text"
+					value="Either party may terminate the contract with three months' notice."
+				/>
+			</object>
+			<object id="doc-contract-3"
+				type="demo.templates:Section"
+			>
+				<attribute name="name"
+					value="Confidentiality"
+				/>
+				<attribute name="text"
+					value="Both parties keep the information they receive confidential."
+				/>
+			</object>
+		</attribute>
+	</object>
+</objects>

@@ -15,10 +15,8 @@ import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.element.model.DynamicModelService;
-import com.top_logic.element.model.copy.I18NConstants;
 import com.top_logic.knowledge.service.AfterCommitAction;
 import com.top_logic.knowledge.service.CommitActions;
-import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
@@ -27,8 +25,7 @@ import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.provider.DefaultProvider;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.security.DeleteRight;
-import com.top_logic.model.security.ModelAccessRights;
-import com.top_logic.util.TLContext;
+import com.top_logic.tool.execution.service.CommandApprovalService;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -62,10 +59,17 @@ import com.top_logic.util.error.TopLogicException;
  * right to create each new object in the context it is created in, which for an object without
  * context is the global security root; the values of a new object are not checked attribute by
  * attribute, they were entered through fields following the rights of the attributes. The user
- * also needs the right to delete each part taken out of a composition, which the store deletes. A
- * refusal of a write or a delete is reported before anything is written, a refusal of a creation
- * aborts the store; either way the enclosing transaction is to be rolled back. The store must run
- * within a transaction.
+ * also needs the right to delete each part taken out of a composition, which the store deletes.
+ * Creating and deleting also needs the approval of the {@link CommandApprovalService}, see
+ * {@link StoreRights}: a creation on the container of the new object, unless the container is
+ * created by the same save, and a deletion on the deleted part. Changing an existing object needs
+ * the approval of the write on the object, which {@link #checkApply(List)} asks for in the state
+ * the object has before the save. {@link #save(List)} asks for it itself. A save whose parts
+ * {@link #store(List, TLObject, TLReference) store} one after the other calls it for all of them
+ * before the first one stores: later, a rule would see what the save has written. A refusal of a
+ * write or a delete is reported before anything is written, a refusal of a creation aborts the
+ * store; either way the enclosing transaction is to be rolled back. The store must run within a
+ * transaction.
  * </p>
  *
  * <p>
@@ -103,6 +107,12 @@ public class BufferSave {
 
 	/** The overlays and new objects whose values this save has written. */
 	private final Set<TLObject> _written = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/**
+	 * Whether {@link #store(List, TLObject, TLReference)} asks for the approval to modify the changed
+	 * objects: only where it is the whole save, so that nothing was written before.
+	 */
+	private boolean _checksApproval;
 
 	/**
 	 * The buffers reached from the buffers of one call.
@@ -173,7 +183,9 @@ public class BufferSave {
 	 * @return The persistent objects the buffers stand for, in the same order.
 	 */
 	public static List<TLObject> save(List<? extends TLObject> buffers, TLObject container, TLReference reference) {
-		return new BufferSave().store(buffers, container, reference);
+		BufferSave save = new BufferSave();
+		save._checksApproval = true;
+		return save.store(buffers, container, reference);
 	}
 
 	/**
@@ -304,7 +316,7 @@ public class BufferSave {
 	 * @throws TopLogicException
 	 *         If the current user may not make one of the changes, see
 	 *         {@link TLObjectOverlay#checkApply()}, or may not delete a part that the save deletes,
-	 *         see {@link DeleteRight#checkRemovedParts(TLObject, TLStructuredTypePart, Object)}.
+	 *         see {@link StoreRights#checkRemovedParts(TLObject, TLStructuredTypePart, Object)}.
 	 */
 	static void checkApply(List<? extends TLObject> buffers) {
 		BufferSave save = new BufferSave();
@@ -324,8 +336,9 @@ public class BufferSave {
 	}
 
 	/**
-	 * Ensures that the current user may delete each part that {@link #write(Reach)} deletes: each
-	 * part that a changed composition of an existing object no longer holds.
+	 * Ensures that the current user {@link StoreRights#mayDelete(TLObject) may delete} each part that
+	 * {@link #write(Reach)} deletes: each part that a changed composition of an existing object no
+	 * longer holds.
 	 *
 	 * <p>
 	 * The save deletes such a part. A remove from a composition in TL-Script keeps the part and
@@ -341,7 +354,7 @@ public class BufferSave {
 			}
 			for (TLStructuredTypePart part : overlay.getChangedParts()) {
 				if (overlay.isModified(part)) {
-					DeleteRight.checkRemovedParts(target, part, storedObjects(overlay.tValue(part)));
+					StoreRights.checkRemovedParts(target, part, storedObjects(overlay.tValue(part)));
 				}
 			}
 		}
@@ -478,19 +491,18 @@ public class BufferSave {
 	 */
 	private TLObject create(TLObject newObject, TLObject context, TLReference reference) {
 		TLClass type = (TLClass) newObject.tType();
-		ModelAccessRights rights = ModelAccessRights.getInstance();
-		Person user = TLContext.currentUser();
-		boolean allowed = reference == null
-			? rights.isAllowedCreate(user, type, context)
-			: rights.isAllowedCreate(user, context, reference, type);
-		if (!allowed) {
-			throw new TopLogicException(I18NConstants.ERROR_PERSIST_PERMISSION_DENIED__TYPE.fill(type));
+		if (_created.containsValue(context)) {
+			// The state of an object that is not stored yet does not refuse the creation of its parts.
+			StoreRights.checkCreateGranted(type, context, reference);
+		} else {
+			StoreRights.checkCreate(type, context, reference);
 		}
 		return DynamicModelService.getFactoryFor(type.getModule().getName()).createObject(type, context);
 	}
 
 	/**
-	 * Ensures that the current user may write every attribute an overlay modifies.
+	 * Ensures that the current user may write every attribute an overlay modifies, and that no
+	 * approval rule refuses to modify its object, if the save {@link #_checksApproval asks for that}.
 	 */
 	private void checkWrite(Reach reach) {
 		for (TLObjectOverlay overlay : reach._overlays) {
@@ -499,10 +511,15 @@ public class BufferSave {
 				// The values of a new object are not checked attribute by attribute.
 				continue;
 			}
+			boolean modified = false;
 			for (TLStructuredTypePart part : overlay.getChangedParts()) {
 				if (overlay.isModified(part)) {
 					Update.checkWritePermission(target, part);
+					modified = true;
 				}
+			}
+			if (modified && _checksApproval) {
+				StoreRights.checkModification(target);
 			}
 		}
 	}

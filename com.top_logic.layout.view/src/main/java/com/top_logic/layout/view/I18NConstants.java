@@ -7,6 +7,7 @@ package com.top_logic.layout.view;
 
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
+import com.top_logic.basic.util.ResKey3;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.I18NConstantsBase;
 
@@ -46,6 +47,26 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey FORM_SHOWN_READ_ONLY;
 
 	/**
+	 * @en Your input was discarded because you are not allowed to save it.
+	 */
+	public static ResKey INPUT_DISCARDED;
+
+	/**
+	 * @en {0}, {1}: {2}
+	 */
+	public static ResKey3 INPUT_DISCARDED_VALUES__OBJECT_ATTRIBUTES_REASON;
+
+	/**
+	 * @en New object of type "{0}": {1}
+	 */
+	public static ResKey2 INPUT_DISCARDED_CREATION__TYPE_REASON;
+
+	/**
+	 * @en Deletion of "{0}": {1}
+	 */
+	public static ResKey2 INPUT_DISCARDED_DELETION__OBJECT_REASON;
+
+	/**
 	 * @en The value was not saved.
 	 */
 	public static ResKey CELL_VALUE_NOT_SAVED;
@@ -80,6 +101,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Add
 	 */
 	public static ResKey ATTRIBUTE_TABLE_ADD;
+
+	/**
+	 * @en Copy
+	 * @tooltip Adds a copy of the row, with the values entered in it and copies of its parts.
+	 */
+	public static ResKey ATTRIBUTE_TABLE_COPY;
 
 	/**
 	 * @en The attribute "{0}" of the type "{1}" is no reference: its values cannot be the rows of a

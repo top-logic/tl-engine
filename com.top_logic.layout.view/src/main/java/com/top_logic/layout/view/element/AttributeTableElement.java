@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.element;
 
 import java.util.List;
+import java.util.function.Function;
 
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
@@ -32,11 +33,16 @@ import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ColumnsConfig;
+import com.top_logic.layout.view.table.OfferColumnsConfig;
 import com.top_logic.layout.view.table.RowAsConfig;
 import com.top_logic.layout.view.table.RowClassConfig;
 import com.top_logic.layout.view.table.RowFunction;
 import com.top_logic.layout.view.table.RowRoleConfig;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.table.TableId;
+import com.top_logic.table.impl.PersonalConfigViewStateStore;
 
 /**
  * Declarative {@link UIElement} that creates a {@link RowSetTableControl} showing the values of a
@@ -53,7 +59,8 @@ import com.top_logic.model.annotate.ui.ValueColor;
  *
  * <p>
  * The column selection of the table offers the remaining attributes of the type of the values, and
- * the type of the value where it can be one of several.
+ * the type of the value where it can be one of several, see {@link Config#getOfferColumns()}. The
+ * columns the user chooses are kept for the user as those of a <code>&lt;table&gt;</code> are.
  * </p>
  *
  * <p>
@@ -96,6 +103,8 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * @see AttributeViewControl#showsTable(com.top_logic.model.TLStructuredTypePart,
  *      com.top_logic.basic.config.PolymorphicConfiguration)
  * @see ColumnDeclarations#offeredColumns(java.util.Collection, List)
+ * @implNote The personalization of the table is stored under the identity
+ *           {@link #tableIds(String, List)} derives.
  */
 @InApp
 public class AttributeTableElement implements UIElement {
@@ -105,7 +114,7 @@ public class AttributeTableElement implements UIElement {
 	 */
 	@TagName(Config.TAG_NAME)
 	@TypeIcon("css:bi bi-table")
-	public interface Config extends UIElement.Config, RowClassConfig, RowRoleConfig, RowAsConfig {
+	public interface Config extends UIElement.Config, RowClassConfig, RowRoleConfig, RowAsConfig, OfferColumnsConfig {
 
 		/** Tag name of the element in a view configuration. */
 		String TAG_NAME = "attribute-table";
@@ -139,9 +148,11 @@ public class AttributeTableElement implements UIElement {
 		 * The column definitions for this table.
 		 *
 		 * <p>
-		 * The attributes of the rows no column shows are offered in the column selection. Where the
-		 * rows can be of more than one concrete type, the type of the row is offered as well; a
-		 * column of the attribute <code>tType</code> shows it from the start.
+		 * The attributes of the rows no column names are offered in the column selection, see
+		 * {@link #getOfferColumns()}. Where the rows can be of more than one concrete type, the type
+		 * of the row is offered as well; a column of the attribute <code>tType</code> shows it from
+		 * the start. A column declared with <code>visible="false"</code> is offered as well, a
+		 * column declared with <code>exists-if="false"</code> is neither displayed nor offered.
 		 * </p>
 		 */
 		@Name(COLUMNS)
@@ -210,6 +221,9 @@ public class AttributeTableElement implements UIElement {
 	/** The declared {@link Config#getColumns() columns}, in display order. */
 	private final List<ColumnDeclaration> _columns;
 
+	/** The names of the {@link #_columns declared columns}. */
+	private final List<String> _declaredNames;
+
 	/** The compiled {@link Config#getRowClass() row class function}. */
 	private final RowFunction<String> _rowClass;
 
@@ -233,6 +247,7 @@ public class AttributeTableElement implements UIElement {
 	public AttributeTableElement(InstantiationContext context, Config config) {
 		_config = config;
 		_columns = ColumnDeclarations.instantiate(context, config.getColumns());
+		_declaredNames = ColumnDeclarations.declaredNames(_columns);
 		_rowClass = RowFunction.rowClass(context, config);
 		_rowRole = RowFunction.rowRole(context, config);
 	}
@@ -279,7 +294,6 @@ public class AttributeTableElement implements UIElement {
 		String attribute = _config.getAttribute();
 		RowSetTableControl control = new RowSetTableControl(
 			context, formModel, new AttributeRowSetBinding(attribute), _columns, RowEditPolicy.ALL);
-		control.setOffersFurtherColumns(true);
 		control.setFallbackTitle(attribute);
 		if (_field) {
 			control.setFieldTitle(_fieldTitle);
@@ -288,11 +302,42 @@ public class AttributeTableElement implements UIElement {
 			// Where the place of use names the attribute, the table does not name it again.
 			control.setTitled(!AttributeViewControl.isInsideAttributeView(context, formModel, attribute));
 		}
+		control.setOffersFurtherColumns(_config.getOfferColumns());
+		control.setPersonalization(PersonalConfigViewStateStore.INSTANCE,
+			tableIds(_config.getPersonalizationKey(), _declaredNames));
 		control.setDetailDialog(_config.getDetailDialog());
 		control.setCssClass(_config.getCssClass());
 		control.setRowCssClass(_rowClass.bind(List.of()));
 		control.setRowColor(_rowRole.bind(List.of()));
 		control.init();
 		return control;
+	}
+
+	/**
+	 * The stable identities of the table of an attribute, under which the personalization of the
+	 * table is stored, by the attribute holding the rows.
+	 *
+	 * <p>
+	 * The identity is derived as that of a <code>&lt;table&gt;</code> (see
+	 * {@link AbstractTableElement#tableId(String, java.util.Collection, boolean, java.util.Collection)}):
+	 * the configured personalization key when there is one, else the structural signature, built
+	 * from the qualified name of the attribute in place of the row types, and the declared columns.
+	 * So the tables of two attributes keep their personalizations apart, while the tables of one
+	 * attribute declaring the same columns - such as the table an attribute is shown in as its
+	 * field, wherever it stands - share one.
+	 * </p>
+	 *
+	 * @param personalizationKey
+	 *        The configured personalization key, {@code null} or empty for none.
+	 * @param declaredNames
+	 *        The names of the declared columns, empty for a table showing the main columns.
+	 * @return The identity of the table of the given attribute, {@code null} while it is not
+	 *         resolved.
+	 */
+	public static Function<TLStructuredTypePart, TableId> tableIds(String personalizationKey,
+			List<String> declaredNames) {
+		return part -> part == null ? null
+			: AbstractTableElement.tableId(personalizationKey, List.of(TLModelUtil.qualifiedName(part)), false,
+				declaredNames);
 	}
 }

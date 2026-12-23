@@ -20,6 +20,7 @@ import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.view.security.IntrinsicAccessRules;
+import com.top_logic.layout.view.security.WithCommandId;
 import com.top_logic.model.search.expr.DeleteObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
@@ -43,7 +44,9 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * <p>
  * The action brings its executability: a command deleting its input is offered only where the
  * user may delete that input (see {@link IntrinsicAccessRules} for how a refusal is displayed), and it
- * is disabled for an input that vetoes its deletion (see {@link DeleteVetoDisabled}). These checks
+ * is disabled for an input that vetoes its deletion (see {@link DeleteVetoDisabled}). The approval
+ * rules of the application decide about the deletion as well, a {@link Config#getCommandId() command
+ * ID} exempts the action from the rules excluding it. These checks
  * come after the configured rules of the command, so a configured {@link VisibleIf} hides the
  * command even where the checks would only disable it.
  * </p>
@@ -71,7 +74,7 @@ public class DeleteObjectAction implements ViewAction {
 	 * Configuration for {@link DeleteObjectAction}.
 	 */
 	@TagName(Config.TAG_NAME)
-	public interface Config extends PolymorphicConfiguration<DeleteObjectAction>, WithCommitMessage, WithValueArgument {
+	public interface Config extends PolymorphicConfiguration<DeleteObjectAction>, WithCommitMessage, WithValueArgument, WithCommandId {
 
 		/** Tag name of a {@link DeleteObjectAction} in an action chain. */
 		String TAG_NAME = "delete-object";
@@ -98,6 +101,8 @@ public class DeleteObjectAction implements ViewAction {
 
 	private final ViewCommitMessage _commitMessage;
 
+	private final String _commandId;
+
 	/**
 	 * Creates a {@link DeleteObjectAction} from configuration.
 	 */
@@ -105,6 +110,7 @@ public class DeleteObjectAction implements ViewAction {
 	public DeleteObjectAction(InstantiationContext context, Config config) {
 		_commitMessage = new ViewCommitMessage(context, config,
 			com.top_logic.layout.form.component.I18NConstants.DELETED__MODEL);
+		_commandId = config.getCommandId();
 	}
 
 	/**
@@ -113,7 +119,7 @@ public class DeleteObjectAction implements ViewAction {
 	@Override
 	public ViewExecutabilityRule getIntrinsicRule() {
 		return CombinedViewExecutabilityRule.combine(List.of(
-			IntrinsicAccessRules.onInput(SimpleBoundCommandGroup.DELETE),
+			IntrinsicAccessRules.onInput(SimpleBoundCommandGroup.DELETE, _commandId),
 			DeleteVetoDisabled.INSTANCE));
 	}
 

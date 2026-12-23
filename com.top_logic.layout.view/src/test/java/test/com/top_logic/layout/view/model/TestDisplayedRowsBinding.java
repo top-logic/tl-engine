@@ -25,6 +25,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.table.Column;
 import com.top_logic.table.GroupSpec;
@@ -241,6 +242,29 @@ public class TestDisplayedRowsBinding extends TestCase {
 			table.getView().setExpanded(PARENT, false);
 
 			assertEquals(List.of(PARENT, LEAF), channel.get());
+		} finally {
+			binding.dispose();
+		}
+	}
+
+	/**
+	 * Tests that the channel holds the objects standing for the rows, without a row that has none.
+	 */
+	public void testChannelObjects() {
+		ViewChannel channel = new DefaultViewChannel("names");
+		DisplayedRowsBinding binding = new DisplayedRowsBinding(_table.getView(), channel, new ChannelObjects() {
+			@Override
+			public Object toChannel(Object key) {
+				return key == ALICE ? null : ((Person) key).name();
+			}
+
+			@Override
+			public Object fromChannel(Object channelObject) {
+				throw new UnsupportedOperationException("The table never reads the channel.");
+			}
+		});
+		try {
+			assertEquals(List.of(BOB.name(), CARLA.name()), channel.get());
 		} finally {
 			binding.dispose();
 		}

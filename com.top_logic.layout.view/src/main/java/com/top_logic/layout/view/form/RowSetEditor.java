@@ -340,7 +340,7 @@ public final class RowSetEditor implements FormModelListener {
 	 * @param presentation
 	 *        What displays the rows.
 	 * @param owner
-	 *        The owner of the rows, see {@link RowSetOwner#ofTable(Runnable, Runnable)}.
+	 *        The owner of the rows, see {@link RowSetOwner#ofTable(Runnable, Runnable, RightsRecheck)}.
 	 * @param binding
 	 *        The row-set semantics (row objects, create types, remove mode, commit).
 	 */

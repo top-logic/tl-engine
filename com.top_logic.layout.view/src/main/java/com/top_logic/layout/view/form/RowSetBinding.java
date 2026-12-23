@@ -161,6 +161,48 @@ public interface RowSetBinding {
 	RemoveMode getRemoveMode();
 
 	/**
+	 * Whether a table of the rows offers to add a row: to create one, or to choose one where the
+	 * binding {@link AddMode#CHOOSE chooses} its rows.
+	 *
+	 * <p>
+	 * The rows are offered by default. The decision is about the commands of the table only; how
+	 * a row is added where it is added is the {@link #getAddMode() add mode}.
+	 * </p>
+	 */
+	default boolean offersCreation() {
+		return true;
+	}
+
+	/**
+	 * Whether a table of the rows offers to remove a row.
+	 *
+	 * <p>
+	 * Removal is offered by default where the {@link #getRemoveMode() remove semantics} allow it at
+	 * all. The decision is about the commands of the table only; what the save does with a removed
+	 * row is the remove mode.
+	 * </p>
+	 */
+	default boolean offersRemoval() {
+		return getRemoveMode() != RemoveMode.NONE;
+	}
+
+	/**
+	 * Whether a table of the rows offers to change their order, where the rows have an order that
+	 * is stored, see {@link RowSetEditSession#offersReorder()}.
+	 */
+	default boolean offersReorder() {
+		return true;
+	}
+
+	/**
+	 * Whether a table of the rows offers to copy a row, where a row of its type may be created,
+	 * see {@link RowSetEditSession#copiesRows()}.
+	 */
+	default boolean offersCopy() {
+		return true;
+	}
+
+	/**
 	 * Whether a new row may be added to the given rows.
 	 *
 	 * <p>

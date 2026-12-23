@@ -511,7 +511,7 @@ public class TableViewExcelExport {
 				cell = columns.get(n).renderer().renderCell(context);
 			} else {
 				ExcelCellRenderer renderer = DefaultExcelCellRenderer.INSTANCE;
-				ViewRenderContext context = new ViewRenderContext(renderer.newCustomContext(null, null));
+				ViewRenderContext context = new ViewRenderContext(renderer.newCustomContext(ViewRenderContext.COLUMN));
 				context.update(value, modelRow, excelRow, n);
 				cell = renderer.renderCell(context);
 			}

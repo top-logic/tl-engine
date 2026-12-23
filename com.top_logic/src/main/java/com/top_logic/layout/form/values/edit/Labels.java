@@ -7,7 +7,6 @@ package com.top_logic.layout.form.values.edit;
 
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.util.Resources;
 
 /**
@@ -37,28 +36,6 @@ public class Labels {
 	 */
 	public static String propertyLabel(ValueModel setting) {
 		return propertyLabel(setting.getProperty(), false);
-	}
-
-	/**
-	 * Installs the {@link SelectField#setEmptyLabel(String) empty label} for the given field based
-	 * on the given property.
-	 * 
-	 * @param field
-	 *        The field to set the empty label.
-	 * @param valueModel
-	 *        The property whose choices are displayed by the given field.
-	 */
-	public static void emptyLabel(SelectField field, ValueModel valueModel) {
-		emptyLabel(field, valueModel.getProperty());
-	}
-
-	private static void emptyLabel(SelectField field, PropertyDescriptor property) {
-		String label = propertyLabel(property, "@add", true);
-		if (label == null) {
-			String propertyName = propertyLabel(property, false);
-			label = Resources.getInstance().getString(I18NConstants.EMPTY_LABEL__PROPERTY.fill(propertyName));
-		}
-		field.setEmptyLabel(label);
 	}
 
 	/**

@@ -13,10 +13,9 @@ import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLObject;
-import com.top_logic.tool.boundsec.CommandHandler;
 
 /**
- * Mix-in interface for {@link CommandHandler}s performing transaction handling.
+ * Mix-in interface for commands performing transaction handling.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -75,7 +74,7 @@ public interface TransactionHandler {
 	 *
 	 * @param arguments
 	 *        The arguments of
-	 *        {@link CommandHandler#handleCommand(com.top_logic.layout.DisplayContext, com.top_logic.mig.html.layout.LayoutComponent, Object, Map)}.
+	 *        the execution of the command.
 	 * @return A custom commit message to use, or <code>null</code> to choose a generic default
 	 *         commit message.
 	 */

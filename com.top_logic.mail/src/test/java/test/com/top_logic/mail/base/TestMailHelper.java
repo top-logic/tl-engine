@@ -40,6 +40,7 @@ import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.time.CalendarUtil;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.mail.proxy.MailReceiver;
@@ -212,7 +213,10 @@ public class TestMailHelper extends BasicTestCase {
 		try {
 			sendResult = mailHelper.sendMail(sender, to, cc, bcc, subject, content, null, null);
 			assertFalse(sendResult.isSuccess());
-			sendResult.getErrorMessage().equals(I18NConstants.ERROR_NO_RECEIVER);
+			ResKey expectedError = MailSenderService.isConfigured()
+				? I18NConstants.ERROR_NO_RECEIVER
+				: I18NConstants.ERROR_NO_EMAIL_SUPPORT;
+			assertEquals(list(expectedError), sendResult.getEncodedErrors());
 		} finally {
 			if ((sendResult != null) && sendResult.isSuccess()) {
 				deleteSentMail(subject);

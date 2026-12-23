@@ -77,10 +77,6 @@
 		<groupId>com.github.librepdf</groupId>
 		<artifactId>openpdf</artifactId>
     </dependency>
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>ext-org-mozilla-pdfjs</artifactId>
-    </dependency>
 	<dependency>
 	    <groupId>org.codelibs</groupId>
 	    <artifactId>jcifs</artifactId>
@@ -112,12 +108,12 @@
 	    <artifactId>jcl-over-slf4j</artifactId>
 	</dependency>
 
-	<!-- Note: Required for the log in css. -->
+	<!-- Note: The font of the stand-alone pages, see style/standalone-page.css. -->
 	<dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>ext-com-inter-fonts</artifactId>
     </dependency>
-    
+
 	<!-- Note: Required for multi-factor authentication. -->
 	<!-- https://github.com/samdjstevens/java-totp -->
 	<dependency>
@@ -126,23 +122,6 @@
 	  <version>1.7.1</version>
 	</dependency>
 
-	<dependency>
-	    <groupId>org.webjars.npm</groupId>
-	    <artifactId>jquery</artifactId>
-	    <version>3.8.0</version>
-	</dependency>
-	<dependency>
-	    <groupId>org.webjars.bower</groupId>
-	    <artifactId>fotorama</artifactId>
-	    <version>4.6.4</version>
-	    <exclusions>
-	    	<!-- Fotorama runs on the jQuery above, the copy it requests is not loaded. -->
-	    	<exclusion>
-	    		<groupId>org.webjars.bower</groupId>
-	    		<artifactId>jquery</artifactId>
-	    	</exclusion>
-	    </exclusions>
-	</dependency>
 	<!-- The flag images a country or a language is labelled with, see com.top_logic.util.FlagIcon. -->
 	<dependency>
 	    <groupId>org.webjars.npm</groupId>

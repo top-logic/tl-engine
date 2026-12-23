@@ -5,8 +5,6 @@
  */
 package com.top_logic.util.sched.task.schedule;
 
-import com.top_logic.layout.form.model.FormGroup;
-
 /**
  * {@link SchedulingAlgorithm} that never creates a schedule.
  * 
@@ -31,11 +29,6 @@ public final class NeverSchedule implements SchedulingAlgorithm {
 	@Override
 	public long nextSchedule(long notBefore, long lastSchedule) {
 		return NO_SCHEDULE;
-	}
-
-	@Override
-	public void fillFormGroup(FormGroup group) {
-		// No properties.
 	}
 
 }

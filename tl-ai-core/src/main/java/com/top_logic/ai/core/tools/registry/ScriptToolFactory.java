@@ -31,9 +31,6 @@ import com.top_logic.html.i18n.HtmlResKey;
 import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.InternationalizationEditor.WithTooltipConfiguration;
-import com.top_logic.layout.form.values.edit.editor.PlainEditor;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.dom.Expr.Define;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -167,7 +164,6 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 		@Name(LABEL)
 		@Nullable
 		@ItemDisplay(ItemDisplayType.MONOMORPHIC)
-		@WithTooltipConfiguration(false)
 		ResKey getLabel();
 
 		/**
@@ -234,7 +230,6 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 		 * </p>
 		 */
 		@Mandatory
-		@PropertyEditor(PlainEditor.class)
 		@Name(IMPLEMENTATION)
 		Expr getImplementation();
 

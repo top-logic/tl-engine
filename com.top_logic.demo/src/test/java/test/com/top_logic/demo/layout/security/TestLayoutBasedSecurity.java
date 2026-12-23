@@ -28,13 +28,14 @@ import com.top_logic.layout.scripting.action.ActionFactory;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.scripting.runtime.Application;
 import com.top_logic.layout.scripting.runtime.ApplicationSession;
+import com.top_logic.layout.scripting.runtime.LayoutActionContext;
 import com.top_logic.layout.scripting.runtime.action.SimpleActionOp;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.tool.boundsec.BoundChecker;
 import com.top_logic.tool.boundsec.BoundCheckerComponent;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
-import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.BoundCheckerService;
 import com.top_logic.tool.boundsec.BoundMainLayout;
 import com.top_logic.tool.boundsec.compound.CompoundSecurityLayout;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -168,7 +169,7 @@ public class TestLayoutBasedSecurity extends BasicTestCase {
 			// Get the Layouts
 			KnowledgeBase kBase = PersistencyLayer.getKnowledgeBase();
 
-	        BoundMainLayout theMain = (BoundMainLayout) context.getMainLayout();
+	        BoundMainLayout theMain = (BoundMainLayout) LayoutActionContext.of(context).getMainLayout();
 	        
 	
 			CompoundSecurityLayout thePL1 =
@@ -196,7 +197,7 @@ public class TestLayoutBasedSecurity extends BasicTestCase {
 			tx1.commit();
 	        
 	            
-	        BoundHelper theHelper = BoundHelper.getInstance();
+	        BoundCheckerService theHelper = BoundCheckerService.getInstance();
 	        
 	        // TESTS
 	        
@@ -288,7 +289,7 @@ public class TestLayoutBasedSecurity extends BasicTestCase {
 			tx1.commit();
 			assertTrue(theProject.getLocalAndGlobalAndGroupRoles(test1Person).contains(testRole));
 
-			MainLayout theMain = context.getMainLayout();
+			MainLayout theMain = LayoutActionContext.of(context).getMainLayout();
 
 			CompoundSecurityLayout thePLD =
 				(CompoundSecurityLayout) theMain.getComponentByName(toComponentName("testPLD"));
@@ -352,7 +353,7 @@ public class TestLayoutBasedSecurity extends BasicTestCase {
 
 			// test handles and defaultFor
 
-			BoundHelper theBH = BoundHelper.getInstance();
+			BoundCheckerService theBH = BoundCheckerService.getInstance();
 
 			Collection<BoundChecker> theCheckers;
 

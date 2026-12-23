@@ -14,28 +14,28 @@ import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.structured.StructuredElement;
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.tool.execution.ExecutableState.CommandVisibility;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link ExecutabilityRule} that disables or hides a command for a
+ * {@link ExecutabilityCheck} that disables or hides a command for a
  * {@link StructuredElement#isRoot() structure root node}.
  * 
  * @since 5.7.5
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public class StructureRootDisabledExecRule extends AbstractConfiguredInstance<StructureRootDisabledExecRule.Config>
-		implements ExecutabilityRule {
+public final class StructureRootDisabledExecRule extends AbstractConfiguredInstance<StructureRootDisabledExecRule.Config>
+		implements ExecutabilityCheck {
 
 	/**
 	 * Configuration of a {@link StructureRootDisabledExecRule}.
 	 * 
 	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
 	 */
-	public interface Config extends PolymorphicConfiguration<ExecutabilityRule> {
+	public interface Config extends PolymorphicConfiguration<ExecutabilityCheck> {
 
 		/** Configuration name of {@link #getI18NReasonKey()}. */
 		String I18N_KEY_PROPERTY = "i18n-reason-key";
@@ -94,7 +94,7 @@ public class StructureRootDisabledExecRule extends AbstractConfiguredInstance<St
 	}
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		if (model instanceof StructuredElement && ((StructuredElement) model).isRoot()) {
 			return _structureRootExecutableState;
 		}

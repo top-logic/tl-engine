@@ -5,13 +5,7 @@
  */
 package com.top_logic.util.sched.task.schedule;
 
-import static com.top_logic.layout.form.template.model.Templates.*;
-
-import java.text.DateFormat;
-import java.util.Arrays;
 import java.util.Calendar;
-import java.util.Collections;
-import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Day;
@@ -22,11 +16,6 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.html.template.HTMLTemplateFragment;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.model.FormFactory;
-import com.top_logic.layout.form.model.FormGroup;
-import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.schedule.DailySchedule.TimeOfDayConfig;
 
@@ -64,26 +53,6 @@ public class WeeklySchedule<C extends WeeklySchedule.Config<?>>
 	}
 
 	/**
-	 * The common name prefix for all the {@link FormField}s created by this class.
-	 * <p>
-	 * Is used to avoid i18n clashes with other {@link SchedulingAlgorithm}s. The {@link FormField}s
-	 * created by the superclass and potential subclasses have no or other such prefixes, i.e. they
-	 * intentionally don't reuse this.
-	 * </p>
-	 */
-	public static final String NAME_FIELD_PREFIX = WeeklySchedule.class.getSimpleName();
-
-	/**
-	 * The name of the {@link FormField} presenting {@link Config#getDayOfWeek()}.
-	 */
-	public static final String NAME_FIELD_DAY_OF_WEEK = NAME_FIELD_PREFIX + "DayOfWeek";
-
-	/**
-	 * The name of the {@link FormField} presenting {@link Config#getTimeOfDay()}.
-	 */
-	public static final String NAME_FIELD_TIME_OF_DAY = NAME_FIELD_PREFIX + "TimeOfDay";
-
-	/**
 	 * Called by the {@link TypedConfiguration} for creating a {@link WeeklySchedule}.
 	 * 
 	 * @param context
@@ -106,36 +75,6 @@ public class WeeklySchedule<C extends WeeklySchedule.Config<?>>
 	@Override
 	protected void addPeriod(Calendar result, int period) {
 		result.add(Calendar.WEEK_OF_YEAR, period);
-	}
-
-	@Override
-	protected HTMLTemplateFragment createTemplate() {
-		return fragment(
-			fieldBox(NAME_FIELD_STRATEGY),
-			fieldBox(NAME_FIELD_CLASS),
-			fieldBox(NAME_FIELD_DAY_OF_WEEK),
-			fieldBox(NAME_FIELD_TIME_OF_DAY),
-			fieldBox(NAME_FIELD_PERIOD));
-	}
-
-	@Override
-	public void fillFormGroup(FormGroup group) {
-		super.fillFormGroup(group);
-
-		List<Day> dayOfWeekOptions = Arrays.asList(Day.values());
-		List<Day> dayOfWeekValue = Collections.singletonList(getConfig().getDayOfWeek());
-		group.addMember(transferPropertyLabel(Config.class, Config.PROPERTY_NAME_DAY_OF_WEEK,
-			FormFactory.newSelectField(
-				NAME_FIELD_DAY_OF_WEEK, dayOfWeekOptions, !FormFactory.MULTIPLE, dayOfWeekValue,
-				FormFactory.IMMUTABLE)));
-
-		DateFormat timeOfDayFormat = HTMLFormatter.getInstance().getShortTimeFormat();
-		group.addMember(
-			transferPropertyLabel(Config.class, Config.PROPERTY_NAME_TIME_OF_DAY,
-				FormFactory.newComplexField(
-				NAME_FIELD_TIME_OF_DAY, timeOfDayFormat, getConfig().getTimeOfDay(), FormFactory.IMMUTABLE)));
-
-		addPeriodField(group);
 	}
 
 }

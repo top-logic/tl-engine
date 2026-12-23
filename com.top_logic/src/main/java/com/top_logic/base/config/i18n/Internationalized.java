@@ -13,7 +13,6 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.html.i18n.HtmlResKey;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
-import com.top_logic.layout.form.values.edit.editor.InternationalizationEditor.WithTooltipConfiguration;
 
 /**
  * Base edit model for an internationalized thing consisting of a name and a description.
@@ -45,7 +44,6 @@ public interface Internationalized extends InternationalizedDescription {
 	@Name(LABEL)
 	@Nullable
 	@ItemDisplay(ItemDisplayType.MONOMORPHIC)
-	@WithTooltipConfiguration(false)
 	ResKey getLabel();
 
 	/**

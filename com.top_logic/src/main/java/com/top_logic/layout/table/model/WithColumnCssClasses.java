@@ -14,7 +14,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.table.CellClassProvider;
+import com.top_logic.model.annotate.ui.ColumnCssClassProvider;
 
 /**
  * Mix-in interface for specifying column CSS classes.
@@ -82,7 +82,6 @@ public interface WithColumnCssClasses extends ConfigurationItem {
 	 * </p>
 	 * 
 	 * @see #getCssClassProvider()
-	 * @see ColumnConfiguration#getCssClass()
 	 */
 	@Name(CSS_CLASS)
 	@Nullable
@@ -130,8 +129,6 @@ public interface WithColumnCssClasses extends ConfigurationItem {
 	 * All these classes can be combined with the class <code>tl-lighter</code> to make the
 	 * highlighting less prominent.
 	 * </p>
-	 * 
-	 * @see ColumnConfiguration#getCssHeaderClass()
 	 */
 	@Name(CSS_HEADER_CLASS)
 	@Nullable
@@ -159,10 +156,8 @@ public interface WithColumnCssClasses extends ConfigurationItem {
 
 	/**
 	 * CSS class for this column if it is the first column in a column group.
-	 * 
-	 * @see ColumnConfiguration#getCssClassGroupFirst()
 	 */
-	@Name(ColumnConfig.CSS_CLASS_GROUP_FIRST)
+	@Name(CSS_CLASS_GROUP_FIRST)
 	@Nullable
 	String getCssClassGroupFirst();
 
@@ -173,10 +168,8 @@ public interface WithColumnCssClasses extends ConfigurationItem {
 
 	/**
 	 * CSS class for this column if it is the last column in a column group.
-	 * 
-	 * @see ColumnConfiguration#getCssClassGroupLast()
 	 */
-	@Name(ColumnConfig.CSS_CLASS_GROUP_LAST)
+	@Name(CSS_CLASS_GROUP_LAST)
 	@Nullable
 	String getCssClassGroupLast();
 
@@ -190,14 +183,14 @@ public interface WithColumnCssClasses extends ConfigurationItem {
 	 * 
 	 * @see #getCssClass()
 	 */
-	@Options(fun = AllInAppImplementations.class)
 	@DefaultContainer
 	@Name(CSS_CLASS_PROVIDER)
-	PolymorphicConfiguration<? extends CellClassProvider> getCssClassProvider();
+	@Options(fun = AllInAppImplementations.class)
+	PolymorphicConfiguration<? extends ColumnCssClassProvider> getCssClassProvider();
 
 	/**
 	 * @see #getCssClassProvider()
 	 */
-	void setCssClassProvider(PolymorphicConfiguration<? extends CellClassProvider> value);
+	void setCssClassProvider(PolymorphicConfiguration<? extends ColumnCssClassProvider> value);
 
 }

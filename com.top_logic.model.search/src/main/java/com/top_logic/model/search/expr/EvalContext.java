@@ -14,8 +14,6 @@ import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.Renderer;
-import com.top_logic.layout.basic.ResourceRenderer;
 import com.top_logic.model.TLModel;
 import com.top_logic.util.error.TopLogicException;
 
@@ -38,8 +36,6 @@ public final class EvalContext {
 	private final DisplayContext _displayContext;
 
 	private TagWriter _out;
-
-	private Renderer<Object> _renderer = ResourceRenderer.INSTANCE;
 
 	private SecurityFilterReport _securityReport;
 
@@ -95,31 +91,6 @@ public final class EvalContext {
 	public TagWriter setOut(TagWriter out) {
 		TagWriter before = _out;
 		_out = out;
-		return before;
-	}
-
-	/**
-	 * The renderer to write simple values when expanding render expressions.
-	 */
-	public Renderer<Object> getRenderer() {
-		return _renderer;
-	}
-
-	/**
-	 * Updates the value of {@link #getRenderer()}.
-	 * 
-	 * <p>
-	 * Note this method must exclusively called with a construct
-	 * <code>before = setRenderer(r); try {...} finally {setRenderer(before);}</code>
-	 * </p>
-	 * 
-	 * @see #getRenderer()
-	 * @return The renderer that was set before.
-	 */
-	public Renderer<Object> setRenderer(Renderer<Object> renderer) {
-		assert renderer != null;
-		Renderer<Object> before = _renderer;
-		_renderer = renderer;
 		return before;
 	}
 
@@ -228,7 +199,6 @@ public final class EvalContext {
 	public final EvalContext snapshot() {
 		EvalContext result = new EvalContext(_kb, _model, null, null);
 		result._vars.putAll(_vars);
-		result._renderer = _renderer;
 		result._securityReport = _securityReport;
 		return result;
 	}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- Configuration for the classic UI, loaded only if the application contains it, see metaConf.txt. -->
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<configs>
+		<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
+			<customizations>
+				<property name="com.top_logic.service.openapi.client.registry.impl.value.SecretValue$Config#secret">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.TokenEditor"/>
+					</annotations>
+				</property>
+			</customizations>
+		</config>
+	</configs>
+</application>

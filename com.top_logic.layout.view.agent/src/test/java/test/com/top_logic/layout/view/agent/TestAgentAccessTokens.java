@@ -32,7 +32,7 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokens;
-import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
+import com.top_logic.base.services.simpleajax.PingServlet;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.PersonManager;
@@ -85,7 +85,7 @@ public class TestAgentAccessTokens extends BasicTestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		_runner = new ServletRunner();
-		_runner.registerServlet(LOGIN_SERVLET, TLLayoutServlet.class.getName());
+		_runner.registerServlet(LOGIN_SERVLET, PingServlet.class.getName());
 		_runner.registerServlet(SERVLET_NAME + "/*", AgentServlet.class.getName());
 
 		_session = login(_runner.newClient());

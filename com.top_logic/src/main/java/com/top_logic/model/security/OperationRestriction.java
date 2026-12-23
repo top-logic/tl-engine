@@ -16,7 +16,7 @@ import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.annotate.security.CommaSeparatedCommandGroups;
 import com.top_logic.tool.boundsec.CommandGroupReference;
-import com.top_logic.tool.boundsec.CommandHandler.Config.ToCommandGroupReference;
+import com.top_logic.tool.boundsec.ToCommandGroupReference;
 
 /**
  * Configuration of an {@link AccessParentDefinition} that delegates only some operations to the

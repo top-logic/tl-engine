@@ -7,7 +7,6 @@
 /**
  * Contains classes used for application scripting.
  * 
- * @see com.top_logic.layout.scripting.recorder.ScriptingRecorder
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */

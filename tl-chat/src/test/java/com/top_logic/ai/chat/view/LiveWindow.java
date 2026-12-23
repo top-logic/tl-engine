@@ -14,7 +14,7 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
+import com.top_logic.base.services.simpleajax.PingServlet;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.UpdateChainView;
@@ -110,7 +110,7 @@ final class LiveWindow implements AutoCloseable {
 
 	private static HttpSession login(Person account) throws Exception {
 		ServletRunner runner = new ServletRunner();
-		runner.registerServlet("lpServlet", TLLayoutServlet.class.getName());
+		runner.registerServlet("lpServlet", PingServlet.class.getName());
 		InvocationContext invocation =
 			runner.newClient().newInvocation(new PostMethodWebRequest("http://ignore/lpServlet"));
 		return ThreadContext.inSystemContext(LiveWindow.class,

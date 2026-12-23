@@ -19,7 +19,7 @@ import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.DerivedProperty;
-import com.top_logic.layout.form.values.Fields;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.ScriptImplOptionMapping;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.provider.label.ClassLabelProvider;
@@ -28,7 +28,7 @@ import com.top_logic.util.Resources;
 /**
  * Adapter that looks up the polymorphic options for a {@link PropertyDescriptor} through
  * {@link ConfigPropertyOptions#optionProvider(PropertyDescriptor)} without requiring an
- * {@link com.top_logic.layout.form.values.edit.EditorFactory EditorFactory} / form context.
+ * form editor / form context.
  *
  * <p>
  * Produces the same option list and {@link OptionMapping} that the declarative form editor would
@@ -211,7 +211,7 @@ public class PolymorphicOptions {
 		}
 		Iterable<?> computed = provider.get(parentConfig);
 		List<Object> options = ConfigPropertyOptions.toList(computed);
-		OptionMapping mapping = Fields.optionMapping(provider);
+		OptionMapping mapping = PropertyOptions.optionMapping(provider);
 		return new Choices(options, mapping, ConfigPropertyOptions.optionLabels(parentConfig, property),
 			defaultOf(computed));
 	}
@@ -219,7 +219,7 @@ public class PolymorphicOptions {
 	/**
 	 * The default the given options name, as an {@link OptionModel} does, e.g. the
 	 * {@link com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault} of the
-	 * property, see {@link Fields#optionProvider(DeclarativeFormOptions)}; {@code null} for plain
+	 * property, see {@link PropertyOptions#optionProvider(DeclarativeFormOptions)}; {@code null} for plain
 	 * options.
 	 */
 	private static Object defaultOf(Iterable<?> options) {
@@ -231,7 +231,7 @@ public class PolymorphicOptions {
 	 *
 	 * <p>
 	 * The default label of an option, see {@link Choices#labelOf(Object)}. Handles the common option types produced by
-	 * {@link Fields#optionProvider(DeclarativeFormOptions)}: {@link Class} (default for polymorphic
+	 * {@link PropertyOptions#optionProvider(DeclarativeFormOptions)}: {@link Class} (default for polymorphic
 	 * properties without {@code @Options}), {@link PolymorphicConfiguration} (default instances
 	 * carrying an implementation class), or any other object (falls back to {@code toString()}).
 	 * </p>

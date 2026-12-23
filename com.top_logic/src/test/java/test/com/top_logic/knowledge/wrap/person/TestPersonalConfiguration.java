@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.knowledge.wrap.person;
 
+import java.lang.reflect.Proxy;
+
 import jakarta.servlet.http.HttpSessionBindingListener;
 
 import junit.framework.Test;
@@ -13,12 +15,14 @@ import junit.framework.TestSuite;
 import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 
+import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.knowledge.wrap.person.PersonalConfigurationWrapper;
 import com.top_logic.knowledge.wrap.person.TransientPersonalConfiguration;
+import com.top_logic.layout.LayoutContext;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
 
@@ -164,6 +168,44 @@ public class TestPersonalConfiguration extends BasicTestCase {
 				deletePersonalConfigurationWrapper();
 			}
 		});
+	}
+
+	/**
+	 * Tests that the window of the session adds its state to the configuration before it is stored,
+	 * but only, if there is something to store.
+	 */
+	public void testWindowStateIsStored() {
+		TLContext context = TLContext.getContext();
+		int[] calls = { 0 };
+		LayoutContext window = (LayoutContext) Proxy.newProxyInstance(getClass().getClassLoader(),
+			new Class<?>[] { LayoutContext.class }, (proxy, method, args) -> {
+				if ("updatePersonalConfiguration".equals(method.getName())) {
+					calls[0]++;
+					((PersonalConfiguration) args[0]).setValue("window", "state");
+					return null;
+				}
+				throw new UnsupportedOperationException(method.getName());
+			});
+		TransientPersonalConfiguration pc =
+			(TransientPersonalConfiguration) PersonalConfiguration.getPersonalConfiguration();
+		TLSubSessionContext subSession = new TLContext() {
+			@Override
+			public LayoutContext getLayoutContext() {
+				return window;
+			}
+		};
+
+		pc.storeConfiguration(subSession);
+		assertEquals("Nothing to store.", 0, calls[0]);
+
+		pc.setValue("key", "value");
+		pc.storeConfiguration(subSession);
+
+		assertEquals(1, calls[0]);
+		PersonalConfigurationWrapper persistent =
+			PersonalConfigurationWrapper.getPersonalConfiguration(context.getCurrentPersonWrapper());
+		assertEquals("value", persistent.getValue("key"));
+		assertEquals("state", persistent.getValue("window"));
 	}
 
 	/**

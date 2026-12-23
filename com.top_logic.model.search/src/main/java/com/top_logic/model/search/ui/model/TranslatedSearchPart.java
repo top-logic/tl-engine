@@ -8,8 +8,6 @@ package com.top_logic.model.search.ui.model;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.ReadOnly;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.ValueDisplay;
 import com.top_logic.model.search.ui.model.structure.SearchPart;
 
 /**
@@ -25,7 +23,6 @@ public interface TranslatedSearchPart extends SearchPart {
 	/** The internationalized name. */
 	@Name(TRANSLATION)
 	@ReadOnly
-	@PropertyEditor(ValueDisplay.class)
 	ResKey getTranslation();
 
 	/** @see #getTranslation() */

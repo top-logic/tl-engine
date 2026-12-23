@@ -8,6 +8,7 @@ package com.top_logic.layout.internal;
 import static com.top_logic.mig.html.HTMLUtil.*;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletResponse;
@@ -29,7 +30,6 @@ import com.top_logic.layout.basic.WithPropertiesDelegateFactory;
 import com.top_logic.layout.servlet.CacheControl;
 import com.top_logic.layout.template.WithPropertiesBase;
 import com.top_logic.mig.html.HTMLConstants;
-import com.top_logic.mig.html.layout.LayoutConstants;
 import com.top_logic.util.license.LicenseTool;
 
 /**
@@ -153,7 +153,7 @@ public class WindowHandler extends CompositeHandlerAdapter implements WindowCont
 	private void writeWindowNameCheck(DisplayContext context, WindowId newSubsessionId)
 			throws IOException {
 		HttpServletResponse response = context.asResponse();
-		response.setCharacterEncoding(LayoutConstants.UTF_8);
+		response.setCharacterEncoding(StandardCharsets.UTF_8.name());
 		response.setContentType(HTMLConstants.CONTENT_TYPE_TEXT_HTML);
 		CacheControl.setNoCache(response);
 

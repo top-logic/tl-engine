@@ -22,14 +22,13 @@ import com.top_logic.basic.format.FormatDefinition;
 import com.top_logic.basic.format.FormatFactory;
 import com.top_logic.basic.format.configured.Formatter;
 import com.top_logic.basic.format.configured.FormatterService;
-import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.annotate.ui.FormatBase.FormatLabel;
 import com.top_logic.model.annotate.ui.FormatBase.FormatOptions;
 
 /**
- * {@link FormFactory} using a pre-defined format from the application configuration from
+ * {@link FormatFactory} using a pre-defined format from the application configuration from
  * configuration section "{@link FormatterService}".
  * 
  * @see com.top_logic.model.annotate.ui.Format

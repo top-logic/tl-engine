@@ -57,9 +57,8 @@ import com.top_logic.util.model.ModelService;
  * </p>
  *
  * <p>
- * The command handlers {@link RevertCommandHandler}, {@link UndoCommandHandler} and
- * {@link RedoCommandHandler} are built on it, as are higher-level operations such as
- * {@link #revertSubtreeTo(TLObject, Revision, ResKey) subtree rollback}.
+ * The commands of the user interface for reverting, undoing and redoing changes are built on it, as
+ * are higher-level operations such as {@link #revertSubtreeTo(TLObject, Revision, ResKey) subtree rollback}.
  * </p>
  */
 public final class ChangeSetReverter {
@@ -467,7 +466,7 @@ public final class ChangeSetReverter {
 	 *
 	 * <p>
 	 * Callers that need control over conflict handling (e.g. a
-	 * {@link com.top_logic.tool.boundsec.CommandHandler} asking the user) use this method to
+	 * command asking the user) use this method to
 	 * identify the target and revert it with {@link #revert(KnowledgeBase, ChangeSet, boolean)}.
 	 * For simple programmatic use cases, {@link #undoLast(TLObject, int, boolean)} wraps both
 	 * steps.

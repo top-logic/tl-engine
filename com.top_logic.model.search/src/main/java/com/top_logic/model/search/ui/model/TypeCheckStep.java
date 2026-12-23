@@ -5,8 +5,6 @@
  */
 package com.top_logic.model.search.ui.model;
 
-import com.top_logic.layout.form.template.util.SpanResourceDisplay;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
 import com.top_logic.model.search.ui.model.operator.TypeCheckBased;
 
 /**
@@ -14,7 +12,6 @@ import com.top_logic.model.search.ui.model.operator.TypeCheckBased;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(SpanResourceDisplay.class)
 public interface TypeCheckStep extends TypeCheckBased, NavigationStep {
 
 	// Nothing needed but the combination of the two super classes.

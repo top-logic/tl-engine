@@ -22,7 +22,6 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.element.meta.AttributeUpdateContainer;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.kbbased.filtergen.AttributedValueFilter;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
@@ -31,6 +30,7 @@ import com.top_logic.layout.form.model.utility.TreeOptionModel;
 import com.top_logic.layout.tree.model.BusinessObjectTreeModel;
 import com.top_logic.layout.tree.model.TLTreeModel;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -204,7 +204,7 @@ public class TreeOptionsByExpression extends AbstractConfiguredInstance<TreeOpti
 
 		private BusinessObjectTreeModel<Object> _treeModel;
 
-		private AttributeUpdateContainer _updateContainer;
+		private OverlayLookup _updateContainer;
 
 		/**
 		 * Creates a {@link ScriptOptionTree}.

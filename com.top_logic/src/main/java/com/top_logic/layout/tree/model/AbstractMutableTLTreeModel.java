@@ -13,7 +13,7 @@ import java.util.List;
 import com.top_logic.layout.IndexPosition;
 
 /**
- * Mutable {@link TLTreeModel} implementation that is based on {@link DefaultMutableTLTreeNode}
+ * Mutable {@link TLTreeModel} implementation that is based on default mutable tree node
  * implementations.
  * 
  * @param <N>

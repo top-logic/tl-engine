@@ -11,7 +11,6 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
-import com.top_logic.layout.scripting.recorder.ref.value.ValueRef;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.util.Utils;
 
@@ -32,7 +31,7 @@ public class WrapperInRevisionNaming extends AbstractGlobalModelNamingScheme<Wra
 	public interface WrapperInRevisionName extends ModelName {
 
 		/**
-		 * The {@link ValueRef} for the {@link Revision}.
+		 * The reference to the {@link Revision}.
 		 */
 		ModelName getRevision();
 
@@ -42,7 +41,7 @@ public class WrapperInRevisionNaming extends AbstractGlobalModelNamingScheme<Wra
 		void setRevision(ModelName revision);
 
 		/**
-		 * The {@link ValueRef} for the {@link Wrapper}.
+		 * The reference to the {@link Wrapper}.
 		 */
 		ModelName getWrapper();
 

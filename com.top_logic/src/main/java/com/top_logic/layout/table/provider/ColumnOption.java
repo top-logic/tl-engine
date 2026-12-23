@@ -5,13 +5,11 @@
  */
 package com.top_logic.layout.table.provider;
 
-import com.top_logic.layout.editor.config.ColumnsTemplateParameters;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 
 /**
  * Type of the produced options of {@link Options#fun()} when configuring columns for an in app layout.
  * 
- * @see ColumnsTemplateParameters
  * 
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */

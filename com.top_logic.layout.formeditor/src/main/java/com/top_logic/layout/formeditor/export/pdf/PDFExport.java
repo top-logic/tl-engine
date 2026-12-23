@@ -119,7 +119,7 @@ public class PDFExport {
 		formContext.setImmutable(true);
 
 		FormElementTemplateProvider template =
-			TypedConfigUtil.createInstance(exportForm.getFormDefinition());
+			(FormElementTemplateProvider) TypedConfigUtil.createInstance(exportForm.getFormDefinition());
 
 		FormEditorContext renderContext = new FormEditorContext.Builder()
 			.formType(exportForm.getFormType())

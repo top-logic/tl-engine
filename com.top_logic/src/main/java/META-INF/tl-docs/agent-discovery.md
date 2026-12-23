@@ -75,7 +75,7 @@ The catalog messages (`AiCatalog`, `CatalogHost`, `CatalogEntry`) are generated 
 Every absolute URL in both documents starts with `DiscoveryContext.applicationUrl()`: the configured
 host alias `%HOST%` (variable `tl_host`, e.g. `https://apps.example.com`) if it is set, else scheme,
 host and port of the current request as the servlet container reports them - the same rule as
-`LayoutUtils.appendHostURL()` for every other absolute link of the engine - followed by the context
+`ApplicationURL.appendHostURL()` for every other absolute link of the engine - followed by the context
 path of the request. `DiscoveryContext.url("/mcp")` appends a context-relative path.
 
 Behind a reverse proxy, either set `tl_host` to the public address, or let the container apply the

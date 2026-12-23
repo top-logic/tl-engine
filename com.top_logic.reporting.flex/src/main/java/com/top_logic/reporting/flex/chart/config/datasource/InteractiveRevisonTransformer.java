@@ -28,7 +28,7 @@ import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.model.ComplexField;
 import com.top_logic.layout.form.model.FormFactory;
-import com.top_logic.layout.table.ConfigKey;
+import com.top_logic.layout.table.LayoutConfigKey;
 import com.top_logic.reporting.flex.chart.config.gui.ChartContextObserver;
 import com.top_logic.reporting.flex.chart.config.gui.InteractiveBuilder;
 import com.top_logic.reporting.flex.chart.config.gui.InteractiveBuilderUtil;
@@ -139,7 +139,7 @@ public class InteractiveRevisonTransformer implements InteractiveBuilder<Transfo
 			fieldsetBox(
 				resource(I18NConstants.POINT_IN_TIME),
 				fieldBox(DATE),
-				ConfigKey.field(revGroup))));
+				LayoutConfigKey.field(revGroup))));
 	}
 
 	@Override

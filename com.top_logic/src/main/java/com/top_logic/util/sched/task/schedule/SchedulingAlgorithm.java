@@ -8,7 +8,6 @@ package com.top_logic.util.sched.task.schedule;
 import java.util.Calendar;
 
 import com.top_logic.basic.col.Maybe;
-import com.top_logic.layout.form.model.FormGroup;
 import com.top_logic.util.sched.task.Task;
 
 /**
@@ -56,10 +55,5 @@ public interface SchedulingAlgorithm {
 	default Maybe<Calendar> nextSchedule(Calendar notBefore, Maybe<Calendar> lastSchedule) {
 		return Compatibility.wrapOptional(nextSchedule(Compatibility.unwrap(notBefore), Compatibility.unwrap(lastSchedule)));
 	}
-
-	/**
-	 * Fills the {@link FormGroup} for the GUI representation of this {@link SchedulingAlgorithm}.
-	 */
-	void fillFormGroup(FormGroup group);
 
 }

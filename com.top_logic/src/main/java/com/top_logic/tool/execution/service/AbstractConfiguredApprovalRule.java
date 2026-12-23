@@ -13,7 +13,6 @@ import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.tool.execution.service.filter.ExecutionContextFilter;
@@ -97,7 +96,7 @@ public abstract class AbstractConfiguredApprovalRule<C extends AbstractConfigure
 	}
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent component, BoundCommandGroup commandGroup, String commandId,
+	public ExecutableState isExecutable(ApprovalContext component, BoundCommandGroup commandGroup, String commandId,
 			Object model, Map<String, Object> arguments) {
 		if (!_matcher.matchesExecutionContext(component, commandGroup, commandId).toBoolean()) {
 			return ExecutableState.EXECUTABLE;
@@ -109,6 +108,6 @@ public abstract class AbstractConfiguredApprovalRule<C extends AbstractConfigure
 	/**
 	 * Evaluates the rule, if the context matches.
 	 */
-	protected abstract ExecutableState applyRule(LayoutComponent component, BoundCommandGroup commandGroup,
+	protected abstract ExecutableState applyRule(ApprovalContext component, BoundCommandGroup commandGroup,
 			String commandId, Object model, Map<String, Object> arguments);
 }

@@ -21,7 +21,7 @@ import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
-import com.top_logic.util.error.ErrorHandlingHelper;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -220,7 +220,7 @@ public final class CommandErrors {
 	 * Writes the log entry for an exception thrown by application code.
 	 *
 	 * <p>
-	 * Only {@linkplain ErrorHandlingHelper#isInternalError(Throwable) internal errors} are logged
+	 * Only {@linkplain ErrorReporting#isInternalError(Throwable) internal errors} are logged
 	 * as errors; user-level failures (e.g. a rejected login) are logged at info level, since the
 	 * window shows them to the user anyway. Such an entry has no stack trace, but contains all
 	 * {@link #messages(Throwable) messages} of the failure in the
@@ -236,7 +236,7 @@ public final class CommandErrors {
 	 *        The class to log the entry for.
 	 */
 	public static void log(Throwable ex, String description, Class<?> caller) {
-		if (ErrorHandlingHelper.isInternalError(ex)) {
+		if (ErrorReporting.isInternalError(ex)) {
 			Logger.error(description + " failed.", ex, caller);
 		} else {
 			// A user-level problem (e.g. invalid input, denied login) that the UI reports to

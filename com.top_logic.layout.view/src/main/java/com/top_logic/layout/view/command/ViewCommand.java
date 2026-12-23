@@ -36,9 +36,8 @@ import com.top_logic.util.error.TopLogicException;
  * A command that can be executed within the view system.
  *
  * <p>
- * View commands are the declarative replacement for legacy
- * {@link com.top_logic.tool.boundsec.CommandHandler CommandHandler}s. They are configured in
- * {@code .view.xml} files and rendered according to their {@link Config#getPlacement() placement}.
+ * View commands are configured in {@code .view.xml} files and rendered according to their
+ * {@link Config#getPlacement() placement}.
  * </p>
  */
 @NoScriptImplementation

@@ -19,7 +19,6 @@ import com.top_logic.basic.TLID;
 import com.top_logic.basic.col.Filter;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.dob.filt.DOTypeNameFilter;
-import com.top_logic.element.layout.meta.search.AttributedSearchComponent;
 import com.top_logic.element.meta.kbbased.AttributedWrapper;
 import com.top_logic.element.meta.kbbased.KBBasedMetaElement;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -32,8 +31,6 @@ import com.top_logic.knowledge.wrap.mapBasedPersistancy.MapBasedPersistancySuppo
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.util.Utils;
 
 /**
  * Store queries based on {@link com.top_logic.element.meta.query.CollectionFilter}s.
@@ -223,7 +220,7 @@ public class StoredQuery extends AttributedWrapper {
      * Return the meta element this query is based on.
      *
      * Queries before "<i>TopLogic</i> 5.4" may return <code>null</code> here, newer queries should
-     * return a matching value here (needed by the {@link AttributedSearchComponent}).
+     * return a matching value here (needed by the attribute search).
      *
      * @return    The requested meta element, may be <code>null</code> on old queries.
      * @since     <i>TopLogic</i> 5.4
@@ -274,31 +271,6 @@ public class StoredQuery extends AttributedWrapper {
 	 * (In case you use this in a loop considet using the static variant, this avlids fetching the
 	 * List more than once)
 	 *
-	 * @param anAttribute
-	 *        a attribute
-	 * @return a matching filter or <code>null</code>.
-	 */
-    public MetaAttributeFilter getFilterFor(TLStructuredTypePart anAttribute, String anAcessPath) {
-        // TODO KBU basically this could be a list of filters...!
-
-        // Check params
-        if (anAttribute == null) {
-            return null;
-        }
-
-        Collection  theFilters;
-
-        // Get the filters
-		theFilters = this.getFilters();
-        return getFilterFor(theFilters, anAttribute, anAcessPath);
-    }
-
-    /**
-	 * Get the filter for an attribute.
-	 *
-	 * (In case you use this in a loop considet using the static variant, this avlids fetching the
-	 * List more than once)
-	 *
 	 * @return a matching filter or <code>null</code>.
 	 */
     public Object getFilterFor(Class aClass) {
@@ -341,39 +313,6 @@ public class StoredQuery extends AttributedWrapper {
         else {
         	return StringServices.toListAllowEmpty(theColumns, ',');
         }
-    }
-
-    /**
-	 * Get the filter for an attribute in given Collection.
-	 *
-	 * (In case you use this in a loop considet using the static variant, this avlids fetching the
-	 * List more than once)
-	 *
-	 * @param anAttribute
-	 *        an attribute
-	 * @return a matching filter or <code>null</code>.
-	 */
-    public static MetaAttributeFilter getFilterFor(Collection aFilterColl, TLStructuredTypePart anAttribute, String anAccessPath) {
-
-        // Check params
-        if (anAttribute == null) {
-            return null;
-        }
-
-        Iterator theFilters = aFilterColl.iterator();
-        // Find a matching filter
-
-        while (theFilters.hasNext()) {
-            Object theFilter = theFilters.next();
-            if ( theFilter instanceof MetaAttributeFilter) {
-                MetaAttributeFilter theMAF = (MetaAttributeFilter) theFilter;
-                if (Utils.equals(theMAF.getFilteredAttribute(), anAttribute) && Utils.equals(theMAF.getAccessPath(), anAccessPath)) {
-                    return (MetaAttributeFilter) theFilter;
-                }
-            }
-        }
-
-        return null;
     }
 
     /**

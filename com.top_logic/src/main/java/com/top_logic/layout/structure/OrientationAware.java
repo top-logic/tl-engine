@@ -17,7 +17,7 @@ import com.top_logic.basic.func.Function1;
 public interface OrientationAware {
 
     /**
-	 * The layout orientation of children of this {@link FlowLayoutControl}.
+	 * The layout orientation of children of this flow layout control.
 	 */
     public Orientation getOrientation();
 

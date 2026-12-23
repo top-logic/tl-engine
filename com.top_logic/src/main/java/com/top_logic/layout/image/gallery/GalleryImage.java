@@ -9,7 +9,7 @@ import com.top_logic.basic.Named;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 
 /**
- * It represents a part of an {@link GalleryModel}, that holds references to an image and its
+ * It represents a part of a gallery model, that holds references to an image and its
  * thumbnail (minified preview version).
  * 
  * @author <a href="mailto:sts@top-logic.com">Stefan Steinert</a>

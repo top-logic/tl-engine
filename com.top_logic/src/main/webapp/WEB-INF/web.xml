@@ -15,24 +15,6 @@
             <taglib-uri>basic</taglib-uri>
             <taglib-location>/WEB-INF/tlds/basic.tld</taglib-location>
         </taglib>
-    
-        <!-- layout tag library descriptor -->
-        <taglib>
-            <taglib-uri>layout</taglib-uri>
-            <taglib-location>/WEB-INF/tlds/layout.tld</taglib-location>
-        </taglib>
-    
-        <taglib>
-            <taglib-uri>ajaxform</taglib-uri>
-            <taglib-location>/WEB-INF/tlds/ajax-form.tld</taglib-location>
-        </taglib>
-    
-        <!-- Util Tag Library Descriptor -->
-        <taglib>
-            <taglib-uri>util</taglib-uri>
-            <taglib-location>/WEB-INF/tlds/util.tld</taglib-location>
-        </taglib>
-    
     </jsp-config>
 
 </web-app>

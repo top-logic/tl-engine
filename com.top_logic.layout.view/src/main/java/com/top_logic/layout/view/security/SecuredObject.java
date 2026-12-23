@@ -17,7 +17,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.ApplicableOperations;
 import com.top_logic.model.security.ModelAccessRights;
-import com.top_logic.tool.boundsec.securityObjectProvider.SecurityRootObjectProvider;
+import com.top_logic.tool.boundsec.BoundHelper;
 
 /**
  * The object a UI unit with an {@link AccessControl} checks its access on, published to the
@@ -151,7 +151,7 @@ public final class SecuredObject {
 	 * The security root object.
 	 */
 	static TLObject securityRootObject() {
-		return SecurityRootObjectProvider.INSTANCE.getSecurityRoot();
+		return BoundHelper.getInstance().getDefaultObject();
 	}
 
 }

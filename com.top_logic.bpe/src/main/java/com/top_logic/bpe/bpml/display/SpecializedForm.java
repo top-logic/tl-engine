@@ -13,7 +13,6 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.bpe.bpml.model.Task;
-import com.top_logic.element.layout.formeditor.FormDefinitionEditor;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.form.definition.FormContextDefinition;
@@ -46,7 +45,7 @@ public class SpecializedForm extends AbstractConfiguredInstance<SpecializedForm.
 		 * @deprecated This property is never set. It must be declared, since a
 		 *             {@link FormDefinition} property (see {@link #getForm()}) requires an owner
 		 *             configuration to implement {@link FormContextDefinition}. However, the form
-		 *             context type is computed dynamically in the {@link FormDefinitionEditor}
+		 *             context type is computed dynamically in the editor of the form definition
 		 *             based on the surrounding {@link EditContext}, if the
 		 *             {@link FormContextDefinition} does not provide a value.
 		 */

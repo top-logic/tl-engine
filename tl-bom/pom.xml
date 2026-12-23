@@ -216,6 +216,13 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-core-classic</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-element</artifactId>
 				<version>${tl.version}</version>
 				<type>test-jar</type>
@@ -268,6 +275,11 @@
 			<dependency>
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-core</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-core-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
@@ -484,6 +496,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-contact-classic</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-convert</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -532,6 +549,11 @@
 			<dependency>
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-element</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-element-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
@@ -610,6 +632,11 @@
 			<dependency>
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-kafka</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-kafka-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
@@ -781,6 +808,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-mail-classic</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-mail-smtp</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -793,6 +825,13 @@
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-model-search-classic</artifactId>
 				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-model-search-classic</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
@@ -872,6 +911,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-search-classic</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-search-view</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -935,6 +979,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-service-openapi-common-classic</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-service-openapi-client</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -947,6 +996,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-service-openapi-client-classic</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-service-openapi-server</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -956,6 +1010,11 @@
 				<version>${tl.version}</version>
 				<type>test-jar</type>
 				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-service-openapi-server-classic</artifactId>
+				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
@@ -990,6 +1049,11 @@
 			<dependency>
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-security-captcha</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-security-captcha-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
@@ -1278,13 +1342,13 @@
 			    <!-- Note: Overrides the vulnerable version requested by kafka-clients. -->
 			    <groupId>com.github.luben</groupId>
 			    <artifactId>zstd-jni</artifactId>
-			    <version>1.6.0-2</version>
+			    <version>1.6.0-3</version>
 			</dependency>
 			<dependency>
 			    <!-- Note: Overrides the vulnerable version requested by kafka-clients. -->
 			    <groupId>org.xerial.snappy</groupId>
 			    <artifactId>snappy-java</artifactId>
-			    <version>1.1.10.12</version>
+			    <version>1.1.10.13</version>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.zookeeper</groupId>
@@ -1483,7 +1547,7 @@
 				<!-- Headless Chromium for the browser tools of tl-ai-browser. -->
 				<groupId>com.microsoft.playwright</groupId>
 				<artifactId>playwright</artifactId>
-				<version>1.65.2</version>
+				<version>1.66.1</version>
 			</dependency>
 			<dependency>
 				<!-- In-process embedder of tl-ai-index-onnx (MIT). -->

@@ -24,7 +24,7 @@ import com.top_logic.util.TLResKeyUtil;
  * </ul>
  *
  * @see ScriptConversion
- * @see ExecutabilityRule#isExecutable(com.top_logic.mig.html.layout.LayoutComponent, Object,
+ * @see ExecutabilityCheck#isExecutable(com.top_logic.tool.execution.service.ApprovalContext, Object,
  *      java.util.Map)
  */
 public final class ToExecutableState implements ValueConverter {

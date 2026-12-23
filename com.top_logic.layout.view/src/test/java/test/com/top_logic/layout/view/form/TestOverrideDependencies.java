@@ -306,6 +306,29 @@ public class TestOverrideDependencies extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * The options of the field of a parent leave out a child deleted elsewhere. The field of a deleted
+	 * object keeps its options, as it keeps its value.
+	 */
+	public void testOptionsWithDeletedObject() throws Exception {
+		AttributeFieldControl phase = taskField(PHASE);
+		RowSetTableControl table = treeTable(BASE);
+		edit();
+		TLObject row = table.session().findRow(_part);
+		TLStructuredTypePart part = row.tType().getPartOrFail(PHASE);
+		assertEquals(List.of("a", "b"), options(phase));
+
+		delete(_part);
+		_form.notifyFieldChanged(row, part);
+		assertEquals(List.of("b"), options(phase));
+		assertTrue(model(phase).isEditable());
+
+		delete(_object);
+		_form.notifyFieldChanged(row, part);
+		assertEquals(List.of("b"), options(phase));
+		assertEquals("b", model(phase).getValue());
+	}
+
+	/**
 	 * The mode of the attribute of a parent is outdated by a change of the same attribute of a child
 	 * of the same type, but not by its own change.
 	 */

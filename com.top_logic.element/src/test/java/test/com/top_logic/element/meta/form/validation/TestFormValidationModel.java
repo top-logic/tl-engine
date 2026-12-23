@@ -99,6 +99,42 @@ public class TestFormValidationModel extends TestCase {
 	}
 
 	/**
+	 * Tests that the overlay of a deleted object is not checked and does not make the model
+	 * invalid.
+	 */
+	public void testDeletedObject() {
+		FormValidationModel model = new FormValidationModel();
+		boolean[] deleted = { false };
+		MockObject base = new MockObject(objectKey("o1"));
+		MockOverlay overlay = new MockOverlay(base) {
+			@Override
+			public boolean tValid() {
+				return !deleted[0];
+			}
+
+			@Override
+			public TLStructuredType tType() {
+				if (deleted[0]) {
+					throw new IllegalStateException("Target object is deleted.");
+				}
+				return super.tType();
+			}
+		};
+		model.addOverlay(overlay, base);
+
+		deleted[0] = true;
+		assertTrue(model.isValid());
+		assertTrue(model.getValidation(overlay, null).isValid());
+		model.revalidateAll();
+		assertTrue(model.isValid());
+		model.removeOverlay(overlay);
+		assertNull(model.getExistingOverlay(base));
+
+		model.addOverlay(overlay, base);
+		assertTrue(model.isValid());
+	}
+
+	/**
 	 * Tests that an attribute and the one it overrides are the same for the validation: a change of
 	 * either one checks the value again, both have the same result, and the listeners are told the
 	 * attribute of the type of the object.

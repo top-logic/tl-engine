@@ -660,6 +660,11 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	}
 
 	@Override
+	public boolean holdsInput() {
+		return isDirty() || (_model != null && _model.isEditDropped());
+	}
+
+	@Override
 	public boolean displays(TLObject object, TLStructuredTypePart part) {
 		return _model != null && _model.getObject() == object
 			&& _model.getPart().getDefinition() == part.getDefinition();

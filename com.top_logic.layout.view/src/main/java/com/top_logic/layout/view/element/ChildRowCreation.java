@@ -112,11 +112,11 @@ public class ChildRowCreation implements RowCreation {
 
 	/**
 	 * The concrete types computed for the given parent of a new row, whether the user may create
-	 * them or not; empty where the parent takes no new row: for no parent, a parent removed in the
-	 * session, or while the rows of the session may not be changed.
+	 * them or not; empty where the parent takes no new row: for no parent, a parent that was
+	 * deleted or is removed in the session, or while the rows of the session may not be changed.
 	 */
 	private Collection<TLClass> candidates(RowSetEditSession session, TLObject parent) {
-		if (parent == null || !session.isEditable() || session.isRemoved(parent)) {
+		if (parent == null || !parent.tValid() || !session.isEditable() || session.isRemoved(parent)) {
 			return List.of();
 		}
 		Object result;
@@ -286,10 +286,11 @@ public class ChildRowCreation implements RowCreation {
 	}
 
 	/**
-	 * The type of the given row, if the given parent may get a new child of it; empty otherwise.
+	 * The type of the given row, if the given parent may get a new child of it; empty otherwise,
+	 * and for a row whose object is deleted.
 	 */
 	private List<TLClass> copyTypes(RowSetEditSession session, TLObject row, Object parent) {
-		if (!(parent instanceof TLObject container) || !(row.tType() instanceof TLClass type)
+		if (!(parent instanceof TLObject container) || !row.tValid() || !(row.tType() instanceof TLClass type)
 			|| !candidates(session, container).contains(type)) {
 			return List.of();
 		}

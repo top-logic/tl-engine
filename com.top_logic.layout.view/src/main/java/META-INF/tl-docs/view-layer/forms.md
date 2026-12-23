@@ -815,6 +815,21 @@ A control of another kind shows `getRejectedInput()` in place of the value when 
 
 A form with unsaved input - be it an input its field rejected, such as a text that is no number, which is part of no value - blocks the write of the channel it is bound to: it registers a `ViewChannel.VetoListener` there, and a veto listener answers with the `List<StateHandler>` it objects with, so the dialog asks about every form blocking the change at once (`ViewChannel.dirtyHandlers()` collects the answers, each handler once). A component that writes a channel *from a `ChannelListener` of another one* hands the question on with `VetoForwarder.forward(source, target)` and drops the forwarder in a cleanup action, so the unsaved changes blocking the target are reported when the source is asked — before the source is written. The object list forwards from each of its inputs to the channel holding the draft of the `<new-element>` content, the `<adaptive-detail>` from each `reset-on` master to its selection, the flow diagram from each input to the selection a rebuild drops, and a `<derived-channel>` from its inputs to the derived value a form may be bound to. The `ChannelVetoException` carries a continuation that retries the write of the *source*, so after a discard every listener of the source runs, including the one writing the target. A veto raised from inside a notification is a programming error: the notifying channel already holds its new value, the listeners after the writing one are never told, and the continuation retries the nested write alone.
 
+## The edited object is deleted elsewhere
+
+A script or another session may delete the object a `<form>` edits. Nothing of the input can be saved then, so the form holds no unsaved changes any more, and no container asks about it. The form ends its edit session, releases the lock and displays no object any more. When it held input - a changed value, or an input a field rejected - the user is told once that the unsaved input is lost; a form without input just ends its edit.
+
+The form reacts as soon as it learns about the deletion:
+
+- by the change of the model, while it is displayed,
+- when it is displayed again, if it was hidden with its input,
+- when it is saved - by its *Save* command, applying, `<store-form-state>` -, which never looks like a success,
+- when its input channel leaves the deleted object, e.g. because the table selecting it lost the row.
+
+Cancelling the edit shows no message. A command of the same view that deletes the object while the form holds unsaved input shows it, whereas input the command stores before it deletes the object is not lost. Within a transaction that deletes the object itself, the edit session ends at the commit; after a rollback, the form still holds its input.
+
+The object edited in the fields of a reference (`<object-fields>`) may be deleted as well: the user is told at once when input for it is lost, and the form goes on with everything else. A reference pointing to another object is no deletion. The table of an attribute (`<attribute-table>`) drops a deleted row as soon as the form learns that its object changed, and tells the user when input in the row is lost. Any other row-editing table in the form keeps a deleted row with its input until the form is saved. Either way the save stores everything else and tells the user about input it drops, see [editing rows](doc:view-layer/tables#without-a-form-row-by-row). When these objects are deleted together with the object of the form, there is a single message.
+
 ## Validation
 
 A `<form>` in edit mode checks the constraints of the model on the server: it creates a `FormValidationModel` over the object being edited, which derives the checks of every attribute of the object's type and runs them on every value change. There is no client-side validation, and a view declares nothing for it - the constraints come from the model:

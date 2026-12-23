@@ -172,7 +172,8 @@ public final class RowSetEditor implements FormModelListener {
 		}
 
 		/**
-		 * Called after an input in a cell of the given row was rejected.
+		 * Called after an input in a cell of the given row was rejected, or dropped because the
+		 * object of the row is deleted.
 		 *
 		 * @param row
 		 *        The row object (the overlay it is edited in).
@@ -340,7 +341,8 @@ public final class RowSetEditor implements FormModelListener {
 	 * @param presentation
 	 *        What displays the rows.
 	 * @param owner
-	 *        The owner of the rows, see {@link RowSetOwner#ofTable(Runnable, Runnable, RightsRecheck)}.
+	 *        The owner of the rows, see
+	 *        {@link RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck)}.
 	 * @param binding
 	 *        The row-set semantics (row objects, create types, remove mode, commit).
 	 */

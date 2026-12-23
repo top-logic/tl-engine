@@ -37,8 +37,8 @@ import com.top_logic.layout.configedit.ConfigPropertyOptions;
 import com.top_logic.layout.configedit.ConfigTypeChoice;
 import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.configedit.PolymorphicOptions;
-import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.ImplOptionMapping;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.annotate.AccessRightsConfig;
@@ -209,8 +209,8 @@ public class TestConfigPropertyOptions extends TestCase {
 	public void testDefaultNotAmongTheOptions() {
 		List<Class<?>> options = List.of(HeaderCredentials.class, BasicCredentials.class);
 
-		assertNull(Fields.withDefault(options, ApiKey.class).getDefaultValue());
-		assertEquals(BasicCredentials.class, Fields.withDefault(options, BasicCredentials.class).getDefaultValue());
+		assertNull(PropertyOptions.withDefault(options, ApiKey.class).getDefaultValue());
+		assertEquals(BasicCredentials.class, PropertyOptions.withDefault(options, BasicCredentials.class).getDefaultValue());
 		assertNull(new PolymorphicOptions.Choices(List.of(HeaderCredentials.class, BasicCredentials.class),
 			ImplOptionMapping.INSTANCE, null, ApiKey.class).validDefault());
 		assertEquals(BasicCredentials.class,

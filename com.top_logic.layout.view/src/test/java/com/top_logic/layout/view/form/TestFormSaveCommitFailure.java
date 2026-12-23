@@ -1088,7 +1088,7 @@ public class TestFormSaveCommitFailure extends AbstractModelAccessTest {
 				// No display.
 			}, () -> {
 				// No display.
-			}),
+			}, new RightsRecheck(null)),
 			new QueryRowSetBinding(() -> List.of(_task), type(TASK), List.of(type(TASK)), RemoveMode.NONE));
 		session.start();
 		TLObject changedRow = session.findRow(_task);

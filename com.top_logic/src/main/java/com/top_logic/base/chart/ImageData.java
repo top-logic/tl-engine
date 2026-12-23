@@ -12,7 +12,6 @@ import com.top_logic.basic.io.binary.BinaryData;
 /**
  * Description of an image to be rendered.
  * 
- * @see DefaultImageData
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

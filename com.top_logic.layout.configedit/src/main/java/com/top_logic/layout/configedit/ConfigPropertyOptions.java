@@ -14,13 +14,12 @@ import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.customization.AnnotationCustomizations;
+import com.top_logic.gui.config.ApplicationCustomizations;
 import com.top_logic.layout.LabelProvider;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.DerivedProperty;
-import com.top_logic.layout.form.values.Fields;
-import com.top_logic.layout.form.values.edit.EditorFactory;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 
@@ -29,7 +28,7 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
  *
  * <p>
  * Exists so that the option resolution of the classic declarative form
- * ({@link Fields#optionProvider(DeclarativeFormOptions)}) can be reused: it resolves the
+ * ({@link PropertyOptions#optionProvider(DeclarativeFormOptions)}) can be reused: it resolves the
  * {@link Options} annotation including its function, mapping and argument references, and the
  * implementation lists of polymorphic properties. This is the single place in this package that
  * resolves options for a configuration property; other controls (e.g. the polymorphic type
@@ -45,9 +44,8 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
  *
  * <p>
  * Each instance is created fresh for a single lookup and starts with an empty
- * {@link TypedAnnotatable} store: unlike the classic {@link EditorFactory}, it carries no form
- * context supplied by a caller. An {@link Options#fun()} function that expects such context will
- * not find it here.
+ * {@link TypedAnnotatable} store: it carries no form context supplied by a caller. An
+ * {@link Options#fun()} function that expects such context will not find it here.
  * </p>
  */
 public class ConfigPropertyOptions extends LazyTypedAnnotatable implements DeclarativeFormOptions {
@@ -70,7 +68,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 *
 	 * @param formModel
 	 *        What is being edited as a whole, or {@code null} if the caller does not know. Becomes
-	 *        {@link DeclarativeFormBuilder#FORM_MODEL}, which is what an option function or mapping
+	 *        {@link DeclarativeFormOptions#FORM_MODEL}, which is what an option function or mapping
 	 *        reaches for when it needs to know the surroundings of the property -
 	 *        {@code SingletonConfig.LocalTypeMapping}, for one, reads the module's name off it and
 	 *        fails outright without it.
@@ -85,7 +83,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	public ConfigPropertyOptions(ConfigurationItem formModel, PropertyDescriptor property) {
 		this(property);
 		if (formModel != null) {
-			set(DeclarativeFormBuilder.FORM_MODEL, formModel);
+			set(DeclarativeFormOptions.FORM_MODEL, formModel);
 		}
 	}
 
@@ -101,12 +99,12 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 
 	/**
 	 * The {@link AnnotationCustomizations} through which annotations of a configuration property are
-	 * resolved: those of the application, as in the classic {@link EditorFactory}.
+	 * resolved: those of the application.
 	 *
-	 * @see EditorFactory#applicationCustomizations()
+	 * @see ApplicationCustomizations#getInstance()
 	 */
 	public static AnnotationCustomizations customizations() {
-		return EditorFactory.applicationCustomizations();
+		return ApplicationCustomizations.getInstance();
 	}
 
 	/**
@@ -161,9 +159,9 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 * A non-{@code null} result does not mean the property is edited by a plain select: besides an
 	 * {@link Options @Options}-driven value list, this also covers the implementation-class list of
 	 * a polymorphic item, array, list or map property (see
-	 * {@link Fields#optionProvider(DeclarativeFormOptions)}) — those are edited through a dedicated
+	 * {@link PropertyOptions#optionProvider(DeclarativeFormOptions)}) — those are edited through a dedicated
 	 * choice of the value to create, never through a plain select. A caller that must tell the two cases apart
-	 * needs to look at what {@link Fields#optionMapping(DerivedProperty)} returns for the provider,
+	 * needs to look at what {@link PropertyOptions#optionMapping(DerivedProperty)} returns for the provider,
 	 * not just whether this method returned non-{@code null}.
 	 * </p>
 	 */
@@ -182,7 +180,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 */
 	public static DerivedProperty<? extends Iterable<?>> optionProvider(ConfigurationItem formModel,
 			PropertyDescriptor property) {
-		return Fields.optionProvider(new ConfigPropertyOptions(formModel, property));
+		return PropertyOptions.optionProvider(new ConfigPropertyOptions(formModel, property));
 	}
 
 	/**
@@ -191,7 +189,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 *
 	 * <p>
 	 * Built the way the classic declarative form builds it (see
-	 * {@link com.top_logic.layout.form.values.edit.EditorFactory#fieldMode(PropertyDescriptor, ConfigurationItem)}),
+	 * the editor factory of the classic UI),
 	 * so that a mode function written for that form works here unchanged.
 	 * </p>
 	 *
@@ -206,7 +204,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 		if (annotation == null) {
 			return null;
 		}
-		return Fields.getDerivedValue(new ConfigPropertyOptions(formModel, property), property.getDescriptor(),
+		return PropertyOptions.getDerivedValue(new ConfigPropertyOptions(formModel, property), property.getDescriptor(),
 			FieldMode.class, annotation.fun(), annotation.args(),
 			"dynamic mode of '" + property.getPropertyName() + "'");
 	}
@@ -216,7 +214,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 * a fixed set, or {@code null} if it has none.
 	 *
 	 * <p>
-	 * Looked up the way {@link Fields#optionProvider(DeclarativeFormOptions)} looks it up when it
+	 * Looked up the way {@link PropertyOptions#optionProvider(DeclarativeFormOptions)} looks it up when it
 	 * builds the provider, which is what makes the two answers agree: the annotation counts when it
 	 * sits on the property, and equally when it sits on the type of the property's value - a value
 	 * class such as {@link com.top_logic.tool.boundsec.CommandGroupReference} declares once, for
@@ -246,7 +244,7 @@ public class ConfigPropertyOptions extends LazyTypedAnnotatable implements Decla
 	 * need - see {@link #optionProvider(ConfigurationItem, PropertyDescriptor)}.
 	 */
 	public static LabelProvider optionLabels(ConfigurationItem formModel, PropertyDescriptor property) {
-		return Fields.optionLabelsOrNull(new ConfigPropertyOptions(formModel, property));
+		return PropertyOptions.optionLabelsOrNull(new ConfigPropertyOptions(formModel, property));
 	}
 
 }

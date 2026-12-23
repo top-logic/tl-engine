@@ -248,15 +248,15 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 
 		becomeUser(_responsible);
 		assertSame(ExecutableState.EXECUTABLE,
-			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, milestone, milestoneName));
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, milestone, milestoneName, null));
 		assertSame("No role may write a category, the container of a note.", ExecutableState.NOT_EXEC_HIDDEN,
-			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, note, noteName));
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, note, noteName, null));
 
 		becomeUser(_outsider);
 		assertTrue("The user may write another project, but not this one.",
-			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, milestone, null).isDisabled());
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, milestone, null, null).isDisabled());
 		assertTrue("Whether the user may write depends on the object.",
-			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, milestone, milestoneName).isDisabled());
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, milestone, milestoneName, null).isDisabled());
 	}
 
 	/**
@@ -277,9 +277,9 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 		assertDisabled(I18NConstants.ERROR_DELETE_DENIED, delete.isExecutable(_project));
 		assertDisabled(I18NConstants.ERROR_CREATE_TYPE_DENIED__TYPE, createTask.isExecutable(_project));
 		assertTrue("The user may rate another project.",
-			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, _project, rating).isDisabled());
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, _project, rating, null).isDisabled());
 		assertTrue("The user may delete the steps of another project.",
-			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, step, null).isDisabled());
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, step, null, null).isDisabled());
 
 		becomeUser(_roleless);
 		assertFalse(ModelAccessPolicy.isOffered(SimpleBoundCommandGroup.DELETE, type(PROJECT)));
@@ -288,16 +288,16 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 		assertSame(ExecutableState.NOT_EXEC_HIDDEN, delete.isExecutable(_project));
 		assertSame(ExecutableState.NOT_EXEC_HIDDEN, createTask.isExecutable(_project));
 		assertSame("The attribute has a grant of its own.", ExecutableState.NOT_EXEC_HIDDEN,
-			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, _project, rating));
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, _project, rating, null));
 		assertSame(ExecutableState.NOT_EXEC_HIDDEN,
-			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, step, null));
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, step, null, null));
 
 		becomeUser(_root);
 		assertTrue(ModelAccessPolicy.isOffered(SimpleBoundCommandGroup.DELETE, type(PROJECT)));
 		assertSame(ExecutableState.EXECUTABLE, delete.isExecutable(_project));
 		assertSame(ExecutableState.EXECUTABLE, createTask.isExecutable(_project));
 		assertSame(ExecutableState.EXECUTABLE,
-			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, _project, rating));
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, _project, rating, null));
 	}
 
 	/**
@@ -567,6 +567,12 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 		assertSame(ExecutableState.NOT_EXEC_HIDDEN, delete.isExecutable(frozen));
 		assertSame("Each element of a collection is approved.", ExecutableState.NOT_EXEC_HIDDEN,
 			delete.isExecutable(List.of(_project, frozen)));
+
+		assertTrue(ModelAccessPolicy.onObject(SimpleBoundCommandGroup.WRITE, frozen, null, null).isDisabled());
+		assertSame("Decided by a script used directly as rule.", ExecutableState.NOT_EXEC_HIDDEN,
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, frozen, null, null));
+		assertSame(ExecutableState.EXECUTABLE,
+			ModelAccessPolicy.onObject(SimpleBoundCommandGroup.DELETE, _project, null, null));
 	}
 
 	/**

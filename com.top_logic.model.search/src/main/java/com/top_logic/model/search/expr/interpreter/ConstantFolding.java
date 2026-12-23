@@ -78,7 +78,25 @@ public class ConstantFolding {
 
 		private final Map<NamedConstant, Object> _bindings = new HashMap<>();
 
-		private final List<SearchExpression> _stack = new ArrayList<>();
+		/**
+		 * The arguments of the enclosing {@link Call}s that wait for the function they are applied
+		 * to, the argument of the innermost {@link Call} last.
+		 *
+		 * <p>
+		 * The pending arguments are only visible in the {@link Call#getFunction() function position}
+		 * of a {@link Call} and in the {@link Lambda#getBody() body} of a {@link Lambda}, which sees
+		 * the arguments left after the {@link Lambda} took its own one, see
+		 * {@link #descendApplied(SearchExpression, Void, SearchExpression)}. All other parts of an
+		 * expression are visited with an empty stack, since a function found there is not the one
+		 * being called, see {@link #descendPart(SearchExpression, Void, SearchExpression)}.
+		 * </p>
+		 *
+		 * <p>
+		 * A {@link Lambda} replaces the argument it takes with <code>null</code>, if the
+		 * {@link Call} providing the argument is to be dropped.
+		 * </p>
+		 */
+		private List<SearchExpression> _stack = new ArrayList<>();
 
 		Fold() {
 			// Singleton constructor.
@@ -383,11 +401,32 @@ public class ConstantFolding {
 			return expr instanceof GenericMethodWithSecurity secured && secured.getRequiredOperation() != null;
 		}
 
+		/**
+		 * Descends into a part that is not applied to the pending arguments.
+		 */
+		@Override
+		protected SearchExpression descendPart(SearchExpression expr, Void arg, SearchExpression part) {
+			List<SearchExpression> pending = _stack;
+			_stack = new ArrayList<>();
+			try {
+				return super.descendPart(expr, arg, part);
+			} finally {
+				_stack = pending;
+			}
+		}
+
+		/**
+		 * Descends into a part whose value is applied to the pending arguments.
+		 */
+		private SearchExpression descendApplied(SearchExpression expr, Void arg, SearchExpression part) {
+			return super.descendPart(expr, arg, part);
+		}
+
 		@Override
 		public SearchExpression visitCall(Call expr, Void arg) {
 			SearchExpression argument = descendPart(expr, arg, expr.getArgument());
 			push(argument);
-			SearchExpression function = descendPart(expr, arg, expr.getFunction());
+			SearchExpression function = descendApplied(expr, arg, expr.getFunction());
 			SearchExpression top = pop();
 
 			if (top == null) {
@@ -406,7 +445,7 @@ public class ConstantFolding {
 		public SearchExpression visitLambda(Lambda expr, Void arg) {
 			if (_stack.isEmpty()) {
 				// The result is a function value.
-				return super.visitLambda(expr, arg);
+				return foldBody(expr, arg);
 			}
 
 			SearchExpression top = pop();
@@ -416,7 +455,7 @@ public class ConstantFolding {
 				NamedConstant key = expr.getKey();
 
 				_bindings.put(key, literalValue(top));
-				super.visitLambda(expr, arg);
+				foldBody(expr, arg);
 				_bindings.remove(key);
 
 				// Remove call.
@@ -424,11 +463,15 @@ public class ConstantFolding {
 				push(null);
 			} else {
 				// Keep call.
-				result = super.visitLambda(expr, arg);
+				result = foldBody(expr, arg);
 
 				push(top);
 			}
 			return result;
+		}
+
+		private SearchExpression foldBody(Lambda expr, Void arg) {
+			return composeLambda(expr, arg, descendApplied(expr, arg, expr.getBody()));
 		}
 
 		private void push(SearchExpression top) {

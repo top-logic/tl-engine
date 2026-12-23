@@ -50,9 +50,6 @@ import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.ScriptFunction1;
 import com.top_logic.layout.ScriptFunction2;
-import com.top_logic.mig.html.ElementUpdate;
-import com.top_logic.mig.html.ListModelBuilder;
-import com.top_logic.mig.html.ModelBuilder;
 import com.top_logic.model.provider.DefaultProvider;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -125,6 +122,36 @@ public class TestTLScriptImplementation extends AbstractSearchExpressionTest {
 
 		default boolean isEmpty(Object x) {
 			return size(x) == 0;
+		}
+	}
+
+	/**
+	 * Interface computing a model.
+	 */
+	public interface Builder {
+		Object getModel(Object model, Object context);
+
+		boolean supportsModel(Object model, Object context);
+	}
+
+	/**
+	 * Reaction to a potential element.
+	 */
+	public enum Update {
+		ADD, NO_CHANGE;
+	}
+
+	/**
+	 * Interface refining the result type of a method of its super interface.
+	 */
+	public interface ListBuilder extends Builder {
+		@Override
+		Collection<?> getModel(Object model, Object context);
+
+		Object retrieveModelFromListElement(Object context, Object element);
+
+		default Update supportsListElement(Object context, Object element) {
+			return Update.NO_CHANGE;
 		}
 	}
 
@@ -288,7 +315,7 @@ public class TestTLScriptImplementation extends AbstractSearchExpressionTest {
 		PolymorphicConfiguration<? extends Multi> getMulti();
 
 		@Name(BUILDER)
-		PolymorphicConfiguration<? extends ListModelBuilder> getBuilder();
+		PolymorphicConfiguration<? extends ListBuilder> getBuilder();
 
 		@Name(OVERLOADED)
 		PolymorphicConfiguration<? extends Overloaded> getOverloaded();
@@ -571,33 +598,33 @@ public class TestTLScriptImplementation extends AbstractSearchExpressionTest {
 		assertTrue("Java default method.", comparator.reversed().compare(3, 1) < 0);
 	}
 
-	public void testListModelBuilder() throws ConfigurationException {
+	public void testListBuilder() throws ConfigurationException {
 		A a = read("<a><builder>"
 			+ "<get-model>m -> c -> list($m, 'x')</get-model>"
 			+ "<supports-model>m -> c -> $m != null</supports-model>"
 			+ "<retrieve-model-from-list-element>c -> e -> 'model-' + $e</retrieve-model-from-list-element>"
 			+ "</builder></a>");
-		ListModelBuilder builder = instance(a.getBuilder());
+		ListBuilder builder = instance(a.getBuilder());
 		Collection<?> model = builder.getModel("m", null);
 		assertEquals(List.of("m", "x"), List.copyOf(model));
 		assertTrue(builder.supportsModel("m", null));
 		assertFalse(builder.supportsModel(null, null));
 		assertEquals("model-e", builder.retrieveModelFromListElement(null, "e"));
-		assertEquals("Java default method.", ElementUpdate.NO_CHANGE, builder.supportsListElement(null, "e"));
+		assertEquals("Java default method.", Update.NO_CHANGE, builder.supportsListElement(null, "e"));
 
-		ModelBuilder asModelBuilder = builder;
-		assertTrue("Call through the super interface.", asModelBuilder.getModel("m", null) instanceof Collection<?>);
+		Builder asBuilder = builder;
+		assertTrue("Call through the super interface.", asBuilder.getModel("m", null) instanceof Collection<?>);
 	}
 
-	public void testListModelBuilderDefaultOverride() throws ConfigurationException {
+	public void testListBuilderDefaultOverride() throws ConfigurationException {
 		A a = read("<a><builder>"
 			+ "<get-model>m -> c -> list()</get-model>"
 			+ "<supports-model>m -> c -> true</supports-model>"
 			+ "<retrieve-model-from-list-element>c -> e -> null</retrieve-model-from-list-element>"
 			+ "<supports-list-element>c -> e -> 'ADD'</supports-list-element>"
 			+ "</builder></a>");
-		ListModelBuilder builder = instance(a.getBuilder());
-		assertEquals("Script result converted to the enum.", ElementUpdate.ADD,
+		ListBuilder builder = instance(a.getBuilder());
+		assertEquals("Script result converted to the enum.", Update.ADD,
 			builder.supportsListElement(null, "e"));
 	}
 

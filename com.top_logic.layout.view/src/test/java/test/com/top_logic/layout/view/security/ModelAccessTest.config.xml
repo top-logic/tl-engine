@@ -9,6 +9,7 @@
 					<declaration file="/WEB-INF/model/TestViewObjectFields.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewFallbackStorage.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewCheckDependencies.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewOverrideDependencies.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewCompositionCheck.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewCompositionWrite.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewTypedBuffers.model.xml"/>
@@ -18,6 +19,8 @@
 					<declaration file="/WEB-INF/model/TestViewAttributeView.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewComputedField.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewRejectedValue.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewOfferedColumns.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewRowCommands.model.xml"/>
 				</declarations>
 			</instance>
 		</config>
@@ -436,9 +439,91 @@
 							<command-with-group command-group="Delete"/>
 						</contexts>
 						<executability>
+							<rule is-executable="p -> $p.get(`TestViewModelAccess:Project#name`) != 'frozen'"/>
+						</executability>
+					</rule>
+					<!-- A project under review is neither modified nor deleted, except by the command ending the review. -->
+					<rule>
+						<contexts>
+							<command-with-group command-group="Write"/>
+							<command-with-group command-group="Delete"/>
+						</contexts>
+						<excluded-contexts>
+							<command-of-component command-id="endReview"/>
+						</excluded-contexts>
+						<executability>
 							<rule-by-expression
-								decision="p -> $p.get(`TestViewModelAccess:Project#name`) != 'frozen'"
+								decision="p -> if($p.get(`TestViewModelAccess:Project#name`) == 'reviewed' || $p.get(`TestViewModelAccess:Project#name`) == 'audited', 'The project is under review.', true)"
+								show-disabled="true"
+							/>
+						</executability>
+					</rule>
+					<!-- An audited project cannot be modified, not even by the command ending the review. -->
+					<rule>
+						<contexts>
+							<command-with-group command-group="Write"/>
+						</contexts>
+						<executability>
+							<rule-by-expression
+								decision="p -> if($p.get(`TestViewModelAccess:Project#name`) == 'audited', 'The project is audited.', true)"
+								show-disabled="true"
+							/>
+						</executability>
+					</rule>
+					<!-- Nothing is created in a completed project, except by the command ending the review. -->
+					<rule>
+						<contexts>
+							<command-with-group command-group="Create"/>
+						</contexts>
+						<excluded-contexts>
+							<command-of-component command-id="endReview"/>
+						</excluded-contexts>
+						<executability>
+							<rule-by-expression
+								decision="p -> if($p.get(`TestViewModelAccess:Project#name`) == 'completed', 'The project is completed.', true)"
+								show-disabled="true"
+							/>
+						</executability>
+					</rule>
+					<!-- Creating in an archived project is not offered, without a reason to show. -->
+					<rule>
+						<contexts>
+							<command-with-group command-group="Create"/>
+						</contexts>
+						<executability>
+							<rule-by-expression
+								decision="p -> $p.get(`TestViewModelAccess:Project#name`) != 'archived'"
 								show-disabled="false"
+							/>
+						</executability>
+					</rule>
+				</check>
+				<check type="TestViewModelAccess:Item">
+					<!-- The items of a locked step are neither modified nor deleted. -->
+					<rule>
+						<contexts>
+							<command-with-group command-group="Write"/>
+							<command-with-group command-group="Delete"/>
+						</contexts>
+						<executability>
+							<rule-by-expression
+								decision="i -> if($i.container().get(`TestViewModelAccess:Step#name`) == 'locked', 'The step is locked.', true)"
+								show-disabled="true"
+							/>
+						</executability>
+					</rule>
+				</check>
+				<check type="TestViewModelAccess:Task">
+					<!-- A locked task is not deleted, and nothing is created in it. -->
+					<rule>
+						<contexts>
+							<command-with-group command-group="Create"/>
+							<command-with-group command-group="Delete"/>
+						</contexts>
+						<executability>
+							<rule-by-expression
+								decision="t -> if($t.get(`TestViewModelAccess:Task#name`) == 'locked', 'The task is locked.', true)"
+								show-disabled="true"
 							/>
 						</executability>
 					</rule>

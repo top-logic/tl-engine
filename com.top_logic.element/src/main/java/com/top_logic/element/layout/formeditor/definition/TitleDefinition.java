@@ -9,8 +9,8 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.element.layout.formeditor.implementation.TitleDefinitionTemplateProvider;
 import com.top_logic.model.form.definition.FormElement;
+import com.top_logic.model.form.definition.FormElementDisplay;
 import com.top_logic.model.form.definition.Heading;
 
 /**
@@ -19,7 +19,7 @@ import com.top_logic.model.form.definition.Heading;
  * @author <a href="mailto:iwi@top-logic.com">Isabell Wittich</a>
  */
 @TagName("title")
-public interface TitleDefinition extends FormElement<TitleDefinitionTemplateProvider>, TextDefinition {
+public interface TitleDefinition extends FormElement<FormElementDisplay>, TextDefinition {
 
 	/** Configuration name for the value of the {@link #getLevel()}. */
 	String LEVEL_NAME = "level";

@@ -107,6 +107,24 @@ public class TestResolvePart extends TLModelTest {
 		assertEquals("The result for an unrelated type is computed again.", afterFirst, resolvedPartsCount());
 	}
 
+	/**
+	 * Tests that a thread accessing the shared cache does not wait for the lock of the cache.
+	 */
+	public void testReadWithoutLock() throws InterruptedException {
+		TLStructuredTypePart part = attr(base(), "a");
+		TLModelOperations cache = cache();
+		cache.getAttribute(base(), "a");
+
+		synchronized (cache) {
+			inParallel(() -> {
+				assertSame(part, cache().getAttribute(base(), "a"));
+				assertSame(part, cache().resolvePart(base(), part));
+				assertTrue(cache().getAllAttributes(base()).contains(part));
+				assertTrue(cache().getSuperClasses(sub()).contains(base()));
+			}).check(10_000);
+		}
+	}
+
 	public void testInvalidationOnModelChange() {
 		TLStructuredTypePart baseB = attr(base(), "b");
 		assertSame(baseB, cache().resolvePart(sub(), baseB));

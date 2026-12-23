@@ -41,6 +41,10 @@ public class TestSaveCompositionContext extends AbstractModelAccessTest {
 	/** Name of the {@link #PROJECT} reference to a {@link #TASK}, which is no composition. */
 	private static final String MAIN_TASK = "mainTask";
 
+	private static final String REPORTS = "reports";
+
+	private static final String REPORT = "Report";
+
 	private static final String NEW_TASK = "new task";
 
 	/** Entry of the order of stores for the participant referring to the new row. */
@@ -149,6 +153,99 @@ public class TestSaveCompositionContext extends AbstractModelAccessTest {
 			// Leaving the transaction without commit rolls it back.
 		}
 		assertEquals(List.of(_task), taskInstances());
+	}
+
+	/**
+	 * A new part is not created in a container whose approval rule refuses it: the store gives the
+	 * reason of the rule.
+	 */
+	public void testCreationInVetoedContainerRefused() {
+		assertPartRefused("The project is completed.", COMPLETED);
+		assertPartRefused("The project is frozen.", FROZEN);
+	}
+
+	private void assertPartRefused(String reason, String projectName) {
+		rename(_project, projectName);
+		EditLevel level = new EditLevel();
+		TLObject project = level.buffer(_project);
+		project.tUpdateByName(TASKS, List.of(_task, level.create(type(TASK), _project)));
+
+		assertVetoed(reason, () -> store(new BufferSave(), project));
+		assertEquals(List.of(_task), taskInstances());
+	}
+
+	/**
+	 * The parts of an object the same save creates are created, whatever an approval rule says about
+	 * the state the object gets.
+	 */
+	public void testPartsOfNewContainerNotVetoed() {
+		becomeUser(_root);
+		EditLevel level = new EditLevel();
+		TLObject project = level.buffer(_project);
+		TLObject newTask = level.create(type(TASK), _project);
+		newTask.tUpdateByName(NAME, LOCKED_TASK);
+		newTask.tUpdateByName(REPORTS, List.of(level.create(type(REPORT), newTask)));
+		project.tUpdateByName(TASKS, List.of(_task, newTask));
+		// Another part of the save adds a part to the container after its values were written.
+		TLObject later = new TLObjectOverlay(((TLObjectOverlay) newTask).getBase());
+
+		try (Transaction tx = kb().beginTransaction()) {
+			BufferSave save = new BufferSave();
+			save.store(project);
+			later.tUpdateByName(REPORTS,
+				concat((List<?>) newTask.tValueByName(REPORTS), level.create(type(REPORT), later)));
+			save.store(later);
+			tx.commit();
+		}
+		TLObject stored = (TLObject) ((List<?>) _project.tValueByName(TASKS)).get(1);
+		assertEquals(LOCKED_TASK, stored.tValueByName(NAME));
+		assertEquals(2, ((List<?>) stored.tValueByName(REPORTS)).size());
+
+		// Once stored, the state of the container counts.
+		TLObject buffer = level.buffer(stored);
+		buffer.tUpdateByName(REPORTS,
+			concat((List<?>) stored.tValueByName(REPORTS), level.create(type(REPORT), stored)));
+		assertVetoed("The task is locked.", () -> store(new BufferSave(), buffer));
+	}
+
+	/**
+	 * A stored object is not modified against an approval rule, while the values of an object the
+	 * save creates are written, whatever state they give it.
+	 */
+	public void testWriteVetoed() {
+		becomeUser(_root);
+		EditLevel level = new EditLevel();
+		TLObject newProject = level.create(type(PROJECT), null);
+		newProject.tUpdateByName(NAME, FROZEN);
+		TLObject stored;
+		try (Transaction tx = kb().beginTransaction()) {
+			stored = BufferSave.save(newProject);
+			tx.commit();
+		}
+		assertEquals(FROZEN, stored.tValueByName(NAME));
+
+		TLObject buffer = level.buffer(stored);
+		buffer.tUpdateByName(NAME, "changed");
+		assertVetoed("The project is frozen.", () -> BufferSave.save(buffer));
+		assertEquals(FROZEN, stored.tValueByName(NAME));
+
+		try (Transaction tx = kb().beginTransaction()) {
+			stored.tDelete();
+			tx.commit();
+		}
+	}
+
+	private static List<Object> concat(List<?> values, Object value) {
+		List<Object> result = new ArrayList<>(values);
+		result.add(value);
+		return result;
+	}
+
+	private static void store(BufferSave save, TLObject buffer) {
+		try (Transaction tx = kb().beginTransaction()) {
+			save.store(buffer);
+			tx.commit();
+		}
 	}
 
 	// -- The save of a form --

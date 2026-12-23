@@ -27,7 +27,7 @@ public final class SimpleCommandModel implements CommandModel {
 
 	private final String _name;
 
-	private final String _label;
+	private String _label;
 
 	private final ButtonAction _action;
 
@@ -74,6 +74,21 @@ public final class SimpleCommandModel implements CommandModel {
 	 */
 	public static SimpleCommandModel create(String name, String label, ButtonAction action) {
 		return new SimpleCommandModel(name, label, action);
+	}
+
+	/**
+	 * Sets the {@link #getLabel() label}.
+	 *
+	 * <p>
+	 * A button already showing the command takes the new label with the next
+	 * {@link #fireStateChanged() state change}.
+	 * </p>
+	 *
+	 * @return This model for call chaining.
+	 */
+	public SimpleCommandModel setLabel(String label) {
+		_label = label;
+		return this;
 	}
 
 	/**

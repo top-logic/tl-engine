@@ -5,10 +5,6 @@
  */
 package com.top_logic.layout.form;
 
-import com.top_logic.layout.Control;
-import com.top_logic.layout.basic.AbstractControlBase;
-import com.top_logic.layout.form.control.InfoControl;
-import com.top_logic.layout.form.control.IntegerInputControl;
 import com.top_logic.mig.html.HTMLConstants;
 
 /**
@@ -28,7 +24,7 @@ public interface FormConstants {
 	public static final String FORM_BODY_CSS_CLASS = "frmBody";
 
 	/**
-	 * CSS class that identifies the UI of an {@link InfoControl}.
+	 * CSS class that identifies the UI of an info control.
 	 */
 	public static final String IS_INFO_CSS_CLASS   = "is-info";
 	
@@ -50,10 +46,10 @@ public interface FormConstants {
 	/** CSS class of the type image displayed in front of a tree node. */
 	public static final String TREE_TYPE_IMAGE_CSS_CLASS = "treeType";
 
-    /** Prefix for the {@link IntegerInputControl}'s plus button style class */
+    /** Prefix for the integer input control's plus button style class */
     public static final String BUTTON_PLUS_CSS_CLASS = "button_plus";
     
-    /** Prefix for the {@link IntegerInputControl}'s minus button style class */
+    /** Prefix for the integer input control's minus button style class */
     public static final String BUTTON_MINUS_CSS_CLASS = "tl-button-minus";
 
 	/**
@@ -65,7 +61,7 @@ public interface FormConstants {
 
 	/**
 	 * CSS class that describes a sub-element of a
-	 * {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control} element, which is the input part of
+	 * control element, which is the input part of
 	 * the view.
 	 *
 	 * @see #IS_DISPLAY_CSS_CLASS for the corresponding display element.
@@ -80,14 +76,14 @@ public interface FormConstants {
 
 	/**
 	 * CSS class that describes a sub-element of a
-	 * {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control} element, which is the display part
+	 * control element, which is the display part
 	 * of the view.
 	 *
 	 * <p>
 	 * Both classes, {@link #IS_DISPLAY_CSS_CLASS} and
 	 * {@link #IS_INPUT_CSS_CLASS} are used to make the corresponding element
 	 * visible, if the field is
-	 * {@link FormField#isImmutable() immutable} or mutable.
+	 * immutable or mutable.
 	 * </p>
 	 *
 	 * @see #IS_INPUT_CSS_CLASS for the corresponding input element.
@@ -107,7 +103,7 @@ public interface FormConstants {
 	 *
 	 * <p>
 	 * An element with this class displays the error message that occured during
-	 * {@link FormField#check() checking} the associated form field.
+	 * checking the associated form field.
 	 * </p>
 	 *
 	 * <p>
@@ -117,27 +113,27 @@ public interface FormConstants {
 	public static final String IS_ERROR_CSS_CLASS = "is-error";
 
 	/**
-	 * CSS class that describes a sub-element of a {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control} element,
+	 * CSS class that describes a sub-element of a control element,
 	 * which represents an active part of the view.
 	 */
 	public static final String IS_ACTION_CSS_CLASS = "is-action";
 
 	/**
-	 * CSS class that describes a sub-element of a {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control} element,
+	 * CSS class that describes a sub-element of a control element,
 	 * which represents an active part of the view and is displayed by an
 	 * {@link HTMLConstants#INPUT} of type {@link HTMLConstants#IMAGE_TYPE_VALUE}.
 	 */
 	public static final String INPUT_IMAGE_ACTION_CSS_CLASS = INPUT_IMAGE_CSS_CLASS + ' ' + IS_ACTION_CSS_CLASS;
 
 	/**
-	 * CSS class that is annotated to a {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control}
+	 * CSS class that is annotated to a control
 	 * HTML element, it it represents the view of a popup input field. This
 	 * class is for visual formatting only.
 	 */
 	public static final String IS_POPUP_CSS_CLASS = "is-popup";
 
 	/**
-	 * CSS class that is annotated to a {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control}
+	 * CSS class that is annotated to a control
 	 * HTML element, if the corresponding field has an error.
 	 *
 	 * @see #NO_ERROR_CSS_CLASS
@@ -145,18 +141,18 @@ public interface FormConstants {
 	public static final String ERROR_CSS_CLASS = "error";
 	
 	/**
-	 * CSS class that can be set to {@link FormField}s that actually have no error but which should
+	 * CSS class that can be set to form fields that actually have no error but which should
 	 * look like having error.
 	 * 
 	 * @see FormConstants#ERROR_CSS_CLASS
 	 */
 	public static final String ERROR_ANNOTATION_CSS_CLASS = "error-annotation";
 
-	/** CSS class for {@link FormField}s that have warnings. */
+	/** CSS class for form fields that have warnings. */
 	public static final String WARNING_CSS_CLASS = "warning";
 
 	/**
-	 * CSS class that can be set to {@link FormField}s that actually have no warnings but which
+	 * CSS class that can be set to form fields that actually have no warnings but which
 	 * should look like having warnings.
 	 * 
 	 * @see FormConstants#WARNING_CSS_CLASS
@@ -164,7 +160,7 @@ public interface FormConstants {
 	public static final String WARNING_ANNOTATION_CSS_CLASS = "warning-annoation";
 
 	/**
-	 * CSS class that is annotated to a {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control}
+	 * CSS class that is annotated to a control
 	 * HTML element, if the corresponding field has no error.
 	 *
 	 * @see #ERROR_CSS_CLASS
@@ -172,42 +168,42 @@ public interface FormConstants {
 	public static final String NO_ERROR_CSS_CLASS = "no-error";
 
 	/**
-	 * CSS class that is annotated to a {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control}
+	 * CSS class that is annotated to a control
 	 * HTML element, if the corresponding field
-	 * {@link FormField#isMandatory() is mandatory}.
+	 * is mandatory.
 	 */
 	public static final String MANDATORY_CSS_CLASS = "mandatory";
 
 	/**
-	 * CSS class that is annotated to a {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control}
+	 * CSS class that is annotated to a control
 	 * HTML element, if the corresponding field is
-	 * {@link FormField#isImmutable() is not immutable}.
+	 * is not immutable.
 	 */
 	public static final String CAN_EDIT_CSS_CLASS = "can-edit";
 
 	/**
-	 * CSS class that is annotated to a {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control}
+	 * CSS class that is annotated to a control
 	 * HTML element, if the corresponding field is
-	 * {@link FormField#isImmutable() is immutable}.
+	 * is immutable.
 	 */
 	public static final String IMMUTABLE_CSS_CLASS = "cannot-edit";
 
 	/**
-	 * CSS class that is annotated to a {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control}
+	 * CSS class that is annotated to a control
 	 * HTML element, if the corresponding field is invisible.
 	 */
 	public static final String INVISIBLE_CSS_CLASS = "invisible";
 
 	/**
-	 * CSS class that is annotated to a {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control}
+	 * CSS class that is annotated to a control
 	 * HTML element, if the corresponding field is
-	 * {@link FormField#isDisabled() disabled}.
+	 * disabled.
 	 */
 	public static final String DISABLED_CSS_CLASS = "disabled";
 
 	/**
-	 * CSS class that is annotated to a {@link AbstractControlBase#IS_CONTROL_CSS_CLASS control}
-	 * HTML element, if the corresponding field is {@link FormField#isActive()}.
+	 * CSS class that is annotated to a control
+	 * HTML element, if the corresponding field is active.
 	 */
 	public static final String ACTIVE_CSS_CLASS = "active";
 
@@ -220,7 +216,7 @@ public interface FormConstants {
 
 	/**
      * Annotates an (invisible) JSON config string to the client-side display of a
-     * {@link Control}.
+     * control.
      */
 	public static final String CONFIG_CLASS = "config";
 

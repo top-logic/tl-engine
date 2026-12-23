@@ -1,5 +1,5 @@
 // Bridge API
-export { register, replace, getComponent } from './bridge/registry';
+export { register, replace, getComponent, getRegisteredComponent } from './bridge/registry';
 export { registerRootWrapper, DEFAULT_ROOT_WRAPPER_ORDER } from './bridge/root-wrapper';
 export type { RootWrapper, RootWrapperOptions } from './bridge/root-wrapper';
 export { connect, expectEvents, subscribe, unsubscribe } from './bridge/sse-client';
@@ -237,7 +237,7 @@ export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-m
 export type { ThemeMode } from './bridge/theme-mode';
 export { rootClassName, stateAttr } from './bridge/css';
 export { tokenPx, tokenMs, useTokenPx, useTokenSwitch } from './bridge/token-px';
-export { useElementWidth, useElementHeight, useScrollsVertically } from './bridge/element-size';
+export { useElementWidth, useElementHeight, useColumnWidth, useScrollsVertically } from './bridge/element-size';
 export { isEditorTarget } from './bridge/editor-target';
 export { filterOptions, labelMatches } from './bridge/filter-options';
 export { useListMarking, markGestureOf } from './bridge/list-marking';

@@ -5,14 +5,13 @@
  */
 package com.top_logic.layout.view.form;
 
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 
 import com.top_logic.base.security.util.Secret;
+import com.top_logic.basic.col.Sink;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
@@ -23,7 +22,9 @@ import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.OverlayLookup;
+import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.form.definition.FormVisibility;
+import com.top_logic.model.util.Pointer;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
@@ -63,7 +64,8 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * the owner asked for last (see {@link #checkDisplayable(TLObject, TLStructuredTypePart)}), and the
  * right to write it, once it has limited or allowed an edit of the displayed object. An input in the
  * edited object that the user may not write any longer is dropped then: the user could neither save
- * nor take back an input of a value displayed read-only or not at all.
+ * nor take back an input of a value displayed read-only or not at all. The user is told what was
+ * dropped, see {@link RightsRecheck}.
  * An input the user may still write stays and is saved, also while its value is not displayed.
  * </p>
  */
@@ -109,7 +111,7 @@ public class AttributeModeTracker {
 
 	private ModeSelector _modeSelector;
 
-	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
+	private ReadAttributes _dependencies = new ReadAttributes();
 
 	/** Keeps the {@link #_dynamicMode} up to date with commits, {@code null} if not requested. */
 	private ObservedComputation<FormVisibility> _observation;
@@ -146,6 +148,9 @@ public class AttributeModeTracker {
 	 */
 	private Boolean _writable;
 
+	/** Receives the input dropped by {@link #recheckRights()}, {@code null} if it is not called. */
+	private DroppedInputs _dropped;
+
 	/**
 	 * Creates an {@link AttributeModeTracker} for an attribute of the object of a form.
 	 *
@@ -179,7 +184,7 @@ public class AttributeModeTracker {
 	 * The objects the {@link ModeSelector} reads are observed while the given control is displayed.
 	 * An attribute without a {@link ModeSelector} causes no such observation. The rights are checked
 	 * by the single observation the form has for all its attributes, see
-	 * {@link FormControl#followRights(java.util.function.BooleanSupplier)}.
+	 * {@link FormControl#rights()}.
 	 * </p>
 	 *
 	 * @param control
@@ -192,7 +197,8 @@ public class AttributeModeTracker {
 		_observation =
 			new ObservedComputation<>(control, form::getModelScope, () -> _modeSelector != null && _object != null,
 				this::selectMode, () -> true, this::onDynamicMode);
-		control.addCleanupAction(form.followRights(this::recheckRights));
+		_dropped = form.rights().dropped();
+		control.addCleanupAction(form.rights().follow(this::recheckRights));
 	}
 
 	/**
@@ -247,22 +253,28 @@ public class AttributeModeTracker {
 		boolean displayed = Boolean.TRUE.equals(readable);
 		if (forbidden != null && displayed) {
 			// The owner displays the stored value.
-			dropInput(forbidden, part);
+			dropInput(forbidden, part, _dropped);
 		}
 		_onModeDependencyChanged.run();
 		if (forbidden != null && !displayed) {
 			// Only now that the owner displays no value any longer, the stored value may take the place
 			// of the input.
-			dropInput(forbidden, part);
+			dropInput(forbidden, part, _dropped);
 		}
 		return true;
 	}
 
 	/**
-	 * Drops the input the given overlay holds for the given attribute.
+	 * Drops the input the given overlay holds for the given attribute, as the user may not write it.
+	 *
+	 * @param dropped
+	 *        Receives the input, if its value is not the stored one.
 	 */
-	static void dropInput(TLObjectOverlay overlay, TLStructuredTypePart part) {
+	static void dropInput(TLObjectOverlay overlay, TLStructuredTypePart part, DroppedInputs dropped) {
 		if (holdsInput(overlay, part)) {
+			if (overlay.isModified(part)) {
+				dropped.addValue(overlay, part);
+			}
 			overlay.revert(part);
 		}
 	}
@@ -308,7 +320,7 @@ public class AttributeModeTracker {
 		}
 		_part = null;
 		_modeSelector = null;
-		_dependencies = Collections.emptySet();
+		_dependencies = new ReadAttributes();
 		_object = null;
 		_dynamicMode = FormVisibility.DEFAULT;
 		if (_observation != null) {
@@ -423,6 +435,15 @@ public class AttributeModeTracker {
 		return _dynamicMode;
 	}
 
+	/**
+	 * The mode the {@link ModeSelector} computes from the values entered in the form, also those of
+	 * other edited objects.
+	 *
+	 * <p>
+	 * The mode depends on what the computation reads and on what the {@link ModeSelector} reports in
+	 * addition. Both are reported to the scope of the {@link #_observation} as well.
+	 * </p>
+	 */
 	private FormVisibility selectMode() {
 		if (_modeSelector == null) {
 			return FormVisibility.DEFAULT;
@@ -431,11 +452,15 @@ public class AttributeModeTracker {
 			// Nothing to decide for an object just deleted.
 			return _dynamicMode;
 		}
-		Set<TLStructuredTypePart> dependencies = new HashSet<>();
-		OverlayLookup overlays = _changes.overlays();
-		FormVisibility mode = _modeSelector.getMode(_object, _part, _editMode);
-		_modeSelector.traceDependencies(_object, _part, _editMode, ObservedComputation.recordAttributes(dependencies),
-			overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);
+		ReadAttributes dependencies = new ReadAttributes();
+		Sink<Pointer> trace = ObservedComputation.recordAttributes(dependencies);
+		OverlayLookup formOverlays = _changes.overlays();
+		OverlayLookup overlays = formOverlays != null ? formOverlays : AttributeOptions.NO_OVERLAYS;
+		FormVisibility mode;
+		try (TracingScope scope = TracingScope.open(trace, overlays)) {
+			mode = _modeSelector.getMode(_object, _part, _editMode);
+		}
+		_modeSelector.traceDependencies(_object, _part, _editMode, trace, overlays);
 		_dependencies = dependencies;
 		return mode;
 	}
@@ -449,12 +474,13 @@ public class AttributeModeTracker {
 		}
 	}
 
-	private void onFieldChanged(TLStructuredTypePart changedPart) {
+	private void onFieldChanged(TLObject changedObject, TLStructuredTypePart changedPart) {
 		if (_part == null || _modeSelector == null) {
 			// Detached, notified from a snapshot of the listeners.
 			return;
 		}
-		if (changedPart == _part || FallbackPlaceholder.isStorageAttribute(changedPart, _part)) {
+		if (ReadValues.sameObject(changedObject, _object) && (ReadValues.sameAttribute(changedPart, _part)
+			|| FallbackPlaceholder.isStorageAttribute(changedPart, _part))) {
 			// The own input does not change the mode of its field, which could lock it while typing.
 			return;
 		}

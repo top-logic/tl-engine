@@ -13,7 +13,6 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.element.config.annotation.TLVisibleColumns;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.table.provider.AllColumnOptions;
 import com.top_logic.layout.table.provider.ColumnOption;
@@ -42,7 +41,7 @@ public class AllVisibleColumns extends Function0<Collection<ColumnOption>> {
 	 */
 	@CalledByReflection
 	public AllVisibleColumns(DeclarativeFormOptions options) {
-		ConfigurationItem formModel = options.get(DeclarativeFormBuilder.FORM_MODEL);
+		ConfigurationItem formModel = options.get(DeclarativeFormOptions.FORM_MODEL);
 		String typeSpec = formModel instanceof TypeRef typeRef ? typeRef.getTypeSpec() : null;
 
 		_ref = StringServices.isEmpty(typeSpec) ? null : TLModelPartRef.ref(typeSpec);

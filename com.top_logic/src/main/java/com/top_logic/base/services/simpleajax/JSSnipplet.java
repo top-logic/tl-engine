@@ -10,13 +10,8 @@ import java.io.IOException;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.layout.AbstractDisplayValue;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DynamicText;
-import com.top_logic.layout.LinkGenerator;
-import com.top_logic.layout.LinkGenerator.Handle;
-import com.top_logic.layout.basic.Command;
-import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
  * Executes a given snipplet of JavaScript in the context of the client's page.
@@ -79,62 +74,6 @@ public class JSSnipplet extends ClientAction {
 			Logger.error("Could not create js snippet (Cause: " + throwable.getMessage(), throwable, this);
 		}
 		writer.endTag(AJAXConstants.AJAX_CODE_ELEMENT);
-	}
-
-	/**
-	 * Creates a one-time client-side call to the given {@link Command}.
-	 * 
-	 * @param command
-	 *        The command to schedule execution for on the client.
-	 * @return The {@link ClientAction} that schedules the given command for execution.
-	 */
-	public static JSSnipplet createServerCallback(final Command command) {
-		return createServerCallback(0L, command);
-	}
-
-	/**
-	 * Creates a one-time client-side call to the given {@link Command}.
-	 * 
-	 * @param timeout
-	 *        The time in milliseconds to wait on the client before sending the new request. A value
-	 *        of <code>0</code> means no timeout at all.
-	 * @param command
-	 *        The command to schedule execution for on the client.
-	 * @return The {@link ClientAction} that schedules the given command for execution.
-	 */
-	public static JSSnipplet createServerCallback(final long timeout, final Command command) {
-		return new JSSnipplet(new AbstractDisplayValue() {
-			@Override
-			public void append(DisplayContext renderContext, Appendable out) throws IOException {
-				boolean hasTimeout = timeout > 0;
-				if (hasTimeout) {
-					out.append("window.setTimeout(function() {");
-				}
-				appendCallback(out, renderContext, command);
-				if (hasTimeout) {
-					out.append("}, ");
-					StringServices.append(out, timeout);
-					out.append(");");
-				}
-			}
-		});
-	}
-
-	static void appendCallback(Appendable out, DisplayContext renderContext, final Command command) throws IOException {
-		out.append("services.ajax.executeOnCompletion(function() {");
-		appendOneTimeLink(out, renderContext, command);
-		out.append("});");
-	}
-	static void appendOneTimeLink(Appendable out, DisplayContext renderContext, final Command command)
-			throws IOException {
-		final Handle[] handle = new Handle[1];
-		handle[0] = LinkGenerator.renderLink(renderContext, out, new Command() {
-			@Override
-			public HandlerResult executeCommand(DisplayContext executionContext) {
-				handle[0].dispose();
-				return command.executeCommand(executionContext);
-			}
-		});
 	}
 
 	/**

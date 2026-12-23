@@ -32,7 +32,6 @@ import com.top_logic.layout.form.values.edit.annotation.CssClass;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
 import com.top_logic.layout.form.values.edit.annotation.LabelPositioning;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
 import com.top_logic.layout.form.values.edit.annotation.RenderWholeLine;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLType;
@@ -43,7 +42,6 @@ import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.operations.Count;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.TLScriptPropertyEditor;
 
 /**
  * Configuration describing a {@link SearchExpression}.
@@ -589,7 +587,6 @@ import com.top_logic.model.search.ui.TLScriptPropertyEditor;
 @Abstract
 @Format(ExprFormat.class)
 @ItemDisplay(ItemDisplayType.VALUE)
-@PropertyEditor(TLScriptPropertyEditor.class)
 @CssClass("tlscript")
 @Label("Expression")
 @RenderWholeLine

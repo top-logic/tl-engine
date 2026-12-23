@@ -49,7 +49,7 @@
 			<dropTarget class="com.top_logic.model.search.providers.OrderedTreeDropByExpression">
 				<canDrop><![CDATA[draggedObjects -> parent -> reference -> {
   getType = dragged -> $dragged.recursion(x->$x.container()).lastElement();
-  $draggedObjects.map(x -> $getType($x)).toSet() == `test.dnd#LIBRARY`.toSet();
+  $draggedObjects.map($getType).toSet() == `test.dnd#LIBRARY`.toSet();
 }]]></canDrop>
 				<handleDrop><![CDATA[draggedObjects -> parent -> reference -> {
   draggedTypes = $draggedObjects.map(x->$x.type()).toSet();

@@ -61,7 +61,7 @@ public class HtmlMacro extends RenderExpression {
 				writeReadDenied(out);
 				continue;
 			}
-			writeValue(context, out, definitions.getRenderer(), result);
+			writeValue(context, out, result);
 		}
 	}
 

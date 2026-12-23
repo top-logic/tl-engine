@@ -50,4 +50,17 @@ public interface TestCollector {
 	 */
 	void addModuleIndependentTests(TestSuite suite);
 
+	/**
+	 * The position of the tests of this {@link TestCollector} among the tests of all collectors.
+	 * 
+	 * <p>
+	 * The tests of a collector with a smaller value run first. Without an explicit order, the order
+	 * of the tests would depend on the order of the modules on the class path, since the collectors
+	 * are looked up with a {@link ServiceLoader}.
+	 * </p>
+	 */
+	default int getOrder() {
+		return 0;
+	}
+
 }

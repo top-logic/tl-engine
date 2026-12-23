@@ -15,7 +15,7 @@ import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
-import com.top_logic.layout.internal.SubsessionHandler;
+import com.top_logic.layout.internal.SubsessionWindow;
 import com.top_logic.layout.react.control.ReactCommand;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -70,10 +70,10 @@ public final class ReactWindowReplay {
 	 *        The current display context.
 	 * @param windowName
 	 *        The target window.
-	 * @return The window's {@link SubsessionHandler} (only present for traditional-layout windows;
+	 * @return The window's {@link SubsessionWindow} (only present for traditional-layout windows;
 	 *         {@code null} for a React view window), for legacy update gating.
 	 */
-	public static SubsessionHandler installSubSession(DisplayContext displayContext, String windowName) {
+	public static SubsessionWindow installSubSession(DisplayContext displayContext, String windowName) {
 		if (StringServices.isEmpty(windowName)) {
 			return null;
 		}
@@ -209,7 +209,7 @@ public final class ReactWindowReplay {
 		}
 		DisplayContext displayContext = DefaultDisplayContext.getDisplayContext();
 		TLSubSessionContext callerSubSession = displayContext.getSubSessionContext();
-		SubsessionHandler rootHandler = installSubSession(displayContext, windowName);
+		SubsessionWindow rootHandler = installSubSession(displayContext, windowName);
 		try (Interaction interaction = timeoutMillis < 0 ? registry.beginInteraction()
 			: registry.tryBeginInteraction(timeoutMillis)) {
 			if (interaction == null) {

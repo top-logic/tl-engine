@@ -6,12 +6,9 @@
 package com.top_logic.tool.export;
 
 import com.top_logic.base.office.excel.ExcelValue;
-import com.top_logic.layout.table.TableModel;
-import com.top_logic.layout.table.model.Column;
 
 /**
- * {@link ExcelCellRenderer} that only needs the cell value of the table model to export it to
- * Excel.
+ * {@link ExcelCellRenderer} that only needs the cell value to export it to Excel.
  * 
  * @since 5.7.6
  * 
@@ -29,15 +26,15 @@ public abstract class AbstractExcelCellRenderer implements ExcelCellRenderer {
 	 * 
 	 * @return 1
 	 * 
-	 * @see ExcelCellRenderer#colSpan(TableModel, Column)
+	 * @see ExcelCellRenderer#colSpan(ColumnContext)
 	 */
 	@Override
-	public int colSpan(TableModel model, Column modelColumn) {
+	public int colSpan(ColumnContext column) {
 		return 1;
 	}
 
 	@Override
-	public Object newCustomContext(TableModel model, Column modelColumn) {
+	public Object newCustomContext(ColumnContext column) {
 		return null;
 	}
 

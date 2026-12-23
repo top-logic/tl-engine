@@ -20,10 +20,10 @@ import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.module.ServiceDependency;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.I18NBundleSPI;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 
 /**
  * Default {@link ResourcesModule} implementation creating {@link Resources}.
@@ -43,6 +43,9 @@ public class DefaultResourcesModule extends ResourcesModule
 	/** {@link ClusterManager} value to notify other clusters to reload resources. */
 	private static final String CM_PROPERTY_RELOAD = "res_reload";
 
+	/** Whether the current thread ignores undefined resources. */
+	private static final ThreadLocal<Boolean> IGNORE_UNKNOWN_KEYS = new ThreadLocal<>();
+
 	private ClusterManager _clusterManager;
 
 	/**
@@ -58,6 +61,23 @@ public class DefaultResourcesModule extends ResourcesModule
 		super(context, config);
 	}
 
+	/**
+	 * Executes the given computation without {@link #handleUnknownKey(I18NBundleSPI, ResKey)
+	 * reporting} undefined resources.
+	 * 
+	 * @return The result of the given computation.
+	 */
+	public static <T, E1 extends Throwable, E2 extends Throwable> T withoutUnknownKeyHandling(
+			ComputationEx2<T, E1, E2> computation) throws E1, E2 {
+		Boolean before = IGNORE_UNKNOWN_KEYS.get();
+		IGNORE_UNKNOWN_KEYS.set(Boolean.TRUE);
+		try {
+			return computation.run();
+		} finally {
+			IGNORE_UNKNOWN_KEYS.set(before);
+		}
+	}
+
 	@Override
 	protected I18NBundleSPI createBundle(Locale locale, Map<String, String> bundle, I18NBundleSPI fallback) {
 		return new Resources(this, locale, bundle, fallback);
@@ -65,7 +85,7 @@ public class DefaultResourcesModule extends ResourcesModule
 
 	@Override
 	public void handleUnknownKey(I18NBundleSPI bundle, ResKey key) {
-		if (ScriptingRecorder.isEnabled() && ScriptingRecorder.isResourceInspecting()) {
+		if (Boolean.TRUE.equals(IGNORE_UNKNOWN_KEYS.get())) {
 			return;
 		}
 

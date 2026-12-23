@@ -66,8 +66,8 @@ import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.ai.core.tools.task.TaskStore;
+import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.manager.AccessManager;
-import com.top_logic.tool.boundsec.securityObjectProvider.SecurityRootObjectProvider;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
@@ -416,7 +416,7 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	public void testRightToCreateFileDoesNotCoverLockedAttributes() {
 		Person creator = TestPerson.createPerson("chat-policy-creator");
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			BoundedRole.assignRole(SecurityRootObjectProvider.INSTANCE.getSecurityRoot(), creator,
+			BoundedRole.assignRole(BoundHelper.getInstance().getDefaultObject(), creator,
 				BoundedRole.getRoleByName(FILE_CREATOR_ROLE));
 			tx.commit();
 		}

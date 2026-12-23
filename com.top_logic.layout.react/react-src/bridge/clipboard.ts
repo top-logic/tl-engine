@@ -79,12 +79,39 @@ export function copyByCommand(text: string, origin?: Element | null): boolean {
 }
 
 /**
+ * Writes the text to the clipboard: in a secure context through `navigator.clipboard`; where that API
+ * is missing or refuses the text, through the copy command of the document (see
+ * {@link copyByCommand}).
+ *
+ * <p>Where the API is missing, the copy command runs before this function returns, because it needs
+ * the activation by the user.</p>
+ *
+ * @param text the text to copy
+ * @param origin the element beside which the element for the copy command is placed, see
+ *        {@link CopyToClipboard.copy}
+ * @return whether the text was copied
+ */
+export async function writeToClipboard(text: string, origin?: Element | null): Promise<boolean> {
+  const clipboard = typeof window !== 'undefined' && window.isSecureContext && typeof navigator !== 'undefined'
+    ? navigator.clipboard
+    : undefined;
+  if (!clipboard || typeof clipboard.writeText !== 'function') {
+    return copyByCommand(text, origin);
+  }
+  try {
+    await clipboard.writeText(text);
+    return true;
+  } catch {
+    return copyByCommand(text, origin);
+  }
+}
+
+/**
  * Copies the given text to the clipboard on request and tells for a short while whether it did, e.g.
  * for a button offering to copy a value (part `CopyButton`).
  *
- * <p>In a secure context the text is written through `navigator.clipboard`; where that API is
- * missing or refuses the text, through the copy command of the document (see
- * {@link copyByCommand}). If both fail, the hook reports {@link CopyToClipboard.failed}.</p>
+ * <p>The text is written by {@link writeToClipboard}. If that fails, the hook reports
+ * {@link CopyToClipboard.failed}.</p>
  *
  * @param text the text to copy
  */
@@ -112,20 +139,7 @@ export function useCopyToClipboard(text: string): CopyToClipboard {
   }, []);
 
   const copy = useCallback(async (origin?: Element | null) => {
-    const clipboard = typeof window !== 'undefined' && window.isSecureContext && typeof navigator !== 'undefined'
-      ? navigator.clipboard
-      : undefined;
-    if (!clipboard || typeof clipboard.writeText !== 'function') {
-      // Synchronously within the press: the copy command needs the activation by the user.
-      show(copyByCommand(text, origin) ? 'copied' : 'failed');
-      return;
-    }
-    try {
-      await clipboard.writeText(text);
-      show('copied');
-    } catch {
-      show(copyByCommand(text, origin) ? 'copied' : 'failed');
-    }
+    show(await writeToClipboard(text, origin) ? 'copied' : 'failed');
   }, [text, show]);
 
   return { copied: outcome === 'copied', failed: outcome === 'failed', copy };

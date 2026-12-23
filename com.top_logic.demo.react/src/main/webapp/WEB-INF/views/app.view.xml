@@ -558,6 +558,15 @@
 							<de>Leserecht in Skripten</de>
 						</label>
 					</nav-item>
+					<nav-item id="approval"
+						icon="css:bi bi-lock"
+					>
+						<view-ref view="demo/approval-demo.view.xml"/>
+						<label>
+							<en>Approval rules</en>
+							<de>Freigaberegeln</de>
+						</label>
+					</nav-item>
 					<nav-item id="long-job"
 						icon="css:bi bi-hourglass-split"
 					>
@@ -619,6 +628,15 @@
 						<label>
 							<en>Live options</en>
 							<de>Mitlaufende Auswahl</de>
+						</label>
+					</nav-item>
+					<nav-item id="document-templates"
+						icon="css:bi bi-file-earmark-text"
+					>
+						<view-ref view="demo/document-templates-demo.view.xml"/>
+						<label>
+							<en>Documents from templates</en>
+							<de>Dokumente aus Vorlagen</de>
 						</label>
 					</nav-item>
 					<nav-item id="dnd-demo"

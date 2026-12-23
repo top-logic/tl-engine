@@ -38,8 +38,8 @@ import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.Args;
+import com.top_logic.model.search.expr.query.ModelReferences;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ModelReferenceChecker;
 import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
@@ -163,7 +163,7 @@ public class ScriptFlowChartBuilder extends AbstractConfiguredInstance<ScriptFlo
 				List<String> handlerNames = List.copyOf(propertyB.getValue().keySet());
 
 				try {
-					ModelReferenceChecker.checkModelElements(expr, handlerNames);
+					ModelReferences.checkModelElements(expr, handlerNames);
 				} catch (I18NRuntimeException ex) {
 					propertyA.setProblemDescription(ex.getErrorKey());
 				}

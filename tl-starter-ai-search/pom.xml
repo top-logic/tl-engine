@@ -53,4 +53,34 @@
 			<artifactId>tl-ai-index-onnx</artifactId>
 		</dependency>
 	</dependencies>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-enforcer-plugin</artifactId>
+
+				<executions>
+					<execution>
+						<id>enforce-banned-dependencies</id>
+						<goals>
+							<goal>enforce</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<!-- The AI modules are usable without the classic UI; an application with the classic UI adds tl-chat-classic itself. -->
+								<bannedDependencies>
+									<message>The AI modules must not bring the classic UI into an application. Remove the dependency on the module of the classic UI.</message>
+									<excludes>
+										<exclude>com.top-logic:*-classic</exclude>
+									</excludes>
+								</bannedDependencies>
+							</rules>
+							<fail>true</fail>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
 </project>

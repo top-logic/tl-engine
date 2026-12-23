@@ -884,6 +884,12 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	buttonImage: string;
 
 	/**
+	 * Whether the button the shape `'button'` shows carries the label of the field beside
+	 * its icon, like a command button of a toolbar. Absent means the button shows its icon only.
+	 */
+	buttonLabelShown: boolean;
+
+	/**
 	 * The objects that can be chosen, valid while {@link DropdownSelectStateJson.optionsLoaded} is set. A list that opens
 	 * on demand - the shapes `'dropdown'` and `'button'` - asks for them
 	 * with the command `loadOptions`.
@@ -977,8 +983,9 @@ export namespace DropdownSelectStateJson {
 		 */
 		| 'radio'
 		/**
-		 * A button showing only an icon, opening a list that filters as the user types. Picking an
-		 * option is the action the button stands for; the button never shows the value.
+		 * A button opening a list that filters as the user types, showing an icon, and the label of
+		 * the field where the state asks for it. Picking an option is the action the button stands
+		 * for: it closes the list, and the button never shows the value.
 		 */
 		| 'button';
 

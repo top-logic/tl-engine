@@ -26,6 +26,7 @@ import com.top_logic.element.layout.formeditor.FormEditorUtil;
 import com.top_logic.element.layout.formeditor.implementation.FieldDefinitionTemplateProvider;
 import com.top_logic.element.meta.AttributeUpdateContainer;
 import com.top_logic.element.meta.form.AttributeFormContext;
+import com.top_logic.element.meta.form.FieldModeObserver;
 import com.top_logic.element.meta.form.MetaControlProvider;
 import com.top_logic.element.meta.form.overlay.FormValueAccessor;
 import com.top_logic.element.meta.form.overlay.ObjectEditing;
@@ -146,7 +147,7 @@ public class FormTableTemplateProvider extends AbstractFormElementProvider<FormT
 					isDisabled, AnnotationContainer.EMPTY);
 			if (field != null) {
 				FormVisibility visibility = _col.getVisibility();
-				visibility.applyTo(field);
+				FieldModeObserver.applyMode(field, visibility);
 			}
 			return field;
 		}

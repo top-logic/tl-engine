@@ -9,5 +9,35 @@
 				</bundles>
 			</instance>
 		</config>
+
+		<!-- The tools of the agents reading and creating layouts of the classic UI. -->
+		<config service-class="com.top_logic.ai.tool.api.registry.ToolRegistryService">
+			<instance>
+				<tool-factories>
+					<factory name="layout-templates">
+						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
+							tool-class="com.top_logic.ai.core.tools.config.LayoutTemplateTool"
+						/>
+					</factory>
+				</tool-factories>
+			</instance>
+		</config>
 	</services>
+
+	<configs>
+		<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
+			<customizations>
+				<property name="com.top_logic.ai.core.tools.registry.ScriptToolFactory$ScriptToolConfig#label">
+					<annotations>
+						<with-tooltip-configuration value="false"/>
+					</annotations>
+				</property>
+				<property name="com.top_logic.ai.core.tools.registry.ScriptToolFactory$ScriptToolConfig#implementation">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.PlainEditor"/>
+					</annotations>
+				</property>
+			</customizations>
+		</config>
+	</configs>
 </application>

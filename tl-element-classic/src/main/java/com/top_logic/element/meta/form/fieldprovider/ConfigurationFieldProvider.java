@@ -1,0 +1,199 @@
+/*
+ * SPDX-FileCopyrightText: 2019 (c) Business Operation Systems GmbH <info@top-logic.com>
+ * 
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.element.meta.form.fieldprovider;
+
+import com.top_logic.basic.StringServices;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.copy.ConfigCopier;
+import com.top_logic.basic.listener.EventType.Bubble;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.meta.form.AbstractFieldProvider;
+import com.top_logic.element.meta.form.EditContext;
+import com.top_logic.element.meta.form.FieldProvider;
+import com.top_logic.layout.ResPrefix;
+import com.top_logic.layout.form.ChangeStateListener;
+import com.top_logic.layout.form.ErrorChangedListener;
+import com.top_logic.layout.form.FormContainer;
+import com.top_logic.layout.form.FormField;
+import com.top_logic.layout.form.FormMember;
+import com.top_logic.layout.form.HasErrorChanged;
+import com.top_logic.layout.form.MemberChangedListener;
+import com.top_logic.layout.form.ValueListener;
+import com.top_logic.layout.form.model.CompositeField;
+import com.top_logic.layout.form.model.FormFactory;
+import com.top_logic.layout.form.model.FormGroup;
+import com.top_logic.layout.form.template.model.Templates;
+import com.top_logic.layout.form.values.edit.EditorFactory;
+import com.top_logic.layout.form.values.edit.initializer.InitializerIndex;
+import com.top_logic.layout.form.values.edit.initializer.InitializerProvider;
+import com.top_logic.model.TLPrimitive;
+import com.top_logic.model.internal.ConfigurationStorageMapping;
+
+/**
+ * {@link FieldProvider} for attributes using the {@link ConfigurationStorageMapping}.
+ *
+ * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ */
+public class ConfigurationFieldProvider extends AbstractFieldProvider {
+
+	/**
+	 * {@link CompositeField} building an editor for a {@link ConfigurationItem} value set.
+	 *
+	 * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+	 */
+	private final class ConfigurationField extends CompositeField {
+		private final FormField _valueField;
+
+		final Class<? extends ConfigurationItem> _configType;
+
+		final EditContext _editContext;
+
+		FormGroup _configGroup;
+
+		/**
+		 * Creates a {@link ConfigurationField}.
+		 * 
+		 * @param editContext
+		 *        The context of the value being edited.
+		 * @param name
+		 *        See {@link #getName()}.
+		 * @param configType
+		 *        The type of configuration to edit/create.
+		 */
+		public ConfigurationField(EditContext editContext, String name, Class<? extends ConfigurationItem> configType) {
+			super(name, ResPrefix.NONE);
+			_editContext = editContext;
+			_configType = configType;
+
+			_valueField = FormFactory.newHiddenField("model");
+			_valueField.setLabel(editContext.getLabelKey().fallback(ResKey.text("model")));
+			addMember(getValueField());
+
+			OnValueChange listener = new OnValueChange();
+			getValueField().addValueListener(listener);
+
+			// Initialize value.
+			listener.handleNewValue(null);
+
+			Templates.template(this, Templates.div(Templates.member("config")));
+		}
+
+		class OnValueChange implements ValueListener {
+			@Override
+			public void valueChanged(FormField field, Object oldValue, Object newValue) {
+				handleNewValue(newValue);
+			}
+
+			void handleNewValue(Object newValue) {
+				if (_configGroup != null && newValue == EditorFactory.getModel(_configGroup)) {
+					return;
+				}
+				if (_configGroup != null) {
+					removeMember(_configGroup);
+				}
+				_configGroup = new FormGroup("config", ResPrefix.NONE);
+				addMember(_configGroup);
+				ConfigurationItem model = TypedConfiguration.newConfigItem(_configType);
+
+				if (newValue != null) {
+					ConfigCopier.copyContent(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+						(ConfigurationItem) newValue, model);
+				}
+
+				InitializerProvider initializers = new InitializerIndex();
+				initializers.set(EditContext.EDIT_CONTEXT, _editContext);
+				new EditorFactory(initializers).initEditorGroup(_configGroup, model);
+
+				propagateValueOnChange(model);
+
+				_configGroup.addListener(FormField.ERROR_PROPERTY, new ErrorChangedListener() {
+					@Override
+					public Bubble handleErrorChanged(FormField sender, String oldError, String newError) {
+						if (!StringServices.isEmpty(newError)) {
+							if (!getValueField().hasError()) {
+								getValueField().setError(newError);
+							}
+						}
+						return Bubble.BUBBLE;
+					}
+				});
+				_configGroup.addListener(FormField.HAS_ERROR_PROPERTY, new HasErrorChanged() {
+					@Override
+					public Bubble hasErrorChanged(FormField sender, Boolean oldError, Boolean newError) {
+						if (!newError) {
+							getValueField().clearError();
+						}
+						return null;
+					}
+				});
+			}
+
+			private void propagateValueOnChange(ConfigurationItem model) {
+				MemberChangedListener listener = new MemberChangedListener() {
+					@Override
+					public Bubble memberRemoved(FormContainer parent, FormMember member) {
+						getValueField().setValue(model);
+						return Bubble.BUBBLE;
+					}
+
+					@Override
+					public Bubble memberAdded(FormContainer parent, FormMember member) {
+						getValueField().setValue(model);
+						return Bubble.BUBBLE;
+					}
+				};
+				ChangeStateListener changedListener = new ChangeStateListener() {
+					@Override
+					public Bubble handleChangeStateChanged(FormMember sender, Boolean oldValue, Boolean newValue) {
+						if (newValue) {
+							getValueField().setValue(model);
+						}
+						return Bubble.BUBBLE;
+					}
+				};
+				_configGroup.addListener(FormContainer.MEMBER_ADDED_PROPERTY, listener);
+				_configGroup.addListener(FormContainer.MEMBER_REMOVED_PROPERTY, listener);
+				_configGroup.addListener(FormMember.IS_CHANGED_PROPERTY, changedListener);
+			}
+		}
+
+		@Override
+		public boolean removeDependant(FormField dependant) {
+			return false;
+		}
+
+		@Override
+		public void checkDependency() {
+			// Ignore.
+		}
+
+		@Override
+		public boolean addDependant(FormField dependant) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		protected FormField getProxy() {
+			return getValueField();
+		}
+
+		FormField getValueField() {
+			return _valueField;
+		}
+	}
+
+	@Override
+	public FormMember createFormField(com.top_logic.element.meta.form.EditContext update, String fieldName) {
+		TLPrimitive type = (TLPrimitive) update.getValueType();
+		ConfigurationStorageMapping storage = (ConfigurationStorageMapping) type.getStorageMapping();
+		Class<? extends ConfigurationItem> configType = storage.getApplicationType();
+
+		return new ConfigurationField(update, fieldName, configType);
+	}
+
+}

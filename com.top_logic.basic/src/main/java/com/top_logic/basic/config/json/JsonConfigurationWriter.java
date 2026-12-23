@@ -25,6 +25,7 @@ import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationValueProvider;
+import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.basic.config.ConfiguredInstance;
 import com.top_logic.basic.config.DefaultConfigConstructorScheme;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -597,6 +598,10 @@ public class JsonConfigurationWriter {
 			/* Cannot access the value of properties that are mandatory but not set. Therefore,
 			 * return that the property has its default value, to prevent the caller from trying to
 			 * access the value. */
+			return true;
+		}
+
+		if (ConfigurationWriter.hasNoImplementation(item, property)) {
 			return true;
 		}
 

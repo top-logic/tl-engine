@@ -9,7 +9,6 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.layout.form.model.DataField;
 import com.top_logic.model.annotate.StringAnnotation;
 import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
@@ -38,8 +37,6 @@ public interface TLAcceptedTypes extends StringAnnotation, TLAttributeAnnotation
 	 * An accepted file type can either be a MIME type like <code>image/*</code> or
 	 * <code>image/jpeg</code>, or a file pattern such as <code>*.xml</code>.
 	 * </p>
-	 * 
-	 * @see DataField#getAcceptedTypes()
 	 */
 	@Override
 	String getValue();

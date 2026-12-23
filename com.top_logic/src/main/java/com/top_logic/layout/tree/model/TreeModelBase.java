@@ -13,7 +13,7 @@ import com.top_logic.basic.col.TreeView;
  * Base for <i>TopLogic</i> tree models.
  * 
  * <p>
- * A concrete implementation either must implement {@link TLTreeModel} or {@link TreeAspectModel}
+ * A concrete implementation either must implement {@link TLTreeModel} or tree aspect model
  * depending on whether the business node objects have a unique position in the tree or the business
  * node objects may occur multiple times as nodes of the tree.
  * </p>

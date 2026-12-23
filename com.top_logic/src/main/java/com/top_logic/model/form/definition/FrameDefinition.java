@@ -9,7 +9,6 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.model.form.implementation.FrameDefinitionTemplateProvider;
 
 /**
  * A definition of a border with custom style and several elements inside. {@link TagName} is
@@ -19,7 +18,7 @@ import com.top_logic.model.form.implementation.FrameDefinitionTemplateProvider;
  */
 @TagName("frame")
 @DisplayOrder(value = { FrameDefinition.BORDER, FrameDefinition.WHOLE_LINE, FrameDefinition.CSS_CLASS })
-public interface FrameDefinition extends ContainerDefinition<FrameDefinitionTemplateProvider> {
+public interface FrameDefinition extends ContainerDefinition<FormElementDisplay> {
 
 	/** Configuration name for the value of the {@link #getShowBorder()}. */
 	String BORDER = "showBorder";

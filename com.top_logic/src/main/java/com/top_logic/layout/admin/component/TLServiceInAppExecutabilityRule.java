@@ -9,19 +9,19 @@ import java.util.Map;
 
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.module.BasicRuntimeModule;
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * Checks whether a {@link BasicRuntimeModule} service is in app editable, see {@link InApp}.
  * 
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */
-public class TLServiceInAppExecutabilityRule implements ExecutabilityRule {
+public final class TLServiceInAppExecutabilityRule implements ExecutabilityCheck {
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		if (model instanceof BasicRuntimeModule<?> module && !TLServiceUtils.isInAppEditable(module)) {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}

@@ -23,8 +23,9 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier. Aus `ReactDropd
 | `compact` | boolean | Wenig Platz, etwa eine Tabellenzelle. Bei `multiSelect` bleibt das Feld eine Zeile hoch: die Wurzel zeigt die Werte als einen Text, der mit Ellipse endet (`tl-select__values--line`), die Wert-Chips stehen im Popup über dem Suchfeld (`tl-select__chosen`), wo alle zu erreichen sind. |
 | `customOrder` | boolean | Die Wahl behält ihre Reihenfolge: Wert-Chips lassen sich ziehen und mit der Tastatur verschieben (`tl-select__drag-handle`). Sonst sortiert der Server. |
 | `emptyOptionLabel` | string | Beschriftung für „nichts gewählt“: Platzhalter der Wurzel. |
-| `display` | string, optional | Fehlt bei der Liste, die sich am Feld öffnet; `button` zeichnet statt des Feldes einen Knopf nur mit Icon, der dieselbe Liste öffnet (unten); `chips` bzw. `segmented` wählen die anderen Formen. |
+| `display` | string, optional | Fehlt bei der Liste, die sich am Feld öffnet; `button` zeichnet statt des Feldes einen Knopf, der dieselbe Liste öffnet (unten); `chips` bzw. `segmented` wählen die anderen Formen. |
 | `buttonImage` | string, optional | Nur bei `display: button`: kodiertes ThemeImage des Knopfs. Fehlt es, zeigt der Knopf das Icon zum Hinzufügen (Plus). |
+| `buttonLabelShown` | boolean | Nur bei `display: button`: der Knopf zeigt neben dem Icon seine Beschriftung `label`, wie ein Kommandoknopf der Werkzeugleiste. Fehlt es: nur das Icon. |
 | `editable` | boolean | `false`: kein Combobox, sondern der Lesewert `tl-field-value` (unten). |
 | `mandatory` | boolean | Pflichtfeld: `aria-required="true"` an der Wurzel. |
 | `hasError` | boolean | Fehler: `aria-invalid="true"` an der Wurzel. |
@@ -51,18 +52,28 @@ die neutrale `tl-pill`.
 Entfernen-Knopf darin. Er ist passiv bis auf diesen Knopf — nicht der wählbare `tl-chip` von
 `TLOptionChips` (`choice.contract.md`).
 
+**Suchfeld:** ein `TextInput` mit Platzhalter `js.dropdownSelect.filterPlaceholder` und dem
+zugänglichen Namen `js.dropdownSelect.filterLabel` („Optionen filtern“) als `aria-label` — der
+Platzhalter ist ein Hinweis und verschwindet beim Tippen, er ist kein Name.
+
 **Knöpfe und Popup:** Wert-Chip entfernen und Leeren sind `tl-button tl-button--ghost tl-button--sm tl-button--icon`
 mit `aria-label` (`button.contract.md`); das Popup trägt `tl-popover tl-select__popup`
 (`popover.contract.md`) — Fläche, Ebene und Lage kommen aus `tl-popover`.
 
-**Knopf (`display: button`):** statt der Wurzel `tl-field tl-select` ein Knopf nur mit Icon (Part
-`Button`, `display="icon-only"`), `label` ist Tooltip und zugänglicher Name, dazu
-`aria-haspopup="listbox"` und offen `aria-expanded="true"`. Der Knopf zeigt den Wert nie: die Wahl einer
-Option ist die Aktion, für die er steht; der Server setzt den Wert danach zurück. Er öffnet dasselbe
-Popup wie das Feld, am Knopf verankert und so breit, wie sein Inhalt braucht, mindestens
-`--tl-size-popover-min` (aus `tl-popover`). Suche, Tastatur, Markieren und freie Eingabe wie beim
-Feld; der Fokus kehrt nach Wahl oder `Escape` zum Knopf zurück. Bei `editable: false` oder `disabled`
-ist der Knopf inaktiv.
+**Knopf (`display: button`):** statt der Wurzel `tl-field tl-select` ein Knopf (Part `Button`) mit dem
+Icon `buttonImage`: nur mit Icon (`display="icon-only"`), dann ist `label` Tooltip und zugänglicher
+Name, oder bei `buttonLabelShown` mit Icon und Beschriftung (`display="icon-label"`), in einer kompakten
+Werkzeugleiste auch dann nur mit Icon. Dazu `aria-haspopup="listbox"` und offen `aria-expanded="true"` und
+`aria-controls`; die Liste trägt `label` als `aria-label`. Der Knopf zeigt den Wert nie, weder als Text
+noch als Wert-Chips, und keinen Leeren-Knopf: die Wahl einer Option ist die Aktion, für die er steht,
+etwa eine Zeile zu einer Tabelle hinzuzufügen; was mit dem Wert danach geschieht, entscheidet der
+Server. Er öffnet dasselbe Popup wie das Feld, am Knopf verankert und so breit, wie sein Inhalt braucht,
+mindestens `--tl-size-popover-min` (aus `tl-popover`). Suche, Tastatur, Markieren und freie Eingabe wie
+beim Feld, mit zwei Unterschieden: jede Wahl schließt das Popup, und `Backspace` im leeren Suchfeld
+entfernt nichts. Bei `multiSelect` übernimmt ein schlichter Klick auf eine Option (ebenso `Enter` auf der
+hervorgehobenen) sie zusammen mit den markierten in einem `valueChanged`, `Enter` mit Markierungen
+übernimmt diese, so dass mehrere Objekte in einem Zug hinzukommen. Der Fokus kehrt nach Wahl oder
+`Escape` zum Knopf zurück. Bei `editable: false` oder `disabled` ist der Knopf inaktiv.
 
 ## Aktionen
 
@@ -83,16 +94,16 @@ Chip an die Wurzel (WCAG 2.4.3; derselbe Helfer wie bei der Filterkapsel der Tab
 
 | Taste | geschlossen | offen |
 |---|---|---|
-| `ArrowDown` / `ArrowUp` | öffnet | bewegt die Hervorhebung, am Ende weiter am Anfang; Markierungen bleiben |
+| `ArrowDown` / `ArrowUp` | öffnet; ohne gewählte Option steht die Hervorhebung auf der ersten bzw. der letzten Option, mit gewählter auf ihr | bewegt die Hervorhebung, am Ende weiter am Anfang; Markierungen bleiben |
 | `Shift` + `ArrowDown` / `ArrowUp` | öffnet | bei `multiSelect`: bewegt die Hervorhebung und markiert den Bereich von der Option, auf der sie zu Beginn der Shift-Folge stand, bis zur neuen; geht die Folge zurück, verliert, was sie selbst markiert hat, die Markierung wieder |
-| `Enter` / Leertaste | öffnet (auf einem Knopf in der Wurzel: löst den Knopf aus) | `Enter` wählt die hervorgehobene Option; bei `multiSelect` mit Markierungen übernimmt es stattdessen alle markierten in einem `valueChanged`, leert Markierungen und Suche, das Popup bleibt offen |
+| `Enter` / Leertaste | öffnet (auf einem Knopf in der Wurzel: löst den Knopf aus) | `Enter` wählt die hervorgehobene Option; bei `multiSelect` mit Markierungen übernimmt es stattdessen alle markierten in einem `valueChanged`, leert Markierungen und Suche, das Popup bleibt offen (beim Knopf schließt es) |
 | `Ctrl` + Leertaste | — | bei `multiSelect`: schaltet die Markierung der hervorgehobenen Option um; ohne Suchfeld (`noFilter`) auch die Leertaste allein, solange keine Typeahead-Folge läuft |
 | `Escape` | — | mit Markierungen: hebt sie auf, das Popup bleibt offen; sonst schließt es, der Fokus kehrt zur Wurzel zurück |
 | `Tab` | verlässt das Feld | übernimmt die markierten Optionen, schließt und verlässt das Feld |
-| `Backspace` | — | im leeren Suchfeld bei `multiSelect`: entfernt den letzten Wert-Chip |
+| `Backspace` | — | im leeren Suchfeld bei `multiSelect`: entfernt den letzten Wert-Chip (beim Knopf nichts) |
 | `Alt` + Pfeiltaste | auf dem Ziehgriff eines Wert-Chips (`customOrder`): verschiebt den Chip um eine Stelle, `ArrowLeft` / `ArrowUp` nach vorn, `ArrowRight` / `ArrowDown` nach hinten, weil die Chips umbrechen, und sendet dasselbe `valueChanged` wie das Ziehen; an den Enden nichts | — |
 | `Shift` + `Tab` | verlässt das Feld | im kompakten Feld mit Wert-Chips im Popup: zum letzten Wert-Chip; `Tab` führt durch die Chips zurück zum Suchfeld, wer sie anders verlässt, schließt das Popup. Sonst wie `Tab` |
-| Klick auf eine Option | — | wählt genau sie (Markierungen bleiben). Bei `multiSelect` schaltet `Ctrl` / `Cmd` + Klick ihre Markierung um und behält die Suche; `Shift` + Klick markiert den Bereich der gelisteten Optionen vom Anker (der zuletzt umgeschalteten Option bzw. dem Anfang des letzten Bereichs) bis zu ihr. In der Einfachauswahl wirkt ein Klick mit `Ctrl` oder `Shift` wie ein Klick |
+| Klick auf eine Option | — | wählt genau sie (Markierungen bleiben); beim Knopf übernimmt er sie mit den markierten und schließt das Popup. Bei `multiSelect` schaltet `Ctrl` / `Cmd` + Klick ihre Markierung um und behält die Suche; `Shift` + Klick markiert den Bereich der gelisteten Optionen vom Anker (der zuletzt umgeschalteten Option bzw. dem Anfang des letzten Bereichs) bis zu ihr. In der Einfachauswahl wirkt ein Klick mit `Ctrl` oder `Shift` wie ein Klick |
 | Tippen | — | filtert die Optionen im Suchfeld (Filter: `filterOptions` — trim, Kleinschreibung, enthält); der Treffer im Label nimmt die kräftige Variante der Typo-Klasse seines Trägers: `tl-type-body-strong` in einem schlichten Label, `tl-type-label-strong` in einer Pill |
 
 ## Tokens

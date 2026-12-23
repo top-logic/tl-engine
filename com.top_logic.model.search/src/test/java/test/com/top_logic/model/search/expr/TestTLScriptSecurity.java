@@ -68,11 +68,10 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.BoundRole;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
-import com.top_logic.util.error.ErrorHandlingHelper;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -814,6 +813,58 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * A function value reading a denied value is treated like a function written in place.
+	 */
+	public void testFunctionValueOnDenied() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		assertEquals(list("p2"),
+			eval("{f = " + CONFIDENTIAL_OF_P1 + "; all(`TestTLScriptSecurity:Project`).map($f)}"));
+		assertEquals(set(_p2), evalAsSet("{f = p -> (" + CONFIDENTIAL_OF_P1
+			+ ")($p) != 'x'; all(`TestTLScriptSecurity:Project`).filter($f)}"));
+
+		SearchExpression foreach =
+			search("{f = " + CONFIDENTIAL_OF_P1 + "; all(`TestTLScriptSecurity:Project`).foreach($f)}");
+		assertReadDenied(() -> execute(foreach));
+	}
+
+	/**
+	 * A filter of a database query, whose function is a value, has the same result as with the
+	 * function written in place, also between filters compiled into a query with a variant without
+	 * read checks.
+	 */
+	public void testFilterFunctionValueOnQuery() throws Exception {
+		setConfidential(_p1, "s1");
+
+		String withoutConfidential = "p -> " + CONFIDENTIAL + " == null";
+		String withoutResponsible = "p -> " + RESPONSIBLE + " == null";
+		String cheap = ".filter(p -> " + RESPONSIBLE + " != null and " + BUDGET + " < 150)";
+		String expensive = ".filter(p -> " + RESPONSIBLE + " == null and " + BUDGET + " > 150)";
+
+		becomeUser(_user);
+		assertFilterFunctionValue(set(), "", withoutConfidential, "");
+		assertFilterFunctionValue(set(_p1, _p2), "", withoutResponsible, "");
+		assertFilterFunctionValue(set(_p2), "", withoutResponsible, expensive);
+		assertFilterFunctionValue(set(_p2), expensive, withoutResponsible, "");
+		assertFilterFunctionValue(set(_p2), expensive, withoutResponsible, expensive);
+
+		becomeUser(_root);
+		assertFilterFunctionValue(set(_p2, _sp1), "", withoutConfidential, "");
+		assertFilterFunctionValue(set(), "", withoutResponsible, "");
+		assertFilterFunctionValue(set(_sp1), "", withoutConfidential, cheap);
+		assertFilterFunctionValue(set(_sp1), cheap, withoutConfidential, "");
+		assertFilterFunctionValue(set(_sp1), cheap, withoutConfidential, cheap);
+	}
+
+	private void assertFilterFunctionValue(Set<?> expected, String before, String function, String after)
+			throws ParseException {
+		String all = "all(`TestTLScriptSecurity:Project`)" + before;
+		assertEquals(expected, evalAsSet(all + ".filter(" + function + ")" + after));
+		assertEquals(expected, evalAsSet("{f = " + function + "; " + all + ".filter($f)" + after + "}"));
+		assertEquals(expected, evalAsSet("n -> " + all + ".filter({ y = $n; " + function + " })" + after, "n"));
+	}
+
+	/**
 	 * An undefined sort key makes the whole sort undefined instead of silently losing elements.
 	 */
 	public void testSortPropagates() throws Exception {
@@ -1214,13 +1265,10 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		assertEquals(100, ((Number) _p1.tValueByName("budget")).intValue());
 		assertEquals(200, ((Number) _p2.tValueByName("budget")).intValue());
 
-		assertFalse(ErrorHandlingHelper.isInternalError(ReadDenied.INSTANCE));
-		I18NRuntimeException reported = ErrorHandlingHelper.toReportable(ReadDenied.INSTANCE);
-		assertFalse(ErrorHandlingHelper.isInternalError(reported));
-		HandlerResult result = new HandlerResult();
-		result.setException(reported);
-		assertFalse(result.isSuccess());
-		assertEquals(com.top_logic.model.search.expr.I18NConstants.ERROR_READ_DENIED, result.getErrorTitle());
+		assertFalse(ErrorReporting.isInternalError(ReadDenied.INSTANCE));
+		I18NRuntimeException reported = ErrorReporting.toReportable(ReadDenied.INSTANCE);
+		assertFalse(ErrorReporting.isInternalError(reported));
+		assertEquals(com.top_logic.model.search.expr.I18NConstants.ERROR_READ_DENIED, reported.getErrorKey());
 	}
 
 	/**

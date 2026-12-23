@@ -49,7 +49,12 @@ const MEASURE = (density) => `(() => {
       const b = el.getBoundingClientRect();
       const left = b.left + el.clientLeft - margin, top = b.top + el.clientTop - margin;
       const right = b.left + el.clientLeft + el.clientWidth + margin, bottom = b.top + el.clientTop + el.clientHeight + margin;
-      const cut = { links: left - (k.left - reach), rechts: k.right + reach - right, oben: top - (k.top - reach), unten: k.bottom + reach - bottom };
+      // Eine Achse mit overflow visible schneidet nicht (overflow-x: clip neben overflow-y: visible).
+      const inline = c.overflowX !== 'visible', block = c.overflowY !== 'visible';
+      const cut = {
+        links: inline ? left - (k.left - reach) : 0, rechts: inline ? k.right + reach - right : 0,
+        oben: block ? top - (k.top - reach) : 0, unten: block ? k.bottom + reach - bottom : 0,
+      };
       const sides = Object.entries(cut).filter(([, v]) => v >= 0.5).map(([s, v]) => s + ' ' + Math.round(v) + 'px');
       if (sides.length) findings.push(name(el) + ' (' + axes.join('/') + ') schneidet den Ring von ' + name(f) + ': ' + sides.join(', '));
     }

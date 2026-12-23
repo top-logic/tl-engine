@@ -5,7 +5,7 @@
 	its four compositions - the programme, the registrations, the sponsors and the invoices.
 	
 	One form around the whole <tab-bar>: the event is edited and saved as one, whichever tab the
-	user changes it on. A <composition-table> adds, edits and removes rows of a composite reference,
+	user changes it on. An <attribute-table> adds, edits and removes rows of a composite reference,
 	saved with that form. A session and an invoice have parts of their own (speakers, invoice
 	lines), so their rows open a detail dialog that edits those in turn.
 	

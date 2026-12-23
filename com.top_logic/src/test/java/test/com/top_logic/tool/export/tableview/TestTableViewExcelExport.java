@@ -533,8 +533,7 @@ public class TestTableViewExcelExport extends BasicTestCase {
 		int[] contexts = { 0 };
 		ExcelCellRenderer counting = new AbstractExcelCellRenderer() {
 			@Override
-			public Object newCustomContext(com.top_logic.layout.table.TableModel model,
-					com.top_logic.layout.table.model.Column modelColumn) {
+			public Object newCustomContext(ColumnContext column) {
 				return Integer.valueOf(++contexts[0]);
 			}
 

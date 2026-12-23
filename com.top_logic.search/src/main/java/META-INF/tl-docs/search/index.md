@@ -417,8 +417,8 @@ normal work. The worker runs in a system interaction with low thread priority.
 - **Not followed:** unversioned types after `HistoryCleanup` removed their old rows.
 - **Scripted tests.** Since the index follows the commits asynchronously, a scripted test that
   searches for objects it has just created waits for the index first with the action
-  `com.top_logic.search.scripting.WaitForSearchIndexActionOp` (attribute `max-sleep` in
-  milliseconds); it fails when the index does not reach the last revision of the database in time.
+  `com.top_logic.search.scripting.WaitForSearchIndexActionOp` of the module `tl-search-classic`
+  (attribute `max-sleep` in milliseconds); it fails when the index does not reach the last revision of the database in time.
 
 ## Administration
 

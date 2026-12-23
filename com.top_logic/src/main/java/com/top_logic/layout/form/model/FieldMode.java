@@ -6,12 +6,10 @@
 package com.top_logic.layout.form.model;
 
 import com.top_logic.basic.config.ExternallyNamed;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 
 /**
- * Modes in which a {@link FormField} can be displayed.
+ * Modes in which a form field can be displayed.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -43,7 +41,7 @@ public enum FieldMode implements ExternallyNamed {
 	 * </p>
 	 * 
 	 * @implNote This option must not be used to directly manipulate a field's mode through
-	 *           {@link FormMember#setMode(FieldMode)}.
+	 *           its mode property.
 	 */
 	LOCALLY_IMMUTABLE("locally-immutable", true),
 

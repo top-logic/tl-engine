@@ -8,6 +8,7 @@ package com.top_logic.layout.configedit;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.category.UICategory;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.ControlAnnotationFormat;
 import com.top_logic.layout.form.values.edit.ControlAnnotationOptions;
 import java.lang.annotation.Annotation;
@@ -36,9 +37,7 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
-import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.values.DerivedProperty;
-import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.edit.IdentityOptionMapping;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.ControlAnnotation;
@@ -822,7 +821,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * <p>
 	 * The option a property offers and the value it stores need not be the same thing: a property
 	 * such as {@link com.top_logic.model.util.TLModelPartRef} offers model parts and stores the ref
-	 * that names one, and the {@link Fields#optionMapping(DerivedProperty) option mapping} declared
+	 * that names one, and the {@link PropertyOptions#optionMapping(DerivedProperty) option mapping} declared
 	 * with the {@code @Options} annotation is the translation between the two. Such a property is
 	 * edited by selecting all the same: {@link ConfigSelectFieldModel} applies that mapping in both
 	 * directions, and the {@link ReactDropdownSelectControl} such a model is paired with addresses
@@ -883,7 +882,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 		if (optionProvider == null) {
 			return IdentityOptionMapping.INSTANCE;
 		}
-		OptionMapping mapping = Fields.optionMapping(optionProvider);
+		OptionMapping mapping = PropertyOptions.optionMapping(optionProvider);
 		return mapping == null ? IdentityOptionMapping.INSTANCE : mapping;
 	}
 
@@ -914,9 +913,8 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 *        {@link ConfigPropertyOptions#optionProvider(ConfigurationItem, PropertyDescriptor)}.
 	 * @param property
 	 *        The property whose options are labelled.
-	 * @return The labels the property declares, or else the {@link MetaResourceProvider}: as for a
-	 *         {@link SelectField} without option labels of its own, an option is then presented
-	 *         with the label and the icon the resource provider of its type gives it.
+	 * @return The labels the property declares, or else the {@link MetaResourceProvider}: an
+	 *         option without a label of its own is then presented with the label and the icon the resource provider of its type gives it.
 	 */
 	private LabelProvider selectLabels(ConfigurationItem formModel, PropertyDescriptor property) {
 		LabelProvider labels = ConfigPropertyOptions.optionLabels(formModel, property);
@@ -1078,8 +1076,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 *
 	 * <p>
 	 * Resolved through the {@link ConfigPropertyOptions#customizations() customizations of the
-	 * application}, as the {@link com.top_logic.layout.form.values.edit.EditorFactory} does: an
-	 * annotation given there takes precedence over the one in code.
+	 * application}: an annotation given there takes precedence over the one in code.
 	 * </p>
 	 *
 	 * <p>

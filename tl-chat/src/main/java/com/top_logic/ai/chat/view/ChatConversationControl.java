@@ -148,6 +148,18 @@ public class ChatConversationControl extends ChatControl {
 	 */
 	public static final String STATE_NONE_CHOSEN = "noneChosen";
 
+	/** State: the agent written to the {@code agent} channel, for the composer to follow. */
+	public static final String STATE_AGENT_SELECTED = "agentSelected";
+
+	/** State: the model written to the {@code model} channel, for the composer to follow. */
+	public static final String STATE_MODEL_SELECTED = "modelSelected";
+
+	/** State: the effort level written to the {@code effort} channel, for the composer to follow. */
+	public static final String STATE_EFFORT_SELECTED = "effortSelected";
+
+	/** State: the MCP servers written to the {@code mcp-servers} channel, for the composer to follow. */
+	public static final String STATE_MCP_SELECTED = "mcpSelected";
+
 	private final ViewChannel _busyChannel;
 
 	/** The {@link ChatConversationElement.Config#getWritable()} function, <code>null</code> for none. */
@@ -843,27 +855,27 @@ public class ChatConversationControl extends ChatControl {
 	private void applyAgentFromChannel(Object value) {
 		String name = ChatTurnChannels.name(value);
 		if (name == null) {
-			putState("agentSelected", null);
+			putState(STATE_AGENT_SELECTED, null);
 			return;
 		}
 		if (!ChatTurnChannels.allowsAgent(currentPerson(), name)) {
-			refuse(_agentChannel, _agent);
+			refuse(_agentChannel, _agent, name, STATE_AGENT_SELECTED);
 			return;
 		}
-		applying(() -> putState("agentSelected", name));
+		applying(() -> putState(STATE_AGENT_SELECTED, name));
 	}
 
 	private void applyModelFromChannel(Object value) {
 		String name = ChatTurnChannels.name(value);
 		if (name == null) {
-			putState("modelSelected", null);
+			putState(STATE_MODEL_SELECTED, null);
 			return;
 		}
 		if (!ChatTurnChannels.allowsModel(currentPerson(), currentAgent(), name)) {
-			refuse(_modelChannel, _model);
+			refuse(_modelChannel, _model, name, STATE_MODEL_SELECTED);
 			return;
 		}
-		applying(() -> putState("modelSelected", name));
+		applying(() -> putState(STATE_MODEL_SELECTED, name));
 	}
 
 	/**
@@ -872,20 +884,20 @@ public class ChatConversationControl extends ChatControl {
 	 */
 	private void applyEffortFromChannel(Object value) {
 		String name = ChatTurnChannels.name(value);
-		applying(() -> putState("effortSelected", name));
+		applying(() -> putState(STATE_EFFORT_SELECTED, name));
 	}
 
 	private void applyServersFromChannel(Object value) {
 		List<String> names = ChatTurnChannels.names(value);
 		if (names == null) {
-			putState("mcpSelected", null);
+			putState(STATE_MCP_SELECTED, null);
 			return;
 		}
 		if (!ChatTurnChannels.allowsServers(currentPerson(), currentAgent(), names)) {
-			refuse(_mcpChannel, _mcpServers);
+			refuse(_mcpChannel, _mcpServers, names, STATE_MCP_SELECTED);
 			return;
 		}
-		applying(() -> putState("mcpSelected", List.copyOf(names)));
+		applying(() -> putState(STATE_MCP_SELECTED, List.copyOf(names)));
 	}
 
 	/**
@@ -897,8 +909,24 @@ public class ChatConversationControl extends ChatControl {
 	 * and the next send would be answered 403 for. Nothing to write back before the browser has
 	 * reported anything, and the composer then simply does not follow.
 	 * </p>
+	 *
+	 * <p>
+	 * The composer's own setting may itself be one the account may not be given: an opened chat
+	 * selects the agent and the model it last ran with, whatever became of them. The channel then
+	 * states it, and nothing is there for the composer to follow; a value the state held before
+	 * goes, so that writing that value again is a write the composer sees.
+	 * </p>
+	 *
+	 * @param refused
+	 *        The value that was written.
+	 * @param stateKey
+	 *        The state entry telling the composer what to follow.
 	 */
-	private void refuse(ViewChannel channel, Object composersOwn) {
+	private void refuse(ViewChannel channel, Object composersOwn, Object refused, String stateKey) {
+		if (refused.equals(composersOwn)) {
+			putState(stateKey, null);
+			return;
+		}
 		if (channel == null || composersOwn == null) {
 			return;
 		}

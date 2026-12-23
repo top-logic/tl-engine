@@ -8,14 +8,14 @@ package com.top_logic.tool.execution;
 import java.util.Map;
 
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
  * Rule for allowing something only for root.
  * 
  * @author    <a href="mailto:mga@top-logic.com">Michael Gänsler</a>
  */
-public class RootOnlyExecutabilityRule implements ExecutabilityRule {
+public final class RootOnlyExecutabilityRule implements ExecutabilityCheck {
 
 	/**
 	 * Singleton {@link RootOnlyExecutabilityRule} instance.
@@ -27,7 +27,7 @@ public class RootOnlyExecutabilityRule implements ExecutabilityRule {
 	}
 
     @Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		if (ThreadContext.isAdmin()) {
 			return ExecutableState.EXECUTABLE;
 		} else {

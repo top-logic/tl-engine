@@ -7,59 +7,41 @@ package com.top_logic.tool.export;
 
 import com.top_logic.base.office.excel.ExcelValue;
 import com.top_logic.layout.ResourceProvider;
-import com.top_logic.layout.table.TableModel;
-import com.top_logic.layout.table.TableViewModel;
-import com.top_logic.layout.table.model.Column;
-import com.top_logic.layout.table.model.ColumnConfig;
 
 /**
  * Renderer that is used for Excel export.
  * 
- * @see ColumnConfig#getExcelRenderer()
+ * @see com.top_logic.layout.table.model.ColumnBaseConfig#getExcelRenderer()
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public interface ExcelCellRenderer {
 	
 	/**
+	 * Description of a column being exported.
+	 *
+	 * @implNote The export of a table model passes a
+	 *           table column context, the export of a {@link com.top_logic.table.TableView}
+	 *           does not. A renderer that only needs the {@link RenderContext#getCellValue() cell
+	 *           value} works for both kinds of tables.
+	 */
+	public interface ColumnContext {
+
+		/**
+		 * The labels for the objects a cell value of the column consists of, e.g. the elements of a
+		 * collection value that is exported as one text.
+		 */
+		ResourceProvider resourceProvider();
+
+	}
+
+	/**
 	 * Context object delivering all necessary informations for the {@link ExcelCellRenderer} about
 	 * the value to create the result {@link ExcelValue}.
 	 * 
 	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
 	 */
-	public interface RenderContext {
-
-		/**
-		 * The table being exported.
-		 *
-		 * <p>
-		 * {@code null} when the export does not run over a {@link TableModel}, e.g. the export of a
-		 * {@link com.top_logic.table.TableView}. A renderer that only needs the
-		 * {@link #getCellValue() cell value} works for both kinds of tables.
-		 * </p>
-		 */
-		TableModel model();
-
-		/**
-		 * The {@link Column} of the cell to export.
-		 *
-		 * <p>
-		 * {@code null} when the export does not run over a {@link TableModel}, see {@link #model()}.
-		 * </p>
-		 */
-		Column modelColumn();
-
-		/**
-		 * The labels for the objects the cell value consists of, e.g. the elements of a collection
-		 * value that is exported as one text.
-		 *
-		 * <p>
-		 * The default takes the resource provider of the {@link #modelColumn() exported column}.
-		 * </p>
-		 */
-		default ResourceProvider resourceProvider() {
-			return modelColumn().getConfig().getResourceProvider();
-		}
+	public interface RenderContext extends ColumnContext {
 
 		/**
 		 * The column in the resulting Excel sheet to write to.
@@ -67,7 +49,7 @@ public interface ExcelCellRenderer {
 		int excelColumn();
 
 		/**
-		 * The row in the table model.
+		 * The row in the exported table.
 		 */
 		int modelRow();
 
@@ -81,10 +63,10 @@ public interface ExcelCellRenderer {
 		 * 
 		 * <p>
 		 * The returned object is the object formerly requested by
-		 * {@link ExcelCellRenderer#newCustomContext(TableModel, Column)}.
+		 * {@link ExcelCellRenderer#newCustomContext(ColumnContext)}.
 		 * </p>
 		 * 
-		 * @see ExcelCellRenderer#newCustomContext(TableModel, Column)
+		 * @see ExcelCellRenderer#newCustomContext(ColumnContext)
 		 */
 		Object getCustomContext();
 
@@ -92,6 +74,19 @@ public interface ExcelCellRenderer {
 		 * value, stored in cell of defined row and column
 		 */
 		Object getCellValue();
+
+		/**
+		 * The simple value (number, date, text) representing the given cell content in Excel.
+		 *
+		 * @param value
+		 *        A cell content the user is allowed to export.
+		 * @return The value to write to the cell, never {@code null}.
+		 * 
+		 * @see DefaultExcelCellRenderer#getExportValue(RenderContext, Object)
+		 */
+		default Object toExportValue(Object value) {
+			return DefaultExcelCellRenderer.toSimpleValue(this, value);
+		}
 
 	}
 
@@ -109,14 +104,12 @@ public interface ExcelCellRenderer {
 	/**
 	 * Determines how many columns in the excel are used by the values written by this renderer.
 	 * 
-	 * @param model
-	 *        The table currently exported.
-	 * @param modelColumn
+	 * @param column
 	 *        The column which is exported by this renderer.
 	 * 
 	 * @return A value &gt;0.
 	 */
-	int colSpan(TableModel model, Column modelColumn);
+	int colSpan(ColumnContext column);
 
 	/**
 	 * Returns a custom context object that can be accessed in
@@ -128,15 +121,13 @@ public interface ExcelCellRenderer {
 	 * or not.
 	 * </p>
 	 * 
-	 * @param model
-	 *        The {@link TableViewModel} that is exported.
-	 * @param modelColumn
-	 *        The column which is exported by this renderer
+	 * @param column
+	 *        The column which is exported by this renderer.
 	 * 
 	 * @return May be <code>null</code>.
 	 * 
 	 * @see RenderContext#getCustomContext()
 	 */
-	Object newCustomContext(TableModel model, Column modelColumn);
+	Object newCustomContext(ColumnContext column);
 
 }

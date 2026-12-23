@@ -53,6 +53,7 @@ one task, so that React renders what they change once.
 | `WindowOpenEvent`, `WindowCloseEvent`, `WindowFocusEvent` | manage windows the application opened |
 | `DownloadEvent` | fetches a file a command prepared (`react-api/download`) |
 | `OpenUrlEvent` | opens an address a command computed, in a window of its own or by leaving the page (`SSEUpdateQueue.openUrl`); a window the browser refuses is reported back with the command `openUrlRefused` and offered as a link (`SSEUpdateQueue.offerRefusedUrl`) |
+| `CopyTextEvent` | copies a text a command computed to the clipboard (`SSEUpdateQueue.copyText`); the client reports the outcome with the command `copyTextOutcome` (a success only if it is to be confirmed), and the server confirms a success with a notice and offers a text the browser refused to copy in a dialog with a copy button (`SSEUpdateQueue.handleCopyOutcome`) |
 | `PickEvent` | starts picking an element (UI inspector) |
 | `I18NCacheInvalidation` | drops the client's cache of translations |
 
@@ -274,7 +275,7 @@ timeout (`SessionActivityFilter`); a poll by token does not.
 ## Classic controls in the same window
 
 `ReactServlet` runs a command inside the window's classic layout engine as well, when the window has
-one (`SubsessionHandler`). A classic control whose model the command changed is repainted, and the
+one (`SubsessionWindow`). A classic control whose model the command changed is repainted, and the
 repaint reaches the browser as one of the DOM events above, on the same stream - no separate AJAX
 round trip.
 

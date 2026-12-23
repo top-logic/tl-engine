@@ -8,24 +8,23 @@ package com.top_logic.tool.execution;
 import java.util.Collection;
 import java.util.Map;
 
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLObject;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link NullModelDisabled} rule that also disables a command when its target model is a
+ * {@link ExecutabilityCheck} that disables a command like {@link NullModelDisabled} without a
+ * target model, and also when its target model is a
  * {@link TLObject#tTransient() transient object}, or not a {@link TLObject} at all.
  */
-public class TransientObjectDisabled extends NullModelDisabled {
+public final class TransientObjectDisabled implements ExecutabilityCheck {
 
 	/** {@link ExecutableState#isDisabled() Disabled} state "Object is transient". */
-	@SuppressWarnings("hiding")
 	public static final ExecutableState EXEC_STATE_DISABLED =
 		ExecutableState.createDisabledState(I18NConstants.ERROR_TRANSIENT_OBJECT);
 
 	/**
 	 * Singleton {@link TransientObjectDisabled} instance.
 	 */
-	@SuppressWarnings("hiding")
 	public static final TransientObjectDisabled INSTANCE = new TransientObjectDisabled();
 
 	private TransientObjectDisabled() {
@@ -33,8 +32,8 @@ public class TransientObjectDisabled extends NullModelDisabled {
 	}
 	
 	@Override
-	public ExecutableState isExecutable(LayoutComponent component, Object model, Map<String, Object> someValues) {
-		ExecutableState result = super.isExecutable(component, model, someValues);
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
+		ExecutableState result = NullModelDisabled.INSTANCE.isExecutable(context, model, someValues);
 		if (!result.isExecutable()) {
 			return result;
 		}

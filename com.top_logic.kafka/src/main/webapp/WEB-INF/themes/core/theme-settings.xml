@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <settings>
-	<icon name="KAFKA_MESSAGES22"
-		value="/kafka/Messages22.png"
-	/>
-	<icon name="KAFKA_SENSOR22"
-		value="/kafka/Sensor22.png"
-	/>
 	<icon name="mime.SensorActivityState.ACTIVE"
 		value="/mimetypes/sensorState/Active.png"
 	/>

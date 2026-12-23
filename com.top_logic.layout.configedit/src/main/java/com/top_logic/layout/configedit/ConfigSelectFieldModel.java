@@ -40,8 +40,7 @@ import com.top_logic.layout.form.values.edit.OptionMapping;
  *
  * <p>
  * A stored value none of the current options stands for has no option to be displayed as and is
- * left out of the selection, the same way the classic declarative form leaves it out (see
- * {@link com.top_logic.layout.form.values.Fields}). The configuration keeps it until the user
+ * left out of the selection, the same way the classic declarative form leaves it out. The configuration keeps it until the user
  * changes the selection.
  * </p>
  */

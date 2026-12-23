@@ -30,8 +30,8 @@ import com.top_logic.basic.type.PrimitiveTypeUtil;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.config.annotation.TLStorage;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.EditModel;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.PartModel;
+import com.top_logic.element.layout.meta.TLStructuredTypePartEditModel;
+import com.top_logic.element.layout.meta.TLStructuredTypePartModel;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.Options;
@@ -109,20 +109,20 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 			@Ref(steps = {
 				@Step(STORAGE_ANNOTATION),
 				@Step(TLAttributeAnnotation.ANNOTATED),
-				@Step(value = PartModel.EDITING, type = PartModel.class) }),
+				@Step(value = TLStructuredTypePartModel.EDITING, type = TLStructuredTypePartModel.class) }),
 			@Ref(steps = {
 				@Step(STORAGE_ANNOTATION),
 				@Step(TLAttributeAnnotation.ANNOTATED),
-				@Step(value = PartModel.EDIT_MODEL, type = PartModel.class),
-				@Step(value = EditModel.CONTEXT_TYPE, type = EditModel.class) }),
+				@Step(value = TLStructuredTypePartModel.EDIT_MODEL, type = TLStructuredTypePartModel.class),
+				@Step(value = TLStructuredTypePartEditModel.CONTEXT_TYPE, type = TLStructuredTypePartEditModel.class) }),
 			@Ref(steps = {
 				@Step(STORAGE_ANNOTATION),
 				@Step(TLAttributeAnnotation.ANNOTATED),
-				@Step(value = PartModel.RESOLVED_TYPE, type = PartModel.class) }),
+				@Step(value = TLStructuredTypePartModel.RESOLVED_TYPE, type = TLStructuredTypePartModel.class) }),
 			@Ref(steps = {
 				@Step(STORAGE_ANNOTATION),
 				@Step(TLAttributeAnnotation.ANNOTATED),
-				@Step(value = PartModel.MULTIPLE_PROPERTY, type = PartModel.class) }),
+				@Step(value = TLStructuredTypePartModel.MULTIPLE_PROPERTY, type = TLStructuredTypePartModel.class) }),
 		})
 		@Name(STORAGE_ATTRIBUTE)
 		@Mandatory
@@ -139,20 +139,20 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 			@Ref(steps = {
 				@Step(STORAGE_ANNOTATION),
 				@Step(TLAttributeAnnotation.ANNOTATED),
-				@Step(value = PartModel.EDITING, type = PartModel.class) }),
+				@Step(value = TLStructuredTypePartModel.EDITING, type = TLStructuredTypePartModel.class) }),
 			@Ref(steps = {
 				@Step(STORAGE_ANNOTATION),
 				@Step(TLAttributeAnnotation.ANNOTATED),
-				@Step(value = PartModel.EDIT_MODEL, type = PartModel.class),
-				@Step(value = EditModel.CONTEXT_TYPE, type = EditModel.class) }),
+				@Step(value = TLStructuredTypePartModel.EDIT_MODEL, type = TLStructuredTypePartModel.class),
+				@Step(value = TLStructuredTypePartEditModel.CONTEXT_TYPE, type = TLStructuredTypePartEditModel.class) }),
 			@Ref(steps = {
 				@Step(STORAGE_ANNOTATION),
 				@Step(TLAttributeAnnotation.ANNOTATED),
-				@Step(value = PartModel.RESOLVED_TYPE, type = PartModel.class) }),
+				@Step(value = TLStructuredTypePartModel.RESOLVED_TYPE, type = TLStructuredTypePartModel.class) }),
 			@Ref(steps = {
 				@Step(STORAGE_ANNOTATION),
 				@Step(TLAttributeAnnotation.ANNOTATED),
-				@Step(value = PartModel.MULTIPLE_PROPERTY, type = PartModel.class) }),
+				@Step(value = TLStructuredTypePartModel.MULTIPLE_PROPERTY, type = TLStructuredTypePartModel.class) }),
 		})
 		@Name(FALLBACK_ATTRIBUTE)
 		@Mandatory

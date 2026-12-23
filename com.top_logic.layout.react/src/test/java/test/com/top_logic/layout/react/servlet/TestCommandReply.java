@@ -37,7 +37,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
+import com.top_logic.base.services.simpleajax.PingServlet;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.UpdateChainView;
@@ -93,7 +93,7 @@ public class TestCommandReply extends BasicTestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		_runner = new ServletRunner();
-		_runner.registerServlet(LOGIN_SERVLET, TLLayoutServlet.class.getName());
+		_runner.registerServlet(LOGIN_SERVLET, PingServlet.class.getName());
 		_runner.registerServlet(REACT_SERVLET + "/*", ReactServlet.class.getName());
 		_client = _runner.newClient();
 		_session = login();
@@ -302,6 +302,27 @@ public class TestCommandReply extends BasicTestCase {
 		assertEquals("{\"success\":true}", unloaded.getServletResponse().getText());
 		assertNotNull(ReactWindowRegistry.forSession(_session).getQueue(WINDOW));
 		assertEquals(List.of(), log.getLogEntries());
+	}
+
+	/**
+	 * The report of a copied text is taken up by its window, and refused with a missing argument and
+	 * for an unknown window.
+	 */
+	public void testCopyTextOutcome() throws Exception {
+		displayWindow(arguments -> null);
+		_client.setExceptionsThrownOnErrorStatus(false);
+		String command = "copyTextOutcome";
+		Map<String, Object> outcome = Map.of("key", "k", "copied", Boolean.TRUE);
+
+		InvocationContext accepted = postCommand(WINDOW, "", command, outcome, false);
+		assertEquals(HttpServletResponse.SC_OK, accepted.getResponse().getStatus());
+		assertEquals("{\"success\":true}", accepted.getServletResponse().getText());
+
+		InvocationContext incomplete = postCommand(WINDOW, "", command, Map.of("key", "k"), false);
+		assertEquals(HttpServletResponse.SC_BAD_REQUEST, incomplete.getResponse().getStatus());
+
+		InvocationContext unknown = postCommand(UNKNOWN_WINDOW, "", command, outcome, false);
+		assertEquals(HttpServletResponse.SC_BAD_REQUEST, unknown.getResponse().getStatus());
 	}
 
 	/**

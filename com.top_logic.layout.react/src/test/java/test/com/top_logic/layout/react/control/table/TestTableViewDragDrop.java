@@ -42,6 +42,8 @@ import com.top_logic.layout.react.control.dnd.DropTarget;
 import com.top_logic.layout.react.control.dnd.DropVerdict;
 import com.top_logic.layout.react.control.dnd.DropZone;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
+import com.top_logic.layout.react.control.table.MoveRowArguments;
+import com.top_logic.layout.react.control.table.SelectRowArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.scripting.ScriptingSession;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -537,6 +539,55 @@ public class TestTableViewDragDrop extends TestCase {
 
 		assertApplied("A drop the check accepts is applied.", drop(_target, dropOn(sourceKey(1), targetKey(2))));
 		assertEquals(PEOPLE.get(2), _announced._event.target());
+	}
+
+	/**
+	 * The keyboard move of the cursor row is a drop of the row before the row above or behind the
+	 * row below it, in a table taking its own rows back in an ordered drop; the check of the target
+	 * decides it, as it decides a drop by the mouse. At the edge of the rows nothing is moved.
+	 */
+	public void testKeyboardMoveDropsTheCursorRowBesideItsNeighbour() {
+		Table table = newTable();
+		table.setDragSource(PERSON);
+		Announced ordered = new Announced(AcceptedKinds.of(List.of(PERSON)), DropMode.ORDERED);
+		table.setDropTarget(ordered);
+		table.attach();
+		table.executeClientCommand(TableViewControl.CMD_SELECT, Map.of(SelectRowArguments.ROW_ID, rowKey(table, 1)));
+
+		assertApplied("Moving up.", moveRow(table, MoveRowArguments.UP));
+		assertEquals(List.of(PEOPLE.get(1)), ordered._event.objects());
+		assertSame(table, ordered._event.source());
+		assertEquals(PEOPLE.get(0), ((DropLocation.Insert) ordered._event.location()).before());
+
+		ordered._event = null;
+		assertApplied("Moving down.", moveRow(table, MoveRowArguments.DOWN));
+		assertEquals(List.of(PEOPLE.get(1)), ordered._event.objects());
+		assertNull("Behind the last row.", ((DropLocation.Insert) ordered._event.location()).before());
+
+		ordered._event = null;
+		ordered._check = request -> DropVerdict.refused(REFUSAL);
+		TopLogicException refused = moveRow(table, MoveRowArguments.UP);
+		assertRefused("A move the check refuses is refused.", refused);
+		assertEquals(REFUSAL, refused.getDetails());
+		assertNull(ordered._event);
+
+		ordered._check = null;
+		table.executeClientCommand(TableViewControl.CMD_SELECT, Map.of(SelectRowArguments.ROW_ID, rowKey(table, 0)));
+		assertApplied("Nothing above the first row.", moveRow(table, MoveRowArguments.UP));
+		assertNull(ordered._event);
+	}
+
+	/** A table that takes no rows of its own kind back refuses a keyboard move. */
+	public void testKeyboardMoveNeedsAnOrderedDropOfTheOwnRows() {
+		_target.executeClientCommand(TableViewControl.CMD_SELECT, Map.of(SelectRowArguments.ROW_ID, targetKey(1)));
+
+		assertRefused("The target does not drag its rows.", moveRow(_target, MoveRowArguments.UP));
+		assertNull(_announced._event);
+	}
+
+	private static TopLogicException moveRow(Table table, String direction) {
+		return CommandFailures.outcome(() -> table.executeClientCommand(TableViewControl.CMD_MOVE_ROW,
+			Map.of(MoveRowArguments.DIRECTION, direction)));
 	}
 
 	/**

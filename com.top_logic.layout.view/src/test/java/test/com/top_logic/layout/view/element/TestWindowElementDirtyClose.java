@@ -30,10 +30,10 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.gui.ThemeFactory;
-import com.top_logic.layout.messagebox.MessageBox.ButtonType;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.I18NConstants;
+import com.top_logic.layout.react.control.button.MessageButtonType;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactDialogControl;
@@ -223,7 +223,7 @@ public class TestWindowElementDirtyClose extends TestCase {
 	}
 
 	private static String cancelLabel() {
-		return Resources.getInstance().getString(ButtonType.CANCEL.getButtonLabelKey());
+		return Resources.getInstance().getString(MessageButtonType.CANCEL.getButtonLabelKey());
 	}
 
 	/**

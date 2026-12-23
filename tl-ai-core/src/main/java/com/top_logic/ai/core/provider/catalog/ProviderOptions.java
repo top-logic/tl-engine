@@ -18,8 +18,8 @@ import com.top_logic.basic.config.customization.AnnotationCustomizations;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
-import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.ImplOptionMapping;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.provider.label.ClassLabelProvider;
@@ -32,7 +32,7 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * The provider classes are the implementation classes the property offers without options (see
- * {@link Fields#implementationOptions(AnnotationCustomizations, PropertyDescriptor)}). A catalog
+ * {@link PropertyOptions#implementationOptions(AnnotationCustomizations, PropertyDescriptor)}). A catalog
  * provider is offered as {@link CatalogProviderTemplate} with the first class that serves it, see
  * {@link CatalogProviderTemplate#of(CatalogProvider, java.util.Collection)}; the catalog is the one
  * the running {@link LLMProviderService} applies.
@@ -58,7 +58,7 @@ public class ProviderOptions extends Function0<List<?>> {
 
 	@Override
 	public List<?> apply() {
-		List<Class<?>> classes = Fields.implementationOptions(_customizations, _property);
+		List<Class<?>> classes = PropertyOptions.implementationOptions(_customizations, _property);
 		List<Object> result = new ArrayList<>(classes);
 		LLMProviderService service = LLMProviderService.getInstance();
 		if (service != null) {

@@ -18,8 +18,8 @@ import com.top_logic.basic.config.Decision;
  * Definition of an object that can have a background color and a value.
  * 
  * <p>
- * Used with {@link POIPowerpointXUtil} the values of the {@link StyledValue} might be e.g. a
- * {@link String}, {@link HyperlinkDefinition} or a (picture){@link File}.
+ * Used with the PowerPoint export the values of the {@link StyledValue} might be e.g. a
+ * {@link String}, hyperlink definition or a (picture){@link File}.
  * </p>
  * 
  * @author <a href="mailto:jes@top-logic.com">jes</a>

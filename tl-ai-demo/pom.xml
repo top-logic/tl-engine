@@ -24,6 +24,10 @@
     <!-- The browser tools: the demo's agents read JavaScript-heavy pages and keep logins in cookie pools. -->
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-ai-browser</artifactId>
     </dependency>
     <!-- pptDeck() for document scripts: Albert writes presentations as PowerPoint files. -->
@@ -82,10 +86,18 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-service-openapi-client</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-client-classic</artifactId>
+    </dependency>
     <!-- Provide REST services through OpenAPI interface definitions. -->
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-service-openapi-server</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-server-classic</artifactId>
     </dependency>
     <!-- OAuth authorization server with the consent page of the React UI: MCP clients sign the user in through the browser. -->
     <dependency>
@@ -96,6 +108,14 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-credential-tls</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-element-classic</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-model-search-classic</artifactId>
     </dependency>
 
     <!-- Tests -->
@@ -119,6 +139,12 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-core</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>

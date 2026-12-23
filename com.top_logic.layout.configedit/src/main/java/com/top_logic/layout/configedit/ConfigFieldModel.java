@@ -20,7 +20,6 @@ import com.top_logic.basic.config.ConfigurationListener;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.layout.form.model.AbstractFieldModel;
-import com.top_logic.layout.form.values.edit.editor.AbstractEditor;
 
 /**
  * A {@link AbstractFieldModel} that binds to a single {@link PropertyDescriptor} on a
@@ -80,7 +79,7 @@ public class ConfigFieldModel extends AbstractFieldModel implements Configuratio
 	 * hold {@code null}.
 	 *
 	 * <p>
-	 * Mirrors {@link AbstractEditor#isTechnicallyMandatory(PropertyDescriptor)}, the same rule the
+	 * Applies the rule of {@code AbstractEditor#isTechnicallyMandatory(PropertyDescriptor)} the
 	 * classic declarative form already applies: a {@link PropertyDescriptor#isNullable() non-nullable}
 	 * property must have a value, with the same exceptions - {@link String} (the empty string is
 	 * itself a legitimate empty input), {@code boolean} (cannot be entered empty), and a collection

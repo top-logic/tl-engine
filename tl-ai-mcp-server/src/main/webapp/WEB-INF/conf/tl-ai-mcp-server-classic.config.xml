@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- Configuration for the classic UI, loaded only if the application contains it, see metaConf.txt. -->
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<configs>
+		<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
+			<customizations>
+				<!--
+					The script uses implicit parameters (the parameters of the URI template). The plain editor
+					does not check the script, the TL-Script editor would reject the undeclared variables.
+				-->
+				<property name="com.top_logic.ai.mcp.server.dynamic.ResourceTemplateConfig#content">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.PlainEditor"/>
+					</annotations>
+				</property>
+			</customizations>
+		</config>
+	</configs>
+</application>

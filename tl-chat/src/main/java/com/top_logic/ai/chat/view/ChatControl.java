@@ -393,8 +393,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/**
 	 * {@link ChatSendReply#getStatus()}: the request names something there is none of - a chat the
-	 * account may not read answered exactly like one that does not exist, or an agent of a name no
-	 * agent has.
+	 * account may not read answered exactly like one that does not exist, or an agent or a model
+	 * of a name there is none of.
 	 */
 	public static final String STATUS_NOT_FOUND = "notFound";
 

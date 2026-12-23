@@ -21,9 +21,6 @@ import com.top_logic.layout.form.values.edit.annotation.CollapseEntries;
 import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
-import com.top_logic.layout.form.values.edit.editor.InternationalizationEditor.WithTooltipConfiguration;
-import com.top_logic.layout.form.values.edit.editor.PlainEditor;
 import com.top_logic.model.search.constraint.CheckExprWithAdditionalParams;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.ui.ScriptContextVariables;
@@ -74,7 +71,6 @@ public interface ScriptConfiguration extends NamedConfigMandatory {
 	@Name(LABEL)
 	@Nullable
 	@ItemDisplay(ItemDisplayType.MONOMORPHIC)
-	@WithTooltipConfiguration(false)
 	ResKey getLabel();
 
 	/**
@@ -111,7 +107,6 @@ public interface ScriptConfiguration extends NamedConfigMandatory {
 	 * </p>
 	 */
 	@Mandatory
-	@PropertyEditor(PlainEditor.class)
 	@Constraint(value = CheckExprWithAdditionalParams.class, args = { @Ref(PARAMETERS) })
 	@ScriptContextVariables(ScriptParameterVariables.class)
 	@Name(IMPLEMENTATION)

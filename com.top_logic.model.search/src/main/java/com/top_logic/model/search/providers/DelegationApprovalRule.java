@@ -15,12 +15,12 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.tool.execution.service.AbstractConfiguredApprovalRule;
+import com.top_logic.tool.execution.service.ApprovalContext;
 import com.top_logic.tool.execution.service.CommandApprovalRule;
 import com.top_logic.tool.execution.service.CommandApprovalService;
 
@@ -114,7 +114,7 @@ public class DelegationApprovalRule extends AbstractConfiguredApprovalRule<Deleg
 	 * </p>
 	 */
 	@Override
-	protected ExecutableState applyRule(LayoutComponent component, BoundCommandGroup commandGroup, String commandId,
+	protected ExecutableState applyRule(ApprovalContext component, BoundCommandGroup commandGroup, String commandId,
 			Object model, Map<String, Object> arguments) {
 		BoundCommandGroup checkGroup = _checkGroup != null ? _checkGroup : commandGroup;
 		Object checkModel;

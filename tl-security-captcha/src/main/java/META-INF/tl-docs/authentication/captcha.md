@@ -1,5 +1,5 @@
 ---
-description: Read before protecting a form that anonymous visitors submit (self-registration, contact, password reset request) against bots with a captcha - the module tl-security-captcha, the self-hosted proof-of-work captcha ALTCHA (MIT licensed library org.altcha:altcha, no external service, no API key), the CaptchaService options hmac-key (secret source, random key per node without it) / cost / max-number / expires, its operations createChallenge(), verify(payload) and check(payload) (TopLogicException ERROR_CAPTCHA_INVALID), the per-node replay protection, the ALTCHA web component (npm package altcha, script /script/altcha.js of tl-security-captcha, CaptchaWidget with its texts and configuration, CaptchaStart), the classic form field CaptchaField / CaptchaFieldControl (script tl-security-captcha.js, JSFileCompiler), and the React view element <captcha payload="..." start="..."/> of the module tl-security-captcha-view (CaptchaElement, CaptchaControl) writing the solution into a channel.
+description: Read before protecting a form that anonymous visitors submit (self-registration, contact, password reset request) against bots with a captcha - the module tl-security-captcha, the self-hosted proof-of-work captcha ALTCHA (MIT licensed library org.altcha:altcha, no external service, no API key), the CaptchaService options hmac-key (secret source, random key per node without it) / cost / max-number / expires, its operations createChallenge(), verify(payload) and check(payload) (TopLogicException ERROR_CAPTCHA_INVALID), the per-node replay protection, the ALTCHA web component (npm package altcha, script /script/altcha.js of tl-security-captcha, CaptchaWidget with its texts and configuration, CaptchaStart), the classic form field CaptchaField / CaptchaFieldControl of the module tl-security-captcha-classic (script tl-security-captcha.js, JSFileCompiler), and the React view element <captcha payload="..." start="..."/> of the module tl-security-captcha-view (CaptchaElement, CaptchaControl) writing the solution into a channel.
 order: 30
 ---
 
@@ -24,7 +24,9 @@ so mass submissions become expensive.
 ## Enabling the captcha
 
 Add the dependency `com.top-logic:tl-security-captcha` to the application. The module starts the
-service `com.top_logic.security.captcha.CaptchaService`.
+service `com.top_logic.security.captcha.CaptchaService`. The display of the captcha is in a module per
+user interface: `tl-security-captcha-view` for the React view UI, `tl-security-captcha-classic` for the
+classic UI. Both bring `tl-security-captcha` along.
 
 ## Options of `CaptchaService`
 
@@ -91,7 +93,7 @@ of `tl-security-captcha` copies to its script `/script/altcha.js` (`package.json
 once per page, as module script:
 
 - in the classic UI as additional file of the `JSFileCompiler` (`type="module"`, configured in
-  `tl-security-captcha.conf.config.xml`),
+  `tl-security-captcha-classic.conf.config.xml`),
 - in the React view UI as `<module-script name="altcha" specifier="altcha"/>` of
   `ClientResources` (configured by `tl-security-captcha-view`), whose bundle imports `altcha`
   through the import map instead of bundling a copy of its own.
@@ -133,8 +135,9 @@ throttling of code requests and the verification code sent by mail still apply.
 
 ## The captcha in the classic UI
 
-`CaptchaField.newCaptchaField(name)` (`com.top_logic.security.captcha.form`) creates a form field
-whose value is the solution of the captcha, displayed by `CaptchaFieldControl`. The command
+`CaptchaField.newCaptchaField(name)` (`com.top_logic.security.captcha.form` of the module
+`tl-security-captcha-classic`) creates a form field whose value is the solution of the captcha,
+displayed by `CaptchaFieldControl`. The command
 submitting the form reads the solution, has it checked, and resets the field afterwards - whether
 the check or the rest of the command failed or not -, since a solution is accepted once only:
 
@@ -210,7 +213,6 @@ How the element works (`CaptchaControl`, client component `TLCaptcha`):
   the check - whether the check or the rest of the action failed or not -, which gives the
   widget a new challenge for the next attempt.
 
-`tl-security-captcha` itself does not depend on the view layer, so that an application with the
-classic UI only uses the service and the field without the React UI. The self-registration of
+`tl-security-captcha` itself depends on neither user interface. The self-registration of
 `tl-layout-view-selfservice` (article "Self-service" of this chapter) shows its captcha with this
 element.

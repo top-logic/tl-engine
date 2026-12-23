@@ -1,0 +1,158 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package test.com.top_logic.model.search.react;
+
+import java.util.List;
+
+import junit.framework.Test;
+
+import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.KBSetup;
+import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
+
+import com.top_logic.gui.ThemeFactory;
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.search.react.ScriptResultControl;
+import com.top_logic.table.ColumnOption;
+import com.top_logic.table.ColumnView;
+import com.top_logic.table.Row;
+import com.top_logic.table.TableView;
+
+/**
+ * Tests the columns of the table a {@link ScriptResultControl} shows for a result: the type of the
+ * objects and their label are displayed where the result holds objects of more than one type.
+ */
+public class TestScriptResultControl extends AbstractSearchExpressionTest {
+
+	private static final String ITEM = "TestScriptActions:Item";
+
+	private static final String MEMO = "TestScriptActions:Memo";
+
+	private static final String NAME = "name";
+
+	/** An attribute of a {@link #MEMO} only. */
+	private static final String SUBJECT = "subject";
+
+	private static final String RESULT = ScriptResultControl.RESULT_COLUMN;
+
+	private DefaultViewChannel _data;
+
+	private ScriptResultControl _control;
+
+	private TLObject _item;
+
+	private TLObject _memo;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		_item = newObject(ITEM, "item");
+		_memo = newObject(MEMO, "memo");
+		_data = new DefaultViewChannel("data");
+		_control = new ScriptResultControl(new DefaultViewContext(
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"))), _data);
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		_control.cleanupTree();
+		_control = null;
+		_data = null;
+		_item = null;
+		_memo = null;
+		super.tearDown();
+	}
+
+	/** Objects of two types are introduced by their label and type, followed by their attributes. */
+	public void testObjectsOfTwoTypes() {
+		TableView<?> view = show(List.of(_memo, _item));
+
+		assertEquals(List.of(RESULT, TLObject.T_TYPE_ATTR, NAME, SUBJECT), shown(view).subList(0, 4));
+		assertEquals(List.of(), offered(view));
+
+		assertEquals(_memo, view.rows(0, 1).get(0).data());
+		assertEquals(MetaLabelProvider.INSTANCE.getLabel(_memo), cell(view, RESULT, 0));
+		assertEquals(MetaLabelProvider.INSTANCE.getLabel(_item), cell(view, RESULT, 1));
+		assertEquals(_memo.tType(), cell(view, TLObject.T_TYPE_ATTR, 0));
+		assertEquals(_item.tType(), cell(view, TLObject.T_TYPE_ATTR, 1));
+	}
+
+	/** Objects of a single type show their attributes only. */
+	public void testObjectsOfOneType() {
+		TableView<?> view = show(List.of(_memo, newObject(MEMO, "other")));
+
+		assertEquals(List.of(NAME, SUBJECT), shown(view));
+		assertEquals(List.of(), offered(view));
+	}
+
+	/** Among primitive values, the type is displayed as well; a primitive value has an empty cell. */
+	public void testObjectsAndPrimitives() {
+		TableView<?> view = show(List.of("text", _memo, _item));
+
+		assertEquals(List.of(RESULT, TLObject.T_TYPE_ATTR, NAME, SUBJECT), shown(view).subList(0, 4));
+		assertEquals(List.of(), offered(view));
+
+		assertNull(cell(view, TLObject.T_TYPE_ATTR, 0));
+		assertEquals(_memo.tType(), cell(view, TLObject.T_TYPE_ATTR, 1));
+		assertEquals(_item.tType(), cell(view, TLObject.T_TYPE_ATTR, 2));
+
+		TableView<?> oneType = show(List.of("text", _memo));
+		assertEquals(List.of(RESULT, NAME, SUBJECT), shown(oneType));
+		assertEquals(List.of(), offered(oneType));
+	}
+
+	/** Primitive values are shown in a single column. */
+	public void testPrimitivesOnly() {
+		TableView<?> view = show(List.of("text", Integer.valueOf(1)));
+
+		assertEquals(List.of(RESULT), shown(view));
+		assertEquals(List.of(), offered(view));
+	}
+
+	private TableView<?> show(Object result) {
+		_data.set(result);
+		for (ReactControl child : _control.displayedChildren()) {
+			if (child instanceof TableViewControl<?> table) {
+				return table.getView();
+			}
+		}
+		throw new AssertionError("No table is shown.");
+	}
+
+	/** The value of the given column in the given row, {@code null} for an empty cell. */
+	private static <R> Object cell(TableView<R> view, String column, int index) {
+		Row<R> row = view.rows(index, index + 1).get(0);
+		return view.column(column).value(row.data());
+	}
+
+	private static List<String> shown(TableView<?> view) {
+		return view.columns().stream().map(ColumnView::name).toList();
+	}
+
+	private static List<String> offered(TableView<?> view) {
+		return view.columnOptions().stream().filter(option -> !option.visible()).map(ColumnOption::name).toList();
+	}
+
+	/**
+	 * Test suite with the model of the displayed objects and the services the table needs.
+	 */
+	public static Test suite() {
+		return KBSetup.getSingleKBTest(TestScriptResultControl.class,
+			ServiceTestSetup.createStarterFactoryForModules(getModules(FieldControlService.Module.INSTANCE,
+				ColumnProviderService.Module.INSTANCE, ThemeFactory.Module.INSTANCE)));
+	}
+
+}

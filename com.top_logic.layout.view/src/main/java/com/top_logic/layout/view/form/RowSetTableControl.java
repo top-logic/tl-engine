@@ -183,13 +183,14 @@ import com.top_logic.util.error.TopLogicException;
  * A table over a bound attribute follows the display mode of the attribute, see
  * {@link RowSetEditor}: a hidden attribute hides the table with its title, an
  * attribute that may not be edited shows its rows view only while the form is edited, without
- * row commands, removal column and cell inputs.
+ * row commands, removal column and cell inputs. So does a table {@link #setReadOnly(boolean) set
+ * read-only}.
  * </p>
  */
 public class RowSetTableControl extends ReactPanelControl {
 
 	/** Column name for the detail-open action column. */
-	static final String COLUMN_DETAIL = "_detail";
+	public static final String COLUMN_DETAIL = "_detail";
 
 	/** Column name for the row-removal action column. */
 	public static final String COLUMN_DELETE = "_delete";
@@ -801,6 +802,20 @@ public class RowSetTableControl extends ReactPanelControl {
 		if (_tableControl != null) {
 			_tableControl.setNaturalHeight(framed);
 		}
+	}
+
+	/**
+	 * Sets whether a table in a form only displays its rows, also while the form is edited: it offers
+	 * no command changing them, and none of its cells is an input.
+	 *
+	 * <p>
+	 * Must be called before {@link #init()}.
+	 * </p>
+	 *
+	 * @see RowSetEditor#setReadOnly(boolean)
+	 */
+	public void setReadOnly(boolean readOnly) {
+		_editor.setReadOnly(readOnly);
 	}
 
 	/**

@@ -1416,7 +1416,9 @@ the view again.
 on a new object, a dynamic visibility or the rights of the user - shows nothing. An attribute that
 may not be edited, and a `<field readonly="true">`, show the view in view mode while the form is
 edited (`ViewOnlyFormModel`). A view file that cannot be loaded shows the placeholder of a view that
-cannot be loaded, as `<view-ref>` does.
+cannot be loaded, as `<view-ref>` does. A `<field>` shown as table instead of a view only displays
+its rows in these cases and follows the changes other editors of the form make to the attribute, as
+an `<attribute-table>` does.
 
 Demo: *Views on the model* (`views/demo/model-views-demo.view.xml` in `com.top_logic.demo.react`),
 a tab per place of use. *View of an attribute* (`demo/model-views/attribute-in-form.view.xml`) -

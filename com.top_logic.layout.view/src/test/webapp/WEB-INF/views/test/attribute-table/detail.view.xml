@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The detail dialog of a table, holding the row and whether it may be edited in its channels. -->
+<view>
+	<channels>
+		<channel name="row"/>
+		<channel name="editMode"/>
+	</channels>
+	<form input="row">
+		<field attribute="name"/>
+	</form>
+</view>

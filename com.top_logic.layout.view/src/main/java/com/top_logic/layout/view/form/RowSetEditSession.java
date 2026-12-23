@@ -2741,15 +2741,18 @@ public class RowSetEditSession implements FormParticipant {
 		// Register with validation model so constraints are evaluated.
 		watchValidation(row, row.getBase());
 
-		_rowModels.add(CompositionRowModel.forNew(row));
 		row.addValueChangeListener(_rowListener);
 
 		// Replace the list instead of mutating it in place, so dirty tracking (comparison against
 		// the initial snapshot) and value-change events observe the membership change.
 		List<TLObject> currentList = new ArrayList<>(_fieldModel.getCurrentList());
+		// The row models are in the order of the rows, see removeRows().
+		CompositionRowModel rowModel = CompositionRowModel.forNew(row);
 		if (index < 0) {
+			_rowModels.add(rowModel);
 			currentList.add(row);
 		} else {
+			_rowModels.add(index, rowModel);
 			currentList.add(index, row);
 		}
 		_fieldModel.setValue(currentList);

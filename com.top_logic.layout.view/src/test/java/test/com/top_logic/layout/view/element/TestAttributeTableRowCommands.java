@@ -396,6 +396,31 @@ public class TestAttributeTableRowCommands extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Removing a copy again leaves the row after it as it is: it can still be edited, its errors are
+	 * reported, and a change of it is saved.
+	 */
+	public void testCopyRemoved() throws Exception {
+		FormControl form = display(TRIPS);
+		assertTrue(form.enterEditMode());
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		RowSetEditSession session = table.session();
+		TLObject copy = table.copyRow(session.currentRows().get(0));
+		assertNotNull(session.findRowModel(copy));
+
+		table.removeRow(copy);
+
+		TLObject last = session.currentRows().get(1);
+		assertNull(session.findRowModel(copy));
+		assertNotNull("The row is still edited.", session.findRowModel(last));
+		last.tUpdateByName(NAME, null);
+		assertFalse(session.checkValid());
+		last.tUpdateByName(NAME, "changed");
+		assertTrue(session.checkValid());
+		form.executeSave();
+		assertEquals(List.of("a", "changed"), names(stored(TRIPS)));
+	}
+
+	/**
 	 * In an unordered composition, the copy is added at the end.
 	 */
 	public void testCopyAppendedToUnorderedRows() throws Exception {

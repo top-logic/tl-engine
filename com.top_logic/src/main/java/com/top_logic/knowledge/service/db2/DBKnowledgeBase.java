@@ -463,12 +463,12 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 
 	/**
 	 * <p>
-	 * Note: Must be accessed from within a context synchronized at {@link #refetchLock}.
+	 * Note: Must be modified from within a context synchronized at {@link #refetchLock}.
 	 * </p>
 	 * 
 	 * @see #refetchLock
 	 */
-	private UpdateChainLink updateChainTail = new UpdateChainLink(lastLocalRevision);
+	private volatile UpdateChainLink updateChainTail = new UpdateChainLink(lastLocalRevision);
 
 	/**
 	 * The holder of the refetch lock, <code>null</code> while the refetch is not locked.
@@ -5806,19 +5806,36 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	<T extends ValidityChain<T>> void registerForCleanup(T oldValues, T pointerToOldValues) {
 		/* Values older than the that value objects are not longer needed if the min validity is
 		 * reached. Therefore The can be removed when the event with that revision is removed. */
-		UpdateChainLink sessionRevision = getSessionRevision(TLContextManager.getSubSession());
+		UpdateChainLink link = cleanupStart();
 		/* can not use maximum validity of old values as cleanup revision, because there might be a
 		 * gap, between the old value and the pointer to them. */
 		long cleanupRevision = pointerToOldValues.minValidity() - 1;
 
-		if (sessionRevision.getRevision() > cleanupRevision) {
-			registerForCleanup(sessionRevision, pointerToOldValues);
-			return;
+		while (link.getRevision() < cleanupRevision) {
+			UpdateChainLink next = link.getNextUpdate();
+			if (next == null) {
+				/* The values are newer than the last published update, e.g. during a refetch. No
+				 * session can use a later link, yet. */
+				break;
+			}
+			link = next;
 		}
-		while (sessionRevision.getRevision() < cleanupRevision) {
-			sessionRevision = sessionRevision.getNextUpdate();
-		}
-		registerForCleanup(sessionRevision, pointerToOldValues);
+		registerForCleanup(link, pointerToOldValues);
+	}
+
+	/**
+	 * The link of the current session, or the last published one, if the session has not requested
+	 * its revision, yet.
+	 *
+	 * <p>
+	 * The revision of the session is not initialized here, since values are also updated while
+	 * holding locks. All sessions with an older revision keep the last link reachable.
+	 * </p>
+	 */
+	private UpdateChainLink cleanupStart() {
+		TLSubSessionContext subSession = TLContextManager.getSubSession();
+		UpdateChainLink sessionRevision = subSession == null ? null : getSessionRevision(subSession);
+		return sessionRevision == null ? updateChainTail : sessionRevision;
 	}
 
 	void registerForCleanup(UpdateChainLink sessionRevision, CleanupOldValues cleanupAction) {

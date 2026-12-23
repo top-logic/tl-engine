@@ -34,8 +34,8 @@ import com.top_logic.util.TLContext;
  * </p>
  *
  * @implNote Used as {@link TLDynamicVisibility} of the attribute; the rule is
- *           {@link #isChangeable(TLObject)}, which the classic form element
- *           {@link AbstractIsAdminProvider} shares.
+ *           {@link #isChangeable(TLObject)}, which the form
+ *           element for this attribute in the classic UI shares.
  */
 @Label("Changeable by other administrators only")
 public class AdministrativeAttributeModeSelector implements ModeSelector {

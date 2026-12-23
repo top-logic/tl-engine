@@ -32,6 +32,7 @@ import com.top_logic.layout.ModelSpec;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.ConfirmCommandHandler;
 import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.TLContext;
@@ -65,7 +66,7 @@ public class RevertSelectedRevisionCommand extends ConfirmCommandHandler {
 
 		@Override
 		@ListDefault(ChangeSetModelExecutability.class)
-		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
+		List<PolymorphicConfiguration<? extends ExecutabilityCheck>> getExecutability();
 
 		@Override
 		@FormattedDefault(TARGET_SELECTION_SELF)

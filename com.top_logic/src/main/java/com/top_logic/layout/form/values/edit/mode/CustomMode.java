@@ -10,7 +10,6 @@ import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
-import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.initializer.InitializerProvider;
 
@@ -23,7 +22,6 @@ import com.top_logic.layout.form.values.edit.initializer.InitializerProvider;
  * {@link InitializerProvider} when creating the form.
  * </p>
  * 
- * @see EditorFactory#EditorFactory(com.top_logic.layout.form.values.edit.initializer.InitializerProvider)
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

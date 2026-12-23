@@ -9,7 +9,7 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
-import com.top_logic.layout.scripting.recorder.gui.inspector.GuiInspectorUtil;
+import com.top_logic.layout.basic.UIInspection;
 import com.top_logic.tool.execution.ExecutableState;
 
 /**
@@ -23,7 +23,7 @@ import com.top_logic.tool.execution.ExecutableState;
  * that has it off.
  * </p>
  *
- * @implNote Asks {@link GuiInspectorUtil#isGuiInspectorEnabled()}, so a command gated by this rule
+ * @implNote Asks {@link UIInspection#isEnabled()}, so a command gated by this rule
  *           appears under exactly the configuration that enables the inspection of the classic UI.
  */
 public class InspectEnabled implements ViewExecutabilityRule {
@@ -49,7 +49,7 @@ public class InspectEnabled implements ViewExecutabilityRule {
 
 	@Override
 	public ExecutableState isExecutable(Object input) {
-		return GuiInspectorUtil.isGuiInspectorEnabled() ? ExecutableState.EXECUTABLE
+		return UIInspection.isEnabled() ? ExecutableState.EXECUTABLE
 			: ExecutableState.NOT_EXEC_HIDDEN;
 	}
 }

@@ -15,6 +15,10 @@
   <dependencies>
   	<dependency>
 		<groupId>com.top-logic</groupId>
+		<artifactId>tl-core-classic</artifactId>
+  	</dependency>
+  	<dependency>
+		<groupId>com.top-logic</groupId>
 		<artifactId>tl-ajax-server</artifactId>
   	</dependency>
   	
@@ -26,6 +30,10 @@
   	<dependency>
 		<groupId>com.top-logic</groupId>
 		<artifactId>tl-model-search</artifactId>
+  	</dependency>
+  	<dependency>
+		<groupId>com.top-logic</groupId>
+		<artifactId>tl-model-search-classic</artifactId>
   	</dependency>
   	
   	<dependency>
@@ -61,7 +69,19 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-model-search-classic</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-core</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core-classic</artifactId>
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>

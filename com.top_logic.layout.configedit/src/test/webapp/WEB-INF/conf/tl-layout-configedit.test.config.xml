@@ -29,7 +29,7 @@
 	</services>
 
 	<configs>
-		<config config:interface="com.top_logic.layout.form.values.edit.EditorFactory$Config">
+		<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
 			<customizations>
 				<property name="test.com.top_logic.layout.configedit.TestConfigPropertyOptions$TestConfig#customized">
 					<annotations>

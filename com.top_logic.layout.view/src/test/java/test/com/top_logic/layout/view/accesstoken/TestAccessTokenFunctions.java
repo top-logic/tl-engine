@@ -33,7 +33,7 @@ import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig;
 import com.top_logic.element.accesstoken.AccessTokens;
-import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
+import com.top_logic.base.services.simpleajax.PingServlet;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -154,7 +154,7 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 		TLSubSessionContext subSession = TLContextManager.getSubSession();
 
 		ServletRunner runner = new ServletRunner();
-		runner.registerServlet("lpServlet", TLLayoutServlet.class.getName());
+		runner.registerServlet("lpServlet", PingServlet.class.getName());
 		InvocationContext invocation =
 			runner.newClient().newInvocation(new PostMethodWebRequest("http://localhost/lpServlet"));
 		HttpSession session = invocation.getRequest().getSession(true);

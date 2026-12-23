@@ -14,11 +14,9 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.func.Function0;
-import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.PartModel;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.provider.PartNamesOptionProvider;
-import com.top_logic.layout.table.model.TableUtil;
+import com.top_logic.layout.table.provider.AllColumnOptions;
 import com.top_logic.layout.table.provider.ColumnOption;
 import com.top_logic.layout.table.provider.ColumnOptionLabelProvider;
 import com.top_logic.layout.table.provider.ColumnOptionMapping;
@@ -59,14 +57,14 @@ public class ContextTypePartNames extends Function0<Collection<ColumnOption>> {
 	 */
 	@CalledByReflection
 	public ContextTypePartNames(DeclarativeFormOptions options) {
-		ConfigurationItem formModel = options.get(DeclarativeFormBuilder.FORM_MODEL);
+		ConfigurationItem formModel = options.get(DeclarativeFormOptions.FORM_MODEL);
 
-		if (formModel instanceof TLStructuredTypePartFormBuilder.EditModel) {
-			TLStructuredTypePartFormBuilder.EditModel editModel =
-				(TLStructuredTypePartFormBuilder.EditModel) formModel;
+		if (formModel instanceof TLStructuredTypePartEditModel) {
+			TLStructuredTypePartEditModel editModel =
+				(TLStructuredTypePartEditModel) formModel;
 
 			_contextType = editModel.getContextType();
-			PartModel partModel = editModel.getPartModel();
+			TLStructuredTypePartModel partModel = editModel.getPartModel();
 			_editedName = partModel == null ? null : partModel.getName();
 		} else {
 			_contextType = contextType(formModel);
@@ -118,7 +116,7 @@ public class ContextTypePartNames extends Function0<Collection<ColumnOption>> {
 			}
 			parts.add(part);
 		}
-		return TableUtil.createColumnOptions(parts);
+		return AllColumnOptions.createColumnOptions(parts);
 	}
 
 	/**

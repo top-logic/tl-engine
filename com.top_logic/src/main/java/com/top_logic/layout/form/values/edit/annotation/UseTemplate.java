@@ -20,7 +20,6 @@ import com.top_logic.layout.form.values.edit.TemplateProvider;
  * for display.
  * 
  * @see DisplayOrder Simplified form of specifying the visual presentation.
- * @see UseBuilder
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

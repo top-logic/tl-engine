@@ -224,7 +224,7 @@ public class TableViewExcelExport {
 				// The custom context is the renderer's per-column state, created once per column as
 				// the export of a classic table does.
 				columns.add(new ExportColumn(label(columnView.label()), columnView.width(), renderer,
-					renderer.newCustomContext(null, null), columnView.headerRole()));
+					renderer.newCustomContext(ViewRenderContext.COLUMN), columnView.headerRole()));
 				if (index < frozenDisplayed) {
 					frozen++;
 				}
@@ -555,8 +555,7 @@ public class TableViewExcelExport {
 	 * @param renderer
 	 *        How a value of the column is written into a cell.
 	 * @param customContext
-	 *        The renderer's {@link ExcelCellRenderer#newCustomContext(com.top_logic.layout.table.TableModel,
-	 *        com.top_logic.layout.table.model.Column) context} of this column.
+	 *        The renderer's {@link ExcelCellRenderer#newCustomContext(ExcelCellRenderer.ColumnContext) context} of this column.
 	 * @param headerRole
 	 *        The {@link ColumnView#headerRole() color role} of the heading, {@code null} for none.
 	 */

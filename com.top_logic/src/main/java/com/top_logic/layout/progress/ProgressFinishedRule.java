@@ -7,19 +7,19 @@ package com.top_logic.layout.progress;
 
 import java.util.Map;
 
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.tool.execution.ExecutabilityRule;
+import com.top_logic.tool.execution.ExecutabilityCheck;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link ExecutabilityRule} returning a {@link ExecutableState#isDisabled() disabled} state when
+ * {@link ExecutabilityCheck} returning a {@link ExecutableState#isDisabled() disabled} state when
  * the progress not yet finished.
  * 
  * @since 5.7.5
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public class ProgressFinishedRule implements ExecutabilityRule {
+public final class ProgressFinishedRule implements ExecutabilityCheck {
 
 	/**
 	 * This {@link ExecutableState} is disabled because the progress is not finished.
@@ -37,7 +37,7 @@ public class ProgressFinishedRule implements ExecutabilityRule {
 	}
 
 	@Override
-	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
+	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
 		if (model instanceof ProgressInfo) {
 			boolean progressFinished = ((ProgressInfo) model).isFinished();
 			if (!progressFinished) {

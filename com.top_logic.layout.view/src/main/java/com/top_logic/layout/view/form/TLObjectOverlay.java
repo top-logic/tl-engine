@@ -18,7 +18,6 @@ import java.util.Set;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
-import com.top_logic.layout.form.FormMember;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
@@ -443,15 +442,6 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 			return TracingScope.computeOnOverlay(_base, this, attribute);
 		}
 		return baseValue(attribute);
-	}
-
-	/**
-	 * Always <code>null</code>, since a React form is not built from {@link FormMember}s but from
-	 * {@link AttributeFieldModel}s.
-	 */
-	@Override
-	public FormMember getField(TLStructuredTypePart attribute) {
-		return null;
 	}
 
 	@Override

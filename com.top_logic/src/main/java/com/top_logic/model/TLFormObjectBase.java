@@ -5,8 +5,6 @@
  */
 package com.top_logic.model;
 
-import com.top_logic.layout.form.FormMember;
-
 /**
  * Transient {@link TLObject} that represents an object being edited or created in a form.
  */
@@ -47,14 +45,6 @@ public interface TLFormObjectBase extends TLObject {
 	 *         attribute.
 	 */
 	Object getFieldValue(TLStructuredTypePart attribute);
-
-	/**
-	 * The field representing the given attribute in the form.
-	 * 
-	 * @return The form representation of the given attribute or <code>null</code>, if the given
-	 *         attribute is not part of the current form.
-	 */
-	FormMember getField(TLStructuredTypePart attribute);
 
 	/**
 	 * The value of the given attribute before the user started editing this object.

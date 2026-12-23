@@ -24,7 +24,7 @@ import com.meterware.servletunit.ServletRunner;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
+import com.top_logic.base.services.simpleajax.PingServlet;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
@@ -44,7 +44,7 @@ public class TestSessionServiceLoggedInUser extends BasicTestCase {
 		super.setUp();
 		_userSessions = UserSessionCleanup.snapshot(PersistencyLayer.getKnowledgeBase());
 		ServletRunner runner = new ServletRunner();
-		runner.registerServlet("lpServlet", TLLayoutServlet.class.getName());
+		runner.registerServlet("lpServlet", PingServlet.class.getName());
 		_invocation = runner.newClient().newInvocation(new PostMethodWebRequest("http://ignore/lpServlet"));
 	}
 

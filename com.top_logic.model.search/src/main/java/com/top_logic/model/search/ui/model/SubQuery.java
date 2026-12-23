@@ -5,8 +5,6 @@
  */
 package com.top_logic.model.search.ui.model;
 
-import com.top_logic.layout.form.template.util.EmbeddedResourceDisplay;
-import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
 import com.top_logic.model.search.ui.model.structure.InheritedContextType;
 import com.top_logic.model.search.ui.model.structure.RightHandSide;
 
@@ -15,7 +13,6 @@ import com.top_logic.model.search.ui.model.structure.RightHandSide;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@UseTemplate(EmbeddedResourceDisplay.class)
 public interface SubQuery extends RightHandSide, FilterContainer, InheritedContextType {
 
 	// Pure sum interface.

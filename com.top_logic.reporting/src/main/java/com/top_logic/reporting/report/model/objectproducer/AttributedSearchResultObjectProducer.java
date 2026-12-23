@@ -18,7 +18,7 @@ import com.top_logic.element.layout.meta.search.AttributedSearchResultSetAware;
 import com.top_logic.mig.html.layout.ComponentNameFormat;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.MainLayout;
-import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.BoundCheckerService;
 
 /**
  * {@link ObjectProducer} providing the result of the search of a component.
@@ -78,7 +78,7 @@ public class AttributedSearchResultObjectProducer extends AbstractObjectProducer
 
 			@Override
 			protected LayoutComponent getValueNonEmpty(String propertyName, CharSequence propertyValue) throws ConfigurationException {
-				return ((MainLayout) BoundHelper.getInstance().getRootChecker())
+				return ((MainLayout) BoundCheckerService.getInstance().getRootChecker())
 					.getComponentByName(ComponentNameFormat.INSTANCE.getValue(propertyName, propertyValue.toString()));
 			}
 

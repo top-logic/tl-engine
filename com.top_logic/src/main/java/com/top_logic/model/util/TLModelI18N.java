@@ -9,7 +9,6 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.generate.CodeUtil;
 import com.top_logic.basic.util.I18NBundle;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -116,8 +115,6 @@ public class TLModelI18N {
 	 * @param part
 	 *        The {@link TLStructuredTypePart} containing the row objects.
 	 * @return The table title key.
-	 * 
-	 * @see TableConfiguration#getTitleKey()
 	 */
 	public static ResKey getTableTitleKey(TLStructuredTypePart part) {
 		ResKey nameKey = partKey(part.getOwner(), part);

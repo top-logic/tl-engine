@@ -7,11 +7,10 @@ package com.top_logic.base.services.simpleajax;
 
 import java.util.Map;
 
-import com.top_logic.tool.boundsec.CommandHandler;
 
 /**
  * Constants defining the value marshaling protocol between client-side
- * JavaScript controller objects and server-side {@link CommandHandler} handlers.
+ * JavaScript controller objects and server-side command handlers.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

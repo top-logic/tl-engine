@@ -195,6 +195,8 @@ public interface ModuleLayoutConstants {
 
 	/**
 	 * The local file name of the file referencing configuration fragments to load.
+	 * 
+	 * @see MetaConfEntry
 	 */
 	public static final String META_CONF_NAME = "metaConf.txt";
 

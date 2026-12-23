@@ -37,7 +37,6 @@ import com.top_logic.dsa.DataAccessProxy;
 import com.top_logic.knowledge.wrap.Document;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.form.format.MailAddressFormat;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.Resources;
 
@@ -381,20 +380,72 @@ public class MailHelper extends ConfiguredManagedClass<ConfiguredManagedClass.Co
      * 
      * @author    <a href=mailto:fsc@top-logic.com>fsc</a>
      */
-    public static class SendMailResult extends HandlerResult {
-        
+    public static class SendMailResult {
+
+		private final List<ResKey> _encodedErrors = new ArrayList<>();
+
+		private I18NRuntimeException _exception;
+
         private Mail    mail;
         private List<Address>    invalidAddresses;
         private Date    sendDate;
-        
-        /**
-         * @see com.top_logic.tool.boundsec.HandlerResult#isSuccess()
-         */
-        @Override
+
+		/**
+		 * Whether the mail was sent to all its receivers.
+		 */
 		public boolean isSuccess() {
-            return super.isSuccess() && this.mail != null && CollectionUtil.isEmptyOrNull(this.invalidAddresses);
+			return _encodedErrors.isEmpty() && _exception == null && this.mail != null
+				&& CollectionUtil.isEmptyOrNull(this.invalidAddresses);
         }
-        
+
+		/**
+		 * The messages describing why sending the mail failed.
+		 */
+		public List<ResKey> getEncodedErrors() {
+			return Collections.unmodifiableList(_encodedErrors);
+		}
+
+		/**
+		 * Adds a message describing why sending the mail failed.
+		 */
+		public void addErrorMessage(ResKey error) {
+			_encodedErrors.add(error);
+		}
+
+		/**
+		 * The problem that occurred when sending the mail, <code>null</code> if there was none.
+		 */
+		public I18NRuntimeException getException() {
+			return _exception;
+		}
+
+		/**
+		 * @see #getException()
+		 */
+		public void setException(I18NRuntimeException exception) {
+			_exception = exception;
+		}
+
+		@Override
+		public String toString() {
+			StringBuilder result = new StringBuilder();
+			result.append(getClass().getName());
+			result.append("(success: ");
+			result.append(isSuccess());
+			if (!_encodedErrors.isEmpty()) {
+				result.append(", errors: ");
+				result.append(_encodedErrors);
+			}
+			String separator = ", exception: ";
+			for (Throwable ex = _exception; ex != null; ex = ex.getCause()) {
+				result.append(separator);
+				result.append(ex);
+				separator = ", caused by: ";
+			}
+			result.append(")");
+			return result.toString();
+		}
+
         /**
          * Set a list of {@link InternetAddress}es that have not retrieved the mail
          */
@@ -432,11 +483,10 @@ public class MailHelper extends ConfiguredManagedClass<ConfiguredManagedClass.Co
         }
         
 		/**
-		 * Set the {@link Mail} of this result and add to the processed ones.
+		 * Set the {@link Mail} of this result.
 		 */
         protected void setMail(Mail aMail) {
             this.mail = aMail;
-            this.addProcessed(aMail);
         }
 
         /**

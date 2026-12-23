@@ -13,7 +13,6 @@ import jakarta.servlet.http.HttpSession;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.runtime.action.ApplicationActionOp;
-import com.top_logic.mig.html.layout.MainLayout;
 
 /**
  * Context for executing {@link ApplicationActionOp}s in an application under test.
@@ -26,11 +25,6 @@ public interface ActionContext {
 	 * The current {@link HttpSession} of the current {@link ApplicationSession}.
 	 */
 	public HttpSession getSession();
-
-	/**
-	 * The {@link MainLayout} of the current {@link ApplicationSession}.
-	 */
-	public MainLayout getMainLayout();
 
 	/**
 	 * The {@link Application} of the current {@link ApplicationSession}.

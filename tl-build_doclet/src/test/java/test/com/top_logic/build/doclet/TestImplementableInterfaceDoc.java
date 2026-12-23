@@ -194,6 +194,14 @@ public class TestImplementableInterfaceDoc extends TestCase {
 		assertNull(_messages.getProperty(PACKAGE + ".Unused.runUnused"));
 	}
 
+	/**
+	 * An interface that is configured in other modules only is exported, if it is marked.
+	 */
+	public void testMarkedInterface() {
+		assertExported("MarkedInApp");
+		assertNull(_messages.getProperty(PACKAGE + ".MarkedInApp"));
+	}
+
 	private void assertExported(String name) {
 		assertEquals("The result of " + name + ".",
 			_messages.getProperty(PACKAGE + "." + name + ".run" + name + ".return"));

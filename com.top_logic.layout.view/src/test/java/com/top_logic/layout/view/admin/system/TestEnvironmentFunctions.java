@@ -28,7 +28,7 @@ import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.util.Resources;
-import com.top_logic.util.monitor.SystemEnvironmentBuilder;
+import com.top_logic.util.monitor.ProtectedNames;
 
 /**
  * Test of the entries {@link EnvironmentFunctions} creates from the configuration variables and the
@@ -99,7 +99,7 @@ public class TestEnvironmentFunctions extends BasicTestCase {
 			"-D" + PROPERTY + "=argument", "-Xmx1g");
 
 		List<EnvironmentEntry> entries = EnvironmentFunctions.createEntries(aliases.getDefinitions(), environment,
-			jndi, systemProperties, vmArguments, SystemEnvironmentBuilder.protectedNames());
+			jndi, systemProperties, vmArguments, ProtectedNames.protectedNames());
 
 		for (int n = 1; n < entries.size(); n++) {
 			assertTrue("Entries not ordered by section: " + entries,

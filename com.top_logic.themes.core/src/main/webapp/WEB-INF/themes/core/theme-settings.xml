@@ -1293,7 +1293,7 @@
 	<icon name="com.top_logic.layout.form.control.Icons.MANDATORY_TRUE_DISABLED"
 		expr="%com.top_logic.layout.form.control.Icons.TRISTATE_TRUE%"
 	/>
-	<icon name="com.top_logic.layout.table.renderer.Icons.TRUE_DISABLED"
+	<icon name="com.top_logic.layout.provider.Icons.TRUE_DISABLED"
 		expr="%com.top_logic.layout.form.control.Icons.TRISTATE_TRUE%"
 	/>
 	<icon name="com.top_logic.layout.form.control.Icons.MANDATORY_FALSE"

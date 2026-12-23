@@ -13,8 +13,7 @@ import java.util.stream.Collectors;
 import com.top_logic.basic.col.filter.FilterFactory;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.func.Function1;
-import com.top_logic.layout.admin.component.TLServiceConfigEditorFormBuilder;
-import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
+import com.top_logic.layout.admin.component.ServiceEditModel;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.service.openapi.client.authentication.config.ClientAuthentication;
@@ -55,8 +54,8 @@ public class AllAuthenticationDomains extends Function1<List<String>, Map<String
 		if (authentications != null) {
 			return authentications;
 		}
-		TLServiceConfigEditorFormBuilder.EditModel formModel =
-			(TLServiceConfigEditorFormBuilder.EditModel) _options.get(DeclarativeFormBuilder.FORM_MODEL);
+		ServiceEditModel formModel =
+			(ServiceEditModel) _options.get(DeclarativeFormOptions.FORM_MODEL);
 		return ((ClientAuthentications) formModel.getServiceConfiguration()).getAuthentications();
 	}
 

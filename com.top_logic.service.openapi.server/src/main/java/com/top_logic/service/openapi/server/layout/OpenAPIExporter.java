@@ -72,7 +72,6 @@ import com.top_logic.service.openapi.common.document.SchemaObject;
 import com.top_logic.service.openapi.common.document.ServerObject;
 import com.top_logic.service.openapi.common.document.TagObject;
 import com.top_logic.service.openapi.common.util.OpenAPIConfigs;
-import com.top_logic.service.openapi.server.DisplayFullPathTemplate;
 import com.top_logic.service.openapi.server.OpenApiServer;
 import com.top_logic.service.openapi.server.OpenApiServer.Config;
 import com.top_logic.service.openapi.server.OpenApiServer.Information;
@@ -87,6 +86,7 @@ import com.top_logic.service.openapi.server.parameter.ParameterFormat;
 import com.top_logic.service.openapi.server.parameter.ReferencedParameter;
 import com.top_logic.service.openapi.server.parameter.RequestBodyParameter;
 import com.top_logic.service.openapi.server.parameter.RequestParameter;
+import com.top_logic.service.openapi.server.utils.OpenAPIServerUtils;
 
 /**
  * Exporter that transforms a {@link Config} to <i>OpenAPI</i>.
@@ -159,7 +159,7 @@ public class OpenAPIExporter {
 	 *        Current rendering context to determine correct server URL.
 	 */
 	public OpenapiDocument createDocument(DisplayContext context) {
-		return createDocument(DisplayFullPathTemplate.createFullBaseURL(context, _serverConfig.getBaseURL()));
+		return createDocument(OpenAPIServerUtils.createFullBaseURL(context, _serverConfig.getBaseURL()));
 	}
 
 	/**

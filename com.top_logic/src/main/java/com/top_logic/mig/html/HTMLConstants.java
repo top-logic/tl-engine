@@ -16,10 +16,7 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.Drag;
-import com.top_logic.layout.Drop;
 import com.top_logic.layout.basic.ThemeImage;
-import com.top_logic.layout.basic.contextmenu.control.ContextMenuOwner;
 import com.top_logic.layout.tooltip.OverlibTooltipFragmentGenerator;
 
 /**
@@ -1103,11 +1100,11 @@ public interface HTMLConstants {
 	public static final String TL_TYPE_ATTR = DATA_ATTRIBUTE_PREFIX + "type";
 
 	/**
-	 * Attribute to activate &quot;Drag'n'Drop&quot; in a {@link Drag} source.
+	 * Attribute to activate &quot;Drag'n'Drop&quot; in a drag source.
 	 * 
 	 * <p>
 	 * The value must be a JSON formatted list of client-side IDs of elements that may serve as
-	 * {@link Drop} targets in a &quot;Drag'n'Drop&quot; process. An example of a legal attribute
+	 * drop targets in a &quot;Drag'n'Drop&quot; process. An example of a legal attribute
 	 * value is e.g "(['c43','c7','c567'])" (if there are elements on the client with those ID's).
 	 * </p>
 	 */
@@ -1187,7 +1184,7 @@ public interface HTMLConstants {
 	 * Custom attribute for an element's context menu.
 	 * 
 	 * <p>
-	 * The value of this attribute is passed to {@link ContextMenuOwner#createContextMenu(String)}
+	 * The value of this attribute is passed to the owner of the context menu
 	 * when a context menu is opened on an HTML element that has this attribute.
 	 * </p>
 	 */
@@ -1195,26 +1192,24 @@ public interface HTMLConstants {
 
 	/**
 	 * Custom attribute marking the element of a
-	 * {@link com.top_logic.layout.structure.ContentControl}.
+	 * content control.
 	 *
 	 * <p>
 	 * The value of this attribute is the ID of the
-	 * {@link com.top_logic.layout.structure.ContentControl}. The client sends the value of the
+	 * content control. The client sends the value of the
 	 * nearest element with this attribute along with a key event, so that the server can find the
 	 * component in which the key was pressed.
 	 * </p>
-	 *
-	 * @see com.top_logic.layout.basic.KeyCodeHandler#CONTENT_CONTROL_PARAMETER
 	 */
 	public static final String TL_CONTENT_CONTROL_ATTR = DATA_ATTRIBUTE_PREFIX + "content-control";
 
 	/**
 	 * Custom attribute marking the element of a
-	 * {@link com.top_logic.layout.structure.BrowserWindowControl}.
+	 * browser window control.
 	 * 
 	 * <p>
 	 * The value of this attribute is the current ID of the
-	 * {@link com.top_logic.layout.structure.BrowserWindowControl}. The client sends key events that
+	 * browser window control. The client sends key events that
 	 * are not handled by a control of the window to the control with this ID.
 	 * </p>
 	 */

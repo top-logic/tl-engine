@@ -721,7 +721,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 * Whether the field of the given model takes the whole row of the form instead of a column.
 	 *
 	 * <p>
-	 * As in a form the {@link com.top_logic.layout.form.values.edit.EditorFactory} builds, the
+	 * As in a form the editor factory builds, the
 	 * property, or else the type of its value, may be annotated with {@link RenderWholeLine} - a
 	 * TL-Script expression, for instance, whose type declares that its text needs the width.
 	 * Without such an annotation, the provider of the
@@ -860,8 +860,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 *
 	 * <p>
 	 * Resolved through the {@link ConfigPropertyOptions#customizations() customizations of the
-	 * application}, as the {@link com.top_logic.layout.form.values.edit.EditorFactory} does: an
-	 * annotation given there for the property takes precedence over the one in code. A configuration overriding a property of its base
+	 * application}: an annotation given there for the property takes precedence over the one in code. A configuration overriding a property of its base
 	 * configuration - narrowing the implementation class of a
 	 * {@link com.top_logic.basic.config.PolymorphicConfiguration PolymorphicConfiguration}, for
 	 * instance - repeats neither the documentation nor the annotations of the declaration it

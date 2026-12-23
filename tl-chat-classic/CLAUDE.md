@@ -28,7 +28,7 @@ write one.
    makes the two update paths meet in one page:
    - A React command (`/react-api/command`) carries that window name. `ReactServlet` resolves it to
      the classic sub-session *and* to the classic `MainLayout` (`ReactWindowReplay.installSubSession`
-     returns its `SubsessionHandler`), so the classic repaints and `InfoService` messages a React
+     returns its `SubsessionWindow`), so the classic repaints and `InfoService` messages a React
      command causes are forwarded to the page over the React event stream (`/react-api/events`).
    - Classic commands keep going through the AJAX servlet, which re-renders this component - and
      with it the React root tag, with the tree's current state - when its tab is shown.

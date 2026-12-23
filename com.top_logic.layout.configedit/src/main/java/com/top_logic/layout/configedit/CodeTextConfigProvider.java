@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.configedit;
 
-import com.top_logic.layout.form.values.MultiLineText;
 import com.top_logic.layout.form.values.edit.annotation.Code;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
 import com.top_logic.layout.react.ReactContext;
@@ -19,7 +18,7 @@ import com.top_logic.layout.react.control.form.ReactTextInputControl;
  * <p>
  * The source code is edited as plain text, without regard to its language. The number of rows is
  * taken from a {@link MultiLine} annotation of the property, or is
- * {@link MultiLineText#DEFAULT_ROWS} without one.
+ * {@link MultiLine#DEFAULT_ROWS} without one.
  * </p>
  *
  * <p>
@@ -39,7 +38,7 @@ public class CodeTextConfigProvider implements ConfigAnnotationControlProvider<C
 	public ReactControl createControl(ReactContext context, ConfigFieldModel model, Code annotation) {
 		MultiLine multiLine = ConfigControlService.annotation(model.getProperty(), MultiLine.class);
 		ReactTextInputControl input = ConfigControlService.createTextInput(context, model);
-		input.setMultiline(multiLine != null ? multiLine.rows() : MultiLineText.DEFAULT_ROWS);
+		input.setMultiline(multiLine != null ? multiLine.rows() : MultiLine.DEFAULT_ROWS);
 		return input;
 	}
 

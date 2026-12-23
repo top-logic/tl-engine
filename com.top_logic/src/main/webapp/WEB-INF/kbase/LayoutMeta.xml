@@ -40,7 +40,7 @@
 					mandatory="true"
 				>
 					<storage class="com.top_logic.dob.attr.storage.ConfigurationAttributeStorage"
-						config-interface="com.top_logic.mig.html.layout.LayoutComponent$Config"
+						config-interface="com.top_logic.basic.config.PolymorphicConfiguration"
 					/>
 				</mo_attribute>
 			</attributes>

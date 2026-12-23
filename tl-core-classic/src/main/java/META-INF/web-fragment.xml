@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<web-fragment
+	xmlns="http://java.sun.com/xml/ns/javaee"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:web="http://java.sun.com/xml/ns/javaee/web-app_2_5.xsd"
+	xsi:schemaLocation="http://java.sun.com/xml/ns/javaee/web-fragment_3_0.xsd"
+	id="tl-core-classic"
+	version="6.0"
+	metadata-complete="true"
+>
+	<name>tl-core-classic</name>
+
+	<!-- Page rendering -->
+    <servlet>
+        <servlet-name>TLLayoutServlet</servlet-name>
+        <servlet-class>com.top_logic.knowledge.gui.layout.TLLayoutServlet</servlet-class>
+		<init-param>
+		   <param-name>alwaysZip</param-name>
+	       <param-value>true</param-value>
+		</init-param>
+        <load-on-startup>3</load-on-startup>
+        <multipart-config>
+        </multipart-config>
+    </servlet>    
+   
+	<!-- Ajax command processing -->
+	<servlet>
+		<servlet-name>AJAXServlet</servlet-name>
+		<servlet-class>com.top_logic.base.services.simpleajax.AJAXServlet</servlet-class>
+		<load-on-startup>3</load-on-startup>
+	</servlet>
+
+	<!-- Legacy downloads -->
+	<servlet>
+        <servlet-name>ResourceViewerServlet</servlet-name>
+        <servlet-class>com.top_logic.util.ResourceViewerServlet</servlet-class>
+		<init-param>
+		   <param-name>allowedDSNs</param-name>
+	       <param-value>repository,images,mail</param-value>
+		</init-param>
+        <load-on-startup>4</load-on-startup>
+    </servlet>
+
+    <servlet-mapping>
+        <servlet-name>TLLayoutServlet</servlet-name>
+        <url-pattern>/servlet/LayoutServlet/*</url-pattern>
+    </servlet-mapping>
+
+	<servlet-mapping>
+		<servlet-name>AJAXServlet</servlet-name>
+		<url-pattern>/servlet/AJAXServlet</url-pattern>
+	</servlet-mapping>
+
+    <servlet-mapping>
+        <servlet-name>ResourceViewerServlet</servlet-name>
+        <url-pattern>/servlet/ResourceViewerServlet</url-pattern>
+    </servlet-mapping>
+
+    <jsp-config>
+        <!-- layout tag library descriptor -->
+        <taglib>
+            <taglib-uri>layout</taglib-uri>
+            <taglib-location>/WEB-INF/tlds/layout.tld</taglib-location>
+        </taglib>
+    
+        <taglib>
+            <taglib-uri>ajaxform</taglib-uri>
+            <taglib-location>/WEB-INF/tlds/ajax-form.tld</taglib-location>
+        </taglib>
+    
+        <!-- Util Tag Library Descriptor -->
+        <taglib>
+            <taglib-uri>util</taglib-uri>
+            <taglib-location>/WEB-INF/tlds/util.tld</taglib-location>
+        </taglib>
+    </jsp-config>
+
+</web-fragment>

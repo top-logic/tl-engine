@@ -9,7 +9,6 @@ import java.util.List;
 
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.layout.scripting.action.ApplicationAction;
-import com.top_logic.layout.scripting.action.ConditionalAction;
 import com.top_logic.layout.scripting.action.DynamicAction;
 import com.top_logic.layout.scripting.runtime.action.ApplicationActionOp;
 
@@ -25,7 +24,7 @@ public interface ApplicationSession {
 	 * {@link ApplicationSession}.
 	 * 
 	 * @return The result computed by the given {@link ApplicationAction}, see e.g.
-	 *         {@link ConditionalAction#getCondition()}.
+	 *         the condition of a conditional action.
 	 */
 	public Object process(ApplicationAction action);
 

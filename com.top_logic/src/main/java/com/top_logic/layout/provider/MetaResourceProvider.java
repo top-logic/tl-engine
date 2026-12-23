@@ -5,9 +5,7 @@
  */
 package com.top_logic.layout.provider;
 
-import com.top_logic.layout.Renderer;
 import com.top_logic.layout.ResourceProvider;
-import com.top_logic.layout.basic.ResourceRenderer;
 import com.top_logic.mig.html.DefaultResourceProvider;
 
 /**
@@ -26,9 +24,6 @@ public class MetaResourceProvider extends AbstractDispatchingResourceProvider {
 	public static final MetaResourceProvider INSTANCE = 
 		new MetaResourceProvider();
 
-    /** A {@link Renderer} based on the {@link MetaResourceProvider#INSTANCE}. */
-	public static final Renderer<Object> DEFAULT_RENDERER =
-		ResourceRenderer.newResourceRenderer(INSTANCE);
 	
 	/**
 	 * Singleton constructor.

@@ -13,12 +13,14 @@ import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.layout.internal.SubsessionWindow;
 
 /**
  * Global configuration options.
@@ -32,6 +34,9 @@ public interface LayoutConfig extends ConfigurationItem {
 
 	/** Configuration name for the value of {@link #getLayouts()}. */
 	String LAYOUTS_NAME = "layouts";
+
+	/** Configuration name for the value of {@link #getWindowFactory()}. */
+	String WINDOW_FACTORY = "window-factory";
 
 	/**
 	 * The maximum number of browser windows, a user can open in the same session.
@@ -97,6 +102,16 @@ public interface LayoutConfig extends ConfigurationItem {
 		}
 		return allLayouts.get(0);
 	}
+
+	/**
+	 * Algorithm creating the windows that display the {@link #getLayouts()}.
+	 * 
+	 * <p>
+	 * An application without this setting displays no layouts.
+	 * </p>
+	 */
+	@Name(WINDOW_FACTORY)
+	PolymorphicConfiguration<? extends SubsessionWindow.Factory> getWindowFactory();
 
 	/**
 	 * Location of the page that is displayed, if cloning of the main application window is

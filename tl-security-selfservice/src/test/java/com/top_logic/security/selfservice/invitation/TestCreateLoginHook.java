@@ -19,6 +19,7 @@ import test.com.top_logic.layout.AbstractLayoutTest;
 import com.top_logic.base.services.simpleajax.RequestLockFactory;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.ControlScope;
+import com.top_logic.layout.DialogWindowScope;
 import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.basic.AbstractDisplayContext;
 import com.top_logic.layout.basic.DummyDisplayContext;
@@ -91,7 +92,7 @@ public class TestCreateLoginHook extends AbstractLayoutTest {
 			(self, method, arguments) -> method.getName().equals("getParameter")
 				&& arguments[0].equals(InvitationLink.INVITATION_PARAMETER) ? _token : null);
 		WindowScope window = (WindowScope) Proxy.newProxyInstance(getClass().getClassLoader(),
-			new Class<?>[] { WindowScope.class },
+			new Class<?>[] { DialogWindowScope.class },
 			(self, method, arguments) -> {
 				if (method.getName().equals("openDialog")) {
 					_openedDialogs++;

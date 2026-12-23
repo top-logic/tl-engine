@@ -7,8 +7,6 @@ package com.top_logic.base.services.simpleajax;
 
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
-import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.tool.boundsec.BoundCommand;
 
 /**
  * Constants defining the top-level communication protocol between client-side
@@ -175,7 +173,7 @@ public interface AJAXConstants {
 	public static final String AJAX_POSITION_END_VALUE = "beforeend";
 
 	/**
-	 * Denotes the {@link BoundCommand#getID()} of the transmitted command.
+	 * Denotes the ID of the transmitted command.
 	 */
 	public static final String COMMAND_ELEMENT = "command";
 	
@@ -226,12 +224,12 @@ public interface AJAXConstants {
 	public static final String TARGET_COMPONENT_ELEMENT = "component";
 
 	/**
-	 * Encodes the {@link LayoutComponent#getName() name} of the source component of the request.
+	 * Encodes the name of the source component of the request.
 	 */
 	public static final String SOURCE_ID_ATTRIBUTE = "source";
 
 	/**
-	 * Encodes the {@link LayoutComponent#getName() name} of the target component of a request.
+	 * Encodes the name of the target component of a request.
 	 */
 	public static final String TARGET_ID_ATTRIBUTE = "target";
 	

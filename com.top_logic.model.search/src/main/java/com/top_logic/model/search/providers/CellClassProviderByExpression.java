@@ -11,17 +11,13 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.layout.table.CellClassProvider;
-import com.top_logic.layout.table.TableRenderer.Cell;
-import com.top_logic.layout.tree.model.TLTreeModelUtil;
-import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.basic.util.InAppClassifierConstants;
+import com.top_logic.model.annotate.ui.ContextCssClassProvider;
 import com.top_logic.model.annotate.ui.CssClassProvider;
 import com.top_logic.model.annotate.ui.ToCssClass;
 import com.top_logic.model.search.expr.ReadDenied;
@@ -43,7 +39,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 @InApp(classifiers = InAppClassifierConstants.TABLE_COLUMN)
 @Label("CSS class provider in TL-Script")
 public class CellClassProviderByExpression extends AbstractConfiguredInstance<CellClassProviderByExpression.Config<?>>
-		implements CellClassProvider, CssClassProvider {
+		implements ContextCssClassProvider, CssClassProvider {
 
 	/**
 	 * Configuration options for {@link CellClassProviderByExpression}.
@@ -118,8 +114,6 @@ public class CellClassProviderByExpression extends AbstractConfiguredInstance<Ce
 		Expr getCssClasses();
 	}
 
-	private LayoutComponent _component;
-
 	private QueryExecutor _cssClasses;
 
 	/**
@@ -133,39 +127,25 @@ public class CellClassProviderByExpression extends AbstractConfiguredInstance<Ce
 	@CalledByReflection
 	public CellClassProviderByExpression(InstantiationContext context, Config<?> config) {
 		super(context, config);
-		if (!(context instanceof SimpleInstantiationContext)) {
-			context.resolveReference(InstantiationContext.OUTER, LayoutComponent.class, c -> _component = c);
-		}
 		_cssClasses = QueryExecutor.compile(config.getCssClasses());
 	}
 
 	@Override
-	public String getCellClass(Cell cell) {
-		// See also RowClassProviderByExpression
-		Object value = cell.getValue();
-		// This establishes consistency with tree grids, where the row object is just the business
-		// object of the node.
-		Object row = TLTreeModelUtil.getInnerBusinessObject(cell.getRowObject());
-		Object componentModel = _component == null ? null : _component.getModel();
-		return cssClass(value, row, componentModel);
-	}
-
-	@Override
 	public String getCssClass(TLObject model, TLStructuredTypePart attribute, Object value) {
-		Object componentModel = _component == null ? null : _component.getModel();
-		return cssClass(value, model, componentModel);
+		return getCssClass(value, (Object) model, (Object) null);
 	}
 
 	/**
-	 * Evaluates the configured CSS class function.
+	 * {@inheritDoc}
 	 *
 	 * <p>
 	 * If the function reads a value the user must not read ({@link ReadDenied}), there is no CSS
 	 * class.
 	 * </p>
 	 */
-	private String cssClass(Object value, Object row, Object componentModel) {
-		return ReadDenied.orElse(() -> ToCssClass.toCssClass(_cssClasses.execute(value, row, componentModel)), null);
+	@Override
+	public String getCssClass(Object value, Object row, Object contextModel) {
+		return ReadDenied.orElse(() -> ToCssClass.toCssClass(_cssClasses.execute(value, row, contextModel)), null);
 	}
 
 }

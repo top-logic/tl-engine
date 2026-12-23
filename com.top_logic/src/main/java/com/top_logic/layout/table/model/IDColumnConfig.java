@@ -12,7 +12,6 @@ import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.table.provider.ColumnOptionLabelProvider;
 import com.top_logic.layout.table.provider.ColumnOptionMapping;
-import com.top_logic.layout.table.renderer.IDColumnTableCellRenderer;
 import com.top_logic.model.annotate.ui.TLIDColumn;
 
 /**
@@ -23,9 +22,7 @@ import com.top_logic.model.annotate.ui.TLIDColumn;
  * and which is rendered as a link to its row object.
  * </p>
  * 
- * @see IDColumnTableCellRenderer
  * @see TLIDColumn
- * @see IDColumnTableConfigurationProvider
  * 
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */

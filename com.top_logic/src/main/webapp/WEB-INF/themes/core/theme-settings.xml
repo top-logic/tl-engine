@@ -1,18 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <!-- These Variables are instantiated here to make the junit tests work -->
 <settings>
-	<type name="MAIN_LAYOUT_CLASS"
-		interface="com.top_logic.mig.html.layout.MainLayout"
-		value="com.top_logic.knowledge.gui.layout.TLMainLayout"
-	/>
-	<boolean name="closeDialogOnBackgroundClick"
-		value="true"
-	/>
-	<int name="VERSION_ROW_HEIGHT"
-		value="16"
-	/>
-	<int name="FILTER_SINGLE_LINE_HEIGHT"
-		value="58"
+	<icon name="com.top_logic.layout.Icons.APP_LOGO"
+		value="/images/appLogo.svg"
 	/>
 	<icon name="com.top_logic.util.Icons.UNKNOWN_TYPE"
 		value="/mimetypes/unknown.png"
@@ -380,12 +370,4 @@
 	<icon name="mime.Clipboard.large"
 		expr="%mime.Clipboard%"
 	/>
-	
-	<size name="com.top_logic.layout.image.gallery.Icons.GALLERY_HEIGHT"
-		value="200px"
-	/>
-	<size name="com.top_logic.layout.image.gallery.Icons.GALLERY_WIDTH"
-		value="100%"
-	/>
-	
 </settings>

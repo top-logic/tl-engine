@@ -59,7 +59,7 @@
 			</type-systems>
 		</config>
 
-		<config config:interface="com.top_logic.layout.form.control.IconInputControl$Config" width="500" height="500">
+		<config config:interface="com.top_logic.gui.config.IconLibraryConfig" width="500" height="500">
 		</config>	
 	</configs>
 </application>

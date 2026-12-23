@@ -32,7 +32,7 @@ import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
-import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
+import com.top_logic.base.services.simpleajax.PingServlet;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -84,7 +84,7 @@ public class TestCommandSeesForeignCommit extends BasicTestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		_runner = new ServletRunner();
-		_runner.registerServlet(LOGIN_SERVLET, TLLayoutServlet.class.getName());
+		_runner.registerServlet(LOGIN_SERVLET, PingServlet.class.getName());
 		_runner.registerServlet(REACT_SERVLET + "/*", ReactServlet.class.getName());
 		_client = _runner.newClient();
 		_person = createPerson();

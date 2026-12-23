@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.scripting.template.gui.templates;
 
+import static com.top_logic.layout.basic.fragments.FormFragments.*;
 import static com.top_logic.layout.basic.fragments.Fragments.*;
 
 import com.top_logic.layout.Control;

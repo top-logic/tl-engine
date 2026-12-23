@@ -18,16 +18,22 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.InterfacesCategory;
 import com.top_logic.importer.base.AbstractImportParser;
 import com.top_logic.importer.base.AbstractImportPerformer;
+import com.top_logic.tool.boundsec.CommandHandlerFactory;
 
 /**
  * Provides the configured data importers, each combining a parser and a performer.
  *
  * @author    <a href="mailto:mga@top-logic.com">mga</a>
  */
+@ServiceDependencies({
+	// Importers create their objects through the configured create handlers.
+	CommandHandlerFactory.Module.class,
+})
 @Label("Data importers")
 @ServiceCategory.Of(InterfacesCategory.class)
 public class ImporterService extends ConfiguredManagedClass<ImporterService.Config> {

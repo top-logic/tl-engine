@@ -16,8 +16,8 @@ import com.top_logic.basic.credential.NoCredentials;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
-import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.ImplOptionMapping;
+import com.top_logic.layout.form.values.PropertyOptions;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 
 /**
@@ -27,10 +27,10 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
  *
  * <p>
  * Offers the implementation classes the property offers without {@link Options} annotation, see
- * {@link Fields#implementationOptions(AnnotationCustomizations, PropertyDescriptor)}, except
+ * {@link PropertyOptions#implementationOptions(AnnotationCustomizations, PropertyDescriptor)}, except
  * {@link NoCredentials}: an entry adds an authentication, and an empty list already sends the
  * requests without one. The default of a new entry is the
- * {@link Fields#implementationClassDefault(AnnotationCustomizations, PropertyDescriptor)
+ * {@link PropertyOptions#implementationClassDefault(AnnotationCustomizations, PropertyDescriptor)
  * implementation class default} of the property.
  * </p>
  *
@@ -59,9 +59,9 @@ public class AuthenticationImplementations extends Function0<OptionModel<Class<?
 
 	@Override
 	public OptionModel<Class<?>> apply() {
-		List<Class<?>> options = Fields.implementationOptions(_customizations, _property);
+		List<Class<?>> options = PropertyOptions.implementationOptions(_customizations, _property);
 		options.remove(NoCredentials.class);
-		return Fields.withDefault(options, Fields.implementationClassDefault(_customizations, _property));
+		return PropertyOptions.withDefault(options, PropertyOptions.implementationClassDefault(_customizations, _property));
 	}
 
 	@Override

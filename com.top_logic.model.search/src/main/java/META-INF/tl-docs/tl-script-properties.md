@@ -291,7 +291,7 @@ The checks and selectors of the model annotations are implemented by a script di
 | `InstanceResolver` (`<instance-resolver>`) | `build-id`: object; `resolve`: context, kind, identifier | `build-id`: `ToGlobalId`, `null` is the empty identifier |
 | `Accessor` (`accessor` of a table column) | `get-value`: object, property; `set-value`: object, property, value | the value as it is |
 | `SecurityObjectProvider` | model, identifier of the command group | a `BoundObject` or `null` |
-| `ExecutabilityRule` | model | `ToExecutableState`: `null` or `true` executable, `false` hidden, a `ResKey` or text disabled with that reason |
+| `ExecutabilityCheck`, `ExecutabilityRule` | model | `ToExecutableState`: `null` or `true` executable, `false` hidden, a `ResKey` or text disabled with that reason |
 
 A constraint reads the checked value itself. In a form, the object is the form's overlay, so the
 script sees the entered value; `type="warning"` makes the failure a warning:

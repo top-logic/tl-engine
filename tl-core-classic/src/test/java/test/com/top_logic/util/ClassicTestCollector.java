@@ -44,6 +44,15 @@ public class ClassicTestCollector implements TestCollector {
 		return null;
 	}
 
+	/**
+	 * The scripts run after the test classes: A script may leave data and settings in the shared
+	 * application that a scripted test started by a test class does not expect.
+	 */
+	@Override
+	public int getOrder() {
+		return 100;
+	}
+
 	private boolean isScriptFile(File targetFile) {
 		return targetFile.getName().endsWith(".xml");
 	}

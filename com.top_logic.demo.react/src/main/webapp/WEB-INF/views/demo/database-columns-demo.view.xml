@@ -65,6 +65,7 @@
 						<column
 							attribute="title"
 							sort="ASC"
+							width="280"
 						/>
 						<column
 							attribute="shelfMark"
